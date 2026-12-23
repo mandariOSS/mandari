@@ -31,6 +31,8 @@ idempotent und durch eine Cache-Sperre gegen parallele Läufe geschützt:
   länger im Papierkorb liegen, als ihre Organisation es eingestellt hat (Issue #1820, ``motions/papierkorb.py``).
 - ``benachrichtigungen_buendeln``: jede Minute fällige Benachrichtigungen je Person zu einer Mail zusammenfassen
   (gesammelt nach der ersten, nach der Ruhezeit, täglich oder wöchentlich; Issue #1987, ``notifications/zustellung.py``).
+- ``push_geraete_aufraeumen``: täglich Geräte für Push-Mitteilungen löschen, deren Anmeldung abgelaufen oder beendet ist
+  (Issue #1987, ``notifications/push.py``).
 
 Die Erinnerung zum Eintragen von TOPs und die automatische Einladung zum festen Zeitpunkt einer Reihe
 (Issue #871) laufen im Einladungslauf mit.
@@ -154,3 +156,12 @@ def benachrichtigungen_buendeln() -> dict[str, int]:
     from .notifications.zustellung import buendeln
 
     return buendeln()
+
+
+@every(days=1)
+@task
+def push_geraete_aufraeumen() -> dict[str, int]:
+    """Geräte für Push-Mitteilungen löschen, deren Anmeldung abgelaufen oder beendet ist (Issue #1987)."""
+    from .notifications.push import aufraeumen
+
+    return {"geloescht": aufraeumen()}

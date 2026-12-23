@@ -45,14 +45,15 @@ def benachrichtigungsmail_zustellen(schluessel: str) -> bool:
     Prüfung des Postausgangs vor jedem Versandversuch (``mail.vor_dem_versand``, Issue #529).
 
     Eine Benachrichtigungsmail wartet im Postausgang, solange Warteschlange und Wiederholungen dauern. Sie geht nur
-    raus, wenn es die Benachrichtigung noch gibt und die Empfängerin sie noch bekommen darf (``_empfaenger_hindernis``).
-    Eine Mail dieser Art ohne Schlüssel einer Benachrichtigung hat keinen Bezug, den es zu prüfen gäbe. Bei einer
-    Sammelmail gilt die Prüfung für jede enthaltene Benachrichtigung (``zustellung.buendel_zustellen``, Issue #1987).
+    raus, wenn es die Benachrichtigung noch gibt, die Empfängerin sie noch bekommen darf und noch bekommen will
+    (``zustellung.noch_zustellen``: gelesen, abbestellt, Bezug verloren). Eine Mail dieser Art ohne Schlüssel einer
+    Benachrichtigung hat keinen Bezug, den es zu prüfen gäbe. Bei einer Sammelmail gilt die Prüfung für jede enthaltene
+    Benachrichtigung (``zustellung.buendel_zustellen``, Issue #1987).
     """
     from django.core.exceptions import ValidationError
 
-    from apps.work.notifications.models import Notification
-    from apps.work.notifications.zustellung import buendel_zustellen
+    from apps.work.notifications.models import Notification, NotificationPreference
+    from apps.work.notifications.zustellung import buendel_zustellen, noch_zustellen
 
     if not schluessel.startswith(SCHLUESSEL):
         return True
@@ -69,7 +70,8 @@ def benachrichtigungsmail_zustellen(schluessel: str) -> bool:
     if notification is None:
         logger.info("Notification email dropped before delivery, notification no longer exists")
         return False
-    grund = _empfaenger_hindernis(notification)
+    prefs = NotificationPreference.objects.filter(membership=notification.recipient).first()
+    grund = noch_zustellen(notification, prefs)
     if grund is not None:
         logger.info("Notification email %s dropped before delivery, %s", notification.pk, grund)
         return False
@@ -112,15 +114,12 @@ def send_notification_email_task(notification_id: str):
         logger.info("Notification email %s skipped, %s", notification_id, grund)
         return
 
-    if not notification.recipient.user.email:
-        logger.warning(f"No email for notification recipient {notification_id}")
-        return
-
-    # Inzwischen auf eine Zusammenfassung umgestellt: mit ihr zustellen
+    # Inzwischen auf eine Zusammenfassung umgestellt oder in der Ruhezeit: mit ihr bzw. danach zustellen
+    spaeter = zustellung.ruhezeit_ende(prefs)
     if prefs is not None and prefs.email_digest != "instant":
-        Notification.objects.filter(pk=notification.pk).update(
-            email_ab=zustellung.naechste_zusammenfassung(prefs), email_buendel=None
-        )
+        spaeter = zustellung.naechste_zusammenfassung(prefs)
+    if spaeter is not None:
+        Notification.objects.filter(pk=notification.pk).update(email_ab=spaeter, email_buendel=None)
         return
 
     try:

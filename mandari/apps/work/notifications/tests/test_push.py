@@ -7,20 +7,24 @@ wann nichts mehr kommt.
 from __future__ import annotations
 
 import json
+import re
 from datetime import timedelta
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from django.contrib.sessions.models import Session
+from django.core.management import call_command
 from django.tasks import task_backends
 from django.test import Client
 from django.utils import timezone
 
 from apps.accounts.models import UserSession
 from apps.accounts.services import SessionService
+from apps.common.tests.factories import UserFactory
 from apps.events.models import Task as TaskRow
 from apps.events.task_runner import run_pending
 from apps.events.tasks_backend import JournalBackend
+from apps.tenants.models import Membership
 from apps.work.notifications import push
 from apps.work.notifications.models import (
     CONFIGURABLE_TYPES,
@@ -31,6 +35,7 @@ from apps.work.notifications.models import (
     PushGeraet,
 )
 from apps.work.notifications.services import NotificationHub
+from apps.work.schedules import push_geraete_aufraeumen
 
 from .push_hilfen import FIREFOX, ZIEL, Browser, Pushdienst, pushdienst_statt_netz
 
@@ -169,6 +174,23 @@ def test_nur_eigene_geraete(org: Any, mitglied: Any, make_member: Any) -> None:
     assert PushGeraet.objects.filter(pk=geraet.pk, inhalt_zeigen=False).exists()
 
 
+def test_gast_erreicht_nur_das_eigene_geraet(org: Any, mitglied: Any) -> None:
+    """Als Gast lässt sich nur das eigene Gerät einrichten; fremde sind weder zu sehen noch zu ändern."""
+    fremdes = _einrichten(_client(mitglied.user), org, Browser(f"{ZIEL}mitglied"))
+    gast = Membership.objects.create(
+        user=cast(Any, UserFactory)(email="gast@example.org"), organization=org, is_guest=True
+    )
+    client = _client(gast.user)
+    auskunft = client.get(_adresse(org))
+    assert auskunft.status_code == 200 and auskunft.json()["geraet"] is None
+    assert str(fremdes.pk) not in auskunft.content.decode()
+    for aktion in ("aendern", "entfernen", "probe"):
+        assert _post(client, org, aktion=aktion, geraet=str(fremdes.pk)).status_code == 404
+    eigenes = _einrichten(client, org, Browser(f"{ZIEL}gast"))
+    assert client.get(_adresse(org)).json()["geraet"] == str(eigenes.pk)
+    assert PushGeraet.objects.get(pk=fremdes.pk).user == mitglied.user
+
+
 def test_abmelden_und_sitzung_beenden_beenden_die_mitteilungen(org: Any, mitglied: Any) -> None:
     client = _client(mitglied.user)
     _einrichten(client, org, Browser())
@@ -296,6 +318,39 @@ def test_beendete_sitzung_bekommt_nichts_mehr(org: Any, mitglied: Any, dienst: P
     assert not PushGeraet.objects.exists()
 
 
+def test_aufraeumen_loescht_geraete_ohne_gueltige_anmeldung(org: Any, mitglied: Any) -> None:
+    """Auch ohne neue Benachrichtigung bleibt das Abonnement einer abgelaufenen Anmeldung nicht liegen."""
+    gueltig, abgelaufen, beendet = (_client(mitglied.user) for _ in range(3))
+    bleibt = _einrichten(gueltig, org, Browser(f"{ZIEL}1"))
+    _einrichten(abgelaufen, org, Browser(f"{ZIEL}2"))
+    _einrichten(beendet, org, Browser(f"{ZIEL}3"))
+    sitzungen = Session.objects.filter
+    sitzungen(session_key=abgelaufen.session.session_key).update(expire_date=timezone.now() - timedelta(minutes=1))
+    sitzungen(session_key=beendet.session.session_key).delete()
+    assert push_geraete_aufraeumen.func() == {"geloescht": 2}
+    assert list(PushGeraet.objects.values_list("pk", flat=True)) == [bleibt.pk]
+    call_command("benachrichtigungen_versenden")
+    assert PushGeraet.objects.count() == 1
+
+
+def test_seite_nennt_ein_merkmal_der_anmeldung(org: Any, mitglied: Any) -> None:
+    """Daran erkennt der Browser eine neue Anmeldung im selben Tab; der Sitzungsschlüssel steht nicht in der Seite."""
+
+    def merkmal(client: Client) -> str:
+        html = client.get(f"/work/{org.slug}/").content.decode()
+        assert str(client.session.session_key) not in html
+        treffer = re.search(r'data-anmeldung="([0-9a-f]{16})"', html)
+        assert treffer
+        return treffer[1]
+
+    client = _client(mitglied.user)
+    erstes = merkmal(client)
+    assert merkmal(client) == erstes
+    client.logout()
+    client.force_login(mitglied.user)
+    assert merkmal(client) != erstes
+
+
 def test_geaendertes_passwort_beendet_die_mitteilungen(org: Any, mitglied: Any, dienst: Pushdienst) -> None:
     _einrichten(_client(mitglied.user), org, Browser())
     mitglied.user.set_password("Ein-anderes-Passwort-2026")
@@ -403,6 +458,52 @@ def test_ruhezeit_eine_mitteilung_danach(org: Any, mitglied: Any, dienst: Pushdi
     daten = browser.lesen(anfrage.content)
     assert (daten["titel"], daten["text"]) == ("2 neue Benachrichtigungen", org.name)
     assert daten["ziel"] == f"/work/{org.slug}/notifications/"
+
+
+def test_ruhezeit_sammelt_auch_gleichzeitiges_aber_nichts_von_vorher(
+    org: Any, mitglied: Any, dienst: Pushdienst, journal: JournalBackend
+) -> None:
+    """Zwei entstehen gleichzeitig, und die spätere merkt den Auftrag vor: Die frühere fehlt trotzdem nicht."""
+    browser = Browser()
+    _einrichten(_client(mitglied.user), org, browser)
+    prefs = _ruhezeit(mitglied)
+    _melden(mitglied, title="Spätere")
+    frueher, vorher = _melden(mitglied, title="Frühere"), _melden(mitglied, title="Vor der Ruhezeit")
+    jetzt = timezone.now()
+    Notification.objects.filter(pk=frueher.pk).update(created_at=jetzt - timedelta(seconds=30))
+    Notification.objects.filter(pk=vorher.pk).update(created_at=jetzt - timedelta(minutes=70))
+    prefs.quiet_hours_enabled = False
+    prefs.save()
+    TaskRow.objects.update(run_after=jetzt - timedelta(seconds=1))
+    run_pending(["mail"])
+    run_pending(["mail"])
+    (anfrage,) = dienst.anfragen
+    assert browser.lesen(anfrage.content)["titel"] == "2 neue Benachrichtigungen"
+
+
+def test_ruhezeit_beginnt_vor_dem_versand(
+    org: Any, mitglied: Any, dienst: Pushdienst, journal: JournalBackend, settings: Any
+) -> None:
+    _einrichten(_client(mitglied.user), org, Browser())
+    notification = _melden(mitglied)
+    prefs = _ruhezeit(mitglied)
+    run_pending(["mail"])
+    assert dienst.anfragen == []
+    (auftrag,) = TaskRow.objects.filter(task_path__endswith="push_an_geraet", status="wartend")
+    assert auftrag.run_after > timezone.now()
+
+    prefs.quiet_hours_enabled = False
+    prefs.save()
+    TaskRow.objects.filter(pk=auftrag.pk).update(run_after=timezone.now() - timedelta(seconds=1))
+    run_pending(["mail"])
+    assert len(dienst.anfragen) == 1, "nach der Ruhezeit"
+
+    # Ohne Worker gibt es kein Danach
+    settings.TASKS = {"default": {"BACKEND": "django.tasks.backends.immediate.ImmediateBackend"}}
+    _ruhezeit(mitglied)
+    geraet = PushGeraet.objects.get()
+    assert not push.an_geraet(str(geraet.pk), [str(notification.pk)], timezone.now() + push.GILT)
+    assert len(dienst.anfragen) == 1
 
 
 def test_ruhezeit_ohne_worker_bleibt_still(org: Any, mitglied: Any, dienst: Pushdienst) -> None:

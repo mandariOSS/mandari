@@ -118,7 +118,9 @@ self.addEventListener('fetch', (event) => {
 const MUSS_ANZEIGEN = /AppleWebKit/.test(self.navigator.userAgent) && !/Chrome|Chromium/.test(self.navigator.userAgent);
 
 // Ist Work dieser Organisation gerade vorn, zeigt die Seite die Benachrichtigung selbst (static/js/notifications.js).
-// Antwortet sie nicht, übernimmt die Mitteilung.
+// Sie antwortet, sobald sie den neuen Stand hat. Gelingt ihr das nicht rechtzeitig, übernimmt die Mitteilung.
+const FRIST_DER_SEITE = 3000;
+
 async function zeigtDieSeite(organisation) {
     if (!organisation) return false;
     const fenster = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
@@ -128,7 +130,7 @@ async function zeigtDieSeite(organisation) {
     if (!vorn) return false;
     return new Promise((fertig) => {
         const kanal = new MessageChannel();
-        const frist = setTimeout(() => fertig(false), 1000);
+        const frist = setTimeout(() => fertig(false), FRIST_DER_SEITE);
         kanal.port1.onmessage = (antwort) => {
             clearTimeout(frist);
             fertig(Boolean(antwort.data && antwort.data.zeigt));
@@ -165,15 +167,22 @@ self.addEventListener('push', (event) => {
     event.waitUntil(mitteilen(daten));
 });
 
+// Adresse ohne die Kennung der Benachrichtigung; die nimmt eine geöffnete Seite selbst heraus
+function seitenadresse(adresse) {
+    const url = new URL(adresse);
+    url.searchParams.delete('benachrichtigung');
+    return url.pathname + '?' + url.searchParams.toString() + url.hash;
+}
+
 self.addEventListener('notificationclick', (event) => {
     event.notification.close();
     const ziel = new URL((event.notification.data && event.notification.data.ziel) || '/work/', self.location.origin);
     if (ziel.origin !== self.location.origin) return;
     event.waitUntil((async () => {
         const fenster = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-        // Zeigt schon ein Fenster diese Seite, kommt es nach vorn. Ein anderes wird nie umgelenkt: Dort kann etwas
-        // Ungespeichertes stehen.
-        const offen = fenster.find((client) => new URL(client.url).pathname === ziel.pathname);
+        // Zeigt schon ein Fenster genau diese Seite (auch Filter und Sprungmarke), kommt es nach vorn. Ein anderes wird
+        // nie umgelenkt: Dort kann etwas Ungespeichertes stehen.
+        const offen = fenster.find((client) => seitenadresse(client.url) === seitenadresse(ziel.href));
         if (offen) {
             offen.postMessage({ art: 'geoeffnet', ziel: ziel.href });
             await offen.focus();

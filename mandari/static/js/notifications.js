@@ -8,8 +8,8 @@
  * eine eigene oben rechts verdeckte Glocke und Kopfzeile.
  *
  * Kommt die Person über eine Push-Mitteilung oder eine E-Mail (`?benachrichtigung=<kennung>`, Issue #1987), gilt die
- * Benachrichtigung als gelesen. Trifft eine Push-Mitteilung ein, während die Seite vorn ist, fragt sie sofort ab, und
- * der Service Worker (templates/pwa/sw.js) zeigt keine eigene.
+ * Benachrichtigung als gelesen. Trifft eine Push-Mitteilung ein, während die Seite vorn ist, fragt sie sofort ab. Hat
+ * das geklappt, zeigt der Service Worker (templates/pwa/sw.js) keine eigene.
  */
 
 (function() {
@@ -28,7 +28,7 @@
     // Stand dieser Seite; er gilt, wenn der Browser nichts speichern lässt oder das Schreiben scheitert
     let merker;
     // Ein Abruf zur Zeit: Zwei gleichzeitige Antworten könnten sich überholen
-    let laeuft = false;
+    let laufend = null;
 
     function init() {
         const container = document.querySelector('[data-org-slug]');
@@ -77,9 +77,21 @@
         if (daten.art === 'geoeffnet') {
             geoeffnet(daten.ziel, false);
         } else if (daten.art === 'benachrichtigung' && event.ports[0]) {
-            event.ports[0].postMessage({ zeigt: document.visibilityState === 'visible' });
-            poll();
+            zeigen().then((zeigt) => event.ports[0].postMessage({ zeigt: zeigt }));
         }
+    }
+
+    /**
+     * Zu einer eingetroffenen Push-Mitteilung: Steht die Benachrichtigung jetzt auf dieser Seite? Ein Abruf, der schon
+     * unterwegs ist, kann sie noch verpasst haben; dann folgt ein zweiter.
+     */
+    async function zeigen() {
+        if (document.visibilityState !== 'visible') {
+            poll();
+            return false;
+        }
+        while (laufend) await laufend;
+        return poll();
     }
 
     function startPolling() {
@@ -136,9 +148,16 @@
         }
     }
 
-    async function poll() {
-        if (laeuft) return;
-        laeuft = true;
+    /** Neues abfragen und einblenden; liefert, ob das gelang. Läuft schon ein Abruf, geschieht nichts. */
+    function poll() {
+        if (laufend) return Promise.resolve(false);
+        laufend = abrufen().finally(() => {
+            laufend = null;
+        });
+        return laufend;
+    }
+
+    async function abrufen() {
         // Bleibt eine Antwort aus, endet der Abruf nach der Frist; sonst stünden alle weiteren still
         const abbruch = new AbortController();
         const frist = setTimeout(() => abbruch.abort(), CONFIG.abrufFrist);
@@ -146,14 +165,12 @@
         const since = gemerkt ? `?since=${encodeURIComponent(gemerkt)}` : '';
         try {
             const response = await fetch(`/work/${orgSlug}/notifications/latest/${since}`, { signal: abbruch.signal });
-            if (response.ok) {
-                handleNotificationUpdate(await response.json());
-            }
+            return response.ok && handleNotificationUpdate(await response.json());
         } catch (error) {
             console.error('Notifications: Polling error', error);
+            return false;
         } finally {
             clearTimeout(frist);
-            laeuft = false;
         }
     }
 
@@ -186,8 +203,10 @@
         return { message: `Sie haben ${anzahl} neue Benachrichtigungen.`, titel: '', link: uebersicht, type: 'info' };
     }
 
+    /** Antwort auswerten; `false`, wenn Neues dabei nicht eingeblendet würde (verdeckt, erster Besuch im Browser) */
     function handleNotificationUpdate(data) {
         const count = Number(data.count) || 0;
+        let zeigt = false;
         updateTitle(count);
         lastCount = count;
 
@@ -196,6 +215,7 @@
         if (document.visibilityState !== 'hidden') {
             const gemerkt = standLesen();
             const ergebnis = auswerten(data.notifications, gemerkt);
+            zeigt = gemerkt !== undefined;
             if (ergebnis.stand !== gemerkt) {
                 standMerken(ergebnis.stand);
             }
@@ -207,6 +227,7 @@
         window.dispatchEvent(new CustomEvent('notification:update', {
             detail: { count, notifications: data.notifications },
         }));
+        return zeigt;
     }
 
     /**

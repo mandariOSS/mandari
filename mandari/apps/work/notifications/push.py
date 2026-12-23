@@ -30,8 +30,9 @@ from typing import Any, Final, cast
 
 from django.conf import settings
 from django.contrib.auth import HASH_SESSION_KEY, SESSION_KEY
+from django.contrib.sessions.models import Session
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare
@@ -47,7 +48,7 @@ from .models import (
     NotificationType,
     PushGeraet,
 )
-from .zustellung import bezug, link_mit_kennung, ruhezeit_ende, zeitplan_laeuft
+from .zustellung import bezug, link_mit_kennung, ruhezeit, ruhezeit_ende, zeitplan_laeuft
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +58,9 @@ GILT: Final = timedelta(hours=12)
 #: Mehr Geräte hält ein Konto nicht; ein weiteres löst das älteste ab
 HOECHSTENS_GERAETE: Final = 20
 TEXT_HOECHSTENS: Final = 240
+#: So weit vor der ersten Benachrichtigung in einer Ruhezeit sucht die Sammelmitteilung noch: Zwei gleichzeitig entstandene
+#: merken ihren Auftrag nicht in der Reihenfolge ihrer Zeitpunkte vor
+VORLAUF: Final = timedelta(minutes=5)
 
 #: Diese Arten weckt der Pushdienst auch im Stromsparmodus sofort zu
 EILIG: Final = frozenset(
@@ -148,6 +152,15 @@ def anmeldung_gilt(sitzung: Any, user: Any) -> bool:
     return any(constant_time_compare(pruefwert, wert) for wert in gueltig)
 
 
+def aufraeumen() -> int:
+    """
+    Geräte löschen, deren Anmeldung abgelaufen oder beendet ist; liefert ihre Zahl. Vor einem Versand prüft
+    ``anmeldung_gilt`` das ohnehin. Ohne neue Benachrichtigung bliebe das Abonnement sonst liegen.
+    """
+    gueltig = Session.objects.filter(session_key=OuterRef("sitzung__session_key"), expire_date__gt=timezone.now())
+    return PushGeraet.objects.filter(~Exists(gueltig)).delete()[0]
+
+
 # ---------------------------------------------------------------------------
 # Wann
 # ---------------------------------------------------------------------------
@@ -172,17 +185,20 @@ def planen(notification: Notification) -> None:
     if not erwuenscht(prefs, notification.notification_type):
         return
     jetzt = timezone.now()
-    ende = ruhezeit_ende(prefs, jetzt) if prefs is not None else None
-    if ende is None:
+    ruhe = ruhezeit(prefs, jetzt) if prefs is not None else None
+    if ruhe is None:
         _einreihen(ziele, [notification.pk], schluessel=str(notification.pk), bis=jetzt + GILT)
     elif zeitplan_laeuft():
         from apps.events.tasks_backend import journal_backend
         from apps.work.background_tasks import push_nach_ruhezeit
 
+        beginn, ende = ruhe
+        # Was vor der Ruhezeit kam, hat das Gerät schon gezeigt
+        seit = max(beginn, notification.created_at - VORLAUF)
         journal_backend().enqueue_once(
             cast(Any, push_nach_ruhezeit),
             f"{recipient.pk}:{ende.isoformat()}",
-            [str(recipient.pk), notification.created_at.isoformat(), ende.isoformat()],
+            [str(recipient.pk), seit.isoformat(), ende.isoformat()],
             {},
             run_after=ende,
         )
@@ -309,6 +325,22 @@ def _abgeben(geraet: PushGeraet, daten: dict[str, Any], *, eilig: bool, ttl: int
     return True
 
 
+def _nach_der_ruhe(geraet: PushGeraet, kennungen: Sequence[str], ende: datetime) -> None:
+    """Begann die Ruhezeit nach dem Einreihen (der Pushdienst antwortete nicht), versucht es der Auftrag danach erneut."""
+    if not zeitplan_laeuft():
+        return
+    from apps.events.tasks_backend import journal_backend
+    from apps.work.background_tasks import push_an_geraet
+
+    journal_backend().enqueue_once(
+        cast(Any, push_an_geraet),
+        f"{_thema(*kennungen)}:{ende.isoformat()}:{geraet.pk}",
+        [str(geraet.pk), list(kennungen), (ende + GILT).isoformat()],
+        {},
+        run_after=ende,
+    )
+
+
 def an_geraet(geraet_id: str, kennungen: Sequence[str], bis: datetime) -> bool:
     """Auftrag je Gerät: eine oder mehrere Benachrichtigungen zeigen, soweit sie noch offen sind."""
     rest = int((bis - timezone.now()).total_seconds())
@@ -325,6 +357,10 @@ def an_geraet(geraet_id: str, kennungen: Sequence[str], bis: datetime) -> bool:
     prefs = NotificationPreference.objects.filter(membership=zeilen[0].recipient).first()
     offen = [zeile for zeile in zeilen if _hindernis(zeile, prefs) is None]
     if not offen:
+        return False
+    ende = ruhezeit_ende(prefs)
+    if ende is not None:
+        _nach_der_ruhe(geraet, [str(zeile.pk) for zeile in offen], ende)
         return False
     eilig = any(zeile.notification_type in EILIG for zeile in offen)
     return _abgeben(geraet, nutzlast(offen, geraet), eilig=eilig, ttl=rest)

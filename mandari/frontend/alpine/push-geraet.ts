@@ -10,6 +10,7 @@ import { showToast } from '../js/alpine/toast'
 import {
   ausschalten,
   einschalten,
+  erneuert,
   type Geraetestand,
   inhaltZeigen,
   moeglichkeit,
@@ -29,6 +30,8 @@ export const pushGeraet = defineComponent(() => ({
   beschaeftigt: false,
   /** Kontrollkästchen „Titel und Text“ */
   zeigen: false,
+  /** Die Wahl dazu ist unterwegs */
+  speichert: false,
   bekannt: { angeboten: false, geraet: null, inhalt_zeigen: false } as Geraetestand,
 
   async init() {
@@ -37,6 +40,8 @@ export const pushGeraet = defineComponent(() => ({
       this.lage = was
       return
     }
+    // Nach einer neuen Anmeldung richtet sich das Gerät vielleicht gerade still wieder ein
+    await erneuert()
     try {
       this.uebernehmen(await stand(this.adresse()))
     } catch {
@@ -77,12 +82,22 @@ export const pushGeraet = defineComponent(() => ({
     }
   },
 
+  /** Immer nur eine Anfrage zur Zeit: Was die Person währenddessen umschaltet, folgt danach; die letzte Wahl gilt. */
   async inhaltUmschalten() {
+    if (this.speichert) return
+    this.speichert = true
     try {
-      this.uebernehmen(await inhaltZeigen(this.adresse(), this.bekannt, this.zeigen))
+      let wahl: boolean
+      do {
+        wahl = this.zeigen
+        this.bekannt = await inhaltZeigen(this.adresse(), this.bekannt, wahl)
+      } while (this.zeigen !== wahl)
+      this.uebernehmen(this.bekannt)
     } catch (fehler) {
       this.zeigen = this.bekannt.inhalt_zeigen
       showToast(meldung(fehler), 'error')
+    } finally {
+      this.speichert = false
     }
   },
 

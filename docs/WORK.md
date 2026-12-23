@@ -587,9 +587,10 @@ und erscheint in mandari in der Glocke. Ob und wann dazu eine E-Mail geht, entsc
 | Nie, E-Mail aus oder Art abgewählt | keine |
 
 - **Gelesen heißt erledigt:** Was die Person in mandari vor dem Versand gelesen hat, steht in keiner Mail mehr.
-- **Rechte vor dem Versand:** Vor jedem Versuch prüft der Postausgang, ob die Person noch aktiv ist und den Bezug sehen
-  darf. Trifft das auf einen Eintrag einer Sammelmail nicht mehr zu, wird sie verworfen und der Rest neu geplant.
-- **Geänderte Einstellungen** gelten auch für schon Vorgemerktes.
+- **Prüfung vor jedem Versuch:** Der Postausgang fragt, ob die Person noch aktiv ist, den Bezug sehen darf und die Mail
+  noch will (nicht gelesen, nicht abbestellt). Trifft das auf einen Eintrag einer Sammelmail nicht mehr zu, wird sie
+  verworfen und der Rest neu geplant.
+- **Geänderte Einstellungen** gelten auch für schon Vorgemerktes. Was gerade fällig ist, verschiebt das Speichern nicht.
 - Förmliche Einladungen und Protokolle (`work.fraktion.*`) sind keine Benachrichtigungen. Sie gehen unabhängig davon.
 
 Den Stand trägt die Benachrichtigung selbst: `email_ab` (ab wann die Mail gehen darf) und `email_buendel` (zu welcher
@@ -632,7 +633,10 @@ ab; mehr als deren E-Mail-Einstellung lässt sich damit weder sehen noch ändern
 | `WEB_PUSH` | Push-Mitteilungen anbieten (Standard `true`); `false` blendet sie aus und verschickt nichts mehr |
 | `WEB_PUSH_DIENSTE` | weitere zulässige Pushdienste (Hosts, kommagetrennt) neben denen von Google, Mozilla, Apple und Microsoft |
 
-Gesammelt wird nur mit `TASKS_BACKEND=journal` und laufendem Worker. Ohne ihn geht jede Mail sofort und einzeln;
-Zusammenfassungen und Mails nach der Ruhezeit verschickt dann `python manage.py benachrichtigungen_versenden` per
-Crontab (etwa alle 15 Minuten). Push-Mitteilungen gehen ohne Worker gleich aus der Anfrage; nach einer Ruhezeit kommt dann
-keine Sammelmitteilung.
+Gesammelt wird mit `TASKS_BACKEND=journal`; Mails und Push-Mitteilungen verschickt dann der Worker. Steht er, wartet alles,
+bis er wieder läuft: Einen Ersatz gibt es in dieser Betriebsart nicht.
+
+Mit `TASKS_BACKEND=immediate` (Betrieb ohne Worker) geht jede Mail sofort und einzeln. Zusammenfassungen und Mails nach der
+Ruhezeit verschickt `python manage.py benachrichtigungen_versenden` per Crontab (etwa alle 15 Minuten); der Befehl
+wiederholt auch gescheiterte Mails, höchstens einen Tag lang. Push-Mitteilungen gehen gleich aus der Anfrage; nach einer
+Ruhezeit kommt keine Sammelmitteilung.

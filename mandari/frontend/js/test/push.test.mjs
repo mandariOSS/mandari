@@ -1,25 +1,30 @@
 /**
- * Tests für Push-Mitteilungen in diesem Browser (`frontend/js/push.ts`, Issue #1987): einschalten, ausschalten und nach
- * einer neuen Anmeldung still erneuern. Den ganzen Weg im Browser prüft `tests_e2e/test_push_geraet.py`.
+ * Tests für Push-Mitteilungen in diesem Browser (Issue #1987): einschalten, ausschalten und nach einer neuen Anmeldung
+ * still erneuern (`frontend/js/push.ts`), die Karte in den Einstellungen (`frontend/alpine/push-geraet.ts`) und der Klick
+ * auf eine Mitteilung (`templates/pwa/sw.js`). Den ganzen Weg im Browser prüft `tests_e2e/test_push_geraet.py`.
  *
  * Ausführen mit: npm run test:meldungen
- * (baut push.ts via esbuild nach CJS; Browser und Server werden nachgebildet)
+ * (baut die Module via esbuild nach CJS; Browser und Server werden nachgebildet)
  */
 
 import assert from 'node:assert/strict'
 import { execSync } from 'node:child_process'
 import { webcrypto } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import vm from 'node:vm'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const projectRoot = join(here, '..', '..', '..')
 const outFile = join(here, 'build', 'push.cjs')
 
-execSync(`npx esbuild frontend/js/push.ts --bundle --format=cjs --platform=node --outfile="${outFile}"`, {
+execSync(`npx esbuild --bundle --format=cjs --platform=node --outfile="${outFile}"`, {
   cwd: projectRoot,
-  stdio: 'inherit',
+  // Beide Module in einer Datei, damit die Karte denselben Stand sieht
+  input: "export * from './frontend/js/push'; export { pushGeraet } from './frontend/alpine/push-geraet'",
+  stdio: ['pipe', 'inherit', 'inherit'],
 })
 
 const ADRESSE = '/work/org/notifications/geraet/'
@@ -33,7 +38,7 @@ const speicher = {
   setItem: (name, wert) => ablage.set(name, wert),
   removeItem: (name) => ablage.delete(name),
 }
-const browser = { abo: null, naechste: 1, erlaubnis: 'granted', antwort: 'granted' }
+const browser = { abo: null, naechste: 1, erlaubnis: 'granted', antwort: 'granted', abbestellen: true }
 
 function neuesAbo(schluessel) {
   const endpoint = `https://push.example/${browser.naechste++}`
@@ -42,6 +47,7 @@ function neuesAbo(schluessel) {
     options: { applicationServerKey: schluessel.buffer.slice(0) },
     toJSON: () => ({ endpoint, keys: { p256dh: 'P', auth: 'A' } }),
     unsubscribe: async () => {
+      if (!browser.abbestellen) throw new Error('Pushdienst antwortet nicht')
       browser.abo = null
       return true
     },
@@ -80,29 +86,35 @@ globalThis.window = {
   matchMedia: () => ({ matches: false }),
   PushManager: class {},
   Notification,
+  dispatchEvent: (ereignis) => meldungen.push(ereignis.detail.type),
 }
-globalThis.document = { querySelector: () => null, cookie: '' }
+globalThis.document = { querySelector: () => null, cookie: '', body: { dataset: {} } }
+const meldungen = []
 
 // --- Server ----------------------------------------------------------------------------------
-const server = { anmeldung: 's1', geraet: null, anfragen: [], fehler: null }
+const server = { anmeldung: 's1', geraet: null, inhalt: false, anfragen: [], fehler: null, erreichbar: true, abrufe: 0 }
 globalThis.fetch = async (adresse, wahl = {}) => {
   assert.equal(adresse, ADRESSE)
   const antwort = (status, inhalt) => ({ ok: status < 400, status, json: async () => inhalt })
   if (wahl.method !== 'POST') {
+    server.abrufe++
+    if (!server.erreichbar) throw new TypeError('Failed to fetch')
     return antwort(200, {
       angeboten: true,
       schluessel: SCHLUESSEL,
       anmeldung: server.anmeldung,
       geraet: server.geraet,
-      inhalt_zeigen: false,
+      inhalt_zeigen: server.inhalt,
     })
   }
   const daten = JSON.parse(wahl.body)
   server.anfragen.push(daten)
+  await new Promise((fertig) => setImmediate(fertig))
   if (server.fehler) return antwort(422, { meldung: server.fehler })
   if (daten.aktion === 'einrichten') server.geraet = daten.endpoint
   if (daten.aktion === 'entfernen') server.geraet = null
-  return antwort(200, { geraet: server.geraet, inhalt_zeigen: Boolean(daten.inhalt_zeigen) })
+  if (daten.aktion === 'aendern') server.inhalt = daten.inhalt_zeigen
+  return antwort(200, { geraet: server.geraet, inhalt_zeigen: server.inhalt })
 }
 
 const push = createRequire(import.meta.url)(outFile)
@@ -171,5 +183,104 @@ server.fehler = null
 browser.antwort = 'denied'
 await assert.rejects(push.einschalten(ADRESSE, KONTO, stand), /Ohne Erlaubnis/)
 aktionen()
+browser.antwort = 'granted'
+browser.erlaubnis = 'granted'
+
+// Der Browser gibt das Abonnement gerade nicht zurück: Ausgeschaltet ist trotzdem, der Server schickt nichts mehr
+stand = await push.einschalten(ADRESSE, KONTO, await push.stand(ADRESSE))
+browser.abbestellen = false
+stand = await push.ausschalten(ADRESSE, KONTO, stand)
+assert.equal(stand.geraet, null)
+browser.abbestellen = true
+aktionen()
+
+// --- Einmal je Tab und Anmeldung prüfen ----------------------------------------------------------
+await push.einschalten(ADRESSE, KONTO, await push.stand(ADRESSE))
+aktionen()
+const seiteOeffnen = async (anmeldung) => {
+  document.body.dataset = { orgSlug: 'org', konto: KONTO, anmeldung }
+  server.abrufe = 0
+  push.installPushErneuern()
+  await push.erneuert()
+  return server.abrufe
+}
+server.erreichbar = false
+assert.equal(await seiteOeffnen('a1'), 1)
+server.erreichbar = true
+assert.equal(await seiteOeffnen('a1'), 1, 'die erste Prüfung scheiterte, die nächste Seite holt sie nach')
+assert.equal(await seiteOeffnen('a1'), 0, 'danach nicht mehr')
+// Abgemeldet und im selben Tab wieder angemeldet
+server.anmeldung = 's4'
+server.geraet = null
+assert.equal(await seiteOeffnen('a2'), 1)
+assert.deepEqual(aktionen(), ['einrichten'])
+
+// --- Karte in den Einstellungen --------------------------------------------------------------------
+const karte = Object.assign(push.pushGeraet(), { $root: { dataset: { adresse: ADRESSE, konto: KONTO } } })
+server.anmeldung = 's5'
+server.geraet = null
+document.body.dataset.anmeldung = 'a3'
+push.installPushErneuern()
+await karte.init()
+assert.equal(karte.lage, 'an', 'wartet, bis sich das Gerät still wieder eingerichtet hat')
+aktionen()
+
+// Schnell umgeschaltet: eine Anfrage zur Zeit, die letzte Wahl gilt
+karte.zeigen = true
+const erste = karte.inhaltUmschalten()
+karte.zeigen = false
+await karte.inhaltUmschalten()
+karte.zeigen = true
+karte.zeigen = false
+await erste
+assert.deepEqual(
+  server.anfragen.splice(0).map((anfrage) => anfrage.inhalt_zeigen),
+  [true, false],
+)
+assert.deepEqual([karte.zeigen, server.inhalt, meldungen], [false, false, []])
+server.fehler = 'Das ging nicht.'
+karte.zeigen = true
+await karte.inhaltUmschalten()
+assert.deepEqual([karte.zeigen, meldungen.splice(0)], [false, ['error']], 'zurück auf den Stand des Servers')
+server.fehler = null
+karte.zeigen = true
+await karte.inhaltUmschalten()
+assert.equal(server.inhalt, true, 'nach einem Fehler geht es weiter')
+
+// --- Klick auf eine Mitteilung (Service Worker) ------------------------------------------------------
+const ORT = 'https://mandari.example'
+const LAUSCHER = {}
+const offene = []
+const neue = []
+vm.runInNewContext(readFileSync(join(projectRoot, 'templates', 'pwa', 'sw.js'), 'utf8'), {
+  URL,
+  self: {
+    addEventListener: (name, fn) => {
+      LAUSCHER[name] = fn
+    },
+    location: { origin: ORT },
+    navigator: { userAgent: 'Chrome' },
+    clients: { matchAll: async () => offene, openWindow: async (adresse) => neue.push(adresse) },
+  },
+})
+const klick = async (ziel) => {
+  let fertig
+  LAUSCHER.notificationclick({
+    notification: { close() {}, data: { ziel } },
+    waitUntil: (versprechen) => {
+      fertig = versprechen
+    },
+  })
+  await fertig
+}
+const nachVorn = []
+const fenster = (pfad) => ({ url: ORT + pfad, postMessage() {}, focus: async () => nachVorn.push(pfad) })
+offene.push(fenster('/work/org/tasks/1/'), fenster('/work/org/tasks/1/?ansicht=liste&benachrichtigung=alt#kommentare'))
+await klick('/work/org/tasks/1/?ansicht=liste&benachrichtigung=neu#kommentare')
+await klick('/work/org/tasks/1/?benachrichtigung=neu')
+assert.deepEqual(nachVorn, ['/work/org/tasks/1/?ansicht=liste&benachrichtigung=alt#kommentare', '/work/org/tasks/1/'])
+assert.deepEqual(neue, [])
+await klick('/work/org/tasks/1/?benachrichtigung=neu#verlauf')
+assert.deepEqual(neue, [`${ORT}/work/org/tasks/1/?benachrichtigung=neu#verlauf`], 'andere Stelle: neues Fenster')
 
 console.log('push: ok')

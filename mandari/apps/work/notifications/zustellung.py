@@ -15,7 +15,8 @@ Mail, zu der eine Benachrichtigung gehört: ihre eigene Kennung bei einer einzel
 leer ist, wartet sie auf den Zeitplan ``benachrichtigungen_buendeln`` (``apps/work/schedules.py``, jede Minute).
 
 Ohne Worker (``TASKS_BACKEND=immediate``) gibt es keinen Zeitplan. Dann gehen Mails wie bisher sofort und einzeln;
-Zusammenfassungen und Mails nach der Ruhezeit verschickt ``manage.py benachrichtigungen_versenden`` (Crontab).
+Zusammenfassungen und Mails nach der Ruhezeit verschickt ``manage.py benachrichtigungen_versenden`` (Crontab). Der Befehl
+wiederholt auch, was sich nicht versenden ließ; mit Worker übernimmt das dessen Warteschlange.
 
 Abbestellen (RFC 8058): Jede Mail trägt einen signierten Link, mit dem das Mailprogramm oder die Person ohne Anmeldung
 die Mails einer Organisation beendet oder auf eine Zusammenfassung umstellt (``abbestell_link``, ``umstellen``).
@@ -59,6 +60,11 @@ HOECHSTENS_IN_MAIL: Final = 25
 #: Höchstens so viele Empfängerinnen je Lauf; der Rest folgt im nächsten
 EMPFAENGER_JE_LAUF: Final = 500
 
+#: Nur ohne Worker: Einen gescheiterten Versand versucht der nächste Lauf von ``benachrichtigungen_versenden`` erneut,
+#: frühestens nach dieser Zeit (er könnte noch laufen) und höchstens so lange nach dem geplanten Zeitpunkt
+ERNEUT_NACH: Final = timedelta(minutes=10)
+AUFGEBEN_NACH: Final = timedelta(days=1)
+
 #: Parameter im Link einer Mail oder Push-Mitteilung: Die geöffnete Seite in Work markiert die Benachrichtigung damit als
 #: gelesen (``static/js/notifications.js``)
 KENNUNG_IM_LINK: Final = "benachrichtigung"
@@ -96,19 +102,25 @@ def _uhrzeit(wert: Any) -> time | None:
     return wert if isinstance(wert, time) else None
 
 
-def ruhezeit_ende(prefs: NotificationPreference, jetzt: datetime | None = None) -> datetime | None:
-    """Ende der laufenden Ruhezeit oder ``None``, wenn gerade keine gilt."""
+def ruhezeit(prefs: NotificationPreference, jetzt: datetime | None = None) -> tuple[datetime, datetime] | None:
+    """Beginn und Ende der laufenden Ruhezeit oder ``None``, wenn gerade keine gilt."""
     beginn, ende = _uhrzeit(prefs.quiet_hours_start), _uhrzeit(prefs.quiet_hours_end)
     if not prefs.quiet_hours_enabled or beginn is None or ende is None or beginn == ende:
         return None
     lokal = timezone.localtime(jetzt)
     uhr = lokal.time()
     if beginn < ende:
-        return _ortszeit(lokal, ende) if beginn <= uhr < ende else None
+        return (_ortszeit(lokal, beginn), _ortszeit(lokal, ende)) if beginn <= uhr < ende else None
     # Über Mitternacht, etwa 22:00 bis 07:00
     if uhr >= beginn:
-        return _ortszeit(lokal + timedelta(days=1), ende)
-    return _ortszeit(lokal, ende) if uhr < ende else None
+        return _ortszeit(lokal, beginn), _ortszeit(lokal + timedelta(days=1), ende)
+    return (_ortszeit(lokal - timedelta(days=1), beginn), _ortszeit(lokal, ende)) if uhr < ende else None
+
+
+def ruhezeit_ende(prefs: NotificationPreference | None, jetzt: datetime | None = None) -> datetime | None:
+    """Ende der laufenden Ruhezeit oder ``None``, wenn gerade keine gilt."""
+    grenzen = ruhezeit(prefs, jetzt) if prefs is not None else None
+    return grenzen[1] if grenzen else None
 
 
 def naechste_zusammenfassung(prefs: NotificationPreference, jetzt: datetime | None = None) -> datetime:
@@ -205,7 +217,8 @@ def planen(notification: Notification) -> None:
 def neu_planen(membership: Any) -> int:
     """
     Nach geänderten Einstellungen: Vorgemerktes auf den neuen Zeitpunkt legen oder verwerfen. Wer von „Wöchentlich“ auf
-    „Sofort“ wechselt, bekommt Gesammeltes mit dem nächsten Lauf; wer Mails abstellt, keine mehr.
+    „Sofort“ wechselt, bekommt Gesammeltes mit dem nächsten Lauf; wer Mails abstellt, keine mehr. Was schon fällig ist und
+    nur noch auf den Lauf wartet, bleibt fällig, sonst verschöbe jedes Speichern die Zusammenfassung um einen Tag.
     """
     prefs = NotificationPreference.objects.filter(membership=membership).first()
     if prefs is None:
@@ -215,8 +228,12 @@ def neu_planen(membership: Any) -> int:
     for notification in _vorgemerkt().filter(recipient=membership):
         ab: datetime | None = None
         if mail_erwuenscht(prefs, notification.notification_type):
-            sammeln = prefs.email_digest in ("daily", "weekly")
-            ab = naechste_zusammenfassung(prefs, jetzt) if sammeln else ruhezeit_ende(prefs, jetzt) or jetzt
+            if notification.email_ab <= jetzt:
+                ab = ruhezeit_ende(prefs, jetzt) or notification.email_ab
+            elif prefs.email_digest in ("daily", "weekly"):
+                ab = naechste_zusammenfassung(prefs, jetzt)
+            else:
+                ab = ruhezeit_ende(prefs, jetzt) or jetzt
         if ab != notification.email_ab:
             Notification.objects.filter(pk=notification.pk).update(email_ab=ab)
             geaendert += 1
@@ -233,17 +250,39 @@ def _vorgemerkt() -> Any:
     return Notification.objects.filter(email_ab__isnull=False, email_buendel__isnull=True, email_sent=False)
 
 
+def _gescheiterte_vormerken(jetzt: datetime) -> None:
+    """
+    Ohne Worker wiederholt niemand einen gescheiterten Versand (Mailserver nicht erreichbar, Prozess beendet): Was einer
+    Mail zugeordnet, aber nicht versendet ist, wartet wieder auf den Lauf. Nach ``AUFGEBEN_NACH`` steht es nur noch in
+    mandari.
+    """
+    Notification.objects.filter(
+        email_buendel__isnull=False,
+        email_sent=False,
+        email_ab__gt=jetzt - AUFGEBEN_NACH,
+        email_ab__lte=jetzt - ERNEUT_NACH,
+    ).update(email_buendel=None)
+
+
 def buendeln(jetzt: datetime | None = None) -> dict[str, int]:
     """
     Zeitplan: fällige Benachrichtigungen je Mitgliedschaft zu einer Mail zusammenfassen und einreihen.
 
     Ist eine fällig, kommt alles Vorgemerkte der Person mit, sonst folgte kurz darauf die nächste Mail. Gelesenes
-    entfällt. Zuordnen und Einreihen stehen in einer Transaktion: Ein Abbruch lässt nichts halb zugeordnet zurück.
+    entfällt. Mit Worker stehen Zuordnen und Einreihen in einer Transaktion: Ein Abbruch lässt nichts halb zugeordnet
+    zurück. Ohne ihn geht die Mail gleich hier hinaus, nach der Transaktion; scheitert sie, sind die übrigen Personen
+    trotzdem an der Reihe, und der nächste Lauf versucht sie erneut (``_gescheiterte_vormerken``).
     """
+    from django.tasks import TaskResultStatus
+
     from apps.events.tasks_backend import enqueue_once
     from apps.work.background_tasks import benachrichtigungen_mailen
 
+    auftrag = cast(Any, benachrichtigungen_mailen)
     jetzt = jetzt or timezone.now()
+    mit_worker = zeitplan_laeuft()
+    if not mit_worker:
+        _gescheiterte_vormerken(jetzt)
     faellig = _vorgemerkt().filter(email_ab__lte=jetzt).order_by().values_list("recipient_id", flat=True).distinct()
     ergebnis = {"mails": 0, "benachrichtigungen": 0, "gelesen": 0}
     for recipient_id in list(faellig[:EMPFAENGER_JE_LAUF]):
@@ -263,7 +302,11 @@ def buendeln(jetzt: datetime | None = None) -> dict[str, int]:
                 continue
             kennung = uuid.uuid4()
             Notification.objects.filter(pk__in=offen).update(email_buendel=kennung)
-            enqueue_once(cast(Any, benachrichtigungen_mailen), str(kennung), str(kennung))
+            if mit_worker:
+                enqueue_once(auftrag, str(kennung), str(kennung))
+        if not mit_worker and auftrag.enqueue(str(kennung)).status == TaskResultStatus.FAILED:
+            logger.warning("Sammelmail %s nicht versendet, der nächste Lauf versucht es erneut", kennung)
+            continue
         ergebnis["mails"] += 1
         ergebnis["benachrichtigungen"] += len(offen)
     return ergebnis
@@ -279,6 +322,8 @@ def noch_zustellen(notification: Notification, prefs: NotificationPreference | N
         return "announcement withdrawn"
     if not mail_erwuenscht(prefs, notification.notification_type):
         return "email disabled for this type"
+    if not cast(Any, notification.recipient).user.email:
+        return "recipient has no email address"
     return _empfaenger_hindernis(notification)
 
 
@@ -298,6 +343,11 @@ def buendel_senden(kennung: str) -> int:
     offen = [zeile for zeile in zeilen if zeile not in entfallen]
     if not offen:
         return 0
+    ende = ruhezeit_ende(prefs)
+    if ende is not None:
+        # Seit dem Einreihen hat die Ruhezeit begonnen: danach mit allem, was bis dahin noch kommt
+        Notification.objects.filter(pk__in=[zeile.pk for zeile in offen]).update(email_ab=ende, email_buendel=None)
+        return 0
     senden(offen, prefs, schluessel=f"{SCHLUESSEL_BUENDEL}{kennung}")
     return len(offen)
 
@@ -306,21 +356,20 @@ def buendel_zustellen(kennung: str) -> bool:
     """
     Prüfung des Postausgangs vor jedem Versuch: Darf die Sammelmail so noch hinaus?
 
-    Hat die Person einen der Bezüge inzwischen verloren (oder ist der Eintrag gelöscht), wird die ganze Mail verworfen
-    und der Rest neu vorgemerkt: Eine fertige Mail lässt sich nicht kürzen.
+    Hat die Person einen Eintrag inzwischen gelesen, die Art abbestellt oder den Bezug verloren, wird die ganze Mail
+    verworfen und der Rest neu vorgemerkt: Eine fertige Mail lässt sich nicht kürzen.
     """
-    from apps.work.background_tasks import _empfaenger_hindernis
-
     zeilen = list(Notification.objects.filter(email_buendel=kennung).select_related("recipient__user"))
     if not zeilen:
         return False
-    verborgen = [zeile.pk for zeile in zeilen if _empfaenger_hindernis(zeile) is not None]
-    if not verborgen:
+    prefs = NotificationPreference.objects.filter(membership=zeilen[0].recipient).first()
+    entfallen = [zeile.pk for zeile in zeilen if noch_zustellen(zeile, prefs) is not None]
+    if not entfallen:
         return True
-    rest = [zeile.pk for zeile in zeilen if zeile.pk not in verborgen]
+    rest = [zeile.pk for zeile in zeilen if zeile.pk not in entfallen]
     neu: dict[str, Any] = {"email_buendel": None, "email_sent": False, "email_sent_at": None}
-    Notification.objects.filter(pk__in=verborgen).update(email_ab=None, **neu)
-    Notification.objects.filter(pk__in=rest).update(email_ab=timezone.now(), **neu)
+    Notification.objects.filter(pk__in=entfallen).update(email_ab=None, **neu)
+    Notification.objects.filter(pk__in=rest).update(email_ab=ruhezeit_ende(prefs) or timezone.now(), **neu)
     logger.info("Sammelmail %s verworfen, %s Benachrichtigung(en) neu vorgemerkt", kennung, len(rest))
     return False
 

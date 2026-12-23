@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 from datetime import datetime, time, timedelta
 from email import policy
-from typing import Any
+from typing import Any, cast
 from unittest import mock
 from zoneinfo import ZoneInfo
 
@@ -21,10 +21,11 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.common.mail import Mail
-from apps.common.tests.factories import MembershipFactory, OrganizationFactory
+from apps.common.tests.factories import OrganizationFactory
 from apps.events.models import Task as TaskRow
 from apps.events.task_runner import run_pending
 from apps.events.tasks_backend import JournalBackend
+from apps.tenants.models import Membership
 from apps.work.background_tasks import benachrichtigungsmail_zustellen
 from apps.work.notifications import zustellung
 from apps.work.notifications.models import (
@@ -101,6 +102,16 @@ def test_ende_der_ruhezeit_ueber_mitternacht(jetzt: datetime, ende: datetime | N
     assert zustellung.ruhezeit_ende(prefs, jetzt) == ende
     prefs.quiet_hours_enabled = False
     assert zustellung.ruhezeit_ende(prefs, jetzt) is None
+
+
+def test_grenzen_der_ruhezeit() -> None:
+    prefs = NotificationPreference(quiet_hours_enabled=True, quiet_hours_start=time(22), quiet_hours_end=time(7))
+    grenzen = datetime(2026, 12, 23, 22, 0, tzinfo=BERLIN), datetime(2026, 12, 24, 7, 0, tzinfo=BERLIN)
+    for jetzt in (grenzen[0], datetime(2026, 12, 24, 3, 0, tzinfo=BERLIN)):
+        assert zustellung.ruhezeit(prefs, jetzt) == grenzen
+    prefs.quiet_hours_start, prefs.quiet_hours_end = time(12), time(13)
+    mittags = datetime(2026, 12, 23, 12, 0, tzinfo=BERLIN), datetime(2026, 12, 23, 13, 0, tzinfo=BERLIN)
+    assert zustellung.ruhezeit(prefs, mittags[0] + timedelta(minutes=5)) == mittags
 
 
 def test_ruhezeit_am_tag_und_mit_vorgabe_als_text() -> None:
@@ -228,22 +239,49 @@ def test_zurueckgezogene_ankuendigung_kommt_nicht_per_mail(mitglied: Any) -> Non
 # -- Ruhezeit und Zusammenfassung -------------------------------------------------------------
 
 
-def test_ruhezeit_verschiebt_statt_zu_verwerfen(journal: JournalBackend, mitglied: Any) -> None:
+def _ruhezeit_laeuft(mitglied: Any, **werte: Any) -> None:
     jetzt = timezone.localtime()
     _prefs(
         mitglied,
         quiet_hours_enabled=True,
         quiet_hours_start=(jetzt - timedelta(hours=1)).time().replace(second=0, microsecond=0),
         quiet_hours_end=(jetzt + timedelta(hours=1)).time().replace(second=0, microsecond=0),
+        **werte,
     )
+
+
+def test_ruhezeit_verschiebt_statt_zu_verwerfen(journal: JournalBackend, mitglied: Any) -> None:
+    _ruhezeit_laeuft(mitglied)
     erste, zweite = _melden(mitglied, "Erste"), _melden(mitglied, "Zweite")
     assert erste.email_ab is not None and erste.email_ab > timezone.now()
     assert erste.email_ab == zweite.email_ab and not TaskRow.objects.exists()
 
+    _prefs(mitglied, quiet_hours_enabled=False)
     _faellig_machen(mitglied)
     zustellung.buendeln()
     run_pending()
     assert len(mail.outbox) == 1 and "Erste" in mail.outbox[0].body and "Zweite" in mail.outbox[0].body
+
+
+@pytest.mark.parametrize("digest", ["instant", "daily"])
+def test_ruhezeit_beginnt_vor_dem_versand(journal: JournalBackend, mitglied: Any, digest: str) -> None:
+    """Der Auftrag wartete länger als gedacht: In der Ruhezeit geht auch er nicht mehr hinaus."""
+    _prefs(mitglied, email_digest=digest)
+    _melden(mitglied, "Erste")
+    if digest == "daily":
+        _faellig_machen(mitglied)
+        assert zustellung.buendeln()["mails"] == 1
+    _ruhezeit_laeuft(mitglied, email_digest=digest)
+    assert run_pending() == 1
+    notification = Notification.objects.get()
+    assert mail.outbox == [] and notification.email_buendel is None and not notification.email_sent
+    assert notification.email_ab is not None and notification.email_ab > timezone.now()
+
+    _prefs(mitglied, quiet_hours_enabled=False)
+    _faellig_machen(mitglied)
+    zustellung.buendeln()
+    run_pending()
+    assert len(mail.outbox) == 1
 
 
 @pytest.mark.parametrize(
@@ -265,6 +303,33 @@ def test_zusammenfassung_auch_ohne_worker_per_befehl(mitglied: Any, digest: str,
     assert "Meldung 26" in mail.outbox[0].body and "Meldung 01" not in mail.outbox[0].body, "die neuesten"
     call_command("benachrichtigungen_versenden")
     assert len(mail.outbox) == 1
+
+
+def test_ohne_worker_versucht_der_naechste_lauf_gescheitertes_erneut(org: Any, make_member: Any, mitglied: Any) -> None:
+    zweites = make_member(org, ["dashboard.view"], email="zweite@example.org")
+    _prefs(zweites, email_digest="daily")
+    _melden(zweites, "Zusammenfassung")
+    _faellig_machen(zweites)
+    senden = zustellung.senden
+
+    def gestoert(offen: Any, *args: Any, **kwargs: Any) -> None:
+        if offen[0].recipient_id == mitglied.pk:
+            raise ConnectionRefusedError
+        senden(offen, *args, **kwargs)
+
+    with mock.patch.object(zustellung, "senden", side_effect=gestoert):
+        sofort = _melden(mitglied, "Sofort")
+        assert sofort.email_buendel is not None and not sofort.email_sent
+        assert zustellung.buendeln()["mails"] == 1, "eben erst gescheitert; die andere Person bekommt ihre Mail"
+        spaeter = timezone.now() + zustellung.ERNEUT_NACH + timedelta(seconds=1)
+        assert zustellung.buendeln(spaeter)["mails"] == 0, "wieder gescheitert, kein Abbruch"
+    assert [m.to for m in mail.outbox] == [["zweite@example.org"]]
+
+    zu_spaet = timezone.now() + zustellung.AUFGEBEN_NACH + timedelta(hours=1)
+    assert zustellung.buendeln(zu_spaet)["mails"] == 0, "nach einem Tag gibt der Lauf auf"
+    assert zustellung.buendeln(spaeter)["mails"] == 1
+    assert mail.outbox[1].subject == f"Sofort ({org.name})"
+    assert zustellung.buendeln(spaeter)["mails"] == 0
 
 
 @pytest.mark.parametrize("werte", [{"email_digest": "never"}, {"email_enabled": False}])
@@ -290,6 +355,19 @@ def test_geaenderte_einstellung_zieht_vorgemerktes_mit(journal: JournalBackend, 
     organisation_services.update_notification_preferences(mitglied, email_enabled=False)
     sitzung.refresh_from_db()
     assert sitzung.email_ab is None
+
+
+def test_speichern_verschiebt_eine_faellige_zusammenfassung_nicht(journal: JournalBackend, mitglied: Any) -> None:
+    _prefs(mitglied, email_digest="daily")
+    _melden(mitglied)
+    _faellig_machen(mitglied)
+    organisation_services.update_notification_preferences(mitglied, email_digest="daily")
+    assert zustellung.buendeln()["mails"] == 1
+
+    Notification.objects.update(email_buendel=None)
+    _ruhezeit_laeuft(mitglied)
+    zustellung.neu_planen(mitglied)
+    assert zustellung.buendeln()["mails"] == 0, "in der Ruhezeit wartet auch Fälliges"
 
 
 def test_umstellung_vor_dem_sofortversand(journal: JournalBackend, mitglied: Any) -> None:
@@ -331,6 +409,37 @@ def test_sammelmail_im_postausgang_ohne_verlorenen_bezug(journal: JournalBackend
     assert not verloren.email_sent
     assert not benachrichtigungsmail_zustellen(schluessel), "das alte Bündel gibt es nicht mehr"
     assert not benachrichtigungsmail_zustellen("work.benachrichtigung:buendel:keine-kennung")
+
+
+@pytest.mark.parametrize("anlass", ["gelesen", "abbestellt"])
+def test_wartende_mail_im_postausgang_gelesen_oder_abbestellt(
+    journal: JournalBackend, settings: Any, mitglied: Any, anlass: str
+) -> None:
+    settings.MAIL_QUEUE = ["work.benachrichtigung"]
+    einzeln = _melden(mitglied, "Einzeln")
+    aufgabe = _melden(mitglied, "Aufgabe")
+    _melden(mitglied, "Sitzung", art=NotificationType.MEETING_UPDATED)
+    assert run_pending(limit=1) == 1
+    # Beide Mails liegen im Postausgang und warten, etwa auf den Mailserver
+    TaskRow.objects.filter(status="wartend").update(run_after=timezone.now() + timedelta(hours=1))
+    _faellig_machen(mitglied)
+    zustellung.buendeln()
+    assert run_pending(limit=1) == 1
+    aufgabe.refresh_from_db()
+    assert aufgabe.email_sent, "zum Versand angenommen"
+    schluessel = [f"work.benachrichtigung:{einzeln.pk}", f"work.benachrichtigung:buendel:{aufgabe.email_buendel}"]
+    assert all(benachrichtigungsmail_zustellen(eintrag) for eintrag in schluessel)
+
+    if anlass == "gelesen":
+        Notification.objects.filter(pk__in=[einzeln.pk, aufgabe.pk]).update(is_read=True)
+    else:
+        _prefs(mitglied, type_settings={NotificationType.TASK_ASSIGNED.value: {"email": False}})
+    TaskRow.objects.filter(status="wartend").update(run_after=timezone.now() - timedelta(seconds=1))
+    run_pending()
+    assert mail.outbox == [], "beide verworfen"
+    assert zustellung.buendeln() == {"mails": 1, "benachrichtigungen": 1, "gelesen": 0}, "der Rest kommt neu"
+    run_pending()
+    assert [m.subject for m in mail.outbox] == [f"Sitzung ({mitglied.organization.name})"]
 
 
 def test_deaktivierte_person_bekommt_keine_zusammenfassung(mitglied: Any) -> None:
@@ -417,8 +526,8 @@ def test_link_einer_geloeschten_mitgliedschaft(client: Client, mitglied: Any) ->
 
 def test_link_wirkt_nur_auf_seine_mitgliedschaft(client: Client, org: Any, mitglied: Any, make_member: Any) -> None:
     """Weder dieselbe Person in einer anderen Organisation noch ein anderes Mitglied; Kennung austauschen geht nicht."""
-    andere_org: Any = OrganizationFactory()
-    gleiche_person: Any = MembershipFactory(user=mitglied.user, organization=andere_org)
+    andere_org = cast(Any, OrganizationFactory)()
+    gleiche_person = Membership.objects.create(user=mitglied.user, organization=andere_org)
     kollegin = make_member(org, ["dashboard.view"], email="kollegin@example.org")
     for person in (mitglied, gleiche_person, kollegin):
         _prefs(person, email_enabled=True, email_digest="instant")

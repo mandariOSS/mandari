@@ -762,6 +762,10 @@ function seite(browser, antworten, { sichtbar = true, bereit = true, zusatz = ''
           angaben.signal.addEventListener('abort', () => abgelehnt(new Error('abgebrochen')))
         })
       }
+      if (antworten[0] === OHNE_NETZ) {
+        antworten.shift()
+        throw new Error('kein Netz')
+      }
       // Ein Eintrag darf ein Versprechen sein: So lässt sich eine Antwort im Test verzögern
       const antwort = await (antworten.shift() ?? { notifications: [], count: 0 })
       return { ok: true, json: async () => antwort }
@@ -774,6 +778,8 @@ function seite(browser, antworten, { sichtbar = true, bereit = true, zusatz = ''
 const warten = () => new Promise((fertig) => setImmediate(fertig))
 /** Platzhalter in der Liste der Antworten: Dieser Abruf bekommt keine Antwort */
 const HAENGT = Symbol('hängt')
+/** Dieser Abruf scheitert sofort */
+const OHNE_NETZ = Symbol('ohne Netz')
 const meldung = (nr, zeit) => ({
   id: `n${nr}`,
   title: `Titel ${nr}`,
@@ -1063,14 +1069,53 @@ await asyncTest('Aus einer Mitteilung oder Mail geöffnet: gelesen, die Kennung 
   assert.deepEqual(fremd.abrufe, [LATEST], 'nur Kennungen')
 })
 
+/** Der Service Worker fragt, ob die Seite die Benachrichtigung selbst zeigt; liefert ihre Antworten bis hierher */
+async function mitteilungEingetroffen(s) {
+  const antworten = []
+  s.arbeiter.message({ data: { art: 'benachrichtigung' }, ports: [{ postMessage: (wert) => antworten.push(wert.zeigt) }] })
+  assert.deepEqual(antworten, [], 'erst nach dem Abruf')
+  await warten()
+  return antworten
+}
+
+await asyncTest('Push-Mitteilung: Die Seite sagt nur zu, was sie wirklich zeigt', async () => {
+  const mitStand = () => {
+    const browser = speicher()
+    browser.setItem(SCHLUESSEL, T1)
+    return browser
+  }
+  // Ein Abruf ist schon unterwegs und kennt die neue Benachrichtigung noch nicht: Der zweite bringt sie
+  let antworten
+  const unterwegs = new Promise((fertig) => {
+    antworten = fertig
+  })
+  const s = seite(mitStand(), [unterwegs, { notifications: [meldung(2, T2)], count: 1 }])
+  await warten()
+  const zusagen = []
+  s.arbeiter.message({ data: { art: 'benachrichtigung' }, ports: [{ postMessage: (wert) => zusagen.push(wert.zeigt) }] })
+  await warten()
+  assert.deepEqual([zusagen, s.abrufe.length], [[], 1])
+  antworten({ notifications: [], count: 0 })
+  await warten()
+  assert.deepEqual([zusagen, s.abrufe.length, s.gezeigt.length], [[true], 2, 1])
+
+  // Der Abruf scheitert: Die Mitteilung des Geräts übernimmt
+  const ohneNetz = seite(mitStand(), [{ notifications: [], count: 0 }, OHNE_NETZ])
+  await warten()
+  assert.deepEqual(await mitteilungEingetroffen(ohneNetz), [false])
+
+  // Erster Besuch in diesem Browser: Die Seite holt nichts nach, sie merkt sich nur den Stand
+  const neu = seite(speicher(), [OHNE_NETZ, { notifications: [meldung(1, T1)], count: 1 }])
+  await warten()
+  assert.deepEqual(await mitteilungEingetroffen(neu), [false])
+  assert.deepEqual(neu.gezeigt, [])
+})
+
 await asyncTest('Push-Mitteilung bei offener Seite: Die Seite fragt ab und zeigt sie selbst, im Hintergrund nicht', async () => {
   for (const sichtbar of [true, false]) {
     const s = seite(speicher(), [], { sichtbar })
     await warten()
-    const antworten = []
-    s.arbeiter.message({ data: { art: 'benachrichtigung' }, ports: [{ postMessage: (wert) => antworten.push(wert.zeigt) }] })
-    assert.deepEqual(antworten, [sichtbar])
-    await warten()
+    assert.deepEqual(await mitteilungEingetroffen(s), [sichtbar])
     s.arbeiter.message({ data: { art: 'geoeffnet', ziel: `https://mandari.example/work/fraktion/tasks/?benachrichtigung=${KENNUNG}` }, ports: [] })
     await warten()
     assert.equal(s.abrufe.filter((adresse) => adresse === GELESEN_ADRESSE).length, 1)

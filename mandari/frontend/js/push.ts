@@ -149,7 +149,8 @@ export async function einschalten(adresse: string, konto: string, bekannt: Gerae
 export async function ausschalten(adresse: string, konto: string, bekannt: Geraetestand): Promise<Geraetestand> {
   const neu = await senden(adresse, { aktion: 'entfernen', geraet: bekannt.geraet })
   merkerSchreiben(konto, null)
-  await abbestellen()
+  // Der Server schickt nichts mehr. Gibt der Browser das Abonnement gerade nicht zurück, bleibt es ungenutzt liegen.
+  await abbestellen().catch(() => undefined)
   return { ...bekannt, ...neu }
 }
 
@@ -190,16 +191,28 @@ export async function erneuern(adresse: string, konto: string): Promise<void> {
 
 const ERNEUERT = 'mandari:push-geprueft'
 
-/** Einmal je Tab prüfen, ob das Gerät noch eingerichtet ist (Work-Seiten, `data-org-slug` und `data-konto` am `body`). */
+let pruefung: Promise<void> = Promise.resolve()
+
+/** Ist die stille Prüfung dieser Seite fertig? Die Einstellungen zeigen erst danach, ob das Gerät eingerichtet ist. */
+export function erneuert(): Promise<void> {
+  return pruefung
+}
+
+/**
+ * Einmal je Tab und Anmeldung prüfen, ob das Gerät noch eingerichtet ist (Work-Seiten, `data-org-slug`, `data-konto` und
+ * `data-anmeldung` am `body`). Gelang die Prüfung nicht, etwa ohne Netz, holt die nächste Seite sie nach.
+ */
 export function installPushErneuern(): void {
-  const { orgSlug, konto } = document.body.dataset
+  const { orgSlug, konto, anmeldung } = document.body.dataset
   if (!orgSlug || !konto) return
+  const geprueft = `${konto}:${anmeldung ?? ''}`
   try {
-    if (window.sessionStorage.getItem(ERNEUERT) === konto) return
-    window.sessionStorage.setItem(ERNEUERT, konto)
+    if (window.sessionStorage.getItem(ERNEUERT) === geprueft) return
   } catch {
     return
   }
-  // Ohne Meldung: Die Person hat gerade nichts getan, die Einstellungen zeigen den Stand
-  erneuern(`/work/${orgSlug}/notifications/geraet/`, konto).catch(() => undefined)
+  pruefung = erneuern(`/work/${orgSlug}/notifications/geraet/`, konto)
+    .then(() => window.sessionStorage.setItem(ERNEUERT, geprueft))
+    // Ohne Meldung: Die Person hat gerade nichts getan, die Einstellungen zeigen den Stand
+    .catch(() => undefined)
 }
