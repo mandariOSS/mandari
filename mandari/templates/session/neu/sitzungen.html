@@ -26,27 +26,27 @@ gremiensitzungen_noe.<mandant>); die Filterzeile liegt außerhalb und bleibt, wi
     <span class="relative block basis-full sm:basis-64 sm:flex-1 min-w-0 max-w-md">
         <i data-lucide="search" class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 pointer-events-none" aria-hidden="true"></i>
         <input id="filter-suche" type="search" name="q" value="{{ request.GET.q }}" placeholder="Sitzung oder Gremium suchen"
-               class="w-full h-9 pl-9 pr-3 rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell text-sm text-gray-900 dark:text-white placeholder-gray-500 focus:border-primary-600 focus:ring-1 focus:ring-primary-600 focus:outline-hidden">
+               class="w-full h-9 pl-9 pr-3 rounded-md border border-input bg-band-hell text-sm text-gray-900 dark:text-white placeholder-gray-500 focus:border-primary-600 focus:ring-1 focus:ring-primary-600 focus:outline-hidden">
     </span>
     <label for="filter-gremium" class="sr-only">Gremium</label>
-    <select id="filter-gremium" name="organization" class="h-9 min-w-0 flex-1 basis-40 sm:flex-none sm:max-w-[16rem] rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell px-3 text-sm text-gray-900 dark:text-white focus:border-primary-600 focus:ring-1 focus:ring-primary-600 focus:outline-hidden">
+    <select id="filter-gremium" name="organization" class="h-9 min-w-0 flex-1 basis-40 sm:flex-none sm:max-w-[16rem] rounded-md border border-input bg-band-hell px-3 text-sm text-gray-900 dark:text-white focus:border-primary-600 focus:ring-1 focus:ring-primary-600 focus:outline-hidden">
         <option value="">Alle Gremien</option>
         {% include "session/partials/organization_options.html" with groups=organization_groups organizations=organizations selected=request.GET.organization %}
     </select>
     {% include "session/partials/body_filter.html" %}
     <label for="filter-status" class="sr-only">Status</label>
-    <select id="filter-status" name="state" class="h-9 min-w-0 flex-1 basis-32 sm:flex-none rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell px-3 text-sm text-gray-900 dark:text-white focus:border-primary-600 focus:ring-1 focus:ring-primary-600 focus:outline-hidden">
+    <select id="filter-status" name="state" class="h-9 min-w-0 flex-1 basis-32 sm:flex-none rounded-md border border-input bg-band-hell px-3 text-sm text-gray-900 dark:text-white focus:border-primary-600 focus:ring-1 focus:ring-primary-600 focus:outline-hidden">
         <option value="">Alle Status</option>
         {% for value, label in meeting_states %}<option value="{{ value }}" {% if request.GET.state == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
     </select>
     {% if legislative_terms %}
     <label for="filter-periode" class="sr-only">Wahlperiode</label>
-    <select id="filter-periode" name="term" class="h-9 min-w-0 flex-1 basis-32 sm:flex-none rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell px-3 text-sm text-gray-900 dark:text-white focus:border-primary-600 focus:ring-1 focus:ring-primary-600 focus:outline-hidden">
+    <select id="filter-periode" name="term" class="h-9 min-w-0 flex-1 basis-32 sm:flex-none rounded-md border border-input bg-band-hell px-3 text-sm text-gray-900 dark:text-white focus:border-primary-600 focus:ring-1 focus:ring-primary-600 focus:outline-hidden">
         <option value="">Alle Wahlperioden</option>
         {% for term in legislative_terms %}<option value="{{ term.id }}" {% if selected_term == term.id|stringformat:"s" %}selected{% endif %}>{{ term.name }}</option>{% endfor %}
     </select>
     {% endif %}
-    <c-ui.button type="submit" variant="secondary" size="sm">Filtern</c-ui.button>
+    <c-ui.button type="submit" variant="secondary">Filtern</c-ui.button>
     {% if request.GET.q or request.GET.organization or request.GET.state or request.GET.term or request.GET.body %}
     <c-ui.textlink href="{% url 'session:meetings' tenant_slug=tenant_slug %}" class="text-sm">Filter zurücksetzen</c-ui.textlink>
     {% endif %}
@@ -54,9 +54,9 @@ gremiensitzungen_noe.<mandant>); die Filterzeile liegt außerhalb und bleibt, wi
 
 <div id="sitzungen-liste" data-echtzeit="{{ echtzeit_liste }}" data-echtzeit-seite="1">
 {% if meetings %}
-<ul class="mt-4 border-t border-gray-200 dark:border-gray-800" data-testid="sitzungsliste">
+<ul class="liste mt-4" data-testid="sitzungsliste">
     {% for meeting in meetings %}
-    <li class="relative grid grid-cols-[5.5rem_minmax(0,1fr)] md:grid-cols-[6.5rem_minmax(0,1fr)_11rem] gap-x-4 gap-y-1 py-3 border-b border-gray-200 dark:border-gray-800 hover:bg-band-grau/60 {% if meeting.cancelled %}text-gray-500{% endif %}">
+    <li class="relative grid grid-cols-[5.5rem_minmax(0,1fr)] md:grid-cols-[6.5rem_minmax(0,1fr)_11rem] gap-x-4 gap-y-1 py-3 hover:bg-muted/50 {% if meeting.cancelled %}text-gray-500{% endif %}">
         <p class="tabular-nums leading-tight pl-1">
             <span class="block text-sm font-semibold {% if meeting.cancelled %}text-gray-500 line-through{% else %}text-gray-900 dark:text-white{% endif %}">{{ meeting.start|date:"d.m.Y" }}</span>
             <span class="block text-[0.8125rem] text-gray-600 dark:text-gray-400">{{ meeting.start|date:"D" }}, {{ meeting.start|date:"H:i" }}</span>

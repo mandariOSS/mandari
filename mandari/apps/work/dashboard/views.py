@@ -19,7 +19,7 @@ from apps.work import echtzeit
 from apps.work.befehle import ausfuehren
 from apps.work.befehle.persoenlich import HINWEIS_ZURUECKSTELLEN, ZWEI_FAKTOR
 from apps.work.dashboard import selectors
-from apps.work.dashboard.hinweise import hinweis_fuer_start
+from apps.work.dashboard.hinweise import ankuendigung_fuer_start, hinweis_fuer_start
 from apps.work.organization.selectors import my_committees
 from apps.work.rahmen import neues_design
 
@@ -40,8 +40,10 @@ class DashboardView(WorkViewMixin, TemplateView):
         context = super().get_context_data(**kwargs)
         context["active_nav"] = "dashboard"
         context["today"] = timezone.now()
-        # Hinweisband oben: höchstens ein Hinweis, etwa die neueste ungelesene Ankündigung (Issue #857)
+        # Hinweisband oben: Empfehlung zum zweiten Faktor. Die neueste ungelesene Ankündigung („Was ist neu“) steht
+        # nicht im Inhalt, sondern einmal als Meldung unten rechts (Issues #857, #1967)
         context["hinweis"] = hinweis_fuer_start(self.membership)
+        context["ankuendigung"] = ankuendigung_fuer_start(self.membership)
 
         # "Meine Gremien" personalization: filter meetings/documents to the
         # user's committees unless they explicitly requested the org-wide view.
@@ -76,9 +78,7 @@ class DashboardView(WorkViewMixin, TemplateView):
         """Startseite im neuen Rahmen: Vorbereitungsstand je Sitzung, Satz und Hauptaktion, Für Sie, neue Vorlagen."""
         stand = selectors.vorbereitungsstand(self.organization, [s["id"] for s in sitzungen if s["type"] == "ris"])
         for sitzung in sitzungen:
-            sitzung["stand"] = stand.get(sitzung["id"])
-            if sitzung["type"] == "faction":
-                sitzung["stand_text"] = selectors.stand_fraktionssitzung(sitzung)
+            sitzung.update(selectors.sitzungseintrag(sitzung, stand.get(sitzung["id"])))
         # Ohne „meetings.prepare“ (z. B. Parteimitglieder) führen Hauptaktion und Zeilenlink auf die Sitzung selbst
         darf_vorbereiten = self.has_permission("meetings.prepare")
         satz, aktion = selectors.satz_und_hauptaktion(

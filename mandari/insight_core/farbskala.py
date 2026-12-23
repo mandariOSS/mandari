@@ -3,8 +3,9 @@
 Farbskala einer Akzentfarbe (Issue #783, Stufe 1).
 
 Tailwind liest ``primary-*`` aus CSS-Variablen im Kanalformat (``--primary-600: 23 112 63``), damit
-Deckkraft-Klassen wie ``bg-primary-900/20`` weiter funktionieren. Work und Session behalten Indigo
-(``:root``), das Bürgerportal setzt Grün (``[data-portal="insight"]``, ``static/css/input.css``).
+Deckkraft-Klassen wie ``bg-primary-900/20`` weiter funktionieren. Work ist Indigo (``:root``), Session Petrol
+(``[data-portal="session"]``), das Bürgerportal Grün (``[data-portal="insight"]``), alle in
+``static/css/tailwind-grundregeln.css`` (#1967).
 
 Ein Bürgerportal einer Körperschaft (#317) hat eine eigene Akzentfarbe. Daraus entsteht hier serverseitig
 eine ganze Skala 50–950. Die Stufen erfüllen die Kontraste, für die die Templates sie verwenden:

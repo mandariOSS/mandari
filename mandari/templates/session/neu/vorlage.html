@@ -44,8 +44,8 @@ Fassung ändert (vorlage.<vorlage>); aufgeklappte Bearbeitungen und begonnene Ei
 {% endblock %}
 
 {% block page_content %}
-<div id="vorlage-inhalt" data-echtzeit="vorlage.{{ paper.id }}" data-echtzeit-seite="1" class="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_20rem] min-[1600px]:grid-cols-[minmax(0,1fr)_24rem]">
-    <div class="min-w-0 space-y-10">
+<div id="vorlage-inhalt" data-echtzeit="vorlage.{{ paper.id }}" data-echtzeit-seite="1" class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] min-[1600px]:grid-cols-[minmax(0,1fr)_24rem]">
+    <div class="min-w-0 space-y-4">
         {% for titel, inhalt in dokument_abschnitte %}
         {# Dokument im Hauslayout (Issue #150): Abschnitte in ihrer Reihenfolge, bereinigtes HTML #}
         <c-rahmen.abschnitt titel="{{ titel }}" titel_id="abschnitt-{{ forloop.counter }}-titel">

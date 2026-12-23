@@ -9,7 +9,7 @@ Linien statt farbiger Kästen. Kontext: member, organization, is_self, is_owner,
 {% load befehle %}
 {% if is_self or is_owner or can_remove or not member.is_active or request.user == organization.owner %}
 <c-rahmen.abschnitt titel="Mitgliedschaft" titel_id="mitgliedschaft-titel">
-    <ul class="mt-3 divide-y divide-gray-200 dark:divide-gray-800 border-y border-gray-200 dark:border-gray-800 text-sm">
+    <ul class="liste mt-3 text-sm">
         {% if not is_self and not is_owner %}
         {% if member.is_active and can_remove %}
         <li class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3">

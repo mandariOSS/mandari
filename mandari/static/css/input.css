@@ -10,6 +10,10 @@
 @import "tailwindcss/preflight.css";
 /* Grundregeln: Standardwerte wie in Tailwind 3, Kennfarbe, Bänder */
 @import "./tailwind-grundregeln.css";
+/* Ebenen (Seitenleiste, Grund, Karte, Menü) und ihre Bausteine nach shadcn/ui */
+@import "./gestaltung.css";
+/* Übergänge: Menüs, Dialoge, Seitenwechsel; immer hinter prefers-reduced-motion */
+@import "./bewegung.css";
 
 /* Gemeinsame Bausteine der Arbeitsflächen (vor den Seiten, die sie ergänzen) */
 @import "./work-flaeche.css";
@@ -61,6 +65,38 @@
   --color-band-hell: rgb(var(--band-hell));
   --color-band-grau: rgb(var(--band-grau));
   --color-band-tinte: rgb(var(--band-tinte));
+  /* Farben und Rundungen aus gestaltung.css, Namen wie in shadcn/ui: bg-card, bg-primary, border-input … */
+  --color-grund: var(--grund);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-kopf: var(--kopf);
+  --color-popover: var(--popover);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-marke: var(--marke);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  /* Linien und Feldrahmen der Vorlagen an einer Stelle: Nur Rahmen lesen --border-color-*, Flächen und Text nicht.
+     gray-100 und gray-200 (dunkel 700 und 800) sind Linien, gray-300 (dunkel 600) der kräftigere Rahmen von Knöpfen */
+  --border-color-gray-100: var(--border);
+  --border-color-gray-200: var(--border);
+  --border-color-gray-300: var(--border-strong);
+  --border-color-gray-600: var(--border-strong);
+  --border-color-gray-700: var(--border);
+  --border-color-gray-800: var(--border);
 }
 
 @theme {
@@ -88,6 +124,9 @@
   --text-2xl--line-height: 2rem;
   --text-3xl--line-height: 2.25rem;
   --text-4xl--line-height: 2.5rem;
+  /* Titel und Angaben eines Eintrags in Bausteinen, die Bürgerportal und Work teilen; Work setzt sie kleiner (gestaltung.css) */
+  --text-eintrag: 1.0625rem;
+  --text-angabe: 0.95rem;
 }
 
 /* Custom styles */
@@ -107,20 +146,20 @@ html {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #d1d5db;
+  background: var(--color-gray-300);
   border-radius: 4px;
 }
 
 .dark ::-webkit-scrollbar-thumb {
-  background: #4b5563;
+  background: var(--border-strong);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #9ca3af;
+  background: var(--color-gray-400);
 }
 
 .dark ::-webkit-scrollbar-thumb:hover {
-  background: #6b7280;
+  background: var(--color-gray-600);
 }
 
 /* Safe-Area (viewport-fit=cover in Insight und Work): Abstand zum Bildschirmrand mindestens so groß wie Aussparung
@@ -151,25 +190,26 @@ html {
   padding-inline: max(var(--rahmen-rand), calc((100% - 116rem) / 2 + var(--rahmen-rand)));
 }
 [data-rahmen="neu"] .work-page-header {
-  @apply bg-band-grau py-5;
+  @apply pt-6 pb-1;
 }
 [data-rahmen="neu"] .work-page-title {
-  @apply m-0 text-2xl font-bold tracking-tight text-gray-900 dark:text-white break-words;
+  @apply m-0 text-2xl font-semibold tracking-tight text-foreground break-words;
 }
 [data-rahmen="neu"] .work-page-subtitle {
-  @apply mt-1 max-w-3xl text-sm text-gray-600 dark:text-gray-400;
+  @apply mt-1 max-w-3xl text-sm text-muted-foreground;
 }
 [data-rahmen="neu"] .work-page-content {
-  @apply flex-1 py-6;
+  @apply flex-1 py-5;
   padding-bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
 }
 
 /* Raumzeichen: Kürzel der Organisation in ihrer Farbe (--raum-farbe aus dem Layout, serverseitig geprüft);
-   die Bedienung bleibt Indigo (Konzept W10). Gemischt mit Tinte bzw. Weiß, damit der Kontrast nicht an der
+   die Bedienung bleibt neutral. Gemischt mit Tinte bzw. Weiß, damit der Kontrast nicht an der
    Farbe der Organisation hängt. */
 [data-rahmen="neu"] .raumzeichen {
-  background: color-mix(in srgb, var(--raum-farbe, #4f46e5) 14%, white);
-  color: color-mix(in srgb, var(--raum-farbe, #4f46e5) 50%, #111827);
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--sidebar-border);
+  color: color-mix(in srgb, var(--raum-farbe, #4f46e5) 60%, #111827);
 }
 [data-rahmen="neu"].dark .raumzeichen {
   background: color-mix(in srgb, var(--raum-farbe, #4f46e5) 30%, #111827);
@@ -206,18 +246,18 @@ html {
 
 /* ---- Textrollen der Arbeitsflächen im neuen Rahmen (Issue #944) ---------------------------------------------------
    Wiederkehrende Klassenketten der Vorlagen unter templates/session/neu/ an einer Stelle statt in jeder Vorlage
-   (Frontend-Ratchet): Name eines Eintrags in c-rahmen.liste und die Angaben darunter (13 px), Angaben unter dem Titel
+   (Frontend-Ratchet): Name eines Eintrags in c-rahmen.liste und die Angaben darunter, Angaben unter dem Titel
    im Kopfband und eine Zeile aus Feldern und Knopf, unten bündig. Größe und Abstand ergänzt die Vorlage (etwa
    „text-sm liste-name“, „mt-0.5 liste-angaben“). Beschriftung und Hinweis von Hand gebauter Felder kommen aus den
    Bausteinen c-form.beschriftung und c-form.hinweis. */
 .liste-name {
-  @apply font-medium text-gray-900 dark:text-white break-words;
+  @apply font-medium text-foreground break-words;
 }
 .liste-angaben {
-  @apply text-[0.8125rem] text-gray-600 dark:text-gray-400 break-words;
+  @apply text-sm text-muted-foreground break-words;
 }
 .kopf-angaben {
-  @apply flex flex-wrap gap-x-4 gap-y-0.5 text-sm text-gray-700 dark:text-gray-300;
+  @apply flex flex-wrap gap-x-4 gap-y-0.5 text-sm text-muted-foreground;
 }
 .feldzeile {
   @apply flex flex-wrap items-end gap-2;
@@ -227,7 +267,7 @@ html {
    Überschrift eines Abschnitts unter dem Seitenkopf (Startseite, Kommunenwahl, Vorgang, Tagesordnung, Beschlüsse),
    an einer Stelle statt als Klassenkette in jeder Vorlage (Frontend-Ratchet). Abstände ergänzt die Vorlage. */
 .abschnitt-titel {
-  @apply text-[1.375rem] font-bold tracking-tight text-gray-900 dark:text-white;
+  @apply text-[1.125rem] font-semibold tracking-tight text-foreground;
 }
 
 /* ---- Umschalter im Bürgerportal (Issue #1270) -------------------------------------------------------------------------
@@ -236,7 +276,7 @@ html {
    jede mindestens 44 px hoch. */
 .umschalter-wahl {
   @apply flex-1 sm:flex-none inline-flex min-h-11 cursor-pointer items-center justify-center whitespace-nowrap rounded-md px-3 text-[0.9375rem] text-gray-700 hover:text-gray-900 dark:text-gray-300 dark:hover:text-white;
-  @apply has-[:checked]:bg-primary-100 has-[:checked]:font-semibold has-[:checked]:text-primary-900 dark:has-[:checked]:bg-primary-900/50 dark:has-[:checked]:text-primary-100;
+  @apply has-[:checked]:bg-background has-[:checked]:text-foreground has-[:checked]:shadow-sm dark:has-[:checked]:bg-white/10;
   @apply has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-primary-600;
 }
 
@@ -247,8 +287,8 @@ html {
    die Grundstile des Editors (Marken, Tabellen, Popups) kommen weiter aus _editor_styles.html. */
 .ke-editor {
   --ke-dok: 16px;
-  --ke-linie: #e4e7ec;
-  --ke-linie-stark: #cdd2da;
+  --ke-linie: var(--border);
+  --ke-linie-stark: var(--border-strong);
   --ke-gruen: #15803d;
   --ke-vorschlag: #e3f4e8;
   @apply bg-white text-gray-900 dark:bg-gray-900 dark:text-gray-100;
@@ -256,8 +296,6 @@ html {
   line-height: 1.45;
 }
 .dark .ke-editor {
-  --ke-linie: #273244;
-  --ke-linie-stark: #3b4659;
   --ke-gruen: #4ade80;
   --ke-vorschlag: rgba(74, 222, 128, 0.18);
 }
@@ -312,7 +350,7 @@ input.ke-titel:focus {
   border: 1px solid var(--ke-linie-stark);
 }
 .ke-punkt {
-  @apply inline-block w-2 h-2 rounded-full bg-primary-600;
+  @apply inline-block w-2 h-2 rounded-full bg-primary;
 }
 .ke-punkt[data-stand="draft"],
 .ke-punkt[data-stand="review"] {
@@ -382,7 +420,7 @@ input.ke-titel:focus {
 }
 [data-zustand="aktuell"] > .ke-stufe-knopf .ke-kreis,
 [data-zustand="aktuell"] > .ke-kreis {
-  @apply bg-primary-600 border-primary-600 text-white;
+  @apply bg-primary border-primary text-primary-foreground;
 }
 [data-zustand="aktuell"] .ke-stufe-name {
   @apply text-gray-900 dark:text-white;
@@ -460,7 +498,7 @@ input.ke-titel:focus {
   background: var(--ke-gruen);
 }
 .ke-fortschritt span[data-zustand="aktuell"] {
-  @apply bg-primary-600;
+  @apply bg-primary;
 }
 
 /* Menüs */
@@ -684,7 +722,7 @@ input.ke-titel:focus {
   border: 1px solid var(--ke-linie-stark);
 }
 .ke-knopf-haupt {
-  @apply border-primary-600 bg-primary-600 text-white hover:bg-primary-700 dark:border-primary-500 dark:bg-primary-600 dark:hover:bg-primary-500;
+  @apply border-primary bg-primary text-primary-foreground shadow-xs hover:bg-primary/90 dark:bg-primary dark:text-primary-foreground dark:hover:bg-primary/90;
 }
 
 /* Fläche: Scrollbereich mit Raster Gliederung | Text | Rand; rechts bei Bedarf ein Bereich (Details, Verlauf …) */
@@ -1066,7 +1104,7 @@ input.ke-titel:focus {
     scroll-snap-type: x mandatory;
     -webkit-overflow-scrolling: touch;
     gap: 12px;
-    margin: 0 -16px;
+    margin-inline: -16px;
     padding: 0 16px 8px;
   }
   .kanban-column {
@@ -1155,11 +1193,11 @@ input.ke-titel:focus {
   background: #f3f4f6 !important;
 }
 .dark #map .leaflet-control-zoom a {
-  background: #374151 !important;
+  background: var(--accent) !important;
   color: #e5e7eb !important;
 }
 .dark #map .leaflet-control-zoom a:hover {
-  background: #4b5563 !important;
+  background: var(--border-strong) !important;
 }
 #map .leaflet-control-attribution {
   background: rgba(255, 255, 255, 0.85) !important;
@@ -1181,11 +1219,11 @@ input.ke-titel:focus {
   min-width: 220px;
 }
 .dark #map .leaflet-popup-content-wrapper {
-  background: #1f2937;
+  background: var(--popover);
   color: #f3f4f6;
 }
 .dark #map .leaflet-popup-tip {
-  background: #1f2937;
+  background: var(--popover);
 }
 #map .custom-marker {
   background: transparent !important;
@@ -1226,7 +1264,7 @@ input.ke-titel:focus {
   pointer-events: auto;
 }
 .dark .map-overlay-card {
-  background: #1f2937;
+  background: var(--popover);
 }
 .map-container.is-empty #map {
   filter: grayscale(0.6) opacity(0.5);

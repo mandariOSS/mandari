@@ -30,7 +30,8 @@ import { workGruppe, workPerson, workRahmen } from '../alpine/work-rahmen'
 import { installActions } from './actions'
 import { confirmAction, confirmDialog } from './alpine/confirm-dialog'
 import { registriereCspHelfer } from './alpine/csp-helfer'
-import { showToast, toastManager } from './alpine/toast'
+import { einmalMeldung, showToast, toastManager } from './alpine/toast'
+import { installHellDrucken } from './druck'
 import { installEchtzeit } from './echtzeit'
 import { alleLoeschen, aufraeumen } from './eingaben-sicherung'
 import { installFormBehaviors } from './form-behaviors'
@@ -58,6 +59,7 @@ installSitzungsStand()
 installActions()
 // Formularhelfer (URL-Kürzel, abhängige Auswahl, Textbausteine, Fehlerbericht) statt Inline-Skripten
 installFormBehaviors()
+installHellDrucken()
 // WebMCP (#1309): Ruft ein KI-Agent ein Formular-Werkzeug auf, schickt es gewöhnlich ab statt über HTMX/Alpine
 installWebmcpFormulare()
 // KI-Recherche in Work (#1823): Schritte zeigen, während die Antwort entsteht
@@ -89,6 +91,7 @@ Alpine.plugin(focus)
 registriereCspHelfer(Alpine)
 
 Alpine.data('toastManager', toastManager)
+Alpine.data('einmalMeldung', einmalMeldung)
 // Vorschau der Dokumentansicht (Insight, Work): iframe ohne Alpine-Ausdrücke (#172)
 Alpine.data('dokumentRahmen', dokumentRahmen)
 Alpine.data('confirmDialog', confirmDialog)

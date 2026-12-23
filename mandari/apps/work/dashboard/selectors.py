@@ -25,6 +25,8 @@ NEU_ZEITRAUM = timedelta(days=42)
 #: Dokumentstände, die noch Arbeit der Autorin bzw. des Autors brauchen
 DOKUMENT_IN_ARBEIT = ("draft", "review", "internal_review", "external_review")
 WOCHENTAGE = ("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
+#: Einträge je Karte: in allen drei Karten gleich viele, damit sie gleich hoch sind (Issue #1967)
+EINTRAEGE = 5
 PRIORITAET = {"urgent": "Priorität dringend", "high": "Priorität hoch"}
 
 
@@ -97,7 +99,7 @@ def zaehler(organization: Any, membership: Any) -> dict[str, int]:
     }
 
 
-def fuer_sie(organization: Any, membership: Any, *, limit: int = 6) -> list[dict[str, Any]]:
+def fuer_sie(organization: Any, membership: Any, *, limit: int = EINTRAEGE) -> list[dict[str, Any]]:
     """
     Was auf das Mitglied wartet, wichtigstes zuerst: Freigaben, um die es gebeten ist, Einladungen zu Terminen und
     Terminumfragen ohne Antwort (Issue #1489), ihm zugewiesene offene Aufgaben und eigene Dokumente in Arbeit. Nur
@@ -197,7 +199,9 @@ def _offene_antworten(organization: Any, membership: Any, *, limit: int) -> list
     return eintraege
 
 
-def neu_in_gremien(organization: Any, committee_ids: list[uuid.UUID] | None, *, limit: int = 5) -> list[dict[str, Any]]:
+def neu_in_gremien(
+    organization: Any, committee_ids: list[uuid.UUID] | None, *, limit: int = EINTRAEGE
+) -> list[dict[str, Any]]:
     """
     Vorlagen auf den Tagesordnungen der nächsten sechs Wochen, neueste Vorlage zuerst: mit „Meinen Gremien“ nur
     deren Sitzungen, sonst alle Sitzungen der Kommunen der Organisation.
@@ -239,6 +243,30 @@ def stand_fraktionssitzung(sitzung: dict[str, Any]) -> str:
     if sitzung.get("status") in ("draft", "planned"):
         return f"{status}, Einladung noch nicht versandt"
     return status
+
+
+def sitzungseintrag(sitzung: dict[str, Any], stand: Stand | None) -> dict[str, str]:
+    """
+    Kopf und Standzeile einer Sitzung, aufgebaut wie die Einträge von „Für Sie“ und „Neu in Ihren Gremien“:
+    „Mo 28.12. · 17:00 Uhr · Rathaus, Saal 1 · 10 TOPs“ und „Positionen: 2 von 9 Vorlagen“.
+    """
+    beginn = sitzung["start"]
+    uhrzeit = timezone.localtime(beginn) if timezone.is_aware(beginn) else beginn
+    teile = [kurzdatum(beginn), f"{uhrzeit:%H:%M} Uhr"]
+    if sitzung["type"] == "faction":
+        teile.append("Fraktion")
+    teile.append(str(sitzung.get("location") or ""))
+    if stand is not None and stand.tops:
+        teile.append("1 TOP" if stand.tops == 1 else f"{stand.tops} TOPs")
+    if sitzung["type"] == "faction":
+        zeile = stand_fraktionssitzung(sitzung)
+    elif stand is not None and stand.vorlagen:
+        zeile = (
+            f"Positionen: {stand.positionen} von {stand.vorlagen} {'Vorlage' if stand.vorlagen == 1 else 'Vorlagen'}"
+        )
+    else:
+        zeile = "Noch keine Vorlagen"
+    return {"art": " · ".join(teil for teil in teile if teil), "zeile": zeile}
 
 
 def satz_und_hauptaktion(

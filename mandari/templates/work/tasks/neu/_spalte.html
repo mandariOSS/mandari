@@ -5,19 +5,19 @@ für SortableJS und kanbanBoard, Platzhalter .empty-placeholder) und die Schnell
 bisher). Aufruf: {% include "work/tasks/neu/_spalte.html" with status="todo" title="Zu erledigen" tasks=todo_tasks empty_text="Keine Aufgaben" quick_add=True %}
 Kontext: organization, show_completed.
 {% endcomment %}
-<section class="kanban-column min-w-0" aria-labelledby="spalte-{{ status }}">
-    <div class="flex items-baseline gap-2 px-1 pb-2">
+<section class="kanban-column min-w-0 rounded-lg border bg-muted" aria-labelledby="spalte-{{ status }}">
+    <div class="flex items-baseline gap-2 rounded-t-lg border-b bg-kopf px-4 py-2.5">
         <h2 id="spalte-{{ status }}" class="text-sm font-semibold text-gray-900 dark:text-white">{{ title }}</h2>
         <span id="count-{{ status }}" class="text-[0.8125rem] text-gray-600 dark:text-gray-400">{{ tasks|length }}{% if status == 'done' and not show_completed %}+ Aufgaben{% else %} Aufgabe{{ tasks|length|pluralize:"n" }}{% endif %}</span>
     </div>
-    <div id="column-{{ status }}" data-status="{{ status }}" class="space-y-2 min-h-48 rounded-md bg-band-grau p-2">
+    <div id="column-{{ status }}" data-status="{{ status }}" class="space-y-2 min-h-48 p-2">
         {% for task in tasks %}
         {% include "work/tasks/neu/_karte.html" %}
         {% endfor %}
         <p class="empty-placeholder px-2 py-6 text-center text-sm text-gray-600 dark:text-gray-400 {% if tasks %}hidden{% endif %}">{{ empty_text }}</p>
     </div>
     {% if quick_add %}
-    <form class="mt-2 flex gap-2" data-quick-add
+    <form class="flex gap-2 px-2 pb-2" data-quick-add
           hx-post="{% url 'work:tasks_api' org_slug=organization.slug %}"
           hx-target="#column-{{ status }} .empty-placeholder"
           hx-swap="beforebegin">

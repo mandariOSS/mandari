@@ -246,8 +246,7 @@ function istEingabe(ziel: EventTarget | null): boolean {
 function ziehbild(text: string): HTMLElement {
   const bild = document.createElement('div')
   bild.textContent = text
-  bild.className =
-    'rounded-md bg-primary-600 px-2.5 py-1 text-sm font-medium text-white shadow-md dark:bg-primary-500 dark:text-gray-950'
+  bild.className = 'rounded-md bg-primary px-2.5 py-1 text-sm font-medium text-primary-foreground shadow-md'
   bild.style.position = 'fixed'
   bild.style.top = '-100px'
   bild.style.left = '-100px'

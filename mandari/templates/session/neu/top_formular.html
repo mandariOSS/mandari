@@ -23,7 +23,7 @@ session/meetings/agenda_form.html, die bisherige Seite bleibt. Kontext wie Agend
 
 {% block page_content %}
 {% url 'session:meeting_detail' tenant_slug=tenant_slug meeting_id=object.meeting_id as abbrechen %}
-<form method="post" class="max-w-3xl space-y-8" data-testid="top-formular">
+<form method="post" class="max-w-3xl space-y-4" data-testid="top-formular">
     {% include "session/neu/_formular_fehler.html" %}
 
     <c-rahmen.abschnitt titel="Tagesordnungspunkt" titel_id="top-titel">

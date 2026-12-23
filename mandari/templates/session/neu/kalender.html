@@ -36,21 +36,21 @@ Seite bleibt session/calendar/month.html.
         <input type="hidden" name="year" value="{{ year }}">
         <input type="hidden" name="month" value="{{ month }}">
         {% include "session/partials/body_filter.html" %}
-        <c-ui.button type="submit" variant="secondary" size="sm">Anzeigen</c-ui.button>
+        <c-ui.button type="submit" variant="secondary">Anzeigen</c-ui.button>
     </form>
     {% endif %}
 </div>
 
 {# Ab 768 px: Monat als Raster #}
-<div class="hidden md:block mt-4 border-t border-l border-gray-200 dark:border-gray-800" data-testid="monatsraster">
+<div class="tafel monatsraster hidden md:block mt-4" data-testid="monatsraster">
     <div class="grid grid-cols-7" aria-hidden="true">
-        {% for label in weekday_labels %}<div class="px-2 py-1.5 border-r border-b border-gray-200 dark:border-gray-800 text-[0.8125rem] font-medium text-gray-600 dark:text-gray-400">{{ label }}</div>{% endfor %}
+        {% for label in weekday_labels %}<div class="px-2 py-1.5 border-r border-b border-gray-200 dark:border-gray-800 bg-muted text-[0.8125rem] font-medium text-gray-700 dark:text-gray-300">{{ label }}</div>{% endfor %}
     </div>
     {% for week in weeks %}
     <div class="grid grid-cols-7">
         {% for cell in week %}
-        <div class="min-h-24 p-1.5 border-r border-b border-gray-200 dark:border-gray-800 {% if not cell.in_month %}bg-band-grau/50{% endif %}">
-            <p class="mb-1 text-[0.8125rem] tabular-nums {% if cell.is_today %}inline-flex items-center justify-center w-6 h-6 rounded-full bg-primary-600 font-semibold text-white{% elif cell.in_month %}font-medium text-gray-800 dark:text-gray-200{% else %}text-gray-500{% endif %}">{{ cell.day.day }}</p>
+        <div class="min-h-24 p-1.5 border-r border-b border-gray-200 dark:border-gray-800 {% if not cell.in_month %}bg-muted/50{% endif %}">
+            <p class="mb-1 text-[0.8125rem] tabular-nums {% if cell.is_today %}inline-flex items-center justify-center w-6 h-6 rounded-full bg-primary font-semibold text-primary-foreground{% elif cell.in_month %}font-medium text-gray-800 dark:text-gray-200{% else %}text-gray-500{% endif %}">{{ cell.day.day }}</p>
             <ul class="space-y-1">
                 {% for meeting in cell.meetings %}
                 <li>{% include "session/neu/_kalender_eintrag.html" %}</li>
@@ -77,7 +77,7 @@ Seite bleibt session/calendar/month.html.
 {% endif %}
 {% if not meetings_count %}<c-rahmen.satz>Keine Sitzungen in diesem Monat.</c-rahmen.satz>{% endif %}
 
-<c-rahmen.abschnitt titel="Kalender abonnieren" titel_id="abo-titel" class="mt-10" data-testid="kalender-abo">
+<c-rahmen.abschnitt titel="Kalender abonnieren" titel_id="abo-titel" class="mt-4" data-testid="kalender-abo">
     <c-rahmen.satz eng>Ein Kalender je Gremium für Outlook oder Thunderbird, nur mit öffentlichen Sitzungen.</c-rahmen.satz>
     <ul class="mt-2 flex flex-wrap gap-x-5 gap-y-1.5 text-sm">
         {% for org in organizations %}

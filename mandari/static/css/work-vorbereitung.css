@@ -5,12 +5,13 @@
    Farben, Knöpfe, Eingaben, Menüs, Reiter, Tagesordnungszeilen, „Im Beratungsverlauf“, Aufgaben, Werkzeugleiste, Leiste
    unten und Dialoge teilt sie mit der Sitzungsansicht (work-flaeche.css, Präfix wf-); hier stehen Aufbau und Breiten.
    Die Breiten richten sich nach dem Platz der Fläche (Container-Abfragen), nicht nach dem Fenster: Die Seitenleiste von Work
-   ist ein- oder ausgeklappt, und der neue Rahmen (#852) bringt eine eigene. Ab 90rem Tagesordnung mit Titeln links,
-   ab 60rem als schmale Leiste aus Nummern und Stand (ausklappbar), darunter ein TOP je Bildschirm mit Blättern für
-   Tagesordnung, Unterlagen und Position. */
+   ist ein- oder ausgeklappt, und der neue Rahmen (#852) bringt eine eigene. Ab 66rem (Notebook mit offener Seitenleiste)
+   stehen die drei Bereiche nebeneinander: Tagesordnung mit Titeln, Unterlagen, Arbeit. Ab 60rem ist die Tagesordnung eine
+   schmale Leiste aus Nummern und Stand (ausklappbar), darunter ein TOP je Bildschirm mit Blättern für Tagesordnung,
+   Unterlagen und Position. */
 /* Die Seite füllt die Höhe unter der Kopfzeile des Rahmens; nur die Bereiche darin scrollen */
 .work-main:has(.vb) { height: 100dvh; min-height: 0; }
-.work-page-content:has(> .vb) { padding: 0; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+[data-rahmen="neu"] .work-page-content:has(> .vb) { padding: 0; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 /* Demo-Hinweis (fest unten links) nicht über die Leiste legen */
 body:has(.vb-leiste) #demo-hinweis { bottom: 60px; }
 
@@ -21,18 +22,18 @@ body:has(.vb-leiste) #demo-hinweis { bottom: 60px; }
   display: flex;
   flex-direction: column;
   background: var(--wf-flaeche);
-  font-size: 14px;
+  font-size: var(--text-sm);
   line-height: 1.45;
 }
 .vb-rand { padding: 24px 32px; }
-.vb-seitentitel { font-size: 20px; font-weight: 600; margin: 0 0 8px; }
+.vb-seitentitel { font-size: var(--text-2xl); font-weight: 600; margin: 0 0 8px; }
 .vb-leer-text { color: var(--wf-text2); margin: 0 0 12px; }
 .vb-leer-text.klein { font-size: 13px; padding: 8px 0; }
 .vb .leise { color: var(--wf-text2); font-weight: 400; }
 .vb .leise svg { width: 12px; height: 12px; display: inline; vertical-align: -1px; }
 
 /* ---------- Kleine Bausteine der Vorbereitung ---------- */
-.vb-klein-label { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--wf-text2); }
+.vb-klein-label { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--wf-text2); }
 .vb-feldname { display: block; font-size: 13px; font-weight: 500; margin: 0 0 6px; }
 .vb-zahl-klein { font-size: 12px; font-weight: 500; color: var(--wf-text3); font-variant-numeric: tabular-nums; }
 .vb-punkt-hinweis { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--wf-work); margin-left: 5px; vertical-align: 2px; }
@@ -41,10 +42,10 @@ body:has(.vb-leiste) #demo-hinweis { bottom: 60px; }
 .vb-ikon svg { width: 14px; height: 14px; }
 .vb-warn { color: var(--wf-enth); font-weight: 500; }
 .vb-noe { color: var(--wf-abl); font-weight: 500; }
-.vb .wer { display: flex; align-items: baseline; gap: 6px; margin: 0; font-size: 12.5px; }
+.vb .wer { display: flex; align-items: baseline; gap: 6px; margin: 0; font-size: 12px; }
 .vb .wer b { font-weight: 600; }
 .vb .wer span { color: var(--wf-text3); }
-.vb .text { margin: 2px 0 0; font-size: 14px; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
+.vb .text { margin: 2px 0 0; font-size: var(--text-sm); line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
 .vb-loeschen {
   margin-left: auto; min-width: 24px; min-height: 24px; display: inline-grid; place-items: center; padding: 0;
   border: 0; border-radius: 4px; background: none; color: var(--wf-text3); cursor: pointer;
@@ -56,7 +57,7 @@ body:has(.vb-leiste) #demo-hinweis { bottom: 60px; }
 .vb-kopf { flex: none; display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px 0 8px; border-bottom: 1px solid var(--wf-linie); min-width: 0; }
 .vb-kopf-titel { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
 .vb-kopf-titel h1 { margin: 0; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.vb-kopf-meta { font-size: 13px; color: var(--wf-text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vb-kopf-meta { flex: 0 1000 auto; /* gibt vor dem Titel nach */ font-size: 13px; color: var(--wf-text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .vb-gespeichert { display: inline-flex; align-items: center; gap: 4px; margin-right: 6px; font-size: 12px; color: var(--wf-text3); white-space: nowrap; }
 .vb-gespeichert.fehler { color: var(--wf-abl); }
 .vb-hinweis { flex: none; margin: 0; padding: 6px 16px; font-size: 13px; color: var(--wf-warn); background: var(--wf-warn-flaeche); border-bottom: 1px solid var(--wf-linie); }
@@ -67,8 +68,8 @@ body:has(.vb-leiste) #demo-hinweis { bottom: 60px; }
 .vb-fokus { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 
 /* Tagesordnung (Zeilen: .wf-tl-zeile) */
-.vb-liste { display: none; flex-direction: column; min-height: 0; overflow-y: auto; background: var(--wf-flaeche); border-right: 1px solid var(--wf-linie); padding-bottom: 8px; }
-.vb-liste-kopf { position: sticky; top: 0; z-index: 2; background: var(--wf-flaeche); padding: 8px 12px 6px; }
+.vb-liste { display: none; flex-direction: column; min-height: 0; overflow-y: auto; background: var(--grund); border-right: 1px solid var(--wf-linie-stark); padding-bottom: 8px; }
+.vb-liste-kopf { position: sticky; top: 0; z-index: 2; background: var(--grund); padding: 8px 12px 6px; }
 .vb-liste-kopf input { width: 100%; height: 30px; font-size: 13px; }
 .vb-tl-text { min-width: 0; }
 .vb-tl-meta { display: flex; flex-wrap: wrap; gap: 2px 8px; margin-top: 2px; font-size: 11.5px; color: var(--wf-text3); }
@@ -81,9 +82,9 @@ body:has(.vb-leiste) #demo-hinweis { bottom: 60px; }
 .vb-mobil-nav, .vb-mobil-unterlagen { display: none; }
 .vb-topkopf { flex: none; display: flex; align-items: flex-start; gap: 16px; padding: 10px 20px 10px 24px; min-width: 0; }
 .vb-topkopf-text { flex: 1 1 auto; min-width: 0; }
-.vb-top-zeile2 { display: flex; flex-wrap: wrap; gap: 2px 10px; margin: 2px 0 0; font-size: 13.5px; color: var(--wf-text2); }
+.vb-top-zeile2 { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin: 2px 0 0; font-size: var(--text-sm); color: var(--wf-text2); }
 .vb-top-hinweis { margin: 4px 0 0; font-size: 13px; color: var(--wf-warn); }
-.vb-folge { display: flex; align-items: baseline; gap: 2px 10px; margin-top: 6px; font-size: 13.5px; }
+.vb-folge { display: flex; align-items: baseline; gap: 2px 10px; margin-top: 6px; font-size: var(--text-sm); }
 .vb-folge ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 18px; }
 .vb-folge li[aria-current="true"] { font-weight: 600; }
 .vb-folge a { color: var(--wf-tinte); }
@@ -102,16 +103,16 @@ body:has(.vb-leiste) #demo-hinweis { bottom: 60px; }
 .vb-unterlagen .wf-reiter .txt { max-width: 14rem; }
 .vb-weitere {
   display: inline-flex; align-items: center; gap: 4px; height: 100%; max-width: 15rem; padding: 0 4px; border: 0;
-  border-bottom: 2px solid transparent; background: none; color: var(--wf-text2); font-size: 13.5px; white-space: nowrap; cursor: pointer;
+  border-bottom: 2px solid transparent; background: none; color: var(--wf-text2); font-size: var(--text-sm); white-space: nowrap; cursor: pointer;
 }
 .vb-weitere:hover { color: var(--wf-tinte); }
-.vb-weitere.aktiv { color: var(--wf-tinte); font-weight: 600; border-bottom-color: var(--wf-tinte); }
+.vb-weitere.aktiv { color: var(--wf-work-text); font-weight: 600; border-bottom-color: var(--wf-work); }
 .vb-weitere .txt { overflow: hidden; text-overflow: ellipsis; }
 .vb-weitere svg { width: 14px; height: 14px; flex: none; }
 .vb-werkzeuge { margin-left: auto; display: flex; align-items: center; gap: 2px; flex: none; }
 .vb-werkzeuge-pdf { display: contents; }
 .vb-unterlage { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-.vb-unterlage-meta { flex: none; display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 0; padding: 6px 20px; font-size: 12.5px; color: var(--wf-text2); border-bottom: 1px solid var(--wf-linie); }
+.vb-unterlage-meta { flex: none; display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 0; padding: 6px 20px; font-size: 12px; color: var(--wf-text2); border-bottom: 1px solid var(--wf-linie); }
 .vb-unterlage-koerper { flex: 1 1 auto; min-height: 0; display: flex; position: relative; }
 .vb-blatt { flex: 1 1 auto; min-width: 0; overflow: auto; background: var(--wf-papier); outline-offset: -2px; }
 .vb-blatt.leer { display: none; }
@@ -148,29 +149,28 @@ body:has(.vb-leiste) #demo-hinweis { bottom: 60px; }
 /* Anmerkungen zur Seite */
 .vb-anmerkungen { flex: none; width: 17rem; display: flex; flex-direction: column; min-height: 0; background: var(--wf-flaeche); border-left: 1px solid var(--wf-linie); }
 .vb-anm-kopf { flex: none; display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 12px; border-bottom: 1px solid var(--wf-linie); }
-.vb-anm-kopf h3 { margin: 0; font-size: 13.5px; font-weight: 600; }
+.vb-anm-kopf h3 { margin: 0; font-size: var(--text-sm); font-weight: 600; }
 .vb-anm-kopf .leise { margin-right: auto; font-size: 12px; }
 .vb-anm-liste { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 8px 12px; }
 .vb-anm-liste ul { list-style: none; margin: 2px 0 10px; padding: 0; }
 .vb-anm-liste li { padding: 6px 0; border-bottom: 1px solid var(--wf-linie); }
 .vb-anm-liste .text { font-size: 13px; }
 .vb-anm-neu { flex: none; display: grid; gap: 6px; padding: 8px 12px 12px; border-top: 1px solid var(--wf-linie); }
-.vb-anm-neu textarea { font-size: 13.5px; resize: none; }
-.vb-anm-seite { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--wf-text2); }
+.vb-anm-neu textarea { font-size: var(--text-sm); resize: none; }
+.vb-anm-seite { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--wf-text2); }
 .vb-anm-seite input { width: 4.5rem; height: 28px; }
 
 /* Arbeit der Fraktion: Reiter wie die Unterlagen (.wf-reiter), hier mit Kennfarbe und Rollen in schmalen Spalten */
 .vb-feld { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--wf-flaeche); }
-.vb-reiter { flex: none; display: flex; gap: 18px; min-height: 40px; padding: 0 16px 0 20px; border-bottom: 1px solid var(--wf-linie); overflow-x: auto; scrollbar-width: none; }
-.vb-reiter [role="tab"] { font-size: 14px; }
-.vb-reiter [role="tab"][aria-selected="true"] { color: var(--wf-tinte); font-weight: 600; border-bottom-color: var(--wf-work); }
+.vb-reiter { flex: none; display: flex; gap: 18px; min-height: 40px; padding: 0 16px 0 20px; border-bottom: 1px solid var(--wf-linie); background: var(--kopf); overflow-x: auto; scrollbar-width: none; }
+.vb-reiter [role="tab"] { font-size: var(--text-sm); }
 /* Punkt und Zahl im Reiter: Abstand kommt aus dem gap des Reiters (.wf-reiter [role="tab"]) */
 .vb-reiter .vb-zahl-klein, .vb-reiter .vb-punkt-hinweis { margin-left: 0; }
 .vb-reiter .kurz { display: none; }
 .vb-feld-koerper { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .vb-feld-inhalt { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding: 14px 20px 16px; }
 .vb-feld-inhalt > .vb-feldname ~ .vb-feldname { margin-top: 16px; }
-.vb-feld-inhalt textarea.wf-eingabe { font-size: 15px; }
+.vb-feld-inhalt textarea.wf-eingabe { font-size: 14px; line-height: 1.55; }
 .vb-wachsend { flex: 1 1 auto; min-height: 12rem; resize: none; }
 .vb-feld-inhalt > select.wf-auswahl { align-self: flex-start; min-width: 14rem; }
 
@@ -184,7 +184,7 @@ body:has(.vb-leiste) #demo-hinweis { bottom: 60px; }
 .vb-beitraege .zusatz { display: flex; flex-wrap: wrap; gap: 2px 8px; margin: 4px 0 0; font-size: 12px; color: var(--wf-text3); }
 .vb-marke { color: var(--wf-work-text); font-weight: 600; }
 .vb-schreiben { flex: none; padding-top: 10px; border-top: 1px solid var(--wf-linie); }
-.vb-feld-inhalt .vb-schreiben textarea.wf-eingabe { font-size: 14px; resize: none; }
+.vb-feld-inhalt .vb-schreiben textarea.wf-eingabe { font-size: var(--text-sm); resize: none; }
 .vb-schreiben-fuss { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 8px; }
 
 /* Redebeitrag (Werkzeugleiste: .wf-wz-knopf, .wf-wz-trenn) */
@@ -198,14 +198,14 @@ body:has(.vb-leiste) #demo-hinweis { bottom: 60px; }
 /* Ohne Redebeitrag: Auswahl des Wegs (#1861), Hauptweg ist das Dokument */
 .vb-rede-start { display: flex; flex-direction: column; gap: 8px; }
 .vb-rede-start .vb-feldname { margin: 0; }
-.vb-rede-start-text { margin: 0; max-width: 60ch; font-size: 13.5px; color: var(--wf-text2); }
+.vb-rede-start-text { margin: 0; max-width: 60ch; font-size: var(--text-sm); color: var(--wf-text2); }
 .vb-rede-wege { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 4px; }
 /* Die Höhe kommt aus der Spalte (flex-basis 0), nicht aus dem Text: langer Redetext scrollt im Editor, die
    Werkzeugleiste bleibt stehen. Scrollbalken immer sichtbar Platz (Rückmeldung „keine Scrollbar“, #1861). */
 .vb-rede-editor { flex: 1 1 0; min-height: 14rem; display: flex; flex-direction: column; border: 1px solid var(--wf-linie-stark); border-radius: 6px; overflow: hidden; }
 .vb-rede-editor.nur-lesen { background: var(--wf-grau-hell); }
 .vb-rede-wz { flex: none; display: flex; align-items: center; gap: 2px; padding: 4px 6px; border-bottom: 1px solid var(--wf-linie); }
-.vb-rede-hinweis { flex: none; display: flex; align-items: center; gap: 6px; margin: 0; padding: 6px 10px; font-size: 12.5px; color: var(--wf-text2); border-bottom: 1px solid var(--wf-linie); }
+.vb-rede-hinweis { flex: none; display: flex; align-items: center; gap: 6px; margin: 0; padding: 6px 10px; font-size: 12px; color: var(--wf-text2); border-bottom: 1px solid var(--wf-linie); }
 .vb-rede-hinweis svg { width: 14px; height: 14px; }
 .vb-rede-text { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; scrollbar-width: thin; overscroll-behavior: contain; padding: 10px 14px; cursor: text; }
 .vb-rede-text:focus-visible { outline-offset: -2px; }
@@ -240,7 +240,7 @@ body:has(.vb-leiste) #demo-hinweis { bottom: 60px; }
 .vb-vorlagenweg { gap: 12px; }
 .vb-fehler .wf-textlink { margin-left: 6px; }
 .vb-weg { display: flex; flex-direction: column; gap: 14px; }
-.vb-weg-stand { margin: 0; max-width: 62ch; font-size: 14px; line-height: 1.5; }
+.vb-weg-stand { margin: 0; max-width: 62ch; font-size: var(--text-sm); line-height: 1.5; }
 .vb-weg-stand b { font-weight: 600; }
 .vb-weg-liste { list-style: none; margin: 0; padding: 0; }
 .vb-station { position: relative; display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 0 12px; padding-bottom: 16px; }
@@ -255,7 +255,7 @@ body:has(.vb-leiste) #demo-hinweis { bottom: 60px; }
 .vb-station .inhalt { min-width: 0; }
 .vb-station.hier .inhalt { margin: -4px 0 0 -6px; padding: 4px 8px 6px; border-radius: 6px; background: var(--wf-work-flaeche); }
 .vb-station p { margin: 0; }
-.vb-station .kopf { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-size: 12.5px; color: var(--wf-text2); font-variant-numeric: tabular-nums; }
+.vb-station .kopf { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-size: 12px; color: var(--wf-text2); font-variant-numeric: tabular-nums; }
 .vb-station .datum.abgesagt { text-decoration: line-through; }
 .vb-station .zustand, .vb-station .hier-marke { color: var(--wf-work-text); font-weight: 600; }
 .vb-station .wo { font-size: 14.5px; font-weight: 600; color: var(--wf-tinte); overflow-wrap: anywhere; }
@@ -278,7 +278,7 @@ body:has(.vb-leiste) #demo-hinweis { bottom: 60px; }
 .vb-positionen { display: flex; gap: 4px; border: 0; margin: 0; padding: 0; min-width: 0; }
 .vb-pos {
   position: relative; display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 10px; border-radius: 6px;
-  border: 1px solid var(--wf-linie-stark); background: var(--wf-flaeche); font-size: 13.5px; white-space: nowrap; cursor: pointer;
+  border: 1px solid var(--wf-linie-stark); background: var(--wf-flaeche); font-size: var(--text-sm); white-space: nowrap; cursor: pointer;
 }
 .vb-pos:hover { background: var(--wf-grau-hell); }
 .vb-pos input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
@@ -305,7 +305,7 @@ body:has(.vb-leiste) #demo-hinweis { bottom: 60px; }
   }
   select.wf-auswahl.vb-andere option {
     gap: 8px; min-height: 32px; padding: 6px 10px; border-radius: 6px; background: transparent; color: var(--wf-tinte);
-    font-size: 14px; font-weight: 400; white-space: nowrap; cursor: pointer;
+    font-size: var(--text-sm); font-weight: 400; white-space: nowrap; cursor: pointer;
   }
   select.wf-auswahl.vb-andere option:is(:hover, :focus-visible) { background: var(--wf-work-flaeche); outline: none; }
   select.wf-auswahl.vb-andere option:checked { font-weight: 600; }
@@ -328,7 +328,7 @@ body:has(.vb-leiste) #demo-hinweis { bottom: 60px; }
 .vb-legende { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; }
 .vb-legende li { display: flex; align-items: center; gap: 10px; }
 .vb-legende svg { width: 16px; height: 16px; color: var(--wf-text2); }
-.vb-datei { font-size: 13.5px; }
+.vb-datei { font-size: var(--text-sm); }
 .vb-link-zeile { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px; margin-bottom: 12px; }
 
 .vb-nur-schmal { display: none; }
@@ -339,47 +339,52 @@ body:has(.vb-leiste) #demo-hinweis { bottom: 60px; }
   .vb-flaeche { grid-template-columns: 3.5rem minmax(0, 1fr); }
   .vb-liste { display: flex; }
   .vb-arbeit { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(20rem, 1fr); border-top: 1px solid var(--wf-linie); }
-  /* TOP ohne Unterlagen: keine leere Spalte, die Arbeit nimmt die Breite (Anlage hinzufügen steht im Kopf) */
-  .vb-arbeit.ohne-unterlagen { grid-template-columns: minmax(0, 1fr); }
-  .vb-arbeit.ohne-unterlagen .vb-unterlagen { display: none; }
-  .vb-arbeit.ohne-unterlagen .vb-feld-inhalt { max-width: 72rem; }
-  .vb-arbeit.ohne-unterlagen .vb-reiter, .vb-arbeit.ohne-unterlagen .vb-feld-inhalt { padding-left: 24px; }
-  .vb-unterlagen { display: flex; border-right: 1px solid var(--wf-linie); }
+  .vb-unterlagen { display: flex; border-right: 1px solid var(--wf-linie-stark); }
   .vb-liste.blatt-offen {
     position: absolute; top: 0; bottom: 0; left: 0; width: min(22rem, 85%); z-index: 61;
     box-shadow: 8px 0 24px rgba(17, 24, 39, .14);
   }
   .vb-pos-blatt { display: none !important; }
+  /* Breit steht „Anlage hinzufügen“ im Bereich der Unterlagen */
+  .vb-anlage-schmal { display: none; }
 }
-/* Schmale Leiste: Nummer und Stand je TOP, Titel im Tooltip und für Screenreader; die Leiste unten wird knapper */
-@container vb (min-width: 60rem) and (max-width: 89.99rem) {
+/* Schmale Leiste: Nummer und Stand je TOP, Titel im Tooltip und für Screenreader */
+@container vb (min-width: 60rem) and (max-width: 65.99rem) {
   .vb-liste:not(.blatt-offen) .vb-liste-kopf { display: flex; justify-content: center; padding: 6px 0 2px; }
   .vb-liste:not(.blatt-offen) .vb-liste-kopf input,
   .vb-liste:not(.blatt-offen) .wf-tl-gruppe,
   .vb-liste:not(.blatt-offen) .vb-liste-fuss,
   .vb-liste:not(.blatt-offen) .vb-tl-meta { display: none; }
   .vb-liste:not(.blatt-offen) .vb-liste-auf { display: inline-flex; }
-  .vb-liste:not(.blatt-offen) .wf-tl-zeile { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 2px; font-size: 12.5px; }
+  .vb-liste:not(.blatt-offen) .wf-tl-zeile { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 2px; font-size: 12px; }
   .vb-liste:not(.blatt-offen) .wf-tl-zeile .nr { text-align: center; }
   .vb-liste:not(.blatt-offen) .vb-tl-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .vb-liste:not(.blatt-offen) .wf-tl-zeile > .wf-punkt { margin-top: 0; }
+}
+/* Bis 90rem: Leiste unten und Reiter knapper */
+@container vb (min-width: 60rem) and (max-width: 89.99rem) {
   .vb-leiste .beschriftung { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .vb-andere { width: 7.5rem; }
   .vb-eigene { width: 11rem; }
   .vb-stand .lang, .vb-reiter .lang { display: none; }
   .vb-stand .kurz, .vb-reiter .kurz { display: inline; }
-  /* Sechs Reiter (mit Aufgaben) in der schmalen Spalte: Kurznamen, engerer Abstand, Bedienschrift 13 px */
-  .vb-reiter { gap: 12px; padding: 0 12px; }
-  .vb-reiter [role="tab"] { font-size: 13px; }
+  /* Sechs Reiter (mit Aufgaben) in der schmalen Spalte: Kurznamen, über die Breite verteilt, Bedienschrift 13 px */
+  .vb-reiter { gap: 8px; justify-content: space-between; padding: 0 12px; }
+  .vb-reiter [role="tab"] { font-size: 13px; padding: 0; }
   .vb .wf-aufgabe-neu { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
-/* ---------- Ab 90rem: Tagesordnung mit Titeln links, TOP-Wechsel mit Titel ---------- */
-@container vb (min-width: 90rem) {
-  .vb-flaeche { grid-template-columns: clamp(15rem, 12cqw, 19rem) minmax(0, 1fr); }
-  .vb-arbeit { grid-template-columns: minmax(0, 1.2fr) minmax(22rem, 1fr); }
+/* ---------- Ab 66rem: drei Bereiche nebeneinander, Tagesordnung mit Titeln links ---------- */
+@container vb (min-width: 66rem) {
+  .vb-flaeche { grid-template-columns: clamp(14rem, 20cqw, 15rem) minmax(0, 1fr); }
+  .vb-arbeit { grid-template-columns: minmax(0, 1.3fr) minmax(22rem, 1fr); }
   .vb-liste, .vb-liste.blatt-offen { position: static; width: auto; box-shadow: none; }
   .vb-liste .vb-blatt-kopf { display: none !important; }
   .vb-schleier { display: none !important; }
+}
+/* ---------- Ab 90rem: TOP-Wechsel mit Titel ---------- */
+@container vb (min-width: 90rem) {
+  .vb-flaeche { grid-template-columns: clamp(15rem, 12cqw, 19rem) minmax(0, 1fr); }
+  .vb-arbeit { grid-template-columns: minmax(0, 1.2fr) minmax(22rem, 1fr); }
   .vb .wf-nachbar { height: 40px; border-color: transparent; max-width: clamp(10rem, 13cqw, 20rem); }
   .vb .wf-nachbar small { display: block; }
   .vb .wf-nachbar .t { display: inline; }

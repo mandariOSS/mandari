@@ -241,6 +241,34 @@ Begründung in `DELEGIERT` ein; die Liste darf nur schrumpfen.
 - `tsc --noEmit` und Biome (Lint + Format) laufen im CI; Frontend-Quellen sind LF-normalisiert.
 - Styles kommen aus Tailwind-Utilities und `static/css/input.css` (gebaut nach `static/css/styles.css`);
   Design-Tokens (Farben, Radien, Schatten, Typografie) sind zentral definiert.
+- Ebenen (#1967): `static/css/gestaltung.css` legt nach dem Vorbild von shadcn/ui fest, worauf etwas liegt
+  (`bg-sidebar`, `bg-grund`, `bg-background`, `bg-card` mit Kopf `bg-kopf`, `bg-popover`, dazu `bg-muted` und
+  `border-input`), hell und dunkel mit denselben Namen. Der Seitengrund ist grau, Inhalt liegt weiß darauf, die
+  Überschrift einer Karte bekommt ihren Kopf von selbst. Inhalt steht in genau einer Karte (`c-rahmen.abschnitt`), Listen und Tabellen in `.liste` und
+  `.tafel`, Reiter und Ansichten in `.umschalter`, ein Status in `.stand-marke`. Keine Karte in einer Karte.
+  Eine zweite Reiterebene ist `.umschalter.linie`, nie ein zweiter gefüllter Umschalter. In einer Karte laufen Listen
+  und Tabellen von Rand zu Rand; stehen sie in einer Hülle, bekommt diese `.listen-rand`. Aktionen einer Seite stehen
+  im Kopfband auf Höhe des Titels (`aktionen`), das Zeichen einer Person links daneben (`zeichen`). Auswahlfelder,
+  Kästchen und Optionsfelder sind zentral gestaltet; sie brauchen keine eigenen Klassen.
+- Maße wie shadcn/ui, Farben von mandari (#1967): Jedes Produkt trägt seine Kennfarbe von mandari.de (Work Indigo,
+  Session Petrol, Bürgerportal Grün oder die Farbe der Kommune; `static/css/tailwind-grundregeln.css`). Daraus mischt
+  `static/css/gestaltung.css` Leiste, Kartenkopf und Auswahl. Die Bausteine tragen die Klassen von shadcn/ui (Knopf `c-ui.button` 36 px, klein 32 px; Feld 36 px; Karte `rounded-xl`,
+  Knopf und Feld `rounded-md`). Neue Vorlagen nennen nur Tokens (`bg-primary text-primary-foreground`, `bg-muted`,
+  `text-muted-foreground`, `border-input`), keine Farbstufen und keine Hexwerte; auf `--primary` steht immer
+  `--primary-foreground`, nie Weiß. Kennfarbe als Schrift ist `--primary-text`. Die Feldlinie ist dunkler als im
+  Original (3 : 1).
+- Gleiche Karten (#1967): Karten mit Listen nebeneinander sind gleich breit und gleich hoch (`.karten-gleich` in
+  `.karten-huelle`, höchstens sechs Einträge je Karte), und jeder Eintrag ist `c-rahmen.eintrag`: graue Zeile, Titel als
+  Link über die ganze Fläche, Stand, dahinter höchstens ein eigener Weg. Keine eigene Datumsspalte, kein zweiter Aufbau.
+- Bewegung (#1967, `static/css/bewegung.css`): kurz (120 bis 180 ms) und nur als Antwort auf eine Handlung. Menüs, Listen
+  und Dialoge bewegen sich über ihre Rolle (`menu`, `listbox`, `dialog`; ohne passende Rolle die Klasse `aufklapper`),
+  ohne eigene `x-transition`-Klassen. Kein Element bewegt sich beim Überfahren oder beim Laden der Seite. Alles steht
+  hinter `prefers-reduced-motion`; die Browser-Tests laufen ohne Bewegung, `tests_e2e/test_bewegung.py` prüft beides.
+- Neuigkeiten und andere einmalige Hinweise sind eine Meldung unten rechts (`partials/toasts.html`), kein Band im
+  Inhalt. Ein Band steht nur für etwas, das die Person noch tun soll (Empfehlung zum zweiten Faktor).
+- Breiten (#1967): Was sich nach dem Platz richtet, fragt den Container (`@container`, `@lg:`), nicht den Bildschirm,
+  weil Seitenleiste und Nebenspalte den Platz verändern. Ein Weg im Kopf einer Karte ist ein Umriss-Knopf
+  (Slot `link` von `c-rahmen.abschnitt` oder `.karte-aktion`), „Abbrechen“ steht als Umriss-Knopf neben der Hauptaktion.
 - Schema-Contract: Django-Modelle und Ingestor-Tabellen (`oparl_*`) müssen zusammenpassen;
   `scripts/check_schema_contract.py` prüft das im CI. Pflichtfelder, die der Ingestor nicht setzt,
   bekommen `db_default`. Vorgehen: `docs/adr/20260909-schema-contract-django-ingestor.md`.

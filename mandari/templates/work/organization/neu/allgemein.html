@@ -24,14 +24,14 @@ organization.edit nur lesend. Kommune, Partei und weitere Parteien sind immer nu
 
 {% block work_content %}
 {% if request.GET.bereich == "sicherheit" %}
-<div class="lg:flex lg:gap-10">
+<div class="lg:flex lg:gap-6">
     {% include "work/organization/neu/_unterpunkte.html" with seite="sicherheit" %}
     <div class="min-w-0 flex-1">{% include "work/organization/neu/_sicherheit.html" %}</div>
 </div>
 {% else %}
-<div class="lg:flex lg:gap-10">
+<div class="lg:flex lg:gap-6">
     {% include "work/organization/neu/_unterpunkte.html" with seite="organisation" %}
-    <div class="min-w-0 flex-1 grid grid-cols-1 gap-x-12 gap-y-10 2xl:grid-cols-2">
+    <div class="min-w-0 flex-1 grid grid-cols-1 gap-4 2xl:grid-cols-2">
         {% include "work/organization/neu/_organisation.html" %}
         {% include "work/organization/neu/_kontakt.html" %}
         <c-rahmen.abschnitt titel="Kommune und Partei" titel_id="kommune-titel">

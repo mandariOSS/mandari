@@ -23,7 +23,7 @@
                         {% if version.is_resolved %}<c-ui.badge color="green" icon="gavel">Beschlossene Fassung</c-ui.badge>{% endif %}
                         {% if not version.is_public %}<c-ui.badge color="red" icon="lock">Nichtöffentlich</c-ui.badge>{% endif %}
                     </div>
-                    <h1 class="text-xl font-bold text-gray-900 dark:text-white">{{ version.name }}</h1>
+                    <h1 class="text-xl font-semibold text-foreground">{{ version.name }}</h1>
                     <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">
                         {{ version.get_trigger_display }}{% if version.note %}: {{ version.note }}{% endif %}
                     </p>

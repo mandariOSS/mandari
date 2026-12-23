@@ -46,7 +46,7 @@ email_submission, can_submit_ris
     </div>
     {% elif motion.is_submittable %}
     <a href="{% url 'work:document_submit_ris' org_slug=organization.slug motion_id=motion.id %}" @click.prevent="sichernUndGehen($el.href)"
-       class="w-full inline-flex items-center justify-center gap-2 px-3 py-1.5 text-xs font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700">
+       class="w-full inline-flex items-center justify-center gap-2 px-3 py-1.5 text-xs font-medium text-primary-foreground bg-primary rounded-lg hover:bg-primary/90">
         <i data-lucide="send" class="w-3.5 h-3.5"></i> Bei Verwaltung einreichen
     </a>
     {% else %}

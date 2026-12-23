@@ -28,7 +28,7 @@ Problem auf unserer Seite. Unser Team wurde automatisch benachrichtigt.
 
 {% block error_actions %}
 <button type="button" data-action="reload"
-        class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-primary-600 hover:bg-primary-700 text-white text-sm font-medium transition-colors">
+        class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground text-sm font-medium transition-colors">
     <i data-lucide="refresh-cw" class="w-4 h-4"></i> Seite neu laden
 </button>
 {# djlint:off D018 #}<a href="/feedback/?error_id={{ request_id|urlencode }}&url={{ request.build_absolute_uri|urlencode }}"

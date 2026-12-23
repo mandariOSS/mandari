@@ -149,7 +149,7 @@ def preference_hint(notification_type: str) -> str:
     return PREFERENCE_HINTS.get(notification_type, "")
 
 
-#: Metadaten-Schlüssel einer zurückgezogenen Ankündigung (Issue #857): Glocke, Zähler und Hinweisband blenden sie
+#: Metadaten-Schlüssel einer zurückgezogenen Ankündigung (Issue #857): Glocke, Zähler und Meldung blenden sie
 #: aus, die Benachrichtigung bleibt gespeichert
 ANNOUNCEMENT_WITHDRAWN_KEY = "zurueckgezogen_am"
 

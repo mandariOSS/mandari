@@ -41,11 +41,11 @@ Stufe der Freigabe als Text. Alles wie bisher (work/motions/guest_documents.html
 
     {% if shared_folders or folder_documents %}
     <c-rahmen.abschnitt titel="{% if current_folder %}Inhalt{% else %}Freigegebene Ordner{% endif %}" titel_id="ordner-titel" class="mt-6">
-        <ul class="mt-2 divide-y divide-gray-200 dark:divide-gray-800 border-y border-gray-200 dark:border-gray-800">
+        <ul class="liste mt-2">
             {% for entry in shared_folders %}
             <li data-search="{{ entry.folder.name|lower }}" x-show="!q || $el.dataset.search.includes(q.toLowerCase())">
                 <a href="{% url 'work:guest_documents' org_slug=organization.slug %}?ordner={{ entry.folder.id }}"
-                   class="flex items-center gap-3 py-2.5 text-sm hover:bg-band-grau/70">
+                   class="flex items-center gap-3 py-2.5 text-sm hover:bg-muted/50">
                     <i data-lucide="folder" class="w-4 h-4 shrink-0 text-gray-600 dark:text-gray-400" aria-hidden="true"></i>
                     <span class="flex-1 min-w-0 truncate font-medium text-gray-900 dark:text-white">{{ entry.folder.name }}</span>
                     {% if entry.level_label %}<span class="shrink-0 text-[0.8125rem] text-gray-700 dark:text-gray-300">{{ entry.level_label }}</span>{% endif %}
@@ -55,7 +55,7 @@ Stufe der Freigabe als Text. Alles wie bisher (work/motions/guest_documents.html
             {% for doc in folder_documents %}
             <li data-search="{{ doc.title|lower }}" x-show="!q || $el.dataset.search.includes(q.toLowerCase())">
                 <a href="{% url 'work:document_editor' org_slug=organization.slug motion_id=doc.id %}"
-                   class="flex items-center gap-3 py-2.5 text-sm hover:bg-band-grau/70">
+                   class="flex items-center gap-3 py-2.5 text-sm hover:bg-muted/50">
                     <i data-lucide="file-text" class="w-4 h-4 shrink-0 text-gray-600 dark:text-gray-400" aria-hidden="true"></i>
                     <span class="flex-1 min-w-0">
                         <span class="block truncate font-medium text-gray-900 dark:text-white">{{ doc.title }}{% if doc.is_new %} <span class="font-normal text-green-800 dark:text-green-300">· neu</span>{% elif doc.is_updated %} <span class="font-normal text-amber-800 dark:text-amber-300">· geändert</span>{% endif %}</span>
@@ -72,12 +72,12 @@ Stufe der Freigabe als Text. Alles wie bisher (work/motions/guest_documents.html
 
     {% if not current_folder %}
     {% if shared_entries %}
-    <c-rahmen.abschnitt titel="Einzeln freigegeben" titel_id="dokumente-titel" class="mt-8">
-        <ul class="mt-2 divide-y divide-gray-200 dark:divide-gray-800 border-y border-gray-200 dark:border-gray-800" data-testid="freigaben-dokumente">
+    <c-rahmen.abschnitt titel="Einzeln freigegeben" titel_id="dokumente-titel" class="mt-4">
+        <ul class="liste mt-2" data-testid="freigaben-dokumente">
             {% for entry in shared_entries %}
             <li data-search="{{ entry.motion.title|lower }}" x-show="!q || $el.dataset.search.includes(q.toLowerCase())">
                 <a href="{% url 'work:document_editor' org_slug=organization.slug motion_id=entry.motion.id %}"
-                   class="flex items-center gap-3 py-2.5 text-sm hover:bg-band-grau/70">
+                   class="flex items-center gap-3 py-2.5 text-sm hover:bg-muted/50">
                     <i data-lucide="file-text" class="w-4 h-4 shrink-0 text-gray-600 dark:text-gray-400" aria-hidden="true"></i>
                     <span class="flex-1 min-w-0">
                         <span class="block truncate font-medium text-gray-900 dark:text-white">{{ entry.motion.title }}{% if entry.is_new %} <span class="font-normal text-green-800 dark:text-green-300">· neu</span>{% elif entry.is_updated %} <span class="font-normal text-amber-800 dark:text-amber-300">· geändert</span>{% endif %}</span>

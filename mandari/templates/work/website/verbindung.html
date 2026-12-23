@@ -57,7 +57,7 @@ trennen (work.website.disconnect, nach Rückfrage im Browser). Kontext: website,
             </form>
         </c-rahmen.abschnitt>
 
-        <c-rahmen.abschnitt titel="Verbindung trennen" titel_id="ws-trennen-h" text="mandari vergisst Adresse und Schlüssel. Auf der Website bleibt alles, wie es ist." class="mt-10">
+        <c-rahmen.abschnitt titel="Verbindung trennen" titel_id="ws-trennen-h" text="mandari vergisst Adresse und Schlüssel. Auf der Website bleibt alles, wie es ist." class="mt-4">
             <form method="post" class="mt-3" data-testid="website-trennen" data-confirm="Verbindung zur Website wirklich trennen? Den Schlüssel widerrufen Sie danach in der Verwaltung der Website.">
                 {% csrf_token %}
                 {% idempotenzschluessel %}

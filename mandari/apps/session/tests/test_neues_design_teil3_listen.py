@@ -321,7 +321,7 @@ def test_keine_gefuellten_knoepfe_und_nicht_in_12_px() -> None:
     for name in ("gremien", "personen", "archiv"):
         html = client.get(welt["seiten"][name]).content.decode()
         inhalt = _inhalt(html)
-        assert "bg-primary-600 hover:bg-primary-700" not in inhalt, name
+        assert "bg-primary text-primary-foreground" not in inhalt, name
         for farbe in ("green", "blue", "indigo", "amber", "teal", "red", "purple", "emerald"):
             assert f"bg-{farbe}-600 hover:bg-{farbe}-700" not in inhalt, (name, farbe)
             assert f"bg-{farbe}-100" not in inhalt, (name, farbe)
@@ -329,7 +329,7 @@ def test_keine_gefuellten_knoepfe_und_nicht_in_12_px() -> None:
     # Die Hauptaktion im Kopfband: Neues Gremium und Neue Person gefüllt, Perioden verwalten als Nebenaktion
     kopf = client.get(welt["seiten"]["archiv"]).content.decode()
     kopf = kopf[: kopf.index('class="work-page-content"')]
-    assert "Perioden verwalten" in kopf and "bg-primary-600 hover:bg-primary-700" not in kopf
+    assert "Perioden verwalten" in kopf and "bg-primary text-primary-foreground" not in kopf
     neu = Path(__file__).resolve().parents[3] / "templates" / "session" / "neu"
     for datei in DATEIEN:
         text = (neu / datei).read_text(encoding="utf-8")

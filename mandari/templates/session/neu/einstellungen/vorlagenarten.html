@@ -15,7 +15,7 @@ klappt am Ende der Liste auf. Kontext PaperKindListView (apps/session/views/vorl
 {% endblock %}
 
 {% block page_content %}
-<div class="lg:flex lg:gap-10">
+<div class="lg:flex lg:gap-6">
     {% include "session/neu/einstellungen/_unterpunkte.html" %}
     <div class="min-w-0 flex-1 max-w-5xl">
         <c-rahmen.abschnitt titel="Arten" titel_id="arten-titel" zusatz="{{ arten|length }}" data-testid="vorlagenarten">

@@ -163,8 +163,8 @@ class NotificationLatestView(WorkViewMixin, View):
         since = request.GET.get("since")
         limit = int_param(request.GET.get("limit"), 5, minimum=1, maximum=20)
 
-        # Ankündigungen stehen im Hinweisband auf Start und in der Glocke, nicht zusätzlich als Einblendung bei
-        # jedem Seitenaufruf (Issue #857); im Zähler bleiben sie
+        # Ankündigungen zeigt Start einmal als eigene Meldung mit ihren Links (work/partials/ankuendigung.html) und die
+        # Glocke, nicht zusätzlich diese Abfrage (Issue #857); im Zähler bleiben sie
         notifications = (
             NotificationHub.for_recipient(self.membership)
             .filter(is_read=False)

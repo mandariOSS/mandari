@@ -19,13 +19,13 @@ RoleEditView.
 {% endblock %}
 
 {% block work_content %}
-<div class="lg:flex lg:gap-10">
+<div class="lg:flex lg:gap-6">
     {% include "work/organization/neu/_unterpunkte.html" with seite="rollen" aktuell="true" %}
     <div class="min-w-0 flex-1" x-data="permissionsManager" data-is-admin="{{ role.is_admin|yesno:'true,false' }}">
         <form method="post" action="">
             {% csrf_token %}
             {% idempotenzschluessel %}
-            <div class="grid grid-cols-1 gap-x-12 gap-y-10 2xl:grid-cols-2">
+            <div class="grid grid-cols-1 gap-4 2xl:grid-cols-2">
                 <c-rahmen.abschnitt titel="Grundeinstellungen" titel_id="grund-titel">
                     <div class="mt-3 space-y-4">
                         <div class="grid gap-4 sm:grid-cols-2">
@@ -59,9 +59,9 @@ RoleEditView.
                 </div>
             </div>
 
-            <div class="mt-8 flex flex-wrap items-center gap-4">
+            <div class="mt-8 flex flex-wrap items-center gap-2">
                 <c-ui.button type="submit" size="sm" icon="save">{% if is_edit %}Speichern{% else %}Erstellen{% endif %}</c-ui.button>
-                <c-ui.textlink href="{% url 'work:roles' org_slug=organization.slug %}" class="text-sm">Abbrechen</c-ui.textlink>
+                <c-ui.button variant="secondary" size="sm" href="{% url 'work:roles' org_slug=organization.slug %}" immer="1">Abbrechen</c-ui.button>
                 {% if is_edit and not role.is_system_role %}
                 <c-ui.text-button variant="danger" dicht class="ml-auto" id="role-delete-btn" data-action="confirm-submit" data-target="#role-delete-form"
                         data-confirm-title="Rolle löschen" data-confirm-message="Möchten Sie die Rolle «{{ role.name }}» wirklich löschen?"

@@ -45,7 +45,7 @@ das Auftraggeberkonto für die SEPA-Datei. Eingebunden aus session/neu/sitzungsg
     {% include "session/neu/_regel_anlegen.html" %}
 </c-rahmen.abschnitt>
 
-<div class="grid gap-x-12 gap-y-10 xl:grid-cols-2">
+<div class="grid gap-4 xl:grid-cols-2">
     <c-rahmen.abschnitt titel="Entschädigungssätze" titel_id="saetze-titel" data-testid="entschaedigungssaetze">
         <c-rahmen.satz eng>Sitzungsgeld je Gremium und Funktion. Es geht den Regeln vor; ohne beides gilt das Sitzungsgeld des Gremiums aus den Stammdaten.</c-rahmen.satz>
         {% if rates %}

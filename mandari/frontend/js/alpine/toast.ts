@@ -10,6 +10,9 @@
  * (`static/js/notifications.js`, Ereignis `show-toast` mit `titel` und `link`). Jede Meldung steht einmal da:
  * dieselbe Meldung noch einmal verlängert nur ihre Frist, und eine aus dem Verlauf zurückgeholte Seite zeigt ihre
  * Meldungen nicht erneut.
+ *
+ * Eine Ankündigung des Betriebs kommt fertig vom Server in denselben Stapel (`x-data="einmalMeldung"`,
+ * `templates/work/partials/ankuendigung.html`): Jeder Browser zeigt sie einmal.
  */
 
 import { defineComponent } from './component'
@@ -54,6 +57,12 @@ const NACHFRIST_MS = 1500
 export const MAX_SICHTBAR = 4
 /** Im Browser gemerkte Seitenstände, deren Meldungen schon gezeigt wurden */
 const GEZEIGT_SCHLUESSEL = 'mandari:meldungen-gezeigt'
+/** Im Browser gemerkte Ankündigungen (`data-kennung`), die schon dastanden */
+const ANKUENDIGUNG_SCHLUESSEL = 'mandari:ankuendigungen-gezeigt'
+/** Eine Ankündigung hat mehr Text und zwei Links, deshalb steht sie länger als eine Rückmeldung */
+export const ANKUENDIGUNG_MS = 20000
+/** Erst danach gilt sie als gesehen: Nach der Anmeldung wechselt man oft sofort von Start auf eine andere Seite */
+export const ANKUENDIGUNG_GESEHEN_MS = 5000
 const GEZEIGT_HOECHSTENS = 20
 /** Eine feste Leiste endet höchstens so weit über dem Fensterrand; darunter liegt am Handy nur die Leiste „Hauptbereiche“ */
 const BEREICH_UNTEN_PX = 120
@@ -95,17 +104,23 @@ function djangoMessages(): ServerMeldung[] {
 /**
  * Ob die Meldungen dieses Seitenstands schon gezeigt wurden; merkt ihn sich sonst. Holt der Browser eine Seite aus dem
  * Verlauf zurück („Zurück“), zeigt er die gespeicherte Antwort samt ihrer Meldungen noch einmal: „Gespeichert“ erschien
- * so erneut, obwohl nichts gespeichert wurde. Ohne Kennung oder ohne Speicher gilt die Meldung als neu.
+ * so erneut, obwohl nichts gespeichert wurde. Ohne Kennung oder ohne Speicher gilt die Meldung als neu. Mit `merken`
+ * = false fragt sie nur.
  */
-export function schonGezeigt(marke: string, speicher: Pick<Storage, 'getItem' | 'setItem'> | null): boolean {
+export function schonGezeigt(
+  marke: string,
+  speicher: Pick<Storage, 'getItem' | 'setItem'> | null,
+  schluessel = GEZEIGT_SCHLUESSEL,
+  merken = true,
+): boolean {
   if (!marke || !speicher) return false
   try {
-    const gemerkt: unknown = JSON.parse(speicher.getItem(GEZEIGT_SCHLUESSEL) ?? '[]')
+    const gemerkt: unknown = JSON.parse(speicher.getItem(schluessel) ?? '[]')
     const liste = Array.isArray(gemerkt)
       ? gemerkt.filter((eintrag): eintrag is string => typeof eintrag === 'string')
       : []
     if (liste.includes(marke)) return true
-    speicher.setItem(GEZEIGT_SCHLUESSEL, JSON.stringify([...liste, marke].slice(-GEZEIGT_HOECHSTENS)))
+    if (merken) speicher.setItem(schluessel, JSON.stringify([...liste, marke].slice(-GEZEIGT_HOECHSTENS)))
   } catch {
     // Speicher gesperrt oder voll: lieber einmal zu viel zeigen als gar nicht
   }
@@ -118,6 +133,23 @@ function sitzungsspeicher(): Storage | null {
   } catch {
     return null
   }
+}
+
+function dauerspeicher(): Storage | null {
+  try {
+    return window.localStorage
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Ob gerade jemand mit einer Meldung umgeht (Zeiger darauf, Fokus darin); so lange bleibt sie stehen. Am Touch-Gerät
+ * zählt der Zeiger nicht: „hover“ bliebe dort nach einem Tipp bis zum nächsten Tipp bestehen.
+ */
+function inBenutzung(wurzel: HTMLElement): boolean {
+  const zeiger = window.matchMedia('(hover: hover)').matches && wurzel.matches(':hover')
+  return zeiger || wurzel.matches(':focus-within')
 }
 
 /** Adresse innerhalb dieser Anwendung als Pfad, sonst leer (kein Sprung zu fremden Seiten über eine Meldung) */
@@ -217,20 +249,12 @@ export const toastManager = defineComponent(() => {
       this.fristSetzen(id, dauer)
     },
 
-    /** Die Meldung bleibt stehen, solange jemand damit umgeht (Zeiger darauf, Fokus darin) */
-    inBenutzung(): boolean {
-      const wurzel = this.$root as HTMLElement
-      // Am Touch-Gerät bliebe „hover“ nach einem Tipp bis zum nächsten Tipp bestehen
-      const zeiger = window.matchMedia('(hover: hover)').matches && wurzel.matches(':hover')
-      return zeiger || wurzel.matches(':focus-within')
-    },
-
     fristSetzen(id: number, dauer = DURATION_MS) {
       window.clearTimeout(fristen.get(id))
       fristen.set(
         id,
         window.setTimeout(() => {
-          if (this.inBenutzung()) this.fristSetzen(id, NACHFRIST_MS)
+          if (inBenutzung(this.$root as HTMLElement)) this.fristSetzen(id, NACHFRIST_MS)
           else this.removeToast(id)
         }, dauer),
       )
@@ -248,3 +272,34 @@ export const toastManager = defineComponent(() => {
     },
   }
 })
+
+/**
+ * Alpine-Komponente einer Ankündigung: `x-data="einmalMeldung" data-kennung="…"`. Sie steht einmal je Browser da
+ * (gesehen nach 5 s) und geht nach 20 s von selbst; ein verdeckter Reiter wartet damit, bis ihn jemand ansieht.
+ */
+export const einmalMeldung = defineComponent(() => ({
+  offen: false,
+
+  init() {
+    if (document.visibilityState === 'hidden') {
+      document.addEventListener('visibilitychange', () => this.zeigen(), { once: true })
+    } else {
+      this.zeigen()
+    }
+  },
+
+  zeigen() {
+    const kennung = (this.$root as HTMLElement).dataset.kennung ?? ''
+    if (schonGezeigt(kennung, dauerspeicher(), ANKUENDIGUNG_SCHLUESSEL, false)) return
+    this.offen = true
+    window.setTimeout(() => schonGezeigt(kennung, dauerspeicher(), ANKUENDIGUNG_SCHLUESSEL), ANKUENDIGUNG_GESEHEN_MS)
+    this.spaeterSchliessen(ANKUENDIGUNG_MS)
+  },
+
+  spaeterSchliessen(dauer: number) {
+    window.setTimeout(() => {
+      if (inBenutzung(this.$root as HTMLElement)) this.spaeterSchliessen(NACHFRIST_MS)
+      else this.offen = false
+    }, dauer)
+  },
+}))

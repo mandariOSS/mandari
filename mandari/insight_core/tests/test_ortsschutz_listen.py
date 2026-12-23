@@ -77,7 +77,7 @@ def test_tagesordnung_ohne_hausnummer(antrag: OParlPaper) -> None:
         agenda_item_external_id=punkt.external_id,
     )
     html = Client().get(f"/insight/termine/{sitzung.pk}/").content.decode()
-    treffer = re.search(r'<section aria-labelledby="tagesordnung-titel">(.*?)</section>', html, re.S)
+    treffer = re.search(r'<section aria-labelledby="tagesordnung-titel" class="abschnitt">(.*?)</section>', html, re.S)
     assert treffer is not None
     teil = treffer.group(1)
     assert f"Bürgerantrag: {OHNE}" in teil and "Musterstraße 12a" not in teil

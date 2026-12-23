@@ -18,24 +18,24 @@ nur Mandant, Kontakt und API wie bisher. Kontext: SettingsView.
 {% endblock %}
 
 {% block page_content %}
-<div class="lg:flex lg:gap-10">
+<div class="lg:flex lg:gap-6">
     {% include "session/neu/einstellungen/_unterpunkte.html" %}
-    <div class="min-w-0 flex-1 space-y-10">
+    <div class="min-w-0 flex-1 space-y-4">
         {% if "manage_settings" in permission_checker.permissions %}
-        <div class="grid gap-x-12 gap-y-10 xl:grid-cols-[minmax(0,1fr)_22rem] min-[1600px]:grid-cols-[minmax(0,1fr)_26rem]">
+        <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem] min-[1600px]:grid-cols-[minmax(0,1fr)_26rem]">
             {# Mandant und Anmeldesicherheit zuerst (am Handy oben), ab xl in der rechten Spalte #}
-            <div class="min-w-0 space-y-10 xl:order-last">
+            <div class="min-w-0 space-y-4 xl:order-last">
                 {% include "session/neu/einstellungen/_allgemein_mandant.html" %}
                 {% include "session/neu/einstellungen/_allgemein_sicherheit.html" %}
                 {% include "session/neu/einstellungen/_allgemein_api.html" %}
             </div>
-            <div class="min-w-0 space-y-10">
+            <div class="min-w-0 space-y-4">
                 {% include "session/neu/einstellungen/_allgemein_buergerportal.html" %}
                 {% include "session/neu/einstellungen/_allgemein_erinnerungen.html" %}
             </div>
         </div>
         {% else %}
-        <div class="max-w-3xl space-y-10">
+        <div class="max-w-3xl space-y-4">
             {% include "session/neu/einstellungen/_allgemein_mandant.html" %}
             {% include "session/neu/einstellungen/_allgemein_api.html" %}
         </div>

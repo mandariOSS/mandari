@@ -21,16 +21,16 @@ Kopfband und Inhalt laden über die Seite nach, sobald sich in der Mitgliederver
 {% endblock %}
 
 {% block work_content %}
-<div class="lg:flex lg:gap-10" id="mitglied-inhalt" data-echtzeit="mitglieder.{{ organization.pk }}" data-echtzeit-seite="1">
+<div class="lg:flex lg:gap-6" id="mitglied-inhalt" data-echtzeit="mitglieder.{{ organization.pk }}" data-echtzeit-seite="1">
     {% include "work/organization/neu/_unterpunkte.html" with seite="mitglieder" aktuell="true" %}
-    <div class="min-w-0 flex-1 grid grid-cols-1 gap-x-12 gap-y-10 2xl:grid-cols-2">
-        <div class="space-y-10 min-w-0">
+    <div class="min-w-0 flex-1 grid grid-cols-1 gap-4 2xl:grid-cols-2">
+        <div class="space-y-4 min-w-0">
             {# Gast: keine Rollen und keine Berechtigungen, nur Freigaben #}
             {% if member.is_guest %}{% include "work/organization/neu/_mitglied_gast.html" %}{% else %}{% include "work/organization/neu/_mitglied_rollen.html" %}{% endif %}
             {% include "work/organization/neu/_mitglied_vereidigung.html" %}
             {% include "work/organization/neu/_mitglied_fachgebiete.html" %}
         </div>
-        <div class="space-y-10 min-w-0">
+        <div class="space-y-4 min-w-0">
             {% include "work/organization/neu/_mitglied_gremien.html" %}
             {% if can_edit %}{% include "work/organization/neu/_mitglied_aktionen.html" %}{% endif %}
         </div>

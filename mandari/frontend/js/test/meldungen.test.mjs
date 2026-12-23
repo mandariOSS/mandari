@@ -6,6 +6,7 @@
  * - Unter dem Zeiger oder mit Tastaturfokus bleibt eine Meldung stehen, danach verschwindet sie.
  * - Eine aus dem Verlauf zurückgeholte Seite zeigt ihre Meldungen nicht noch einmal.
  * - Eine Benachrichtigung wird in einem Browser einmal eingeblendet, nicht bei jedem Seitenaufruf.
+ * - Eine Ankündigung auf Start steht einmal je Browser da und geht von selbst.
  *
  * Ausführen mit: npm run test:meldungen
  * (baut toast.ts via esbuild nach CJS, notifications.js läuft in einem eigenen Kontext)
@@ -91,7 +92,17 @@ function speicher() {
 globalThis.sessionStorage = speicher()
 
 const require = createRequire(import.meta.url)
-const { toastManager, gleicheMeldung, sichererLink, schonGezeigt, anzeigedauer, MAX_SICHTBAR } = require(ziel)
+const {
+  toastManager,
+  einmalMeldung,
+  gleicheMeldung,
+  sichererLink,
+  schonGezeigt,
+  anzeigedauer,
+  ANKUENDIGUNG_GESEHEN_MS,
+  ANKUENDIGUNG_MS,
+  MAX_SICHTBAR,
+} = require(ziel)
 
 /** Komponente wie von Alpine eingesetzt; `benutzt` steht für Zeiger darauf oder Fokus darin */
 function anzeige() {
@@ -430,6 +441,74 @@ test('schonGezeigt behält nur die letzten Seitenstände und verträgt fremde In
   assert.equal(schonGezeigt('m5', s), false)
   s.setItem('mandari:meldungen-gezeigt', 'kein JSON')
   assert.equal(schonGezeigt('m5', s), false)
+})
+
+// ---------- Ankündigung auf Start (templates/work/partials/ankuendigung.html) ----------
+
+/** Komponente wie von Alpine eingesetzt; der Browser behält `localStorage` über Seitenwechsel */
+function ankuendigung(kennung = 'konto:work-update') {
+  const k = einmalMeldung()
+  k.zeiger = false
+  k.$root = { dataset: { kennung }, matches: (auswahl) => auswahl === ':hover' && k.zeiger }
+  return k
+}
+
+test('Ankündigung steht einmal je Browser da und geht von selbst', () => {
+  globalThis.localStorage = speicher()
+  const erste = ankuendigung()
+  erste.init()
+  assert.equal(erste.offen, true)
+  uhr.vor(ANKUENDIGUNG_MS + 1)
+  assert.equal(erste.offen, false)
+
+  const zweite = ankuendigung()
+  zweite.init()
+  assert.equal(zweite.offen, false, 'beim nächsten Aufruf von Start nicht noch einmal')
+  const andere = ankuendigung('konto:work-update-2')
+  andere.init()
+  assert.equal(andere.offen, true, 'eine neue Ankündigung erscheint')
+  uhr.vor(ANKUENDIGUNG_MS + 1)
+})
+
+test('Ankündigung gilt erst nach einigen Sekunden als gesehen', () => {
+  globalThis.localStorage = speicher()
+  const sofortWeg = ankuendigung()
+  sofortWeg.init()
+  uhr.vor(ANKUENDIGUNG_GESEHEN_MS - 1000)
+  fristen.clear() // Seite verlassen
+  const wieder = ankuendigung()
+  wieder.init()
+  assert.equal(wieder.offen, true)
+  uhr.vor(ANKUENDIGUNG_MS + 1)
+})
+
+test('Ankündigung bleibt unter dem Zeiger stehen', () => {
+  globalThis.localStorage = speicher()
+  const k = ankuendigung()
+  k.init()
+  k.zeiger = true
+  uhr.vor(ANKUENDIGUNG_MS + 10000)
+  assert.equal(k.offen, true)
+  k.zeiger = false
+  uhr.vor(2000)
+  assert.equal(k.offen, false)
+})
+
+test('Ankündigung wartet in einem verdeckten Reiter, bis ihn jemand ansieht', () => {
+  globalThis.localStorage = speicher()
+  let sichtbarWerden
+  document.visibilityState = 'hidden'
+  document.addEventListener = (_name, fn) => {
+    sichtbarWerden = fn
+  }
+  const k = ankuendigung()
+  k.init()
+  uhr.vor(ANKUENDIGUNG_MS + 1)
+  assert.equal(k.offen, false)
+  document.visibilityState = 'visible'
+  sichtbarWerden()
+  assert.equal(k.offen, true)
+  uhr.vor(ANKUENDIGUNG_MS + 1)
 })
 
 // ---------- Hinweise auf neue Benachrichtigungen (static/js/notifications.js) ----------

@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Rahmen des Bürgerportals in Variante A (Issue #783, Stufe 2): Seitenleiste als eigene graue Fläche mit der Kommune
-als weißer Schaltfläche, Kopfzeile mit Brotkrumen (mit Kommune) und Suche, Hauptseiten in Bändern statt Karten,
-Fuß als Band in Tinte, Kommunenwechsel ohne Liste aller Kommunen.
+Rahmen des Bürgerportals in Variante A (Issue #783, Stufe 2): Seitenleiste als eigene Fläche mit der Kommune
+als Schaltfläche, Kopfzeile mit Brotkrumen (mit Kommune) und Suche, Hauptseiten in Bändern mit Karten,
+Fuß als eigene Fläche, Kommunenwechsel ohne Liste aller Kommunen.
 """
 
 from __future__ import annotations
@@ -61,9 +61,9 @@ class TestSeitenleiste:
     def test_eigene_flaeche_und_kommune_als_schaltflaeche(self, besucher: Client) -> None:
         html = _seite(besucher, "paper_list")
         leiste = html[html.index('<aside id="insight-navigation"') : html.index("</aside>")]
-        assert "bg-band-grau" in leiste and "border-r" not in leiste
+        assert "bg-sidebar" in leiste
         knopf = re.search(r"<button[^>]*data-kommune-wechseln[^>]*>(.*?)</button>", leiste, re.S)
-        assert knopf and "bg-band-hell" in knopf.group(0) and "Beispielstadt" in knopf.group(1)
+        assert knopf and "Beispielstadt" in knopf.group(1)
         assert 'aria-haspopup="dialog"' in knopf.group(0)
 
     def test_keine_liste_aller_kommunen_auf_jeder_seite(self, besucher: Client) -> None:
@@ -89,9 +89,7 @@ class TestKopfzeile:
     def test_brotkrumen_mit_kommune_und_bereich(self, besucher: Client) -> None:
         krumen = _brotkrumen(_seite(besucher, "paper_list"))
         assert ">Beispielstadt</a>" in krumen
-        assert (
-            '<span aria-current="page" class="font-medium text-gray-900 dark:text-gray-100">Vorgänge</span>' in krumen
-        )
+        assert '<span aria-current="page" class="truncate font-medium text-foreground">Vorgänge</span>' in krumen
 
     def test_brotkrumen_einer_detailseite(self, besucher: Client, kommune: OParlBody) -> None:
         sitzung = OParlMeeting.objects.create(
@@ -106,10 +104,7 @@ class TestKopfzeile:
     def test_uebersicht_ohne_zweites_suchfeld_in_der_kopfzeile(self, besucher: Client) -> None:
         html = _seite(besucher, "portal_home")
         assert 'id="kopf-suche"' not in html and 'id="uebersicht-suche"' in html
-        assert (
-            '<span aria-current="page" class="font-medium text-gray-900 dark:text-gray-100">Beispielstadt</span>'
-            in html
-        )
+        assert '<span aria-current="page" class="truncate font-medium text-foreground">Beispielstadt</span>' in html
 
 
 class TestBaender:
@@ -143,7 +138,7 @@ class TestBaender:
     )
     def test_listenseiten_mit_kopfband(self, besucher: Client, name: str, titel: str) -> None:
         html = _seite(besucher, name)
-        kopf = re.search(r'<section class="bg-band-grau"[^>]*>\s*<div[^>]*>\s*<h1[^>]*>(.*?)</h1>', html, re.S)
+        kopf = re.search(r'<section[^>]*>\s*<div class="max-w-insight[^>]*>\s*<h1[^>]*>(.*?)</h1>', html, re.S)
         assert kopf and kopf.group(1).strip() == titel
         assert "von Beispielstadt" in html
 
@@ -154,9 +149,9 @@ class TestBaender:
         assert "uppercase" not in liste[: liste.index("</table>")]
         assert "rounded-xl border border-gray-200" not in liste[: liste.index("</table>")]
 
-    def test_fuss_als_band_in_tinte(self, besucher: Client) -> None:
+    def test_fuss_als_eigene_flaeche(self, besucher: Client) -> None:
         html = _seite(besucher, "paper_list")
-        assert '<footer class="bg-band-tinte' in html
+        assert '<footer class="border-t bg-muted' in html
         assert reverse("insight_core:insight:kommunen") in html[html.index("<footer") :]
 
 

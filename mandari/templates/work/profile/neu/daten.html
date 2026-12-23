@@ -18,8 +18,8 @@ Kontext: ProfileDataPrivacyView; die bisherige Seite bleibt work/profile/data_pr
 {% block work_content %}
 {% include "work/profile/neu/_unterseiten.html" with reiter="daten" seite="daten" %}
 {{ exports_data|json_script:"data-exports" }}
-<div class="grid gap-x-16 gap-y-10 xl:grid-cols-2">
-    <div class="space-y-10 min-w-0">
+<div class="grid gap-4 xl:grid-cols-2">
+    <div class="space-y-4 min-w-0">
         {% include "work/profile/neu/_datenexport.html" %}
 
         <c-rahmen.abschnitt titel="Gespeicherte Daten" titel_id="daten-gespeichert">
@@ -34,7 +34,7 @@ Kontext: ProfileDataPrivacyView; die bisherige Seite bleibt work/profile/data_pr
         </c-rahmen.abschnitt>
     </div>
 
-    <div class="space-y-10 min-w-0">
+    <div class="space-y-4 min-w-0">
         <c-rahmen.abschnitt titel="Letzte Anmeldungen" titel_id="daten-anmeldungen">
             {% if recent_sessions %}
             <c-rahmen.liste class="mt-3">

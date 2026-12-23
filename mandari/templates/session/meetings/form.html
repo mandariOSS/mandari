@@ -23,7 +23,7 @@
 <div class="max-w-3xl mx-auto">
     <div class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden">
         <div class="px-6 py-4 border-b border-gray-200 dark:border-gray-700">
-            <h1 class="text-xl font-bold text-gray-900 dark:text-white">
+            <h1 class="text-xl font-semibold text-foreground">
                 {% if object %}Sitzung bearbeiten{% else %}Neue Sitzung erstellen{% endif %}
             </h1>
         </div>
@@ -210,7 +210,7 @@
                     Abbrechen
                 </a>
                 <button type="submit"
-                        class="inline-flex items-center gap-2 px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white font-medium rounded-lg transition-colors">
+                        class="inline-flex items-center gap-2 px-4 py-2 bg-primary hover:bg-primary/90 text-primary-foreground font-medium rounded-lg transition-colors">
                     <i data-lucide="save" class="w-5 h-5"></i>
                     {% if object %}Speichern{% else %}Erstellen{% endif %}
                 </button>

@@ -51,7 +51,7 @@ def gelesen(kontext: Kontext) -> HandlerResult:
     # Modell und Hub ohne Typangaben
     cast(Any, benachrichtigung).mark_as_read()
     cast(Any, NotificationHub).invalidate_count_cache(kontext.membership)
-    # Ankündigung (Glocke oder Hinweisband auf Start): gelesen in allen Organisationen der Person
+    # Ankündigung (Glocke oder Meldung auf Start): gelesen in allen Organisationen der Person
     ankuendigung.gelesen(benachrichtigung)
     return kontext.quittung(benachrichtigung)
 

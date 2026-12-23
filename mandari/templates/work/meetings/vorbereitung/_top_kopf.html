@@ -25,7 +25,7 @@ Vorleser ersetzt, bis Nichtöffentliches eingeblendet ist (Sichtschutz für ganz
             <span class="txt" x-show="selectedItem && selectedItem.paper"
                   x-text="vorlageZeile"></span>
             <span class="txt" x-show="selectedItem && !selectedItem.paper">Ohne Vorlage</span>
-            <button type="button" class="wf-textlink" x-show="unterlagen.length === 0 && !docsLoading" @click="anlageOffen = true">Anlage hinzufügen</button>
+            <button type="button" class="wf-textlink vb-anlage-schmal" x-show="unterlagen.length === 0 && !docsLoading" @click="anlageOffen = true">Anlage hinzufügen</button>
         </p>
         <p class="vb-top-hinweis" x-show="selectedItem && selectedItem.withdrawnHint" x-text="selectedItem ? selectedItem.withdrawnHint : ''"></p>
         <c-work.beratungsverlauf kennung="verlauf-h" x-show="selectedItem && selectedItem.paper">

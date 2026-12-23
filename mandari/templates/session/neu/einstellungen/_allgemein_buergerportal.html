@@ -9,7 +9,7 @@ _oparl_schnittstelle.html; nur mit „Einstellungen verwalten“ eingebunden.
 {% endcomment %}
 <c-rahmen.abschnitt titel="Bürgerportal und OParl-Schnittstelle" titel_id="veroeffentlichung-titel" data-testid="veroeffentlichung">
     <c-rahmen.satz eng>Offene Ratsdaten für Bürgerportal, Presse und Forschung. Das Bürgerportal liest die OParl-Schnittstelle und veröffentlicht erst, wenn sie freigeschaltet ist.</c-rahmen.satz>
-    <c-rahmen.liste class="mt-3 max-w-3xl">
+    <c-rahmen.liste class="mt-3 [&>li>*]:max-w-3xl">
         <li class="py-4" data-testid="karte-oparl">
             <h3 class="text-sm font-semibold text-gray-900 dark:text-white">OParl-Schnittstelle</h3>
             {% if session_tenant.oparl_public %}
@@ -39,7 +39,7 @@ _oparl_schnittstelle.html; nur mit „Einstellungen verwalten“ eingebunden.
             </form>
             {% endif %}
             {% else %}
-            <p class="mt-1 text-sm" data-testid="oparl-gesperrt">{% include "session/neu/_status.html" with wert="pending" text="Nicht freigeschaltet." %} <span class="text-gray-700 dark:text-gray-300">Die Schnittstelle antwortet mit „nicht gefunden“.</span></p>
+            <p class="mt-1 text-sm" data-testid="oparl-gesperrt">{% include "session/neu/_status.html" with wert="pending" text="Nicht freigeschaltet" %} <span class="text-gray-700 dark:text-gray-300">Die Schnittstelle antwortet mit „nicht gefunden“.</span></p>
             <c-form.hinweis>
                 Schalten Sie frei, sobald Test- und Schulungsdaten bereinigt sind. Danach sind alle als öffentlich markierten
                 Sitzungen, Vorlagen und Anlagen sowie Gremien und Personen abrufbar; E-Mail-Adressen nur von Personen mit
@@ -70,11 +70,11 @@ _oparl_schnittstelle.html; nur mit „Einstellungen verwalten“ eingebunden.
             <h3 class="text-sm font-semibold text-gray-900 dark:text-white">Bürgerportal</h3>
             <p class="mt-1 text-sm">
                 {% if session_tenant.insight_publish %}
-                {% include "session/neu/_status.html" with wert="approved" text="Veröffentlichung aktiv." %} <span class="text-gray-700 dark:text-gray-300">Öffentliche Daten fließen ins Bürgerportal.</span>
+                {% include "session/neu/_status.html" with wert="approved" text="Veröffentlichung aktiv" %} <span class="text-gray-700 dark:text-gray-300">Öffentliche Daten fließen ins Bürgerportal.</span>
                 {% elif session_tenant.insight_end_mode %}
-                {% include "session/neu/_status.html" with wert="pending" text="Veröffentlichung beendet:" %} <span class="text-gray-700 dark:text-gray-300">{{ session_tenant.get_insight_end_mode_display }}.</span>
+                {% include "session/neu/_status.html" with wert="pending" text="Veröffentlichung beendet" %} <span class="text-gray-700 dark:text-gray-300">{{ session_tenant.get_insight_end_mode_display }}.</span>
                 {% else %}
-                {% include "session/neu/_status.html" with wert="" text="Veröffentlichung inaktiv." %} <span class="text-gray-700 dark:text-gray-300">Es fließen keine Daten ins Bürgerportal.</span>
+                {% include "session/neu/_status.html" with wert="" text="Veröffentlichung inaktiv" %} <span class="text-gray-700 dark:text-gray-300">Es fließen keine Daten ins Bürgerportal.</span>
                 {% endif %}
             </p>
             {% if not session_tenant.insight_publish and not session_tenant.insight_end_mode and portal_legacy_stock %}
@@ -108,7 +108,7 @@ _oparl_schnittstelle.html; nur mit „Einstellungen verwalten“ eingebunden.
         <li class="py-4" data-testid="beschluss-tracking">
             <h3 class="text-sm font-semibold text-gray-900 dark:text-white">Beschluss-Tracking „Was wurde aus …?“</h3>
             {% if session_tenant.implementation_publish %}
-            <p class="mt-1 text-sm">{% include "session/neu/_status.html" with wert="approved" text="Veröffentlicht." %} <span class="text-gray-700 dark:text-gray-300">Der Umsetzungsstand angenommener öffentlicher Beschlüsse ist im Bürgerportal sichtbar.</span></p>
+            <p class="mt-1 text-sm">{% include "session/neu/_status.html" with wert="approved" text="Veröffentlicht" %} <span class="text-gray-700 dark:text-gray-300">Der Umsetzungsstand angenommener öffentlicher Beschlüsse ist im Bürgerportal sichtbar.</span></p>
             {% else %}
             <c-form.hinweis>Zeigt Bürgerinnen und Bürgern, was aus einem Beschluss geworden ist, mit Status-Zeitleiste und Ihrer öffentlichen Statusmeldung. Interne Erledigungsvermerke bleiben intern.</c-form.hinweis>
             {% endif %}

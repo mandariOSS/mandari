@@ -281,7 +281,7 @@ def test_bestaetigung_beim_beenden_im_neuen_rahmen_und_unveraendert() -> None:
             assert "1 Sitzungen, 1 Vorlagen" in html and option.undo[:25] in html
             # „Dauerhaft zurücknehmen“ bleibt wie bisher eine Gefahrenaktion, die anderen Möglichkeiten ohne Füllfarbe
             bestaetigung = html[html.index('data-testid="bestaetigung"') :]
-            gefahr = "bg-red-600 hover:bg-red-700" in bestaetigung[: bestaetigung.index("</form>")]
+            gefahr = "bg-red-600 text-white" in bestaetigung[: bestaetigung.index("</form>")]
             assert gefahr == (option.key == SessionTenant.PORTAL_END_WITHDRAWN), option.key
             bisher, jetzt = aktionen(alt), aktionen(neu)
             assert ("POST", "", ("confirm=1", f"mode={option.key}")) in bisher
@@ -621,7 +621,7 @@ def test_keine_farbigen_fuellknoepfe_im_inhalt() -> None:
         SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=True)
         html = client.get(adresse).content.decode()
         inhalt = html[html.index('class="work-page-content"') : html.index("</main>")]
-        fuellung = inhalt.count("bg-primary-600 hover:bg-primary-700")
+        fuellung = inhalt.count("bg-primary text-primary-foreground")
         erlaubt = 1 if name == "vertretungen" else 0  # aus Teil 2a: „Vertretung eintragen“ (Inhalt unverändert)
         assert fuellung <= erlaubt, f"{name}: {fuellung} gefüllte Knöpfe im Inhalt"
         for farbe in ("green", "blue", "indigo", "amber", "teal", "red", "purple"):

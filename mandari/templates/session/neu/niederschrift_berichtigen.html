@@ -27,7 +27,7 @@ session/protocols/correction_form.html.
 {% endblock %}
 
 {% block page_content %}
-<div class="max-w-3xl space-y-8">
+<div class="max-w-3xl space-y-4">
     {% if public_scope %}
     <c-ui.alert variant="warning" icon="globe">
         Die Berichtigung betrifft den öffentlichen Teil. Datum und Grund erscheinen in der öffentlichen Niederschrift
@@ -41,7 +41,7 @@ session/protocols/correction_form.html.
     </p>
     {% endif %}
 
-    <form method="post" class="space-y-10" data-testid="berichtigung-formular">
+    <form method="post" class="space-y-4" data-testid="berichtigung-formular">
 
         <c-rahmen.abschnitt titel="Geänderte Werte" titel_id="werte-titel">
             <c-rahmen.satz eng>Übernommen werden nur Felder, die Sie ändern.</c-rahmen.satz>
@@ -74,7 +74,7 @@ session/protocols/correction_form.html.
                 <li class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2">
                     <label for="stimme-{{ attendance.person_id }}" class="min-w-0 text-sm font-medium text-gray-900 dark:text-white wrap-break-word">{{ attendance.person.display_name }}{% if attendance.vote_kept %} <span class="block text-[0.8125rem] font-normal text-gray-600 dark:text-gray-400" data-testid="stimme-bleibt">Bei der Abstimmung gestört: Der vorher erfasste Eintrag gilt und lässt sich nur entfernen.</span>{% endif %}</label>
                     <select name="vote_{{ attendance.person_id }}" id="stimme-{{ attendance.person_id }}" aria-label="Stimme {{ attendance.person.display_name }}"
-                            class="h-9 w-40 rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell pl-3 pr-8 text-sm text-gray-900 dark:text-white focus:border-primary-600 focus:ring-1 focus:ring-primary-600 focus:outline-hidden">
+                            class="h-9 w-40 rounded-md border border-input bg-band-hell pl-3 pr-8 text-sm text-gray-900 dark:text-white focus:border-primary-600 focus:ring-1 focus:ring-primary-600 focus:outline-hidden">
                         <option value="">Nicht erfasst</option>
                         {% for value, label in vote_choices %}
                         {% if not attendance.vote_kept or attendance.current_vote == value %}<option value="{{ value }}"{% if attendance.current_vote == value %} selected{% endif %}>{{ label }}</option>{% endif %}
@@ -91,9 +91,9 @@ session/protocols/correction_form.html.
                 help="Pflichtangabe. Erscheint in der Niederschrift als „Berichtigung vom … (Grund)“." />
         </c-rahmen.abschnitt>
 
-        <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div class="flex flex-wrap items-center gap-2">
             <c-ui.button type="submit" size="sm" icon="file-check">{% if four_eyes %}Berichtigung beantragen{% else %}Berichtigen{% endif %}</c-ui.button>
-            <c-ui.textlink href="{% url 'session:meeting_protocol' tenant_slug=tenant_slug meeting_id=meeting.id %}" class="text-sm">Abbrechen</c-ui.textlink>
+            <c-ui.button variant="secondary" size="sm" href="{% url 'session:meeting_protocol' tenant_slug=tenant_slug meeting_id=meeting.id %}" immer="1">Abbrechen</c-ui.button>
         </div>
         {# Versteckte Felder am Ende: als erste Kinder gäben sie dem ersten Abschnitt den Abstand von space-y #}
         {% if item %}<input type="hidden" name="top" value="{{ item.pk }}">{% else %}<input type="hidden" name="teil" value="{{ teil }}">{% endif %}

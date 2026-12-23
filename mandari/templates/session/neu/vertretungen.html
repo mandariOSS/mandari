@@ -21,10 +21,10 @@ session/settings/delegations.html. Teil 2b: Reiter und Unterpunkte der Einstellu
 {% endblock %}
 
 {% block page_content %}
-<div class="lg:flex lg:gap-10">
+<div class="lg:flex lg:gap-6">
 {% include "session/neu/einstellungen/_unterpunkte.html" %}
-<div class="min-w-0 flex-1 grid gap-x-12 gap-y-10 2xl:grid-cols-[minmax(0,1fr)_22rem] min-[1800px]:grid-cols-[minmax(0,1fr)_26rem]">
-    <div class="min-w-0 space-y-10">
+<div class="min-w-0 flex-1 grid gap-4 2xl:grid-cols-[minmax(0,1fr)_22rem] min-[1800px]:grid-cols-[minmax(0,1fr)_26rem]">
+    <div class="min-w-0 space-y-4">
         <c-rahmen.abschnitt titel="Aktiv" titel_id="aktiv-titel" zusatz="{{ overview.active|length }}" data-testid="vertretungen-aktiv">
             <c-rahmen.satz eng>Heute wirksame Vertretungen.</c-rahmen.satz>
             {% include "session/neu/_vertretungen_liste.html" with rows=overview.active revocable=True empty_text="Derzeit wirkt keine Vertretung." %}

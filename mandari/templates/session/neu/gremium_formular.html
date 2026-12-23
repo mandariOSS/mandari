@@ -27,7 +27,7 @@ OrganizationCreateView/OrganizationUpdateView.
 
 {% block page_content %}
 {% if object %}{% url 'session:organization_detail' tenant_slug=tenant_slug organization_id=object.id as abbrechen %}{% else %}{% url 'session:organizations' tenant_slug=tenant_slug as abbrechen %}{% endif %}
-<form method="post" class="max-w-3xl space-y-8" data-testid="gremium-formular">
+<form method="post" class="max-w-3xl space-y-4" data-testid="gremium-formular">
     {% include "session/neu/_formular_fehler.html" %}
 
     <c-rahmen.abschnitt titel="Grunddaten" titel_id="grunddaten-titel">

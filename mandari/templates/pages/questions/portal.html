@@ -8,7 +8,7 @@
     {# ── Header ── #}
     <div class="flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-6">
         <div>
-            <h1 class="text-3xl font-bold text-gray-900 dark:text-white mb-2">Ratsfragen</h1>
+            <h1 class="text-3xl font-semibold tracking-tight text-foreground mb-2">Ratsfragen</h1>
             <p class="text-gray-600 dark:text-gray-400 max-w-2xl">
                 {% if insight_questions_enabled %}
                 Stellen Sie den gewählten Mandatsträger:innen {% if active_body %}der {{ active_body.get_display_name }}{% endif %}
@@ -22,7 +22,7 @@
         </div>
         {% if insight_questions_enabled %}
         <a href="{% url 'insight_core:insight:question_start' %}"
-           class="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-xl bg-primary-600 text-white hover:bg-primary-700 transition-colors shrink-0">
+           class="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 transition-colors shrink-0">
             <i data-lucide="message-circle-question" class="w-4 h-4"></i>
             Frage stellen
         </a>
@@ -61,11 +61,11 @@
             <form {% webmcp_werkzeug "fragen_filtern" %} method="get" class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4 mb-4 space-y-3">
                 <div class="flex flex-wrap items-center gap-2">
                     <a href="?{% if filter_topic %}thema={{ filter_topic }}&{% endif %}{% if filter_q %}q={{ filter_q|urlencode }}&{% endif %}sort={{ filter_sort }}"
-                       class="px-3 py-1.5 text-sm rounded-lg border {% if not filter_status %}bg-primary-600 border-primary-600 text-white{% else %}border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700{% endif %}">Alle</a>
+                       class="px-3 py-1.5 text-sm rounded-lg border {% if not filter_status %}bg-primary border-primary-600 text-primary-foreground{% else %}border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700{% endif %}">Alle</a>
                     <a href="?status=offen{% if filter_topic %}&thema={{ filter_topic }}{% endif %}{% if filter_q %}&q={{ filter_q|urlencode }}{% endif %}&sort={{ filter_sort }}"
-                       class="px-3 py-1.5 text-sm rounded-lg border {% if filter_status == 'offen' %}bg-primary-600 border-primary-600 text-white{% else %}border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700{% endif %}">Offen{% if stats.open %} ({{ stats.open }}){% endif %}</a>
+                       class="px-3 py-1.5 text-sm rounded-lg border {% if filter_status == 'offen' %}bg-primary border-primary-600 text-primary-foreground{% else %}border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700{% endif %}">Offen{% if stats.open %} ({{ stats.open }}){% endif %}</a>
                     <a href="?status=beantwortet{% if filter_topic %}&thema={{ filter_topic }}{% endif %}{% if filter_q %}&q={{ filter_q|urlencode }}{% endif %}&sort={{ filter_sort }}"
-                       class="px-3 py-1.5 text-sm rounded-lg border {% if filter_status == 'beantwortet' %}bg-primary-600 border-primary-600 text-white{% else %}border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700{% endif %}">Beantwortet{% if stats.answered %} ({{ stats.answered }}){% endif %}</a>
+                       class="px-3 py-1.5 text-sm rounded-lg border {% if filter_status == 'beantwortet' %}bg-primary border-primary-600 text-primary-foreground{% else %}border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700{% endif %}">Beantwortet{% if stats.answered %} ({{ stats.answered }}){% endif %}</a>
                 </div>
                 <div class="grid sm:grid-cols-[1fr_auto_auto_auto] gap-2">
                     <input type="hidden" name="status" value="{{ filter_status }}">
@@ -136,7 +136,7 @@
                 {% else %}
                 <p class="font-medium text-gray-700 dark:text-gray-300 mb-1">Noch keine öffentlichen Fragen</p>
                 <p class="text-sm text-gray-500 dark:text-gray-400 mb-4">Seien Sie die erste Person, die den Mandatsträger:innen eine Frage stellt.</p>
-                <a href="{% url 'insight_core:insight:question_start' %}" class="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg bg-primary-600 text-white hover:bg-primary-700">Frage stellen</a>
+                <a href="{% url 'insight_core:insight:question_start' %}" class="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg bg-primary text-primary-foreground hover:bg-primary/90">Frage stellen</a>
                 {% endif %}
             </div>
             {% endif %}
@@ -185,7 +185,7 @@
                 <h2 class="font-semibold text-gray-900 dark:text-white mb-3">Themen</h2>
                 <div class="flex flex-wrap gap-1.5">
                     {% for t in topic_counts %}
-                    <a href="?thema={{ t.key }}" class="px-2.5 py-1 text-xs rounded-full border {% if filter_topic == t.key %}bg-primary-600 border-primary-600 text-white{% else %}border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700{% endif %}">{{ t.label }} <span class="opacity-60">{{ t.count }}</span></a>
+                    <a href="?thema={{ t.key }}" class="px-2.5 py-1 text-xs rounded-full border {% if filter_topic == t.key %}bg-primary border-primary-600 text-primary-foreground{% else %}border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700{% endif %}">{{ t.label }} <span class="opacity-60">{{ t.count }}</span></a>
                     {% endfor %}
                 </div>
             </div>

@@ -11,15 +11,15 @@ bekommt den Fokus, wenn der Wechsel eingetauscht wird (autofocus, htmx-setup.ts 
         <h2 id="{{ antwort.praefix }}-titel" tabindex="-1" autofocus class="text-base font-semibold text-gray-900 dark:text-white wrap-break-word outline-hidden">{% if antwort.frage %}„{{ antwort.frage }}“{% else %}Frage an die Ratsdaten{% endif %}</h2>
         {% if antwort.vorgang_titel and antwort.nummer == 1 %}<p class="mt-0.5 text-sm text-gray-600 dark:text-gray-400 wrap-break-word">Zur Vorlage: {{ antwort.vorgang_titel }}</p>{% endif %}
         {% if antwort.hinweis %}
-        <p class="mt-2 text-[0.95rem] text-gray-800 dark:text-gray-200">{{ antwort.hinweis }}</p>
+        <p class="mt-2 text-angabe text-gray-800 dark:text-gray-200">{{ antwort.hinweis }}</p>
         {% else %}
         {% if antwort.absaetze %}
         {% include "work/ris/partials/beleg_pruefung.html" with beleg=antwort praefix=antwort.praefix %}
-        <div data-ai-generated="true" class="wf-beleg-text mt-3 text-[0.95rem] leading-relaxed text-gray-900 dark:text-gray-100 wrap-break-word">
+        <div data-ai-generated="true" class="wf-beleg-text mt-3 text-angabe leading-relaxed text-gray-900 dark:text-gray-100 wrap-break-word">
             {% include "work/ris/partials/beleg_text.html" with beleg=antwort %}
         </div>
         {% else %}
-        <p class="mt-2 text-[0.95rem] text-gray-800 dark:text-gray-200" data-testid="frage-nichts">In den abgerufenen Ratsdaten liegt dazu nichts vor. Was offen bleibt, steht daneben.</p>
+        <p class="mt-2 text-angabe text-gray-800 dark:text-gray-200" data-testid="frage-nichts">In den abgerufenen Ratsdaten liegt dazu nichts vor. Was offen bleibt, steht daneben.</p>
         {% endif %}
         {% endif %}
         {% if antwort.schritte %}

@@ -632,6 +632,14 @@ def test_live_mitschreiben_und_erwaehnen(
     expect(seite_a.locator(".fs-mit .av")).to_have_count(1, timeout=10000)
     expect(seite_b.locator(".fs-mit .av")).to_have_count(1, timeout=10000)
     expect(seite_a.locator(".fs-mit")).to_have_attribute("aria-label", re.compile(r"Sophie Schema, schreibt mit"))
+    # Die Anwesenheit lädt live nach und bleibt dabei zu, sonst läge sie über den Notizen (htmx gleicht Attribute erst
+    # 20 ms nach dem Austausch ab, deshalb die kurze Pause)
+    seite_a.evaluate(
+        "() => htmx.ajax('get', document.getElementById('fs-anwesenheit').dataset.echtzeitUrl,"
+        " { target: '#fs-anwesenheit', swap: 'outerHTML' })"
+    )
+    seite_a.wait_for_timeout(200)
+    expect(seite_a.locator("#fs-anwesenheit")).to_be_hidden()
 
     seite_a.locator(NOTIZ).click()
     seite_a.keyboard.type("Hilfsfrist im Norden.")

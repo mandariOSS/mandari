@@ -17,7 +17,7 @@ Seite bleibt work/profile/visibility.html.
 
 {% block work_content %}
 {% include "work/profile/neu/_unterseiten.html" with reiter="profil" seite="sichtbarkeit" %}
-<form method="post" class="max-w-2xl space-y-10" data-testid="sichtbarkeit-formular">
+<form method="post" class="max-w-2xl space-y-4" data-testid="sichtbarkeit-formular">
     {% csrf_token %}
     {% idempotenzschluessel %}
     <c-rahmen.abschnitt titel="Über mich" titel_id="sichtbarkeit-bio">

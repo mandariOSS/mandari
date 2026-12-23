@@ -40,10 +40,10 @@ Kontext wie AllowanceListView. Die bisherige Seite bleibt session/allowances/ind
         <option value="">Alle</option>
         {% for value, label in allowance_statuses %}<option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
     </c-form.select>
-    <c-ui.button type="submit" variant="secondary" size="sm">Anzeigen</c-ui.button>
+    <c-ui.button type="submit" variant="secondary">Anzeigen</c-ui.button>
 </form>
 
-<div class="mt-8 space-y-10">
+<div class="mt-4 space-y-4">
     <c-rahmen.abschnitt titel="Abrechnungslauf" titel_id="lauf-titel" data-testid="abrechnungslauf">
         <c-rahmen.liste geordnet class="mt-2">
             <li class="grid gap-x-6 gap-y-2 py-3 sm:grid-cols-[minmax(0,42rem)_auto] sm:items-center">

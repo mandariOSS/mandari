@@ -15,7 +15,7 @@ ohne den Button und leiten nie weiter). Fehlt die Nummer bei uns, sagt die Seite
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Vorgänge" dicht
-    text="{% if body %}{{ paginator.count }} Vorgang{{ paginator.count|pluralize:'e' }} aus {{ body.get_display_name }}{% if search_query or selected_type or selected_year %} für Ihre Auswahl{% endif %}, neueste zuerst.{% endif %}" />
+    text="{% if body %}{{ paginator.count }} {{ paginator.count|pluralize:'Vorgang,Vorgänge' }} aus {{ body.get_display_name }}{% if search_query or selected_type or selected_year %} für Ihre Auswahl{% endif %}, neueste zuerst.{% endif %}" />
 {% endblock %}
 
 {% block work_content %}
@@ -32,7 +32,7 @@ ohne den Button und leiten nie weiter). Fehlt die Nummer bei uns, sagt die Seite
         <option value="">Alle Jahre</option>
         {% for year in years %}<option value="{{ year.year }}" {% if selected_year == year.year %}selected{% endif %}>{{ year.year }}</option>{% endfor %}
     </c-form.select>
-    <c-ui.button type="submit" size="sm" name="direkt" value="1">Suchen</c-ui.button>
+    <c-ui.button type="submit" name="direkt" value="1">Suchen</c-ui.button>
     {% if search_query or selected_type or selected_year %}<c-ui.textlink href="{% url 'work:ris_papers' org_slug=organization.slug %}" class="text-sm">Zurücksetzen</c-ui.textlink>{% endif %}
     <c-ui.textlink href="{% url 'work:ris_search' org_slug=organization.slug %}{% if search_query %}?q={{ search_query|urlencode }}{% endif %}" class="text-sm sm:ml-auto">Volltextsuche</c-ui.textlink>
 </form>

@@ -462,7 +462,7 @@ nach jedem nächtlichen Neuaufbau:
   vergangene Positionen mit Ergebnis
 - **Antrag mit Kommentaren** an Textstellen (offen mit Antwort, erledigt) und einem allgemeinen Kommentar, dazu zwei
   **Änderungsanträge** (zum eigenen Antrag und zu einer Vorlage des RIS)
-- **Ankündigung** „Was ist neu in Work“ im Hinweisband auf Start und in der Glocke (#857) für alle Mitglieder außer
+- **Ankündigung** „Was ist neu in Work“ als Meldung auf Start (einmal je Browser) und in der Glocke (#857) für alle Mitglieder außer
   dem Gast
 - **Neues Design an** für die Demo-Organisation (setzt `setup_demo_environment` bei jedem Aufbau)
 

@@ -80,9 +80,9 @@ ich.dokumente), die Sitzungen aus dem Ratsinformationssystem mit den Tagesordnun
          data-echtzeit="fraktionssitzungen.{{ organization.pk }} aufgaben.{{ organization.pk }} dokumente.{{ organization.pk }} ich.aufgaben ich.dokumente{% if echtzeit_kommunen %} {{ echtzeit_kommunen }}{% endif %}">
 
         <div>
-            <div class="flex items-baseline justify-between gap-2 mb-1">
+            <div class="flex items-center justify-between gap-2 mb-1">
                 <h2 class="text-base font-semibold text-gray-900 dark:text-white">Kommende Sitzungen</h2>
-                <a href="{% url 'work:meetings' org_slug=organization.slug %}" class="text-sm font-medium text-primary-700 dark:text-primary-400 hover:underline">Alle ansehen</a>
+                <span class="karte-aktion"><a href="{% url 'work:meetings' org_slug=organization.slug %}">Alle ansehen</a></span>
             </div>
             <p class="text-sm text-gray-600 dark:text-gray-400 mb-3">Ihre nächsten Fraktions- und Gremientermine</p>
 
@@ -113,9 +113,9 @@ ich.dokumente), die Sitzungen aus dem Ratsinformationssystem mit den Tagesordnun
         </div>
 
         <div>
-            <div class="flex items-baseline justify-between gap-2 mb-1">
+            <div class="flex items-center justify-between gap-2 mb-1">
                 <h2 class="text-base font-semibold text-gray-900 dark:text-white">Meine Aufgaben</h2>
-                <a href="{% url 'work:tasks' org_slug=organization.slug %}" class="text-sm font-medium text-primary-700 dark:text-primary-400 hover:underline">Alle ansehen</a>
+                <span class="karte-aktion"><a href="{% url 'work:tasks' org_slug=organization.slug %}">Alle ansehen</a></span>
             </div>
             <p class="text-sm text-gray-600 dark:text-gray-400 mb-3">Offene Aufgaben, die Ihnen zugewiesen sind</p>
 
@@ -149,9 +149,9 @@ ich.dokumente), die Sitzungen aus dem Ratsinformationssystem mit den Tagesordnun
         </div>
 
         <div>
-            <div class="flex items-baseline justify-between gap-2 mb-1">
+            <div class="flex items-center justify-between gap-2 mb-1">
                 <h2 class="text-base font-semibold text-gray-900 dark:text-white">Aktuelle Dokumente</h2>
-                <a href="{% url 'work:motions' org_slug=organization.slug %}" class="text-sm font-medium text-primary-700 dark:text-primary-400 hover:underline">Alle ansehen</a>
+                <span class="karte-aktion"><a href="{% url 'work:motions' org_slug=organization.slug %}">Alle ansehen</a></span>
             </div>
             <p class="text-sm text-gray-600 dark:text-gray-400 mb-3">Zuletzt bearbeitete Anträge und Dokumente</p>
 
