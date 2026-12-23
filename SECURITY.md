@@ -294,6 +294,9 @@ Ausnahme.
 - Die Datei `.env` beziehungsweise das Kubernetes-Secret enthält den
   Verschlüsselungsschlüssel. **Sichern Sie sie getrennt vom Server.** Ohne diesen Schlüssel
   sind verschlüsselte Inhalte unwiederbringlich unlesbar.
+- Schlüssel und Passwörter müssen nicht im Klartext in der `.env` stehen: `deploy/geheimnisse` legt sie
+  verschlüsselt ab und entschlüsselt sie nur in den Arbeitsspeicher, `NAME_FILE` bindet einen eigenen
+  Secret-Store an ([DEPLOYMENT.md](DEPLOYMENT.md), „Geheimnisse verschlüsselt ablegen“).
 - `DEBUG` bleibt in Produktion aus. `manage.py check --deploy` läuft in der CI blockierend.
 - Die Provisioning-Schnittstelle ist ohne `PROVISIONING_API_KEY` (v1) bzw. `PROVISIONING_V2_API_KEY`
   (v2) vollständig abgeschaltet. v2 lässt sich zusätzlich mit `PROVISIONING_V2_ALLOWED_NETWORKS` auf

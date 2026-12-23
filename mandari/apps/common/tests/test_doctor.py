@@ -744,6 +744,30 @@ def test_objektspeicher_erreichbar_und_nur_gelesen(objektspeicher: Any) -> None:
     assert objektspeicher.list_objects_v2(Bucket=BUCKET)["KeyCount"] == 0, "die Probe legt kein Objekt an"
 
 
+@pytest.mark.parametrize(
+    ("adresse", "erwartet"),
+    [
+        ("http://s3.example.org", Status.WARNUNG),
+        ("http://93.184.215.14:9000", Status.WARNUNG),
+        ("https://s3.example.org", Status.OK),
+        ("http://minio:9000", Status.OK),
+        ("http://minio.speicher.svc.cluster.local:9000", Status.OK),
+        ("http://10.20.0.15:9000", Status.OK),
+    ],
+)
+def test_objektspeicher_ohne_https_nur_im_eigenen_netz(
+    settings: Any, monkeypatch: pytest.MonkeyPatch, adresse: str, erwartet: Status
+) -> None:
+    settings.OBJ_ENABLED = True
+    settings.OBJ_ENDPOINT = adresse
+    settings.OBJ_BUCKET = BUCKET
+    settings.OBJ_KEY = GEHEIM["OBJ_KEY"]
+    settings.OBJ_SECRET = GEHEIM["OBJ_SECRET"]
+    monkeypatch.setattr(object_storage, "probe", lambda zeitgrenze: None)
+
+    assert ablage.pruefe_objektspeicher(Kontext()).status is erwartet
+
+
 def test_objektspeicher_bucket_fehlt(objektspeicher: Any, settings: Any) -> None:
     settings.OBJ_BUCKET = "gibt-es-nicht"
 

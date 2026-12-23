@@ -1256,9 +1256,9 @@ id = "KONF.1.5"
 titel = "Verschlüsselung von Konfigurationsgeheimnissen"
 modalverb = "SOLLTE"
 stufe = "normal-SdT"
-status = "partial"
-umsetzung = "Geheimnisse der CI liegen verschlüsselt als GitHub-Secrets. Auf dem Server einer Instanz stehen die Konfigurationsgeheimnisse unverschlüsselt in .env bzw. im Kubernetes-Secret, geschützt durch Dateirechte; eine Anbindung an einen Secret-Store ist nicht eingebaut."
-nachweise = ["install.sh", "SECURITY.md"]
+status = "implemented"
+umsetzung = "Geheimnisse der CI liegen verschlüsselt als GitHub-Secrets. Auf dem Server einer Instanz legt deploy/geheimnisse Schlüssel und Passwörter verschlüsselt ab (systemd-creds, mit TPM, wo vorhanden) und entschlüsselt sie nur in den Arbeitsspeicher, je Dienst nur die eigenen; der Betreiber richtet das mit einem Befehl ein, bis dahin stehen sie in der .env, geschützt durch Dateirechte. Über NAME_FILE und im Helm-Chart über secrets.existingSecret lässt sich ein eigener Secret-Store anbinden. Zugangsdaten, die im Admin gepflegt werden, liegen mit AES-256-GCM verschlüsselt in der Datenbank."
+nachweise = ["deploy/geheimnisse/geheimnisse.sh", "deploy/geheimnisse/compose.yml", "shared/mandari_oparl/geheimnisse.py", "mandari/apps/common/tests/test_geheimnisse.py", "DEPLOYMENT.md", "deploy/kubernetes/README.md", "docs/KRYPTOKONZEPT.md"]
 
 [[anforderung]]
 id = "KONF.2.1"
@@ -1848,9 +1848,9 @@ id = "KONF.7.15"
 titel = "Lokale Firewall"
 modalverb = "SOLLTE"
 stufe = "normal-SdT"
-status = "partial"
-umsetzung = "Datenbank, Cache und Suche sind nur im internen Netz der Installation erreichbar, das Kubernetes-Chart bringt NetworkPolicies mit. Ausgehende Verbindungen der Anwendung sind nicht eingeschränkt; die Firewall des Hosts richtet der Betreiber ein."
-nachweise = ["docker-compose.yml", "deploy/kubernetes/helm/mandari", "SECURITY.md"]
+status = "implemented"
+umsetzung = "Eingehend veröffentlicht die Installation nur die Ports des Webservers; Datenbank, Cache und Suche sind nur im internen Netz erreichbar. Ausgehend sind nur DNS und öffentliche Adressen auf den Ports für HTTP(S), Mail und Postfach erlaubt, private Netze und die Metadaten des Hosters gesperrt: im Helm-Chart ab Werk als NetworkPolicy, mit Docker Compose über deploy/scripts/firewall.sh, das der Betreiber mit einem Befehl einrichtet. Die Vorlage für die Firewall des Servers steht in DEPLOYMENT.md. Beide Wege prüft die CI an einer echten Installation."
+nachweise = ["docker-compose.yml", "deploy/kubernetes/helm/mandari/templates/networkpolicy.yaml", "deploy/scripts/firewall.sh", "deploy/scripts/installation_rauchtest.sh", "deploy/kubernetes/rauchtest.sh", "DEPLOYMENT.md", "SECURITY.md"]
 
 [[anforderung]]
 id = "KONF.7.16"
@@ -2447,9 +2447,9 @@ id = "KONF.14.1.1"
 titel = "Obligatorische Verschlüsselung"
 modalverb = "SOLLTE"
 stufe = "normal-SdT"
-status = "partial"
-umsetzung = "Eingehend ist HTTPS erzwungen (Weiterleitung, HSTS). Ausgehende Abrufe öffentlicher Ratsinformationssysteme nutzen unverschlüsseltes HTTP, wenn eine Quelle nichts anderes anbietet."
-nachweise = ["Caddyfile", "mandari/mandari/settings.py"]
+status = "implemented"
+umsetzung = "Eingehend ist HTTPS erzwungen (Weiterleitung, HSTS). Ausgehende Abrufe bei Ratsinformationssystemen gehen immer zuerst über HTTPS und fallen nicht auf HTTP zurück, wenn der Server HTTPS kann. HTTP bleibt allein für Quellen, die nichts anderes anbieten; übertragen werden dabei nur öffentliche Daten ohne Anmeldung, der Admin weist diese Quellen aus. Organisationen können keinen eigenen Mailserver ohne TLS eintragen; ist für den Mailserver der Installation TLS abgeschaltet, warnt manage.py doctor. KI-Anbieter werden nur über HTTPS angesprochen; ein Objektspeicher außerhalb des eigenen Netzes ohne HTTPS ist eine Warnung in manage.py doctor. Zwischen den Containern einer Installation auf demselben Server bleibt der Verkehr im internen Netz."
+nachweise = ["Caddyfile", "mandari/mandari/settings.py", "shared/mandari_oparl/https_zuerst.py", "ingestor/tests/test_https_zuerst.py", "docs/ABRUFREGELN.md", "mandari/apps/work/organization/services.py", "mandari/insight_core/doctor.py"]
 
 [[anforderung]]
 id = "KONF.14.1.2"

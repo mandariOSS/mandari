@@ -9,7 +9,9 @@
 #   - Caddy sperrt Scanner-Pfade (/wp-login.php → 404)
 #   - Admin-Konto angelegt, manage.py doctor ohne Fehler, jede Variable der .env kommt an
 # Danach ./update.sh auf denselben Stand (zweiter Weg: Migrationen in zwei Phasen, Worker-Wechsel) und dieselben
-# Prüfungen noch einmal. Zuletzt mit eingeschränkten ausgehenden Verbindungen (deploy/scripts/firewall.sh, Issue #1950).
+# Prüfungen noch einmal. Zuletzt die beiden Härtungen aus Issue #1950: eingeschränkte ausgehende Verbindungen
+# (deploy/scripts/firewall.sh) und verschlüsselt abgelegte Geheimnisse (deploy/geheimnisse), diese auch nach einem
+# nachgestellten Neustart, in der Sicherung und zurück.
 #
 # Nur auf einem Rechner ohne bestehende mandari-Installation starten: Das Skript legt Container, Volumes und eine
 # .env im Wurzelverzeichnis des Repositorys an und lässt sie stehen.
@@ -155,5 +157,62 @@ pruefen "mit Firewall"
 sudo deploy/scripts/firewall.sh status
 sudo deploy/scripts/firewall.sh entfernen
 if sudo deploy/scripts/firewall.sh status; then fehler "Regeln nach „entfernen“ noch da"; fi
+
+schritt "Geheimnisse verschlüsselt ablegen (deploy/geheimnisse)"
+geheimnisse() { sudo deploy/geheimnisse/geheimnisse.sh "$@"; }
+# Kennt das veröffentlichte Image NAME_FILE noch nicht (Änderung noch nicht in dev), kommt der Stand von hier dazu
+for bild in mandari ingestor; do
+    pakete=$(docker run --rm --entrypoint python "ghcr.io/mandarioss/$bild:$TAG" -c '
+import importlib.util, pathlib
+paket = pathlib.Path(importlib.util.find_spec("mandari_oparl").origin).parent
+print("" if (paket / "geheimnisse.py").exists() else paket)')
+    [ -n "$pakete" ] || continue
+    echo "  $bild:$TAG liest noch keine Dateien, ergänzt um diesen Stand"
+    if [ "$bild" = mandari ]; then
+        eigene="COPY mandari/mandari/settings.py /app/mandari/
+COPY --chmod=755 mandari/docker-entrypoint.sh /app/"
+    else
+        eigene="COPY ingestor/src/config.py /app/src/"
+    fi
+    docker build -q -t "ghcr.io/mandarioss/$bild:$TAG" -f - . <<DOCKERFILE
+FROM ghcr.io/mandarioss/$bild:$TAG
+COPY shared/mandari_oparl/geheimnisse.py $pakete/
+$eigene
+DOCKERFILE
+done
+
+vorher=$(mktemp)
+cp .env "$vorher"
+hashes=$(docker compose config --hash '*' | sort)
+geheimnisse einrichten --ja
+docker compose up -d --force-recreate
+for name in SECRET_KEY ENCRYPTION_MASTER_KEY POSTGRES_PASSWORD REDIS_PASSWORD; do
+    wert=$(sed -n "s/^$name=//p" "$vorher" | tr -d "\"'")
+    [ -n "$wert" ] || fehler "$name fehlte schon in der .env"
+    if grep -qF -- "$wert" .env; then fehler "$name steht noch in der .env"; fi
+    # Was Docker je Container auf der Platte ablegt (dasselbe zeigt docker inspect)
+    if sudo grep -rqF --include=config.v2.json -- "$wert" /var/lib/docker/containers; then
+        fehler "$name steht in der Konfiguration eines Containers"
+    fi
+done
+echo "  keine Geheimnisse in .env und Container-Konfiguration"
+
+# Neustart des Servers nachstellen: /run ist leer, der Dienst entschlüsselt vor Docker
+docker compose stop
+sudo rm -rf /run/mandari
+sudo systemctl restart mandari-geheimnisse.service
+docker compose up -d
+pruefen "Geheimnisse verschlüsselt"
+geheimnisse status
+
+sicherung=$(mktemp -d)
+sudo ./backup.sh "$sicherung" --no-media --no-files --verify | tee "$sicherung/ausgabe"
+grep -q "Konfiguration (.env): verschlüsselt" "$sicherung/ausgabe" || fehler "Konfiguration fehlt in der Sicherung"
+
+geheimnisse zurueck
+[ "$(docker compose config --hash '*' | sort)" = "$hashes" ] || fehler "Nach „zurueck“ weicht die Konfiguration von vorher ab"
+docker compose up -d --force-recreate
+pruefen "Geheimnisse wieder in der .env"
+rm -f "$vorher"
 
 schritt "Rauchtest bestanden"

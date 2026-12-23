@@ -202,6 +202,21 @@ helm upgrade --install mandari deploy/kubernetes/helm/mandari -n mandari \
   --set secrets.existingSecret=mandari-eigene-schluessel --set domain=…
 ```
 
+### Zugangsdaten verschlüsselt ablegen
+
+Kubernetes legt Secrets nur Base64-kodiert in etcd ab, das ist keine Verschlüsselung. Zwei Schritte gehören dazu:
+
+1. **etcd verschlüsseln.** Bei verwalteten Clustern meist eine Einstellung des Anbieters, bei k3s
+   `--secrets-encryption`, sonst eine `EncryptionConfiguration` des API-Servers
+   ([Kubernetes: Encrypting Confidential Data at Rest](https://kubernetes.io/docs/tasks/administer-cluster/encrypt-data/)).
+2. **Secret aus einem Secret-Store oder verschlüsselt aus Git.** `secrets.existingSecret` nimmt jedes Secret mit den
+   Einträgen oben, auch eines, das ein Operator pflegt: der
+   [External Secrets Operator](https://external-secrets.io/) aus OpenBao oder dem Dienst des Cloud-Anbieters,
+   [Sealed Secrets](https://github.com/bitnami-labs/sealed-secrets) oder Flux mit [SOPS](https://getsops.io/) aus dem
+   Git-Repository. So stehen die Werte weder in Git noch in den Werten des Helm-Releases.
+
+Ändert sich ein Wert, die Pods neu starten: `kubectl -n mandari rollout restart deployment`.
+
 ## Betrieb
 
 <a id="automatische-patch-updates"></a>

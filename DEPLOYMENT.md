@@ -309,6 +309,8 @@ kann `GITHUB_TOKEN` ein Token ohne jede Berechtigung enthalten.
   zeigt die Zeitpläne (Abschnitt „Geplante Aufgaben“); in der Crontab nur Aufgaben des Betriebssystems
 - [ ] Testmail aus den Systemeinstellungen: Message-ID endet auf die eigene Domain, nicht auf eine
   Container-ID (Abschnitt „Mailversand: Message-ID und EHLO“)
+- [ ] Geheimnisse verschlüsselt ablegen: `sudo deploy/geheimnisse/geheimnisse.sh einrichten` (Abschnitt „Geheimnisse
+  verschlüsselt ablegen“)
 - [ ] Firewall des Servers: eingehend nur SSH, 80 und 443, ausgehend mit `sudo deploy/scripts/firewall.sh einrichten`
   (Abschnitt „Firewall des Servers“)
 - [ ] Mailserver eingerichtet (Systemeinstellungen im Admin oder `EMAIL_*`), `doctor --nur smtp` meldet „Anmeldung
@@ -3187,7 +3189,8 @@ Statusseite: [docs/MONITORING.md](docs/MONITORING.md), Abschnitte „Liveness un
 ## 🔒 Sicherheit
 
 - TLS: Caddy holt und erneuert die Zertifikate selbst
-- Alle Secrets in der `.env` (nie im Code!); `install.sh` erzeugt sie
+- Alle Secrets in der `.env` (nie im Code!); `install.sh` erzeugt sie. Verschlüsselt ablegen lassen sie sich mit
+  `deploy/geheimnisse` (Abschnitt „Geheimnisse verschlüsselt ablegen“)
 - Daten verschlüsselt (AES-256-GCM)
 - Härtung des Hosts (SSH nur mit Schlüssel, fail2ban) richtet der Installer nicht ein; sie liegt beim
   Betreiber. Für die Firewall gibt es unten eine Vorlage
@@ -3229,6 +3232,49 @@ Die Regeln hängen an `DOCKER-USER`, der Kette, die Docker für eigene Regeln vo
 dieser Installation. Den Weg vom Container zum Server selbst regelt `ufw default deny incoming`. Das Helm-Chart bringt
 dieselbe Einschränkung als NetworkPolicy mit ([deploy/kubernetes/README.md](deploy/kubernetes/README.md),
 „Ausgehende Verbindungen“).
+
+### Geheimnisse verschlüsselt ablegen
+
+In der `.env` stehen Schlüssel und Passwörter im Klartext, geschützt nur durch die Rechte der Datei, und Docker schreibt
+sie noch einmal in die Konfiguration jedes Containers. `deploy/geheimnisse` legt sie stattdessen in eine Datei, die
+`systemd-creds` verschlüsselt: mit dem Schlüssel des Servers und, wo es eines gibt, mit dem TPM. Entschlüsselt liegen
+sie nur im Arbeitsspeicher unter `/run`, und jeder Dienst sieht nur seine eigenen. Voraussetzungen: mandari ab 0.16 und
+systemd ab 250 (Debian 12, Ubuntu 24.04 oder neuer), eine Installation auf einem Server.
+
+```bash
+sudo deploy/geheimnisse/geheimnisse.sh einrichten   # verschlüsselt, leert die .env, richtet den Start ein
+docker compose up -d --force-recreate               # Dienste lesen ab jetzt die Dateien (kurze Unterbrechung)
+sudo deploy/geheimnisse/geheimnisse.sh status       # welche Geheimnisse verschlüsselt liegen (nur Namen)
+docker compose exec -T mandari python manage.py doctor --env-datei - < .env
+```
+
+**Vorher** `ENCRYPTION_MASTER_KEY` und die Passphrase der Sicherung außerhalb des Servers verwahren: Die verschlüsselte
+Datei `/etc/mandari/<projekt>-geheimnisse.cred` lässt sich nur auf diesem Server öffnen.
+
+**Was sich danach ändert:**
+
+- **Einen Wert ändern:** `NAME=neuer-wert` in die `.env` schreiben, `einrichten` noch einmal aufrufen und die Dienste neu
+  erstellen. `NAME=` ohne Wert löscht das Geheimnis. Das Skript nimmt die Zeile aus der `.env` wieder heraus.
+- **Sicherung:** `backup.sh` setzt die vollständige Konfiguration für das Archiv zusammen und braucht dafür root. Den
+  Eintrag aus der eigenen Crontab in die von root umziehen (`sudo crontab -e`).
+- **Wiederherstellen:** Auf einem anderen Server entsteht wieder eine `.env` im Klartext; danach dort `einrichten`.
+- **Neustart des Servers:** Der Dienst `<projekt>-geheimnisse` entschlüsselt die Dateien, bevor Docker startet. Fehlen
+  sie, starten die Dienste nicht.
+- **Alte Kopien:** Frühere Sicherungen des Servers, Snapshots und Kopien der `.env` enthalten die Werte weiter im
+  Klartext. Wer sie nicht löschen kann, wechselt die Werte.
+- **Rückweg:** `sudo deploy/geheimnisse/geheimnisse.sh zurueck` und die Dienste neu erstellen. Nötig auch vor dem
+  Schritt zurück auf eine Version vor 0.16, die keine Dateien liest.
+
+Ohne TPM liegt der Schlüssel des Servers (`/var/lib/systemd/credential.secret`) auf derselben Platte. Das schützt eine
+kopierte `.env`, die Dateien von Docker und Sicherungen einzelner Verzeichnisse, nicht aber eine vollständige Kopie der
+Platte; dagegen hilft ein TPM oder eine verschlüsselte Platte. Eigene Zugangsdaten haben weiterhin die Stapel
+`deploy/backup` und `deploy/tresor` sowie `backup.sh` (`.backup-passphrase`).
+
+**Eigener Secret-Store.** Anwendung und Ingestor lesen zu jedem Geheimnis auch `NAME_FILE`, den Pfad einer Datei mit dem
+Wert (Liste: `shared/mandari_oparl/geheimnisse.py`). Wer OpenBao, SOPS oder Docker Swarm Secrets betreibt, legt die
+Dateien damit an und bindet sie ein; `deploy/geheimnisse/compose.yml` zeigt, wie die übrigen Dienste an ihre Werte
+kommen. In Kubernetes liest das Chart ein eigenes Secret
+([deploy/kubernetes/README.md](deploy/kubernetes/README.md), „Zugangsdaten verschlüsselt ablegen“).
 
 ### Content-Security-Policy
 
