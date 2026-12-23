@@ -131,11 +131,14 @@ def _ausnahmen(org: Any, name: str) -> set[str]:
     """
     Die neun Reiter verlinkten jede Seite direkt; die sechs Reiter führen zur ersten Seite ihres Reiters, die zweite
     erreicht man dort über die Textlinks (test_alle_neun_seiten_erreichbar), auf ihr selbst steht sie als Text. Die zwei Passwortfelder der Dialoge trugen
-    beide die Kennung id_password (doppelt); die neuen tragen eigene.
+    beide die Kennung id_password (doppelt); die neuen tragen eigene. Der Schalter für
+    E-Mails ist bei den Benachrichtigungen ein Teil der Auswahl („Keine E-Mails“, #1987) und nur noch ein festes Feld.
     """
     ausnahmen = {f"Link {_url(seite, org)}" for seite in UNTERSEITEN}
     if name == "security":
         ausnahmen.add("Kennung id_password")
+    if name == "profile_notifications":
+        ausnahmen.add(f"Feld POST {_url(name, org)} email_enabled")
     return ausnahmen
 
 

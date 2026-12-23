@@ -18,7 +18,13 @@ from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import ausfuehren, profil
 from apps.work.befehle import push as push_befehle
 from apps.work.notifications import push
-from apps.work.notifications.models import BEREICHE, PREFERENCE_CATEGORIES, NotificationType, preference_hint
+from apps.work.notifications.models import (
+    BEREICHE,
+    EIGENER_MAILWEG,
+    PREFERENCE_CATEGORIES,
+    NotificationType,
+    preference_hint,
+)
 from apps.work.rahmen import NeueVorlageMixin
 
 from .. import selectors, services
@@ -41,7 +47,7 @@ class ProfileNotificationsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
 
         # Eine Auswahl statt Schalter und Häufigkeit (Issue #1987); „nie“ heißt aus
         context["email_wahl"] = (
-            "aus" if not prefs.email_enabled or prefs.email_digest == "never" else prefs.email_digest
+            "never" if not prefs.email_enabled or prefs.email_digest == "never" else prefs.email_digest
         )
         type_lookup = dict(NotificationType.choices)
         context["notification_types"] = [
@@ -53,6 +59,7 @@ class ProfileNotificationsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
                 "in_app_enabled": prefs.gewaehlt(val, "in_app"),
                 "email_enabled": prefs.gewaehlt(val, "email"),
                 "push_enabled": prefs.gewaehlt(val, "push"),
+                "eigener_mailweg": val in EIGENER_MAILWEG,
                 "category": category_name,
                 "hint": preference_hint(val),
             }

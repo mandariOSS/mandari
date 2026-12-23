@@ -3,7 +3,8 @@
  *
  * Die Kästchen sind normale Formularfelder. Die Komponente hält zweierlei stimmig: Das Kästchen eines Bereichs
  * (`data-alle`) zeigt den Stand seiner Arten (`data-weg`) und setzt sie alle, und was nicht wirken kann, ist gesperrt:
- * E-Mail und Push einer Art ohne „In mandari“ und jede E-Mail bei „Keine E-Mails“.
+ * E-Mail und Push einer Art ohne „In mandari“, jede E-Mail bei „Keine E-Mails“ und jeder Push, solange er für die
+ * Organisation ausgeschaltet ist. Arten mit eigenem Mailweg (`data-eigener-mailweg`) kommen auch ohne „In mandari“ per E-Mail.
  */
 
 import { defineComponent } from '../js/alpine/component'
@@ -48,11 +49,13 @@ export const benachrichtigungsWege = defineComponent(() => ({
   abgleichen() {
     const formular = this.$root
     this.ruhe = formular.querySelector<HTMLInputElement>('[name="quiet_hours_enabled"]')?.checked ?? false
-    const ohneEmail = formular.querySelector<HTMLSelectElement>('[name="email_wahl"]')?.value === 'aus'
-    for (const art of formular.querySelectorAll('[data-art]')) {
+    const ohneEmail = formular.querySelector<HTMLSelectElement>('[name="email_digest"]')?.value === 'never'
+    const ohnePush = formular.querySelector<HTMLInputElement>('[name="push_enabled"]')?.checked === false
+    for (const art of formular.querySelectorAll<HTMLElement>('[data-art]')) {
       const inMandari = felder(art, 'in_app')[0]?.checked ?? false
-      for (const eingabe of felder(art, 'email')) eingabe.disabled = !inMandari || ohneEmail
-      for (const eingabe of felder(art, 'push')) eingabe.disabled = !inMandari
+      const mailweg = inMandari || art.dataset.eigenerMailweg !== undefined
+      for (const eingabe of felder(art, 'email')) eingabe.disabled = !mailweg || ohneEmail
+      for (const eingabe of felder(art, 'push')) eingabe.disabled = !inMandari || ohnePush
     }
     for (const label of formular.querySelectorAll<HTMLElement>('[data-alle]')) {
       const bereich = label.closest('[data-bereich]')

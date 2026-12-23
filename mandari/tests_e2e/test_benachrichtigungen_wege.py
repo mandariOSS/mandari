@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 
 from apps.work.notifications.models import Notification, NotificationPreference
+from apps.work.notifications.services import NotificationHub
 from tests_e2e.conftest import ADMIN_PASSWORD, BrowserProblems, wait_for_bundle, wait_for_component
 
 playwright_sync = pytest.importorskip("playwright.sync_api")
@@ -68,7 +69,7 @@ def test_wege_einstellen(page: Any, basis: str, vorsitz: Any, axe: Any, problems
 
     # Keine E-Mails sperrt die Spalte; zurückgenommen steht wieder die Wahl von eben
     wahl = page.get_by_label("E-Mails an")
-    wahl.select_option("aus")
+    wahl.select_option("never")
     expect(alle_email).to_be_disabled()
     wahl.select_option("daily")
     expect(alle_email).to_be_enabled()
@@ -90,6 +91,33 @@ def test_wege_einstellen(page: Any, basis: str, vorsitz: Any, axe: Any, problems
     problems.assert_clean("Benachrichtigungen einstellen")
 
 
+def test_push_ausgeschaltet_und_eigener_mailweg(
+    page: Any, basis: str, vorsitz: Any, axe: Any, problems: BrowserProblems
+) -> None:
+    NotificationPreference.objects.update_or_create(membership=vorsitz, defaults={"push_enabled": False})
+    page.goto(f"{basis}/profile/notifications/")
+    wait_for_bundle(page)
+    wait_for_component(page, "benachrichtigungsWege")
+    alle_push = page.get_by_role("checkbox", name="Aufgaben: alles als Push")
+    expect(alle_push).to_be_disabled()
+    assert not axe().failing, axe().describe()
+    page.get_by_role("checkbox", name="Push für").check()
+    expect(alle_push).to_be_enabled()
+
+    # Der Hinweis auf eine ausstehende Freigabe kommt auch ohne „In mandari“ per E-Mail und bleibt abwählbar
+    page.get_by_role("button", name="Interne Sitzungen").click()
+    page.get_by_role("checkbox", name="Einladungsfreigabe erforderlich in mandari").uncheck()
+    freigabe = page.get_by_role("checkbox", name="Einladungsfreigabe erforderlich per E-Mail")
+    expect(freigabe).to_be_enabled()
+    freigabe.uncheck()
+    with page.expect_navigation():
+        page.get_by_role("button", name="Speichern").click()
+    prefs = NotificationPreference.objects.get(membership=vorsitz)
+    assert prefs.push_enabled is True and prefs.gewaehlt("faction_inv_release", "email") is False
+    expect(page.get_by_role("checkbox", name="Push für")).to_have_count(0)
+    problems.assert_clean("Push einschalten")
+
+
 def test_glocke_meldet_als_gelesen(page: Any, basis: str, vorsitz: Any, axe: Any, problems: BrowserProblems) -> None:
     ziel = f"/work/{vorsitz.organization.slug}/team/"
     mit_ziel = Notification.objects.create(
@@ -98,6 +126,8 @@ def test_glocke_meldet_als_gelesen(page: Any, basis: str, vorsitz: Any, axe: Any
     ohne_ziel = Notification.objects.create(
         recipient=vorsitz, notification_type="system_message", title="Wartung am Sonntag", message="Ab 6 Uhr."
     )
+    # Die Seite nach der Anmeldung hat die Zahl schon abgerufen (30 Sekunden im Cache); NotificationHub.send verwürfe sie
+    NotificationHub.invalidate_count_cache(vorsitz)  # type: ignore[no-untyped-call]
     page.goto(f"{basis}/tasks/")
     wait_for_bundle(page)
     glocke = page.get_by_role("button", name="Benachrichtigungen, 2 ungelesen")

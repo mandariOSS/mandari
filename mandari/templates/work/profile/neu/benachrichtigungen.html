@@ -3,8 +3,9 @@
 {% comment %}
 Mein Profil › Benachrichtigungen im neuen Erscheinungsbild (Issues #951, #1987). Drei Fragen, eine je Karte: Kommt etwas
 auf dieses Gerät? Wann kommen E-Mails? Worüber? Die Arten stehen in sieben Bereichen; einzelne öffnen sich darunter.
-Gesperrte Kästchen (E-Mail und Push ohne „In mandari“, E-Mail bei „Keine E-Mails“) schickt der Browser nicht mit, der
-Server behält ihren Stand (services._notification_preferences_from_matrix). Komponente benachrichtigungsWege
+Gesperrte Kästchen (E-Mail und Push ohne „In mandari“, E-Mail bei „Keine E-Mails“, Push, solange es ganz aus ist) schickt
+der Browser nicht mit, der Server behält ihren Stand (services._notification_preferences_from_matrix). email_enabled
+liest nur ein älterer Stand der Anwendung, etwa nach einem Rückfall: Ohne das Feld schaltete er dort alle E-Mails ab. Komponente benachrichtigungsWege
 (frontend/alpine/benachrichtigungs-wege.ts), Kontext ProfileNotificationsView; die bisherige Seite bleibt
 work/profile/notifications.html.
 {% endcomment %}
@@ -25,15 +26,16 @@ work/profile/notifications.html.
     {% csrf_token %}
     {% idempotenzschluessel %}
     <input type="hidden" name="fassung" value="2">
-    {% if push_aktiv %}<input type="hidden" name="mit_push" value="1">{% endif %}
+    <input type="hidden" name="email_enabled" value="on">
+    {% if push_aktiv and preferences.push_enabled %}<input type="hidden" name="mit_push" value="1">{% endif %}
 
     <c-rahmen.abschnitt titel="E-Mail und Ruhezeit" titel_id="benachrichtigungen-email">
         <div class="mt-3 space-y-5">
-            <c-form.select name="email_wahl" id="benachrichtigungen-email-wahl" label="E-Mails an {{ user.email }}" class="max-w-sm" dicht>
+            <c-form.select name="email_digest" id="benachrichtigungen-email-wahl" label="E-Mails an {{ user.email }}" class="max-w-sm" dicht>
                 <option value="instant" {% if email_wahl == 'instant' %}selected{% endif %}>Sofort, mehrere zusammen</option>
                 <option value="daily" {% if email_wahl == 'daily' %}selected{% endif %}>Einmal am Tag, um 7:30 Uhr</option>
                 <option value="weekly" {% if email_wahl == 'weekly' %}selected{% endif %}>Einmal in der Woche, montags um 7:30 Uhr</option>
-                <option value="aus" {% if email_wahl == 'aus' %}selected{% endif %}>Keine E-Mails</option>
+                <option value="never" {% if email_wahl == 'never' %}selected{% endif %}>Keine E-Mails</option>
             </c-form.select>
             <div>
                 <c-form.checkbox name="quiet_hours_enabled" id="benachrichtigungen-ruhe-an" :checked="preferences.quiet_hours_enabled" dicht>
@@ -49,6 +51,12 @@ work/profile/notifications.html.
     </c-rahmen.abschnitt>
 
     <c-rahmen.abschnitt titel="Worüber Sie Bescheid bekommen" titel_id="benachrichtigungen-arten" text="Gilt für {{ organization.name }}. Ein Klick auf einen Bereich zeigt die einzelnen Arten.">
+        {% if push_aktiv and not preferences.push_enabled %}
+        <c-form.checkbox name="push_enabled" id="benachrichtigungen-push-an" class="mt-3" dicht>
+            Push für {{ organization.name }} einschalten
+            <span class="block text-[0.8125rem] text-muted-foreground">Zurzeit ausgeschaltet, auf allen Ihren Geräten.</span>
+        </c-form.checkbox>
+        {% endif %}
         <table class="mt-3 w-full text-sm" data-testid="benachrichtigungen-arten">
             <thead>
                 <tr class="text-[0.8125rem] text-muted-foreground">
@@ -76,7 +84,7 @@ work/profile/notifications.html.
                     {% if push_aktiv %}<td class="py-2.5 text-center align-top"><c-form.checkbox id="bereich-{{ bereich.schluessel }}-push" class="gap-0! min-w-8 justify-center" data-alle="push"><span class="sr-only">{{ bereich.titel }}: alles als Push</span></c-form.checkbox></td>{% endif %}
                 </tr>
                 {% for art in bereich.arten %}
-                <tr x-show="istOffen('{{ bereich.schluessel }}')" x-cloak data-art="{{ art.value }}">
+                <tr x-show="istOffen('{{ bereich.schluessel }}')" x-cloak data-art="{{ art.value }}"{% if art.eigener_mailweg %} data-eigener-mailweg{% endif %}>
                     <th scope="row" class="py-1.5 pl-6 pr-3 text-left font-normal text-foreground">{{ art.label }}{% if art.hint %}<span class="block text-[0.8125rem] leading-snug text-muted-foreground">{{ art.hint }}</span>{% endif %}</th>
                     <td class="py-1.5 text-center"><c-form.checkbox name="type_{{ art.value }}_in_app" id="benachrichtigung-{{ art.value }}-work" class="gap-0! min-w-8 justify-center" checked="{% if art.in_app_enabled %}1{% endif %}" data-weg="in_app"><span class="sr-only">{{ art.label }} in mandari</span></c-form.checkbox></td>
                     <td class="py-1.5 text-center"><c-form.checkbox name="type_{{ art.value }}_email" id="benachrichtigung-{{ art.value }}-email" class="gap-0! min-w-8 justify-center" checked="{% if art.email_enabled %}1{% endif %}" data-weg="email"><span class="sr-only">{{ art.label }} per E-Mail</span></c-form.checkbox></td>

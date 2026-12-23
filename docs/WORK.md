@@ -585,7 +585,10 @@ Profil → Benachrichtigungen, je Organisation (Push auf dem Gerät gilt für al
 - **Worüber:** sieben Bereiche (`BEREICHE` in `notifications/models.py`) mal drei Wege: in mandari, E-Mail, Push. Das
   Kästchen eines Bereichs setzt alle seine Arten, aufgeklappt lassen sie sich einzeln wählen.
 - „In mandari“ ist die Grundlage: Ohne sie entsteht die Benachrichtigung nicht, E-Mail und Push der Art sind dann gesperrt.
-  Gesperrtes behält beim Speichern seinen Stand (`_notification_preferences_from_matrix`).
+  Gesperrtes behält beim Speichern seinen Stand (`_notification_preferences_from_matrix`). Ausnahme sind Arten, deren
+  E-Mail einen eigenen Weg geht (`EIGENER_MAILWEG`): Sie lässt sich auch ohne „In mandari“ ab- und zuwählen.
+- **Push in der Organisation ausgeschaltet** (`push_enabled=False`): Dann steht über den Bereichen ein Kästchen zum
+  Einschalten. Einzelne Arten lassen sich erst danach wählen.
 - Registrierungsanfragen erscheinen immer; der Satz dazu steht nur bei Personen, die sie freischalten dürfen.
 
 ### Wann eine E-Mail geht

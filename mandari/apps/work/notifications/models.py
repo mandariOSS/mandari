@@ -175,6 +175,10 @@ TASK_NON_PUBLIC_KEY = "aufgabe_nichtoeffentlich"
 #: - Registrierungsanfrage: Hinweis an die Verwaltenden; ohne ihn bliebe eine Anfrage unbemerkt liegen.
 ALWAYS_ACTIVE_TYPES: frozenset[str] = frozenset({NotificationType.REGISTRATION_REQUEST.value})
 
+#: Zu diesen Arten geht die E-Mail auf eigenem Weg hinaus, auch ohne Eintrag in mandari (``faction/invitations.py``: Hinweis
+#: auf die ausstehende Freigabe). Sie lässt sich deshalb unabhängig von „In mandari“ abwählen.
+EIGENER_MAILWEG: frozenset[str] = frozenset({NotificationType.FACTION_INVITATION_RELEASE.value})
+
 #: Arten, die ohne eigene Einstellung auch als Push-Mitteilung kommen (Issue #1987): was die Person selbst betrifft oder
 #: eilt. Alles Übrige steht in der Glocke und lässt sich in den Einstellungen dazunehmen.
 PUSH_VORGABE: frozenset[str] = frozenset(

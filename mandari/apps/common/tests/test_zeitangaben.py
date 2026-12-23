@@ -114,5 +114,12 @@ def test_zeitpunkt_kurz(abstand: timedelta, erwartet: str) -> None:
     assert zeitpunkt_kurz_text(JETZT - abstand, JETZT).replace("\xa0", " ") == erwartet
 
 
+@pytest.mark.parametrize("tag", [datetime(2026, 10, 25, tzinfo=UTC), datetime(2026, 3, 29, tzinfo=UTC)])
+def test_zeitpunkt_kurz_zaehlt_die_zeitumstellung_nicht_mit(tag: datetime) -> None:
+    """Zwischen 00:30 und 01:30 Uhr UTC stellt Deutschland die Uhr um: vergangen ist trotzdem eine Stunde."""
+    wert, jetzt = tag + timedelta(minutes=30), tag + timedelta(minutes=90)
+    assert zeitpunkt_kurz_text(wert, jetzt) == "vor 1\xa0Stunde"
+
+
 def test_zeitpunkt_kurz_ohne_wert() -> None:
     assert zeitpunkt_kurz(None) == ""
