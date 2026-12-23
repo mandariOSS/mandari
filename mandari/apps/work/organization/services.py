@@ -1504,7 +1504,8 @@ def save_email_settings(organization: Organization, data: EmailSettingsInput) ->
     E-Mail-Einstellungen speichern. Passwort nur überschreiben, wenn ein neues eingegeben wurde —
     Ablage ausschließlich über den verschlüsselnden Accessor. Ändern sich Server, Port oder Benutzer
     ohne neues Passwort, verfällt das gespeicherte: Zugangsdaten gehen nur an den Server, für den
-    sie eingegeben wurden. Server in internen Netzen und andere als Mail-Ports sind nicht möglich.
+    sie eingegeben wurden. Server in internen Netzen, andere als Mail-Ports und der Versand ohne TLS sind nicht
+    möglich: Ohne TLS gingen Zugangsdaten und Inhalte im Klartext durchs Netz (Issue #1950).
     Liefert ``True``, wenn eigenes SMTP aktiv ist, aber kein Server hinterlegt wurde (Hinweis für die Oberfläche).
     """
     from apps.common.org_email import SMTP_PORTS, OrgMailError, check_smtp_server
@@ -1519,6 +1520,8 @@ def save_email_settings(organization: Organization, data: EmailSettingsInput) ->
         port = int(data.smtp_port_raw or 587)
     except (TypeError, ValueError):
         port = 587
+    if data.smtp_host and not data.smtp_use_tls:
+        raise ServiceError("Bitte TLS einschalten: Ohne TLS gingen Passwort und E-Mails unverschlüsselt durchs Netz.")
     try:
         check_smtp_server(data.smtp_host, port)
     except OrgMailError as exc:
