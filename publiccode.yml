@@ -14,7 +14,8 @@ publiccodeYmlVersion: "0"
 name: mandari
 url: "https://github.com/mandariOSS/mandari"
 landingURL: "https://mandari.de"
-logo: docs/assets/logo.svg
+# openCode zeigt nur ein Logo aus dem obersten Ordner; logo.svg ist eine Kopie von docs/assets/logo.svg.
+logo: logo.svg
 
 softwareVersion: "0.15.5"
 releaseDate: "2026-12-23"
@@ -68,8 +69,8 @@ description:
 
       mandari steht unter der AGPL-3.0-or-later, lässt sich auf einem eigenen Server mit Docker
       Compose oder Kubernetes betreiben und ist mehrmandantenfähig. Vertrauliche Inhalte werden
-      mit AES-256-GCM und Schlüsseln je Mandant verschlüsselt. Neue Versionen erscheinen alle
-      zwei Wochen; Sicherheitslücken werden nach festen Fristen behoben
+      mit AES-256-GCM und Schlüsseln je Mandant verschlüsselt. Neue Versionen erscheinen
+      regelmäßig; Sicherheitslücken werden nach festen Fristen behoben
       ([Sicherheitsrichtlinie](https://github.com/mandariOSS/mandari/blob/main/SECURITY.md)).
     documentation: "https://docs.mandari.de"
     apiDocumentation: "https://docs.mandari.de/insight/oparl-api/"
@@ -110,7 +111,7 @@ description:
 
       mandari is licensed under AGPL-3.0-or-later, can be self-hosted with Docker Compose or
       Kubernetes and supports multiple tenants. Confidential content is encrypted with
-      AES-256-GCM and a key per tenant. New versions are released every two weeks; security
+      AES-256-GCM and a key per tenant. New versions are released regularly; security
       vulnerabilities are fixed within fixed deadlines.
     documentation: "https://docs.mandari.de"
     apiDocumentation: "https://docs.mandari.de/insight/oparl-api/"
