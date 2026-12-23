@@ -298,7 +298,7 @@ def test_sicherung_aus_der_zeit_vor_der_huelle(
         expect(page.locator("[data-e2e-kommentar]").last).to_contain_text(ZWEITER, timeout=30000)
         # … einmal je Tab, nicht bei jedem Kommentar; das neue Gerät sichert und bekommt ihn nie. Die Meldung liegt
         # unten rechts über dem Knopf zum Senden, bis sie geschlossen wird oder von selbst geht
-        meldung = page.locator("div.pointer-events-auto").filter(has=hinweis)
+        meldung = page.locator("[data-meldung]").filter(has=hinweis)
         meldung.get_by_role("button", name="Meldung schließen").click()
         expect(hinweis).to_be_hidden(timeout=10000)
         _kommentieren(page, "Noch ein Satz, gleich danach.")

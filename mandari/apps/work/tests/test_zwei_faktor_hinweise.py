@@ -136,7 +136,7 @@ class TestEmpfehlungAufStart:
         )
         html = start(client_for(mitglied.user), mitglied.organization)
         assert html.count(BAND) == 1 and EMPFEHLUNG in html
-        assert html.count('data-testid="ankuendigung"') == 1 and "Neu in Work" in html
+        assert html.count('id="ankuendigung-meldung"') == 1 and "Neu in Work" in html
 
     def test_spaeter_nur_fuer_mitglieder_der_organisation(
         self, mitglied: Membership, make_member: Any, client_for: Any

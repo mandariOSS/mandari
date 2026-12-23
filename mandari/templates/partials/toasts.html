@@ -1,50 +1,83 @@
-{% comment %}Toast-Container für work/base_work.html und session/base_session.html; endet ohne Zeilenumbruch, damit die Ausgabe byte-gleich bleibt. Unten rechts, am Handy über der Leiste unten: Oben verdeckte eine Meldung Glocke und Kürzel (Issue #851), den Modus-Knopf im Editor und die Hauptaktion im Kopfband (Issue #1018). Feste Leisten unten tragen data-meldungen-darueber, die Meldungen stehen dann über ihnen (frontend/js/alpine/toast.ts). Hinweise auf neue Benachrichtigungen (static/js/notifications.js) kommen mit Überschrift und Ziel über dasselbe Ereignis. data-marke kennzeichnet den Seitenstand, damit eine aus dem Verlauf zurückgeholte Seite ihre Meldungen nicht noch einmal zeigt; nur mit Meldungen, sonst bliebe keine Ausgabe gleich. Einmal nach der Anmeldung steht hier auch der Hinweis auf eine unbestätigte E-Mail-Adresse, mit der Seite zum Bestätigen als Ziel (adresse_hinweis, Issue #1923). Auf Start in Work steht hier einmal die neueste Ankündigung (Kontext „ankuendigung“, Issue #1967).{% endcomment %}{% load konto_hinweise %}{% adresse_hinweis as adresse_ziel %}<div x-data="toastManager"{% if messages or adresse_ziel %} data-marke="{% now 'U.u' %}"{% endif %} @show-toast.window="addToast($event.detail.message, $event.detail.type, $event.detail)" role="status" aria-live="polite" class="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] lg:bottom-4 right-4 z-100 max-w-[calc(100vw-2rem)] space-y-3 pointer-events-none">{% if ankuendigung %}{% include "work/partials/ankuendigung.html" %}{% endif %}
+{% comment %}
+Kurzmeldungen (Toasts) für work/base_work.html und session/base_session.html, als Stapel unten rechts (Issue #1987):
+die neueste vorn, ältere schauen dahinter hervor, Zeiger, Fokus oder Tipp öffnen ihn. Die Linie zeigt die restliche Zeit,
+Fehler bleiben bis zum Schließen. Regeln und Zeit: frontend/js/alpine/toast.ts, Aussehen: static/css/meldungen.css.
+
+Unten rechts, am Handy über der Leiste unten: Oben verdeckte eine Meldung Glocke und Kürzel (Issue #851), den Modus-Knopf
+im Editor und die Hauptaktion im Kopfband (Issue #1018). Feste Leisten unten tragen data-meldungen-darueber, die Meldungen
+stehen dann über ihnen. Hinweise auf neue Benachrichtigungen (static/js/notifications.js) kommen mit Überschrift und Ziel
+über dasselbe Ereignis. data-marke kennzeichnet den Seitenstand, damit eine aus dem Verlauf zurückgeholte Seite ihre
+Meldungen nicht noch einmal zeigt; nur mit Meldungen, sonst bliebe keine Ausgabe gleich. Einmal nach der Anmeldung steht
+hier auch der Hinweis auf eine unbestätigte E-Mail-Adresse, mit der Seite zum Bestätigen als Ziel (adresse_hinweis, Issue
+#1923), auf Start in Work einmal die neueste Ankündigung (Kontext „ankuendigung“, Issue #1967).
+{% endcomment %}{% load konto_hinweise %}{% adresse_hinweis as adresse_ziel %}<div x-data="toastManager"{% if messages or adresse_ziel %} data-marke="{% now 'U.u' %}"{% endif %} @show-toast.window="addToast($event.detail.message, $event.detail.type, $event.detail)"
+         @toast-erledigt.window="zustandErledigt($event.detail)"
+         @pointerenter="zeigerWechsel($event, true)" @pointerleave="zeigerWechsel($event, false)"
+         @focusin="fokusPruefen()" @focusout="fokusVerlassen()" @click="tippen($event)"
+         role="status" aria-live="polite" aria-atomic="false" aria-label="Meldungen"
+         class="meldungen fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] lg:bottom-4 right-4 z-100 w-[min(24rem,calc(100vw-2rem))]"
+         :data-offen="offen" :data-ueberlang="ueberlang">
+        <div class="meldungen-stapel" :style="{ height: stapelhoehe() }">
         <template x-for="toast in toasts" :key="toast.id">
-            <div x-show="toast.visible"
-                 x-transition:enter="transition ease-out duration-300"
-                 x-transition:enter-start="opacity-0 translate-x-8"
-                 x-transition:enter-end="opacity-100 translate-x-0"
-                 x-transition:leave="transition ease-in duration-200"
-                 x-transition:leave-start="opacity-100 translate-x-0"
-                 x-transition:leave-end="opacity-0 translate-x-8"
-                 class="pointer-events-auto max-w-sm w-full bg-card rounded-lg border shadow-lg overflow-hidden">
-                <div class="p-4 flex items-start gap-3">
-                    <div class="shrink-0">
-                        <template x-if="toast.type === 'success'">
-                            <div class="mt-0.5"><i data-lucide="check-circle" class="w-4 h-4 text-green-600 dark:text-green-400"></i></div>
-                        </template>
-                        <template x-if="toast.type === 'error'">
-                            <div class="mt-0.5"><i data-lucide="alert-circle" class="w-4 h-4 text-red-600 dark:text-red-400"></i></div>
-                        </template>
-                        <template x-if="toast.type === 'warning'">
-                            <div class="mt-0.5"><i data-lucide="alert-triangle" class="w-4 h-4 text-amber-600 dark:text-amber-400"></i></div>
-                        </template>
-                        <template x-if="toast.type === 'info'">
-                            <div class="mt-0.5"><i data-lucide="info" class="w-4 h-4 text-blue-600 dark:text-blue-400"></i></div>
-                        </template>
+            <div class="meldung rounded-lg border bg-card text-sm" x-show="toast.visible" x-init="messen(toast.id, $el)"
+                 x-transition:leave="meldung-geht" x-transition:leave-end="meldung-weg"
+                 :style="lage(toast)" :data-meldung="toast.id" :data-art="toast.type" :data-platz="platz(toast)" :data-gezogen="zugId === toast.id"
+                 @pointerdown="greifen($event, toast.id)" @pointermove="ziehen($event)" @pointerup="loslassen()" @pointercancel="loslassen()">
+                <div class="meldung-inhalt flex items-start gap-3 p-4">
+                    <div class="mt-0.5 shrink-0" aria-hidden="true">
+                        <template x-if="toast.type === 'success'"><span><i data-lucide="check-circle" class="w-4 h-4 text-green-600 dark:text-green-400"></i></span></template>
+                        <template x-if="toast.type === 'error'"><span><i data-lucide="alert-circle" class="w-4 h-4 text-red-600 dark:text-red-400"></i></span></template>
+                        <template x-if="toast.type === 'warning'"><span><i data-lucide="alert-triangle" class="w-4 h-4 text-amber-600 dark:text-amber-400"></i></span></template>
+                        <template x-if="toast.type === 'info'"><span><i data-lucide="info" class="w-4 h-4 text-primary-600 dark:text-primary-300"></i></span></template>
+                        <template x-if="toast.type === 'neuigkeit'"><span><i data-lucide="megaphone" class="w-4 h-4 text-primary-600 dark:text-primary-300"></i></span></template>
                     </div>
-                    <div class="flex-1 min-w-0">
+                    <div class="min-w-0 flex-1">
                         <template x-if="!toast.link">
                             <div>
-                                <p x-show="toast.titel" class="text-sm font-semibold text-gray-900 dark:text-white wrap-break-word" x-text="toast.titel"></p>
-                                <p class="text-sm wrap-break-word" :class="toast.titel ? 'text-gray-600 dark:text-gray-300' : 'font-medium text-gray-900 dark:text-white'" x-text="toast.message"></p>
+                                <p x-show="toast.titel" class="font-medium text-foreground wrap-break-word" x-text="toast.titel"></p>
+                                <p class="wrap-break-word" :class="toast.titel ? 'mt-0.5 text-muted-foreground' : 'text-foreground'" x-text="toast.message"></p>
                             </div>
                         </template>
                         <template x-if="toast.link">
-                            <a :href="toast.link" class="block rounded-md hover:underline">
-                                <span x-show="toast.titel" class="block text-sm font-semibold text-gray-900 dark:text-white wrap-break-word" x-text="toast.titel"></span>
-                                <span class="block text-sm wrap-break-word" :class="toast.titel ? 'text-gray-600 dark:text-gray-300' : 'font-medium text-gray-900 dark:text-white'" x-text="toast.message"></span>
+                            <a :href="toast.link" class="block rounded-md hover:underline underline-offset-4">
+                                <span x-show="toast.titel" class="block font-medium text-foreground wrap-break-word" x-text="toast.titel"></span>
+                                <span class="block wrap-break-word" :class="toast.titel ? 'mt-0.5 text-muted-foreground' : 'text-foreground'" x-text="toast.message"></span>
                             </a>
+                        </template>
+                        <template x-if="toast.aktionen.length">
+                            <p class="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+                                <template x-for="aktion in toast.aktionen" :key="aktion.link">
+                                    <a :href="aktion.link" @click="aktionFolgen(toast, aktion)" x-text="aktion.text"
+                                       class="font-medium text-primary-700 dark:text-primary-300 hover:underline underline-offset-4"></a>
+                                </template>
+                            </p>
+                        </template>
+                        <template x-if="toast.anzahl > 1 && toast.type !== 'success'">
+                            <p class="mt-1 text-xs text-muted-foreground" x-text="toast.anzahl + '-mal gemeldet'"></p>
                         </template>
                     </div>
                     {# Trefferfläche wie die Knöpfe der Kopfzeile (44 px am Handy, 36 px am Rechner); der Rand der Meldung bleibt durch die negativen Abstände, wo er war #}
-                    <button type="button" @click="removeToast(toast.id)" aria-label="Meldung schließen"
-                            class="shrink-0 -m-2 inline-flex items-center justify-center w-11 h-11 lg:w-9 lg:h-9 lg:-m-1 rounded-lg text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white hover:bg-gray-100 dark:hover:bg-gray-700">
+                    <button type="button" @click="schliessen(toast, $event)" aria-label="Meldung schließen"
+                            class="shrink-0 -m-2 inline-flex items-center justify-center w-11 h-11 lg:w-9 lg:h-9 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground">
                         <i data-lucide="x" class="w-5 h-5 lg:w-4 lg:h-4"></i>
                     </button>
                 </div>
+                <template x-if="toast.dauer > 0">
+                    <div class="meldung-zeit" aria-hidden="true">
+                        <template x-for="lauf in [toast.lauf]" :key="lauf">
+                            <span :style="{ animationDuration: toast.dauer + 'ms' }" :data-laeuft="laeuft(toast.id)"></span>
+                        </template>
+                    </div>
+                </template>
             </div>
         </template>
+        </div>
+        <template x-if="offen && reihe.length > 1">
+            <button type="button" @click="alleSchliessen()"
+                    class="meldungen-alle self-end inline-flex items-center gap-1.5 h-8 rounded-md border bg-card px-3 text-sm font-medium text-foreground shadow-sm hover:bg-accent">
+                <span x-text="'Alle ' + reihe.length + ' schließen'"></span>
+            </button>
+        </template>
     </div>
-
+{% if ankuendigung %}{{ ankuendigung.als_meldung|json_script:"ankuendigung-meldung" }}{% endif %}
     <script type="application/json" id="django-messages">[{% if adresse_ziel %}{"titel": "E-Mail-Adresse noch nicht bestätigt", "message": "Jetzt bestätigen. Erst danach sind Passkeys möglich.", "tags": "warning", "link": "{{ adresse_ziel|escapejs }}", "dauer": 15000}{% if messages %},{% endif %}{% endif %}{% for message in messages %}{"message": "{{ message|escapejs }}", "tags": "{{ message.tags|default:'info'|escapejs }}"}{% if not forloop.last %},{% endif %}{% endfor %}]</script>

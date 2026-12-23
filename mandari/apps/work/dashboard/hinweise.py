@@ -6,8 +6,8 @@ Hinweise auf Start (Issues #857, #1967).
   mit einem zweiten Faktor zu schützen (nur ohne zweiten Faktor). „Später“ stellt sie für
   ``ZWEI_FAKTOR_SPAETER_TAGE`` Tage zurück; der Zeitpunkt steht in ``User.settings`` (gilt für die Person in allen
   Organisationen).
-- Meldung unten rechts (``ankuendigung_fuer_start``, ``templates/work/partials/ankuendigung.html``): die neueste
-  ungelesene Ankündigung, etwa „Was ist neu in Work“. Jeder Browser zeigt sie einmal; ungelesen bleibt sie in der Glocke.
+- Kurzmeldung unten rechts (``ankuendigung_fuer_start``, ``templates/partials/toasts.html``): die neueste ungelesene
+  Ankündigung, etwa „Was ist neu in Work“. Jeder Browser zeigt sie einmal; ungelesen bleibt sie in der Glocke.
 """
 
 from __future__ import annotations
@@ -57,6 +57,21 @@ class Ankuendigungsmeldung:
     linktext: str
     #: Zweiter Link „Rückmeldung geben“ (leer: keiner)
     rueckmeldung_url: str
+
+    @property
+    def als_meldung(self) -> dict[str, Any]:
+        """Für den Stapel der Kurzmeldungen (``frontend/js/alpine/toast.ts``)."""
+        aktionen = [
+            {"text": self.linktext, "link": self.link, "gelesen": True},
+            {"text": "Rückmeldung geben", "link": self.rueckmeldung_url, "gelesen": False},
+        ]
+        return {
+            "kennung": self.kennung,
+            "titel": self.titel,
+            "message": self.text,
+            "gelesen_url": self.gelesen_url,
+            "aktionen": [aktion for aktion in aktionen if aktion["link"]],
+        }
 
 
 def ankuendigung_fuer_start(membership: Membership) -> Ankuendigungsmeldung | None:
