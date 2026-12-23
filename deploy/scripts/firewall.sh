@@ -184,6 +184,9 @@ status() {
 case "${1:-}" in
     anwenden | einrichten | entfernen | status)
         [ "$(id -u)" -eq 0 ] || fehler "Bitte mit sudo aufrufen."
+        # Nie zwei Läufe zugleich (Zeitgeber und Aufruf von Hand): Der zweite löschte sonst Regeln, die es nicht mehr gibt
+        exec 9> "/run/lock/$DIENST.lock"
+        flock -w 60 9 || fehler "Ein anderer Lauf ist nach einer Minute noch nicht fertig."
         "$1"
         ;;
     *)
