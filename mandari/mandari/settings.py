@@ -20,6 +20,11 @@ env_path = BASE_DIR.parent / ".env"
 if env_path.exists():
     load_dotenv(env_path)
 
+# Schlüssel und Passwörter aus Dateien (NAME_FILE, Issue #1950), vor der ersten Einstellung, die sie liest
+from mandari_oparl.geheimnisse import laden as geheimnisse_laden
+
+geheimnisse_laden()
+
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/

@@ -521,6 +521,24 @@ securityContext:
 # sie wieder. Eigene Richtlinien dürfen Datenbank, Cache und Suchindex deshalb nicht für fremde Pods freigeben.
 networkPolicy:
   enabled: true
+  # Ausgehende Verbindungen einschränken (Issue #1950): Anwendung, Worker, Ingestor und Website erreichen nur die Pods
+  # dieser Installation, DNS und öffentliche Adressen auf den Ports unten. Datenbank, Cache, Suchindex und Gotenberg
+  # bauen gar keine Verbindung auf. Ports von externalDatabase, externalRedis, externalElasticsearch und tracing öffnet
+  # das Chart selbst; mit secrets.existingSecret kennt es deren Adressen nicht und nimmt 5432 und 6379.
+  egress:
+    enabled: true
+    # HTTP(S), Mail (SMTP, Submission) und Postfach (IMAPS)
+    ports: [80, 443, 25, 465, 587, 2525, 993]
+    # Nie erreichbar, auch nicht auf den Ports oben: private Netze, Link-Local (Metadaten des Hosters), CGNAT, Loopback
+    blockedCidrs: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10, 127.0.0.0/8]
+    blockedCidrsV6: ["fc00::/7", "fe80::/10"]
+    # Pods des Ingress-Controllers (Label app.kubernetes.io/name), in jedem Namespace
+    ingressControllers: [traefik, ingress-nginx]
+    # Weitere Ziele als Regeln einer NetworkPolicy (egress), etwa ein Ratsinformationssystem, ein Mailserver oder ein
+    # Objektspeicher im eigenen Netz:
+    #   - to: [{ipBlock: {cidr: 10.20.0.15/32}}]
+    #     ports: [{protocol: TCP, port: 443}]
+    extra: []
 
 commonLabels: {}
 commonAnnotations: {}

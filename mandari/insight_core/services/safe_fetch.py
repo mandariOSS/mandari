@@ -26,6 +26,7 @@ from urllib.parse import urlsplit
 import httpcore
 import httpx
 from django.conf import settings
+from mandari_oparl import https_zuerst
 
 
 def _now() -> float:
@@ -189,6 +190,8 @@ class PinnedTransport(httpx.HTTPTransport):
     zweiten Mal mit einer internen Adresse, ginge die Verbindung dorthin. Hier löst der Verbindungsaufbau selbst
     einmal auf, prüft und verbindet mit genau dieser Adresse. Die Anfrage bleibt unverändert: Adresse,
     ``Host``-Kopfzeile und der Name für TLS (Zertifikat, SNI) sind weiter der Hostname.
+
+    http://-Adressen ruft der Transport zuerst über HTTPS ab (``mandari_oparl.https_zuerst``).
     """
 
     def __init__(self, **kwargs: Any) -> None:
@@ -198,7 +201,7 @@ class PinnedTransport(httpx.HTTPTransport):
 
     def handle_request(self, request: httpx.Request) -> httpx.Response:
         try:
-            return super().handle_request(request)
+            return https_zuerst.senden(request, super().handle_request)
         except BlockedDestinationError as exc:
             raise BlockedDestinationError(str(exc), request=request) from None
 

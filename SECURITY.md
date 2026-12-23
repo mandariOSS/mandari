@@ -294,13 +294,19 @@ Ausnahme.
 - Die Datei `.env` beziehungsweise das Kubernetes-Secret enthält den
   Verschlüsselungsschlüssel. **Sichern Sie sie getrennt vom Server.** Ohne diesen Schlüssel
   sind verschlüsselte Inhalte unwiederbringlich unlesbar.
+- Schlüssel und Passwörter müssen nicht im Klartext in der `.env` stehen: `deploy/geheimnisse` legt sie
+  verschlüsselt ab und entschlüsselt sie nur in den Arbeitsspeicher, `NAME_FILE` bindet einen eigenen
+  Secret-Store an ([DEPLOYMENT.md](DEPLOYMENT.md), „Geheimnisse verschlüsselt ablegen“).
 - `DEBUG` bleibt in Produktion aus. `manage.py check --deploy` läuft in der CI blockierend.
 - Die Provisioning-Schnittstelle ist ohne `PROVISIONING_API_KEY` (v1) bzw. `PROVISIONING_V2_API_KEY`
   (v2) vollständig abgeschaltet. v2 lässt sich zusätzlich mit `PROVISIONING_V2_ALLOWED_NETWORKS` auf
   interne Netze beschränken; die Route gehört nicht ins offene Netz
   ([docs/SCHNITTSTELLE.md](docs/SCHNITTSTELLE.md#provisioning-api)).
 - Elasticsearch und PostgreSQL gehören nicht ins offene Netz; im Compose-Stack sind sie nur
-  intern erreichbar, in Kubernetes hilft `networkPolicy.enabled=true`.
+  intern erreichbar, in Kubernetes sorgt `networkPolicy.enabled=true` (Vorgabe) dafür.
+- Ausgehend braucht mandari nur DNS, HTTP(S) und Mail zu öffentlichen Adressen. Das Helm-Chart lässt
+  ab Werk nichts anderes zu, mit Docker Compose richtet es `deploy/scripts/firewall.sh` ein
+  ([DEPLOYMENT.md](DEPLOYMENT.md), „Firewall des Servers“).
 - Sicherheitsrelevante Einstellungen und Maßnahmen sind unter
   <https://docs.mandari.de/datenschutz/tom/> beschrieben.
 

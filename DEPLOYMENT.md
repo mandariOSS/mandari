@@ -309,6 +309,10 @@ kann `GITHUB_TOKEN` ein Token ohne jede Berechtigung enthalten.
   zeigt die Zeitpläne (Abschnitt „Geplante Aufgaben“); in der Crontab nur Aufgaben des Betriebssystems
 - [ ] Testmail aus den Systemeinstellungen: Message-ID endet auf die eigene Domain, nicht auf eine
   Container-ID (Abschnitt „Mailversand: Message-ID und EHLO“)
+- [ ] Geheimnisse verschlüsselt ablegen: `sudo deploy/geheimnisse/geheimnisse.sh einrichten` (Abschnitt „Geheimnisse
+  verschlüsselt ablegen“)
+- [ ] Firewall des Servers: eingehend nur SSH, 80 und 443, ausgehend mit `sudo deploy/scripts/firewall.sh einrichten`
+  (Abschnitt „Firewall des Servers“)
 - [ ] Mailserver eingerichtet (Systemeinstellungen im Admin oder `EMAIL_*`), `doctor --nur smtp` meldet „Anmeldung
   angenommen“; ohne Mailserver gehen keine Einladungen und Passwort-Links hinaus
 - [ ] Absender: Systemeinstellungen oder `DEFAULT_FROM_EMAIL` mit einer Adresse der eigenen Domain (SPF, DKIM)
@@ -3185,10 +3189,96 @@ Statusseite: [docs/MONITORING.md](docs/MONITORING.md), Abschnitte „Liveness un
 ## 🔒 Sicherheit
 
 - TLS: Caddy holt und erneuert die Zertifikate selbst
-- Alle Secrets in der `.env` (nie im Code!); `install.sh` erzeugt sie
+- Alle Secrets in der `.env` (nie im Code!); `install.sh` erzeugt sie. Verschlüsselt ablegen lassen sie sich mit
+  `deploy/geheimnisse` (Abschnitt „Geheimnisse verschlüsselt ablegen“)
 - Daten verschlüsselt (AES-256-GCM)
-- Härtung des Hosts (SSH nur mit Schlüssel, Firewall, fail2ban) richtet der Installer nicht ein;
-  sie liegt beim Betreiber
+- Härtung des Hosts (SSH nur mit Schlüssel, fail2ban) richtet der Installer nicht ein; sie liegt beim
+  Betreiber. Für die Firewall gibt es unten eine Vorlage
+
+### Firewall des Servers
+
+**Eingehend** braucht mandari nur 80 und 443 (TCP), dazu SSH für die Verwaltung. Mit ufw:
+
+```bash
+sudo ufw default deny incoming
+sudo ufw allow OpenSSH
+sudo ufw allow 80,443/tcp
+sudo ufw enable
+```
+
+Veröffentlichte Ports von Containern stellt Docker an ufw vorbei bereit. Von mandari sind das nur 80 und 443 (Caddy);
+Datenbank, Cache und Suchindex veröffentlichen keinen Port.
+
+**Ausgehend** erreichen die Container ohne weitere Regeln jedes Ziel. `deploy/scripts/firewall.sh` beschränkt sie auf
+das, was mandari braucht: einander, DNS und öffentliche Adressen auf den Ports für HTTP(S), Mailversand und Postfach.
+Private Netze, die Metadaten des Hosters (`169.254.169.254`) und alle anderen Ports sind danach gesperrt.
+
+```bash
+sudo deploy/scripts/firewall.sh einrichten   # setzt die Regeln und hält sie aktuell (systemd-Zeitgeber)
+sudo deploy/scripts/firewall.sh status       # Regeln mit Zählern
+journalctl -k -g mandari-aus                 # was abgewiesen wurde
+sudo deploy/scripts/firewall.sh entfernen    # Rückweg
+```
+
+Steht etwas im eigenen Netz oder auf einem anderen Port, kommt es vorher in die `.env`; nach einer Änderung einmal
+`sudo deploy/scripts/firewall.sh anwenden`:
+
+| Variable | Beispiel | Wirkung |
+|----------|----------|---------|
+| `AUSGEHEND_ZIELE` | `10.20.0.15=443,10.30.0.0/24` | Adressen oder Netze, die erreichbar bleiben, wahlweise mit `=Port` (TCP): Ratsinformationssystem im Verwaltungsnetz, eigener Mailserver, Objektspeicher, Datenserver bei mehreren Servern |
+| `AUSGEHEND_PORTS` | `80,443,587` | Ports zu öffentlichen Adressen (Vorgabe `80,443,25,465,587,2525,993`) |
+
+Die Regeln hängen an `DOCKER-USER`, der Kette, die Docker für eigene Regeln vorsieht, und gelten nur für das Netz
+dieser Installation. Den Weg vom Container zum Server selbst regelt `ufw default deny incoming`. Das Helm-Chart bringt
+dieselbe Einschränkung als NetworkPolicy mit ([deploy/kubernetes/README.md](deploy/kubernetes/README.md),
+„Ausgehende Verbindungen“).
+
+### Geheimnisse verschlüsselt ablegen
+
+In der `.env` stehen Schlüssel und Passwörter im Klartext, geschützt nur durch die Rechte der Datei, und Docker schreibt
+sie noch einmal in die Konfiguration jedes Containers. `deploy/geheimnisse` legt sie stattdessen in eine Datei, die
+`systemd-creds` verschlüsselt: mit dem Schlüssel des Servers und, wo es eines gibt, mit dem TPM. Entschlüsselt liegen
+sie nur im Arbeitsspeicher unter `/run`, und jeder Dienst sieht nur seine eigenen. Voraussetzungen: mandari ab 0.16 und
+systemd ab 250 (Debian 12, Ubuntu 24.04 oder neuer), eine Installation auf einem Server.
+
+```bash
+sudo deploy/geheimnisse/geheimnisse.sh einrichten   # verschlüsselt, leert die .env, richtet den Start ein
+docker compose up -d --force-recreate               # Dienste lesen ab jetzt die Dateien (kurze Unterbrechung)
+sudo deploy/geheimnisse/geheimnisse.sh status       # welche Geheimnisse verschlüsselt liegen (nur Namen)
+docker compose exec -T mandari python manage.py doctor --env-datei - < .env
+```
+
+**Vorher** `ENCRYPTION_MASTER_KEY` und die Passphrase der Sicherung außerhalb des Servers verwahren: Die verschlüsselte
+Datei `/etc/mandari/<projekt>-geheimnisse.cred` lässt sich nur auf diesem Server öffnen.
+
+**Was sich danach ändert:**
+
+- **Einen Wert ändern:** `NAME=neuer-wert` in die `.env` schreiben, `einrichten` noch einmal aufrufen und die Dienste neu
+  erstellen. `NAME=` ohne Wert löscht das Geheimnis. Das Skript nimmt die Zeile aus der `.env` wieder heraus.
+- **Sicherung und Updates:** `backup.sh` setzt die vollständige Konfiguration für das Archiv zusammen und braucht dafür
+  root, ebenso `update.sh`, das vorher sichert. Die nächtlichen Aufrufe von beiden (`backup.sh`, `update.sh --auto`) aus
+  der eigenen Crontab in die von root umziehen (`sudo crontab -e`), sonst bleiben Sicherung und automatische Updates
+  aus. Das Git-Verzeichnis gehört danach weiter dem bisherigen Konto. Wer `deploy/backup` betreibt, bindet
+  dort das entschlüsselte Verzeichnis ein ([docs/BACKUP.md](docs/BACKUP.md), „Was gesichert wird“); sonst fehlt der
+  Sicherung der `ENCRYPTION_MASTER_KEY`.
+- **Wiederherstellen:** Auf einem anderen Server entsteht wieder eine `.env` im Klartext; danach dort `einrichten`.
+- **Neustart des Servers:** Der Dienst `<projekt>-geheimnisse` entschlüsselt die Dateien, bevor Docker startet. Fehlen
+  sie, starten die Dienste nicht.
+- **Alte Kopien:** Frühere Sicherungen des Servers, Snapshots und Kopien der `.env` enthalten die Werte weiter im
+  Klartext. Wer sie nicht löschen kann, wechselt die Werte.
+- **Rückweg:** `sudo deploy/geheimnisse/geheimnisse.sh zurueck` und die Dienste neu erstellen. Nötig auch vor dem
+  Schritt zurück auf eine Version vor 0.16, die keine Dateien liest.
+
+Ohne TPM liegt der Schlüssel des Servers (`/var/lib/systemd/credential.secret`) auf derselben Platte. Das schützt eine
+kopierte `.env`, die Dateien von Docker und Sicherungen einzelner Verzeichnisse, nicht aber eine vollständige Kopie der
+Platte; dagegen hilft ein TPM oder eine verschlüsselte Platte. Eigene Zugangsdaten haben weiterhin die Stapel
+`deploy/backup` und `deploy/tresor` sowie `backup.sh` (`.backup-passphrase`).
+
+**Eigener Secret-Store.** Anwendung und Ingestor lesen zu jedem Geheimnis auch `NAME_FILE`, den Pfad einer Datei mit dem
+Wert (Liste: `shared/mandari_oparl/geheimnisse.py`). Wer OpenBao, SOPS oder Docker Swarm Secrets betreibt, legt die
+Dateien damit an und bindet sie ein; `deploy/geheimnisse/compose.yml` zeigt, wie die übrigen Dienste an ihre Werte
+kommen. In Kubernetes liest das Chart ein eigenes Secret
+([deploy/kubernetes/README.md](deploy/kubernetes/README.md), „Zugangsdaten verschlüsselt ablegen“).
 
 ### Content-Security-Policy
 

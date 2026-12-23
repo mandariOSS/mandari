@@ -606,6 +606,33 @@ def test_manueller_rueckfall_gesperrt_mit_bewusster_uebersteuerung(tmp_path: Pat
 
 # --- Automatische Updates (Issue #1949) ---------------------------------------------------------------------------
 
+
+@pytest.mark.parametrize(
+    ("kennung", "besitzer", "aufruf"),
+    [
+        ("0", "betrieb", "runuser -u betrieb -- env HOME=/home/betrieb git fetch origin"),
+        ("0", "root", "git fetch origin"),
+        ("1000", "betrieb", "git fetch origin"),
+    ],
+)
+def test_git_laeuft_als_eigentuemer_des_verzeichnisses(
+    tmp_path: Path, kennung: str, besitzer: str, aufruf: str
+) -> None:
+    """``sudo ./update.sh`` (nötig bei verschlüsselten Geheimnissen, #1950): Als root lehnte git das Verzeichnis ab."""
+    assert BASH is not None
+    ersatz = (
+        f"id() {{ echo {kennung}; }}\nstat() {{ echo {besitzer}; }}\n"
+        f'getent() {{ echo "$2:x:1000:1000::/home/$2:/bin/bash"; }}\n'
+        'git() { echo "git $*"; }\nrunuser() { echo "runuser $*"; }\n'
+    )
+    skript = tmp_path / "pruefung.sh"
+    skript.write_bytes(f"set -euo pipefail\n{ersatz}{_funktion('repo')}repo fetch origin\n".encode())
+    ergebnis = subprocess.run(  # noqa: S603 — fester Aufruf im Test
+        [BASH, str(skript)], cwd=tmp_path, capture_output=True, text=True, timeout=60, check=False
+    )
+    assert ergebnis.stdout.strip() == aufruf, ergebnis.stderr
+
+
 AUTO_AN = "IMAGE_TAG=v1.0.0\nDOMAIN=localhost\nAUTO_UPDATE=patch\n"
 
 
