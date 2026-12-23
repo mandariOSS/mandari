@@ -157,7 +157,7 @@ def nachrichten_bestaetigen(kontext: Kontext) -> HandlerResult:
 
 @befehl(SICHERUNG_ANLEGEN, recht=RECHT, alle=False, nur_person=NUR_PERSON)
 def sicherung_anlegen(kontext: Kontext) -> HandlerResult:
-    """Neue Version der Schlüsselsicherung; frühere Versionen entfallen. Die Quittung nennt die Version."""
+    """Neue Version der Schlüsselsicherung; als frühere bleibt die neueste mit Sitzungen. Die Quittung nennt die Version."""
     _teilnahme(kontext)
     with fachfehler():
         version = dienste.sicherung_anlegen(

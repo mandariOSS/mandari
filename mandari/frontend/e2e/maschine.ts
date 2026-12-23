@@ -13,7 +13,17 @@
 
 import type * as Krypto from '@matrix-org/matrix-sdk-crypto-wasm'
 import { auspacken, einhuellen, huellschluessel, istEingehuellt, VERFAHREN as SICHERUNG_HUELLE } from './huelle'
-import { type LokaleDaten, lokalLesen, lokalLoeschen, lokalSchreiben, speicherLoeschen, speicherName } from './lokal'
+import {
+  aufbauLesen,
+  aufbauLoeschen,
+  aufbauSchreiben,
+  type LokaleDaten,
+  lokalLesen,
+  lokalLoeschen,
+  lokalSchreiben,
+  speicherLoeschen,
+  speicherName,
+} from './lokal'
 import { abfrage, befehl, E2EAnfrageFehler } from './schnittstelle'
 import { oeffnen, passphraseErzeugen, type TresorDaten, verschliessen } from './tresor'
 
@@ -59,7 +69,11 @@ export interface Status {
   kennung: string
   raum: string
   geraete: { device_id: string; bezeichnung: string; angelegt_am: string; zuletzt_am: string }[]
+  /** Es gibt schon eine Identität; ohne Tresor wurde die Einrichtung nicht abgeschlossen (Issue #1943) */
+  identitaet?: boolean
   tresor: boolean
+  /** Identität oder Sicherung sind jünger als der Tresor: Ein Neueinrichten brach vor dem Tresor ab (Issue #1943) */
+  tresor_veraltet?: boolean
   sicherung: string | null
   /** Die Sicherung nimmt nur noch eingehüllte Sitzungen an (`huelle.ts`) */
   sicherung_huelle?: boolean
@@ -174,12 +188,80 @@ export function sicherheitsnummer(hauptschluesselJson: string): string {
 
 const maschinen = new Map<string, Promise<E2EMaschine | null>>()
 
+/**
+ * Eigenes Gerät auf dem Server entfernen. Kennt der Server es nicht (404) oder ist die Kennung gar keine (422), gilt
+ * es als entfernt. Jeder andere Fehler heißt, dass es vielleicht noch dort steht: keine Antwort, Dienst gestört oder
+ * abgelehnt, bevor der Befehl lief (abgelaufene Sitzung, CSRF-Prüfung).
+ */
+async function geraetEntfernen(org: string, geraet: string): Promise<void> {
+  try {
+    await befehl(org, 'work.e2e_device.delete', { device_id: geraet })
+  } catch (fehler) {
+    if (fehler instanceof E2EAnfrageFehler && (fehler.status === 404 || fehler.status === 422)) return
+    throw fehler
+  }
+}
+
+/** So oft fragt der Browser nach einem Speichern ohne Antwort nach, mit wachsender Pause (1, 2 und 4 Sekunden) */
+const NACHFRAGEN = 4
+const NACHFRAGE_PAUSE_MS = 1000
+
+/**
+ * Liegt genau dieser Tresor auf dem Server? `null`, wenn es sich nicht klären lässt. Für den Fall, dass die Antwort
+ * auf das Speichern verloren ging: Dann fehlt oft auch für die Nachfrage die Verbindung, deshalb mehrere Versuche.
+ */
+async function tresorGespeichert(org: string, tresor: TresorDaten, versuche = 1): Promise<boolean | null> {
+  for (let versuch = 0; versuch < versuche; versuch++) {
+    if (versuch > 0) await new Promise((weiter) => setTimeout(weiter, NACHFRAGE_PAUSE_MS * 2 ** (versuch - 1)))
+    try {
+      const gespeichert = await abfrage<{ vault: TresorDaten }>(org, 'tresor/')
+      return !!gespeichert && gespeichert.vault.ciphertext === tresor.ciphertext && gespeichert.vault.iv === tresor.iv
+    } catch {
+      // Keine Antwort oder abgelehnt (Sitzung abgelaufen): geklärt ist damit nichts
+    }
+  }
+  return null
+}
+
+/**
+ * Einrichten und Wiederherstellen laufen je Browser nur in einem Tab (Web Locks, wo vorhanden): Ein zweiter räumte
+ * sonst das Gerät weg, das der erste gerade aufbaut.
+ */
+function alsEinziger<T>(kennung: string, ablauf: () => Promise<T>): Promise<T> {
+  const sperren = navigator.locks
+  if (!sperren) return ablauf()
+  return sperren.request(`mandari-e2e-aufbau-${kennung}`, { ifAvailable: true }, (sperre) => {
+    if (!sperre) {
+      throw new E2EHinweis(
+        'anderer-tab',
+        'In einem anderen Tab läuft gerade eine Einrichtung. Schließen Sie sie dort ab, oder schließen Sie den anderen Tab.',
+      )
+    }
+    return ablauf()
+  }) as Promise<T>
+}
+
+/**
+ * Einrichtung, bei der nur noch offen ist, ob der Tresor auf dem Server liegt (keine Antwort auf das Speichern). Sie
+ * lebt nur in diesem Tab: Die Passphrase steht nirgends sonst.
+ */
+interface OffenerAbschluss {
+  maschine: E2EMaschine
+  passphrase: string
+  tresor: TresorDaten
+  version: string
+}
+
+const offeneAbschluesse = new Map<string, OffenerAbschluss>()
+
 export class E2EMaschine {
   readonly org: string
   readonly status: Status
   readonly k: typeof Krypto
   readonly m: Krypto.OlmMachine
   readonly lokal: LokaleDaten
+  /** Noch in Einrichtung oder Wiederherstellung: Der Eintrag des eingerichteten Geräts gehört ihm noch nicht */
+  private imAufbau = false
   private kette: Promise<unknown> = Promise.resolve()
 
   private constructor(org: string, status: Status, k: typeof Krypto, m: Krypto.OlmMachine, lokal: LokaleDaten) {
@@ -205,6 +287,14 @@ export class E2EMaschine {
   /** Dieses Gerät kennt den Schlüssel der zusätzlichen Hülle um die Schlüsselsicherung. */
   get abgesichert(): boolean {
     return !!this.huelleLokal()
+  }
+
+  /**
+   * Dieses Gerät sichert neue Schlüssel gerade nicht: Die Sicherung nimmt nur noch eingehüllte Sitzungen an (ein
+   * anderes Gerät hat sie umgestellt), und den Schlüssel der Hülle kennt es erst nach Eingabe der Passphrase.
+   */
+  get sichertNicht(): boolean {
+    return !!this.status.sicherung_huelle && !this.huelleLokal()
   }
 
   /** Schlüssel der Hülle; ein anderer Tab dieses Geräts kann ihn seit dem Laden der Seite abgelegt haben. */
@@ -251,9 +341,11 @@ export class E2EMaschine {
     if (!status.geraete.some((g) => g.device_id === lokal.geraet)) {
       // Auf dem Server entfernt (anderes Gerät, Deaktivierung): Schlüssel auf diesem Gerät löschen
       await speicherLoeschen(speicherName(status.kennung, lokal.geraet))
-      lokalLoeschen(status.kennung)
+      lokalLoeschen(status.kennung, lokal.geraet)
       return null
     }
+    // Ohne Tresor wurde die Einrichtung nie abgeschlossen (Gerät aus der Zeit, als ein halbes schon hier stand)
+    if (!status.tresor) return null
     const k = await krypto()
     const m = await k.OlmMachine.initialize(
       new k.UserId(status.kennung),
@@ -406,7 +498,7 @@ export class E2EMaschine {
       await befehl(this.org, 'work.e2e_to_device.acknowledge', { device_id: this.geraet, up_to: stand.bis })
     }
     this.lokal.stand = stand.stand
-    lokalSchreiben(this.status.kennung, this.lokal)
+    this.merken()
     return stand.to_device.length
   }
 
@@ -510,7 +602,7 @@ export class E2EMaschine {
         )
       }
       this.lokal.huelle = await huellschluessel(passphrase, this.status.organisation, this.status.kennung)
-      lokalSchreiben(this.status.kennung, this.lokal)
+      this.merken()
       const nachholen = async (was: string, ablauf: () => Promise<unknown>) => {
         // Schlüssel und Umstellung stehen dann schon; der Rest holt das nächste Öffnen oder Senden nach
         await ablauf().catch((fehler) => console.warn(`Ende-zu-Ende-Verschlüsselung: ${was} gescheitert`, fehler))
@@ -549,9 +641,14 @@ export class E2EMaschine {
   // Einrichten und Wiederherstellen
   // ---------------------------------------------------------------------------
 
-  /** Neues Gerät dieser Identität: Kennung und Speicher erzeugen, Bibliothek öffnen, lokal merken. */
+  /**
+   * Neues Gerät dieser Identität: Kennung und Speicher erzeugen, Bibliothek öffnen. Es steht im Browser „im Aufbau“
+   * (`lokal.ts`), bis Einrichtung oder Wiederherstellung durch sind (`abgeschlossen`). Ein schon eingerichtetes Gerät
+   * dieses Browsers bleibt bis dahin unberührt. Nur unter `alsEinziger` aufrufen.
+   */
   private static async neuesGeraet(org: string, status: Status, gemeinsam: boolean): Promise<E2EMaschine> {
     const k = await krypto()
+    await E2EMaschine.aufbauRaeumen(org, status.kennung)
     const lokal: LokaleDaten = {
       geraet: zufallsGeraet(),
       speicher: zufallsSpeicherwort(),
@@ -560,22 +657,103 @@ export class E2EMaschine {
       org,
       mitglieder: [],
     }
+    // Erst merken, dann den Speicher anlegen: Schließt der Tab dazwischen, räumt der nächste Versuch beides weg
+    aufbauSchreiben(status.kennung, lokal)
     const m = await k.OlmMachine.initialize(
       new k.UserId(status.kennung),
       new k.DeviceId(lokal.geraet),
       speicherName(status.kennung, lokal.geraet),
       lokal.speicher,
     )
-    lokalSchreiben(status.kennung, lokal)
-    return new E2EMaschine(org, status, k, m, lokal)
+    const maschine = new E2EMaschine(org, status, k, m, lokal)
+    maschine.imAufbau = true
+    return maschine
   }
 
-  /** Halb eingerichtetes Gerät verwerfen, damit ein neuer Versuch sauber beginnt. */
+  /**
+   * Stand dieses Geräts im Browser festhalten. Ein Gerät im Aufbau schreibt nur an seinen eigenen Platz. Nennt der
+   * Platz inzwischen ein anderes Gerät (ein anderer Tab hat dieses ersetzt oder entfernt), schreibt es nichts mehr.
+   */
+  private merken(): void {
+    const kennung = this.status.kennung
+    if (this.imAufbau) {
+      if (aufbauLesen(kennung)?.geraet === this.geraet) aufbauSchreiben(kennung, this.lokal)
+    } else if (lokalLesen(kennung)?.geraet === this.geraet) {
+      lokalSchreiben(kennung, this.lokal)
+    }
+  }
+
+  /**
+   * Gerät im Aufbau verwerfen, damit ein neuer Versuch sauber beginnt. Scheitert das Entfernen auf dem Server, bleibt
+   * die Kennung im Browser gemerkt: Der nächste Versuch entfernt das Gerät dann (`aufbauRaeumen`).
+   */
   private async verwerfen(): Promise<void> {
-    await befehl(this.org, 'work.e2e_device.delete', { device_id: this.geraet }).catch(() => undefined)
+    const entfernt = await geraetEntfernen(this.org, this.geraet).then(
+      () => true,
+      () => false,
+    )
     this.m.close()
     await speicherLoeschen(speicherName(this.status.kennung, this.geraet))
-    lokalLoeschen(this.status.kennung)
+    if (entfernt) {
+      aufbauLoeschen(this.status.kennung, this.geraet)
+      return
+    }
+    delete this.lokal.huelle
+    this.merken()
+  }
+
+  /**
+   * Was ein früherer Versuch hinterlassen hat, wegräumen (Tab während der Einrichtung geschlossen, oder das Entfernen
+   * auf dem Server scheiterte): das halbe Gerät auf dem Server, seinen Speicher und seinen Platz im Browser. Unter
+   * `alsEinziger` gehört ein Gerät im Aufbau keinem laufenden Versuch eines anderen Tabs.
+   */
+  private static async aufbauRaeumen(org: string, kennung: string): Promise<void> {
+    const offen = offeneAbschluesse.get(org)
+    if (offen) {
+      offeneAbschluesse.delete(org)
+      offen.maschine.m.close()
+    }
+    const rest = aufbauLesen(kennung)
+    if (!rest) return
+    try {
+      await geraetEntfernen(org, rest.geraet)
+    } catch (fehler) {
+      // Der Platz bleibt: Sonst stünde das Gerät weiter auf dem Server, und niemand kennte mehr seine Kennung.
+      // Eine Ablehnung zeigt die Seite mit dem Satz des Servers (etwa: Seite neu laden)
+      if (fehler instanceof E2EAnfrageFehler && fehler.status < 500 && fehler.status !== 429) throw fehler
+      throw new E2EHinweis(
+        'nicht-erreichbar',
+        'Der Schlüsseldienst ist nicht erreichbar. Bitte später erneut versuchen.',
+      )
+    }
+    await speicherLoeschen(speicherName(kennung, rest.geraet))
+    aufbauLoeschen(kennung, rest.geraet)
+  }
+
+  /**
+   * Einrichtung oder Wiederherstellung ist durch: Das Gerät im Aufbau wird das eingerichtete Gerät dieses Browsers.
+   * Erst jetzt weicht das bisherige. Bleibt es auf dem Server stehen (keine Antwort), lässt es sich unter „Ihre
+   * Geräte“ entfernen.
+   */
+  private async abgeschlossen(): Promise<void> {
+    const kennung = this.status.kennung
+    const bisher = lokalLesen(kennung)
+    // Die Maschine des bisherigen Geräts in diesem Tab schließen, bevor sein Speicher gelöscht wird
+    const vorige = maschinen.get(this.org)
+    maschinen.set(this.org, Promise.resolve(this))
+    if (vorige) await vorige.then((m) => (m === this ? undefined : m?.schliessen())).catch(() => undefined)
+    this.imAufbau = false
+    lokalSchreiben(kennung, this.lokal)
+    aufbauLoeschen(kennung, this.geraet)
+    if (bisher && bisher.geraet !== this.geraet) {
+      await geraetEntfernen(this.org, bisher.geraet).catch(() => undefined)
+      await speicherLoeschen(speicherName(kennung, bisher.geraet))
+    }
+  }
+
+  /** Blieb der letzte Schritt einer Einrichtung in diesem Tab ohne Antwort? `einrichten` setzt dann dort fort. */
+  static abschlussOffen(org: string): boolean {
+    return offeneAbschluesse.has(org)
   }
 
   /**
@@ -586,20 +764,69 @@ export class E2EMaschine {
     const status = await E2EMaschine.status(org)
     if (!status.aktiv)
       throw new E2EHinweis('aus', 'Die Organisation hat die Ende-zu-Ende-Verschlüsselung nicht eingeschaltet.')
+    return alsEinziger(status.kennung, async () => {
+      // Bestehende Schlüssel ersetzt der Schlüsseldienst nur mit dem Passwort des Kontos
+      const mitPasswort = passwort ? { password: passwort } : {}
+      let offen = offeneAbschluesse.get(org)
+      if (offen && aufbauLesen(status.kennung)?.geraet !== offen.maschine.geraet) {
+        // Ein anderer Tab hat inzwischen neu begonnen und das Gerät weggeräumt: von vorn
+        offeneAbschluesse.delete(org)
+        offen.maschine.m.close()
+        offen = undefined
+      }
+      if (!offen) {
+        // Nach dem Stand von jetzt, nicht nach dem der Seite: Ohne das Passwort lehnt der Schlüsseldienst das Ersetzen
+        // ab, und bis dahin wäre schon ein Gerät angelegt und ein früherer Rest weggeräumt
+        if ((status.identitaet || status.sicherung || status.tresor) && !passwort)
+          throw new E2EHinweis('passwort', 'Bitte bestätigen Sie mit dem Passwort Ihres Kontos.')
+        offen = await E2EMaschine.schluesselAnlegen(org, status, gemeinsam, mitPasswort)
+      }
+      await E2EMaschine.tresorAblegen(org, offen, mitPasswort)
+      const { maschine, passphrase, version } = offen
+      // Mit dem Tresor steht die Einrichtung. Was jetzt noch scheitert, holt das nächste Öffnen oder Senden nach: Ein
+      // Verwerfen an dieser Stelle ließe einen Tresor zurück, dessen Passphrase die Person nie gesehen hat.
+      await maschine.abgeschlossen()
+      Object.assign(maschine.status, {
+        identitaet: true,
+        tresor: true,
+        tresor_veraltet: false,
+        sicherung: version,
+        sicherung_huelle: true,
+        sicherung_ungehuellt: false,
+      })
+      try {
+        await maschine.sichern()
+        maschine.mitleserMerken(await maschine.mitglieder())
+      } catch (fehler) {
+        console.warn('Ende-zu-Ende-Verschlüsselung: Abschluss der Einrichtung gescheitert', fehler)
+      }
+      return passphrase
+    })
+  }
+
+  /**
+   * Gerät, Identität und Schlüsselsicherung anlegen und den Tresor packen; gespeichert ist er danach noch nicht.
+   * Scheitert ein Schritt, kann auf dem Server ein halber Stand bleiben (Identität oder Sicherung ohne Tresor): Die
+   * Statusabfrage nennt ihn, und der nächste Versuch beginnt mit dem Passwort des Kontos von vorn.
+   */
+  private static async schluesselAnlegen(
+    org: string,
+    status: Status,
+    gemeinsam: boolean,
+    mitPasswort: { password?: string },
+  ): Promise<OffenerAbschluss> {
     const k = await krypto()
     const maschine = await E2EMaschine.neuesGeraet(org, status, gemeinsam)
     const { m } = maschine
+    // Passphrase zuerst: Aus ihr entsteht der Schlüssel der Hülle, mit der schon die erste Sitzung gesichert wird
+    const passphrase = passphraseErzeugen()
     try {
-      // Passphrase zuerst: Aus ihr entsteht der Schlüssel der Hülle, mit der schon die erste Sitzung gesichert wird
-      const passphrase = passphraseErzeugen()
       maschine.lokal.huelle = await huellschluessel(passphrase, status.organisation, status.kennung)
-      lokalSchreiben(status.kennung, maschine.lokal)
+      maschine.merken()
       await maschine.ausgehend()
       // Identität: Haupt-, Selbst- und Nutzer-Signierschlüssel; das Gerät signiert sich damit selbst
       const start = await m.bootstrapCrossSigning(true)
       if (start.uploadKeysRequest) await maschine.sende(start.uploadKeysRequest)
-      // Bestehende Schlüssel ersetzt der Schlüsseldienst nur mit dem Passwort des Kontos
-      const mitPasswort = passwort ? { password: passwort } : {}
       await befehl(org, 'work.e2e_identity.upload', {
         signing_keys: start.uploadSigningKeysRequest.body,
         ...mitPasswort,
@@ -627,17 +854,52 @@ export class E2EMaschine {
         status.organisation,
         status.kennung,
       )
-      await befehl(org, 'work.e2e_vault.store', { vault: JSON.stringify(tresor), ...mitPasswort })
-      maschine.status.sicherung = version
-      maschine.status.sicherung_huelle = true
-      await maschine.sichern()
-      maschine.mitleserMerken(await maschine.mitglieder())
-      maschinen.set(org, Promise.resolve(maschine))
-      return passphrase
+      return { maschine, passphrase, tresor, version }
     } catch (fehler) {
       await maschine.verwerfen()
       throw fehler
     }
+  }
+
+  /**
+   * Tresor speichern, der letzte Schritt der Einrichtung. Bleibt die Antwort aus (Verbindung weg, Dienst gestört), kann
+   * er trotzdem gespeichert sein: Der Browser fragt dann nach. Lässt sich auch das nicht klären, bleibt der Abschluss
+   * offen, und der nächste Aufruf von `einrichten` setzt hier fort. Verworfen wird nur, wenn der Tresor sicher nicht
+   * auf dem Server liegt: Sonst läge dort einer, dessen Passphrase niemand gesehen hat.
+   */
+  private static async tresorAblegen(
+    org: string,
+    offen: OffenerAbschluss,
+    mitPasswort: { password?: string },
+  ): Promise<void> {
+    const { maschine, tresor } = offen
+    const fortgesetzt = offeneAbschluesse.get(org) === offen
+    // Nach einem Versuch ohne Antwort zuerst nachsehen: Liegt der Tresor schon dort, ist nichts mehr zu speichern
+    let liegt = fortgesetzt ? await tresorGespeichert(org, tresor) : false
+    if (liegt === false) {
+      try {
+        await befehl(org, 'work.e2e_vault.store', { vault: JSON.stringify(tresor), ...mitPasswort })
+        liegt = true
+      } catch (fehler) {
+        const abgelehnt = fehler instanceof E2EAnfrageFehler && fehler.status < 500
+        // Beim Fortsetzen abgelehnt (Sitzung abgelaufen, zu viele Anfragen): Der Abschluss bleibt offen
+        if (abgelehnt && fortgesetzt) throw fehler
+        liegt = abgelehnt ? false : await tresorGespeichert(org, tresor, NACHFRAGEN)
+        if (liegt === false) {
+          offeneAbschluesse.delete(org)
+          await maschine.verwerfen()
+          throw fehler
+        }
+      }
+    }
+    if (liegt === null) {
+      offeneAbschluesse.set(org, offen)
+      throw new E2EHinweis(
+        'abschluss-offen',
+        'Die Verbindung zum Schlüsseldienst brach beim letzten Schritt ab. Lassen Sie diese Seite geöffnet und wählen Sie „Erneut versuchen“.',
+      )
+    }
+    offeneAbschluesse.delete(org)
   }
 
   /** Neues Gerät mit der Wiederherstellungs-Passphrase: Identität, Sicherungsschlüssel und frühere Sitzungen. */
@@ -653,37 +915,53 @@ export class E2EMaschine {
     }
     const k = await krypto()
     const bundle = k.SecretsBundle.from_json(JSON.parse(inhalt))
-    const maschine = await E2EMaschine.neuesGeraet(org, status, gemeinsam)
-    const { m, lokal } = maschine
-    try {
-      lokal.huelle = await huellschluessel(passphrase, status.organisation, status.kennung)
-      lokalSchreiben(status.kennung, lokal)
-      await maschine.ausgehend()
-      await m.updateTrackedUsers([maschine.ich])
-      await maschine.ausgehend()
-      // Vor dem Import lesen: Die Bibliothek übernimmt das Bündel, danach ist es leer
-      const sicherung = bundle.backupBundle
-      const teil = sicherung ? { key: sicherung.key, version: sicherung.backup_version } : null
-      // Prüft selbst, dass die privaten Schlüssel zur veröffentlichten Identität passen (sonst Fehler)
-      await m.importSecretsBundle(bundle)
-      const eigenes = await m.getDevice(maschine.ich, new k.DeviceId(lokal.geraet))
-      if (eigenes) await maschine.sende(await eigenes.verify())
-      await maschine.sicherungLaden(teil)
-      // Sicherung aus der Zeit vor der Hülle: jetzt umstellen, die Passphrase liegt ohnehin vor
-      if (status.sicherung && (!status.sicherung_huelle || status.sicherung_ungehuellt)) {
-        await maschine
-          .sicherungUmstellen()
-          .catch((fehler) => console.warn('Ende-zu-Ende-Verschlüsselung: Umstellen der Sicherung gescheitert', fehler))
+    return alsEinziger(status.kennung, async () => {
+      const maschine = await E2EMaschine.neuesGeraet(org, status, gemeinsam)
+      const { m, lokal } = maschine
+      try {
+        lokal.huelle = await huellschluessel(passphrase, status.organisation, status.kennung)
+        maschine.merken()
+        await maschine.ausgehend()
+        await m.updateTrackedUsers([maschine.ich])
+        await maschine.ausgehend()
+        // Vor dem Import lesen: Die Bibliothek übernimmt das Bündel, danach ist es leer
+        const sicherung = bundle.backupBundle
+        const teil = sicherung ? { key: sicherung.key, version: sicherung.backup_version } : null
+        // Prüft selbst, dass die privaten Schlüssel zur veröffentlichten Identität passen (sonst Fehler)
+        await m.importSecretsBundle(bundle)
+        const eigenes = await m.getDevice(maschine.ich, new k.DeviceId(lokal.geraet))
+        if (eigenes) await maschine.sende(await eigenes.verify())
+        await maschine.sicherungLaden(teil)
+        // Sicherung aus der Zeit vor der Hülle: jetzt umstellen, die Passphrase liegt ohnehin vor
+        if (status.sicherung && (!status.sicherung_huelle || status.sicherung_ungehuellt)) {
+          await maschine
+            .sicherungUmstellen()
+            .catch((fehler) =>
+              console.warn('Ende-zu-Ende-Verschlüsselung: Umstellen der Sicherung gescheitert', fehler),
+            )
+        }
+        maschine.mitleserMerken(await maschine.mitglieder())
+        await maschine.abgeschlossen()
+        return maschine
+      } catch (fehler) {
+        await maschine.verwerfen()
+        if (status.tresor_veraltet) {
+          // Der Tresor ging auf, die Passphrase stimmt: Er gehört aber zur Identität vor einem abgebrochenen
+          // Neueinrichten
+          console.warn('Ende-zu-Ende-Verschlüsselung: Tresor älter als Identität oder Sicherung', fehler)
+          throw new E2EHinweis(
+            'tresor-veraltet',
+            'Ihre Passphrase stimmt. Ein Neueinrichten wurde aber begonnen und nicht abgeschlossen, deshalb lässt sich gerade nicht wiederherstellen. Richten Sie unter „Passphrase verloren?“ neu ein.',
+          )
+        }
+        if (fehler instanceof E2EHinweis) throw fehler
+        console.warn('Ende-zu-Ende-Verschlüsselung: Wiederherstellung gescheitert', fehler)
+        throw new E2EHinweis(
+          'wiederherstellen',
+          'Die Wiederherstellung ist gescheitert. Bitte später erneut versuchen.',
+        )
       }
-      maschine.mitleserMerken(await maschine.mitglieder())
-      maschinen.set(org, Promise.resolve(maschine))
-      return maschine
-    } catch (fehler) {
-      await maschine.verwerfen()
-      if (fehler instanceof E2EHinweis) throw fehler
-      console.warn('Ende-zu-Ende-Verschlüsselung: Wiederherstellung gescheitert', fehler)
-      throw new E2EHinweis('wiederherstellen', 'Die Wiederherstellung ist gescheitert. Bitte später erneut versuchen.')
-    }
+    })
   }
 
   /**
@@ -874,7 +1152,7 @@ export class E2EMaschine {
 
   mitleserMerken(gruppe: Mitglied[]): void {
     this.lokal.mitglieder = gruppe.filter((m) => m.eingerichtet).map((m) => m.kennung)
-    lokalSchreiben(this.status.kennung, this.lokal)
+    this.merken()
   }
 
   // ---------------------------------------------------------------------------
@@ -1061,7 +1339,7 @@ export class E2EMaschine {
     if (deviceId === this.geraet) {
       this.m.close()
       await speicherLoeschen(speicherName(this.status.kennung, this.geraet))
-      lokalLoeschen(this.status.kennung)
+      lokalLoeschen(this.status.kennung, this.geraet)
       maschinen.delete(this.org)
     }
   }

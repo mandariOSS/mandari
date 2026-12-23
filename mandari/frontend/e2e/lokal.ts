@@ -3,6 +3,10 @@
  * Gerätekennung, Zufallswert für den Speicher der Bibliothek (IndexedDB), Stand der Abfragen, „gemeinsam genutztes
  * Gerät“ und die zuletzt gesehene Gruppe. Je Identität (Mitgliedschaft) ein Eintrag in `localStorage`.
  *
+ * Ein Gerät, das gerade eingerichtet wird, hat einen eigenen Platz („im Aufbau“, Issue #1943): Der Eintrag des
+ * eingerichteten Geräts gehört ihm erst, wenn Einrichtung oder Wiederherstellung durch sind. Bricht der Versuch ab
+ * (falsches Passwort, Tab geschlossen), bleibt das bisherige Gerät, wie es war.
+ *
  * Beim Abmelden auf einem gemeinsam genutzten Gerät entfernt `abmeldenVorbereiten` das Gerät auf dem Server und löscht
  * seine Schlüssel (ADR, Bedrohung A6).
  */
@@ -10,6 +14,8 @@
 import { befehl } from './schnittstelle'
 
 const PRAEFIX = 'mandari-e2e:v1:'
+/** Gerät im Aufbau. Beginnt bewusst anders als `PRAEFIX`: Wer die eingerichteten Geräte aufzählt, sieht es nicht. */
+const PRAEFIX_AUFBAU = 'mandari-e2e-aufbau:v1:'
 
 export interface LokaleDaten {
   geraet: string
@@ -33,13 +39,27 @@ export function speicherName(kennung: string, geraet: string): string {
   return `mandari-e2e-${kennung}-${geraet}`
 }
 
-export function lokalLesen(kennung: string): LokaleDaten | null {
+function lesen(schluessel: string): LokaleDaten | null {
   try {
-    const roh = window.localStorage.getItem(PRAEFIX + kennung)
+    const roh = window.localStorage.getItem(schluessel)
     return roh ? (JSON.parse(roh) as LokaleDaten) : null
   } catch {
     return null
   }
+}
+
+/** Nur löschen, wenn der Eintrag noch dieses Gerät nennt: Ein anderer Tab kann es inzwischen ersetzt haben. */
+function loeschen(schluessel: string, geraet?: string): void {
+  try {
+    if (geraet && lesen(schluessel)?.geraet !== geraet) return
+    window.localStorage.removeItem(schluessel)
+  } catch {
+    // nichts zu tun
+  }
+}
+
+export function lokalLesen(kennung: string): LokaleDaten | null {
+  return lesen(PRAEFIX + kennung)
 }
 
 /**
@@ -58,12 +78,26 @@ export function lokalSchreiben(kennung: string, daten: LokaleDaten): void {
   }
 }
 
-export function lokalLoeschen(kennung: string): void {
+/** Eintrag des eingerichteten Geräts löschen; mit `geraet` nur, wenn er noch dieses Gerät nennt. */
+export function lokalLoeschen(kennung: string, geraet?: string): void {
+  loeschen(PRAEFIX + kennung, geraet)
+}
+
+/** Gerät im Aufbau: läuft gerade durch Einrichtung oder Wiederherstellung, oder ein Versuch brach ab. */
+export function aufbauLesen(kennung: string): LokaleDaten | null {
+  return lesen(PRAEFIX_AUFBAU + kennung)
+}
+
+export function aufbauSchreiben(kennung: string, daten: LokaleDaten): void {
   try {
-    window.localStorage.removeItem(PRAEFIX + kennung)
+    window.localStorage.setItem(PRAEFIX_AUFBAU + kennung, JSON.stringify(daten))
   } catch {
-    // nichts zu tun
+    // Ohne Speicher (privates Fenster): das Gerät besteht nur, solange die Seite offen ist
   }
+}
+
+export function aufbauLoeschen(kennung: string, geraet: string): void {
+  loeschen(PRAEFIX_AUFBAU + kennung, geraet)
 }
 
 /** Alle Datenbanken der Bibliothek zu diesem Speicher löschen. */
@@ -89,15 +123,16 @@ export async function speicherLoeschen(name: string): Promise<void> {
   )
 }
 
-function gemeinsameGeraete(): [string, LokaleDaten][] {
-  const treffer: [string, LokaleDaten][] = []
+/** Gemeinsam genutzte Geräte dieses Browsers: Kennung, Eintrag und ob das Gerät noch im Aufbau ist. */
+function gemeinsameGeraete(): [string, LokaleDaten, boolean][] {
+  const treffer: [string, LokaleDaten, boolean][] = []
   try {
     for (let i = 0; i < window.localStorage.length; i++) {
       const schluessel = window.localStorage.key(i)
-      if (!schluessel?.startsWith(PRAEFIX)) continue
-      const kennung = schluessel.slice(PRAEFIX.length)
-      const daten = lokalLesen(kennung)
-      if (daten?.gemeinsam) treffer.push([kennung, daten])
+      const praefix = [PRAEFIX, PRAEFIX_AUFBAU].find((p) => schluessel?.startsWith(p))
+      if (!schluessel || !praefix) continue
+      const daten = lesen(schluessel)
+      if (daten?.gemeinsam) treffer.push([schluessel.slice(praefix.length), daten, praefix === PRAEFIX_AUFBAU])
     }
   } catch {
     // ohne Speicher keine Geräte
@@ -107,10 +142,11 @@ function gemeinsameGeraete(): [string, LokaleDaten][] {
 
 /** Gemeinsam genutzte Geräte beim Abmelden entfernen und ihre Schlüssel löschen. */
 export async function abmeldenVorbereiten(): Promise<void> {
-  for (const [kennung, daten] of gemeinsameGeraete()) {
+  for (const [kennung, daten, aufbau] of gemeinsameGeraete()) {
     await befehl(daten.org, 'work.e2e_device.delete', { device_id: daten.geraet }).catch(() => undefined)
     await speicherLoeschen(speicherName(kennung, daten.geraet))
-    lokalLoeschen(kennung)
+    if (aufbau) aufbauLoeschen(kennung, daten.geraet)
+    else lokalLoeschen(kennung, daten.geraet)
   }
 }
 
