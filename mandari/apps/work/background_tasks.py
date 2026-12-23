@@ -9,6 +9,7 @@ Tasks are configured via TASKS setting in settings.py.
 from __future__ import annotations
 
 import logging
+from datetime import datetime
 from typing import Any
 
 from django.conf import settings
@@ -142,6 +143,33 @@ def benachrichtigungen_mailen(buendel: str) -> int:
     from apps.work.notifications.zustellung import buendel_senden
 
     return buendel_senden(buendel)
+
+
+@task(queue_name="mail")
+def push_an_geraet(geraet_id: str, notification_ids: list[str], bis: str) -> bool:
+    """
+    Push-Mitteilung an ein Gerät (Issue #1987): eine Benachrichtigung oder mehrere als Zusammenfassung, höchstens bis
+    ``bis`` (ISO-Zeitpunkt). Ein Auftrag je Gerät: Antwortet ein Pushdienst nicht, wiederholt der Runner nur diesen.
+    """
+    from apps.work.notifications import push
+
+    return push.an_geraet(geraet_id, notification_ids, datetime.fromisoformat(bis))
+
+
+@task(queue_name="mail")
+def push_nach_ruhezeit(membership_id: str, seit: str, ende: str) -> int:
+    """Am Ende einer Ruhezeit: was dort angefallen und noch ungelesen ist, in einer Mitteilung je Gerät (Issue #1987)."""
+    from apps.work.notifications import push
+
+    return push.nach_ruhezeit(membership_id, datetime.fromisoformat(seit), datetime.fromisoformat(ende))
+
+
+@task(queue_name="mail")
+def push_probe(geraet_id: str) -> bool:
+    """Probemitteilung an ein eigenes Gerät (Issue #1987)."""
+    from apps.work.notifications import push
+
+    return push.probe(geraet_id)
 
 
 @task()

@@ -5,11 +5,11 @@
 //   * /static/: cache-first (Dateinamen sind inhaltsgehasht, also immutable).
 //   * Offline: vorgecachte Fallback-Seite nur für Navigationsanfragen.
 // Versionierung: Die Konfiguration setzt der Django-View ein (mandari/pwa.py ersetzt die markierte
-// SW_CONFIG-Zeile durch JSON: Build/Release-Kennung, Offline-URL, Kern-Assets).
+// SW_CONFIG-Zeile durch JSON: Build/Release-Kennung, Offline-URL, Kern-Assets, Symbole der Push-Mitteilungen).
 // Die Datei ist reines JavaScript ohne Template-Syntax, damit Linter und CodeQL sie prüfen.
 // Neue Version übernimmt beim nächsten Laden (skipWaiting + clients.claim).
 
-const SW_CONFIG = { cacheVersion: 'dev', offlineUrl: '/offline/', precache: [] }; // __SW_CONFIG__
+const SW_CONFIG = { cacheVersion: 'dev', offlineUrl: '/offline/', precache: [], symbol: '', zeichen: '' }; // __SW_CONFIG__
 
 const CACHE_VERSION = SW_CONFIG.cacheVersion;
 const STATIC_CACHE = 'mandari-static-' + CACHE_VERSION;
@@ -107,4 +107,78 @@ self.addEventListener('fetch', (event) => {
     }
 
     // Alles andere (API, Media, HTMX-Partials …): nicht anfassen — direkt Netz.
+});
+
+// ---- Push-Mitteilungen (Issue #1987) ----------------------------------------------------------------------------
+// Inhalt und Zeitpunkt bestimmt der Server (apps/work/notifications/push.py); ein- und ausgeschaltet wird je Gerät in
+// den Einstellungen (frontend/js/push.ts).
+
+// Safari verlangt zu jeder Mitteilung eine Anzeige und entzieht sonst die Erlaubnis; andere Browser verzichten darauf,
+// solange eine Seite von mandari vorn ist.
+const MUSS_ANZEIGEN = /AppleWebKit/.test(self.navigator.userAgent) && !/Chrome|Chromium/.test(self.navigator.userAgent);
+
+// Ist Work dieser Organisation gerade vorn, zeigt die Seite die Benachrichtigung selbst (static/js/notifications.js).
+// Antwortet sie nicht, übernimmt die Mitteilung.
+async function zeigtDieSeite(organisation) {
+    if (!organisation) return false;
+    const fenster = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const vorn = fenster.find(
+        (client) => client.focused && new URL(client.url).pathname.startsWith('/work/' + organisation + '/')
+    );
+    if (!vorn) return false;
+    return new Promise((fertig) => {
+        const kanal = new MessageChannel();
+        const frist = setTimeout(() => fertig(false), 1000);
+        kanal.port1.onmessage = (antwort) => {
+            clearTimeout(frist);
+            fertig(Boolean(antwort.data && antwort.data.zeigt));
+        };
+        vorn.postMessage({ art: 'benachrichtigung' }, [kanal.port2]);
+    });
+}
+
+async function mitteilen(daten) {
+    if (Number.isInteger(daten.ungelesen) && 'setAppBadge' in self.navigator) {
+        self.navigator.setAppBadge(daten.ungelesen).catch(() => {});
+    }
+    if (!MUSS_ANZEIGEN && (await zeigtDieSeite(daten.organisation))) return;
+    await self.registration.showNotification(daten.titel || 'mandari', {
+        body: daten.text || 'Es gibt eine neue Benachrichtigung.',
+        lang: 'de',
+        // Eine spätere Mitteilung zum selben Gegenstand ersetzt die frühere, meldet sich aber wieder
+        tag: daten.thema || 'mandari',
+        renotify: true,
+        timestamp: daten.zeit || Date.now(),
+        icon: SW_CONFIG.symbol || undefined,
+        badge: SW_CONFIG.zeichen || undefined,
+        data: { ziel: daten.ziel || '' },
+    });
+}
+
+self.addEventListener('push', (event) => {
+    let daten = {};
+    try {
+        daten = event.data ? event.data.json() : {};
+    } catch (error) {
+        // Unlesbar: allgemeiner Hinweis, denn ohne Anzeige meldet der Browser selbst einen
+    }
+    event.waitUntil(mitteilen(daten));
+});
+
+self.addEventListener('notificationclick', (event) => {
+    event.notification.close();
+    const ziel = new URL((event.notification.data && event.notification.data.ziel) || '/work/', self.location.origin);
+    if (ziel.origin !== self.location.origin) return;
+    event.waitUntil((async () => {
+        const fenster = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+        // Zeigt schon ein Fenster diese Seite, kommt es nach vorn. Ein anderes wird nie umgelenkt: Dort kann etwas
+        // Ungespeichertes stehen.
+        const offen = fenster.find((client) => new URL(client.url).pathname === ziel.pathname);
+        if (offen) {
+            offen.postMessage({ art: 'geoeffnet', ziel: ziel.href });
+            await offen.focus();
+            return;
+        }
+        await self.clients.openWindow(ziel.href);
+    })());
 });

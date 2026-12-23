@@ -531,6 +531,8 @@ def _systemeinstellungen(**felder: Any) -> SiteSettings:
 
 @pytest.mark.django_db
 def test_smtp_ohne_mailserver_ist_uebersprungen_und_legt_nichts_an(settings: Any) -> None:
+    # Ein Test mit eigenen Threads kann die Zeile im selben Worker außerhalb seiner Transaktion hinterlassen haben
+    SiteSettings.objects.all().delete()
     settings.MAIL_BACKEND = "apps.common.email_backend.SiteSettingsEmailBackend"
     settings.SMTP_FALLBACK = {**settings.SMTP_FALLBACK, "host": ""}
 
@@ -571,6 +573,7 @@ def test_smtp_verbindet_meldet_sich_an_und_sendet_nichts(mailserver: type[_Mails
 
 @pytest.mark.django_db
 def test_smtp_zugang_aus_der_umgebung(settings: Any, mailserver: type[_Mailserver]) -> None:
+    SiteSettings.objects.all().delete()
     settings.MAIL_BACKEND = "apps.common.email_backend.SiteSettingsEmailBackend"
     settings.SMTP_FALLBACK = {
         "host": "relay.mail.invalid",

@@ -1220,7 +1220,8 @@ sichtbar bleiben. Benachrichtigungsmails (`work.benachrichtigung`) entstehen in 
 passt ihre Art zu `MAIL_QUEUE`, legt er sie in den Postausgang (ein Schlüssel je Benachrichtigung, Issue
 #529), sonst versendet er sie direkt. Mehrere kurz nacheinander, nach einer Ruhezeit oder als Zusammenfassung kommen
 in einer Mail (Zeitplan `benachrichtigungen_buendeln`, `WORK_BENACHRICHTIGUNG_BUENDELN_MINUTEN`, `docs/WORK.md` Abschnitt 5,
-Issue #1987). Vor jedem Versandversuch prüft der Postausgang, ob die Empfängerin noch
+Issue #1987). Push-Mitteilungen auf Geräten (`push_an_geraet`, `push_nach_ruhezeit`) laufen ebenfalls in der Warteschlange
+`mail` und brauchen ausgehendes HTTPS zu den Pushdiensten der Browser (`WEB_PUSH`, Issue #1987). Vor jedem Versandversuch prüft der Postausgang, ob die Empfängerin noch
 aktiv ist und den Bezug sehen darf; sonst verwirft er die Mail (`mandari_mail_total{result="dropped"}`). Vorübergehende SMTP-Antworten (4xx, etwa Greylisting) werden
 wiederholt, nur dauerhafte (5xx) beenden den Versand sofort.
 

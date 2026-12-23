@@ -358,3 +358,21 @@ Kommunen abrufen, folgen dem Löschabgleich ([FILE_CACHE.md, „Löschabgleich�
 | 30 Tage gesperrt (`FILE_PURGE_AFTER_DAYS`) | lokale Kopie und extrahierter Text gelöscht; der Datensatz bleibt als Tombstone (Name, Adresse, Fingerabdruck). Lässt sich die Quelle vor dem Löschen nicht befragen, spätestens sieben Tage später (`FILE_PURGE_CONFIRM_GRACE_DAYS`) |
 | Inhalt wird von keiner Datei mehr gebraucht (Ablage nach SHA-256: ersetzte Fassung, Löschen nach Frist) | Inhalt verwaist; der nächste Lauf von `loeschabgleich` bzw. `dokumentablage --aufraeumen` löscht ihn nach zehn Minuten lokal und im Objektspeicher. Ist der Objektspeicher ausgeschaltet (`OBJ_ENABLED=false`), bleibt eine dort schon liegende Kopie bis zum ersten Aufräumen nach dem Wiedereinschalten |
 | Sicherungen | restic hält Stände nach `BACKUP_KEEP_WITHIN_DAILY` (Standard 30 Tage ab der jüngsten Sicherung); danach ist auch dort nichts mehr. Mit der Wiederherstellung auf einen Zeitpunkt (`BACKUP_PITR=1`) halten WAL-Archiv und Basissicherungen die Datenbank zusätzlich `BACKUP_PITR_KEEP_DAYS` (Standard 7) plus höchstens zwei Tage, in den restic-Repositorys oder verschlüsselt in einem eigenen S3-Bucket ([BACKUP.md](BACKUP.md#zurück-auf-einen-zeitpunkt-point-in-time-recovery)). Sicherungen von Hand außerhalb dieser Ablagen nach 30 Tagen von Hand löschen |
+
+### 3.8 Push-Mitteilungen auf Geräten (Work)
+
+Push-Mitteilungen sind aus, bis eine Person sie auf einem Gerät einschaltet (Issue #1987). Zustellen kann sie nur der
+Dienst, den der Hersteller des Browsers vorgibt: Google (Chrome, Edge auf Android), Mozilla (Firefox), Apple (Safari) oder
+Microsoft (Edge). Diese Unternehmen haben ihren Sitz in den USA.
+
+| Was der Dienst erfährt | Was er nicht erfährt |
+|---|---|
+| Adresse des Geräts bei ihm, Zeitpunkt und Größe der Mitteilung, Dringlichkeit, Adresse der Installation | Inhalt, Art, Organisation und Empfängerin: Ende-zu-Ende für das Gerät verschlüsselt (RFC 8291) |
+
+- **Gespeichert** werden je Gerät dessen Adresse beim Dienst, zwei Schlüssel, der Gerätename, die Wahl zum
+  Sperrbildschirm und zwei Zeitpunkte, Adresse, Schlüssel und Name verschlüsselt mit dem Personenschlüssel.
+- **Gelöscht** wird der Eintrag beim Ausschalten, beim Abmelden, mit dem Ende der Anmeldung, mit dem Konto und wenn der
+  Dienst das Gerät als abgemeldet meldet.
+- **Auskunft:** Der Datenexport nennt Gerätename, Dienst, Wahl und Zeitpunkte.
+- **Pflicht des Betreibers:** Die Datenschutzerklärung der Installation muss die Dienste nennen. Wer Push nicht anbieten
+  will, setzt `WEB_PUSH=false`.

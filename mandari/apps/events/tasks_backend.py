@@ -229,12 +229,22 @@ class JournalBackend(BaseTaskBackend):
         return self._insert(task, list(args), kwargs, idempotency_key=None, run_after=run_after)
 
     def enqueue_once(
-        self, task: Task[P, R], idempotency_key: str, args: Any, kwargs: dict[str, Any]
+        self,
+        task: Task[P, R],
+        idempotency_key: str,
+        args: Any,
+        kwargs: dict[str, Any],
+        *,
+        run_after: datetime | None = None,
     ) -> TaskResult[P, R]:
-        """Wie ``enqueue``; gibt es den Schlüssel für diesen Auftragstyp schon, bleibt es bei dem vorhandenen."""
+        """Wie ``enqueue``; gibt es den Schlüssel für diesen Auftragstyp schon, bleibt es bei dem vorhandenen.
+
+        Mit ``run_after`` frühestens ab dann fällig (wie ``enqueue_at``).
+        """
         if not idempotency_key:
             raise ValueError("Idempotenzschlüssel darf nicht leer sein")
-        return self._insert(task, list(args), kwargs, idempotency_key=f"{task.module_path}:{idempotency_key}")
+        schluessel = f"{task.module_path}:{idempotency_key}"
+        return self._insert(task, list(args), kwargs, idempotency_key=schluessel, run_after=run_after)
 
     def _insert(
         self,

@@ -10,7 +10,7 @@ Der Ausschuss für Planung tagt am 01.10.2026 um 18:00 Uhr statt um 17:00 Uhr.
 
 ## Aufgaben
 
-[Neue Aufgabe: Haushaltsrede vorbereiten](https://mandari.example/work/fraktion-test/tasks/00000000-0000-0000-0000-000000000602/)
+[Neue Aufgabe: Haushaltsrede vorbereiten](https://mandari.example/work/fraktion-test/tasks/00000000-0000-0000-0000-000000000602/?benachrichtigung=00000000-0000-0000-0000-000000000601)
 Bernd Muster hat dir die Aufgabe „Haushaltsrede vorbereiten“ zugewiesen (fällig am 30.09.2026).
 Bernd Muster, 14.09.2026, 18:30 Uhr
 

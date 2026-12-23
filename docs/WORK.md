@@ -595,6 +595,28 @@ und erscheint in mandari in der Glocke. Ob und wann dazu eine E-Mail geht, entsc
 Den Stand trägt die Benachrichtigung selbst: `email_ab` (ab wann die Mail gehen darf) und `email_buendel` (zu welcher
 Mail sie gehört). Der Zeitplan `benachrichtigungen_buendeln` fasst jede Minute Fälliges je Person zusammen.
 
+### Push-Mitteilungen auf Geräten
+
+Work zeigt Benachrichtigungen auch bei geschlossenem mandari an: im Browser am Rechner und am Handy oder in der App auf
+dem Home-Bildschirm. Die Person schaltet jedes Gerät selbst ein (Profil → Benachrichtigungen, „Push auf diesem Gerät“).
+Es gilt für alle ihre Organisationen; was kommt, regeln deren Einstellungen je Art.
+
+- **Vorgabe:** Push kommt bei dem, was die Person selbst betrifft oder eilt (`PUSH_VORGABE` in `notifications/models.py`):
+  Zuweisungen, Erwähnungen, Fristen, Absagen, Einladungen. Alles andere wählt sie dazu.
+- **Sperrbildschirm:** Eine Mitteilung nennt Art und Organisation. Titel und Text zeigt sie erst, wenn die Person das für
+  dieses Gerät einschaltet.
+- **Ruhezeit:** Das Gerät bleibt still. Danach kommt eine Mitteilung über alles noch Ungelesene.
+- **Kein Doppel:** Ist Work gerade vorn, zeigt die Seite die Benachrichtigung selbst. Öffnet die Person eine Mitteilung
+  oder den Link einer Mail, gilt die Benachrichtigung als gelesen.
+- **Ende:** Ein Gerät hängt an der Anmeldung. Abmelden, eine beendete Sitzung oder ein neues Passwort beenden auch die
+  Mitteilungen. Unter „Weitere Geräte“ lassen sich andere entfernen.
+- **iPhone und iPad** zeigen Mitteilungen nur aus der App auf dem Home-Bildschirm (ab iOS 16.4). Die Seite erklärt den Weg.
+
+Zugestellt wird nach den Standards Web Push (RFC 8030, 8291, 8292) über den Pushdienst des Browsers. Der Server
+verschlüsselt den Inhalt für genau dieses Gerät, der Pushdienst sieht ihn nicht ([Datenschutz](DATENSCHUTZ.md#38-push-mitteilungen-auf-geräten-work)).
+Umsetzung: `notifications/webpush.py` (Protokoll), `notifications/push.py` (was wann wohin), `templates/pwa/sw.js` (Anzeige),
+Befehle `work.push_device.*`.
+
 ### Abbestellen ohne Anmeldung
 
 Jede dieser Mails trägt einen signierten Link, im Text und in den Kopfzeilen `List-Unsubscribe` und
@@ -607,7 +629,10 @@ ab; mehr als deren E-Mail-Einstellung lässt sich damit weder sehen noch ändern
 | Einstellung | Bedeutung |
 |---|---|
 | `WORK_BENACHRICHTIGUNG_BUENDELN_MINUTEN` | Minuten, in denen weitere Mails gesammelt werden (Standard 10); `0` = jede einzeln |
+| `WEB_PUSH` | Push-Mitteilungen anbieten (Standard `true`); `false` blendet sie aus und verschickt nichts mehr |
+| `WEB_PUSH_DIENSTE` | weitere zulässige Pushdienste (Hosts, kommagetrennt) neben denen von Google, Mozilla, Apple und Microsoft |
 
 Gesammelt wird nur mit `TASKS_BACKEND=journal` und laufendem Worker. Ohne ihn geht jede Mail sofort und einzeln;
 Zusammenfassungen und Mails nach der Ruhezeit verschickt dann `python manage.py benachrichtigungen_versenden` per
-Crontab (etwa alle 15 Minuten).
+Crontab (etwa alle 15 Minuten). Push-Mitteilungen gehen ohne Worker gleich aus der Anfrage; nach einer Ruhezeit kommt dann
+keine Sammelmitteilung.

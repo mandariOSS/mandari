@@ -11,9 +11,9 @@ Eine einzelne Benachrichtigung (Issue #1987). Kontext: apps/work/notifications/z
 {% if actor %}
 <p class="muted">Von {{ actor.user.display_name|default:actor.user.email }}</p>
 {% endif %}
-{% if notification.link %}
+{% if ziel %}
 <div class="btn-wrap">
-    <a class="btn" href="{{ base_url }}{{ notification.link }}">In mandari öffnen</a>
+    <a class="btn" href="{{ base_url }}{{ ziel }}">In mandari öffnen</a>
 </div>
 {% endif %}
 {% endblock %}

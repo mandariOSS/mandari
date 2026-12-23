@@ -6,7 +6,7 @@ Bernd Muster hat dir die Aufgabe „Haushaltsrede vorbereiten“ zugewiesen (fä
 
 Von Bernd Muster
 
-[In mandari öffnen](https://mandari.example/work/fraktion-test/tasks/00000000-0000-0000-0000-000000000602/)
+[In mandari öffnen](https://mandari.example/work/fraktion-test/tasks/00000000-0000-0000-0000-000000000602/?benachrichtigung=00000000-0000-0000-0000-000000000601)
 
 Sie erhalten diese E-Mail, weil Sie bei Fraktion Test in mandari mitarbeiten.
 [Benachrichtigungen einstellen](https://mandari.example/work/fraktion-test/notifications/preferences/) · [Seltener oder keine E-Mails](https://mandari.example/work/benachrichtigungen/abbestellen/token/)

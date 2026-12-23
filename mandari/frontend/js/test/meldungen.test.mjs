@@ -705,12 +705,20 @@ test('Schließen und Folgen des Links melden die Ankündigung als gelesen, „R�
 const NOTIFICATIONS = readFileSync(join(projectRoot, 'static', 'js', 'notifications.js'), 'utf8')
 
 /** Eine Seite in Work mit eigenem Skriptlauf; `browser` (Speicher) überdauert Seitenwechsel */
-function seite(browser, antworten, { sichtbar = true, bereit = true } = {}) {
+function seite(browser, antworten, { sichtbar = true, bereit = true, zusatz = '' } = {}) {
   const gezeigt = []
   const abrufe = []
   const lauscher = {}
+  // Nachrichten des Service Workers (Push-Mitteilungen) und die Adressen, die die Seite selbst setzt
+  const arbeiter = {}
+  const adressen = []
   const fenster = {
-    location: { pathname: '/work/fraktion/tasks/' },
+    location: {
+      pathname: '/work/fraktion/tasks/',
+      origin: 'https://mandari.example',
+      href: `https://mandari.example/work/fraktion/tasks/${zusatz}`,
+    },
+    history: { state: null, replaceState: (_stand, _titel, adresse) => adressen.push(adresse) },
     localStorage: browser,
     addEventListener(name, fn) {
       lauscher[name] = fn
@@ -736,6 +744,8 @@ function seite(browser, antworten, { sichtbar = true, bereit = true } = {}) {
         this.detail = init?.detail
       }
     },
+    navigator: { serviceWorker: { addEventListener: (name, fn) => (arbeiter[name] = fn) } },
+    URL,
     console: { ...console, error() {} },
     setInterval: () => 1,
     // Die Frist eines Abrufs läuft über die Uhr des Tests
@@ -758,7 +768,7 @@ function seite(browser, antworten, { sichtbar = true, bereit = true } = {}) {
     },
   }
   vm.runInNewContext(NOTIFICATIONS, kontext)
-  return { gezeigt, abrufe, fenster, lauscher, dokument: kontext.document, modul: fenster.MandariNotifications }
+  return { gezeigt, abrufe, adressen, arbeiter, fenster, lauscher, dokument: kontext.document, modul: fenster.MandariNotifications }
 }
 
 const warten = () => new Promise((fertig) => setImmediate(fertig))
@@ -1035,6 +1045,37 @@ await asyncTest('Benachrichtigung ohne Text: der Titel ist die Meldung; ohne Zie
   assert.deepEqual(s.gezeigt, [
     { message: 'Sitzung beginnt', titel: '', link: '/work/fraktion/notifications/', type: 'info' },
   ])
+})
+
+const KENNUNG = '0b9f2c3a-6d1e-4c57-9a55-1f0f6f2f8a10'
+const GELESEN_ADRESSE = `/work/fraktion/notifications/${KENNUNG}/mark-read/`
+const LATEST = '/work/fraktion/notifications/latest/'
+
+await asyncTest('Aus einer Mitteilung oder Mail geöffnet: gelesen, die Kennung verschwindet aus der Adresse', async () => {
+  const s = seite(speicher(), [], { zusatz: `?open=7&benachrichtigung=${KENNUNG}#kommentare` })
+  await warten()
+  assert.deepEqual(s.adressen, ['/work/fraktion/tasks/?open=7#kommentare'])
+  assert.equal(s.abrufe.filter((adresse) => adresse === GELESEN_ADRESSE).length, 1)
+  assert.ok(s.abrufe.includes(LATEST), 'die Zahl an der Glocke folgt')
+
+  const fremd = seite(speicher(), [], { zusatz: '?benachrichtigung=../../x' })
+  await warten()
+  assert.deepEqual(fremd.abrufe, [LATEST], 'nur Kennungen')
+})
+
+await asyncTest('Push-Mitteilung bei offener Seite: Die Seite fragt ab und zeigt sie selbst, im Hintergrund nicht', async () => {
+  for (const sichtbar of [true, false]) {
+    const s = seite(speicher(), [], { sichtbar })
+    await warten()
+    const antworten = []
+    s.arbeiter.message({ data: { art: 'benachrichtigung' }, ports: [{ postMessage: (wert) => antworten.push(wert.zeigt) }] })
+    assert.deepEqual(antworten, [sichtbar])
+    await warten()
+    s.arbeiter.message({ data: { art: 'geoeffnet', ziel: `https://mandari.example/work/fraktion/tasks/?benachrichtigung=${KENNUNG}` }, ports: [] })
+    await warten()
+    assert.equal(s.abrufe.filter((adresse) => adresse === GELESEN_ADRESSE).length, 1)
+    assert.deepEqual(s.adressen, [], 'die offene Seite behält ihre Adresse')
+  }
 })
 
 await asyncTest('Zahl im Seitentitel folgt dem Stand, auch wenn sie sich ändert', async () => {

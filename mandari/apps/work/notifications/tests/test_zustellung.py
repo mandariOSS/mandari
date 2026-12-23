@@ -21,6 +21,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.common.mail import Mail
+from apps.common.tests.factories import MembershipFactory, OrganizationFactory
 from apps.events.models import Task as TaskRow
 from apps.events.task_runner import run_pending
 from apps.events.tasks_backend import JournalBackend
@@ -191,8 +192,8 @@ def test_ohne_worker_oder_mit_null_minuten_geht_jede_mail_einzeln(settings: Any,
 def test_in_mandari_gelesenes_steht_in_keiner_mail(journal: JournalBackend, mitglied: Any) -> None:
     erste = _melden(mitglied, "Erste")
     zweite, _dritte = _melden(mitglied, "Zweite"), _melden(mitglied, "Dritte")
-    erste.mark_as_read()
-    zweite.mark_as_read()
+    erste.mark_as_read()  # type: ignore[no-untyped-call]
+    zweite.mark_as_read()  # type: ignore[no-untyped-call]
     assert run_pending() == 1
     assert mail.outbox == [], "vor dem Versand gelesen"
 
@@ -207,7 +208,7 @@ def test_zwischen_buendeln_und_versand_gelesen(journal: JournalBackend, mitglied
     erste, _zweite = _melden(mitglied, "Erste"), _melden(mitglied, "Zweite")
     _faellig_machen(mitglied)
     zustellung.buendeln()
-    erste.mark_as_read()
+    erste.mark_as_read()  # type: ignore[no-untyped-call]
     run_pending()
     assert len(mail.outbox) == 1 and "Erste" not in mail.outbox[0].body
     erste.refresh_from_db()
@@ -412,3 +413,25 @@ def test_link_einer_geloeschten_mitgliedschaft(client: Client, mitglied: Any) ->
     pfad = zustellung.abbestell_link(mitglied).split("/work/", 1)[1]
     mitglied.delete()
     assert client.post(f"/work/{pfad}", {"wahl": "aus"}).status_code == 404
+
+
+def test_link_wirkt_nur_auf_seine_mitgliedschaft(client: Client, org: Any, mitglied: Any, make_member: Any) -> None:
+    """Weder dieselbe Person in einer anderen Organisation noch ein anderes Mitglied; Kennung austauschen geht nicht."""
+    andere_org: Any = OrganizationFactory()
+    gleiche_person: Any = MembershipFactory(user=mitglied.user, organization=andere_org)
+    kollegin = make_member(org, ["dashboard.view"], email="kollegin@example.org")
+    for person in (mitglied, gleiche_person, kollegin):
+        _prefs(person, email_enabled=True, email_digest="instant")
+
+    pfad = "/work/" + zustellung.abbestell_link(mitglied).split("/work/", 1)[1]
+    antwort = client.post(pfad, {"wahl": "aus"})
+    assert antwort.status_code == 200 and andere_org.name not in antwort.content.decode()
+    stand = {p.pk: _prefs(p).email_enabled for p in (mitglied, gleiche_person, kollegin)}
+    assert stand == {mitglied.pk: False, gleiche_person.pk: True, kollegin.pk: True}
+
+    # Unterschrift des eigenen Links an die Kennung einer fremden Mitgliedschaft gehängt
+    unterschrift = pfad.rstrip("/").rsplit(":", 1)[1]
+    fremd = zustellung.abbestell_link(gleiche_person).rstrip("/").rsplit("/", 1)[1].rsplit(":", 1)[0]
+    adresse = reverse("work:benachrichtigung_abbestellen", kwargs={"token": f"{fremd}:{unterschrift}"})
+    assert client.post(adresse, {"wahl": "aus"}).status_code == 404
+    assert _prefs(gleiche_person).email_enabled

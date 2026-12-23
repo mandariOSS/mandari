@@ -14,7 +14,7 @@ from apps.work.faction import views as faction_views
 from apps.work.meetings import views as meetings_views
 from apps.work.meetings.views import session_invitations as session_invitation_views
 from apps.work.motions import views as motions_views
-from apps.work.notifications import abbestellen_views
+from apps.work.notifications import abbestellen_views, geraet_views
 from apps.work.notifications import views as notifications_views
 from apps.work.organization import views as organization_views
 from apps.work.ris import views as ris_views
@@ -1152,6 +1152,8 @@ urlpatterns = [
         notifications_views.NotificationLatestView.as_view(),
         name="notification_latest",
     ),
+    # Push-Mitteilungen auf diesem Gerät (Issue #1987)
+    path("<slug:org_slug>/notifications/geraet/", geraet_views.PushGeraetView.as_view(), name="push_geraet"),
     # User profile & security (within organization context)
     path("<slug:org_slug>/profile/", organization_views.ProfileView.as_view(), name="profile"),
     path(

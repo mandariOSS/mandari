@@ -28,7 +28,7 @@ import uuid
 from collections.abc import Sequence
 from datetime import datetime, time, timedelta
 from typing import Any, Final, cast
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from django.conf import settings
 from django.core import signing
@@ -58,6 +58,10 @@ ZUSAMMENFASSUNG_WOCHENTAG: Final = 0
 HOECHSTENS_IN_MAIL: Final = 25
 #: Höchstens so viele Empfängerinnen je Lauf; der Rest folgt im nächsten
 EMPFAENGER_JE_LAUF: Final = 500
+
+#: Parameter im Link einer Mail oder Push-Mitteilung: Die geöffnete Seite in Work markiert die Benachrichtigung damit als
+#: gelesen (``static/js/notifications.js``)
+KENNUNG_IM_LINK: Final = "benachrichtigung"
 
 SALZ_ABBESTELLEN: Final = "work.benachrichtigung.abbestellen"
 
@@ -368,6 +372,22 @@ def betreff(offen: Sequence[Notification], prefs: NotificationPreference | None)
     return f"{len(offen)} neue Benachrichtigungen ({organisation})"
 
 
+def link_mit_kennung(notification: Notification) -> str:
+    """
+    Ziel der Benachrichtigung in mandari, in Work mit ihrer Kennung: Die geöffnete Seite markiert sie damit als gelesen.
+    Ohne eigenes Ziel die Übersicht; nie eine Adresse außerhalb von mandari.
+    """
+    ziel = str(notification.link or "")
+    teile = urlsplit(ziel)
+    if not ziel.startswith("/") or ziel.startswith("//") or teile.netloc or "\\" in ziel:
+        slug = cast(Any, notification.recipient).organization.slug
+        teile = urlsplit(reverse("work:notifications", kwargs={"org_slug": slug}))
+    if not teile.path.startswith("/work/"):
+        return ziel
+    parameter = [*parse_qsl(teile.query, keep_blank_values=True), (KENNUNG_IM_LINK, str(notification.pk))]
+    return urlunsplit(("", "", teile.path, urlencode(parameter), teile.fragment))
+
+
 def _bereich(notification_type: str) -> str:
     for bereich, arten in PREFERENCE_CATEGORIES.items():
         if notification_type in arten:
@@ -377,9 +397,13 @@ def _bereich(notification_type: str) -> str:
 
 def _gruppen(offen: Sequence[Notification]) -> list[dict[str, Any]]:
     """Nach Bereichen in der Reihenfolge der Einstellungen, darin die neueste zuerst."""
-    gruppen: dict[str, list[Notification]] = {}
+    gruppen: dict[str, list[dict[str, Any]]] = {}
     for notification in sorted(offen, key=lambda n: n.created_at, reverse=True)[:HOECHSTENS_IN_MAIL]:
-        gruppen.setdefault(_bereich(notification.notification_type), []).append(notification)
+        eintrag = {
+            "benachrichtigung": notification,
+            "ziel": link_mit_kennung(notification) if notification.link else "",
+        }
+        gruppen.setdefault(_bereich(notification.notification_type), []).append(eintrag)
     return [
         {"titel": titel, "eintraege": gruppen[bereich]} for bereich, titel in BEREICHE.items() if bereich in gruppen
     ]
@@ -393,6 +417,7 @@ def inhalt(offen: Sequence[Notification], prefs: NotificationPreference | None) 
     vorlage = "notification" if len(offen) == 1 else "sammlung"
     return f"work/notifications/email/{vorlage}.html", {
         "notification": offen[0],
+        "ziel": link_mit_kennung(offen[0]) if offen[0].link else "",
         "gruppen": _gruppen(offen),
         "weitere": max(0, len(offen) - HOECHSTENS_IN_MAIL),
         "betreff": betreff(offen, prefs),

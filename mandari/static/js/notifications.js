@@ -6,6 +6,10 @@
  * nur neuere (`?since=`). Vorher erschien die neueste ungelesene bei jedem Seitenaufruf erneut. Die Einblendung
  * selbst übernimmt die gemeinsame Anzeige unten rechts (templates/partials/toasts.html, Ereignis `show-toast`);
  * eine eigene oben rechts verdeckte Glocke und Kopfzeile.
+ *
+ * Kommt die Person über eine Push-Mitteilung oder eine E-Mail (`?benachrichtigung=<kennung>`, Issue #1987), gilt die
+ * Benachrichtigung als gelesen. Trifft eine Push-Mitteilung ein, während die Seite vorn ist, fragt sie sofort ab, und
+ * der Service Worker (templates/pwa/sw.js) zeigt keine eigene.
  */
 
 (function() {
@@ -40,8 +44,42 @@
         if (!orgSlug) {
             return;
         }
+        geoeffnet(window.location.href, true);
         startPolling();
         document.addEventListener('visibilitychange', handleVisibilityChange);
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.addEventListener('message', nachrichtVomServiceWorker);
+        }
+    }
+
+    /**
+     * Benachrichtigung aus dem Link als gelesen markieren. Der Parameter verschwindet aus der Adresse, damit er nicht
+     * in Lesezeichen oder geteilte Links gerät.
+     */
+    function geoeffnet(adresse, bereinigen) {
+        const ziel = new URL(adresse, window.location.origin);
+        const kennung = ziel.searchParams.get('benachrichtigung');
+        if (!kennung) return;
+        if (bereinigen) {
+            ziel.searchParams.delete('benachrichtigung');
+            window.history.replaceState(window.history.state, '', ziel.pathname + ziel.search + ziel.hash);
+        }
+        if (!/^[0-9a-f-]{36}$/.test(kennung)) return;
+        const token = document.querySelector('meta[name="csrf-token"]');
+        fetch(`/work/${orgSlug}/notifications/${kennung}/mark-read/`, {
+            method: 'POST',
+            headers: { 'X-CSRFToken': token ? token.content : '' },
+        }).then(poll).catch(() => {});
+    }
+
+    function nachrichtVomServiceWorker(event) {
+        const daten = event.data || {};
+        if (daten.art === 'geoeffnet') {
+            geoeffnet(daten.ziel, false);
+        } else if (daten.art === 'benachrichtigung' && event.ports[0]) {
+            event.ports[0].postMessage({ zeigt: document.visibilityState === 'visible' });
+            poll();
+        }
     }
 
     function startPolling() {
@@ -188,6 +226,10 @@
     function updateTitle(count) {
         const ohne = document.title.replace(/^\(\d+\+?\)\s*/, '');
         document.title = count > 0 ? `(${count > 99 ? '99+' : count}) ${ohne}` : ohne;
+        // Installierte App: dieselbe Zahl am Symbol
+        if ('setAppBadge' in navigator) {
+            (count > 0 ? navigator.setAppBadge(count) : navigator.clearAppBadge()).catch(() => {});
+        }
     }
 
     function handleVisibilityChange() {

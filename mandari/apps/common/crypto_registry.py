@@ -330,6 +330,9 @@ ENCRYPTED_FIELDS += (
     *_person("work.MemberAbsence", "reason"),
     *_person("work.MemberChangeRequest", "reason", "decision_comment"),
     *_person("work.MemberChangeRequest", "request_data", form=Speicherform.JSON),
+    # Abonnement eines Browsers für Push-Mitteilungen: Adresse beim Pushdienst und Schlüssel (Issue #1987)
+    *_person("work.PushGeraet", "abo", form=Speicherform.JSON),
+    *_person("work.PushGeraet", "name"),
     # Bürgerdaten in Insight mit einem Schlüssel je Anfrage bzw. Abo: Löschen vernichtet ihn (Issue #1696)
     *_person(
         "insight_core.ContactRequest",

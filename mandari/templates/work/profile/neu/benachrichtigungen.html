@@ -18,6 +18,7 @@ ProfileNotificationsView; die bisherige Seite bleibt work/profile/notifications.
 
 {% block work_content %}
 {% include "work/profile/neu/_unterseiten.html" with reiter="benachrichtigungen" seite="benachrichtigungen" %}
+{% include "work/profile/neu/_geraet.html" %}
 <form method="post" class="max-w-3xl space-y-4" data-testid="benachrichtigungen-formular">
     {% csrf_token %}
     {% idempotenzschluessel %}

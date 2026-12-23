@@ -11,15 +11,15 @@ täglich oder wöchentlich. Kontext: apps/work/notifications/zustellung.py (send
 {% for gruppe in gruppen %}
 <h2 class="h2">{{ gruppe.titel }}</h2>
 <table role="presentation" class="table" width="100%" cellpadding="0" cellspacing="0" border="0">
-    {% for eintrag in gruppe.eintraege %}
+    {% for eintrag in gruppe.eintraege %}{% with n=eintrag.benachrichtigung %}
     <tr>
         <td>
-            {% if eintrag.link %}<a href="{{ base_url }}{{ eintrag.link }}"><strong>{{ eintrag.title }}</strong></a>{% else %}<strong>{{ eintrag.title }}</strong>{% endif %}<br>
-            {{ eintrag.message|truncatewords:40 }}<br>
-            <span class="muted">{% if eintrag.actor %}{{ eintrag.actor.user.display_name|default:eintrag.actor.user.email }}, {% endif %}{{ eintrag.created_at|date:"d.m.Y, H:i" }} Uhr</span>
+            {% if eintrag.ziel %}<a href="{{ base_url }}{{ eintrag.ziel }}"><strong>{{ n.title }}</strong></a>{% else %}<strong>{{ n.title }}</strong>{% endif %}<br>
+            {{ n.message|truncatewords:40 }}<br>
+            <span class="muted">{% if n.actor %}{{ n.actor.user.display_name|default:n.actor.user.email }}, {% endif %}{{ n.created_at|date:"d.m.Y, H:i" }} Uhr</span>
         </td>
     </tr>
-    {% endfor %}
+    {% endwith %}{% endfor %}
 </table>
 {% endfor %}
 {% if weitere %}

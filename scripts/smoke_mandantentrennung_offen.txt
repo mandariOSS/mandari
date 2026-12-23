@@ -114,6 +114,7 @@ work/<slug:org_slug>/website/<uuid:website_id>/verbindung/
 work/<slug:org_slug>/website/<uuid:website_id>/vorschlag/<slug:kennung>/
 work/<slug:org_slug>/zugang/auslauf/anhaenge/<slug:kind>/<uuid:attachment_id>/
 work/<slug:org_slug>/zugang/auslauf/exporte/<uuid:export_id>/
+work/benachrichtigungen/abbestellen/<str:token>/
 work/eingang/bestaetigen/<str:token>/
 work/invitation/<str:token>/
 work/umfrage/antworten/<str:token>/

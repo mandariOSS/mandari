@@ -66,6 +66,7 @@ class NotificationHub:
     Handles:
     - Creating in-app notifications
     - Sending email notifications (based on user preferences)
+    - Push notifications on the person's devices (Issue #1987, ``push.py``)
     - Respecting quiet hours
     - Rate limiting (optional)
     """
@@ -183,6 +184,7 @@ class NotificationHub:
         # Handle email notification asynchronously
         if send_email:
             cls._queue_email(notification)
+        cls._queue_push(notification)
 
         # Erst nach dem Commit und ohne Adresse: Eine im Schattenbetrieb zurückgerollte Benachrichtigung
         # erscheint nicht im Protokoll (Rückrufe eines zurückgerollten Sicherungspunkts verfallen)
@@ -592,6 +594,16 @@ class NotificationHub:
             zustellung.planen(notification)
         except Exception:
             logger.exception("Mail zur Benachrichtigung %s nicht eingeplant", notification.pk)
+
+    @classmethod
+    def _queue_push(cls, notification: Notification) -> None:
+        """Push-Mitteilung an die Geräte der Person einreihen (``push.planen``, Issue #1987); Fehler wie bei der Mail."""
+        from . import push
+
+        try:
+            push.planen(notification)
+        except Exception:
+            logger.exception("Push zur Benachrichtigung %s nicht eingeplant", notification.pk)
 
     # =========================================================================
     # Convenience methods for common notification types
