@@ -146,8 +146,9 @@ Admin einen User-Agent je Quelle.
 
 ## CSP-Verstoßmeldungen
 
-Die Policy (#172, Report-Only bzw. mit `CSP_ERZWINGEN=1` erzwungen) meldet Verstöße an `/csp-report/`. Der Endpunkt gehört zur
-Anwendung, nicht zur Website: In der Caddy-Konfiguration muss der Pfad in der App-Pfadliste
+Die Anwendung erzwingt ihre Policy ab Werk (#172, #1948); der Browser blockiert Verstöße und meldet sie an
+`/csp-report/`. Stört das eine Seite, geht die Policy mit `CSP_ERZWINGEN=false` (`.env`, danach `docker compose up -d`)
+nur noch als Report-Only hinaus, bis die Ursache behoben ist. Der Endpunkt gehört zur Anwendung, nicht zur Website: In der Caddy-Konfiguration muss der Pfad in der App-Pfadliste
 stehen (`Caddyfile`, Matcher `@mandari`), sonst landen die Meldungen auf der Marketing-
 Website (403). Auswertung: `journalctl CONTAINER_NAME=mandari | grep CSP-Verstoß` und die
 Metrik `mandari_csp_violations_total{directive}`; Limit 60 Meldungen je Adresse und Minute.

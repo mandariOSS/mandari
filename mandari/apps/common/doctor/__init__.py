@@ -3,7 +3,7 @@
 ``manage.py doctor`` (Issue #964): prüft Konfiguration und Integrationen, ohne etwas zu ändern.
 
 - ``kern``: Befund, Register, Lauf mit Zeitgrenze, zweites Netz gegen Geheimnisse in der Ausgabe.
-- ``umgebung``: Pflichtvariablen und Abgleich mit der ``.env``.
+- ``umgebung``: Pflichtvariablen, Abgleich mit der ``.env``, erzwungene Content-Security-Policy.
 - ``dienste``: Datenbank, Cache, Mailversand, Aufgaben-Backend, Worker.
 - ``schalter``: Widersprüche zwischen den Umschaltern der Datendrehscheibe (auch als ``check --deploy``).
 - ``ki``: KI-Anbieter (Modellliste, ohne Kosten).

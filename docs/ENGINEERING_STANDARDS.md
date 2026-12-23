@@ -169,12 +169,14 @@ Begründung in `DELEGIERT` ein; die Liste darf nur schrumpfen.
 
 ### 4.2 Content-Security-Policy
 
-- **Policy:** `CSP_RICHTLINIE` in `mandari/mandari/settings.py` (Django 6). Ohne `CSP_ERZWINGEN` geht sie als
-  `SECURE_CSP_REPORT_ONLY` hinaus: Der Browser meldet Verstöße an `/csp-report/` (`apps/common/csp.py`, Logger
-  `mandari.csp`, Zähler `mandari_csp_violations_total{directive}`), blockiert aber nichts, und erzwungen wird nur
-  die permissive Policy des Reverse Proxys (`Caddyfile`, `?Content-Security-Policy`: nur ohne Policy der
-  Anwendung). Mit `CSP_ERZWINGEN=1` erzwingt Django die Policy selbst (`SECURE_CSP`), der Proxy setzt keine mehr
-  (Issue #172). Die Betriebssicht steht in [MONITORING.md](MONITORING.md).
+- **Policy:** `CSP_RICHTLINIE` in `mandari/mandari/settings.py` (Django 6). Django erzwingt sie ab Werk
+  (`SECURE_CSP`, Issues #172 und #1948): Der Browser blockiert Verstöße und meldet sie an `/csp-report/`
+  (`apps/common/csp.py`, Logger `mandari.csp`, Zähler `mandari_csp_violations_total{directive}`). Mit
+  `CSP_ERZWINGEN=false` geht sie nur als `SECURE_CSP_REPORT_ONLY` hinaus: Der Browser meldet, blockiert aber nichts,
+  und erzwungen wird die permissive Policy des Reverse Proxys (`Caddyfile`, `?Content-Security-Policy`: nur ohne
+  Policy der Anwendung). Das ist der Rückweg für den Notfall; `manage.py doctor` warnt dann. Mit dem Dev-Server von
+  Vite (`DJANGO_VITE_DEV_MODE=1`) gilt immer Report-Only, weil dessen Skripte von einem anderen Ursprung kommen. Die
+  Betriebssicht steht in [MONITORING.md](MONITORING.md).
 - **script-src:** `'self'`, Nonce, `'wasm-unsafe-eval'`; ohne `'unsafe-inline'` und ohne `'unsafe-eval'`. Der
   Nonce steht an allen Inline-Skripten (`nonce="{{ csp_nonce }}"`, Kontextprozessor
   `django.template.context_processors.csp`). Alpine läuft als CSP-Build (`@alpinejs/csp`) und wertet Ausdrücke
@@ -182,8 +184,8 @@ Begründung in `DELEGIERT` ein; die Liste darf nur schrumpfen.
   Verschlüsselung (WebAssembly, #1697); es erlaubt kein `eval` von JavaScript.
 - **Admin:** Unfold bringt ein eigenes Alpine mit, das `eval` braucht. Unter `/admin/` gilt dieselbe Policy mit
   `'unsafe-eval'` (`AdminCspMiddleware` in `apps/common/csp.py`, in `MIDDLEWARE` direkt nach der CSP-Middleware).
-- **Live-Seite:** `insight_core/views/live.py` ergänzt `frame-src` um die Player der Anbieter, erzwungen mit der
-  Policy der Anwendung bzw., solange sie nicht erzwingt, mit der des Proxys.
+- **Live-Seite:** `insight_core/views/live.py` ergänzt `frame-src` um die Player der Anbieter, mit der Policy
+  der Anwendung bzw. mit `CSP_ERZWINGEN=false` mit der des Proxys.
 - **style-src:** `'self'`, `'unsafe-inline'`. Alle `<style>`-Blöcke in Templates, die ein Browser erhält
   (Layouts, Admin, Entwicklungsseiten, PWA und die verbleibenden Seiten), tragen ebenfalls den Nonce.
   Wirksam wird das erst, wenn `style-src` einen Nonce verlangt.

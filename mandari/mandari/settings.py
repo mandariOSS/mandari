@@ -200,7 +200,7 @@ MIDDLEWARE = [
     # Direkt danach, damit die gemessene Antwortzeit den gesamten Middleware-Stapel umfasst (apps/common/metrics.py)
     "apps.common.metrics.RequestMetricsMiddleware",
     "django.middleware.security.SecurityMiddleware",
-    # Content-Security-Policy (Django 6): Report-Only oder erzwungen, siehe Block CSP_RICHTLINIE
+    # Content-Security-Policy (Django 6): erzwungen, mit Rückweg auf Report-Only, siehe Block CSP_RICHTLINIE
     "django.middleware.csp.ContentSecurityPolicyMiddleware",
     # Danach (die Antwort sieht sie vorher): eigene Policy für den Admin, dessen Alpine eval braucht (#172)
     "apps.common.csp.AdminCspMiddleware",
@@ -1679,13 +1679,17 @@ LOGGING = logging_config(debug=DEBUG)
 # eval von JavaScript. Der Django-Admin (Unfold) bringt ein eigenes Alpine mit eval mit und bekommt unter /admin/
 # zusätzlich 'unsafe-eval' (apps/common/csp.py, AdminCspMiddleware).
 #
-# Stufen: Ohne CSP_ERZWINGEN sendet Django die Policy nur als Report-Only (Meldungen an /csp-report/); erzwungen
-# wird dann allein die permissive Policy des Reverse Proxys (Caddyfile, nur wenn die Anwendung keine sendet). Mit
-# CSP_ERZWINGEN=1 erzwingt Django die Policy selbst, und der Proxy setzt keine eigene mehr.
+# Ab Werk erzwingt Django die Policy selbst (#1948); der Reverse Proxy setzt dann keine eigene (Caddyfile, "?").
+# Rückweg für den Notfall: Mit CSP_ERZWINGEN=false geht sie nur als Report-Only hinaus (Meldungen an /csp-report/),
+# und erzwungen wird allein die permissive Policy des Proxys; "manage.py doctor" warnt dann. Mit dem Dev-Server von
+# Vite gilt immer Report-Only: Seine Skripte kommen von einem anderen Ursprung (localhost:5173).
 
 from django.utils.csp import CSP
 
-CSP_ERZWINGEN = os.environ.get("CSP_ERZWINGEN", "False").lower() in ("true", "1", "yes")
+CSP_ERZWINGEN = (
+    os.environ.get("CSP_ERZWINGEN", "").strip().lower() not in ("false", "0", "no")
+    and not DJANGO_VITE["default"]["dev_mode"]
+)
 
 CSP_RICHTLINIE = {
     "default-src": [CSP.SELF],

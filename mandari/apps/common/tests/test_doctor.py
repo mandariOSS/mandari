@@ -217,6 +217,7 @@ def test_register_kennt_die_pruefungen_in_fester_reihenfolge() -> None:
     assert [eintrag.name for eintrag in registrierte()] == [
         "umgebung",
         "umgebung-datei",
+        "csp",
         "datenbank",
         "tresor",
         "cache",
@@ -292,6 +293,23 @@ def test_hauptschluessel_muss_ein_schluessel_sein(
     assert befund.status is Status.FEHLER
     assert befund.meldung == "ENCRYPTION_MASTER_KEY ist kein Schlüssel (Base64 von genau 32 Byte)"
     assert wert not in befund.meldung + befund.hinweis
+
+
+@pytest.mark.parametrize(
+    ("erzwingen", "debug", "status"),
+    [
+        (True, False, Status.OK),
+        (True, True, Status.OK),
+        (False, False, Status.WARNUNG),
+        (False, True, Status.UEBERSPRUNGEN),
+    ],
+)
+def test_csp_nur_im_berichtsmodus_ist_eine_warnung(settings: Any, erzwingen: bool, debug: bool, status: Status) -> None:
+    settings.CSP_ERZWINGEN = erzwingen
+    settings.DEBUG = debug
+    befund = umgebung.pruefe_csp(Kontext())
+    assert befund.status is status
+    assert ("CSP_ERZWINGEN" in befund.hinweis) is (status is Status.WARNUNG)
 
 
 def test_abgleich_ohne_datei_ist_uebersprungen() -> None:
@@ -1059,6 +1077,7 @@ def test_keine_ausgabe_nennt_ein_geheimnis(
     assert stufen == {
         "umgebung": "fehler",
         "umgebung-datei": "warnung",
+        "csp": "ok",
         "datenbank": "ok",
         # ohne eigenen Schlüsseltresor (TRESOR_DATABASE_URL leer) ein Hinweis, Issue #1696
         "tresor": "warnung",

@@ -3,8 +3,8 @@
     "uuid": "fd2f198a-a193-573f-a9ce-46a27695365b",
     "metadata": {
       "title": "mandari: System Security Plan nach Grundschutz++",
-      "last-modified": "2026-12-14T00:00:00Z",
-      "version": "2026-12-14",
+      "last-modified": "2026-12-23T00:00:00Z",
+      "version": "2026-12-23",
       "oscal-version": "1.1.3",
       "links": [
         {
@@ -16,7 +16,7 @@
           "rel": "reference"
         }
       ],
-      "remarks": "Erzeugt aus sicherheit/grundschutz.toml mit scripts/ssp_erzeugen.py. Katalog: Grundschutz++, Stand 2026-12-04. Zuletzt geprüft am 2026-12-14."
+      "remarks": "Erzeugt aus sicherheit/grundschutz.toml mit scripts/ssp_erzeugen.py. Katalog: Grundschutz++, Stand 2026-12-18. Zuletzt geprüft am 2026-12-14."
     },
     "import-profile": {
       "href": "https://raw.githubusercontent.com/BSI-Bund/Stand-der-Technik-Bibliothek/main/control_layer/Grundschutz%2B%2B/Grundschutz%2B%2B-resolved_catalog.json"
@@ -908,9 +908,9 @@
             {
               "component-uuid": "4c47e9a5-2020-52e6-ad39-09f44db6f1fa",
               "uuid": "dce09e11-10c6-5d59-b751-9b0133a16ddc",
-              "description": "Python- und npm-Pakete werden gegen die Prüfsummen der Lockfiles installiert, auch in den Images (die CI prüft, dass dort nichts ohne Hash-Prüfung installiert wird); Actions sind über den Commit-SHA festgelegt. Offen: Die Basis-Images im Dockerfile der Anwendung sind nur über ihren Tag festgelegt, nicht über den Digest.",
+              "description": "Python- und npm-Pakete werden gegen die Prüfsummen der Lockfiles installiert, auch in den Images; Actions sind über den Commit-SHA festgelegt, die Basis-Images aller Dockerfiles über Tag und Digest. Die CI prüft bei jedem Pull Request und vor jedem Release-Bau, dass die Images nichts ohne Hash-Prüfung installieren und kein Basis-Image ohne Digest nutzen. Dependabot hebt Versionen und Prüfsummen gemeinsam.",
               "implementation-status": {
-                "state": "partial"
+                "state": "implemented"
               },
               "links": [
                 {
@@ -923,6 +923,10 @@
                 },
                 {
                   "href": "https://github.com/mandariOSS/mandari/blob/main/mandari/Dockerfile",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/.github/dependabot.yml",
                   "rel": "evidence"
                 }
               ]
@@ -1103,9 +1107,9 @@
             {
               "component-uuid": "4c47e9a5-2020-52e6-ad39-09f44db6f1fa",
               "uuid": "e48c75a3-3d66-5c2d-9afa-185274217353",
-              "description": "Sicher voreingestellt sind HSTS, Secure-, HttpOnly- und SameSite-Cookies, die Zwei-Faktor-Pflicht für Konten mit Verwaltungsrechten, Uploads nur nach Positivliste und der Anmeldelink (Standard aus). Offen: Die strenge Content-Security-Policy der Anwendung läuft standardmäßig nur im Berichtsmodus; bis zur Umstellung erzwingt der Proxy eine allgemeinere Richtlinie.",
+              "description": "Sicher voreingestellt sind HSTS, Secure-, HttpOnly- und SameSite-Cookies, die Zwei-Faktor-Pflicht für Konten mit Verwaltungsrechten, Uploads nur nach Positivliste, der Anmeldelink (Standard aus) und die strenge Content-Security-Policy der Anwendung (Skripte nur vom eigenen Ursprung oder mit Nonce, ohne eval). Abschwächen lässt sich das nur ausdrücklich in der Konfiguration; bei der Content-Security-Policy warnt dann die Konfigurationsprüfung.",
               "implementation-status": {
-                "state": "partial"
+                "state": "implemented"
               },
               "links": [
                 {
@@ -1121,7 +1125,11 @@
                   "rel": "evidence"
                 },
                 {
-                  "href": "https://github.com/mandariOSS/mandari/blob/main/Caddyfile",
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/mandari/apps/common/doctor/umgebung.py",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/mandari/apps/common/tests/test_security_headers.py",
                   "rel": "evidence"
                 }
               ]
@@ -4319,6 +4327,33 @@
           "remarks": "Dokumentation von Wartungen"
         },
         {
+          "uuid": "86c75251-a6e8-53f5-b86b-a3c567565bcd",
+          "control-id": "Grundschutz_ASST.5.8",
+          "props": [
+            {
+              "name": "modal_verb",
+              "value": "SOLLTE",
+              "ns": "https://github.com/BSI-Bund/Stand-der-Technik-Bibliothek/tree/main/documentation/namespaces/modal_verbs.csv"
+            },
+            {
+              "name": "sec_level",
+              "value": "normal-SdT",
+              "ns": "https://github.com/BSI-Bund/Stand-der-Technik-Bibliothek/tree/main/documentation/namespaces/security_level.csv"
+            }
+          ],
+          "by-components": [
+            {
+              "component-uuid": "4c47e9a5-2020-52e6-ad39-09f44db6f1fa",
+              "uuid": "398b8525-fefc-5cb0-94b9-ddae164dc2ed",
+              "description": "Nicht anwendbar: Die Software enthält keine Fernwartungsfunktion (siehe KONF.4.3). Wie ein Betreiber seine Server aus der Ferne wartet, regelt sein Sicherheitskonzept.",
+              "implementation-status": {
+                "state": "not-applicable"
+              }
+            }
+          ],
+          "remarks": "Schutz bei Fernwartungen"
+        },
+        {
           "uuid": "0f5e5fdf-7121-5247-8582-96d652cbbf4d",
           "control-id": "Grundschutz_ASST.6.1",
           "props": [
@@ -6023,6 +6058,47 @@
             }
           ],
           "remarks": "Zeitquellen"
+        },
+        {
+          "uuid": "8ea96370-4c68-5361-9d97-cacd9168aab4",
+          "control-id": "Grundschutz_KONF.4.6",
+          "props": [
+            {
+              "name": "modal_verb",
+              "value": "SOLLTE",
+              "ns": "https://github.com/BSI-Bund/Stand-der-Technik-Bibliothek/tree/main/documentation/namespaces/modal_verbs.csv"
+            },
+            {
+              "name": "sec_level",
+              "value": "normal-SdT",
+              "ns": "https://github.com/BSI-Bund/Stand-der-Technik-Bibliothek/tree/main/documentation/namespaces/security_level.csv"
+            }
+          ],
+          "by-components": [
+            {
+              "component-uuid": "4c47e9a5-2020-52e6-ad39-09f44db6f1fa",
+              "uuid": "d3f80694-7178-5884-8862-64e0580fc9db",
+              "description": "Fällt ein Teil der Installation aus, arbeitet die Anwendung von selbst eingeschränkt weiter: Suche über die Datenbank ohne Suchindex, PDF ohne den PDF-Dienst, neutrale Fehlerseiten ohne Datenbank; ohne die Datenbank werden keine Inhalte ausgeliefert. Die Aktualisierung prüft den neuen Stand und kehrt bei einem Fehler selbst zum letzten funktionierenden Image zurück.",
+              "implementation-status": {
+                "state": "implemented"
+              },
+              "links": [
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/docs/MONITORING.md",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/update.sh",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/mandari/apps/common/tests/test_fehlerseiten_ohne_datenbank.py",
+                  "rel": "evidence"
+                }
+              ]
+            }
+          ],
+          "remarks": "Automatischer Rückfallmodus"
         },
         {
           "uuid": "a5f5b2fe-164c-52a4-bdcb-8219a5774bd9",
