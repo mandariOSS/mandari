@@ -16,7 +16,7 @@ Neuigkeiten stehen nicht hier, sondern einmal als Meldung unten rechts (work/par
         </p>
     </div>
     <button type="button"
-            hx-post="{{ hinweis.ausblenden_url }}" hx-target="#hinweisband" hx-swap="delete"
+            hx-post="{{ hinweis.ausblenden_url }}" hx-target="#hinweisband" hx-swap="delete swap:120ms"
             class="-my-0.5 flex-none rounded-sm px-2 py-0.5 font-medium text-gray-600 hover:bg-accent hover:text-foreground dark:text-gray-300">{{ hinweis.ausblenden_text }}</button>
 </section>
 {% endif %}

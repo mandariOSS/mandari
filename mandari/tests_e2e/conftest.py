@@ -72,7 +72,14 @@ def _e2e_environment() -> None:
 
 @pytest.fixture(scope="session")
 def browser_context_args(browser_context_args: dict[str, Any]) -> dict[str, Any]:
-    return {**browser_context_args, "viewport": {"width": 1280, "height": 900}, "locale": "de-DE"}
+    # Ohne Bewegung (static/css/bewegung.css): axe und Bilder träfen sonst Menüs mitten im Einblenden. Die Übergänge
+    # selbst prüft test_bewegung.py in einem eigenen Kontext.
+    return {
+        **browser_context_args,
+        "viewport": {"width": 1280, "height": 900},
+        "locale": "de-DE",
+        "reduced_motion": "reduce",
+    }
 
 
 @dataclass

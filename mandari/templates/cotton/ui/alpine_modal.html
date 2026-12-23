@@ -17,7 +17,7 @@ Escape und Hintergrund (Standard: `<show> = false`), `ebene` der z-Index (Standa
 die Komponente den Fokus selbst führt; dann auch ohne aria-modal, das sonst Inhalt verbärge, den Tab erreicht).
 {% endcomment %}
 <c-vars show="open" size="sm" panel_class="" class="" labelledby="" describedby="" schliessen="" ebene="z-50" rolle="dialog" falle="inert.noscroll" />
-<div x-show="{{ show }}" x-cloak class="fixed inset-0 {{ ebene }} overflow-y-auto" x-transition
+<div x-show="{{ show }}" x-cloak class="fixed inset-0 {{ ebene }} overflow-y-auto" x-transition.opacity.duration.150ms
     @keydown.escape.window="{% if schliessen %}{{ schliessen }}{% else %}{{ show }} = false{% endif %}" {{ attrs }}>
     <div class="flex items-center justify-center min-h-screen px-4 {{ class }}">
         <div class="fixed inset-0 bg-black/50" @click="{% if schliessen %}{{ schliessen }}{% else %}{{ show }} = false{% endif %}"></div>

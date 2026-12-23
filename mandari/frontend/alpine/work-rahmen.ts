@@ -14,6 +14,8 @@ import { dokumentAnsichtZustand } from './dokument-ansicht'
 
 /** Abstand der Abfrage ungelesener Benachrichtigungen (wie im bisherigen Rahmen). */
 export const GLOCKE_INTERVALL_MS = 30_000
+/** So lange gleitet die Leiste nach einem Klick höchstens; danach gelten Änderungen wieder sofort. */
+const LEISTE_GLEITET_MS = 300
 
 function lesen(key: string): string | null {
   try {
@@ -151,7 +153,11 @@ export const workRahmen = defineComponent(() => ({
     this.$nextTick(() => fokusZurueck(ausloeser))
   },
 
+  /** Leiste schmal oder breit; nur jetzt gleitet sie (static/css/bewegung.css), beim Laden steht sie sofort richtig. */
   leisteUmschalten() {
+    const html = document.documentElement
+    html.dataset.leisteGleitet = ''
+    window.setTimeout(() => delete html.dataset.leisteGleitet, LEISTE_GLEITET_MS)
     this.leisteSchmal = !this.leisteSchmal
   },
 

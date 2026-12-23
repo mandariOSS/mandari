@@ -260,6 +260,10 @@ Begründung in `DELEGIERT` ein; die Liste darf nur schrumpfen.
 - Gleiche Karten (#1967): Karten mit Listen nebeneinander sind gleich breit und gleich hoch (`.karten-gleich` in
   `.karten-huelle`, höchstens sechs Einträge je Karte), und jeder Eintrag ist `c-rahmen.eintrag`: graue Zeile, Titel als
   Link über die ganze Fläche, Stand, dahinter höchstens ein eigener Weg. Keine eigene Datumsspalte, kein zweiter Aufbau.
+- Bewegung (#1967, `static/css/bewegung.css`): kurz (120 bis 180 ms) und nur als Antwort auf eine Handlung. Menüs, Listen
+  und Dialoge bewegen sich über ihre Rolle (`menu`, `listbox`, `dialog`; ohne passende Rolle die Klasse `aufklapper`),
+  ohne eigene `x-transition`-Klassen. Kein Element bewegt sich beim Überfahren oder beim Laden der Seite. Alles steht
+  hinter `prefers-reduced-motion`; die Browser-Tests laufen ohne Bewegung, `tests_e2e/test_bewegung.py` prüft beides.
 - Neuigkeiten und andere einmalige Hinweise sind eine Meldung unten rechts (`partials/toasts.html`), kein Band im
   Inhalt. Ein Band steht nur für etwas, das die Person noch tun soll (Empfehlung zum zweiten Faktor).
 - Breiten (#1967): Was sich nach dem Platz richtet, fragt den Container (`@container`, `@lg:`), nicht den Bildschirm,

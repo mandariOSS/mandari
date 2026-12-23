@@ -9,7 +9,7 @@ hx-post, formaction oder data-post die Person abweist (apps/work/wege.py); ``imm
 {% endcomment %}
 <c-vars variant="primary" size="md" type="button" href="" icon="" full="" class="" immer="" />
 {% load work_wege %}{% weg_frei href hx_get hx_post formaction data_post immer=immer as frei %}{% if frei %}{% if href %}<a href="{{ href }}"{% else %}<button type="{{ type }}"{% endif %}
-    class="inline-flex items-center justify-center rounded-md text-sm font-medium transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-50 disabled:cursor-not-allowed
+    class="inline-flex items-center justify-center rounded-md text-sm font-medium transition-[color,background-color,border-color,box-shadow,scale] duration-150 motion-safe:active:scale-[0.98] focus:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-50 disabled:cursor-not-allowed
     {% if size == 'sm' %}min-h-8 gap-1.5 px-3 py-1 pointer-coarse:min-h-10{% elif size == 'lg' %}min-h-10 gap-2 px-6 py-2 pointer-coarse:min-h-11{% else %}min-h-9 gap-2 px-4 py-1.5 pointer-coarse:min-h-10{% endif %}
     {% if variant == 'secondary' %}border border-gray-300 bg-background text-foreground shadow-xs hover:bg-accent dark:bg-white/5 dark:hover:bg-white/10{% elif variant == 'danger' %}bg-red-600 text-white shadow-xs hover:bg-red-600/90{% elif variant == 'ghost' %}text-foreground hover:bg-accent{% elif variant == 'success' %}bg-green-700 text-white shadow-xs hover:bg-green-700/90{% else %}bg-primary text-primary-foreground shadow-xs hover:bg-primary/90{% endif %}
     {% if full %}w-full{% endif %} {{ class }}"
