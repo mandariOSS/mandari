@@ -180,6 +180,11 @@ x-app-environment: &app-environment
   SEARCH_INDEX_SHADOW_MAX_DOCS: ${SEARCH_INDEX_SHADOW_MAX_DOCS:-100000}
   # Benachrichtigungen als Abonnement (aus, schatten, aktiv; siehe .env.example), Standard aus
   WORK_NOTIFICATION_SUBSCRIPTION: ${WORK_NOTIFICATION_SUBSCRIPTION:-aus}
+  # Minuten, in denen weitere Benachrichtigungen einer Person in einer Mail zusammenkommen; 0 = einzeln
+  WORK_BENACHRICHTIGUNG_BUENDELN_MINUTEN: ${WORK_BENACHRICHTIGUNG_BUENDELN_MINUTEN:-10}
+  # Push-Mitteilungen auf Geräten über die Pushdienste der Browser (true, false; siehe .env.example), Standard an
+  WEB_PUSH: ${WEB_PUSH:-true}
+  WEB_PUSH_DIENSTE: ${WEB_PUSH_DIENSTE:-}
   # Support-Tickets an das Ticketsystem des Betreibers übergeben (aus, aktiv; siehe .env.example), Standard aus
   WORK_SUPPORT_HELPDESK: ${WORK_SUPPORT_HELPDESK:-aus}
   # Mails von Session und Bürgerportal als Abonnement (aus, schatten, aktiv; siehe .env.example), Standard aus

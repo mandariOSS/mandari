@@ -1,0 +1,47 @@
+{% load zeitangaben %}
+{% comment %}
+Push-Mitteilungen auf diesem Gerät (Issue #1987): ein- und ausschalten, Titel und Text zeigen, Probe; darunter die übrigen
+Geräte der Person zum Entfernen. Wirkt sofort, gehört nicht zum Formular der Seite. Was der Browser kann, stellt erst
+die Komponente pushGeraet fest (frontend/alpine/push-geraet.ts). Kontext: push_aktiv, push_andere (ProfileNotificationsView).
+{% endcomment %}
+{% if push_aktiv %}
+<c-rahmen.abschnitt titel="Push auf diesem Gerät" titel_id="push-titel" class="max-w-3xl mb-4" x-data="pushGeraet" data-testid="push-geraet"
+    data-adresse="{% url 'work:push_geraet' org_slug=organization.slug %}" data-konto="{{ user.pk }}"
+    text="Mitteilungen erscheinen hier auch, wenn mandari geschlossen ist. Gilt für alle Ihre Organisationen.">
+    <div class="mt-3 text-sm" aria-live="polite">
+        <p x-show="lage === 'laedt'" class="flex min-h-8 items-center text-muted-foreground">Wird geprüft …</p>
+        <div x-show="lage === 'aus'" x-cloak>
+            <c-ui.button size="sm" icon="bell-ring" @click="umschalten(true)" ::disabled="beschaeftigt">Einschalten</c-ui.button>
+        </div>
+        <div x-show="lage === 'an'" x-cloak class="space-y-3">
+            <c-form.checkbox name="push_inhalt" id="push-inhalt" modell="zeigen" dicht @change="inhaltUmschalten()">
+                Titel und Text anzeigen
+                <span class="block text-[0.8125rem] text-muted-foreground">Sonst nennt der Sperrbildschirm nur die Art und die Organisation.</span>
+            </c-form.checkbox>
+            <div class="flex flex-wrap gap-2">
+                <c-ui.button size="sm" variant="secondary" icon="bell-ring" @click="probieren()" ::disabled="beschaeftigt">Probe schicken</c-ui.button>
+                <c-ui.button size="sm" variant="secondary" icon="bell-off" @click="umschalten(false)" ::disabled="beschaeftigt">Ausschalten</c-ui.button>
+            </div>
+        </div>
+        <p x-show="lage === 'gesperrt'" x-cloak class="max-w-prose">Dieser Browser sperrt Mitteilungen von mandari. Erlauben Sie sie über das Symbol neben der Adresszeile oder in den Einstellungen des Browsers und laden Sie diese Seite neu.</p>
+        <p x-show="lage === 'ios'" x-cloak class="max-w-prose">Auf iPhone und iPad gehen Mitteilungen nur in der App auf dem Home-Bildschirm: in Safari „Teilen“, dann „Zum Home-Bildschirm“. Öffnen Sie mandari dort und schalten Sie sie hier ein.</p>
+        <p x-show="lage === 'nicht_moeglich'" x-cloak class="max-w-prose">Dieser Browser unterstützt keine Push-Mitteilungen.</p>
+        <p x-show="lage === 'fehler'" x-cloak class="max-w-prose">Der Stand ließ sich nicht abrufen. Bitte laden Sie die Seite neu.</p>
+    </div>
+    {% if push_andere %}
+    <h3 class="mt-5 text-sm font-medium text-foreground">Weitere Geräte</h3>
+    <ul class="liste mt-1" data-testid="push-andere">
+        {% for geraet in push_andere %}
+        <li class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
+            <span class="min-w-0 text-sm text-foreground">{{ geraet.name }}<span class="text-[0.8125rem] text-muted-foreground"> · {% if geraet.zuletzt_am %}letzte Mitteilung {{ geraet.zuletzt_am|relativzeit }}{% else %}eingerichtet {{ geraet.eingerichtet_am|relativzeit }}{% endif %}</span></span>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="geraet_entfernen" value="{{ geraet.pk }}">
+                <c-ui.button type="submit" size="sm" variant="ghost">Entfernen<span class="sr-only">: {{ geraet.name }}</span></c-ui.button>
+            </form>
+        </li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+</c-rahmen.abschnitt>
+{% endif %}

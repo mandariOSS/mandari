@@ -76,6 +76,8 @@ dependencies = [
     # über joserfc (BSD-3-Clause, JOSE nach RFC 7515–7519) und SAML 2.0 als Service Provider (pysaml2, Apache-2.0).
     # pysaml2 prüft Signaturen mit dem Programm xmlsec1 (Systempaket im Image und in der CI).
     "joserfc>=1.6.8",
+    # Push-Mitteilungen im Browser (apps/work/notifications/webpush.py, #1987): Verschlüsselung nach RFC 8188/8291, MIT
+    "http-ece>=1.2.3",
     "pysaml2>=7.5.5",
 
     # E-Mail: CSS-Inliner (Rust-Wheel, keine Systemabhängigkeiten) und Text-Alternative (Issue #175)

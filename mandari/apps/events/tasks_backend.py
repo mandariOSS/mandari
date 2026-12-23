@@ -29,7 +29,7 @@ Ergebniscode (``ok``, Ausnahmeklasse oder ``zeitgrenze``).
 from __future__ import annotations
 
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, Final, ParamSpec, TypeVar
@@ -229,12 +229,22 @@ class JournalBackend(BaseTaskBackend):
         return self._insert(task, list(args), kwargs, idempotency_key=None, run_after=run_after)
 
     def enqueue_once(
-        self, task: Task[P, R], idempotency_key: str, args: Any, kwargs: dict[str, Any]
+        self,
+        task: Task[P, R],
+        idempotency_key: str,
+        args: Any,
+        kwargs: dict[str, Any],
+        *,
+        run_after: datetime | None = None,
     ) -> TaskResult[P, R]:
-        """Wie ``enqueue``; gibt es den Schlüssel für diesen Auftragstyp schon, bleibt es bei dem vorhandenen."""
+        """Wie ``enqueue``; gibt es den Schlüssel für diesen Auftragstyp schon, bleibt es bei dem vorhandenen.
+
+        Mit ``run_after`` frühestens ab dann fällig (wie ``enqueue_at``).
+        """
         if not idempotency_key:
             raise ValueError("Idempotenzschlüssel darf nicht leer sein")
-        return self._insert(task, list(args), kwargs, idempotency_key=f"{task.module_path}:{idempotency_key}")
+        schluessel = f"{task.module_path}:{idempotency_key}"
+        return self._insert(task, list(args), kwargs, idempotency_key=schluessel, run_after=run_after)
 
     def _insert(
         self,
@@ -333,6 +343,20 @@ def enqueue_once(task: Task[P, R], idempotency_key: str, /, *args: P.args, **kwa
     if isinstance(backend, JournalBackend):
         return backend.enqueue_once(task, idempotency_key, args, kwargs)
     return task.enqueue(*args, **kwargs)
+
+
+def pending_keys(task: Task[..., Any], idempotency_keys: Collection[str]) -> set[str]:
+    """Welche dieser Idempotenzschlüssel (``enqueue_once``) gehören zu einem Auftrag, der noch wartet oder läuft?
+
+    Für Fachmodule, die nach einem endgültig gescheiterten Auftrag selbst neu planen. Ohne Journal gibt es keine
+    Aufzeichnung und damit nichts, was noch liefe.
+    """
+    praefix = f"{task.module_path}:"
+    zeilen = TaskRow.objects.filter(
+        idempotency_key__in=[praefix + schluessel for schluessel in idempotency_keys],
+        status__in=(TaskStatus.WARTEND, TaskStatus.LAEUFT),
+    )
+    return {str(wert).removeprefix(praefix) for wert in zeilen.values_list("idempotency_key", flat=True)}
 
 
 #: Aufbewahrung beendeter Aufträge (ADR A4): erledigte 14 Tage, tote und endgültig fehlgeschlagene 90 Tage.

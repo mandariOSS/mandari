@@ -705,13 +705,23 @@ test('Schließen und Folgen des Links melden die Ankündigung als gelesen, „R�
 const NOTIFICATIONS = readFileSync(join(projectRoot, 'static', 'js', 'notifications.js'), 'utf8')
 
 /** Eine Seite in Work mit eigenem Skriptlauf; `browser` (Speicher) überdauert Seitenwechsel */
-function seite(browser, antworten, { sichtbar = true, bereit = true } = {}) {
+function seite(browser, antworten, { sichtbar = true, bereit = true, zusatz = '', tab = speicher() } = {}) {
   const gezeigt = []
   const abrufe = []
   const lauscher = {}
+  // Nachrichten des Service Workers (Push-Mitteilungen) und die Adressen, die die Seite selbst setzt
+  const arbeiter = {}
+  const adressen = []
+  let takt
   const fenster = {
-    location: { pathname: '/work/fraktion/tasks/' },
+    location: {
+      pathname: '/work/fraktion/tasks/',
+      origin: 'https://mandari.example',
+      href: `https://mandari.example/work/fraktion/tasks/${zusatz}`,
+    },
+    history: { state: null, replaceState: (_stand, _titel, adresse) => adressen.push(adresse) },
     localStorage: browser,
+    sessionStorage: tab,
     addEventListener(name, fn) {
       lauscher[name] = fn
     },
@@ -736,8 +746,13 @@ function seite(browser, antworten, { sichtbar = true, bereit = true } = {}) {
         this.detail = init?.detail
       }
     },
+    navigator: { serviceWorker: { addEventListener: (name, fn) => (arbeiter[name] = fn) } },
+    URL,
     console: { ...console, error() {} },
-    setInterval: () => 1,
+    setInterval: (fn) => {
+      takt = fn
+      return 1
+    },
     // Die Frist eines Abrufs läuft über die Uhr des Tests
     setTimeout: uhr.setTimeout,
     clearTimeout: uhr.clearTimeout,
@@ -752,18 +767,25 @@ function seite(browser, antworten, { sichtbar = true, bereit = true } = {}) {
           angaben.signal.addEventListener('abort', () => abgelehnt(new Error('abgebrochen')))
         })
       }
+      if (antworten[0] === OHNE_NETZ) {
+        antworten.shift()
+        throw new Error('kein Netz')
+      }
       // Ein Eintrag darf ein Versprechen sein: So lässt sich eine Antwort im Test verzögern
       const antwort = await (antworten.shift() ?? { notifications: [], count: 0 })
-      return { ok: true, json: async () => antwort }
+      const status = antwort.status ?? 200
+      return { ok: status < 400, status, json: async () => antwort }
     },
   }
   vm.runInNewContext(NOTIFICATIONS, kontext)
-  return { gezeigt, abrufe, fenster, lauscher, dokument: kontext.document, modul: fenster.MandariNotifications }
+  return { takt: () => takt(), gezeigt, abrufe, adressen, arbeiter, fenster, lauscher, dokument: kontext.document, modul: fenster.MandariNotifications }
 }
 
 const warten = () => new Promise((fertig) => setImmediate(fertig))
 /** Platzhalter in der Liste der Antworten: Dieser Abruf bekommt keine Antwort */
 const HAENGT = Symbol('hängt')
+/** Dieser Abruf scheitert sofort */
+const OHNE_NETZ = Symbol('ohne Netz')
 const meldung = (nr, zeit) => ({
   id: `n${nr}`,
   title: `Titel ${nr}`,
@@ -1035,6 +1057,122 @@ await asyncTest('Benachrichtigung ohne Text: der Titel ist die Meldung; ohne Zie
   assert.deepEqual(s.gezeigt, [
     { message: 'Sitzung beginnt', titel: '', link: '/work/fraktion/notifications/', type: 'info' },
   ])
+})
+
+const KENNUNG = '0b9f2c3a-6d1e-4c57-9a55-1f0f6f2f8a10'
+const GELESEN_ADRESSE = `/work/fraktion/notifications/${KENNUNG}/mark-read/`
+const LATEST = '/work/fraktion/notifications/latest/'
+
+await asyncTest('Aus einer Mitteilung oder Mail geöffnet: gelesen, die Kennung verschwindet aus der Adresse', async () => {
+  const s = seite(speicher(), [], { zusatz: `?open=7&benachrichtigung=${KENNUNG}#kommentare` })
+  await warten()
+  assert.deepEqual(s.adressen, ['/work/fraktion/tasks/?open=7#kommentare'])
+  assert.equal(s.abrufe.filter((adresse) => adresse === GELESEN_ADRESSE).length, 1)
+  assert.ok(s.abrufe.includes(LATEST), 'die Zahl an der Glocke folgt')
+
+  const fremd = seite(speicher(), [], { zusatz: '?benachrichtigung=../../x' })
+  await warten()
+  assert.deepEqual(fremd.abrufe, [LATEST], 'nur Kennungen')
+})
+
+await asyncTest('Scheitert das Markieren, folgt es mit der nächsten Abfrage oder auf der nächsten Seite', async () => {
+  const markiert = (s) => s.abrufe.filter((adresse) => adresse === GELESEN_ADRESSE).length
+  const ungelesen = { notifications: [meldung(1, T1)], count: 1 }
+  const tab = speicher()
+  const geoeffnet = { tab, zusatz: `?benachrichtigung=${KENNUNG}` }
+  const s = seite(speicher(), [OHNE_NETZ, ungelesen, { status: 503 }, ungelesen], geoeffnet)
+  await warten()
+  assert.deepEqual([markiert(s), s.abrufe.length], [1, 2])
+  s.takt()
+  await warten()
+  assert.deepEqual([markiert(s), s.dokument.title], [2, '(1) Aufgaben | Fraktion'])
+
+  // Neue Seite im selben Tab, die Kennung steht nicht mehr in der Adresse
+  const naechste = seite(speicher(), [{ status: 200 }, ungelesen], { tab })
+  await warten()
+  naechste.takt()
+  await warten()
+  assert.equal(markiert(naechste), 1)
+  assert.equal(naechste.dokument.title, 'Aufgaben | Fraktion')
+  naechste.takt()
+  await warten()
+  assert.equal(markiert(naechste), 1, 'einmal genügt')
+
+  // Der Server kennt die Benachrichtigung nicht (mehr): kein weiterer Versuch
+  const fehlt = seite(speicher(), [{ status: 404 }], geoeffnet)
+  await warten()
+  fehlt.takt()
+  await warten()
+  assert.equal(markiert(fehlt), 1)
+})
+
+await asyncTest('Nach dem Markieren fragt die Seite neu ab, auch wenn schon ein Abruf unterwegs ist', async () => {
+  let antworten
+  const unterwegs = new Promise((fertig) => {
+    antworten = fertig
+  })
+  const s = seite(speicher(), [{ status: 200 }, unterwegs, { notifications: [], count: 0 }], {
+    zusatz: `?benachrichtigung=${KENNUNG}`,
+  })
+  await warten()
+  assert.equal(s.abrufe.length, 2, 'der erste Abruf läuft noch')
+  antworten({ notifications: [meldung(1, T1)], count: 1 })
+  await warten()
+  assert.deepEqual([s.abrufe.length, s.dokument.title], [3, 'Aufgaben | Fraktion'])
+})
+
+/** Der Service Worker fragt, ob die Seite die Benachrichtigung selbst zeigt; liefert ihre Antworten bis hierher */
+async function mitteilungEingetroffen(s) {
+  const antworten = []
+  s.arbeiter.message({ data: { art: 'benachrichtigung' }, ports: [{ postMessage: (wert) => antworten.push(wert.zeigt) }] })
+  assert.deepEqual(antworten, [], 'erst nach dem Abruf')
+  await warten()
+  return antworten
+}
+
+await asyncTest('Push-Mitteilung: Die Seite sagt nur zu, was sie wirklich zeigt', async () => {
+  const mitStand = () => {
+    const browser = speicher()
+    browser.setItem(SCHLUESSEL, T1)
+    return browser
+  }
+  // Ein Abruf ist schon unterwegs und kennt die neue Benachrichtigung noch nicht: Der zweite bringt sie
+  let antworten
+  const unterwegs = new Promise((fertig) => {
+    antworten = fertig
+  })
+  const s = seite(mitStand(), [unterwegs, { notifications: [meldung(2, T2)], count: 1 }])
+  await warten()
+  const zusagen = []
+  s.arbeiter.message({ data: { art: 'benachrichtigung' }, ports: [{ postMessage: (wert) => zusagen.push(wert.zeigt) }] })
+  await warten()
+  assert.deepEqual([zusagen, s.abrufe.length], [[], 1])
+  antworten({ notifications: [], count: 0 })
+  await warten()
+  assert.deepEqual([zusagen, s.abrufe.length, s.gezeigt.length], [[true], 2, 1])
+
+  // Der Abruf scheitert: Die Mitteilung des Geräts übernimmt
+  const ohneNetz = seite(mitStand(), [{ notifications: [], count: 0 }, OHNE_NETZ])
+  await warten()
+  assert.deepEqual(await mitteilungEingetroffen(ohneNetz), [false])
+
+  // Erster Besuch in diesem Browser: Die Seite holt nichts nach, sie merkt sich nur den Stand
+  const neu = seite(speicher(), [OHNE_NETZ, { notifications: [meldung(1, T1)], count: 1 }])
+  await warten()
+  assert.deepEqual(await mitteilungEingetroffen(neu), [false])
+  assert.deepEqual(neu.gezeigt, [])
+})
+
+await asyncTest('Push-Mitteilung bei offener Seite: Die Seite fragt ab und zeigt sie selbst, im Hintergrund nicht', async () => {
+  for (const sichtbar of [true, false]) {
+    const s = seite(speicher(), [], { sichtbar })
+    await warten()
+    assert.deepEqual(await mitteilungEingetroffen(s), [sichtbar])
+    s.arbeiter.message({ data: { art: 'geoeffnet', ziel: `https://mandari.example/work/fraktion/tasks/?benachrichtigung=${KENNUNG}` }, ports: [] })
+    await warten()
+    assert.equal(s.abrufe.filter((adresse) => adresse === GELESEN_ADRESSE).length, 1)
+    assert.deepEqual(s.adressen, [], 'die offene Seite behält ihre Adresse')
+  }
 })
 
 await asyncTest('Zahl im Seitentitel folgt dem Stand, auch wenn sie sich ändert', async () => {

@@ -467,6 +467,12 @@ entschlüsselten Werten, **nur im Speicher**. Sie speichern nichts im Klartext u
   Grenze: Nach dem Löschen eines Kontos bleiben `email_index` (in den Sicherungen bis zu deren Frist) und der
   Indexschlüssel bestehen. Die Adresse ist dann nicht mehr lesbar; wer Hauptschlüssel und Sicherung hat, könnte
   aber eine vermutete Adresse daran prüfen.
+- **Geräte für Push-Mitteilungen** (Issue #1987, `work.PushGeraet`): Adresse beim Pushdienst, Schlüssel des Browsers und
+  Gerätename mit dem Personenschlüssel. Die Kennung des Geräts ist der gekürzte Blind-Index der Adresse
+  (`blind_index_plattform`, Zweck `push.ziel`). Der Inhalt einer Mitteilung ist nach RFC 8291 für das Gerät verschlüsselt
+  (ECDH auf P-256, HKDF, AES-128-GCM; Bibliothek `http-ece`). Das Schlüsselpaar, mit dem sich die Installation beim
+  Pushdienst ausweist (VAPID, RFC 8292), entsteht zufällig beim ersten Gebrauch und liegt mit dem
+  Hauptschlüssel eingepackt in der Datenbank (`common.Indexschluessel`, Zweck `push.vapid`).
 - **Session-Person** (Issue #1696): Adresse, Telefon, Anschrift und Bankverbindung mit dem Personenschlüssel
   (`telefon`, `anschrift`, `kontoinhaber`, `iban`, `bic`; die binäre Altablage `*_encrypted` zieht
   `inhalte_verschluesseln` um). Namen, Titel und Anrede mit dem Mandantenschlüssel: Sie bleiben nach dem

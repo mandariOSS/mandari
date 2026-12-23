@@ -62,6 +62,9 @@ GUEST_ALLOWED = {
     "notifications_mark_all_read",
     "notification_count",
     "notification_latest",
+    # Push-Mitteilungen auf dem eigenen Gerät: Es gehört der Person, nicht der Organisation, und wird nach einer neuen
+    # Anmeldung auf der ersten Seite in Work erneuert, auch wenn sie dort Gast ist (#1987; test_push.py, test_gast_…)
+    "push_geraet",
 }
 # Kein Org-Kontext (Redirect-Helfer bzw. öffentliche Einladungsannahme)
 SKIP = {"root", "accept_invitation"}

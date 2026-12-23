@@ -452,6 +452,7 @@ def work_faction_protocol(org: Any, make_member: Any) -> dict[str, Any]:
 
 def work_notification(org: Any, make_member: Any) -> dict[str, Any]:
     from apps.work.notifications.models import Notification
+    from apps.work.notifications.zustellung import link_mit_kennung
 
     recipient = _member(org, make_member, "anna@example.org", "Anna", "Beispiel")
     actor = _member(org, make_member, "bernd@example.org", "Bernd", "Muster")
@@ -466,10 +467,37 @@ def work_notification(org: Any, make_member: Any) -> dict[str, Any]:
     )
     return {
         "notification": notification,
-        "recipient": recipient,
+        "ziel": link_mit_kennung(notification),
+        "betreff": f"{notification.title} ({org.name})",
+        "organisation": org,
         "actor": actor,
-        "site_name": "Mandari Work",
         "base_url": SITE_URL,
+        "einstellungen_url": f"{SITE_URL}/work/{org.slug}/notifications/preferences/",
+        "abbestellen_url": f"{SITE_URL}/work/benachrichtigungen/abbestellen/token/",
+    }
+
+
+def work_notification_sammlung(org: Any, make_member: Any) -> dict[str, Any]:
+    """Zusammenfassung mehrerer Benachrichtigungen (Issue #1987)."""
+    kontext = work_notification(org, make_member)
+    erste = kontext["notification"]
+    erste.created_at = WHEN
+    zweite = _ns(
+        title="Sitzung verschoben",
+        message="Der Ausschuss für Planung tagt am 01.10.2026 um 18:00 Uhr statt um 17:00 Uhr.",
+        actor=None,
+        created_at=WHEN,
+    )
+    return {
+        **kontext,
+        "betreff": f"Tageszusammenfassung: 27 Benachrichtigungen ({org.name})",
+        "zusammenfassung": "daily",
+        "gruppen": [
+            {"titel": "Sitzungen und Termine", "eintraege": [{"benachrichtigung": zweite, "ziel": ""}]},
+            {"titel": "Aufgaben", "eintraege": [{"benachrichtigung": erste, "ziel": kontext["ziel"]}]},
+        ],
+        "weitere": 25,
+        "uebersicht_url": f"{SITE_URL}/work/{org.slug}/notifications/",
     }
 
 
@@ -786,6 +814,7 @@ CASES = [
     MailCase("work_faction_agenda_reminder", "work/faction/email/agenda_reminder.html", work_faction_agenda_reminder),
     MailCase("work_faction_protocol", "work/faction/email/protocol.html", work_faction_protocol),
     MailCase("work_notification", "work/notifications/email/notification.html", work_notification),
+    MailCase("work_notification_sammlung", "work/notifications/email/sammlung.html", work_notification_sammlung),
     MailCase("work_org_invitation", "work/organization/email/invitation.html", work_org_invitation),
     MailCase("work_org_guest_access", "work/organization/email/guest_access.html", work_org_guest_access),
     MailCase(

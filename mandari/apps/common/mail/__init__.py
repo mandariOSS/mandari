@@ -10,6 +10,7 @@ Mail-Dienst der Plattform (Issue #528): der einzige Einstieg für ausgehende Mai
         organization=org,                      # Versandweg und Mandantenschlüssel (optional)
         attachments=[("sitzung.ics", ics, "text/calendar")],
         idempotency_key=f"{ereignis}:{empfaenger}",   # optional: dieselbe Mail nur einmal
+        headers={"Auto-Submitted": "auto-generated"},  # optional: weitere Kopfzeilen
     )
 
 - **Vorlagen:** ``render_email`` (Basis-Layout, Inliner, Textfassung) bzw. ``send_template``.
@@ -95,6 +96,7 @@ def send(
     idempotency_key: str | None = None,
     fail_silently: bool = False,
     sofort: bool = False,
+    headers: Mapping[str, str] | None = None,
 ) -> bool:
     """Eine Mail senden bzw. zum Versand in den Postausgang legen (siehe Moduldokumentation).
 
@@ -117,6 +119,7 @@ def send(
             from_email=from_email or None,
             reply_to=tuple(adresse for adresse in reply_to or () if adresse),
             attachments=tuple(Attachment.of(anhang) for anhang in attachments or ()),
+            headers=tuple((name, wert) for name, wert in (headers or {}).items() if wert),
         )
         grenze = int(getattr(settings, "MAIL_QUEUE_MAX_BYTES", DEFAULT_QUEUE_MAX_BYTES))
         weg = config.resolve(organization, via_organization=via_organization)

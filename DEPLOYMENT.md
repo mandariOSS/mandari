@@ -1182,6 +1182,8 @@ Auftrag an, auch mit mehreren Workern; ein verpasster Termin wird einmal nachgeh
 | `apps.work.schedules.verwaltung_rueckmeldungen_abrufen` | alle `WORK_VERWALTUNG_RUECKMELDUNG_INTERVAL_MINUTES` (15) min | Rückmeldestand von Einreichungen bei einer Verwaltung in einer anderen mandari-Installation über deren Session-API v1, mit Wartezeiten der Gegenstelle (Issue #542) |
 | `apps.work.schedules.e2e_fruehere_sicherungen_loeschen` | alle `WORK_E2E_CLEANUP_INTERVAL_MINUTES` (360) min | Ende-zu-Ende-Verschlüsselung: frühere Schlüsselsicherung und früheren Tresor nach dem Neueinrichten nach 30 Tagen löschen (Issue #1697) |
 | `apps.work.schedules.suchindex_aufraeumen` | täglich | Suchindex der eigenen Inhalte: Grabsteine löschen, die älter als zwei Tage und als der Schnappschuss ihrer Organisation sind; nur mit `WORK_SUCHE=aktiv` (Issue #1698, `docs/WORK.md` Abschnitt 4) |
+| `apps.work.schedules.benachrichtigungen_buendeln` | jede Minute | fällige Benachrichtigungen je Person zu einer Mail zusammenfassen: gesammelt nach der ersten, nach der Ruhezeit, täglich oder wöchentlich (Issue #1987, `docs/WORK.md` Abschnitt 5) |
+| `apps.work.schedules.push_geraete_aufraeumen` | täglich | Geräte für Push-Mitteilungen löschen, deren Anmeldung abgelaufen oder beendet ist (Issue #1987) |
 | `apps.events.schedules.idempotenzschluessel_aufraeumen` | täglich 03:40 | Idempotenzschlüssel nach `EVENTS_IDEMPOTENCY_RETENTION_DAYS` |
 | `apps.events.schedules.auftraege_aufraeumen` | täglich 03:50 | beendete Aufträge: erledigte nach `EVENTS_TASKS_DONE_RETENTION_DAYS` (14), tote und fehlgeschlagene nach `EVENTS_TASKS_DEAD_RETENTION_DAYS` (90) Tagen |
 | `befehl:events_purge` | täglich 04:10, nur mit `EVENTS_JOURNAL_PURGE_ENABLED` (Standard aus) | Journal nach `EVENTS_JOURNAL_RETENTION_DAYS` (90), nie über den kleinsten Cursor; `docs/MONITORING.md`, „Nachspielen und Aufräumen des Journals“ |
@@ -1256,7 +1258,10 @@ Ladung (`session.ladung`, Zustellung je Empfänger). Ebenfalls sofort gehen Mail
 einer Organisation, die keinen Ersatzweg über mandari erlaubt: Ihr Scheitern muss in der Oberfläche
 sichtbar bleiben. Benachrichtigungsmails (`work.benachrichtigung`) entstehen in einem eigenen Auftrag;
 passt ihre Art zu `MAIL_QUEUE`, legt er sie in den Postausgang (ein Schlüssel je Benachrichtigung, Issue
-#529), sonst versendet er sie direkt. Vor jedem Versandversuch prüft der Postausgang, ob die Empfängerin noch
+#529), sonst versendet er sie direkt. Mehrere kurz nacheinander, nach einer Ruhezeit oder als Zusammenfassung kommen
+in einer Mail (Zeitplan `benachrichtigungen_buendeln`, `WORK_BENACHRICHTIGUNG_BUENDELN_MINUTEN`, `docs/WORK.md` Abschnitt 5,
+Issue #1987). Push-Mitteilungen auf Geräten (`push_an_geraet`, `push_nach_ruhezeit`) laufen ebenfalls in der Warteschlange
+`mail` und brauchen ausgehendes HTTPS zu den Pushdiensten der Browser (`WEB_PUSH`, Issue #1987). Vor jedem Versandversuch prüft der Postausgang, ob die Empfängerin noch
 aktiv ist und den Bezug sehen darf; sonst verwirft er die Mail (`mandari_mail_total{result="dropped"}`). Vorübergehende SMTP-Antworten (4xx, etwa Greylisting) werden
 wiederholt, nur dauerhafte (5xx) beenden den Versand sofort.
 

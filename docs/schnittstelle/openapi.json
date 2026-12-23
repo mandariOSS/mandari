@@ -35278,6 +35278,314 @@
         ]
       }
     },
+    "/api/mandari/v1/work/{mandant}/befehle/work.push_device.register/v1": {
+      "post": {
+        "operationId": "befehl_work_push_device_register_v1",
+        "summary": "Gerät für Push-Mitteilungen einrichten",
+        "description": "Richtet einen Browser oder die installierte App für Push-Mitteilungen ein oder erneuert das Abonnement (PushSubscription nach W3C Push API). Das Gerät gilt für alle Organisationen der Person und hängt an der genannten Anmeldung: Endet sie, kommen keine Mitteilungen mehr. Zulässig sind nur die Pushdienste der Browserhersteller (422). Adresse und Schlüssel sind verschlüsselt gespeichert, die Quittung nennt sie nie. Nur die Person selbst, nicht eine Anwendung mit Access-Token (403). Recht in der Organisation: aktive Mitgliedschaft, auch als Gast; der Befehl ändert nur Eigenes der handelnden Person. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.push_device.register",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.work"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.push_device.register.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/work/{mandant}/befehle/work.push_device.remove/v1": {
+      "post": {
+        "operationId": "befehl_work_push_device_remove_v1",
+        "summary": "Gerät für Push-Mitteilungen entfernen",
+        "description": "Beendet die Push-Mitteilungen auf einem eigenen Gerät. Geräte anderer sind 404. Nur die Person selbst, nicht eine Anwendung mit Access-Token (403). Recht in der Organisation: aktive Mitgliedschaft, auch als Gast; der Befehl ändert nur Eigenes der handelnden Person. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.push_device.remove",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.work"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.push_device.remove.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/work/{mandant}/befehle/work.push_device.test/v1": {
+      "post": {
+        "operationId": "befehl_work_push_device_test_v1",
+        "summary": "Probemitteilung schicken",
+        "description": "Schickt eine Probemitteilung an ein eigenes Gerät. Geräte anderer sind 404. Nur die Person selbst, nicht eine Anwendung mit Access-Token (403). Recht in der Organisation: aktive Mitgliedschaft, auch als Gast; der Befehl ändert nur Eigenes der handelnden Person. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.push_device.test",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.work"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.push_device.test.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/work/{mandant}/befehle/work.push_device.update/v1": {
+      "post": {
+        "operationId": "befehl_work_push_device_update_v1",
+        "summary": "Gerät für Push-Mitteilungen ändern",
+        "description": "Legt fest, ob die Mitteilungen auf einem eigenen Gerät Titel und Text zeigen. Geräte anderer sind 404. Nur die Person selbst, nicht eine Anwendung mit Access-Token (403). Recht in der Organisation: aktive Mitgliedschaft, auch als Gast; der Befehl ändert nur Eigenes der handelnden Person. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.push_device.update",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.work"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.push_device.update.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
     "/api/mandari/v1/work/{mandant}/befehle/work.revision.restore/v1": {
       "post": {
         "operationId": "befehl_work_revision_restore_v1",
@@ -81958,6 +82266,11 @@
               "never"
             ]
           },
+          "push_enabled": {
+            "title": "Push",
+            "description": "Benachrichtigungen als Push-Mitteilung auf den eingerichteten Geräten.",
+            "type": "boolean"
+          },
           "quiet_hours_enabled": {
             "title": "Ruhezeiten",
             "description": "In der Ruhezeit kommen keine Benachrichtigungen.",
@@ -81977,7 +82290,7 @@
           },
           "types": {
             "title": "Arten",
-            "description": "Je Art der Benachrichtigung, ob sie in Work (in_app) und per E-Mail (email) kommt.",
+            "description": "Je Art der Benachrichtigung, ob sie in Work (in_app), per E-Mail (email) und als Push-Mitteilung (push) kommt.",
             "type": "object",
             "maxProperties": 100,
             "propertyNames": {
@@ -81994,6 +82307,10 @@
                 },
                 "email": {
                   "description": "Per E-Mail benachrichtigen.",
+                  "type": "boolean"
+                },
+                "push": {
+                  "description": "Als Push-Mitteilung benachrichtigen.",
                   "type": "boolean"
                 }
               }
@@ -83186,6 +83503,152 @@
             "past_days": 30,
             "future_days": 90,
             "allowed_origins": "https://fraktion.example.org"
+          }
+        ]
+      },
+      "befehl.work.push_device.register.v1": {
+        "title": "Gerät für Push-Mitteilungen einrichten",
+        "description": "Richtet einen Browser oder die installierte App für Push-Mitteilungen ein oder erneuert das Abonnement (PushSubscription nach W3C Push API). Das Gerät gilt für alle Organisationen der Person und hängt an der genannten Anmeldung: Endet sie, kommen keine Mitteilungen mehr. Zulässig sind nur die Pushdienste der Browserhersteller (422). Adresse und Schlüssel sind verschlüsselt gespeichert, die Quittung nennt sie nie. Nur die Person selbst, nicht eine Anwendung mit Access-Token (403). Recht in der Organisation: aktive Mitgliedschaft, auch als Gast; der Befehl ändert nur Eigenes der handelnden Person. Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "personenbezogen",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "session",
+          "endpoint",
+          "p256dh",
+          "auth"
+        ],
+        "properties": {
+          "session": {
+            "title": "Anmeldung",
+            "description": "Kennung der laufenden Anmeldung auf diesem Gerät.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "endpoint": {
+            "title": "Adresse",
+            "description": "Adresse des Abonnements beim Pushdienst (endpoint), https; liegt verschlüsselt.",
+            "type": "string",
+            "maxLength": 1000,
+            "x-content": true
+          },
+          "p256dh": {
+            "title": "Öffentlicher Schlüssel",
+            "description": "Öffentlicher Schlüssel des Browsers (keys.p256dh), Base64url.",
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_=-]{80,100}$"
+          },
+          "auth": {
+            "title": "Geheimnis",
+            "description": "Geheimnis des Abonnements (keys.auth), Base64url.",
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_=-]{20,30}$"
+          },
+          "name": {
+            "title": "Name",
+            "description": "Bezeichnung des Geräts in der Liste.",
+            "type": "string",
+            "maxLength": 120,
+            "x-content": true
+          },
+          "show_content": {
+            "title": "Titel und Text anzeigen",
+            "description": "Titel und Text der Benachrichtigung auch auf dem Sperrbildschirm zeigen; sonst nur ihre Art und die Organisation.",
+            "type": "boolean"
+          }
+        },
+        "examples": [
+          {
+            "session": "0b9f2c3a-6d1e-4c57-9a55-1f0f6f2f8a10",
+            "endpoint": "https://updates.push.services.mozilla.com/wpush/v2/beispiel",
+            "p256dh": "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
+            "auth": "BTBZMqHH6r4Tts7J_aSIgg",
+            "name": "Firefox auf Windows PC",
+            "show_content": false
+          }
+        ]
+      },
+      "befehl.work.push_device.remove.v1": {
+        "title": "Gerät für Push-Mitteilungen entfernen",
+        "description": "Beendet die Push-Mitteilungen auf einem eigenen Gerät. Geräte anderer sind 404. Nur die Person selbst, nicht eine Anwendung mit Access-Token (403). Recht in der Organisation: aktive Mitgliedschaft, auch als Gast; der Befehl ändert nur Eigenes der handelnden Person. Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "personenbezogen",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device"
+        ],
+        "properties": {
+          "device": {
+            "title": "Gerät",
+            "description": "Kennung des Geräts.",
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "examples": [
+          {
+            "device": "0b9f2c3a-6d1e-4c57-9a55-1f0f6f2f8a10"
+          }
+        ]
+      },
+      "befehl.work.push_device.test.v1": {
+        "title": "Probemitteilung schicken",
+        "description": "Schickt eine Probemitteilung an ein eigenes Gerät. Geräte anderer sind 404. Nur die Person selbst, nicht eine Anwendung mit Access-Token (403). Recht in der Organisation: aktive Mitgliedschaft, auch als Gast; der Befehl ändert nur Eigenes der handelnden Person. Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "personenbezogen",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device"
+        ],
+        "properties": {
+          "device": {
+            "title": "Gerät",
+            "description": "Kennung des Geräts.",
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "examples": [
+          {
+            "device": "0b9f2c3a-6d1e-4c57-9a55-1f0f6f2f8a10"
+          }
+        ]
+      },
+      "befehl.work.push_device.update.v1": {
+        "title": "Gerät für Push-Mitteilungen ändern",
+        "description": "Legt fest, ob die Mitteilungen auf einem eigenen Gerät Titel und Text zeigen. Geräte anderer sind 404. Nur die Person selbst, nicht eine Anwendung mit Access-Token (403). Recht in der Organisation: aktive Mitgliedschaft, auch als Gast; der Befehl ändert nur Eigenes der handelnden Person. Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "personenbezogen",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "device",
+          "show_content"
+        ],
+        "properties": {
+          "device": {
+            "title": "Gerät",
+            "description": "Kennung des Geräts.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "show_content": {
+            "title": "Titel und Text anzeigen",
+            "description": "Titel und Text der Benachrichtigung auch auf dem Sperrbildschirm zeigen; sonst nur ihre Art und die Organisation.",
+            "type": "boolean"
+          }
+        },
+        "examples": [
+          {
+            "device": "0b9f2c3a-6d1e-4c57-9a55-1f0f6f2f8a10",
+            "show_content": true
           }
         ]
       },

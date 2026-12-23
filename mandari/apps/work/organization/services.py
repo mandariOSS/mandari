@@ -1991,11 +1991,13 @@ def notification_preferences_from_form(form: Mapping[str, str]) -> dict[str, Any
 def update_notification_preferences(membership: Membership, **angaben: Any) -> NotificationPreference:
     """
     Kanal-, Ruhezeit- und Typ-Einstellungen übernehmen; nur die genannten Angaben ändern sich. Beginn und Ende der
-    Ruhezeit gelten nur bei eingeschalteter Ruhezeit. ``types`` nennt je Art ``in_app`` und ``email``; Arten, die es
-    nicht nennt, behalten ihren Stand (Issue #423).
+    Ruhezeit gelten nur bei eingeschalteter Ruhezeit. ``types`` nennt je Art ``in_app``, ``email`` und ``push``; Arten
+    und Wege, die es nicht nennt, behalten ihren Stand (Issue #423).
     """
+    from apps.work.notifications.models import KANAELE
+
     prefs = ensure_notification_preferences(membership)
-    for feld in ("email_enabled", "email_digest", "quiet_hours_enabled"):
+    for feld in ("email_enabled", "email_digest", "push_enabled", "quiet_hours_enabled"):
         if feld in angaben:
             setattr(prefs, feld, angaben[feld])
     if prefs.quiet_hours_enabled:
@@ -2006,10 +2008,14 @@ def update_notification_preferences(membership: Membership, **angaben: Any) -> N
     for ntype, kanaele in dict(angaben.get("types") or {}).items():
         bisher = type_settings.get(ntype)
         neu = dict(bisher) if isinstance(bisher, dict) else {}
-        neu.update({kanal: bool(wert) for kanal, wert in dict(kanaele).items() if kanal in ("in_app", "email")})
+        neu.update({kanal: bool(wert) for kanal, wert in dict(kanaele).items() if kanal in KANAELE})
         type_settings[ntype] = neu
     prefs.type_settings = type_settings
     prefs.save()
+    # Schon Vorgemerktes folgt der neuen Einstellung (Issue #1987)
+    from apps.work.notifications.zustellung import neu_planen
+
+    neu_planen(membership)
     return prefs
 
 

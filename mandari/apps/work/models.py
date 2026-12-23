@@ -50,6 +50,7 @@ from apps.work.notifications.models import (
     Notification,
     NotificationPreference,
     NotificationType,
+    PushGeraet,
 )
 
 # Organization
@@ -139,6 +140,7 @@ __all__ = [
     # Notifications
     "Notification",
     "NotificationPreference",
+    "PushGeraet",
     "NotificationType",
     # Organization
     "MemberChangeRequest",
