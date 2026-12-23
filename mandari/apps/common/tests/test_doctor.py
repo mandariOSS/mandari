@@ -547,7 +547,16 @@ def _systemeinstellungen(**felder: Any) -> SiteSettings:
     return site
 
 
-@pytest.mark.django_db
+@pytest.fixture
+def ohne_systemeinstellungen(db: None) -> None:
+    """
+    Keine Zeile der Systemeinstellungen: Tests mit eigenen Threads schreiben an der Transaktion des Tests vorbei. Lief
+    eine solche Datei vorher auf demselben Worker, kann die Zeile (``SiteSettings.get_settings``) schon da sein.
+    """
+    SiteSettings.objects.all().delete()
+
+
+@pytest.mark.usefixtures("ohne_systemeinstellungen")
 def test_smtp_ohne_mailserver_ist_uebersprungen_und_legt_nichts_an(settings: Any) -> None:
     settings.MAIL_BACKEND = "apps.common.email_backend.SiteSettingsEmailBackend"
     settings.SMTP_FALLBACK = {**settings.SMTP_FALLBACK, "host": ""}
@@ -587,7 +596,7 @@ def test_smtp_verbindet_meldet_sich_an_und_sendet_nichts(mailserver: type[_Mails
     ]
 
 
-@pytest.mark.django_db
+@pytest.mark.usefixtures("ohne_systemeinstellungen")
 def test_smtp_zugang_aus_der_umgebung(settings: Any, mailserver: type[_Mailserver]) -> None:
     settings.MAIL_BACKEND = "apps.common.email_backend.SiteSettingsEmailBackend"
     settings.SMTP_FALLBACK = {
