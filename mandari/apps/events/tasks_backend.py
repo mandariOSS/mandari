@@ -29,7 +29,7 @@ Ergebniscode (``ok``, Ausnahmeklasse oder ``zeitgrenze``).
 from __future__ import annotations
 
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, Final, ParamSpec, TypeVar
@@ -343,6 +343,20 @@ def enqueue_once(task: Task[P, R], idempotency_key: str, /, *args: P.args, **kwa
     if isinstance(backend, JournalBackend):
         return backend.enqueue_once(task, idempotency_key, args, kwargs)
     return task.enqueue(*args, **kwargs)
+
+
+def pending_keys(task: Task[..., Any], idempotency_keys: Collection[str]) -> set[str]:
+    """Welche dieser Idempotenzschlüssel (``enqueue_once``) gehören zu einem Auftrag, der noch wartet oder läuft?
+
+    Für Fachmodule, die nach einem endgültig gescheiterten Auftrag selbst neu planen. Ohne Journal gibt es keine
+    Aufzeichnung und damit nichts, was noch liefe.
+    """
+    praefix = f"{task.module_path}:"
+    zeilen = TaskRow.objects.filter(
+        idempotency_key__in=[praefix + schluessel for schluessel in idempotency_keys],
+        status__in=(TaskStatus.WARTEND, TaskStatus.LAEUFT),
+    )
+    return {str(wert).removeprefix(praefix) for wert in zeilen.values_list("idempotency_key", flat=True)}
 
 
 #: Aufbewahrung beendeter Aufträge (ADR A4): erledigte 14 Tage, tote und endgültig fehlgeschlagene 90 Tage.

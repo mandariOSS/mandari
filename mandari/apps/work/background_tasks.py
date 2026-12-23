@@ -112,6 +112,7 @@ def send_notification_email_task(notification_id: str):
     grund = zustellung.noch_zustellen(notification, prefs)
     if grund is not None:
         logger.info("Notification email %s skipped, %s", notification_id, grund)
+        Notification.objects.filter(pk=notification.pk).update(email_ab=None, email_buendel=None)
         return
 
     # Inzwischen auf eine Zusammenfassung umgestellt oder in der Ruhezeit: mit ihr bzw. danach zustellen

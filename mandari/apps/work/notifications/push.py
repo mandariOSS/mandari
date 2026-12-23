@@ -298,12 +298,20 @@ def nutzlast(offen: Sequence[Notification], geraet: PushGeraet) -> dict[str, Any
 # ---------------------------------------------------------------------------
 
 
+def _entfernen(geraet: PushGeraet) -> None:
+    """
+    Gerät löschen, wie es geprüft wurde. Hat inzwischen eine andere Anmeldung in diesem Browser Mitteilungen eingeschaltet,
+    trägt ihr Eintrag dieselbe Kennung und bleibt.
+    """
+    PushGeraet.objects.filter(pk=geraet.pk, sitzung_id=geraet.sitzung_id).delete()
+
+
 def _abgeben(geraet: PushGeraet, daten: dict[str, Any], *, eilig: bool, ttl: int) -> bool:
     """An den Pushdienst geben; ``False``, wenn das Gerät nichts mehr bekommt. Ein erloschenes Gerät wird entfernt."""
     if isinstance(geraet.abo, UnlesbarJSON):
         raise webpush.PushFehlgeschlagenError("Personenschlüssel gerade nicht zu haben")
     if not geraet.abo or not anmeldung_gilt(geraet.sitzung, geraet.user):
-        geraet.delete()
+        _entfernen(geraet)
         return False
     try:
         webpush.senden(
@@ -315,7 +323,7 @@ def _abgeben(geraet: PushGeraet, daten: dict[str, Any], *, eilig: bool, ttl: int
         )
     except webpush.AboErloschenError as exc:
         logger.info("Push-Gerät %s entfernt, Abonnement erloschen (%s)", geraet.pk, exc)
-        geraet.delete()
+        _entfernen(geraet)
         return False
     except webpush.AboUngueltigError:
         # Der Pushdienst steht nicht (mehr) auf der Liste dieser Installation

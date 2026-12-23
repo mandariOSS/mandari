@@ -14,7 +14,7 @@ Benachrichtigungen bleiben ohne Planung, zu ihnen geht keine Mail nachträglich 
 from django.db import migrations, models
 
 INDIZES = {
-    "work_notif_mail_offen": '("email_ab") WHERE ("email_ab" IS NOT NULL AND "email_buendel" IS NULL)',
+    "work_notif_mail_offen": '("email_ab") WHERE ("email_ab" IS NOT NULL AND NOT "email_sent")',
     "work_notif_mail_person": '("recipient_id", "email_ab") WHERE "email_ab" IS NOT NULL',
     "work_notif_mail_buendel": '("email_buendel") WHERE "email_buendel" IS NOT NULL',
 }
@@ -75,7 +75,7 @@ class Migration(migrations.Migration):
                     model_name="notification",
                     index=models.Index(
                         fields=["email_ab"],
-                        condition=models.Q(("email_ab__isnull", False), ("email_buendel__isnull", True)),
+                        condition=models.Q(("email_ab__isnull", False), ("email_sent", False)),
                         name="work_notif_mail_offen",
                     ),
                 ),

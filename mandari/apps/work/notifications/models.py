@@ -272,10 +272,10 @@ class Notification(Mandantenbezug, models.Model):
             models.Index(fields=["recipient", "is_read", "-created_at"]),
             models.Index(fields=["recipient", "notification_type"]),
             models.Index(fields=["created_at"]),
-            # Teilindizes der Zustellung (work/0126, CONCURRENTLY angelegt): wartende Mails; letzte Mail je Person
+            # Teilindizes der Zustellung (work/0126, CONCURRENTLY angelegt): noch nicht Versendetes; letzte Mail je Person
             models.Index(
                 fields=["email_ab"],
-                condition=models.Q(email_ab__isnull=False, email_buendel__isnull=True),
+                condition=models.Q(email_ab__isnull=False, email_sent=False),
                 name="work_notif_mail_offen",
             ),
             models.Index(

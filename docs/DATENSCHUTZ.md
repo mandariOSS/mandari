@@ -374,6 +374,9 @@ Microsoft (Edge). Diese Unternehmen haben ihren Sitz in den USA.
 - **Gelöscht** wird der Eintrag beim Ausschalten, beim Abmelden, mit dem Konto und wenn der Dienst das Gerät als
   abgemeldet meldet. Läuft die Anmeldung ab, geht nichts mehr hinaus; den Eintrag löscht spätestens am nächsten Tag
   `push_geraete_aufraeumen` (ohne Worker `python manage.py benachrichtigungen_versenden`).
+- **Schon Übergebenes** lässt sich nicht zurückholen: War das Gerät beim Abmelden offline, kann eine vorher verschickte
+  Mitteilung noch bis zu zwölf Stunden nach ihrem Versand erscheinen. Ohne ausdrückliche Wahl nennt sie nur Art und
+  Organisation.
 - **Auskunft:** Der Datenexport nennt Gerätename, Dienst, Wahl und Zeitpunkte.
 - **Pflicht des Betreibers:** Die Datenschutzerklärung der Installation muss die Dienste nennen. Wer Push nicht anbieten
   will, setzt `WEB_PUSH=false`.

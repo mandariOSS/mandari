@@ -15,8 +15,10 @@ Mail, zu der eine Benachrichtigung gehört: ihre eigene Kennung bei einer einzel
 leer ist, wartet sie auf den Zeitplan ``benachrichtigungen_buendeln`` (``apps/work/schedules.py``, jede Minute).
 
 Ohne Worker (``TASKS_BACKEND=immediate``) gibt es keinen Zeitplan. Dann gehen Mails wie bisher sofort und einzeln;
-Zusammenfassungen und Mails nach der Ruhezeit verschickt ``manage.py benachrichtigungen_versenden`` (Crontab). Der Befehl
-wiederholt auch, was sich nicht versenden ließ; mit Worker übernimmt das dessen Warteschlange.
+Zusammenfassungen und Mails nach der Ruhezeit verschickt ``manage.py benachrichtigungen_versenden`` (Crontab).
+
+Gescheitertes geht nicht verloren: Mit Worker wiederholt es die Warteschlange. Gibt sie auf (oder gibt es keine), nimmt der
+nächste Lauf die Benachrichtigung in eine neue Mail auf, höchstens ``AUFGEBEN_NACH`` lang.
 
 Abbestellen (RFC 8058): Jede Mail trägt einen signierten Link, mit dem das Mailprogramm oder die Person ohne Anmeldung
 die Mails einer Organisation beendet oder auf eine Zusammenfassung umstellt (``abbestell_link``, ``umstellen``).
@@ -46,7 +48,7 @@ from .models import ANNOUNCEMENT_WITHDRAWN_KEY, PREFERENCE_CATEGORIES, Notificat
 logger = logging.getLogger(__name__)
 
 #: Mailart und Präfix des Idempotenzschlüssels im Postausgang: ``…:<kennung>`` für eine einzelne Benachrichtigung,
-#: ``…:buendel:<kennung>`` für mehrere in einer Mail
+#: ``…:buendel:<kennung>:<anzahl>`` für mehrere in einer Mail
 MAILART: Final = "work.benachrichtigung"
 SCHLUESSEL: Final = f"{MAILART}:"
 SCHLUESSEL_BUENDEL: Final = f"{SCHLUESSEL}buendel:"
@@ -60,8 +62,8 @@ HOECHSTENS_IN_MAIL: Final = 25
 #: Höchstens so viele Empfängerinnen je Lauf; der Rest folgt im nächsten
 EMPFAENGER_JE_LAUF: Final = 500
 
-#: Nur ohne Worker: Einen gescheiterten Versand versucht der nächste Lauf von ``benachrichtigungen_versenden`` erneut,
-#: frühestens nach dieser Zeit (er könnte noch laufen) und höchstens so lange nach dem geplanten Zeitpunkt
+#: Einen endgültig gescheiterten Versand nimmt der nächste Lauf wieder auf, frühestens nach dieser Zeit (ohne Worker könnte
+#: er noch laufen) und höchstens so lange nach dem geplanten Zeitpunkt
 ERNEUT_NACH: Final = timedelta(minutes=10)
 AUFGEBEN_NACH: Final = timedelta(days=1)
 
@@ -207,11 +209,12 @@ def planen(notification: Notification) -> None:
     from apps.events.tasks_backend import enqueue_once
     from apps.work.background_tasks import send_notification_email_task
 
-    auftrag = cast(Any, send_notification_email_task)
-    if notification.event_key:
-        enqueue_once(auftrag, notification.event_key, str(notification.id))
-    else:
-        auftrag.enqueue(str(notification.id))
+    enqueue_once(cast(Any, send_notification_email_task), _einzelschluessel(notification), str(notification.id))
+
+
+def _einzelschluessel(notification: Notification) -> str:
+    """Idempotenzschlüssel des Auftrags zu einer einzelnen Mail."""
+    return str(notification.event_key or notification.pk)
 
 
 def neu_planen(membership: Any) -> int:
@@ -252,16 +255,33 @@ def _vorgemerkt() -> Any:
 
 def _gescheiterte_vormerken(jetzt: datetime) -> None:
     """
-    Ohne Worker wiederholt niemand einen gescheiterten Versand (Mailserver nicht erreichbar, Prozess beendet): Was einer
-    Mail zugeordnet, aber nicht versendet ist, wartet wieder auf den Lauf. Nach ``AUFGEBEN_NACH`` steht es nur noch in
-    mandari.
+    Was einer Mail zugeordnet, aber nicht versendet ist und keinen Auftrag mehr hat, wartet wieder auf den Lauf: Der
+    Mailserver war zu lange nicht erreichbar, oder ohne Worker wiederholt niemand. Nach ``AUFGEBEN_NACH`` steht es nur
+    noch in mandari. An den Postausgang Übergebenes gilt als versendet (``senden``), um dessen Wiederholung kümmert er sich.
     """
-    Notification.objects.filter(
-        email_buendel__isnull=False,
-        email_sent=False,
-        email_ab__gt=jetzt - AUFGEBEN_NACH,
-        email_ab__lte=jetzt - ERNEUT_NACH,
-    ).update(email_buendel=None)
+    from apps.events.tasks_backend import pending_keys
+    from apps.work.background_tasks import benachrichtigungen_mailen, send_notification_email_task
+
+    zeilen = list(
+        Notification.objects.filter(
+            email_buendel__isnull=False,
+            email_sent=False,
+            email_ab__gt=jetzt - AUFGEBEN_NACH,
+            email_ab__lte=jetzt - ERNEUT_NACH,
+        )
+        .only("pk", "event_key", "email_buendel")
+        .order_by("email_ab")[:EMPFAENGER_JE_LAUF]
+    )
+    if not zeilen:
+        return
+    einzeln = {_einzelschluessel(zeile): zeile.email_buendel for zeile in zeilen if zeile.email_buendel == zeile.pk}
+    gesammelt = {str(zeile.email_buendel): zeile.email_buendel for zeile in zeilen if zeile.email_buendel != zeile.pk}
+    for auftrag, buendel in ((send_notification_email_task, einzeln), (benachrichtigungen_mailen, gesammelt)):
+        for schluessel in pending_keys(cast(Any, auftrag), buendel):
+            del buendel[schluessel]
+    Notification.objects.filter(email_buendel__in=[*einzeln.values(), *gesammelt.values()], email_sent=False).update(
+        email_buendel=None
+    )
 
 
 def buendeln(jetzt: datetime | None = None) -> dict[str, int]:
@@ -271,7 +291,7 @@ def buendeln(jetzt: datetime | None = None) -> dict[str, int]:
     Ist eine fällig, kommt alles Vorgemerkte der Person mit, sonst folgte kurz darauf die nächste Mail. Gelesenes
     entfällt. Mit Worker stehen Zuordnen und Einreihen in einer Transaktion: Ein Abbruch lässt nichts halb zugeordnet
     zurück. Ohne ihn geht die Mail gleich hier hinaus, nach der Transaktion; scheitert sie, sind die übrigen Personen
-    trotzdem an der Reihe, und der nächste Lauf versucht sie erneut (``_gescheiterte_vormerken``).
+    trotzdem an der Reihe. Endgültig Gescheitertes nimmt der Lauf wieder auf (``_gescheiterte_vormerken``).
     """
     from django.tasks import TaskResultStatus
 
@@ -281,8 +301,7 @@ def buendeln(jetzt: datetime | None = None) -> dict[str, int]:
     auftrag = cast(Any, benachrichtigungen_mailen)
     jetzt = jetzt or timezone.now()
     mit_worker = zeitplan_laeuft()
-    if not mit_worker:
-        _gescheiterte_vormerken(jetzt)
+    _gescheiterte_vormerken(jetzt)
     faellig = _vorgemerkt().filter(email_ab__lte=jetzt).order_by().values_list("recipient_id", flat=True).distinct()
     ergebnis = {"mails": 0, "benachrichtigungen": 0, "gelesen": 0}
     for recipient_id in list(faellig[:EMPFAENGER_JE_LAUF]):
@@ -348,23 +367,25 @@ def buendel_senden(kennung: str) -> int:
         # Seit dem Einreihen hat die Ruhezeit begonnen: danach mit allem, was bis dahin noch kommt
         Notification.objects.filter(pk__in=[zeile.pk for zeile in offen]).update(email_ab=ende, email_buendel=None)
         return 0
-    senden(offen, prefs, schluessel=f"{SCHLUESSEL_BUENDEL}{kennung}")
+    senden(offen, prefs, schluessel=f"{SCHLUESSEL_BUENDEL}{kennung}:{len(offen)}")
     return len(offen)
 
 
-def buendel_zustellen(kennung: str) -> bool:
+def buendel_zustellen(schluessel: str) -> bool:
     """
-    Prüfung des Postausgangs vor jedem Versuch: Darf die Sammelmail so noch hinaus?
+    Prüfung des Postausgangs vor jedem Versuch: Darf die Sammelmail ``<kennung>:<anzahl>`` so noch hinaus?
 
-    Hat die Person einen Eintrag inzwischen gelesen, die Art abbestellt oder den Bezug verloren, wird die ganze Mail
-    verworfen und der Rest neu vorgemerkt: Eine fertige Mail lässt sich nicht kürzen.
+    Hat die Person einen Eintrag inzwischen gelesen, die Art abbestellt oder den Bezug verloren oder ist einer gelöscht
+    (dann fehlt er in der Anzahl), wird die ganze Mail verworfen und der Rest neu vorgemerkt: Eine fertige Mail lässt sich
+    nicht kürzen.
     """
+    kennung, _, anzahl = schluessel.partition(":")
     zeilen = list(Notification.objects.filter(email_buendel=kennung).select_related("recipient__user"))
     if not zeilen:
         return False
     prefs = NotificationPreference.objects.filter(membership=zeilen[0].recipient).first()
     entfallen = [zeile.pk for zeile in zeilen if noch_zustellen(zeile, prefs) is not None]
-    if not entfallen:
+    if not entfallen and str(len(zeilen)) == anzahl:
         return True
     rest = [zeile.pk for zeile in zeilen if zeile.pk not in entfallen]
     neu: dict[str, Any] = {"email_buendel": None, "email_sent": False, "email_sent_at": None}
@@ -481,24 +502,30 @@ def inhalt(offen: Sequence[Notification], prefs: NotificationPreference | None) 
 
 
 def senden(offen: Sequence[Notification], prefs: NotificationPreference | None, *, schluessel: str) -> None:
-    """Eine Mail zu einer oder mehreren Benachrichtigungen derselben Mitgliedschaft versenden und vermerken."""
+    """
+    Eine Mail zu einer oder mehreren Benachrichtigungen derselben Mitgliedschaft versenden und vermerken.
+
+    Beides in einer Transaktion: Liegt die fertige Mail im Postausgang, gelten genau ihre Einträge als versendet. Ein
+    wiederholter Auftrag kann sie danach weder ändern noch Einträge aus ihr lösen, die der Postausgang dann nicht mehr prüfte.
+    """
     membership = offen[0].recipient
     vorlage, kontext = inhalt(offen, prefs)
     html, text = render_email(vorlage, kontext)
-    mail.send(
-        kind=MAILART,
-        subject=str(kontext["betreff"]),
-        body=text,
-        html_body=html,
-        to=[membership.user.email],
-        organization=membership.organization,
-        idempotency_key=schluessel,
-        headers=kopfzeilen(offen),
-    )
-    # Versendet bzw. zum Versand angenommen
-    Notification.objects.filter(pk__in=[zeile.pk for zeile in offen]).update(
-        email_sent=True, email_sent_at=timezone.now()
-    )
+    with transaction.atomic():
+        mail.send(
+            kind=MAILART,
+            subject=str(kontext["betreff"]),
+            body=text,
+            html_body=html,
+            to=[membership.user.email],
+            organization=membership.organization,
+            idempotency_key=schluessel,
+            headers=kopfzeilen(offen),
+        )
+        # Versendet bzw. zum Versand angenommen
+        Notification.objects.filter(pk__in=[zeile.pk for zeile in offen]).update(
+            email_sent=True, email_sent_at=timezone.now()
+        )
 
 
 # ---------------------------------------------------------------------------

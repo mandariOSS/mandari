@@ -166,6 +166,20 @@ def test_andere_person_im_selben_browser_loest_das_geraet_ab(org: Any, mitglied:
     assert [g.user for g in PushGeraet.objects.all()] == [andere.user]
 
 
+def test_laufender_auftrag_loescht_nicht_das_geraet_der_naechsten_person(
+    org: Any, mitglied: Any, make_member: Any
+) -> None:
+    """Der Auftrag hat das Gerät geladen, dann meldet sich im selben Browser jemand anderes an und schaltet Push ein."""
+    browser, client = Browser(), _client(mitglied.user)
+    geladen = _einrichten(client, org, browser)
+    client.logout()
+    andere = make_member(org, ["dashboard.view"], email="andere@example.org")
+    neu = _einrichten(_client(andere.user), org, browser)
+    assert neu.pk == geladen.pk
+    assert push._abgeben(geladen, {"thema": "x"}, eilig=False, ttl=60) is False
+    assert PushGeraet.objects.get().user == andere.user
+
+
 def test_nur_eigene_geraete(org: Any, mitglied: Any, make_member: Any) -> None:
     geraet = _einrichten(_client(mitglied.user), org, Browser())
     fremd = _client(make_member(org, ["dashboard.view"], email="andere@example.org").user)

@@ -609,8 +609,11 @@ Es gilt für alle ihre Organisationen; was kommt, regeln deren Einstellungen je 
 - **Ruhezeit:** Das Gerät bleibt still. Danach kommt eine Mitteilung über alles noch Ungelesene.
 - **Kein Doppel:** Ist Work gerade vorn, zeigt die Seite die Benachrichtigung selbst. Öffnet die Person eine Mitteilung
   oder den Link einer Mail, gilt die Benachrichtigung als gelesen.
-- **Ende:** Ein Gerät hängt an der Anmeldung. Abmelden, eine beendete Sitzung oder ein neues Passwort beenden auch die
-  Mitteilungen. Unter „Weitere Geräte“ lassen sich andere entfernen.
+- **Ende:** Ein Gerät hängt an der Anmeldung. Nach dem Abmelden, einer beendeten Sitzung oder einem neuen Passwort
+  verschickt mandari nichts mehr dorthin; was der Pushdienst schon hat, kann er noch zustellen (höchstens zwölf Stunden).
+  Unter „Weitere Geräte“ lassen sich andere entfernen.
+- **Wieder angemeldet:** Wer Mitteilungen in diesem Browser eingeschaltet hatte, bekommt sie nach der nächsten Anmeldung
+  ohne neuen Klick. Teilen sich mehrere einen Browser, gilt das für die Person, die gerade angemeldet ist.
 - **iPhone und iPad** zeigen Mitteilungen nur aus der App auf dem Home-Bildschirm (ab iOS 16.4). Die Seite erklärt den Weg.
 
 Zugestellt wird nach den Standards Web Push (RFC 8030, 8291, 8292) über den Pushdienst des Browsers. Der Server
@@ -637,6 +640,8 @@ Gesammelt wird mit `TASKS_BACKEND=journal`; Mails und Push-Mitteilungen verschic
 bis er wieder läuft: Einen Ersatz gibt es in dieser Betriebsart nicht.
 
 Mit `TASKS_BACKEND=immediate` (Betrieb ohne Worker) geht jede Mail sofort und einzeln. Zusammenfassungen und Mails nach der
-Ruhezeit verschickt `python manage.py benachrichtigungen_versenden` per Crontab (etwa alle 15 Minuten); der Befehl
-wiederholt auch gescheiterte Mails, höchstens einen Tag lang. Push-Mitteilungen gehen gleich aus der Anfrage; nach einer
-Ruhezeit kommt keine Sammelmitteilung.
+Ruhezeit verschickt `python manage.py benachrichtigungen_versenden` per Crontab (etwa alle 15 Minuten). Push-Mitteilungen
+gehen gleich aus der Anfrage; nach einer Ruhezeit kommt keine Sammelmitteilung.
+
+Lässt sich eine Mail nicht versenden, wiederholt sie die Warteschlange. Gibt die auf (oder gibt es keine), nimmt der nächste
+Lauf die Benachrichtigungen in eine neue Mail auf, höchstens bis einen Tag nach dem geplanten Zeitpunkt.

@@ -20,7 +20,9 @@ from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common import mail as maildienst
 from apps.common.mail import Mail
+from apps.common.models import MailOutbox
 from apps.common.tests.factories import OrganizationFactory
 from apps.events.models import Task as TaskRow
 from apps.events.task_runner import run_pending
@@ -332,6 +334,28 @@ def test_ohne_worker_versucht_der_naechste_lauf_gescheitertes_erneut(org: Any, m
     assert zustellung.buendeln(spaeter)["mails"] == 0
 
 
+@pytest.mark.parametrize("anzahl", [1, 2])
+def test_gibt_die_warteschlange_auf_kommt_eine_neue_mail(journal: JournalBackend, mitglied: Any, anzahl: int) -> None:
+    """Der Mailserver war Stunden nicht erreichbar: Der Auftrag ist tot, die Benachrichtigungen sind es nicht."""
+    _prefs(mitglied, email_digest="instant" if anzahl == 1 else "daily")
+    for nummer in range(anzahl):
+        _melden(mitglied, f"Meldung {nummer}")
+    _faellig_machen(mitglied)
+    zustellung.buendeln()
+    spaeter = timezone.now() + zustellung.ERNEUT_NACH + timedelta(seconds=1)
+    with mock.patch.object(zustellung, "senden", side_effect=ConnectionRefusedError):
+        run_pending()
+        assert TaskRow.objects.get().status == "wartend"
+        assert zustellung.buendeln(spaeter)["mails"] == 0, "der Auftrag wiederholt es selbst"
+        TaskRow.objects.update(max_attempts=2, run_after=timezone.now() - timedelta(seconds=1))
+        run_pending()
+    assert TaskRow.objects.get().status == "tot"
+    assert zustellung.buendeln(spaeter) == {"mails": 1, "benachrichtigungen": anzahl, "gelesen": 0}
+    assert run_pending() == 1
+    assert len(mail.outbox) == 1
+    assert zustellung.buendeln(spaeter)["mails"] == 0
+
+
 @pytest.mark.parametrize("werte", [{"email_digest": "never"}, {"email_enabled": False}])
 def test_keine_mail_gewuenscht(mitglied: Any, werte: dict[str, Any]) -> None:
     _prefs(mitglied, **werte)
@@ -392,7 +416,7 @@ def test_sammelmail_im_postausgang_ohne_verlorenen_bezug(journal: JournalBackend
     zustellung.buendeln()
     assert run_pending(limit=1) == 1
     kennung = Notification.objects.values_list("email_buendel", flat=True).distinct().get()
-    schluessel = f"work.benachrichtigung:buendel:{kennung}"
+    schluessel = f"work.benachrichtigung:buendel:{kennung}:2"
     assert benachrichtigungsmail_zustellen(schluessel)
 
     def verborgen(membership: Any, notification_type: str, metadata: Any) -> bool:
@@ -411,6 +435,49 @@ def test_sammelmail_im_postausgang_ohne_verlorenen_bezug(journal: JournalBackend
     assert not benachrichtigungsmail_zustellen("work.benachrichtigung:buendel:keine-kennung")
 
 
+def test_abgebrochener_auftrag_hinterlaesst_keine_mail_im_postausgang(
+    journal: JournalBackend, settings: Any, mitglied: Any
+) -> None:
+    """Sonst ginge beim nächsten Versuch der alte Inhalt hinaus, geprüft wären aber nur die übrigen Einträge."""
+    settings.MAIL_QUEUE = ["work.benachrichtigung"]
+    _prefs(mitglied, email_digest="daily")
+    _melden(mitglied, "Bleibt")
+    verloren = _melden(mitglied, "Verloren")
+    _faellig_machen(mitglied)
+    zustellung.buendeln()
+    senden = maildienst.send
+
+    def unterbrochen(**angaben: Any) -> None:
+        senden(**angaben)
+        raise RuntimeError("Prozess beendet")
+
+    with mock.patch.object(maildienst, "send", side_effect=unterbrochen):
+        run_pending(limit=1)
+    assert not MailOutbox.objects.exists() and not Notification.objects.filter(email_sent=True).exists()
+
+    verloren.mark_as_read()  # type: ignore[no-untyped-call]
+    TaskRow.objects.filter(status="wartend").update(run_after=timezone.now() - timedelta(seconds=1))
+    run_pending()
+    assert len(mail.outbox) == 1
+    assert "Bleibt" in mail.outbox[0].body and "Verloren" not in mail.outbox[0].body
+
+
+def test_geloeschter_eintrag_einer_wartenden_sammelmail(journal: JournalBackend, settings: Any, mitglied: Any) -> None:
+    settings.MAIL_QUEUE = ["work.benachrichtigung"]
+    _prefs(mitglied, email_digest="daily")
+    _melden(mitglied, "Bleibt")
+    geloescht = _melden(mitglied, "Gelöscht")
+    _faellig_machen(mitglied)
+    zustellung.buendeln()
+    run_pending(limit=1)
+    geloescht.delete()
+    run_pending()
+    assert mail.outbox == []
+    assert zustellung.buendeln()["benachrichtigungen"] == 1
+    run_pending()
+    assert len(mail.outbox) == 1 and "Gelöscht" not in mail.outbox[0].body
+
+
 @pytest.mark.parametrize("anlass", ["gelesen", "abbestellt"])
 def test_wartende_mail_im_postausgang_gelesen_oder_abbestellt(
     journal: JournalBackend, settings: Any, mitglied: Any, anlass: str
@@ -427,7 +494,7 @@ def test_wartende_mail_im_postausgang_gelesen_oder_abbestellt(
     assert run_pending(limit=1) == 1
     aufgabe.refresh_from_db()
     assert aufgabe.email_sent, "zum Versand angenommen"
-    schluessel = [f"work.benachrichtigung:{einzeln.pk}", f"work.benachrichtigung:buendel:{aufgabe.email_buendel}"]
+    schluessel = [f"work.benachrichtigung:{einzeln.pk}", f"work.benachrichtigung:buendel:{aufgabe.email_buendel}:2"]
     assert all(benachrichtigungsmail_zustellen(eintrag) for eintrag in schluessel)
 
     if anlass == "gelesen":
