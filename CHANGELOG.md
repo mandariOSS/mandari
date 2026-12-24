@@ -6,6 +6,13 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 
 ## [Unreleased]
 
+## [0.15.6] – 2026-12-24
+
+Sicherheitspatch für die Ende-zu-Ende-Verschlüsselung in Work. Keine neuen Funktionen, keine Migrationen, keine neuen Einstellungen.
+
+### Sicherheit
+- Work, Ende-zu-Ende-Verschlüsselung: `matrix-sdk-crypto-wasm` 19.3.1 (#1997). Behebt vier als kritisch eingestufte Lücken der Bibliothek (GHSA-45gv-27rj-p9hg, GHSA-88h7-52fr-r3r8, GHSA-f7mj-mq4w-h54w, GHSA-847h-2gmw-xp5h): Ein manipulierter Server konnte beim Bestätigen einer Person über Emojis eine fremde Identität unterschieben und so an Schlüssel kommen. Betroffen sind Organisationen, die die Ende-zu-Ende-Verschlüsselung eingeschaltet haben; Voraussetzung ist die Kontrolle über den Server. Die Funktionen aus den beiden anderen Meldungen (Bestätigen per QR-Code, `import_cross_signing_keys`) ruft mandari nicht auf.
+
 ## [0.15.5] – 2026-12-23
 
 Sicherheitspatch: aktualisierte Abhängigkeiten. Keine neuen Funktionen, keine Migrationen, keine neuen Einstellungen.
