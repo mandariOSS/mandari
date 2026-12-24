@@ -18,9 +18,9 @@ update_party und delete_party wie bisher (work/organization/parties.html); die V
 {% endblock %}
 
 {% block work_content %}
-<div class="lg:flex lg:gap-10">
+<div class="lg:flex lg:gap-6">
     {% include "work/organization/neu/_unterpunkte.html" with seite="ratsfraktionen" %}
-    <div class="min-w-0 flex-1 grid grid-cols-1 gap-x-12 gap-y-10 2xl:grid-cols-2">
+    <div class="min-w-0 flex-1 grid grid-cols-1 gap-4 2xl:grid-cols-2">
         {% include "work/organization/neu/_ratsfraktionen_liste.html" %}
 
         <div class="min-w-0">
@@ -34,7 +34,7 @@ update_party und delete_party wie bisher (work/organization/parties.html); die V
                     <c-ui.button type="submit" size="sm" variant="secondary">Speichern</c-ui.button>
                 </form>
                 {% if coalition_parties %}
-                <ul class="mt-4 divide-y divide-gray-200 dark:divide-gray-800 border-y border-gray-200 dark:border-gray-800 text-sm">
+                <ul class="liste mt-4 text-sm">
                     {% for party in coalition_parties %}
                     <li class="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
                         {% include "work/organization/neu/_farbpunkt.html" with farbe=party.color %}

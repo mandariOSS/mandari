@@ -28,7 +28,7 @@ kind: NetworkPolicy
 metadata:
   name: mandari-data
   labels:
-    helm.sh/chart: mandari-1.2.0
+    helm.sh/chart: mandari-1.3.0
     app.kubernetes.io/name: mandari
     app.kubernetes.io/instance: mandari
     app.kubernetes.io/version: "latest"
@@ -45,6 +45,8 @@ spec:
         values: [mandari]
   policyTypes:
     - Ingress
+    # Ohne egress-Regel: Diese Dienste bauen selbst keine Verbindung auf
+    - Egress
   ingress:
     - from:
         - podSelector:
@@ -52,12 +54,78 @@ spec:
               app.kubernetes.io/name: mandari
               app.kubernetes.io/instance: mandari
 ---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mandari-egress
+  labels:
+    helm.sh/chart: mandari-1.3.0
+    app.kubernetes.io/name: mandari
+    app.kubernetes.io/instance: mandari
+    app.kubernetes.io/version: "latest"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/component
+        operator: NotIn
+        values: [postgres, redis, elasticsearch, gotenberg]
+      - key: app.kubernetes.io/instance
+        operator: In
+        values: [mandari]
+  policyTypes:
+    - Egress
+  egress:
+    # Diese Installation
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: mandari
+              app.kubernetes.io/instance: mandari
+    # Namensauflösung; der Ort des DNS-Dienstes ist je Cluster verschieden
+    - ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    # Öffentliche Adressen: Ratsinformationssysteme, Mail, KI-Anbieter, Objektspeicher. Private Netze, Link-Local und
+    # die Metadaten des Hosters bleiben gesperrt.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 169.254.0.0/16
+              - 100.64.0.0/10
+              - 127.0.0.0/8
+        - ipBlock:
+            cidr: ::/0
+            except:
+              - "fc00::/7"
+              - "fe80::/10"
+      ports:
+        - {protocol: TCP, port: 80}
+        - {protocol: TCP, port: 443}
+        - {protocol: TCP, port: 25}
+        - {protocol: TCP, port: 465}
+        - {protocol: TCP, port: 587}
+        - {protocol: TCP, port: 2525}
+        - {protocol: TCP, port: 993}
+    # Eigene Adresse der Installation: Viele Cluster leiten sie intern direkt an den Ingress-Controller
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values: [traefik, ingress-nginx]
+---
 apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: mandari
   labels:
-    helm.sh/chart: mandari-1.2.0
+    helm.sh/chart: mandari-1.3.0
     app.kubernetes.io/name: mandari
     app.kubernetes.io/instance: mandari
     app.kubernetes.io/version: "latest"
@@ -68,7 +136,7 @@ kind: Secret
 metadata:
   name: mandari-secrets
   labels:
-    helm.sh/chart: mandari-1.2.0
+    helm.sh/chart: mandari-1.3.0
     app.kubernetes.io/name: mandari
     app.kubernetes.io/instance: mandari
     app.kubernetes.io/version: "latest"
@@ -93,7 +161,7 @@ kind: ConfigMap
 metadata:
   name: mandari-backup
   labels:
-    helm.sh/chart: mandari-1.2.0
+    helm.sh/chart: mandari-1.3.0
     app.kubernetes.io/name: mandari
     app.kubernetes.io/instance: mandari
     app.kubernetes.io/version: "latest"
@@ -159,7 +227,7 @@ kind: ConfigMap
 metadata:
   name: mandari-proxy
   labels:
-    helm.sh/chart: mandari-1.2.0
+    helm.sh/chart: mandari-1.3.0
     app.kubernetes.io/name: mandari
     app.kubernetes.io/instance: mandari
     app.kubernetes.io/version: "latest"
@@ -185,7 +253,7 @@ data:
     		X-Content-Type-Options "nosniff"
     		X-Frame-Options "SAMEORIGIN"
     		Referrer-Policy "strict-origin-when-cross-origin"
-    		# "?" = nur setzen, wenn die Anwendung keine eigene CSP schickt (z. B. die Sandbox-CSP bei Anlagen)
+    		# "?" = nur setzen, wenn die Anwendung keine eigene CSP schickt (ab Werk schickt sie auf jeder Seite eine strengere)
     		?Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' wss:; frame-ancestors 'self';"
     		-Server
     		-X-Powered-By
@@ -216,7 +284,7 @@ kind: PersistentVolumeClaim
 metadata:
   name: mandari-backup
   labels:
-    helm.sh/chart: mandari-1.2.0
+    helm.sh/chart: mandari-1.3.0
     app.kubernetes.io/name: mandari
     app.kubernetes.io/instance: mandari
     app.kubernetes.io/version: "latest"
@@ -237,7 +305,7 @@ kind: PersistentVolumeClaim
 metadata:
   name: mandari-ingestor-data
   labels:
-    helm.sh/chart: mandari-1.2.0
+    helm.sh/chart: mandari-1.3.0
     app.kubernetes.io/name: mandari
     app.kubernetes.io/instance: mandari
     app.kubernetes.io/version: "latest"
@@ -257,7 +325,7 @@ kind: PersistentVolumeClaim
 metadata:
   name: mandari-media
   labels:
-    helm.sh/chart: mandari-1.2.0
+    helm.sh/chart: mandari-1.3.0
     app.kubernetes.io/name: mandari
     app.kubernetes.io/instance: mandari
     app.kubernetes.io/version: "latest"
@@ -276,7 +344,7 @@ kind: PersistentVolumeClaim
 metadata:
   name: mandari-files
   labels:
-    helm.sh/chart: mandari-1.2.0
+    helm.sh/chart: mandari-1.3.0
     app.kubernetes.io/name: mandari
     app.kubernetes.io/instance: mandari
     app.kubernetes.io/version: "latest"
@@ -295,7 +363,7 @@ kind: Service
 metadata:
   name: mandari
   labels:
-    helm.sh/chart: mandari-1.2.0
+    helm.sh/chart: mandari-1.3.0
     app.kubernetes.io/name: mandari
     app.kubernetes.io/instance: mandari
     app.kubernetes.io/version: "latest"
@@ -319,7 +387,7 @@ kind: Service
 metadata:
   name: mandari-elasticsearch
   labels:
-    helm.sh/chart: mandari-1.2.0
+    helm.sh/chart: mandari-1.3.0
     app.kubernetes.io/name: mandari
     app.kubernetes.io/instance: mandari
     app.kubernetes.io/version: "latest"
@@ -341,7 +409,7 @@ kind: Service
 metadata:
   name: mandari-postgres
   labels:
-    helm.sh/chart: mandari-1.2.0
+    helm.sh/chart: mandari-1.3.0
     app.kubernetes.io/name: mandari
     app.kubernetes.io/instance: mandari
     app.kubernetes.io/version: "latest"
@@ -363,7 +431,7 @@ kind: Service
 metadata:
   name: mandari-redis
   labels:
-    helm.sh/chart: mandari-1.2.0
+    helm.sh/chart: mandari-1.3.0
     app.kubernetes.io/name: mandari
     app.kubernetes.io/instance: mandari
     app.kubernetes.io/version: "latest"
@@ -385,7 +453,7 @@ kind: Deployment
 metadata:
   name: mandari
   labels:
-    helm.sh/chart: mandari-1.2.0
+    helm.sh/chart: mandari-1.3.0
     app.kubernetes.io/name: mandari
     app.kubernetes.io/instance: mandari
     app.kubernetes.io/version: "latest"
@@ -412,7 +480,7 @@ spec:
       annotations:
         # Neustart, wenn sich Zugangsdaten oder die Regeln des Webservers ändern
         checksum/secret: ohne-helm
-        checksum/proxy: 8ea901e6a4518ef35fcfe1c662f986d9d7fa34a057ba4bcee507cf400df42dab
+        checksum/proxy: dd32f33d844dffa3945728b8854eaea340026f7f3e6b3167c3d15e6956d7d372
     spec:
       serviceAccountName: mandari
       securityContext:
@@ -765,7 +833,7 @@ kind: Deployment
 metadata:
   name: mandari-backup
   labels:
-    helm.sh/chart: mandari-1.2.0
+    helm.sh/chart: mandari-1.3.0
     app.kubernetes.io/name: mandari
     app.kubernetes.io/instance: mandari
     app.kubernetes.io/version: "latest"
@@ -850,7 +918,7 @@ kind: Deployment
 metadata:
   name: mandari-ingestor
   labels:
-    helm.sh/chart: mandari-1.2.0
+    helm.sh/chart: mandari-1.3.0
     app.kubernetes.io/name: mandari
     app.kubernetes.io/instance: mandari
     app.kubernetes.io/version: "latest"
@@ -1166,7 +1234,7 @@ kind: Deployment
 metadata:
   name: mandari-worker
   labels:
-    helm.sh/chart: mandari-1.2.0
+    helm.sh/chart: mandari-1.3.0
     app.kubernetes.io/name: mandari
     app.kubernetes.io/instance: mandari
     app.kubernetes.io/version: "latest"
@@ -1449,7 +1517,7 @@ spec:
               value: "an"
             # Der Runner startet oberhalb dieser Grenze neu, bevor das Speicherlimit greift
             - name: TASKS_MAX_MEMORY_MB
-              value: "400"
+              value: "650"
             # Zeitplan check_service_levels läuft im Worker: Metriken der Anwendung über ihren Service
             # (überschreibbar mit app.extraEnv bzw. worker.extraEnv)
             - name: METRICS_URL
@@ -1479,7 +1547,7 @@ spec:
             failureThreshold: 3
           resources:
             limits:
-              memory: 1Gi
+              memory: 1536Mi
             requests:
               cpu: 100m
               memory: 256Mi
@@ -1500,7 +1568,7 @@ kind: Deployment
 metadata:
   name: mandari-worker-heavy
   labels:
-    helm.sh/chart: mandari-1.2.0
+    helm.sh/chart: mandari-1.3.0
     app.kubernetes.io/name: mandari
     app.kubernetes.io/instance: mandari
     app.kubernetes.io/version: "latest"
@@ -1836,7 +1904,7 @@ kind: Deployment
 metadata:
   name: mandari-worker-live
   labels:
-    helm.sh/chart: mandari-1.2.0
+    helm.sh/chart: mandari-1.3.0
     app.kubernetes.io/name: mandari
     app.kubernetes.io/instance: mandari
     app.kubernetes.io/version: "latest"
@@ -2172,7 +2240,7 @@ kind: StatefulSet
 metadata:
   name: mandari-elasticsearch
   labels:
-    helm.sh/chart: mandari-1.2.0
+    helm.sh/chart: mandari-1.3.0
     app.kubernetes.io/name: mandari
     app.kubernetes.io/instance: mandari
     app.kubernetes.io/version: "latest"
@@ -2249,7 +2317,7 @@ kind: StatefulSet
 metadata:
   name: mandari-postgres
   labels:
-    helm.sh/chart: mandari-1.2.0
+    helm.sh/chart: mandari-1.3.0
     app.kubernetes.io/name: mandari
     app.kubernetes.io/instance: mandari
     app.kubernetes.io/version: "latest"
@@ -2348,7 +2416,7 @@ kind: StatefulSet
 metadata:
   name: mandari-redis
   labels:
-    helm.sh/chart: mandari-1.2.0
+    helm.sh/chart: mandari-1.3.0
     app.kubernetes.io/name: mandari
     app.kubernetes.io/instance: mandari
     app.kubernetes.io/version: "latest"
@@ -2433,7 +2501,7 @@ kind: Ingress
 metadata:
   name: mandari
   labels:
-    helm.sh/chart: mandari-1.2.0
+    helm.sh/chart: mandari-1.3.0
     app.kubernetes.io/name: mandari
     app.kubernetes.io/instance: mandari
     app.kubernetes.io/version: "latest"

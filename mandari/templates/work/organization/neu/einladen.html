@@ -19,11 +19,11 @@ Kontext: MemberInviteView.
 {% endblock %}
 
 {% block work_content %}
-<div class="lg:flex lg:gap-10">
+<div class="lg:flex lg:gap-6">
     {% include "work/organization/neu/_unterpunkte.html" with seite="mitglieder" aktuell="true" %}
     <form method="post" class="min-w-0 flex-1">
         {% csrf_token %}
-        <div class="grid grid-cols-1 gap-x-12 gap-y-10 2xl:grid-cols-2">
+        <div class="grid grid-cols-1 gap-4 2xl:grid-cols-2">
             <c-rahmen.abschnitt titel="Person" titel_id="person-titel">
                 <div class="mt-3 space-y-4">
                     <c-form.field name="email" id="einladung-email" type="email" label="E-Mail-Adresse" placeholder="email@beispiel.de" autocomplete="off" dicht required autofocus
@@ -52,9 +52,9 @@ Kontext: MemberInviteView.
             </c-rahmen.abschnitt>
         </div>
         {% idempotenzschluessel %}
-        <div class="mt-8 flex flex-wrap items-center gap-4">
+        <div class="mt-8 flex flex-wrap items-center gap-2">
             <c-ui.button type="submit" size="sm" icon="send">Einladung senden</c-ui.button>
-            <c-ui.textlink href="{% url 'work:members' org_slug=organization.slug %}" class="text-sm">Abbrechen</c-ui.textlink>
+            <c-ui.button variant="secondary" size="sm" href="{% url 'work:members' org_slug=organization.slug %}" immer="1">Abbrechen</c-ui.button>
         </div>
     </form>
 </div>

@@ -17,7 +17,7 @@
 
 {% block page_content %}
 <div class="max-w-2xl mx-auto">
-    <h1 class="text-2xl font-bold text-gray-900 dark:text-white mb-6">{% if object %}{{ object.name }}{% else %}Körperschaft anlegen{% endif %}</h1>
+    <h1 class="text-2xl font-semibold tracking-tight text-foreground mb-6">{% if object %}{{ object.name }}{% else %}Körperschaft anlegen{% endif %}</h1>
 
     <form method="post" class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 space-y-4" novalidate>
         {% csrf_token %}

@@ -15,7 +15,7 @@
 
 {% block page_content %}
 <div class="max-w-4xl">
-    <h1 class="text-2xl font-bold text-gray-900 dark:text-white mb-1">Meine Mitzeichnungen</h1>
+    <h1 class="text-2xl font-semibold tracking-tight text-foreground mb-1">Meine Mitzeichnungen</h1>
     <p class="text-sm text-gray-500 dark:text-gray-400 mb-6">
         Offene Mitzeichnungsstationen
         {% if my_departments %}Ihrer Ämter: {% for dep in my_departments %}{{ dep.name }}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}

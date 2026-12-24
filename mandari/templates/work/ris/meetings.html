@@ -137,7 +137,7 @@
         {% endif %}
         {% for num in meetings.paginator.page_range %}
             {% if meetings.number == num %}
-            <li><span class="px-4 py-2 rounded-lg bg-primary-500 text-white font-medium">{{ num }}</span></li>
+            <li><span class="px-4 py-2 rounded-lg bg-primary text-primary-foreground font-medium">{{ num }}</span></li>
             {% elif num > meetings.number|add:'-3' and num < meetings.number|add:'3' %}
             <li>
                 <a href="?page={{ num }}&view={{ view_mode }}{% if selected_org %}&org={{ selected_org }}{% endif %}{% if selected_year %}&year={{ selected_year }}{% endif %}"

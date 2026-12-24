@@ -20,7 +20,7 @@ session/settings/body_form.html; Kontext BodyCreateView und BodyUpdateView.
 {% endblock %}
 
 {% block page_content %}
-<div class="lg:flex lg:gap-10">
+<div class="lg:flex lg:gap-6">
     {% include "session/neu/einstellungen/_unterpunkte.html" %}
     <div class="min-w-0 flex-1 max-w-3xl">
         <form method="post" class="space-y-4" novalidate data-testid="koerperschaft-formular">
@@ -45,9 +45,9 @@ session/settings/body_form.html; Kontext BodyCreateView und BodyUpdateView.
             <c-ui.alert variant="error">{{ form.is_active.errors.0 }}</c-ui.alert>
             {% endif %}
             <c-form.checkbox :field="form.is_active" label="Aktiv: erscheint in Auswahl und Filtern" dicht />
-            <div class="flex flex-wrap items-center gap-4 pt-2">
+            <div class="flex flex-wrap items-center gap-2 pt-2">
                 <c-ui.button type="submit" variant="secondary" size="sm">Speichern</c-ui.button>
-                <c-ui.textlink href="{% url 'session:settings_bodies' tenant_slug=tenant_slug %}" class="text-sm">Abbrechen</c-ui.textlink>
+                <c-ui.button variant="secondary" size="sm" href="{% url 'session:settings_bodies' tenant_slug=tenant_slug %}" immer="1">Abbrechen</c-ui.button>
             </div>
         </form>
     </div>

@@ -97,6 +97,23 @@ Ingestors die Anwendung die Dateien für die Texterkennung, über denselben Weg 
 Alle Abrufe der Tabelle nutzen dieselbe Kennung (abweichend nur je Quelle, siehe [Kennung](#kennung)), dieselbe
 Auswertung der robots.txt und denselben Takt je Server.
 
+### HTTPS zuerst
+
+Nennt eine Quelle eine `http://`-Adresse, geht die Anfrage zuerst an dieselbe Adresse über HTTPS
+(`shared/mandari_oparl/https_zuerst.py`, gilt für Ingestor und Anwendung):
+
+- Antwortet der Server über HTTPS, bleibt es bis zum Neustart des Prozesses dabei. Scheitert später eine Anfrage, ist
+  das ein Abruffehler; auf HTTP fällt der Abruf nicht zurück.
+- Nimmt der Server keine HTTPS-Verbindung an, ist sein Zertifikat ungültig oder liefert er dort nicht denselben Inhalt,
+  geht der Abruf über HTTP. Nach 24 Stunden versucht der nächste Abruf wieder HTTPS. Nur bei diesem ersten Kontakt
+  können zwei Anfragen direkt aufeinander folgen.
+- Eine `https://`-Adresse wird nie zu `http://`.
+
+HTTP bleibt nur für Quellen, die nichts anderes anbieten: Es geht um öffentliche Daten, ohne Anmeldung und ohne
+personenbezogene Angaben der Nutzer:innen. Die Quellenliste im Admin zeigt solche Quellen in der Spalte „Verbindung“
+als „nur HTTP“. Adressen mit eigenem Port, IP-Adressen und Namen ohne Punkt (Dienste im internen Netz) bleiben, wie sie
+sind.
+
 ### Werkzeuge
 
 Von Hand kommen zwei Werkzeuge hinzu, ebenfalls nach der robots.txt und im selben Takt je Server:
@@ -105,7 +122,8 @@ Von Hand kommen zwei Werkzeuge hinzu, ebenfalls nach der robots.txt und im selbe
   (höchstens 20 Seiten, `MAX_BODY_PAGES`), mit der Kennung der Anwendung. Ist die Quelle schon angelegt, gelten ihr
   Abstand (`request_interval`) und ihre Ausnahme von der robots.txt (`robots_override`), auch für den Abruf der
   robots.txt selbst. Hat eine registrierte Quelle auf demselben Server einen größeren Abstand, gilt dieser
-  (`mandari/insight_core/management/commands/add_oparl_source.py`, `_config_for`). Eine neue Quelle legt das
+  (`mandari/insight_core/management/commands/add_oparl_source.py`, `_config_for`). Kann der Server HTTPS, legt das
+  Werkzeug die Quelle mit der `https://`-Adresse an, auch wenn `http://` angegeben war. Eine neue Quelle legt das
   Werkzeug inaktiv an, neue Kommunen nicht gelistet (siehe [Neue Quellen und Kommunen](#neue-quellen-und-kommunen)).
 - **Sondierung** (`python -m src.main probe-ris`): erkennt vor dem Anbinden einer Kommune ihr System mit höchstens
   fünf Anfragen je Kommune (`ingestor/src/probe/ris_probe.py`, `MAX_REQUESTS`): robots.txt, Startseite, bei HTTP 403

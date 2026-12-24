@@ -174,8 +174,9 @@ worker:
   replicas: 1
   # /metrics (Prometheus) und /health (Probes) des Workers
   metricsPort: 9091
-  # Speichergrenze des Runners in MB; unter dem Speicherlimit halten (TASKS_MAX_MEMORY_MB)
-  maxMemoryMb: 400
+  # Speichergrenze des Runners in MB; unter dem Speicherlimit halten (TASKS_MAX_MEMORY_MB), aber deutlich über dem
+  # Grundbedarf (250 bis 400 MB), sonst startet er unter Last ständig neu
+  maxMemoryMb: 650
   # Warteschlangen dieses Workers, solange worker.heavy.enabled: alle außer ocr und ai. Ohne
   # eigenen Worker für die Texterkennung bedient er alle. text ist die erste, leichte Stufe der
   # Texterkennung (nur Textebene, Issue #1107); fehlt sie hier, plant die Anwendung alles in ocr ein.
@@ -193,7 +194,7 @@ worker:
       memory: 256Mi
     limits:
       # Verwaltungsbefehle der Zeitpläne laufen als eigene Prozesse im Worker (früher Host-Cron)
-      memory: 1Gi
+      memory: 1536Mi
   # nodeSelector, tolerations und affinity gelten für beide Worker
   nodeSelector: {}
   tolerations: []
@@ -520,6 +521,24 @@ securityContext:
 # sie wieder. Eigene Richtlinien dürfen Datenbank, Cache und Suchindex deshalb nicht für fremde Pods freigeben.
 networkPolicy:
   enabled: true
+  # Ausgehende Verbindungen einschränken (Issue #1950): Anwendung, Worker, Ingestor und Website erreichen nur die Pods
+  # dieser Installation, DNS und öffentliche Adressen auf den Ports unten. Datenbank, Cache, Suchindex und Gotenberg
+  # bauen gar keine Verbindung auf. Ports von externalDatabase, externalRedis, externalElasticsearch und tracing öffnet
+  # das Chart selbst; mit secrets.existingSecret kennt es deren Adressen nicht und nimmt 5432 und 6379.
+  egress:
+    enabled: true
+    # HTTP(S), Mail (SMTP, Submission) und Postfach (IMAPS)
+    ports: [80, 443, 25, 465, 587, 2525, 993]
+    # Nie erreichbar, auch nicht auf den Ports oben: private Netze, Link-Local (Metadaten des Hosters), CGNAT, Loopback
+    blockedCidrs: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10, 127.0.0.0/8]
+    blockedCidrsV6: ["fc00::/7", "fe80::/10"]
+    # Pods des Ingress-Controllers (Label app.kubernetes.io/name), in jedem Namespace
+    ingressControllers: [traefik, ingress-nginx]
+    # Weitere Ziele als Regeln einer NetworkPolicy (egress), etwa ein Ratsinformationssystem, ein Mailserver oder ein
+    # Objektspeicher im eigenen Netz:
+    #   - to: [{ipBlock: {cidr: 10.20.0.15/32}}]
+    #     ports: [{protocol: TCP, port: 443}]
+    extra: []
 
 commonLabels: {}
 commonAnnotations: {}

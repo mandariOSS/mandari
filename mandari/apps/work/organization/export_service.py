@@ -419,6 +419,7 @@ IM_EXPORT: dict[str, str] = {
     "MemberChangeRequest.requester": "change_requests",
     "Notification.recipient": "notifications",
     "NotificationPreference.membership": "notifications.preferences",
+    "PushGeraet.user": "notifications.push_devices",
     "SupportTicket.created_by": "support",
     "SupportTicketMessage.author_membership": "support / support_messages",
     "DataExport.membership": "account_extras.data_exports",
@@ -1452,7 +1453,25 @@ class DsgvoExportService:
         return {
             "notifications": notif_list,
             "preferences": preferences,
+            "push_devices": self._collect_push_devices(membership.user),
         }
+
+    def _collect_push_devices(self, user) -> list:
+        """Geräte mit Push-Mitteilungen. Die Zustelladresse ist ein Zugangsgeheimnis; genannt wird nur ihr Dienst."""
+        from urllib.parse import urlsplit
+
+        from apps.work.notifications.models import PushGeraet
+
+        return [
+            {
+                "name": geraet.name,
+                "service": urlsplit(str((geraet.abo or {}).get("ziel") or "")).hostname or "",
+                "shows_content": geraet.inhalt_zeigen,
+                "created_at": _dt(geraet.eingerichtet_am),
+                "last_used_at": _dt(geraet.zuletzt_am),
+            }
+            for geraet in PushGeraet.objects.filter(user=user)
+        ]
 
     # -------------------------------------------------------------------------
     # Support

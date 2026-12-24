@@ -16,7 +16,7 @@
 <!-- Header -->
 <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
     <div>
-        <h1 class="text-2xl font-bold text-gray-900 dark:text-white">Anträge</h1>
+        <h1 class="text-2xl font-semibold text-foreground">Anträge</h1>
         <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">
             Fraktionen und politische Organisationen reichen Anträge über mandari Work ein; sie erscheinen hier automatisch zur Bearbeitung.
         </p>
@@ -165,7 +165,7 @@
         {% for num in page_obj.paginator.page_range %}
             {% if page_obj.number == num %}
             <li>
-                <span class="px-4 py-2 rounded-lg bg-primary-500 text-white font-medium">{{ num }}</span>
+                <span class="px-4 py-2 rounded-lg bg-primary text-primary-foreground font-medium">{{ num }}</span>
             </li>
             {% elif num > page_obj.number|add:'-3' and num < page_obj.number|add:'3' %}
             <li>

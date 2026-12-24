@@ -104,9 +104,9 @@ async def test_verbindung_geht_an_die_geprüfte_adresse(monkeypatch: pytest.Monk
 
     async with httpx.AsyncClient(transport=ziel.PinnedAsyncTransport()) as client:
         with pytest.raises(httpx.ConnectError):
-            await client.get("http://ris.example.org/datei.pdf")
+            await client.get("https://ris.example.org/datei.pdf")
 
-    assert verbunden == [(OEFFENTLICH, 80)]
+    assert verbunden == [(OEFFENTLICH, 443)]
     assert gefragt == ["ris.example.org"]
 
 

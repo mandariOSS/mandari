@@ -175,6 +175,23 @@ class SourceTypeListFilter(admin.SimpleListFilter):
         return queryset
 
 
+class SourceVerbindungListFilter(admin.SimpleListFilter):
+    """Filter nach Verschlüsselung der Adresse (Issue #1950)."""
+
+    title = "Verbindung"
+    parameter_name = "verbindung"
+
+    def lookups(self, request: HttpRequest, model_admin: Any) -> list[tuple[str, str]]:
+        return [("https", "HTTPS"), ("http", "nur HTTP")]
+
+    def queryset(self, request: HttpRequest, queryset: QuerySet[OParlSource]) -> QuerySet[OParlSource]:
+        if self.value() == "http":
+            return queryset.filter(url__istartswith="http://")
+        if self.value() == "https":
+            return queryset.exclude(url__istartswith="http://")
+        return queryset
+
+
 class SourceHealthListFilter(admin.SimpleListFilter):
     """Filter nach Bewertung des Betriebsmonitors (ok / Warnung / kritisch …)."""
 
@@ -205,6 +222,7 @@ class OParlSourceAdmin(ModelAdmin):
         "name",
         "url",
         "source_type_display",
+        "verbindung_display",
         "is_active",
         "health_display",
         "sync_status_display",
@@ -212,7 +230,7 @@ class OParlSourceAdmin(ModelAdmin):
         "last_successful_sync_ago",
         "body_count",
     ]
-    list_filter = ["is_active", SourceHealthListFilter, SourceTypeListFilter]
+    list_filter = ["is_active", SourceHealthListFilter, SourceTypeListFilter, SourceVerbindungListFilter]
     search_fields = ["name", "url"]
     readonly_fields = [
         "id",
@@ -296,6 +314,11 @@ class OParlSourceAdmin(ModelAdmin):
         else:
             color, label = "#16a34a", "oparl"
         return status_text(color, label)
+
+    @admin.display(description="Verbindung")
+    def verbindung_display(self, obj: OParlSource) -> str:
+        """HTTPS oder „nur HTTP“: Eine Quelle ohne HTTPS bleibt anbindbar, ist hier aber gekennzeichnet."""
+        return status_text("#d97706", "nur HTTP") if obj.nur_http else "HTTPS"
 
     @admin.display(description="Scraper-Status")
     def scraper_status_display(self, obj: OParlSource) -> str:

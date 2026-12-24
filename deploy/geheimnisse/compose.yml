@@ -1,0 +1,96 @@
+# =============================================================================
+# mandari – Geheimnisse aus Dateien statt aus der .env (Issue #1950)
+# =============================================================================
+# Ergänzung zu docker-compose.yml. deploy/geheimnisse/geheimnisse.sh trägt sie in COMPOSE_FILE ein und legt die Dateien
+# an: verschlüsselt auf der Platte, entschlüsselt nur im Arbeitsspeicher (GEHEIMNISSE_DIR unter /run). Jeder Dienst sieht
+# nur sein eigenes Verzeichnis unter /run/geheimnisse. Anleitung: DEPLOYMENT.md, „Geheimnisse verschlüsselt ablegen“.
+#
+# Anwendung und Ingestor lesen die Dateien selbst (NAME_FILE, shared/mandari_oparl/geheimnisse.py). Die übrigen Images
+# bekommen ihren Wert erst im Container: So steht er weder in der Konfiguration, die Docker auf der Platte ablegt, noch
+# in "docker inspect". Fehlt eine Datei oder ist sie leer, startet der Dienst nicht.
+# =============================================================================
+
+x-anwendung: &anwendung
+  volumes:
+    - type: bind
+      source: ${GEHEIMNISSE_DIR:?GEHEIMNISSE_DIR fehlt, siehe deploy/geheimnisse/geheimnisse.sh}/anwendung
+      target: /run/geheimnisse
+      read_only: true
+      # Fehlt das Verzeichnis, soll der Start scheitern, statt dass Docker ein leeres anlegt
+      bind: {create_host_path: false}
+
+services:
+  postgres:
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/geheimnisse/POSTGRES_PASSWORD
+    volumes:
+      - type: bind
+        source: ${GEHEIMNISSE_DIR:-}/postgres
+        target: /run/geheimnisse
+        read_only: true
+        bind: {create_host_path: false}
+
+  pgbouncer:
+    entrypoint:
+      - /bin/sh
+      - -c
+      - 'DB_PASSWORD="$$(cat /run/geheimnisse/POSTGRES_PASSWORD)" && [ -n "$$DB_PASSWORD" ] && export DB_PASSWORD && exec /entrypoint.sh "$$@"'
+      - pgbouncer
+    # Aufruf des Images: Ein eigener entrypoint verwirft ihn sonst
+    command: ["/usr/bin/pgbouncer", "/etc/pgbouncer/pgbouncer.ini"]
+    volumes:
+      - type: bind
+        source: ${GEHEIMNISSE_DIR:-}/postgres
+        target: /run/geheimnisse
+        read_only: true
+        bind: {create_host_path: false}
+
+  redis:
+    # Das Passwort steht als Zeile „requirepass …“ in valkey.conf; diese spätere Angabe gilt, nicht die leere aus
+    # docker-compose.yml. Ohne lesbare Datei startet Valkey nicht
+    entrypoint:
+      - /bin/sh
+      - -c
+      - '[ -s /run/geheimnisse/valkey.conf ] && exec docker-entrypoint.sh "$$@" --include /run/geheimnisse/valkey.conf'
+      - redis
+    volumes:
+      - type: bind
+        source: ${GEHEIMNISSE_DIR:-}/redis
+        target: /run/geheimnisse
+        read_only: true
+        bind: {create_host_path: false}
+    healthcheck:
+      test: ["CMD-SHELL", 'REDISCLI_AUTH="$$(cat /run/geheimnisse/REDIS_PASSWORD)" valkey-cli ping | grep -q PONG']
+
+  mandari: *anwendung
+  web-public: *anwendung
+  worker: *anwendung
+  worker-heavy: *anwendung
+  worker-live: *anwendung
+
+  website:
+    entrypoint:
+      - /bin/sh
+      - -c
+      - 'WEBSITE_SECRET_KEY="$$(cat /run/geheimnisse/WEBSITE_SECRET_KEY)" && WEBSITE_DATABASE_URL="$$(cat /run/geheimnisse/WEBSITE_DATABASE_URL)" && [ -n "$$WEBSITE_SECRET_KEY" ] && [ -n "$$WEBSITE_DATABASE_URL" ] && export WEBSITE_SECRET_KEY WEBSITE_DATABASE_URL && exec "$$@"'
+      - website
+    command: ["/app/docker-entrypoint.sh"]
+    volumes:
+      - type: bind
+        source: ${GEHEIMNISSE_DIR:-}/website
+        target: /run/geheimnisse
+        read_only: true
+        bind: {create_host_path: false}
+
+  ingestor:
+    # Nur seine eigenen Werte, keine Schlüssel der Anwendung (Issue #962)
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/geheimnisse/POSTGRES_PASSWORD
+      REDIS_PASSWORD_FILE: /run/geheimnisse/REDIS_PASSWORD
+      MISTRAL_API_KEY_FILE: ${MISTRAL_API_KEY_FILE:-}
+    volumes:
+      - type: bind
+        source: ${GEHEIMNISSE_DIR:-}/ingestor
+        target: /run/geheimnisse
+        read_only: true
+        bind: {create_host_path: false}

@@ -17,7 +17,7 @@
 </a>
 {% endif %}
 <a href="{% url 'work:member_invite' org_slug=organization.slug %}"
-   class="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700 shadow-xs">
+   class="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-primary-foreground bg-primary rounded-lg hover:bg-primary/90 shadow-xs">
     <i data-lucide="user-plus" class="w-4 h-4"></i>
     Einladen
 </a>
@@ -192,7 +192,7 @@
         </div>
         <p class="text-gray-500 dark:text-gray-400 mb-4">Noch keine Mitglieder vorhanden.</p>
         <a href="{% url 'work:member_invite' org_slug=organization.slug %}"
-           class="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700 shadow-xs">
+           class="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-primary-foreground bg-primary rounded-lg hover:bg-primary/90 shadow-xs">
             <i data-lucide="user-plus" class="w-4 h-4"></i>
             Erstes Mitglied einladen
         </a>

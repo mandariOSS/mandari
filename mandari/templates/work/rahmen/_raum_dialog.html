@@ -8,19 +8,19 @@ Modaler Dialog: Fokusfalle, Escape schließt, der Fokus kehrt auf den Raum-Knopf
             {% for raum in work_rahmen.raeume %}
             <li>
                 <a href="{{ raum.url }}" {% if raum.aktuell %}aria-current="true"{% endif %}
-                   class="flex items-center gap-3 px-2.5 py-2 rounded-md {% if raum.aktuell %}bg-primary-50 dark:bg-primary-900/30{% else %}hover:bg-band-grau{% endif %}">
-                    {% if raum.aktuell %}{% include "work/rahmen/_raumzeichen.html" %}{% else %}<span class="w-8 h-8 shrink-0 inline-flex items-center justify-center rounded-md bg-band-grau text-xs font-semibold text-gray-700 dark:text-gray-300" aria-hidden="true">{{ raum.kuerzel }}</span>{% endif %}
+                   class="flex items-center gap-3 px-2.5 py-2 rounded-md {% if raum.aktuell %}bg-accent{% else %}hover:bg-accent{% endif %}">
+                    {% if raum.aktuell %}{% include "work/rahmen/_raumzeichen.html" %}{% else %}<span class="w-8 h-8 shrink-0 inline-flex items-center justify-center rounded-md bg-muted text-xs font-semibold text-foreground" aria-hidden="true">{{ raum.kuerzel }}</span>{% endif %}
                     <span class="flex-1 min-w-0">
-                        <span class="block text-sm font-semibold text-gray-900 dark:text-white truncate">{{ raum.name }}</span>
-                        <span class="block text-xs text-gray-600 dark:text-gray-400">{% if raum.gast %}Gastzugang{% else %}Mitglied{% endif %}</span>
+                        <span class="block text-sm font-medium text-foreground truncate">{{ raum.name }}</span>
+                        <span class="block text-xs text-muted-foreground">{% if raum.gast %}Gastzugang{% else %}Mitglied{% endif %}</span>
                     </span>
-                    {% if raum.aktuell %}<span class="text-xs font-medium text-primary-700 dark:text-primary-300">Geöffnet</span>{% endif %}
+                    {% if raum.aktuell %}<span class="text-xs text-muted-foreground">Geöffnet</span>{% endif %}
                 </a>
             </li>
             {% endfor %}
         </ul>
         {% if work_rahmen.raeume|length < 2 %}
-        <p class="px-4 pt-2 text-sm text-gray-600 dark:text-gray-400">Sind Sie in weiteren Organisationen Mitglied, wechseln Sie hier zwischen ihnen.</p>
+        <p class="px-4 pt-2 text-sm text-muted-foreground">Sind Sie in weiteren Organisationen Mitglied, wechseln Sie hier zwischen ihnen.</p>
         {% endif %}
         {# Wie das Logo im bisherigen Rahmen: zurück zur Startseite von mandari (öffentliche Ratsinformation) #}
         <p class="px-4 pt-3 text-sm"><a href="/" class="font-medium text-primary-700 dark:text-primary-300 hover:underline underline-offset-4">Zur Startseite von mandari</a></p>

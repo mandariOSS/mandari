@@ -1,8 +1,8 @@
 {# djlint:off H026 – leere Vorgabewerte in <c-vars> sind Komponentenparameter #}
 {% comment %}
 Tabellenkopfzelle.  <c-ui.th align="left|right|center" class="w-32">Spalte</c-ui.th>
-`plain` setzt die Spaltenüberschrift in normaler Schreibung statt in Versalien (Work, Issue #851): <c-ui.th plain>Titel</c-ui.th>
-`dicht` (Work, Issue #951): normale Schreibung, 13 px, Rand 12/8 px wie die Listen aus c-liste.*: <c-ui.th dicht>Status</c-ui.th>
+TableHead von shadcn/ui: 40 px hoch, 14 px in der Textfarbe. `dicht` (Work, Issue #951) setzt den Rand auf 12 px wie die
+Listen aus c-liste.*: <c-ui.th dicht>Status</c-ui.th>; `plain` ist geblieben, hat aber keine Wirkung mehr.
 {% endcomment %}
 <c-vars align="left" class="" plain="" dicht="" />
-<th scope="col" class="{% if dicht %}px-3 py-2 text-[0.8125rem] font-medium text-gray-600{% else %}px-4 py-3 text-xs font-semibold {% if not plain %}uppercase tracking-wider {% endif %}text-gray-500{% endif %} dark:text-gray-400 {% if align == 'right' %}text-right{% elif align == 'center' %}text-center{% else %}text-left{% endif %} {{ class }}" {{ attrs }}>{{ slot }}</th>
+<th scope="col" class="h-10 {% if dicht %}px-3{% else %}px-4{% endif %} align-middle text-sm font-medium text-foreground {% if align == 'right' %}text-right{% elif align == 'center' %}text-center{% else %}text-left{% endif %} {{ class }}" {{ attrs }}>{{ slot }}</th>

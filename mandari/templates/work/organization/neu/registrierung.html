@@ -15,9 +15,9 @@ Die beiden Schalter sind jetzt Checkboxen mit demselben Namen und Wert. Kontext:
 {% endblock %}
 
 {% block work_content %}
-<div class="lg:flex lg:gap-10">
+<div class="lg:flex lg:gap-6">
     {% include "work/organization/neu/_unterpunkte.html" with seite="registrierung" %}
-    <form method="post" class="min-w-0 flex-1 grid grid-cols-1 gap-x-12 gap-y-10 2xl:grid-cols-2">
+    <form method="post" class="min-w-0 flex-1 grid grid-cols-1 gap-4 2xl:grid-cols-2">
         {% csrf_token %}
         {% idempotenzschluessel %}
         <c-rahmen.abschnitt titel="Selbstregistrierung" titel_id="selbstregistrierung-titel">

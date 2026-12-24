@@ -65,11 +65,11 @@ def test_verbindung_geht_an_die_geprüfte_adresse(monkeypatch: pytest.MonkeyPatc
     verbunden = _verbindungen(monkeypatch)
 
     with safe_fetch.guarded_client() as client, pytest.raises(httpx.ConnectError):
-        client.get("http://ris.example.org/datei.pdf")
+        client.get("https://ris.example.org/datei.pdf")
 
     # Die geprüften Adressen der Reihe nach, IPv4 zuerst; nie der Name. Ist die erste nicht erreichbar, folgt die
     # nächste aus derselben Auflösung.
-    assert verbunden == [(OEFFENTLICH, 80), ("2606:2800:21f:cb07:6820:80da:af6b:8b2c", 80)]
+    assert verbunden == [(OEFFENTLICH, 443), ("2606:2800:21f:cb07:6820:80da:af6b:8b2c", 443)]
 
 
 def test_verbindungsversuche_teilen_sich_die_zeitgrenze(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -90,7 +90,7 @@ def test_verbindungsversuche_teilen_sich_die_zeitgrenze(monkeypatch: pytest.Monk
 
     grenze = httpx.Timeout(30.0, connect=8.0)
     with safe_fetch.guarded_client(timeout=grenze) as client, pytest.raises(httpx.ConnectTimeout):
-        client.get("http://ris.example.org/datei.pdf")
+        client.get("https://ris.example.org/datei.pdf")
 
     assert grenzen == [pytest.approx(2.0)] * 4
     assert sum(grenzen) == pytest.approx(8.0)
@@ -100,7 +100,7 @@ def test_verbindungsversuche_teilen_sich_die_zeitgrenze(monkeypatch: pytest.Monk
     _aufloesung(monkeypatch, [OEFFENTLICH])
     grenze = httpx.Timeout(30.0, connect=8.0)
     with safe_fetch.guarded_client(timeout=grenze) as client, pytest.raises(httpx.ConnectTimeout):
-        client.get("http://ris.example.org/datei.pdf")
+        client.get("https://ris.example.org/datei.pdf")
     assert grenzen == [pytest.approx(8.0)]
 
 
@@ -132,10 +132,10 @@ def test_eigener_host_bleibt_ausgenommen(monkeypatch: pytest.MonkeyPatch, settin
     verbunden = _verbindungen(monkeypatch)
 
     with safe_fetch.guarded_client() as client, pytest.raises(httpx.ConnectError):
-        client.get("http://mandari.example.org/datei.pdf")
+        client.get("https://mandari.example.org/datei.pdf")
 
     # Ohne eigene Auflösung und ohne Bindung: Die Verbindung geht wie bisher an den Namen
-    assert (gefragt, verbunden) == ([], [("mandari.example.org", 80)])
+    assert (gefragt, verbunden) == ([], [("mandari.example.org", 443)])
 
 
 def test_eigener_transport_ersetzt_die_bindung() -> None:

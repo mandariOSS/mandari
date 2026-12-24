@@ -2,8 +2,8 @@
 {% comment %}
 Sitzungsvorbereitung im neuen Design (#856) – nur bei eingeschaltetem Schalter der Organisation (#852, Auswahl in
 apps/work/meetings/vorbereitung.py); sonst bleibt work/meetings/prepare.html. Aufbau wie die laufende Fraktionssitzung:
-Tagesordnung links, Unterlagen des TOPs groß in der Mitte, Arbeit der Fraktion rechts, Leiste unten mit Position
-und TOP-Wechsel. Am Handy ein TOP je Bildschirm, Tagesordnung, Unterlagen und Position als Blatt.
+Tagesordnung links, Unterlagen des TOPs groß in der Mitte, Arbeit der Fraktion rechts – drei feste Bereiche, auch bei
+TOPs ohne Unterlagen –, Leiste unten mit Position und TOP-Wechsel. Am Handy ein TOP je Bildschirm, Tagesordnung, Unterlagen und Position als Blatt.
 Zustand, Speichern und Echtzeit: Alpine-Komponente `vorbereitung` (frontend/alpine/vorbereitung.ts), die auf
 `preparationApp` aufbaut. Gestaltung: static/css/work-vorbereitung.css.
 {% endcomment %}
@@ -37,7 +37,7 @@ Zustand, Speichern und Echtzeit: Alpine-Komponente `vorbereitung` (frontend/alpi
         {% include "work/meetings/vorbereitung/_tagesordnung.html" %}
         <section class="vb-fokus" aria-labelledby="top-titel">
             {% include "work/meetings/vorbereitung/_top_kopf.html" %}
-            <div class="vb-arbeit" :class="unterlagen.length === 0 && 'ohne-unterlagen'">
+            <div class="vb-arbeit">
                 {# Nichtöffentlicher TOP: Unterlagen, Position und Notizen hinter der Abdeckung, bis Nichtöffentliches eingeblendet ist (Issue #1201) #}
                 {% include "work/faction/sitzung/_noe_abdeckung.html" with was="Unterlagen, Position, Notizen und Diskussion" zeigen="selectedItem && selectedItem.isPublic === false" %}
                 <div class="noe-huelle" :class="{ 'fs-noe-inhalt': selectedItem && selectedItem.isPublic === false }">

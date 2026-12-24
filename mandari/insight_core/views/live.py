@@ -12,8 +12,7 @@ Gibt es für kein Gremium der Sitzung eine Übertragungsquelle, antwortet die Se
   Anbieter gehen. Erst der Klick auf „Übertragung laden“ bzw. „Kinomodus“ (``?player=1``) bettet den Player ein.
   Läuft die Übertragung nicht, gibt es weder Knopf noch Player, auch nicht mit ``?player=1``. Dafür erlaubt die
   Seite in ihrer Content-Security-Policy die Player-Ursprünge der registrierten Anbieter (``frame-src``); sonst gilt
-  dieselbe Richtlinie wie für alle Seiten: die der Anwendung, sobald sie erzwingt (``CSP_ERZWINGEN``), bis dahin die
-  des Reverse Proxys.
+  dieselbe Richtlinie wie für alle Seiten: die der Anwendung, mit ``CSP_ERZWINGEN=false`` die des Reverse Proxys.
 - **Offizielle Quelle:** Hat die Quelle eine Seite der Kommune, steht der Link darauf in jedem Zustand da.
 - **Aktualisierung:** Der Live-Teil lädt sich per htmx alle 15 Sekunden neu (``?teil=stand``), solange sich der
   Status noch ändern kann (``LiveStand.nachfragen``), nach dem Ende also noch, solange die Übertragung nach einer
@@ -39,7 +38,8 @@ from hub.live.anbieter import player_urspruenge
 #: Sekunden zwischen zwei Aktualisierungen des Live-Teils
 AKTUALISIERUNG: Final = 15
 
-#: Erzwungene Richtlinie dieser Seite, solange die Anwendung nicht selbst erzwingt: wie die des Reverse Proxy
+#: Erzwungene Richtlinie dieser Seite, wenn die Anwendung nicht selbst erzwingt (``CSP_ERZWINGEN=false``): wie die
+#: des Reverse Proxy
 #: (Caddyfile), dazu die Player der Anbieter
 _ERZWUNGEN_PROXY: Final[dict[str, list[str]]] = {
     "default-src": [CSP.SELF],
@@ -64,7 +64,7 @@ def _mit_playern(einstellung: str) -> dict[str, list[str]]:
 
 
 def _erzwungen() -> dict[str, list[str]]:
-    """Erzwungene Richtlinie: die der Anwendung, sobald sie erzwingt (``CSP_ERZWINGEN``), sonst die des Proxys."""
+    """Erzwungene Richtlinie: die der Anwendung (Vorgabe), mit ``CSP_ERZWINGEN=false`` die des Proxys."""
     return _mit_playern("SECURE_CSP") or _ERZWUNGEN_PROXY
 
 

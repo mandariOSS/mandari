@@ -8,6 +8,7 @@ from functools import lru_cache
 from importlib import metadata
 
 from mandari_oparl.crawler import user_agent as crawler_user_agent
+from mandari_oparl.geheimnisse import laden as geheimnisse_laden
 from mandari_oparl.pacing import DEFAULT_INTERVAL
 from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -31,6 +32,9 @@ def _ingestor_version() -> str:
 # mit anderen Wortfiltern gilt der User-Agent je Quelle (OParlSource.user_agent), z. B. ohne
 # Infoseiten-Pfad; die Sperre meldet der Monitor als „User-Agent gesperrt“.
 DEFAULT_USER_AGENT = crawler_user_agent(_ingestor_version())
+
+# Passwörter und Schlüssel aus Dateien (NAME_FILE, Issue #1950), bevor Settings die Umgebung liest
+geheimnisse_laden()
 
 
 class Settings(BaseSettings):

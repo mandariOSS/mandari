@@ -374,6 +374,9 @@ jobs:
               - '.env.example'
               - 'scripts/init-website-db.sh'
               - 'deploy/scripts/installation_rauchtest.sh'
+              - 'deploy/scripts/firewall.sh'
+              - 'deploy/geheimnisse/**'
+              - 'shared/mandari_oparl/geheimnisse.py'
             # Backup-Stack mit der Wiederherstellung auf einen Zeitpunkt (Issue #1303) und Schlüsseltresor (#1696)
             sicherung:
               - 'deploy/backup/**'
@@ -2341,13 +2344,15 @@ jobs:
       - name: Installer und Rauchtest (ausführbar, Syntax, ShellCheck-Fehler)
         run: |
           # Die README ruft ./install-k8s.sh auf: ohne Ausführungsrecht im Repository „Permission denied“
-          for skript in install-k8s.sh deploy/kubernetes/rauchtest.sh; do
+          for skript in install-k8s.sh deploy/kubernetes/rauchtest.sh deploy/scripts/firewall.sh deploy/geheimnisse/geheimnisse.sh; do
             [ "$(git ls-files -s "$skript" | cut -c1-6)" = "100755" ] || { echo "::error::$skript ist nicht ausführbar (git update-index --chmod=+x)"; exit 1; }
           done
           bash -n install-k8s.sh
           bash -n deploy/kubernetes/rauchtest.sh
           bash -n deploy/scripts/installation_rauchtest.sh
-          shellcheck -S error install-k8s.sh deploy/kubernetes/rauchtest.sh
+          bash -n deploy/scripts/firewall.sh
+          bash -n deploy/geheimnisse/geheimnisse.sh
+          shellcheck -S error install-k8s.sh deploy/kubernetes/rauchtest.sh deploy/scripts/firewall.sh deploy/geheimnisse/geheimnisse.sh
 
   # ===========================================================================
   # Kubernetes-Rauchtest: echte Installation in k3d (Issue #963)
@@ -2416,7 +2421,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.compose_installation == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

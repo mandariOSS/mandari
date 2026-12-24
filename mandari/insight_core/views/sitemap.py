@@ -51,6 +51,12 @@ def robots_txt(request):
         "Disallow: /insight/merkliste/",
         "Disallow: /insight/gespeichert/",
         "Disallow: /insight/dokumente/",
+        # Nichts für den Index, aber zu jedem Vorgang verlinkt: Abo-Hilfe, Feeds einzelner Vorgänge und Gremien,
+        # Kalenderdateien. Suchmaschinen und KI-Dienste holten davon rund 120.000 Seiten am Tag (#1983)
+        "Disallow: /insight/abonnieren/",
+        "Disallow: /insight/vorgaenge/*/feed.atom",
+        "Disallow: /insight/gremien/*/feed.atom",
+        "Disallow: /insight/termine/*/kalender.ics",
         "Disallow: /insight/kommunen/?",
         "Disallow: /insight/?body=",
         "Disallow: /*?download=",

@@ -143,7 +143,8 @@ def test_bausteine_der_fraktionssitzungen() -> None:
     )
     stand = _rendern('<c-work.stand punkt="zustimmung" text="Eingeladen" detail="am Fr 09.10." />')
     assert (
-        '<span class="wf-punkt zustimmung" aria-hidden="true"></span><span>Eingeladen</span><small>am Fr 09.10.</small>'
+        '<span class="stand-marke"><span class="wf-punkt zustimmung" aria-hidden="true"></span>'
+        "<span>Eingeladen</span></span><small>am Fr 09.10.</small>"
     ) in stand
     schritte = _rendern(
         '<c-work.schritt nr="1" stand="erledigt" titel="Anwesenheit bestätigt" />'

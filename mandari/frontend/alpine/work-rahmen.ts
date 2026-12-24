@@ -14,6 +14,8 @@ import { dokumentAnsichtZustand } from './dokument-ansicht'
 
 /** Abstand der Abfrage ungelesener Benachrichtigungen (wie im bisherigen Rahmen). */
 export const GLOCKE_INTERVALL_MS = 30_000
+/** So lange gleitet die Leiste nach einem Klick höchstens; danach gelten Änderungen wieder sofort. */
+const LEISTE_GLEITET_MS = 300
 
 function lesen(key: string): string | null {
   try {
@@ -151,7 +153,11 @@ export const workRahmen = defineComponent(() => ({
     this.$nextTick(() => fokusZurueck(ausloeser))
   },
 
+  /** Leiste schmal oder breit; nur jetzt gleitet sie (static/css/bewegung.css), beim Laden steht sie sofort richtig. */
   leisteUmschalten() {
+    const html = document.documentElement
+    html.dataset.leisteGleitet = ''
+    window.setTimeout(() => delete html.dataset.leisteGleitet, LEISTE_GLEITET_MS)
     this.leisteSchmal = !this.leisteSchmal
   },
 
@@ -315,6 +321,7 @@ export const workGlocke = defineComponent(() => ({
       if (!document.hidden && !echtzeitVerbunden()) void this.zahlLaden()
     }, GLOCKE_INTERVALL_MS)
     window.addEventListener('notification:marked-read', () => void this.listeLaden())
+    this.$el.addEventListener('click', (ereignis: Event) => this._angeklickt(ereignis))
   },
 
   get beschriftung(): string {
@@ -383,6 +390,19 @@ export const workGlocke = defineComponent(() => ({
       this._nochmal = false
       void this.listeLaden()
     }
+  },
+
+  /**
+   * Ungelesener Eintrag angeklickt: als gelesen melden, dem Link folgt der Browser selbst. `keepalive` hält die Anfrage
+   * am Leben, wenn die Seite dabei wechselt; bleibt sie stehen (neuer Tab, Eintrag ohne Ziel), lädt die Liste neu.
+   */
+  _angeklickt(ereignis: Event) {
+    const ziel = ereignis.target
+    const adresse = ziel instanceof Element ? ziel.closest<HTMLElement>('[data-gelesen]')?.dataset.gelesen : undefined
+    if (!adresse) return
+    fetch(adresse, { method: 'POST', headers: { 'X-CSRFToken': csrfToken() }, keepalive: true })
+      .then((antwort) => (antwort.ok ? this.listeLaden() : undefined))
+      .catch((error: unknown) => console.warn('Benachrichtigungen: nicht als gelesen markiert', error))
   },
 
   async alleGelesen() {

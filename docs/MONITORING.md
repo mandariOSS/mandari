@@ -146,8 +146,9 @@ Admin einen User-Agent je Quelle.
 
 ## CSP-Verstoßmeldungen
 
-Die Policy (#172, Report-Only bzw. mit `CSP_ERZWINGEN=1` erzwungen) meldet Verstöße an `/csp-report/`. Der Endpunkt gehört zur
-Anwendung, nicht zur Website: In der Caddy-Konfiguration muss der Pfad in der App-Pfadliste
+Die Anwendung erzwingt ihre Policy ab Werk (#172, #1948); der Browser blockiert Verstöße und meldet sie an
+`/csp-report/`. Stört das eine Seite, geht die Policy mit `CSP_ERZWINGEN=false` (`.env`, danach `docker compose up -d`)
+nur noch als Report-Only hinaus, bis die Ursache behoben ist. Der Endpunkt gehört zur Anwendung, nicht zur Website: In der Caddy-Konfiguration muss der Pfad in der App-Pfadliste
 stehen (`Caddyfile`, Matcher `@mandari`), sonst landen die Meldungen auf der Marketing-
 Website (403). Auswertung: `journalctl CONTAINER_NAME=mandari | grep CSP-Verstoß` und die
 Metrik `mandari_csp_violations_total{directive}`; Limit 60 Meldungen je Adresse und Minute.
@@ -455,7 +456,7 @@ einbinden, Empfänger über Alertmanager). Schwellen und Begründung:
 
 | Alarm | Ausdruck (gekürzt) | Dauer | Bedeutung, erster Schritt |
 |---|---|---|---|
-| Rückstand eines Abonnements | `mandari_events_lag_seconds > 300 unless on (subscription) mandari_events_subscription_paused == 1` | 5 min | Die Zustellung läuft nicht oder kommt nicht nach. Admin-Seite „Abonnements“, Protokoll von `events_dispatch` |
+| Rückstand eines Abonnements | `mandari_events_lag_seconds > 300 unless on (subscription) mandari_events_subscription_paused == 1`, für `vektorindex` `> 7200` | 5 min | Die Zustellung läuft nicht oder kommt nicht nach. Admin-Seite „Abonnements“, Protokoll von `events_dispatch` |
 | Tote Ereignisse | `mandari_events_parked{state="tot"} > 0` | sofort | Ein Ereignis wurde nach acht Versuchen aufgegeben; seine Folgeereignisse warten. Admin-Seite „Geparkte Ereignisse“: Ursache beheben, dann erneut versuchen oder verwerfen. Die Mail über `check_service_levels` geht zusätzlich |
 | Viele blockierte Ereignisse | `mandari_events_parked{state="blockiert"} > 1000` | 15 min | Hinter einem geparkten Ereignis eines häufig geänderten Objekts stauen sich Folgeereignisse (ohne Obergrenze, die Reihenfolge je Objekt bleibt erhalten). Hinweis, kein Notfall |
 | Sequenzierer aufgehalten | `mandari_events_sequencer_blocked_seconds > 300` | 5 min | Eine lange offene Transaktion (auch einer anderen Datenbank im Cluster) hält die Vergabe auf. `pg_stat_activity` nach der ältesten Transaktion durchsehen |
@@ -478,7 +479,7 @@ Nur für Administratoren (Superuser); Eingriffe stehen im Sicherheitsprotokoll (
 den Betrieb“, mit Konto, Adresse, Aktion und Kennungen, ohne Inhalte):
 
 - **Abonnements:** Zustand, Warteschlange, Cursor, Rückstand (wie `mandari_events_lag_seconds`, rot ab
-  300 s) und geparkte Ereignisse je Zustand. Aktionen: Pausieren (nichts mehr zustellen, der Cursor
+  300 s, `vektorindex` ab 2 h) und geparkte Ereignisse je Zustand. Aktionen: Pausieren (nichts mehr zustellen, der Cursor
   bleibt stehen), Fortsetzen (aktiv) und Fortsetzen im Schattenbetrieb – beide nur für pausierte –
   sowie Nachspielen ab Folgenummer oder Zeitpunkt (Zwischenseite; setzt den Cursor nur zurück und hebt
   geparkte Ereignisse ab dieser Folgenummer auf, der laufende Worker stellt erneut zu; der Handler muss
@@ -569,7 +570,7 @@ spätestens 15 s später.
 | Prüfung | besteht, wenn |
 |---|---|
 | `lebenszeichen` | lebende Worker alle Rollen und Warteschlangen bedienen, die die Installation braucht (wie `/health/` Feld `worker`) |
-| `rueckstau` | Sequenzierer (auch aufgehalten) und Zustellung je nicht pausiertem Abonnement höchstens 5 min, ältester fälliger Auftrag höchstens 15 min. `ocr` und `text` zählen gesondert (Issues #953, #1107): In `ocr` wartet jeder Auftrag hinter den vorigen (Parallelität 1, bis zu `TEXT_EXTRACTION_QUEUE_DEPTH` Aufträge, bis 30 min je Scan), `text` wird bewusst mit `TEXT_LAYER_QUEUE_DEPTH` Aufträgen im Voraus gefüllt. Beide scheitern deshalb nur, wenn der älteste fällige Auftrag länger als 15 min wartet und keiner läuft (Status „läuft“ mit gültiger Sperre; der Auftrag eines abgestürzten Runners zählt nicht), wie der Beispielalarm „Texterkennung steht“. Der Text nennt „Aufträge“ für die übrigen Warteschlangen und, solange in `text` bzw. `ocr` Aufträge fällig sind, deren Wartezeit und die Zahl der laufenden |
+| `rueckstau` | Sequenzierer (auch aufgehalten) und Zustellung je nicht pausiertem Abonnement höchstens 5 min (`vektorindex` 2 h: Er läuft beim nächtlichen Abgleich der Quellen planmäßig nach), ältester fälliger Auftrag höchstens 15 min. `ocr` und `text` zählen gesondert (Issues #953, #1107): In `ocr` wartet jeder Auftrag hinter den vorigen (Parallelität 1, bis zu `TEXT_EXTRACTION_QUEUE_DEPTH` Aufträge, bis 30 min je Scan), `text` wird bewusst mit `TEXT_LAYER_QUEUE_DEPTH` Aufträgen im Voraus gefüllt. Beide scheitern deshalb nur, wenn der älteste fällige Auftrag länger als 15 min wartet und keiner läuft (Status „läuft“ mit gültiger Sperre; der Auftrag eines abgestürzten Runners zählt nicht), wie der Beispielalarm „Texterkennung steht“. Der Text nennt „Aufträge“ für die übrigen Warteschlangen und, solange in `text` bzw. `ocr` Aufträge fällig sind, deren Wartezeit und die Zahl der laufenden |
 | `fehlerquote` | höchstens 20 % der in der letzten Stunde beendeten Aufträge gescheitert (erst ab 5 beendeten) |
 | `gescheitert` | kein Auftrag in den letzten 24 h endgültig gescheitert und kein totes Ereignis |
 | `dokumentabruf` | Abruf der RIS-Dateien (Issue #919): keine fällige Wiederholung (`local_status = retry`) liegt länger als `DOCUMENT_FETCH_RETRY_ALERT_HOURS` (Standard 6) unbearbeitet; Quellen in Schonung, nicht abzulegende und von der Obergrenze verdrängte Dateien (`evicted`, Issue #961) zählen nicht. Mit abgeschaltetem Zeitplan `befehl:cache_files` immer in Ordnung |

@@ -133,6 +133,9 @@ jobs:
     permissions:
       contents: read
       packages: write
+    outputs:
+      mandari_digest: ${{ steps.mandari.outputs.digest }}
+      ingestor_digest: ${{ steps.ingestor.outputs.digest }}
 
     steps:
       - name: Checkout repository
@@ -272,13 +275,20 @@ jobs:
       # Build, scan, and push all images
       # =====================================================================
 
+      # provenance: false: Sonst hinge Buildx eine unsignierte Herkunft als zweites Manifest an, und das Tag zeigte auf
+      # einen Index statt auf das Image. Signierte Herkunft und Stückliste kommen beim Release im Job
+      # „Attestierungen“ (Issue #1956).
       - name: Build and push mandari image
+        id: mandari
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
           file: ./mandari/Dockerfile
           push: true
+          provenance: false
           tags: ${{ steps.tags.outputs.mandari_tags }}
+          # Ohne zwischengespeicherte Schichten: Eine Patch-Version entsteht auch, um korrigierte Systempakete auszuliefern
+          no-cache: ${{ github.event_name == 'release' }}
           cache-from: type=gha,scope=mandari
           cache-to: type=gha,scope=mandari,mode=max
           labels: |
@@ -296,12 +306,15 @@ jobs:
           format: 'table'
 
       - name: Build and push ingestor image
+        id: ingestor
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
           file: ./ingestor/Dockerfile
           push: true
+          provenance: false
           tags: ${{ steps.tags.outputs.ingestor_tags }}
+          no-cache: ${{ github.event_name == 'release' }}
           cache-from: type=gha,scope=ingestor
           cache-to: type=gha,scope=ingestor,mode=max
           labels: |
@@ -393,3 +406,76 @@ jobs:
         env:
           RUN_TAGS: ${{ steps.tags.outputs.run_tags }}
         run: python3 scripts/check_image_tags.py "$RUN_TAGS"
+
+  # Nachweise direkt am Image (Issue #1956): Stückliste, bewertete Schwachstellen (VEX), Build-Herkunft nach SLSA und
+  # Prüfergebnis von Trivy, signiert über Sigstore. Betreiber prüfen damit vor dem Einspielen, dass ein Image aus
+  # diesem Workflow stammt und was darin steckt (sicherheit/README.md, Abschnitt „Signaturen prüfen“). Nur für
+  # Releases; die Website baut mandariOSS/marketing-website.
+  attestierungen:
+    name: Attestierungen (${{ matrix.image }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [build, sbom]
+    if: github.event_name == 'release'
+    permissions:
+      contents: read
+      packages: write   # Attestierungen neben dem Image ablegen
+      id-token: write   # Kurzlebiges Zertifikat von Sigstore für diesen Workflow
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [mandari, ingestor]
+    env:
+      IMAGE: ghcr.io/mandarioss/${{ matrix.image }}@${{ matrix.image == 'mandari' && needs.build.outputs.mandari_digest || needs.build.outputs.ingestor_digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # Ohne Cache: Der Inhalt landet in veröffentlichten Nachweisen (zizmor cache-poisoning)
+      - name: Trivy
+        uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: v0.77.0
+          cache: false
+
+      - name: Cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.5
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Das gebaute Frontend erkennt Trivy im Image nicht; seine Stückliste kommt aus dem Job „SBOM (CycloneDX)“
+      - name: Stückliste des Frontends
+        if: matrix.image == 'mandari'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: sbom-${{ github.event.release.tag_name }}
+          path: sbom
+
+      - name: Nachweise erzeugen
+        env:
+          VERSION: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p nachweise trivy
+          trivy image --quiet --format cyclonedx --output nachweise/sbom-image.cdx.json "$IMAGE"
+          if [ -f sbom/sbom-mandari-npm.cdx.json ]; then cp sbom/sbom-mandari-npm.cdx.json nachweise/; fi
+          trivy image --quiet --scanners vuln --format sarif --output nachweise/befund.sarif "$IMAGE"
+          for sbom in nachweise/sbom-*.cdx.json; do
+            trivy sbom --quiet --scanners vuln --format json --output "trivy/$(basename "$sbom" .cdx.json).json" "$sbom"
+          done
+          # Erstes Auftreten je Befund aus dem Zweig vex; gibt es ihn noch nicht, zählt heute
+          curl -fsS --retry 3 -o stand.json "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/vex/stand.json" || rm -f stand.json
+          python3 scripts/vex_erzeugen.py --version "$VERSION" --umfang "Container-Image $IMAGE" --stand stand.json \
+            --ausgabe nachweise/vex.cdx.json trivy/*.json | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 scripts/slsa_herkunft.py > nachweise/herkunft.json
+
+      - name: Attestieren und prüfen
+        run: bash scripts/attestieren.sh "$IMAGE" nachweise

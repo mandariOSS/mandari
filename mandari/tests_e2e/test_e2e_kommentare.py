@@ -298,7 +298,7 @@ def test_sicherung_aus_der_zeit_vor_der_huelle(
         expect(page.locator("[data-e2e-kommentar]").last).to_contain_text(ZWEITER, timeout=30000)
         # … einmal je Tab, nicht bei jedem Kommentar; das neue Gerät sichert und bekommt ihn nie. Die Meldung liegt
         # unten rechts über dem Knopf zum Senden, bis sie geschlossen wird oder von selbst geht
-        meldung = page.locator("div.pointer-events-auto").filter(has=hinweis)
+        meldung = page.locator("[data-meldung]").filter(has=hinweis)
         meldung.get_by_role("button", name="Meldung schließen").click()
         expect(hinweis).to_be_hidden(timeout=10000)
         _kommentieren(page, "Noch ein Satz, gleich danach.")
@@ -339,8 +339,8 @@ def test_abgebrochene_einrichtung_zu_ende_fuehren(
 ) -> None:
     """
     Die Einrichtung bricht nach dem Gerät, nach der Identität oder nach der Sicherung ab: mit einem Fehler (der Browser
-    verwirft das halbe Gerät selbst) oder weil der Tab geschlossen wird (das halbe Gerät bleibt im Browser und auf dem
-    Server). Nach dem Neuladen führt die Seite sie zu Ende, mit dem Passwort, sobald schon eine Identität besteht.
+    verwirft das halbe Gerät selbst) oder weil der Tab geschlossen wird (das halbe Gerät bleibt meist im Browser und auf
+    dem Server). Nach dem Neuladen führt die Seite sie zu Ende, mit dem Passwort, sobald schon eine Identität besteht.
     """
     muster, tab_geschlossen, mit_passwort = ABBRUECHE[abbruch]
     org = admin.organization
@@ -372,7 +372,8 @@ def test_abgebrochene_einrichtung_zu_ende_fuehren(
     wait_for_bundle(page)
     expect(einrichten).to_be_visible(timeout=30000)
     assert not E2ETresor.objects.filter(membership=admin).exists()
-    assert E2EGeraet.objects.filter(membership=admin).count() == (1 if tab_geschlossen else 0)
+    # Beim Neuladen bricht der offene Aufruf ab; manchmal verwirft die Seite das halbe Gerät noch, bevor sie weg ist
+    assert E2EGeraet.objects.filter(membership=admin).count() <= (1 if tab_geschlossen else 0)
 
     if mit_passwort:
         expect(unvollstaendig).to_be_visible()

@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import connection
@@ -217,6 +218,8 @@ def test_register_kennt_die_pruefungen_in_fester_reihenfolge() -> None:
     assert [eintrag.name for eintrag in registrierte()] == [
         "umgebung",
         "umgebung-datei",
+        "csp",
+        "aktualisierung",
         "datenbank",
         "tresor",
         "cache",
@@ -292,6 +295,23 @@ def test_hauptschluessel_muss_ein_schluessel_sein(
     assert befund.status is Status.FEHLER
     assert befund.meldung == "ENCRYPTION_MASTER_KEY ist kein Schlüssel (Base64 von genau 32 Byte)"
     assert wert not in befund.meldung + befund.hinweis
+
+
+@pytest.mark.parametrize(
+    ("erzwingen", "debug", "status"),
+    [
+        (True, False, Status.OK),
+        (True, True, Status.OK),
+        (False, False, Status.WARNUNG),
+        (False, True, Status.UEBERSPRUNGEN),
+    ],
+)
+def test_csp_nur_im_berichtsmodus_ist_eine_warnung(settings: Any, erzwingen: bool, debug: bool, status: Status) -> None:
+    settings.CSP_ERZWINGEN = erzwingen
+    settings.DEBUG = debug
+    befund = umgebung.pruefe_csp(Kontext())
+    assert befund.status is status
+    assert ("CSP_ERZWINGEN" in befund.hinweis) is (status is Status.WARNUNG)
 
 
 def test_abgleich_ohne_datei_ist_uebersprungen() -> None:
@@ -383,10 +403,11 @@ class TestListenPassenZuBeispielUndCompose:
             assert set(umgebung.PFLICHT) <= gesetzt, f"{dienst}: {sorted(set(umgebung.PFLICHT) - gesetzt)}"
 
     def test_was_compose_fuer_die_anwendung_verlangt_ist_pflicht(self) -> None:
-        """``${NAME:?…}``: Ohne den Wert startet Compose die Anwendung nicht."""
+        """Block ``x-pflicht``: Ohne diese Werte startet Compose keinen Dienst."""
+        pflicht = str(yaml.safe_load(compose.COMPOSE.read_text(encoding="utf-8"))["x-pflicht"])
         umgebung_mandari = compose._dienste()["mandari"]["environment"]
-        verlangt = {name for name, wert in umgebung_mandari.items() if f"${{{name}:?" in str(wert)}
-        assert verlangt, "kein ${NAME:?…} mehr in docker-compose.yml? Dann diesen Test anpassen"
+        verlangt = {name for name in umgebung_mandari if f"${{{name}:-" in pflicht}
+        assert verlangt == {"SECRET_KEY", "ENCRYPTION_MASTER_KEY"}
         assert verlangt <= set(umgebung.PFLICHT), sorted(verlangt - set(umgebung.PFLICHT))
 
     def test_platzhalter_der_pflichtwerte_aus_dem_beispiel_werden_erkannt(self) -> None:
@@ -529,8 +550,19 @@ def _systemeinstellungen(**felder: Any) -> SiteSettings:
     return site
 
 
-@pytest.mark.django_db
+@pytest.fixture
+def ohne_systemeinstellungen(db: None) -> None:
+    """
+    Keine Zeile der Systemeinstellungen: Tests mit eigenen Threads schreiben an der Transaktion des Tests vorbei. Lief
+    eine solche Datei vorher auf demselben Worker, kann die Zeile (``SiteSettings.get_settings``) schon da sein.
+    """
+    SiteSettings.objects.all().delete()
+
+
+@pytest.mark.usefixtures("ohne_systemeinstellungen")
 def test_smtp_ohne_mailserver_ist_uebersprungen_und_legt_nichts_an(settings: Any) -> None:
+    # Ein Test mit eigenen Threads kann die Zeile im selben Worker außerhalb seiner Transaktion hinterlassen haben
+    SiteSettings.objects.all().delete()
     settings.MAIL_BACKEND = "apps.common.email_backend.SiteSettingsEmailBackend"
     settings.SMTP_FALLBACK = {**settings.SMTP_FALLBACK, "host": ""}
 
@@ -569,8 +601,9 @@ def test_smtp_verbindet_meldet_sich_an_und_sendet_nichts(mailserver: type[_Mails
     ]
 
 
-@pytest.mark.django_db
+@pytest.mark.usefixtures("ohne_systemeinstellungen")
 def test_smtp_zugang_aus_der_umgebung(settings: Any, mailserver: type[_Mailserver]) -> None:
+    SiteSettings.objects.all().delete()
     settings.MAIL_BACKEND = "apps.common.email_backend.SiteSettingsEmailBackend"
     settings.SMTP_FALLBACK = {
         "host": "relay.mail.invalid",
@@ -714,6 +747,30 @@ def test_objektspeicher_erreichbar_und_nur_gelesen(objektspeicher: Any) -> None:
 
     assert (befund.status, befund.meldung) == (Status.OK, "Bucket erreichbar (nur gelesen)")
     assert objektspeicher.list_objects_v2(Bucket=BUCKET)["KeyCount"] == 0, "die Probe legt kein Objekt an"
+
+
+@pytest.mark.parametrize(
+    ("adresse", "erwartet"),
+    [
+        ("http://s3.example.org", Status.WARNUNG),
+        ("http://93.184.215.14:9000", Status.WARNUNG),
+        ("https://s3.example.org", Status.OK),
+        ("http://minio:9000", Status.OK),
+        ("http://minio.speicher.svc.cluster.local:9000", Status.OK),
+        ("http://10.20.0.15:9000", Status.OK),
+    ],
+)
+def test_objektspeicher_ohne_https_nur_im_eigenen_netz(
+    settings: Any, monkeypatch: pytest.MonkeyPatch, adresse: str, erwartet: Status
+) -> None:
+    settings.OBJ_ENABLED = True
+    settings.OBJ_ENDPOINT = adresse
+    settings.OBJ_BUCKET = BUCKET
+    settings.OBJ_KEY = GEHEIM["OBJ_KEY"]
+    settings.OBJ_SECRET = GEHEIM["OBJ_SECRET"]
+    monkeypatch.setattr(object_storage, "probe", lambda zeitgrenze: None)
+
+    assert ablage.pruefe_objektspeicher(Kontext()).status is erwartet
 
 
 def test_objektspeicher_bucket_fehlt(objektspeicher: Any, settings: Any) -> None:
@@ -1059,6 +1116,8 @@ def test_keine_ausgabe_nennt_ein_geheimnis(
     assert stufen == {
         "umgebung": "fehler",
         "umgebung-datei": "warnung",
+        "csp": "ok",
+        "aktualisierung": "uebersprungen",
         "datenbank": "ok",
         # ohne eigenen Schlüsseltresor (TRESOR_DATABASE_URL leer) ein Hinweis, Issue #1696
         "tresor": "warnung",

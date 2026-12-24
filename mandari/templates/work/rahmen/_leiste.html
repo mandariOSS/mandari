@@ -1,5 +1,5 @@
 {% comment %}
-Seitenleiste des neuen Rahmens (Issue #852): graue Fläche wie in Insight, oben Wortmarke und Raum-Knopf (Organisation
+Seitenleiste des neuen Rahmens (Issue #852): Sidebar (inset) von shadcn/ui, oben Wortmarke und Raum-Knopf (Organisation
 wechseln, immer sichtbar), dann kompakt Start, Sitzungen, Fraktionssitzungen, Dokumente, Aufgaben, Team und Recherche
 (Entscheidung im Issue vom 06.10.2026), darüber der Knopf „Neu“ mit seinem Menü und an Aufgaben und Dokumenten die Zahl
 der offenen Arbeit (Issue #1492), unten Einstellungen, Hilfe, die Person und klein die Version mit dem Weg zu
@@ -9,46 +9,44 @@ frontend/alpine/work-rahmen.ts). Nur ab lg; am Handy übernehmen Leiste unten un
 Einklappbar wie bisher: Dann zeigt sie nur Symbole (data-leiste="schmal", static/css/input.css). Nicht im Druck.
 {% endcomment %}
 <aside id="work-navigation" aria-label="Navigation"
-       class="rahmen-leiste hidden lg:flex print:hidden! fixed inset-y-0 left-0 z-40 w-60 flex-col overflow-y-auto overflow-x-hidden bg-band-grau pb-[env(safe-area-inset-bottom)]">
-    <div class="h-12 shrink-0 flex items-center px-4">
+       class="rahmen-leiste hidden lg:flex print:hidden! fixed inset-y-0 left-0 z-40 w-60 flex-col overflow-y-auto overflow-x-hidden bg-sidebar pb-[env(safe-area-inset-bottom)]">
+    <div class="h-12 mt-2 shrink-0 flex items-center px-4">
         {# Name als Text statt aria-label: schmal bleibt sichtbar nur „m.“, das passt zu keinem Namen (WCAG 2.5.3) #}
-        <a href="{{ work_rahmen.start_url }}" class="inline-flex items-baseline gap-1 leading-none text-gray-900 dark:text-white">
-            <span class="text-[1.05rem] font-bold tracking-tight" aria-hidden="true">m<span class="rahmen-label">andari</span><span class="text-primary-600 dark:text-primary-400">.</span></span>
-            <span class="rahmen-label text-[0.95rem] font-semibold text-primary-700 dark:text-primary-300" aria-hidden="true">Work</span>
+        <a href="{{ work_rahmen.start_url }}" class="inline-flex items-baseline gap-1 leading-none text-foreground">
+            <span class="text-base font-semibold tracking-tight" aria-hidden="true">m<span class="rahmen-label">andari</span><span class="text-marke">.</span></span>
+            <span class="rahmen-label text-base font-semibold text-primary-700 dark:text-primary-300" aria-hidden="true">Work</span>
             <span class="sr-only">mandari Work, Start</span>
         </a>
     </div>
 
-    <div class="px-2.5">
+    <div class="px-2">
         <button type="button" @click="raumOeffnen($el)" aria-haspopup="dialog" aria-controls="raum-dialog"
-                class="rahmen-eintrag w-full flex items-center gap-2.5 rounded-lg bg-band-hell px-2 py-2 text-left ring-1 ring-transparent hover:ring-gray-300 dark:hover:ring-gray-600">
+                class="rahmen-eintrag w-full flex items-center gap-2 rounded-md p-2 text-left hover:bg-sidebar-accent">
             {% include "work/rahmen/_raumzeichen.html" %}
             <span class="rahmen-label flex-1 min-w-0">
-                <span class="block text-sm font-semibold leading-tight text-gray-900 dark:text-white line-clamp-2">{{ organization.name }}</span>
-                {% if work_rahmen.raum_art %}<span class="block mt-0.5 text-xs text-gray-600 dark:text-gray-400 truncate">{{ work_rahmen.raum_art }}</span>{% endif %}
+                <span class="block text-sm font-medium leading-tight text-foreground line-clamp-2">{{ organization.name }}</span>
+                {% if work_rahmen.raum_art %}<span class="block mt-0.5 text-xs text-muted-foreground truncate">{{ work_rahmen.raum_art }}</span>{% endif %}
             </span>
-            <i data-lucide="chevrons-up-down" class="rahmen-label w-4 h-4 shrink-0 text-gray-500" aria-hidden="true"></i>
+            <i data-lucide="chevrons-up-down" class="rahmen-label w-4 h-4 shrink-0 text-muted-foreground" aria-hidden="true"></i>
             <span class="sr-only">– Raum wechseln</span>
         </button>
     </div>
 
     {% if work_rahmen.neu %}
     {# „Neu“ (Issue #1492): ein fester Ort zum Anlegen, Einträge je nach Recht, als aufklappbarer Bereich mit gewöhnlichen Links (Tab wechselt, Escape schließt); er liegt fest am Fenster, damit die schmale Leiste ihn nicht abschneidet #}
-    <div x-data="workNeu" class="mt-3 px-2.5" @keydown.escape="schliessen()" @click.outside="schliessen(false)">
-        <button type="button" x-ref="knopf" @click="umschalten()" aria-controls="neu-menue" :aria-expanded="offen.toString()" aria-expanded="false"
-                class="rahmen-eintrag w-full flex items-center gap-3 h-9 px-2.5 rounded-md bg-band-hell text-sm font-semibold text-gray-900 dark:text-white shadow-[0_1px_2px_rgba(17,24,39,0.06)] ring-1 ring-gray-200 dark:ring-gray-700 hover:ring-gray-300 dark:hover:ring-gray-600">
-            <i data-lucide="plus" class="w-4 h-4 shrink-0 text-primary-600 dark:text-primary-400" aria-hidden="true"></i>
+    <div x-data="workNeu" class="mt-3 px-2" @keydown.escape="schliessen()" @click.outside="schliessen(false)">
+        <c-ui.button size="sm" full icon="plus" class="rahmen-eintrag gap-2! px-2!" x-ref="knopf" @click="umschalten()" aria-controls="neu-menue" ::aria-expanded="offen.toString()" aria-expanded="false">
             <span class="rahmen-label flex-1 text-left">Neu</span>
-        </button>
-        <c-rahmen.menue id="neu-menue" x-ref="menue" x-show="offen" x-cloak role="group" aria-label="Neu anlegen" class="neu-menue [&_svg]:text-gray-500 left-2.5 w-60">
+        </c-ui.button>
+        <c-rahmen.menue id="neu-menue" x-ref="menue" x-show="offen" x-cloak role="group" aria-label="Neu anlegen" class="neu-menue [&_svg]:text-muted-foreground left-2 w-60">
             {% for n in work_rahmen.neu %}
-            <a href="{{ n.url }}" class="flex items-center gap-3 min-h-9 py-1.5 px-3.5 text-sm text-gray-800 dark:text-gray-200 hover:bg-band-grau"><i data-lucide="{{ n.icon }}" class="w-4 h-4 shrink-0" aria-hidden="true"></i>{{ n.label }}</a>
+            <a href="{{ n.url }}" class="flex items-center gap-2 min-h-8 rounded-sm px-2 py-1.5 text-sm text-foreground hover:bg-accent"><i data-lucide="{{ n.icon }}" class="w-4 h-4 shrink-0" aria-hidden="true"></i>{{ n.label }}</a>
             {% endfor %}
         </c-rahmen.menue>
     </div>
     {% endif %}
 
-    <nav class="mt-4 px-2.5" aria-label="Bereiche">
+    <nav class="mt-4 px-2" aria-label="Bereiche">
         <ul class="space-y-0.5">
             {% for b in work_rahmen.bereiche %}
             {% if b.unterpunkte %}
@@ -56,15 +54,15 @@ Einklappbar wie bisher: Dann zeigt sie nur Symbole (data-leiste="schmal", static
                 <c-rahmen.nav-link href="{{ b.url }}" icon="{{ b.icon }}" :aktiv="b.aktiv" current="{{ b.current }}" dicht>{{ b.label }}</c-rahmen.nav-link>
                 <button type="button" @click="umschalten()" aria-controls="leiste-{{ b.key }}" :aria-expanded="offen.toString()" aria-expanded="{{ b.offen|yesno:'true,false' }}"
                         aria-label="Unterpunkte von {{ b.label }}"
-                        class="rahmen-aufklapper absolute right-1 top-1.5 inline-flex items-center justify-center w-6 h-6 rounded-sm text-gray-500 hover:text-gray-900 hover:bg-band-hell dark:text-gray-400 dark:hover:text-white">
+                        class="rahmen-aufklapper absolute right-1 top-1 inline-flex items-center justify-center w-6 h-6 rounded-sm text-muted-foreground hover:text-foreground">
                     <i x-show="offen" data-lucide="chevron-down" class="w-4 h-4" aria-hidden="true" {% if not b.offen %}x-cloak{% endif %}></i>
                     <i x-show="!offen" data-lucide="chevron-right" class="w-4 h-4" aria-hidden="true" {% if b.offen %}x-cloak{% endif %}></i>
                 </button>
-                <ul id="leiste-{{ b.key }}" x-show="offen" {% if not b.offen %}x-cloak{% endif %} class="rahmen-unterpunkte mt-0.5 mb-1 space-y-px" aria-label="{{ b.label }}">
+                <ul id="leiste-{{ b.key }}" x-show="offen" {% if not b.offen %}x-cloak{% endif %} class="rahmen-unterpunkte mx-3.5 my-1 space-y-0.5 border-l border-sidebar-border px-2" aria-label="{{ b.label }}">
                     {% for u in b.unterpunkte %}
                     <li>
                         <a href="{{ u.url }}" {% if u.current %}aria-current="{{ u.current }}"{% endif %}
-                           class="flex items-center h-8 pl-9.5 pr-2.5 rounded-md text-[0.8125rem] truncate {% if u.aktiv %}font-semibold text-primary-700 dark:text-primary-300{% else %}text-gray-700 dark:text-gray-300 hover:bg-band-hell/70 hover:text-gray-900 dark:hover:text-white{% endif %}">{{ u.label }}</a>
+                           class="flex items-center h-7 px-2 rounded-md text-sm truncate text-foreground {% if u.aktiv %}bg-sidebar-accent font-medium{% else %}hover:bg-sidebar-accent{% endif %}">{{ u.label }}</a>
                     </li>
                     {% endfor %}
                 </ul>
@@ -76,7 +74,7 @@ Einklappbar wie bisher: Dann zeigt sie nur Symbole (data-leiste="schmal", static
         </ul>
     </nav>
 
-    <div class="mt-auto px-2.5 pt-6 pb-3">
+    <div class="mt-auto px-2 pt-6 pb-3">
         <ul class="space-y-0.5">
             {% for b in work_rahmen.unten %}
             <li><c-rahmen.nav-link href="{{ b.url }}" icon="{{ b.icon }}" :aktiv="b.aktiv" current="{{ b.current }}" dicht>{{ b.label }}</c-rahmen.nav-link></li>
@@ -85,7 +83,7 @@ Einklappbar wie bisher: Dann zeigt sie nur Symbole (data-leiste="schmal", static
             {% if mandari_version and not work_rahmen.ist_gast %}
             <li class="rahmen-version">
                 <a href="{% url 'work:neuigkeiten' org_slug=organization.slug %}" data-testid="work-version"
-                   class="flex items-center gap-1.5 min-h-6 px-2 rounded-md text-xs text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white">
+                   class="flex items-center gap-1.5 min-h-6 px-2 rounded-md text-xs text-muted-foreground hover:text-foreground">
                     <span class="truncate">Version {{ mandari_version }}: Was ist neu?</span>{% include "work/neuigkeiten/_punkt.html" %}
                 </a>
             </li>

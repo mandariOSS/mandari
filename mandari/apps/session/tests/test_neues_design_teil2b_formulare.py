@@ -522,11 +522,11 @@ def test_nur_der_speichern_knopf_ist_gefuellt() -> None:
     for name, adresse in welt["seiten"].items():
         html = client.get(adresse).content.decode()
         if _art(name) == "topneu":
-            assert "bg-primary-600 hover:bg-primary-700" not in html, name
+            assert "bg-primary text-primary-foreground" not in html, name
             continue
         kopf, inhalt = html[: html.index('class="work-page-content"')], html[html.index('class="work-page-content"') :]
-        assert "bg-primary-600 hover:bg-primary-700" not in kopf[kopf.index("<main") :], f"{name}: Kopfband"
-        assert inhalt[: inhalt.index("</main>")].count("bg-primary-600 hover:bg-primary-700") == 1, name
+        assert "bg-primary text-primary-foreground" not in kopf[kopf.index("<main") :], f"{name}: Kopfband"
+        assert inhalt[: inhalt.index("</main>")].count("bg-primary text-primary-foreground") == 1, name
         for farbe in ("green", "blue", "indigo", "amber", "red"):
             assert f"bg-{farbe}-600" not in inhalt[: inhalt.index("</main>")], f"{name}: {farbe}"
 

@@ -54,9 +54,9 @@ bisherige Seite); Kontext wie ApplicationProcessView (GET und POST mit Fehlern).
 
     <c-form.textarea :field="form.processing_notes" label="Bearbeitungsnotizen" rows="5" placeholder="Interne Notizen zur Bearbeitung …" dicht />
 
-    <div class="flex flex-wrap items-center gap-4">
+    <div class="flex flex-wrap items-center gap-2">
         <c-ui.button type="submit" size="sm" icon="save">Speichern</c-ui.button>
-        <c-ui.textlink href="{% url 'session:application_detail' tenant_slug=tenant_slug application_id=object.id %}" class="text-sm">Abbrechen</c-ui.textlink>
+        <c-ui.button variant="secondary" size="sm" href="{% url 'session:application_detail' tenant_slug=tenant_slug application_id=object.id %}" immer="1">Abbrechen</c-ui.button>
     </div>
     {# Am Ende: als erstes Kind gäbe das versteckte Feld dem ersten Abschnitt den Abstand von space-y #}
     {% csrf_token %}

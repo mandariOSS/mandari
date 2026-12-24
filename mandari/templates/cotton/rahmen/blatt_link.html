@@ -8,7 +8,7 @@ Daumen, aktiver Bereich mit aria-current (``current``, Standard ``page``; ``true
 {% endcomment %}
 <c-vars href="" icon="" area="" aktuell="" aktiv="" current="" rel="" />
 {% load work_wege %}{% weg_frei href as frei %}{% if frei %}<a href="{{ href }}"{% if rel %} rel="{{ rel }}"{% endif %} {% if aktiv or area and area == aktuell %}aria-current="{{ current|default:'page' }}"{% endif %}
-    class="flex items-center gap-4 min-h-12 px-3 rounded-lg text-[1.0625rem] {% if aktiv or area and area == aktuell %}bg-primary-50 dark:bg-primary-900/40 font-semibold text-gray-900 dark:text-white{% else %}font-medium text-gray-800 dark:text-gray-200 hover:bg-band-grau{% endif %}">
-    <i data-lucide="{{ icon }}" class="w-[22px] h-[22px] shrink-0 {% if aktiv or area and area == aktuell %}text-primary-700 dark:text-primary-300{% else %}text-gray-500 dark:text-gray-400{% endif %}" aria-hidden="true"></i>
+    class="flex items-center gap-4 min-h-12 px-3 rounded-md text-base {% if aktiv or area and area == aktuell %}bg-accent font-semibold text-primary-700 dark:text-primary-300{% else %}font-medium text-foreground hover:bg-accent{% endif %}">
+    <i data-lucide="{{ icon }}" class="w-5 h-5 shrink-0" aria-hidden="true"></i>
     <span class="flex-1 min-w-0 truncate">{{ slot }}</span>
 </a>{% endif %}

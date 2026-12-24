@@ -28,14 +28,14 @@ Datumsfelder des eigenen Zeitraums, nur wenn er gewählt ist), dicht (Maße eine
     {% if frei %}
     <fieldset class="flex flex-wrap items-center gap-2 2xl:mb-3">
         <legend class="sr-only">Eigener Zeitraum</legend>
-        <label for="suche-von" class="text-sm text-gray-700 dark:text-gray-300">Von</label>
+        <label for="suche-von" class="text-sm font-medium text-foreground">Von</label>
         <input id="suche-von" type="date" name="von" value="{{ frei.von }}" form="suche-form"
                hx-get="{{ adresse }}" hx-trigger="change" hx-target="#suchergebnis" hx-push-url="true" hx-include="#suche-form, [form='suche-form']"
-               class="{% if dicht %}min-h-8 px-2 rounded-md text-sm{% else %}min-h-11 px-3 rounded-lg{% endif %} border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-white">
-        <label for="suche-bis" class="text-sm text-gray-700 dark:text-gray-300">bis</label>
+               class="{% if dicht %}min-h-8{% else %}min-h-10{% endif %} px-3 rounded-md text-sm border border-input bg-background dark:bg-white/5 text-foreground shadow-xs">
+        <label for="suche-bis" class="text-sm font-medium text-foreground">bis</label>
         <input id="suche-bis" type="date" name="bis" value="{{ frei.bis }}" form="suche-form"
                hx-get="{{ adresse }}" hx-trigger="change" hx-target="#suchergebnis" hx-push-url="true" hx-include="#suche-form, [form='suche-form']"
-               class="{% if dicht %}min-h-8 px-2 rounded-md text-sm{% else %}min-h-11 px-3 rounded-lg{% endif %} border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-white">
+               class="{% if dicht %}min-h-8{% else %}min-h-10{% endif %} px-3 rounded-md text-sm border border-input bg-background dark:bg-white/5 text-foreground shadow-xs">
     </fieldset>
     {% endif %}
     {% if gremien %}<c-suche.auswahl id="suche-gremium" name="gremium" titel="Gremium" leer="Alle Gremien" :optionen="gremien" adresse="{{ adresse }}" :dicht="dicht" />{% endif %}
@@ -43,12 +43,12 @@ Datumsfelder des eigenen Zeitraums, nur wenn er gewählt ist), dicht (Maße eine
     {# Sortierung neben den Filtern; ab 2xl klebt sie mit, dann nach dem Austausch an den Anfang (Anker #suche-anfang, Issue #841) #}
     {% if sortierung %}
     <div class="flex items-center gap-2">
-        <label for="suche-sortierung" class="text-sm text-gray-700 dark:text-gray-300">Sortieren</label>
+        <label for="suche-sortierung" class="text-sm font-medium text-foreground">Sortieren</label>
         <select id="suche-sortierung" name="sort" form="suche-form"
                 hx-get="{{ adresse }}" hx-trigger="change" hx-target="#suchergebnis"
                 hx-swap="innerHTML show:#suche-anfang:top" hx-push-url="true"
                 hx-include="#suche-form, [form='suche-form']"
-                class="{% if dicht %}min-h-8 pl-2 pr-7 rounded-md text-sm{% else %}min-h-11 pl-3 pr-8 rounded-lg{% endif %} border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-white">
+                class="{% if dicht %}min-h-8{% else %}min-h-10{% endif %} pl-3 rounded-md text-sm border border-input bg-background dark:bg-white/5 text-foreground shadow-xs">
             {% for o in sortierung %}<option value="{{ o.value }}" {% if o.checked %}selected{% endif %}>{{ o.label }}</option>{% endfor %}
         </select>
     </div>

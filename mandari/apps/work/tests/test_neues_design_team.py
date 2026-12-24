@@ -18,6 +18,8 @@ from django.conf import settings
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.accounts.models import User
+from apps.common.templatetags.member_tags import team_initial
 from apps.common.tests.factories import MembershipFactory, UserFactory
 from apps.work.organization.models import MemberAbsence
 from apps.work.tests.gleichstand import vergleiche
@@ -165,3 +167,21 @@ def test_name_ohne_namen_zeigt_die_adresse_nur_wenn_die_person_sie_zeigt(
     # Die Suche findet eine verborgene Adresse nicht, eine gezeigte schon
     assert "Keine Mitglieder zu" in client.get(_url("team", org), {"q": "verborgen.adresse"}).content.decode()
     assert "offene.adresse@example.org" in client.get(_url("team", org), {"q": "offene.adresse"}).content.decode()
+
+
+@pytest.mark.parametrize(
+    ("vorname", "nachname", "email", "zeichen"),
+    [
+        ("Vera", "Beispiel", "vb@example.org", "VB"),
+        ("Dr. Anna Maria", "Özer", "oe@example.org", "AÖ"),
+        ("Jana", "", "jj@example.org", "J"),
+        ("", "", "kontakt@example.org", "K"),
+    ],
+)
+def test_zeichen_aus_vor_und_nachname(vorname: str, nachname: str, email: str, zeichen: str) -> None:
+    assert team_initial(User(first_name=vorname, last_name=nachname, email=email)) == zeichen
+
+
+def test_zeichen_verraet_keine_verborgene_adresse() -> None:
+    person = User(email="verborgen@example.org", settings={"profile": {"show_email": False}})
+    assert team_initial(person) == "M"

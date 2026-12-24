@@ -15,6 +15,7 @@ import importlib.util
 import json
 import re
 import sys
+import uuid
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -193,16 +194,19 @@ def test_pruefung_faellig_nach_sechs_monaten() -> None:
     assert ssp.pruefung_faellig(daten, heute=dt.date(2027, 7, 1)) == 199
 
 
-def test_katalog_abgleich(tmp_path: Path) -> None:
+@pytest.mark.parametrize("mit_label", [False, True], ids=["id-ist-kennung", "kennung-im-label"])
+def test_katalog_abgleich(tmp_path: Path, mit_label: bool) -> None:
     ssp = _skript()
     daten = ssp.laden()
     erste = daten["anforderung"][0]
 
     def kontrolle(kid: str, titel: str, verb: str, stufe: str) -> dict[str, Any]:
+        # Der BSI-Katalog führt die Kennung seit dem Stand 2026-12-18 als label, die id ist eine UUID
+        label = [{"name": "label", "value": kid}] if mit_label else []
         return {
-            "id": kid,
+            "id": f"_{uuid.uuid4()}" if mit_label else kid,
             "title": titel,
-            "props": [{"name": "sec_level", "value": stufe}],
+            "props": [*label, {"name": "sec_level", "value": stufe}],
             "parts": [{"name": "statement", "props": [{"name": "modal_verb", "value": verb}]}],
         }
 

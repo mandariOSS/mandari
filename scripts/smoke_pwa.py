@@ -199,6 +199,7 @@ EXPECTED_ICONS = {
     "brand/icon-maskable-192.png": 192,
     "brand/icon-maskable-512.png": 512,
     "brand/apple-touch-icon.png": 180,
+    "brand/mitteilung-96.png": 96,
 }
 for rel_path, size in EXPECTED_ICONS.items():
     found = finders.find(rel_path)

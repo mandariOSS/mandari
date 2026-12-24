@@ -149,9 +149,10 @@ migrieren() {
 }
 
 # Eigener Schlüsseltresor (Issue #1696, deploy/tresor/README.md): Seine Tabellen liegen in einer eigenen
-# Datenbank, "migrate" ohne --database erreicht sie nicht. Erkannt an einer URL in TRESOR_DATABASE_URL der .env.
+# Datenbank, "migrate" ohne --database erreicht sie nicht. Erkannt an einer URL in TRESOR_DATABASE_URL der .env oder
+# an TRESOR_DATABASE_URL_FILE (deploy/geheimnisse).
 tresor_eingerichtet() {
-  grep -Eq '^TRESOR_DATABASE_URL=["'"'"']?[a-z][a-z0-9+]*://' .env
+  grep -Eq '^TRESOR_DATABASE_URL(_FILE=.|=["'"'"']?[a-z][a-z0-9+]*://)' .env
 }
 
 tresor_migrieren() {

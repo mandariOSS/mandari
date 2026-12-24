@@ -26,7 +26,7 @@
         <!-- Progress Indicator -->
         <div class="flex items-center justify-center gap-4 mb-8">
             <div class="flex items-center gap-2">
-                <div class="w-8 h-8 rounded-full bg-primary-600 text-white flex items-center justify-center text-sm font-medium">1</div>
+                <div class="w-8 h-8 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-sm font-medium">1</div>
                 <span class="text-sm font-medium text-gray-900 dark:text-white">Grunddaten</span>
             </div>
             <div class="w-16 h-0.5 bg-gray-200 dark:bg-gray-700"></div>
@@ -206,7 +206,7 @@
             <button type="submit"
                     :disabled="!title.trim()"
                     :class="{ 'opacity-50 cursor-not-allowed': !title.trim() }"
-                    class="inline-flex items-center gap-2 px-6 py-2.5 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700 focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 shadow-xs">
+                    class="inline-flex items-center gap-2 px-6 py-2.5 text-sm font-medium text-primary-foreground bg-primary rounded-lg hover:bg-primary/90 focus:ring-2 focus:ring-offset-2 focus:ring-primary-500 shadow-xs">
                 Weiter zum Editor
                 <i data-lucide="arrow-right" class="w-4 h-4"></i>
             </button>

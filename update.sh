@@ -20,6 +20,8 @@
 #   ./update.sh --rollback     # Auf vorherige Version zurück (gesperrt, wenn sie vorhandene Daten falsch läse;
 #                              #   bewusst trotzdem: RUECKFALL_TROTZDEM=1 ./update.sh --rollback)
 #   ./update.sh --dry-run      # Nur prüfen, nichts ändern
+#   ./update.sh --auto-einrichten  # Automatische Updates in der Nacht einrichten (Crontab, AUTO_UPDATE in .env)
+#   ./update.sh --auto         # Neue Patch-Version einspielen, falls es eine gibt (so ruft es die Crontab auf)
 # =============================================================================
 
 set -euo pipefail
@@ -77,10 +79,18 @@ NC='\033[0m'
 # State
 ROLLBACK_IMAGES=()
 UPDATE_FAILED=false
+RUECKFALL_GESUND=false
 
 # Log file
 mkdir -p "$SCRIPT_DIR/logs"
 UPDATE_LOG="$SCRIPT_DIR/logs/update.log"
+
+# Automatische Updates (Issue #1949): Protokoll und Merker (zuletzt gemeldete Version, gescheiterte Version)
+AUTO_LOG="$SCRIPT_DIR/logs/auto-update.log"
+AUTO_GEMELDET="$SCRIPT_DIR/logs/.auto-update-gemeldet"
+AUTO_GESCHEITERT="$SCRIPT_DIR/logs/.auto-update-gescheitert"
+# Exit-Code eines Updates, das auf die vorherige Version zurückgefallen ist
+EXIT_ZURUECKGESETZT=3
 
 # =============================================================================
 # Helper Functions
@@ -102,6 +112,13 @@ info() {
     echo -e "${BLUE}[INFO]${NC} $1"
 }
 
+# Wie error, aber mit eigenem Exit-Code, wenn die vorherige Version wieder gesund läuft (für --auto)
+zurueckgesetzt() {
+    echo -e "${RED}[ERROR]${NC} $1"
+    if [ "$RUECKFALL_GESUND" = true ]; then exit "$EXIT_ZURUECKGESETZT"; fi
+    exit 1
+}
+
 # Sicheres Lesen einzelner Werte aus .env (kein source = keine Code-Injection)
 get_env_var() {
     local key="$1"
@@ -109,6 +126,18 @@ get_env_var() {
     local val
     val=$(grep -E "^${key}=" .env 2>/dev/null | head -1 | cut -d'=' -f2-)
     echo "${val:-$default}"
+}
+
+# git im Verzeichnis der Installation, auch mit sudo als dessen Eigentümer: Als root lehnt git ein fremdes Repository
+# ab, und neue Dateien gehörten danach root
+repo() {
+    local besitzer=root
+    if [ "$(id -u)" -eq 0 ]; then besitzer=$(stat -c %U .git); fi
+    if [ "$besitzer" = root ]; then
+        git "$@"
+    else
+        runuser -u "$besitzer" -- env HOME="$(getent passwd "$besitzer" | cut -d: -f6)" git "$@"
+    fi
 }
 
 # Zeilen der .env, die die laufende Anwendung nicht mit diesem Wert kennt. Seit Anwendung und Worker die .env
@@ -123,7 +152,7 @@ warn_newly_effective_env() {
         wert="${zeile#*=}"
         case "$key" in
             # Liest nur Compose oder ein Skript, oder Compose setzt den Wert im Container selbst
-            DOMAIN|ACME_EMAIL|TZ|IMAGE_TAG|REDIS_PASSWORD|REDIS_MAXMEMORY|WORKER_SERVICES|S3_BACKUP_BUCKET) continue ;;
+            DOMAIN|ACME_EMAIL|TZ|IMAGE_TAG|AUTO_UPDATE|REDIS_PASSWORD|REDIS_MAXMEMORY|WORKER_SERVICES|S3_BACKUP_BUCKET) continue ;;
             DATABASE_URL|REDIS_URL|ELASTICSEARCH_URL|DEBUG|SITE_URL) continue ;;
             POSTGRES_*|WEBSITE_*|COMPOSE_*|INGESTOR_*|MANDARI_*|PGBOUNCER_*|WORKER_HEAVY_*|BACKUP_*|DATA_*|DEV_*) continue ;;
         esac
@@ -648,6 +677,128 @@ verify_installation() {
     fi
 }
 
+# =============================================================================
+# Automatische Updates (Issue #1949)
+# =============================================================================
+# Patch-Versionen enthalten nur Korrekturen (docs/RELEASE_POLITIK.md) und kommen ohne Freigabe. Neue Linien meldet der
+# Lauf einmal an die Betreiber; mit AUTO_UPDATE=alle spielt er sie ebenfalls ein. Welche Versionen es gibt, fragt
+# "manage.py neue_version" im laufenden Container.
+
+auto_modus() {
+    local modus
+    modus=$(get_env_var AUTO_UPDATE aus | tr -d "\"' \r" | tr '[:upper:]' '[:lower:]')
+    case "$modus" in patch|alle) echo "$modus" ;; *) echo aus ;; esac
+}
+
+# Mail an die Empfänger der Betriebsalarme (INSIGHT_ALERT_EMAILS, sonst Superuser)
+auto_melden() {
+    local betreff="$1" text="$2"
+    log "Meldung: $betreff"
+    printf '%s\n' "$text" | docker exec -i "$APP_CONTAINER" python manage.py betriebsmeldung --betreff "$betreff" \
+        || warn "Meldung nicht versendet; sie steht nur in $AUTO_LOG."
+}
+
+auto_einrichten() {
+    if ! grep -qE '^AUTO_UPDATE=' .env; then
+        printf '\n# Automatische Updates: patch, alle oder aus (DEPLOYMENT.md, „Automatische Updates“)\nAUTO_UPDATE=patch\n' >> .env
+        log "AUTO_UPDATE=patch in die .env eingetragen"
+        info "manage.py doctor kennt den Wert nach dem nächsten Update oder: docker compose up -d"
+    elif [ "$(auto_modus)" = aus ]; then
+        warn "AUTO_UPDATE in der .env ist abgeschaltet. Einschalten: AUTO_UPDATE=patch"
+    fi
+    # Nach der Sicherung (2 Uhr), Minute zufällig: Nicht alle Installationen fragen zugleich
+    local zeile="$((RANDOM % 60)) 4 * * * cd $SCRIPT_DIR && ./update.sh --auto >> $AUTO_LOG 2>&1"
+    if ! command -v crontab &>/dev/null; then
+        warn "crontab fehlt: bitte selbst einplanen (DEPLOYMENT.md, „Automatische Updates“):"
+        echo "    $zeile"
+        return 1
+    fi
+    # Ohne -q, damit grep die Eingabe zu Ende liest (pipefail)
+    if { crontab -l 2>/dev/null || true; } | grep -F "cd $SCRIPT_DIR && ./update.sh --auto" > /dev/null; then
+        info "Automatische Updates stehen schon in der Crontab"
+    elif { crontab -l 2>/dev/null || true; echo "$zeile"; } | crontab -; then
+        log "Automatische Updates eingerichtet (nachts zwischen 4 und 5 Uhr; Protokoll: $AUTO_LOG)"
+    else
+        warn "Crontab nicht geschrieben: bitte selbst einplanen:"
+        echo "    $zeile"
+        return 1
+    fi
+}
+
+auto_update() {
+    local modus tag ausgabe ziel neu sicherheit zusatz="" rc=0
+    echo ""
+    log "Automatisches Update, $(date '+%d.%m.%Y %H:%M')"
+    modus=$(auto_modus)
+    if [ "$modus" = aus ]; then
+        log "Abgeschaltet (AUTO_UPDATE in der .env)."
+        return 0
+    fi
+    tag=$(get_env_var IMAGE_TAG latest)
+    if [[ ! "$tag" =~ ^(latest|v[0-9]+(\.[0-9]+){1,2})$ ]]; then
+        log "IMAGE_TAG=$tag ist ein Entwicklungsstand: keine automatischen Updates."
+        return 0
+    fi
+
+    ausgabe=$(docker exec "$APP_CONTAINER" python manage.py neue_version --modus "$modus") \
+        || error "Versionen nicht abrufbar; nächster Versuch in der nächsten Nacht."
+    ziel=$(sed -nE 's/^ZIEL (v[0-9]+\.[0-9]+\.[0-9]+)$/\1/p' <<< "$ausgabe")
+    neu=$(sed -nE 's/^NEU (v[0-9]+\.[0-9]+\.[0-9]+)( sicherheit)?$/\1/p' <<< "$ausgabe")
+    sicherheit=$(sed -nE 's/^NEU v[0-9.]+ (sicherheit)$/\1/p' <<< "$ausgabe")
+
+    if [ -n "$neu" ] && ! grep -qxF "$neu" "$AUTO_GEMELDET" 2>/dev/null; then
+        if [ -n "$sicherheit" ]; then zusatz=" Sie enthält Sicherheitskorrekturen, bitte zeitnah einspielen."; fi
+        auto_melden "Neue Version $neu verfügbar" "mandari $neu ist erschienen.$zusatz
+
+Neue Versionen bringen Funktionen und Änderungen an der Datenbank mit und warten deshalb auf Ihre Freigabe. Einspielen auf dem Server, im Verzeichnis $SCRIPT_DIR:
+
+    ./update.sh --tag $neu
+
+Was sich ändert: $RELEASES_URL/tag/$neu
+Unterstützt wird nur die jüngste Version. Künftig ohne Freigabe: AUTO_UPDATE=alle in der .env."
+        echo "$neu" > "$AUTO_GEMELDET"
+    fi
+
+    if [ -z "$ziel" ]; then
+        log "Nichts einzuspielen ($(head -n 1 <<< "$ausgabe"))."
+        return 0
+    fi
+    if grep -qxF "$ziel" "$AUTO_GESCHEITERT" 2>/dev/null; then
+        log "$ziel ist hier schon einmal gescheitert: kein weiterer Versuch. Von Hand: ./update.sh --tag $ziel"
+        return 0
+    fi
+    # Ein frisches Release hat seine Images erst nach einigen Minuten
+    if ! check_image_tag "$ziel"; then
+        log "Die Images für $ziel sind noch nicht vollständig; nächster Versuch in der nächsten Nacht."
+        return 0
+    fi
+
+    bash "$SCRIPT_DIR/update.sh" --unbeaufsichtigt --tag "$ziel" || rc=$?
+    case $rc in
+        0)
+            rm -f "$AUTO_GESCHEITERT"
+            auto_melden "Update auf $ziel eingespielt" "mandari läuft jetzt mit $ziel (vorher: $tag). Alle Prüfungen nach dem Update sind bestanden.
+
+Was sich geändert hat: $RELEASES_URL/tag/$ziel
+Zurück zur vorherigen Version: ./update.sh --rollback"
+            ;;
+        "$EXIT_ZURUECKGESETZT")
+            echo "$ziel" > "$AUTO_GESCHEITERT"
+            auto_melden "Update auf $ziel gescheitert, vorherige Version läuft" "Das automatische Update auf $ziel hat die Prüfungen nicht bestanden. mandari läuft wieder mit der vorherigen Version ($tag).
+
+$ziel wird nicht noch einmal von selbst versucht. Protokoll: $UPDATE_LOG
+Erneut von Hand: ./update.sh --tag $ziel"
+            ;;
+        *)
+            auto_melden "Update auf $ziel nicht abgeschlossen" "Das automatische Update auf $ziel ist abgebrochen (Exit-Code $rc). Bitte den Stand prüfen: docker compose ps
+
+Protokolle: $AUTO_LOG und $UPDATE_LOG
+Der nächste Versuch folgt in der nächsten Nacht."
+            ;;
+    esac
+    return "$rc"
+}
+
 # Banner
 show_banner() {
     echo -e "${CYAN}"
@@ -672,6 +823,8 @@ SKIP_BACKUP=false
 SKIP_CLEANUP=false
 DRY_RUN=false
 DO_ROLLBACK=false
+AUTO=""
+UNBEAUFSICHTIGT=false
 
 while [[ $# -gt 0 ]]; do
     case $1 in
@@ -702,6 +855,19 @@ while [[ $# -gt 0 ]]; do
             DO_ROLLBACK=true
             shift
             ;;
+        --auto)
+            AUTO=laufen
+            shift
+            ;;
+        --auto-einrichten)
+            AUTO=einrichten
+            shift
+            ;;
+        --unbeaufsichtigt)
+            # Ohne Rückfragen, mit Sicherung; so startet --auto das Update
+            UNBEAUFSICHTIGT=true
+            shift
+            ;;
         --help|-h)
             echo "Usage: $0 [OPTIONS]"
             echo ""
@@ -712,6 +878,9 @@ while [[ $# -gt 0 ]]; do
             echo "  --no-cleanup    Image-Cleanup überspringen"
             echo "  --dry-run       Nur prüfen, nichts ändern"
             echo "  --rollback      Auf vorherige Version zurückrollen"
+            echo "  --auto-einrichten  Automatische Updates in der Nacht einrichten (Crontab)"
+            echo "  --auto          Neue Patch-Version einspielen, falls es eine gibt (für die Crontab)"
+            echo "  --unbeaufsichtigt  Ohne Rückfragen; die Sicherung läuft immer"
             echo "  -h, --help      Diese Hilfe anzeigen"
             exit 0
             ;;
@@ -729,16 +898,26 @@ done
 # =============================================================================
 # Pre-flight Checks
 # =============================================================================
-show_banner
+[ -n "$AUTO" ] || show_banner
 
 # .env vorhanden?
 if [ ! -f ".env" ]; then
     error "Keine .env Datei gefunden. Ist Mandari installiert?"
 fi
 
+if [ "$AUTO" = einrichten ]; then
+    auto_einrichten
+    exit $?
+fi
+
 # Docker läuft?
 if ! docker info &>/dev/null; then
     error "Docker Daemon läuft nicht"
+fi
+
+if [ "$AUTO" = laufen ]; then
+    auto_update
+    exit $?
 fi
 
 # Log-Datei initialisieren
@@ -842,7 +1021,12 @@ echo ""
 # Backup
 # =============================================================================
 if [ "$SKIP_BACKUP" = false ]; then
-    if [ -x "./backup.sh" ]; then
+    if [ "$UNBEAUFSICHTIGT" = true ]; then
+        # Ohne Sicherung kein automatisches Update: Scheitert sie, endet das Skript hier (set -e)
+        log "Erstelle Backup..."
+        ./backup.sh --quiet
+        echo ""
+    elif [ -x "./backup.sh" ]; then
         warn "Backup wird empfohlen vor dem Update."
         read -p "Backup jetzt erstellen? [Y/n]: " do_backup
         if [[ ! "$do_backup" =~ ^[Nn]$ ]]; then
@@ -893,10 +1077,14 @@ fi
 # =============================================================================
 if [ -d ".git" ]; then
     log "Git-Repository aktualisieren..."
-    git fetch origin >> "$UPDATE_LOG" 2>&1
-    current_branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo "")
-    if [ -n "$current_branch" ] && [ "$current_branch" != "HEAD" ]; then
-        git pull origin "$current_branch" >> "$UPDATE_LOG" 2>&1 || warn "Git pull fehlgeschlagen. Docker-Update läuft weiter."
+    repo fetch origin >> "$UPDATE_LOG" 2>&1 || warn "Git fetch fehlgeschlagen. Docker-Update läuft weiter."
+    current_branch=$(repo rev-parse --abbrev-ref HEAD 2>/dev/null || echo "")
+    if [ "$UNBEAUFSICHTIGT" = true ]; then
+        # Nur bis zum Commit dieser Version: main kann schon Compose-Dateien der nächsten Linie enthalten
+        { repo fetch origin tag "$TARGET_VERSION" --no-tags && repo merge --ff-only "$TARGET_VERSION"; } >> "$UPDATE_LOG" 2>&1 \
+            || warn "Repository nicht auf $TARGET_VERSION vorgespult (eigene Änderungen?). Docker-Update läuft weiter."
+    elif [ -n "$current_branch" ] && [ "$current_branch" != "HEAD" ]; then
+        repo pull origin "$current_branch" >> "$UPDATE_LOG" 2>&1 || warn "Git pull fehlgeschlagen. Docker-Update läuft weiter."
     fi
 fi
 
@@ -927,7 +1115,7 @@ run_step "Pre-Deploy Migrationen" docker compose run --rm --no-deps \
     warn "  Pre-Deploy Migrationen fehlgeschlagen (möglicherweise bereits aktuell)"
 
 # Eigener Schlüsseltresor (Issue #1696, deploy/tresor/README.md): eigene Datenbank, eigener Migrationslauf
-if [[ "$(get_env_var TRESOR_DATABASE_URL)" =~ ^[\"\']?[a-z][a-z0-9+]*:// ]]; then
+if [[ "$(get_env_var TRESOR_DATABASE_URL)" =~ ^[\"\']?[a-z][a-z0-9+]*:// ]] || [ -n "$(get_env_var TRESOR_DATABASE_URL_FILE)" ]; then
     run_step "Tresor-Migrationen" docker compose run --rm --no-deps \
         mandari python manage.py migrate --database tresor --noinput || \
         warn "  Tresor-Migrationen fehlgeschlagen — ohne sie bekommen neue Personen keinen Schlüssel"
@@ -960,13 +1148,14 @@ if ! swap_container mandari mandari 45; then
         docker compose up -d --no-deps mandari >> "$UPDATE_LOG" 2>&1
         printf "  %-30s " "mandari (rollback)"
         if wait_for_healthy mandari 45; then
+            RUECKFALL_GESUND=true
             printf "\b${GREEN}✓ restored${NC}\n"
         else
             printf "\b${RED}✗ FAILED${NC}\n"
         fi
     fi
 
-    error "Update fehlgeschlagen. Mandari auf vorherige Version zurückgesetzt. Prüfe: docker logs $APP_CONTAINER"
+    zurueckgesetzt "Update fehlgeschlagen. Mandari auf vorherige Version zurückgesetzt. Prüfe: docker logs $APP_CONTAINER"
 fi
 
 # Anwendungsprüfung (Issue #285): "healthy" heißt nur, dass der Prozess antwortet.
@@ -989,6 +1178,7 @@ if [ -f "$SCRIPT_DIR/deploy/scripts/verify_deploy.py" ]; then
             docker compose up -d --no-deps mandari >> "$UPDATE_LOG" 2>&1
             printf "  %-30s " "mandari (rollback)"
             if wait_for_healthy mandari 45; then
+                RUECKFALL_GESUND=true
                 printf "${GREEN}✓ restored${NC}
 "
             else
@@ -996,7 +1186,7 @@ if [ -f "$SCRIPT_DIR/deploy/scripts/verify_deploy.py" ]; then
 "
             fi
         fi
-        error "Update fehlgeschlagen. Mandari auf vorherige Version zurückgesetzt. Prüfe: $UPDATE_LOG"
+        zurueckgesetzt "Update fehlgeschlagen. Mandari auf vorherige Version zurückgesetzt. Prüfe: $UPDATE_LOG"
     fi
 fi
 

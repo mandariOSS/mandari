@@ -169,12 +169,14 @@ Begründung in `DELEGIERT` ein; die Liste darf nur schrumpfen.
 
 ### 4.2 Content-Security-Policy
 
-- **Policy:** `CSP_RICHTLINIE` in `mandari/mandari/settings.py` (Django 6). Ohne `CSP_ERZWINGEN` geht sie als
-  `SECURE_CSP_REPORT_ONLY` hinaus: Der Browser meldet Verstöße an `/csp-report/` (`apps/common/csp.py`, Logger
-  `mandari.csp`, Zähler `mandari_csp_violations_total{directive}`), blockiert aber nichts, und erzwungen wird nur
-  die permissive Policy des Reverse Proxys (`Caddyfile`, `?Content-Security-Policy`: nur ohne Policy der
-  Anwendung). Mit `CSP_ERZWINGEN=1` erzwingt Django die Policy selbst (`SECURE_CSP`), der Proxy setzt keine mehr
-  (Issue #172). Die Betriebssicht steht in [MONITORING.md](MONITORING.md).
+- **Policy:** `CSP_RICHTLINIE` in `mandari/mandari/settings.py` (Django 6). Django erzwingt sie ab Werk
+  (`SECURE_CSP`, Issues #172 und #1948): Der Browser blockiert Verstöße und meldet sie an `/csp-report/`
+  (`apps/common/csp.py`, Logger `mandari.csp`, Zähler `mandari_csp_violations_total{directive}`). Mit
+  `CSP_ERZWINGEN=false` geht sie nur als `SECURE_CSP_REPORT_ONLY` hinaus: Der Browser meldet, blockiert aber nichts,
+  und erzwungen wird die permissive Policy des Reverse Proxys (`Caddyfile`, `?Content-Security-Policy`: nur ohne
+  Policy der Anwendung). Das ist der Rückweg für den Notfall; `manage.py doctor` warnt dann. Mit dem Dev-Server von
+  Vite (`DJANGO_VITE_DEV_MODE=1`) gilt immer Report-Only, weil dessen Skripte von einem anderen Ursprung kommen. Die
+  Betriebssicht steht in [MONITORING.md](MONITORING.md).
 - **script-src:** `'self'`, Nonce, `'wasm-unsafe-eval'`; ohne `'unsafe-inline'` und ohne `'unsafe-eval'`. Der
   Nonce steht an allen Inline-Skripten (`nonce="{{ csp_nonce }}"`, Kontextprozessor
   `django.template.context_processors.csp`). Alpine läuft als CSP-Build (`@alpinejs/csp`) und wertet Ausdrücke
@@ -182,8 +184,8 @@ Begründung in `DELEGIERT` ein; die Liste darf nur schrumpfen.
   Verschlüsselung (WebAssembly, #1697); es erlaubt kein `eval` von JavaScript.
 - **Admin:** Unfold bringt ein eigenes Alpine mit, das `eval` braucht. Unter `/admin/` gilt dieselbe Policy mit
   `'unsafe-eval'` (`AdminCspMiddleware` in `apps/common/csp.py`, in `MIDDLEWARE` direkt nach der CSP-Middleware).
-- **Live-Seite:** `insight_core/views/live.py` ergänzt `frame-src` um die Player der Anbieter, erzwungen mit der
-  Policy der Anwendung bzw., solange sie nicht erzwingt, mit der des Proxys.
+- **Live-Seite:** `insight_core/views/live.py` ergänzt `frame-src` um die Player der Anbieter, mit der Policy
+  der Anwendung bzw. mit `CSP_ERZWINGEN=false` mit der des Proxys.
 - **style-src:** `'self'`, `'unsafe-inline'`. Alle `<style>`-Blöcke in Templates, die ein Browser erhält
   (Layouts, Admin, Entwicklungsseiten, PWA und die verbleibenden Seiten), tragen ebenfalls den Nonce.
   Wirksam wird das erst, wenn `style-src` einen Nonce verlangt.
@@ -241,6 +243,40 @@ Begründung in `DELEGIERT` ein; die Liste darf nur schrumpfen.
 - `tsc --noEmit` und Biome (Lint + Format) laufen im CI; Frontend-Quellen sind LF-normalisiert.
 - Styles kommen aus Tailwind-Utilities und `static/css/input.css` (gebaut nach `static/css/styles.css`);
   Design-Tokens (Farben, Radien, Schatten, Typografie) sind zentral definiert.
+- Ebenen (#1967): `static/css/gestaltung.css` legt nach dem Vorbild von shadcn/ui fest, worauf etwas liegt
+  (`bg-sidebar`, `bg-grund`, `bg-background`, `bg-card` mit Kopf `bg-kopf`, `bg-popover`, dazu `bg-muted` und
+  `border-input`), hell und dunkel mit denselben Namen. Der Seitengrund ist grau, Inhalt liegt weiß darauf, die
+  Überschrift einer Karte bekommt ihren Kopf von selbst. Inhalt steht in genau einer Karte (`c-rahmen.abschnitt`), Listen und Tabellen in `.liste` und
+  `.tafel`, Reiter und Ansichten in `.umschalter`, ein Status in `.stand-marke`. Keine Karte in einer Karte.
+  Eine zweite Reiterebene ist `.umschalter.linie`, nie ein zweiter gefüllter Umschalter. In einer Karte laufen Listen
+  und Tabellen von Rand zu Rand; stehen sie in einer Hülle, bekommt diese `.listen-rand`. Aktionen einer Seite stehen
+  im Kopfband auf Höhe des Titels (`aktionen`), das Zeichen einer Person links daneben (`zeichen`). Auswahlfelder,
+  Kästchen und Optionsfelder sind zentral gestaltet; sie brauchen keine eigenen Klassen.
+- Maße wie shadcn/ui, Farben von mandari (#1967): Jedes Produkt trägt seine Kennfarbe von mandari.de (Work Indigo,
+  Session Petrol, Bürgerportal Grün oder die Farbe der Kommune; `static/css/tailwind-grundregeln.css`). Daraus mischt
+  `static/css/gestaltung.css` Leiste, Kartenkopf und Auswahl. Die Bausteine tragen die Klassen von shadcn/ui (Knopf `c-ui.button` 36 px, klein 32 px; Feld 36 px; Karte `rounded-xl`,
+  Knopf und Feld `rounded-md`). Neue Vorlagen nennen nur Tokens (`bg-primary text-primary-foreground`, `bg-muted`,
+  `text-muted-foreground`, `border-input`), keine Farbstufen und keine Hexwerte; auf `--primary` steht immer
+  `--primary-foreground`, nie Weiß. Kennfarbe als Schrift ist `--primary-text`. Die Feldlinie ist dunkler als im
+  Original (3 : 1).
+- Gleiche Karten (#1967): Karten mit Listen nebeneinander sind gleich breit und gleich hoch (`.karten-gleich` in
+  `.karten-huelle`, höchstens sechs Einträge je Karte), und jeder Eintrag ist `c-rahmen.eintrag`: graue Zeile, Titel als
+  Link über die ganze Fläche, Stand, dahinter höchstens ein eigener Weg. Keine eigene Datumsspalte, kein zweiter Aufbau.
+- Bewegung (#1967, `static/css/bewegung.css`): kurz (120 bis 180 ms) und nur als Antwort auf eine Handlung. Menüs, Listen
+  und Dialoge bewegen sich über ihre Rolle (`menu`, `listbox`, `dialog`; ohne passende Rolle die Klasse `aufklapper`),
+  ohne eigene `x-transition`-Klassen. Kein Element bewegt sich beim Überfahren oder beim Laden der Seite. Alles steht
+  hinter `prefers-reduced-motion`; die Browser-Tests laufen ohne Bewegung, `tests_e2e/test_bewegung.py` prüft beides.
+- Kurzmeldungen (#1987, `partials/toasts.html`, `frontend/js/alpine/toast.ts`, `static/css/meldungen.css`): eine Anzeige
+  für Rückmeldungen, Fehler, neue Benachrichtigungen und Neuigkeiten, als Stapel unten rechts. Auslösen mit
+  `showToast(text, art)` oder `HX-Trigger`, nie mit eigenem Markup. Fehler (`error`) bleiben bis zum Schließen, alles
+  andere geht nach 5 Sekunden (Warnungen 10, lange Texte und `dauer` länger), sobald es vorn steht. Deshalb ist `error`
+  nur, was die Person wissen muss; was sich von selbst erledigen kann, bekommt eine `kennung` und wird mit
+  `toastErledigt(kennung, text)` zurückgenommen (Beispiel: „Keine Verbindung zum Server“).
+- Neuigkeiten und andere einmalige Hinweise sind eine Kurzmeldung, kein Band im Inhalt. Ein Band steht nur für etwas, das
+  die Person noch tun soll (Empfehlung zum zweiten Faktor).
+- Breiten (#1967): Was sich nach dem Platz richtet, fragt den Container (`@container`, `@lg:`), nicht den Bildschirm,
+  weil Seitenleiste und Nebenspalte den Platz verändern. Ein Weg im Kopf einer Karte ist ein Umriss-Knopf
+  (Slot `link` von `c-rahmen.abschnitt` oder `.karte-aktion`), „Abbrechen“ steht als Umriss-Knopf neben der Hauptaktion.
 - Schema-Contract: Django-Modelle und Ingestor-Tabellen (`oparl_*`) müssen zusammenpassen;
   `scripts/check_schema_contract.py` prüft das im CI. Pflichtfelder, die der Ingestor nicht setzt,
   bekommen `db_default`. Vorgehen: `docs/adr/20260909-schema-contract-django-ingestor.md`.
@@ -364,7 +400,7 @@ Tests (`AxeResult.describe()`). Screenshots hell/dunkel landen als CI-Artefakt
 | `c-ui.tabs` / `tab` / `tab-panel` | WAI-ARIA Tabs: `role=tablist/tab/tabpanel`, `aria-selected`, `aria-controls`, Roving Tabindex, Pfeiltasten, Home/Ende, automatische Aktivierung | `test_tabs_keyboard_navigation` |
 | `c-ui.button` | Sichtbarer Fokusring (`focus-visible:ring`), Mindesthöhe 40 px (Zielgröße ≥ 24 px erfüllt), Icons `aria-hidden` | UI-Kit-axe |
 | Formularfelder (`c-form.*`) | `<label for>`-Verknüpfung, Fehlermeldungen als Text unter dem Feld, Passwort-Umschalter mit `aria-pressed`/`aria-label` | `test_bundle_and_password_toggle` |
-| Toasts | Live-Region (`role="status"`, `aria-live="polite"`) | UI-Kit-axe |
+| Kurzmeldungen (`partials/toasts.html`) | Live-Region (`role="status"`, `aria-live="polite"`, `aria-atomic="false"`: nur die neue Meldung wird vorgelesen); Zeit steht unter Zeiger und Fokus still, Fehler bleiben (WCAG 2.2.1), nach dem Schließen per Tastatur Fokus auf der nächsten Meldung | `tests_e2e/test_meldungen_einmal.py` |
 | Deklarative Aktionen (`data-confirm`, `data-href` …, #172) | Zeilen-Links reagieren zusätzlich auf den inneren `<a>`; Tastaturnutzung über den Link, nicht über die Zeile | `tests_e2e/test_actions.py` |
 
 Neue Komponenten kommen mit ihrem Nachweis in diese Tabelle.

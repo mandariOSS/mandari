@@ -19,9 +19,9 @@ Kontext: UserListView.
 {% endblock %}
 
 {% block page_content %}
-<div class="lg:flex lg:gap-10">
+<div class="lg:flex lg:gap-6">
     {% include "session/neu/einstellungen/_unterpunkte.html" %}
-    <div class="min-w-0 flex-1 space-y-10">
+    <div class="min-w-0 flex-1 space-y-4">
         {% if pending_invitations %}
         {% include "session/neu/einstellungen/_benutzer_einladungen.html" %}
         {% endif %}

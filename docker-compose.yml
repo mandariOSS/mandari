@@ -40,6 +40,17 @@ x-logging: &default-logging
     max-file: "5"
 
 # =============================================================================
+# Pflichtwerte: Compose bricht ab, wenn einer weder in der .env noch als Datei angegeben ist. Die Prüfung steht hier und
+# nicht bei den Diensten, weil deploy/geheimnisse die Werte in Dateien legt; bei den Diensten sind sie dann leer
+# (DEPLOYMENT.md, „Geheimnisse verschlüsselt ablegen“).
+# =============================================================================
+x-pflicht:
+  - ${SECRET_KEY:-${SECRET_KEY_FILE:?SECRET_KEY fehlt in der .env}}
+  - ${ENCRYPTION_MASTER_KEY:-${ENCRYPTION_MASTER_KEY_FILE:?ENCRYPTION_MASTER_KEY fehlt in der .env}}
+  - ${POSTGRES_PASSWORD:-${POSTGRES_PASSWORD_FILE:?POSTGRES_PASSWORD fehlt in der .env}}
+  - ${REDIS_PASSWORD:-${REDIS_PASSWORD_FILE:?REDIS_PASSWORD fehlt in der .env}}
+
+# =============================================================================
 # Umgebung der Anwendung: für die Anwendung (mandari) und den Worker gleich, damit
 # Aufträge im Worker dieselbe Konfiguration sehen wie die Webprozesse. Einzige Ausnahme:
 # die Datenbankverbindung der Anwendung (optional über PgBouncer, siehe Dienst mandari);
@@ -53,14 +64,14 @@ x-logging: &default-logging
 # =============================================================================
 x-app-environment: &app-environment
   # Database
-  DATABASE_URL: postgresql://${POSTGRES_USER:-mandari}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-mandari}
+  DATABASE_URL: postgresql://${POSTGRES_USER:-mandari}:${POSTGRES_PASSWORD:-}@postgres:5432/${POSTGRES_DB:-mandari}
   # Cache (password-protected)
-  REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+  REDIS_URL: redis://:${REDIS_PASSWORD:-}@redis:6379
   # Search
   ELASTICSEARCH_URL: http://elasticsearch:9200
   # Security
-  SECRET_KEY: ${SECRET_KEY:?Django secret key required}
-  ENCRYPTION_MASTER_KEY: ${ENCRYPTION_MASTER_KEY:?Encryption key required}
+  SECRET_KEY: ${SECRET_KEY:-}
+  ENCRYPTION_MASTER_KEY: ${ENCRYPTION_MASTER_KEY:-}
   # Nur während eines Schlüsselwechsels (docs/KRYPTOKONZEPT.md)
   ENCRYPTION_MASTER_KEY_PREVIOUS: ${ENCRYPTION_MASTER_KEY_PREVIOUS:-}
   # Application
@@ -114,7 +125,7 @@ x-app-environment: &app-environment
   # worker-heavy laufen (DEPLOYMENT.md, „Dokumentkette einschalten“)
   TASKS_BACKEND: ${TASKS_BACKEND:-immediate}
   TASKS_MAX_TASKS_PER_PROCESS: ${TASKS_MAX_TASKS_PER_PROCESS:-1000}
-  TASKS_MAX_MEMORY_MB: ${TASKS_MAX_MEMORY_MB:-400}
+  TASKS_MAX_MEMORY_MB: ${TASKS_MAX_MEMORY_MB:-650}
   EVENTS_DB_DIRECT_URL: ${EVENTS_DB_DIRECT_URL:-}
   # DSGVO: nach einem redact personenbezogene Nutzlasten im Journal leeren (siehe .env.example), Standard aus
   EVENTS_REDACT_NEUTRALIZE: ${EVENTS_REDACT_NEUTRALIZE:-false}
@@ -169,6 +180,11 @@ x-app-environment: &app-environment
   SEARCH_INDEX_SHADOW_MAX_DOCS: ${SEARCH_INDEX_SHADOW_MAX_DOCS:-100000}
   # Benachrichtigungen als Abonnement (aus, schatten, aktiv; siehe .env.example), Standard aus
   WORK_NOTIFICATION_SUBSCRIPTION: ${WORK_NOTIFICATION_SUBSCRIPTION:-aus}
+  # Minuten, in denen weitere Benachrichtigungen einer Person in einer Mail zusammenkommen; 0 = einzeln
+  WORK_BENACHRICHTIGUNG_BUENDELN_MINUTEN: ${WORK_BENACHRICHTIGUNG_BUENDELN_MINUTEN:-10}
+  # Push-Mitteilungen auf Geräten über die Pushdienste der Browser (true, false; siehe .env.example), Standard an
+  WEB_PUSH: ${WEB_PUSH:-true}
+  WEB_PUSH_DIENSTE: ${WEB_PUSH_DIENSTE:-}
   # Support-Tickets an das Ticketsystem des Betreibers übergeben (aus, aktiv; siehe .env.example), Standard aus
   WORK_SUPPORT_HELPDESK: ${WORK_SUPPORT_HELPDESK:-aus}
   # Mails von Session und Bürgerportal als Abonnement (aus, schatten, aktiv; siehe .env.example), Standard aus
@@ -323,7 +339,7 @@ services:
       - shared_preload_libraries=${POSTGRES_SHARED_PRELOAD_LIBRARIES-pg_stat_statements}
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-mandari}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Database password required}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
       POSTGRES_DB: ${POSTGRES_DB:-mandari}
       # Name der Website-Datenbank, die scripts/init-website-db.sh beim ersten Start anlegt (wie im Dienst website)
       WEBSITE_DB: ${WEBSITE_DB:-mandari_website}
@@ -362,7 +378,7 @@ services:
       DB_HOST: postgres
       DB_PORT: "5432"
       DB_USER: ${POSTGRES_USER:-mandari}
-      DB_PASSWORD: ${POSTGRES_PASSWORD:?Database password required}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-}
       # Nur die Datenbank der Anwendung
       DB_NAME: ${POSTGRES_DB:-mandari}
       AUTH_TYPE: scram-sha-256
@@ -433,7 +449,7 @@ services:
     restart: unless-stopped
     command: >
       valkey-server
-      --requirepass ${REDIS_PASSWORD:?Redis password required}
+      --requirepass "${REDIS_PASSWORD:-}"
       --appendonly yes
       --appenddirname valkey-aof
       --dbfilename valkey-dump.rdb
@@ -448,7 +464,7 @@ services:
       - no-new-privileges:true
     logging: *default-logging
     healthcheck:
-      test: ["CMD", "valkey-cli", "--no-auth-warning", "-a", "${REDIS_PASSWORD}", "ping"]
+      test: ["CMD", "valkey-cli", "--no-auth-warning", "-a", "${REDIS_PASSWORD:-}", "ping"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -534,7 +550,7 @@ services:
       <<: *app-environment
       # Nur die Webanwendung geht über PgBouncer (Profil pgbouncer, Issue #1060); Worker und Ingestor haben
       # eigene Verbindungsdaten direkt zu postgres. Ohne die Variablen wie bisher.
-      DATABASE_URL: postgresql://${POSTGRES_USER:-mandari}:${POSTGRES_PASSWORD}@${MANDARI_DB_HOST:-postgres}:5432/${POSTGRES_DB:-mandari}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-mandari}:${POSTGRES_PASSWORD:-}@${MANDARI_DB_HOST:-postgres}:5432/${POSTGRES_DB:-mandari}
       DB_PGBOUNCER: ${MANDARI_DB_PGBOUNCER:-false}
       DB_POOL_MAX: ${MANDARI_DB_POOL_MAX:-10}
       # Anwendungsprozesse an Port 8000 (Issue #718; DEPLOYMENT.md, „Mehrere Anwendungsprozesse“), Vorgabe 1.
@@ -542,7 +558,7 @@ services:
       APP_PROCESSES: ${APP_PROCESSES:-1}
       # migrate, safemigrate und events_after_restore verbinden sich mit DB_PGBOUNCER hierüber direkt
       # (ohne Schalter ohne Wirkung)
-      DB_DIRECT_URL: postgresql://${POSTGRES_USER:-mandari}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-mandari}
+      DB_DIRECT_URL: postgresql://${POSTGRES_USER:-mandari}:${POSTGRES_PASSWORD:-}@postgres:5432/${POSTGRES_DB:-mandari}
     volumes:
       - mandari_media:/app/media
       - mandari_files:/app/files
@@ -597,9 +613,9 @@ services:
       # Nur das Bürgerportal (apps/common/prozessrolle.py)
       PROZESSROLLE: web-public
       # Datenbank wie die Anwendung, auch über PgBouncer (Profil pgbouncer, Issue #1060)
-      DATABASE_URL: postgresql://${POSTGRES_USER:-mandari}:${POSTGRES_PASSWORD}@${MANDARI_DB_HOST:-postgres}:5432/${POSTGRES_DB:-mandari}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-mandari}:${POSTGRES_PASSWORD:-}@${MANDARI_DB_HOST:-postgres}:5432/${POSTGRES_DB:-mandari}
       DB_PGBOUNCER: ${MANDARI_DB_PGBOUNCER:-false}
-      DB_DIRECT_URL: postgresql://${POSTGRES_USER:-mandari}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-mandari}
+      DB_DIRECT_URL: postgresql://${POSTGRES_USER:-mandari}:${POSTGRES_PASSWORD:-}@postgres:5432/${POSTGRES_DB:-mandari}
       # Eigener Pool und eigene Prozesse: Last im Portal belegt keine Verbindungen der Arbeitsbereiche
       DB_POOL_MAX: ${WEB_PUBLIC_DB_POOL_MAX:-10}
       APP_PROCESSES: ${WEB_PUBLIC_PROCESSES:-1}
@@ -672,11 +688,13 @@ services:
         condition: service_healthy
     networks:
       - mandari
-    # Der Runner startet oberhalb von TASKS_MAX_MEMORY_MB (Standard 400) neu, bevor das Limit greift.
+    # Der Runner startet oberhalb von TASKS_MAX_MEMORY_MB (hier 650) neu, bevor das Limit greift. Der Grundbedarf liegt
+    # mit Suchindex und Vektorsuche bei 250 bis 400 MB: Eine Grenze von 400 ließe den Worker unter Last minütlich neu
+    # starten, und jeder Neustart verwirft den laufenden Stapel der Zustellung (#1983).
     # Die Verwaltungsbefehle der Zeitpläne (früher Host-Cron im Anwendungscontainer, etwa die
     # Sitzungsmappen) und die Prozesse der Textebene (meist unter 150 MB, höchstens
-    # TEXT_LAYER_MEMORY_LIMIT_MB) laufen hier als eigene Prozesse und brauchen den Rest bis 1 GB.
-    mem_limit: 1g
+    # TEXT_LAYER_MEMORY_LIMIT_MB) laufen hier als eigene Prozesse und brauchen den Rest bis 1,5 GB.
+    mem_limit: 1536m
     # Laufende Aufträge dürfen beim Beenden 20 s zu Ende laufen (--shutdown-timeout), dann SIGKILL
     stop_grace_period: 30s
     security_opt:
@@ -762,8 +780,8 @@ services:
     container_name: ${COMPOSE_PROJECT_NAME:-mandari}-website
     restart: unless-stopped
     environment:
-      WEBSITE_DATABASE_URL: postgresql://${POSTGRES_USER:-mandari}:${POSTGRES_PASSWORD}@postgres:5432/${WEBSITE_DB:-mandari_website}
-      WEBSITE_SECRET_KEY: ${WEBSITE_SECRET_KEY:-${SECRET_KEY}}
+      WEBSITE_DATABASE_URL: postgresql://${POSTGRES_USER:-mandari}:${POSTGRES_PASSWORD:-}@postgres:5432/${WEBSITE_DB:-mandari_website}
+      WEBSITE_SECRET_KEY: ${WEBSITE_SECRET_KEY:-${SECRET_KEY:-}}
       MANDARI_API_URL: http://mandari:8000/api
       DEBUG: "false"
       ALLOWED_HOSTS: ${DOMAIN:-localhost}
@@ -809,8 +827,8 @@ services:
     # ingestor/src/config.py und observability.py lesen, keine Schlüssel und Zugänge der Anwendung (Issue #962,
     # apps/common/tests/test_umgebung_compose.py gleicht die Liste mit dem Code ab)
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-mandari}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-mandari}
-      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      DATABASE_URL: postgresql://${POSTGRES_USER:-mandari}:${POSTGRES_PASSWORD:-}@postgres:5432/${POSTGRES_DB:-mandari}
+      REDIS_URL: redis://:${REDIS_PASSWORD:-}@redis:6379
       ELASTICSEARCH_URL: http://elasticsearch:9200
       TZ: ${TZ:-Europe/Berlin}
       # So viele Quellen gleichzeitig, je Quelle höchstens ein Lauf; Vollabgleiche lassen einen Platz frei (#1026)

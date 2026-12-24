@@ -381,6 +381,11 @@ class OParlSource(models.Model):
     def is_scraper_source(self) -> bool:
         return self.source_type.startswith("scraper:")
 
+    @property
+    def nur_http(self) -> bool:
+        """Steht die Quelle mit einer unverschlüsselten Adresse in der Verwaltung (Issue #1950)?"""
+        return self.url.lower().startswith("http://")
+
     def id_bases(self) -> IdBases:
         """
         Kanonische Kennungen der Objekte dieser Quelle (Issue #733).

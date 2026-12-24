@@ -15,7 +15,7 @@
 {% block page_content %}
 <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
     <div>
-        <h1 class="text-2xl font-bold text-gray-900 dark:text-white">Berichte {{ year }}</h1>
+        <h1 class="text-2xl font-semibold text-foreground">Berichte {{ year }}</h1>
         <p class="text-sm text-gray-500 dark:text-gray-400">Anwesenheit, Sitzungen, Sitzungsgelder und Durchlaufzeiten</p>
     </div>
     <form method="get" class="flex items-end gap-2 flex-wrap">
@@ -36,7 +36,7 @@
                 {% endfor %}
             </select>
         </div>
-        <button type="submit" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-white bg-primary-600 hover:bg-primary-700 rounded-lg">
+        <button type="submit" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-primary-foreground bg-primary hover:bg-primary/90 rounded-lg">
             <i data-lucide="filter" class="w-4 h-4"></i> Anzeigen
         </button>
     </form>

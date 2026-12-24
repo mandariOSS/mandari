@@ -146,9 +146,40 @@ git config gpg.ssh.revocationFile sicherheit/revoked_signers
 git verify-tag v0.16.0
 ```
 
-Die Ausgabe muss `Good "git" signature for mandariSoftware` enthalten. Die Images eines Releases
-sind über ihren Digest eindeutig. Die SBOM jedes Releases hängt als Datei am GitHub-Release
-(nicht in der Container-Registry und nicht im openCode-Spiegel, der nur Zweige und Tags erhält).
+Die Ausgabe muss `Good "git" signature for mandariSoftware` enthalten.
+
+### Images
+
+An den Images `mandari` und `ingestor` jedes Releases ab 0.16 hängen signierte Nachweise
+(Attestierungen). Der Job „Attestierungen“ in `.github/workflows/release.yml` erzeugt sie direkt nach
+dem Bau und signiert über [Sigstore](https://www.sigstore.dev/): Einen Schlüssel, der verloren gehen
+könnte, gibt es nicht; das Zertifikat nennt Workflow und Tag, und jede Signatur steht im öffentlichen
+Protokoll Rekor.
+
+| Nachweis | Typ (`--type`) |
+|---|---|
+| Stückliste des Images, bei `mandari` dazu die des Frontends (CycloneDX) | `cyclonedx` |
+| Bekannte Schwachstellen mit Bewertung am Tag des Releases (CycloneDX VEX) | `https://cyclonedx.org/vex` |
+| Build-Herkunft: Repository, Commit, Workflow und Lauf (SLSA 1.0) | `slsaprovenance1` |
+| Prüfergebnis von Trivy (SARIF) | `https://www.schemastore.org/schemas/json/sarif-2.1.0.json` |
+
+Mit [Cosign](https://docs.sigstore.dev/cosign/system_config/installation/) prüfen, dass ein Image aus
+dem Release-Workflow dieses Repositorys stammt:
+
+```bash
+VERSION=v0.16.0
+cosign verify-attestation --type slsaprovenance1 \
+  --certificate-identity "https://github.com/mandariOSS/mandari/.github/workflows/release.yml@refs/tags/$VERSION" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  "ghcr.io/mandarioss/mandari:$VERSION" | jq -r '.payload | @base64d | fromjson | .predicate'
+```
+
+Schlägt die Prüfung fehl, das Image nicht einspielen und `security@mandari.de` informieren. Andere Typen aus
+der Tabelle geben die übrigen Nachweise aus. Das Image `website` entsteht in einem eigenen Repository und trägt
+diese Nachweise nicht.
+
+Die Stücklisten der Quellen (Anwendung, Ingestor, Frontend) hängen zusätzlich als Dateien am
+GitHub-Release, nicht im openCode-Spiegel, der nur Zweige und Tags erhält.
 
 ## Schwachstellen-Nachweis (VEX)
 
@@ -159,6 +190,11 @@ gefunden wurde, und den Stand der Bewertung. Bewertungen (etwa „nicht betroffe
 nicht erreichbar ist“) stehen in [`vex-bewertungen.toml`](vex-bewertungen.toml). Für jeden Stand
 gelten nur die Bewertungen aus diesem Stand: Eine neue Bewertung entlastet `main` und die
 Versionen erst, wenn sie mit dem Release dort ankommt.
+
+Das VEX im Zweig deckt die Pakete aus PyPI und npm ab und ist immer aktuell. Das VEX am Image
+(Abschnitt „Images“) enthält zusätzlich die Pakete von Debian aus dem Basis-Image und hält den Stand am
+Tag des Releases fest. Gibt es für ein Debian-Paket noch keine Korrektur, steht dort die Einschätzung
+der Distribution; der Befund bleibt offen, bis wir ihn selbst bewertet haben.
 
 ## Sicherheitsplan nach Grundschutz++
 

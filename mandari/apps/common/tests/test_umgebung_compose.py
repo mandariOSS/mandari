@@ -31,7 +31,12 @@ import yaml
 WURZEL = Path(__file__).resolve().parents[4]
 BEISPIEL = WURZEL / ".env.example"
 COMPOSE = WURZEL / "docker-compose.yml"
-COMPOSE_DATEIEN = (COMPOSE, WURZEL / "docker-compose.dev.yml", *sorted((WURZEL / "deploy" / "roles").glob("*.yml")))
+COMPOSE_DATEIEN = (
+    COMPOSE,
+    WURZEL / "docker-compose.dev.yml",
+    WURZEL / "deploy" / "geheimnisse" / "compose.yml",
+    *sorted((WURZEL / "deploy" / "roles").glob("*.yml")),
+)
 SKRIPTE = (
     WURZEL / "install.sh",
     WURZEL / "update.sh",

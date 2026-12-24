@@ -19,10 +19,9 @@ Liste ist der gemeinsame Baustein von Insight (c-liste.sitzungen) mit der Spalte
 {% include "work/ris/partials/_no_body_notice.html" %}
 {% else %}
 <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-    <nav aria-label="Zeitraum" class="inline-flex rounded-md bg-band-grau p-0.5 text-sm">
+    <nav aria-label="Zeitraum" class="umschalter">
         {% for wert, name in ansichten %}
-        <a href="{% querystring view=wert page=None %}" {% if view_mode == wert %}aria-current="page"{% endif %}
-           class="inline-flex items-center h-8 px-3 rounded-sm font-medium {% if view_mode == wert %}bg-band-hell text-gray-900 dark:text-white shadow-xs{% else %}text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white{% endif %}">{{ name }}</a>
+        <a href="{% querystring view=wert page=None %}" {% if view_mode == wert %}aria-current="page"{% endif %}>{{ name }}</a>
         {% endfor %}
     </nav>
     <form method="get" class="flex flex-wrap items-center gap-2">

@@ -13,7 +13,7 @@ Live-Stand (Issue #1821): Bereich sitzung-tagesordnung; ``jetzt_beraten`` ist de
 Abschnitt beim Austausch aufgeklappt bleibt und HTMX den Fokus auf den Titel zurücksetzen kann.
 {% endcomment %}
 <div id="sitzung-tagesordnung">
-<section aria-labelledby="tagesordnung-titel">
+<section aria-labelledby="tagesordnung-titel" class="abschnitt">
     <h2 id="tagesordnung-titel" class="abschnitt-titel">Tagesordnung{% if agenda_items %} <span class="font-normal text-gray-600 dark:text-gray-400">({{ agenda_items|length }})</span>{% endif %}</h2>
     {% if abbruch %}
     <div class="mt-4 max-w-3xl" role="note" data-testid="sitzung-abbruch">
@@ -22,7 +22,7 @@ Abschnitt beim Austausch aufgeklappt bleibt und HTMX den Fokus auf den Titel zur
     </div>
     {% endif %}
     {% if agenda_items %}
-    <ol class="mt-4 divide-y divide-gray-200 dark:divide-gray-800 border-y border-gray-200 dark:border-gray-800">
+    <ol class="liste mt-3">
         {% for item in agenda_items %}
         <li id="top-{{ item.pk }}" class="scroll-mt-20 flex gap-4 py-4 target:bg-primary-50 dark:target:bg-primary-900/20"{% if jetzt_beraten and jetzt_beraten.pk == item.pk %} aria-current="true"{% endif %}>
             <span class="w-12 shrink-0 wrap-break-word font-semibold tabular-nums text-gray-600 dark:text-gray-400">{{ item.number|default:forloop.counter }}</span>

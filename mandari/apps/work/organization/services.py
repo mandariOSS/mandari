@@ -1504,7 +1504,8 @@ def save_email_settings(organization: Organization, data: EmailSettingsInput) ->
     E-Mail-Einstellungen speichern. Passwort nur überschreiben, wenn ein neues eingegeben wurde —
     Ablage ausschließlich über den verschlüsselnden Accessor. Ändern sich Server, Port oder Benutzer
     ohne neues Passwort, verfällt das gespeicherte: Zugangsdaten gehen nur an den Server, für den
-    sie eingegeben wurden. Server in internen Netzen und andere als Mail-Ports sind nicht möglich.
+    sie eingegeben wurden. Server in internen Netzen, andere als Mail-Ports und der Versand ohne TLS sind nicht
+    möglich: Ohne TLS gingen Zugangsdaten und Inhalte im Klartext durchs Netz (Issue #1950).
     Liefert ``True``, wenn eigenes SMTP aktiv ist, aber kein Server hinterlegt wurde (Hinweis für die Oberfläche).
     """
     from apps.common.org_email import SMTP_PORTS, OrgMailError, check_smtp_server
@@ -1519,6 +1520,8 @@ def save_email_settings(organization: Organization, data: EmailSettingsInput) ->
         port = int(data.smtp_port_raw or 587)
     except (TypeError, ValueError):
         port = 587
+    if data.smtp_host and not data.smtp_use_tls:
+        raise ServiceError("Bitte TLS einschalten: Ohne TLS gingen Passwort und E-Mails unverschlüsselt durchs Netz.")
     try:
         check_smtp_server(data.smtp_host, port)
     except OrgMailError as exc:
@@ -1967,6 +1970,8 @@ def notification_preferences_from_form(form: Mapping[str, str]) -> dict[str, Any
     """
     from apps.work.notifications.models import CONFIGURABLE_TYPES
 
+    if form.get("fassung") == "2":
+        return _notification_preferences_from_matrix(form)
     angaben: dict[str, Any] = {
         "email_enabled": form.get("email_enabled") == "on",
         "email_digest": form.get("email_digest", "instant"),
@@ -1985,14 +1990,51 @@ def notification_preferences_from_form(form: Mapping[str, str]) -> dict[str, Any
     return angaben
 
 
+def _notification_preferences_from_matrix(form: Mapping[str, str]) -> dict[str, Any]:
+    """
+    Dasselbe für die Seite im neuen Erscheinungsbild (Issue #1987): E-Mail als eine Auswahl (``email_digest``, „never“
+    schaltet sie aus und behält die Häufigkeit) und je Art die Wege „In mandari“, E-Mail und Push.
+
+    Gesperrte Kästchen schickt der Browser nicht mit. Was gerade nicht wählbar ist, behält deshalb seinen Stand: E-Mail
+    und Push einer Art ohne „In mandari“, alle E-Mail-Kästchen bei ausgeschalteten E-Mails, Push ohne Angebot
+    (``mit_push``) oder solange es ganz ausgeschaltet ist (``push_enabled``).
+    """
+    from apps.work.notifications.models import CONFIGURABLE_TYPES, EIGENER_MAILWEG
+
+    angaben: dict[str, Any] = {"quiet_hours_enabled": form.get("quiet_hours_enabled") == "on", "types": {}}
+    wahl = form.get("email_digest", "")
+    if wahl:
+        angaben["email_enabled"] = wahl != "never"
+        if wahl != "never":
+            angaben["email_digest"] = wahl
+    # Nur einschalten: Steht das Kästchen nicht auf der Seite, ist Push an
+    push_einschalten = form.get("push_enabled") == "on"
+    if push_einschalten:
+        angaben["push_enabled"] = True
+    mit_push = form.get("mit_push") == "1" or push_einschalten
+    for feld in ("quiet_hours_start", "quiet_hours_end"):
+        if form.get(feld):
+            angaben[feld] = form[feld]
+    for ntype in CONFIGURABLE_TYPES:
+        wege = {"in_app": form.get(f"type_{ntype}_in_app") == "on"}
+        if (wege["in_app"] or ntype in EIGENER_MAILWEG) and wahl != "never":
+            wege["email"] = form.get(f"type_{ntype}_email") == "on"
+        if wege["in_app"] and mit_push:
+            wege["push"] = form.get(f"type_{ntype}_push") == "on"
+        angaben["types"][ntype] = wege
+    return angaben
+
+
 def update_notification_preferences(membership: Membership, **angaben: Any) -> NotificationPreference:
     """
     Kanal-, Ruhezeit- und Typ-Einstellungen übernehmen; nur die genannten Angaben ändern sich. Beginn und Ende der
-    Ruhezeit gelten nur bei eingeschalteter Ruhezeit. ``types`` nennt je Art ``in_app`` und ``email``; Arten, die es
-    nicht nennt, behalten ihren Stand (Issue #423).
+    Ruhezeit gelten nur bei eingeschalteter Ruhezeit. ``types`` nennt je Art ``in_app``, ``email`` und ``push``; Arten
+    und Wege, die es nicht nennt, behalten ihren Stand (Issue #423).
     """
+    from apps.work.notifications.models import KANAELE
+
     prefs = ensure_notification_preferences(membership)
-    for feld in ("email_enabled", "email_digest", "quiet_hours_enabled"):
+    for feld in ("email_enabled", "email_digest", "push_enabled", "quiet_hours_enabled"):
         if feld in angaben:
             setattr(prefs, feld, angaben[feld])
     if prefs.quiet_hours_enabled:
@@ -2003,10 +2045,14 @@ def update_notification_preferences(membership: Membership, **angaben: Any) -> N
     for ntype, kanaele in dict(angaben.get("types") or {}).items():
         bisher = type_settings.get(ntype)
         neu = dict(bisher) if isinstance(bisher, dict) else {}
-        neu.update({kanal: bool(wert) for kanal, wert in dict(kanaele).items() if kanal in ("in_app", "email")})
+        neu.update({kanal: bool(wert) for kanal, wert in dict(kanaele).items() if kanal in KANAELE})
         type_settings[ntype] = neu
     prefs.type_settings = type_settings
     prefs.save()
+    # Schon Vorgemerktes folgt der neuen Einstellung (Issue #1987)
+    from apps.work.notifications.zustellung import neu_planen
+
+    neu_planen(membership)
     return prefs
 
 

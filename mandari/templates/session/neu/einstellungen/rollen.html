@@ -17,9 +17,9 @@ Felder, Ziele (role_save, role_delete) und Rückfragen wie bisher; Knöpfe ohne 
 {% endblock %}
 
 {% block page_content %}
-<div class="lg:flex lg:gap-10">
+<div class="lg:flex lg:gap-6">
     {% include "session/neu/einstellungen/_unterpunkte.html" %}
-    <div class="min-w-0 flex-1 space-y-10">
+    <div class="min-w-0 flex-1 space-y-4">
         <c-rahmen.abschnitt titel="Rollen" titel_id="rollen-titel" zusatz="{{ roles|length }}">
             <c-rahmen.liste class="mt-2" data-testid="rollen-liste">
                 {% for role in roles %}

@@ -82,8 +82,6 @@ _FARBEN: dict[str, str] = {
     TaskStatus.FEHLGESCHLAGEN: "#dc2626",
     TaskStatus.TOT: "#dc2626",
 }
-#: Ab diesem Rückstand (Sekunden) gilt ein Abonnement als im Verzug (Alarmschwelle, docs/MONITORING.md)
-RUECKSTAND_ALARM = 300
 
 
 def nur_administratoren(request: HttpRequest) -> bool:
@@ -202,7 +200,7 @@ class SubscriptionAdmin(_NurAdministratoren, ModelAdmin):  # type: ignore[misc]
         if not sekunden:
             return "aktuell"
         text = _dauer(sekunden)
-        if sekunden > RUECKSTAND_ALARM and obj.state != SubscriptionState.PAUSIERT:
+        if sekunden > spec.max_lag and obj.state != SubscriptionState.PAUSIERT:
             return _zustand(ParkedState.TOT, text)
         return text
 

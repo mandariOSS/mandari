@@ -104,7 +104,7 @@ def test_jeder_rahmen_mit_obergrenze_steht_mittig() -> None:
 def test_kopfzeile_und_hinweise_am_selben_rahmen() -> None:
     """Brotkrumen und Suchfeld der Kopfzeile fluchten mit dem Inhalt, auch wenn er mittig steht."""
     layout = (TEMPLATES / "base_insight.html").read_text(encoding="utf-8")
-    assert '<div class="max-w-insight mx-auto h-16 px-4 sm:px-8 ' in layout
+    assert '<div class="max-w-insight mx-auto h-14 lg:h-12 px-4 sm:px-8 ' in layout
     hinweise = (TEMPLATES / "partials/insight_hinweise.html").read_text(encoding="utf-8")
     assert '<div class="max-w-insight mx-auto px-4 sm:px-8 pt-5' in hinweise
 

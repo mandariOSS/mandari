@@ -621,6 +621,10 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "work.profile.follow_committees": (COMMAND, "apps.work", frozenset({PB})),
     "work.profile.update_expertise": (COMMAND, "apps.work", frozenset({PB})),
     "work.notification_preference.update": (COMMAND, "apps.work", frozenset({PB})),
+    "work.push_device.register": (COMMAND, "apps.work", frozenset({PB})),
+    "work.push_device.update": (COMMAND, "apps.work", frozenset({PB})),
+    "work.push_device.remove": (COMMAND, "apps.work", frozenset({PB})),
+    "work.push_device.test": (COMMAND, "apps.work", frozenset({PB})),
     "work.absence.create": (COMMAND, "apps.work", frozenset({PB})),
     "work.absence.cancel": (COMMAND, "apps.work", frozenset({PB})),
     "work.data_export.create": (COMMAND, "apps.work", frozenset({PB})),
@@ -1006,6 +1010,7 @@ INHALTSFELDER: dict[str, list[str]] = {
         "#/properties/avatar",
     ],
     "work.profile.update_visibility": ["#/properties/bio", "#/properties/contact_signal"],
+    "work.push_device.register": ["#/properties/endpoint", "#/properties/name"],
     "work.absence.create": ["#/properties/reason"],
     "work.membership.leave": ["#/properties/password"],
     "work.change_request.submit": ["#/properties/reason"],
@@ -1484,6 +1489,7 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
         "#/properties/avatar/properties/sha256": None,
     },
     "work.profile.update_visibility": {"#/properties/bio": 500, "#/properties/contact_signal": 100},
+    "work.push_device.register": {"#/properties/endpoint": 1000, "#/properties/name": 120},
     "work.absence.create": {"#/properties/reason": 500},
     "work.membership.leave": {"#/properties/password": 1000},
     "work.change_request.submit": {"#/properties/reason": 5000},
@@ -1539,6 +1545,8 @@ MUSTER: dict[str, int] = {
     "^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?$": 36,
     "^[a-z0-9_-]{0,60}$": 60,  # Schlüssel einer Schrift der Hausvorlage (Issue #150)
     "^[a-z][a-z_]{0,39}$": 40,  # Kennung eines Abschnitts der Vorlagenart bzw. Hausvorlage (Issue #150)
+    "^[A-Za-z0-9_=-]{80,100}$": 100,  # Öffentlicher Schlüssel eines Browsers für Push-Mitteilungen (Issue #1987)
+    "^[A-Za-z0-9_=-]{20,30}$": 30,  # Geheimnis des Abonnements für Push-Mitteilungen (Issue #1987)
 }
 
 _FELDNAME = re.compile(r"[a-z][a-z0-9_]{0,39}")

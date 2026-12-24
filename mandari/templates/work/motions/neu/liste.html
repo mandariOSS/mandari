@@ -33,7 +33,7 @@ Kontext: MotionListView (dazu _ablage_kontext: unterordner, hat_unterordner, akt
 {% block work_content %}
 <div id="dokumente-ablage" data-echtzeit="{% if not membership.is_guest %}dokumente.{{ organization.pk }} {% endif %}ich.dokumente" data-echtzeit-seite="1">
 {{ document_manager_config|json_script:"document-manager-config" }}
-<div x-data="documentManager" @keydown.window="taste($event)" :data-echtzeit-halt="echtzeitHalt" class="lg:flex lg:items-start lg:gap-8">
+<div x-data="documentManager" @keydown.window="taste($event)" :data-echtzeit-halt="echtzeitHalt" class="lg:flex lg:items-start lg:gap-4">
     {% include "work/motions/neu/_liste_ordner.html" %}
 
     <div class="flex-1 min-w-0">
@@ -63,7 +63,7 @@ Kontext: MotionListView (dazu _ablage_kontext: unterordner, hat_unterordner, akt
 
         {# Auswahl: verschieben, in den Papierkorb, aufheben (Entf und Escape siehe documentManager.taste) #}
         <div x-show="selectedIds.length > 0" x-cloak role="region" aria-label="Auswahl"
-             class="mt-4 flex flex-wrap items-center gap-2 rounded-md bg-band-grau px-3 py-1.5 text-sm" data-testid="auswahl-leiste">
+             class="mt-4 flex flex-wrap items-center gap-2 rounded-md bg-muted px-3 py-1.5 text-sm" data-testid="auswahl-leiste">
             <span class="mr-2 font-medium text-gray-900 dark:text-white" x-text="auswahlText" aria-live="polite"></span>
             <c-ui.button variant="secondary" size="sm" icon="folder-input" @click="verschiebenOeffnen(selectedIds, '', {% if current_folder and not mit_unterordnern %}'{{ current_folder.id }}'{% else %}null{% endif %})">Verschieben nach …</c-ui.button>
             {% if document_manager_config.urls.trashSelected %}
@@ -76,7 +76,7 @@ Kontext: MotionListView (dazu _ablage_kontext: unterordner, hat_unterordner, akt
         <h2 class="sr-only">Unterordner</h2>
         <ul class="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4" data-testid="unterordner">
             {% for entry in unterordner %}
-            <li class="group/ordner flex items-center gap-1 rounded-md border border-gray-200 dark:border-gray-800 pr-1 hover:bg-band-grau"
+            <li class="group/ordner flex items-center gap-1 rounded-md border border-gray-200 dark:border-gray-800 pr-1 hover:bg-accent"
                 data-ziel-ordner="{{ entry.folder.id }}"{% if entry.can_manage and not entry.locked %} data-ordner="{{ entry.folder.id }}" draggable="true"{% endif %}>
                 <a href="?ordner={{ entry.folder.id }}{% if filter_query %}&amp;{{ filter_query }}{% endif %}" class="flex-1 min-w-0 flex items-center gap-2 min-h-10 px-3 text-sm text-gray-900 dark:text-white">
                     <i data-lucide="{% if entry.locked %}folder-lock{% else %}folder{% endif %}" class="w-4 h-4 shrink-0 {% if entry.folder.color %}text-{{ entry.folder.color }}-700 dark:text-{{ entry.folder.color }}-300{% else %}text-gray-500 dark:text-gray-400{% endif %}" aria-hidden="true"></i>

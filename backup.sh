@@ -127,6 +127,29 @@ get_env_var() {
     echo "${val:-$default}"
 }
 
+# Datenbank-Passwort aus der .env oder, wenn die Geheimnisse verschlüsselt liegen (deploy/geheimnisse), aus der
+# entschlüsselten Datei
+db_password() {
+    local wert ordner
+    wert=$(get_env_var POSTGRES_PASSWORD)
+    ordner=$(get_env_var GEHEIMNISSE_DIR)
+    if [ -z "$wert" ] && [ -n "$ordner" ]; then
+        cat "$ordner/postgres/POSTGRES_PASSWORD"
+    else
+        printf '%s\n' "$wert"
+    fi
+}
+
+# Die ganze Konfiguration: Liegen die Geheimnisse verschlüsselt, setzt geheimnisse.sh sie wieder ein. Deren Datei
+# selbst wäre in der Sicherung wertlos, sie lässt sich nur auf diesem Server entschlüsseln.
+config_text() {
+    if [ -n "$(get_env_var GEHEIMNISSE_DIR)" ]; then
+        bash "$SCRIPT_DIR/deploy/geheimnisse/geheimnisse.sh" env
+    else
+        cat .env
+    fi
+}
+
 # Einstellung aus der Umgebung, sonst aus .env
 setting() {
     local name="$1"
@@ -390,8 +413,8 @@ load_passphrase() {
 # Die Passphrase geht nur über die Umgebung des openssl-Prozesses, nie über die
 # Kommandozeile (Prozessliste) oder eine Datei.
 encrypt_config() {
-    MANDARI_BACKUP_PASSPHRASE="$PASSPHRASE" openssl enc "${CONFIG_CIPHER_ARGS[@]}" -salt \
-        -pass env:MANDARI_BACKUP_PASSPHRASE -in "$1" -out "$2"
+    config_text | MANDARI_BACKUP_PASSPHRASE="$PASSPHRASE" openssl enc "${CONFIG_CIPHER_ARGS[@]}" -salt \
+        -pass env:MANDARI_BACKUP_PASSPHRASE -out "$1"
 }
 
 # Entschlüsselt nach stdout
@@ -446,7 +469,7 @@ wait_for_database() {
 sync_db_password() {
     local user
     user=$(get_env_var POSTGRES_USER mandari)
-    MANDARI_DB_PASSWORD="$(get_env_var POSTGRES_PASSWORD)" \
+    MANDARI_DB_PASSWORD="$(db_password)" \
         docker exec -i -e MANDARI_DB_PASSWORD "$DB_CONTAINER" \
         psql -X -q -v ON_ERROR_STOP=1 -U "$user" -d postgres -v rolle="$user" <<'SQL'
 \getenv neues_passwort MANDARI_DB_PASSWORD
@@ -571,6 +594,11 @@ fi
 
 # Log-Datei initialisieren
 echo "=== Mandari Backup $(date) ===" > "$BACKUP_LOG"
+
+# Verschlüsselt abgelegte Geheimnisse liest nur root; sonst fehlte der Sicherung der ENCRYPTION_MASTER_KEY
+if [ -n "$(get_env_var GEHEIMNISSE_DIR)" ] && [ "$(id -u)" -ne 0 ]; then
+    error "Die Geheimnisse liegen verschlüsselt, das geht nur als root: bitte mit sudo aufrufen (DEPLOYMENT.md, „Geheimnisse verschlüsselt ablegen“)."
+fi
 
 # =============================================================================
 # Restore Mode
@@ -699,7 +727,7 @@ if [ "$RESTORE_MODE" = true ]; then
         if [ -f .env ] && ! cmp -s "$RESTORED_ENV" .env; then
             PREVIOUS_ENV=".env.vor-wiederherstellung-$TIMESTAMP"
             cp .env "$PREVIOUS_ENV"
-            OLD_DB_PASSWORD=$(get_env_var POSTGRES_PASSWORD)
+            OLD_DB_PASSWORD=$(db_password)
             info "Bisherige Konfiguration aufgehoben: $PREVIOUS_ENV"
         fi
         cp "$RESTORED_ENV" .env
@@ -728,7 +756,7 @@ if [ "$RESTORE_MODE" = true ]; then
     fi
 
     # Neue Konfiguration mit anderem Datenbank-Passwort: Rolle angleichen
-    if [ -n "$OLD_DB_PASSWORD" ] && [ "$OLD_DB_PASSWORD" != "$(get_env_var POSTGRES_PASSWORD)" ]; then
+    if [ -n "$OLD_DB_PASSWORD" ] && [ "$OLD_DB_PASSWORD" != "$(db_password)" ]; then
         run_step "Datenbank-Passwort angleichen" sync_db_password ||
             error "Das Datenbank-Passwort ließ sich nicht angleichen (Details: $BACKUP_LOG). $ABORT_HINT"
     fi
@@ -888,8 +916,8 @@ else
         warn "Die Passphrase ist kürzer als $MIN_PASSPHRASE_LENGTH Zeichen – bitte eine längere verwenden (z. B. openssl rand -base64 32)."
     fi
     # Nach dem Verschlüsseln einmal zurück entschlüsseln und vergleichen (nur im Speicher)
-    if run_step "Konfiguration verschlüsseln" encrypt_config .env "$BACKUP_PATH/config.env.enc" &&
-        decrypt_config "$BACKUP_PATH/config.env.enc" 2>> "$BACKUP_LOG" | cmp -s - .env; then
+    if run_step "Konfiguration verschlüsseln" encrypt_config "$BACKUP_PATH/config.env.enc" &&
+        decrypt_config "$BACKUP_PATH/config.env.enc" 2>> "$BACKUP_LOG" | cmp -s - <(config_text 2> /dev/null); then
         CONFIG_STATE="verschlüsselt"
     else
         rm -f "$BACKUP_PATH/config.env.enc"

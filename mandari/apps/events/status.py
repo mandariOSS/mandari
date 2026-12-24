@@ -9,7 +9,7 @@ Anwendung sie beantworten kann, auch wenn der Worker selbst steht:
   braucht (``apps.events.presence``)? Der Worker meldet sich nur, solange jede seiner Rollen arbeitet.
 - ``rueckstau``: Sequenzierer (ältestes Ereignis ohne Folgenummer, Stau durch offene Transaktionen),
   Zustellung (ältestes nicht zugestelltes Ereignis je nicht pausiertem Abonnement) jeweils höchstens
-  ``MAX_EVENT_LAG`` (5 min), ältester fälliger Auftrag höchstens ``MAX_TASK_WAIT`` (15 min). Warteschlangen in
+  ``MAX_EVENT_LAG`` (5 min; ein Abonnement kann mit ``max_lag`` mehr zulassen, etwa ``vektorindex``), ältester fälliger Auftrag höchstens ``MAX_TASK_WAIT`` (15 min). Warteschlangen in
   ``SEPARATE_QUEUES`` (``text``, ``ocr``) zählen gesondert: Sie scheitern nur, wenn ihr ältester fälliger Auftrag
   länger als ``MAX_TASK_WAIT`` wartet und keiner läuft (Issues #953, #1107); ein Versuch über seiner Zeitgrenze läuft
   nicht mehr.
@@ -40,10 +40,12 @@ from django.db.models import Count, Min, Q
 from django.db.models.functions import Now
 from django.utils import timezone
 
+from .registry import DEFAULT_MAX_LAG
+
 logger = logging.getLogger(__name__)
 
 #: Rückstand von Sequenzierer und Zustellung, ab dem die Prüfung scheitert (wie die Alarmregeln)
-MAX_EVENT_LAG: Final = 300.0
+MAX_EVENT_LAG: Final = DEFAULT_MAX_LAG
 #: Wartezeit des ältesten fälligen Auftrags, ab der die Prüfung scheitert
 MAX_TASK_WAIT: Final = 900.0
 #: Warteschlangen, in denen jeder Auftrag hinter vielen vorigen wartet: ``ocr`` (Texterkennung, Parallelität 1, bis zu
@@ -96,16 +98,13 @@ def check_backlog() -> Check:
         sequenzierer = max(stau.lag_seconds, stau.blocked_seconds)
         ok &= sequenzierer <= MAX_EVENT_LAG
         teile.append(f"Sequenzierer {_sekunden(sequenzierer)}")
-    zustellung = max(
-        (
-            lag.lag_seconds
-            for lag in subscription_lags()
-            if lag.lag_seconds is not None and lag.state != SubscriptionState.PAUSIERT
-        ),
-        default=0.0,
-    )
-    ok &= zustellung <= MAX_EVENT_LAG
-    teile.append(f"Zustellung {_sekunden(zustellung)}")
+    rueckstaende = [
+        (lag.lag_seconds, lag.max_lag)
+        for lag in subscription_lags()
+        if lag.lag_seconds is not None and lag.state != SubscriptionState.PAUSIERT
+    ]
+    ok &= all(rueckstand <= grenze for rueckstand, grenze in rueckstaende)
+    teile.append(f"Zustellung {_sekunden(max((rueckstand for rueckstand, _ in rueckstaende), default=0.0))}")
 
     faellig = dict(
         Task.objects.filter(status=TaskStatus.WARTEND, run_after__lte=Now())

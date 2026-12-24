@@ -19,16 +19,14 @@ Kontext: apps/work/ris/neu.gremien; die bisherige Seite bleibt work/ris/organiza
 {% include "work/ris/partials/_no_body_notice.html" %}
 {% else %}
 <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-    <nav aria-label="Auswahl" class="inline-flex rounded-md bg-band-grau p-0.5 text-sm">
-        <a href="{% querystring tab='active' page=None %}" {% if tab == 'active' %}aria-current="page"{% endif %}
-           class="inline-flex items-center h-8 px-3 rounded-sm font-medium {% if tab == 'active' %}bg-band-hell text-gray-900 dark:text-white shadow-xs{% else %}text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white{% endif %}">Aktiv ({{ active_count|default:0 }})</a>
-        <a href="{% querystring tab='all' page=None %}" {% if tab == 'all' %}aria-current="page"{% endif %}
-           class="inline-flex items-center h-8 px-3 rounded-sm font-medium {% if tab == 'all' %}bg-band-hell text-gray-900 dark:text-white shadow-xs{% else %}text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white{% endif %}">Alle ({{ all_count|default:0 }})</a>
+    <nav aria-label="Auswahl" class="umschalter">
+        <a href="{% querystring tab='active' page=None %}" {% if tab == 'active' %}aria-current="page"{% endif %}>Aktiv ({{ active_count|default:0 }})</a>
+        <a href="{% querystring tab='all' page=None %}" {% if tab == 'all' %}aria-current="page"{% endif %}>Alle ({{ all_count|default:0 }})</a>
     </nav>
     <form method="get" role="search" class="flex items-center gap-2 w-full sm:w-auto">
         <input type="hidden" name="tab" value="{{ tab }}">
         <c-form.suche id="gremien-suche" wert="{{ search_query|default:'' }}" label="Gremium suchen" platzhalter="Gremium suchen" class="flex-1 sm:w-72" />
-        <c-ui.button type="submit" size="sm">Suchen</c-ui.button>
+        <c-ui.button type="submit">Suchen</c-ui.button>
     </form>
 </div>
 

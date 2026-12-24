@@ -21,7 +21,7 @@
 <!-- Header -->
 <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
     <div>
-        <h1 class="text-2xl font-bold text-gray-900 dark:text-white">Benutzer</h1>
+        <h1 class="text-2xl font-semibold text-foreground">Benutzer</h1>
         <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">
             Benutzer und ihre Rollen im Session-RIS
         </p>
@@ -29,7 +29,7 @@
     <div class="flex items-center gap-2 flex-wrap">
         <c-ui.button variant="secondary" icon="user-check" href="{% url 'session:settings_delegations' tenant_slug=tenant_slug %}">Vertretungen</c-ui.button>
         <a href="{% url 'session:user_invite' tenant_slug=tenant_slug %}"
-           class="inline-flex items-center gap-2 px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white font-medium rounded-lg transition-colors">
+           class="inline-flex items-center gap-2 px-4 py-2 bg-primary hover:bg-primary/90 text-primary-foreground font-medium rounded-lg transition-colors">
             <i data-lucide="user-plus" class="w-5 h-5"></i>
             Benutzer einladen
         </a>
@@ -179,7 +179,7 @@
                                         {{ role.name }}
                                     </label>
                                     {% endfor %}
-                                    <button type="submit" class="w-full px-2 py-1 text-xs bg-primary-600 hover:bg-primary-700 text-white rounded-sm">
+                                    <button type="submit" class="w-full px-2 py-1 text-xs bg-primary hover:bg-primary/90 text-primary-foreground rounded-sm">
                                         Rollen speichern
                                     </button>
                                 </form>
@@ -217,7 +217,7 @@
         {% for num in page_obj.paginator.page_range %}
             {% if page_obj.number == num %}
             <li>
-                <span class="px-4 py-2 rounded-lg bg-primary-500 text-white font-medium">{{ num }}</span>
+                <span class="px-4 py-2 rounded-lg bg-primary text-primary-foreground font-medium">{{ num }}</span>
             </li>
             {% elif num > page_obj.number|add:'-3' and num < page_obj.number|add:'3' %}
             <li>

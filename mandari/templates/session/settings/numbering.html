@@ -63,7 +63,7 @@
                     <input type="hidden" name="range_id" value="{{ rng.id }}">
                     {% include "session/settings/_numbering_fields.html" %}
                     <div class="sm:col-span-2 flex justify-end">
-                        <button type="submit" class="px-4 py-2 text-sm font-medium bg-primary-600 hover:bg-primary-700 text-white rounded-lg">Speichern</button>
+                        <button type="submit" class="px-4 py-2 text-sm font-medium bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg">Speichern</button>
                     </div>
                 </form>
                 {% if rng.is_active %}
@@ -97,7 +97,7 @@
             <input type="hidden" name="action" value="range">
             {% include "session/settings/_numbering_fields.html" with rng=None %}
             <div class="sm:col-span-2 flex justify-end">
-                <button type="submit" class="px-4 py-2 text-sm font-medium bg-primary-600 hover:bg-primary-700 text-white rounded-lg">Anlegen</button>
+                <button type="submit" class="px-4 py-2 text-sm font-medium bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg">Anlegen</button>
             </div>
         </form>
     </details>

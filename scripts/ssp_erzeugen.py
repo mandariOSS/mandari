@@ -283,7 +283,9 @@ def _oscal_lesen(katalog_pfad: Path) -> Katalog:
 
     erwartet: Katalog = {}
     for kontrolle in kontrollen(katalog["catalog"]["groups"]):
-        if kontrolle["id"].split(".")[0] not in PRAKTIKEN:
+        # Seit dem Stand 2026-12-18 ist die id eine UUID, und die Kennung (DEV.4.4) steht in der Eigenschaft label
+        kid = next((p["value"] for p in kontrolle.get("props", []) if p["name"] == "label"), kontrolle["id"])
+        if kid.split(".")[0] not in PRAKTIKEN:
             continue
         stufe = next((p["value"] for p in kontrolle.get("props", []) if p["name"] == "sec_level"), "")
         verb = next(
@@ -296,7 +298,7 @@ def _oscal_lesen(katalog_pfad: Path) -> Katalog:
             ),
             "",
         )
-        erwartet[kontrolle["id"]] = (kontrolle["title"], verb, stufe)
+        erwartet[kid] = (kontrolle["title"], verb, stufe)
     return erwartet
 
 

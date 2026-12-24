@@ -39,10 +39,10 @@ Kontext: MitUnsGeteiltView.
     {% if unterordner or ordner_dokumente %}
     <ul class="mt-4 divide-y divide-gray-200 dark:divide-gray-800 border-y border-gray-200 dark:border-gray-800" data-testid="geteilter-ordner">
         {% for ordner in unterordner %}
-        <li><a href="?ordner={{ ordner.id }}" class="flex items-center gap-3 py-2.5 text-sm hover:bg-band-grau/70"><c-ui.icon name="folder" class="shrink-0 text-gray-500 dark:text-gray-400" /><span class="font-medium text-gray-900 dark:text-white">{{ ordner.name }}</span></a></li>
+        <li><a href="?ordner={{ ordner.id }}" class="flex items-center gap-3 py-2.5 text-sm hover:bg-muted/50"><c-ui.icon name="folder" class="shrink-0 text-gray-500 dark:text-gray-400" /><span class="font-medium text-gray-900 dark:text-white">{{ ordner.name }}</span></a></li>
         {% endfor %}
         {% for dokument in ordner_dokumente %}
-        <li><a href="{% url 'work:geteiltes_dokument' org_slug=organization.slug motion_id=dokument.id %}" class="flex items-center gap-3 py-2.5 text-sm hover:bg-band-grau/70"><c-ui.icon name="file-text" class="shrink-0 text-gray-500 dark:text-gray-400" /><span class="flex-1 min-w-0 truncate font-medium text-gray-900 dark:text-white">{{ dokument.title }}</span><span class="shrink-0 text-[0.8125rem] text-gray-600 dark:text-gray-400">{{ dokument.get_type_display }}, geändert {{ dokument.updated_at|date:"d.m.Y" }}</span></a></li>
+        <li><a href="{% url 'work:geteiltes_dokument' org_slug=organization.slug motion_id=dokument.id %}" class="flex items-center gap-3 py-2.5 text-sm hover:bg-muted/50"><c-ui.icon name="file-text" class="shrink-0 text-gray-500 dark:text-gray-400" /><span class="flex-1 min-w-0 truncate font-medium text-gray-900 dark:text-white">{{ dokument.title }}</span><span class="shrink-0 text-[0.8125rem] text-gray-600 dark:text-gray-400">{{ dokument.get_type_display }}, geändert {{ dokument.updated_at|date:"d.m.Y" }}</span></a></li>
         {% endfor %}
     </ul>
     {% else %}
@@ -50,7 +50,7 @@ Kontext: MitUnsGeteiltView.
     {% endif %}
 {% elif gruppen %}
     {% for gruppe in gruppen %}
-    <c-rahmen.abschnitt titel="Von {{ gruppe.organisation.name }}" titel_id="von-{{ forloop.counter }}" class="{% if not forloop.first %}mt-8{% endif %}">
+    <c-rahmen.abschnitt titel="Von {{ gruppe.organisation.name }}" titel_id="von-{{ forloop.counter }}" class="{% if not forloop.first %}mt-4{% endif %}">
         <ul class="mt-2 divide-y divide-gray-200 dark:divide-gray-800 border-y border-gray-200 dark:border-gray-800" data-testid="eingehende-freigaben">
             {% for freigabe in gruppe.ordner %}
             <li class="flex flex-wrap items-center gap-x-6 gap-y-1 py-2.5">

@@ -20,7 +20,7 @@ ist, tauscht die Echtzeit-Aktualisierung die Tagesordnung nicht aus (Issue #1821
         <div class="min-w-0 w-full sm:w-36">
             <c-form.beschriftung feld="{{ form.parent.id_for_label }}">Unterpunkt von</c-form.beschriftung>
             <select name="parent" id="id_parent"
-                    class="w-full h-9 pl-3 pr-8 rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell text-sm text-gray-900 dark:text-white focus:outline-hidden focus:ring-1 focus:ring-primary-600 focus:border-primary-600">
+                    class="w-full h-9 pl-3 pr-8 rounded-md border border-input bg-band-hell text-sm text-gray-900 dark:text-white focus:outline-hidden focus:ring-1 focus:ring-primary-600 focus:border-primary-600">
                 <option value="">Haupt-TOP</option>
                 {% for parent in form.parent.field.queryset %}
                 <option value="{{ parent.id }}">TOP {{ parent.number }}</option>
