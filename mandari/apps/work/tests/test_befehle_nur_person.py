@@ -107,6 +107,11 @@ ERWARTET = {
     "work.organization.update_security",
     "work.public_api_access.regenerate_token",
     "work.public_api_access.update",
+    # Push auf dem Gerät dieser Anmeldung (Issue #1987): das Ziel der Mitteilungen bestimmt nur die Person selbst
+    "work.push_device.register",
+    "work.push_device.remove",
+    "work.push_device.test",
+    "work.push_device.update",
     "work.role.create",
     "work.role.delete",
     "work.role.reset_to_default",

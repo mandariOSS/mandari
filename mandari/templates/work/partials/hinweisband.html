@@ -1,44 +1,22 @@
 {% comment %}
-Hinweisband oben auf Start (Issue #857): höchstens ein Hinweis zur Zeit, Auswahl in apps/work/dashboard/hinweise.py.
-Wegklicken und Folgen des Links markieren den Hinweis als gelesen; danach erscheint er nicht mehr, auch nicht in den
-anderen Organisationen der Person. Erwartet „hinweis“ (Hinweis oder leer). Gleiches Band im bisherigen und im neuen Rahmen.
-Mit „hinweis.ausblenden_text“ (Empfehlung zum zweiten Faktor: „Später“) steht eine beschriftete Schaltfläche statt des
-Symbols; ohne „hinweis.link_markiert_gelesen“ ist der Link ein schlichter Link.
+Hinweisband oben auf Start (Issue #857): die Empfehlung zum zweiten Faktor, Auswahl in apps/work/dashboard/hinweise.py.
+„Später“ stellt sie zurück. Erwartet „hinweis“ (Hinweis oder leer). Gleiches Band im bisherigen und im neuen Rahmen.
+Neuigkeiten stehen nicht hier, sondern einmal als Meldung unten rechts (partials/toasts.html, Issue #1967).
 {% endcomment %}
 {% if hinweis %}
 <section id="hinweisband" aria-labelledby="hinweisband-titel" data-testid="hinweisband"
-         class="mb-6 flex items-start gap-3 rounded-md bg-primary-50 px-4 py-3 text-sm text-gray-700 dark:bg-primary-900/20 dark:text-gray-300">
-    <i data-lucide="{{ hinweis.icon }}" class="mt-0.5 h-4 w-4 flex-none text-primary-600 dark:text-primary-400" aria-hidden="true"></i>
+         class="mb-6 flex items-start gap-3 rounded-lg border bg-card px-4 py-3 text-sm text-muted-foreground">
+    <i data-lucide="{{ hinweis.icon }}" class="mt-0.5 h-4 w-4 flex-none text-foreground" aria-hidden="true"></i>
     <div class="min-w-0 flex-1">
-        <h2 id="hinweisband-titel" class="font-semibold text-gray-900 dark:text-white">{{ hinweis.titel }}</h2>
+        <h2 id="hinweisband-titel" class="font-medium text-foreground">{{ hinweis.titel }}</h2>
         <p class="mt-0.5">
             {{ hinweis.text }}
-            {% if hinweis.link and hinweis.link_markiert_gelesen %}
-            <a href="{{ hinweis.link }}"
-               hx-post="{{ hinweis.gelesen_url }}" hx-swap="none" data-after-request="follow-href"
-               class="whitespace-nowrap font-medium text-primary-700 underline underline-offset-2 hover:no-underline dark:text-primary-300">{{ hinweis.linktext }}</a>
-            {% elif hinweis.link %}
             <a href="{{ hinweis.link }}"
                class="whitespace-nowrap font-medium text-primary-700 underline underline-offset-2 hover:no-underline dark:text-primary-300">{{ hinweis.linktext }}</a>
-            {% endif %}
-            {% if hinweis.rueckmeldung_url %}
-            <span class="text-gray-400 dark:text-gray-500" aria-hidden="true">&middot;</span>
-            <a href="{{ hinweis.rueckmeldung_url }}"
-               class="whitespace-nowrap font-medium text-primary-700 underline underline-offset-2 hover:no-underline dark:text-primary-300">Rückmeldung geben</a>
-            {% endif %}
         </p>
     </div>
-    {% if hinweis.ausblenden_text %}
     <button type="button"
-            hx-post="{{ hinweis.gelesen_url }}" hx-target="#hinweisband" hx-swap="delete"
-            class="-my-0.5 flex-none rounded-sm px-2 py-0.5 font-medium text-gray-600 hover:bg-primary-100 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-primary-900/40 dark:hover:text-white">{{ hinweis.ausblenden_text }}</button>
-    {% else %}
-    <button type="button"
-            hx-post="{{ hinweis.gelesen_url }}" hx-target="#hinweisband" hx-swap="delete" data-after-request="follow-href"
-            class="-m-1 flex-none rounded-sm p-1 text-gray-500 hover:bg-primary-100 hover:text-gray-800 dark:text-gray-400 dark:hover:bg-primary-900/40 dark:hover:text-white"
-            aria-label="Hinweis ausblenden" title="Ausblenden">
-        <i data-lucide="x" class="h-4 w-4" aria-hidden="true"></i>
-    </button>
-    {% endif %}
+            hx-post="{{ hinweis.ausblenden_url }}" hx-target="#hinweisband" hx-swap="delete swap:120ms"
+            class="-my-0.5 flex-none rounded-sm px-2 py-0.5 font-medium text-gray-600 hover:bg-accent hover:text-foreground dark:text-gray-300">{{ hinweis.ausblenden_text }}</button>
 </section>
 {% endif %}

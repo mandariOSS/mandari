@@ -510,7 +510,7 @@ class TestAdresseUndReiter:
 
     def test_beschluesse_immer_in_der_navigation(self, besucher: Client) -> None:
         html = besucher.get("/insight/vorgaenge/").content.decode()
-        nav = re.search(r'<nav class="mt-5 px-3" aria-label="Bereiche">(.*?)</nav>', html, re.S)
+        nav = re.search(r'<nav class="mt-4 px-2" aria-label="Bereiche">(.*?)</nav>', html, re.S)
         assert nav and 'href="/insight/beschluesse/"' in nav.group(1)
         assert nav.group(1).index("Sitzungen") < nav.group(1).index("Beschlüsse") < nav.group(1).index("Vorgänge")
 

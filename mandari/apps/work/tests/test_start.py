@@ -11,7 +11,7 @@ import copy
 import re
 import uuid
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, cast
 
 import pytest
@@ -180,8 +180,8 @@ def test_mitglied_ohne_vorbereitungsrecht_bekommt_keinen_vorbereiten_link(
     assert re.search(r"Sitzung am [^<]*vorbereiten", html) is None
     assert re.search(r">\s*Vorbereiten<", html) is None
     detail = reverse("work:meeting_detail", kwargs=kwargs)
-    # Titel, Zeilenlink „Öffnen“ und Hauptaktion „Sitzung am … öffnen“ zeigen auf die Sitzung
-    assert html.count(f'href="{detail}"') == 3
+    # Titel (die ganze Zeile) und Hauptaktion „Sitzung am … öffnen“ zeigen auf die Sitzung
+    assert html.count(f'href="{detail}"') == 2
     assert "0 von 2 Vorlagen mit Position" in html
     satz, aktion = selectors.satz_und_hauptaktion(
         welt.org,
@@ -197,7 +197,54 @@ def test_mitglied_ohne_vorbereitungsrecht_bekommt_keinen_vorbereiten_link(
 def test_alle_anzeigen_nimmt_alle_gremien(welt: Welt, client_for: Any) -> None:
     html = _start(client_for, welt.vorsitz, "?alle=1")
     assert "Neue Vorlagen" in html and "Jugendbeirat" in html
-    assert "Nur Ihre Gremien" in html
+    # Der Umschalter über den Karten gilt für Sitzungen und Vorlagen
+    assert re.search(r'<a href="\?alle=1" aria-current="page">Alle Gremien</a>', html)
+    eigene = _start(client_for, welt.vorsitz)
+    assert re.search(r' aria-current="page">Meine Gremien</a>', eigene) and "Gremien wählen" in eigene
+
+
+@pytest.mark.django_db
+def test_drei_karten_mit_gleich_aufgebauten_eintraegen(welt: Welt, client_for: Any) -> None:
+    """Jede Karte zeigt höchstens fünf Einträge, alle aus demselben Baustein (Issue #1967)."""
+    for i in range(7):
+        Task.objects.create(organization=welt.org, title=f"Aufgabe {i}", assigned_to=welt.vorsitz)
+        FactionMeeting.objects.create(
+            organization=welt.org, title=f"Fraktionssitzung {i}", start=timezone.now() + timedelta(days=i + 1)
+        )
+    html = _start(client_for, welt.vorsitz)
+    karten = re.findall(r'<section aria-labelledby="start-[^"]+" class="abschnitt".*?</section>', html, re.S)
+    assert len(karten) == 3
+    for karte in karten:
+        zeilen = re.findall(r"<li\b[^>]*>", karte)
+        assert 1 <= len(zeilen) <= selectors.EINTRAEGE
+        assert all('class="eintrag ' in zeile for zeile in zeilen)
+        assert karte.count('class="eintrag-kopf"') == karte.count('class="eintrag-titel"') == len(zeilen)
+    assert karten[1].count("<li") == selectors.EINTRAEGE
+
+
+def test_sitzungseintrag_nennt_termin_ort_und_stand() -> None:
+    beginn = datetime(2026, 12, 28, 16, 0, tzinfo=UTC)
+    ris_sitzung = {"type": "ris", "start": beginn, "location": "Rathaus, Saal 1"}
+    stand = selectors.Stand(tops=10, vorlagen=9, positionen=2)
+    assert selectors.sitzungseintrag(ris_sitzung, stand) == {
+        "art": "Mo 28.12. · 17:00 Uhr · Rathaus, Saal 1 · 10 TOPs",
+        "zeile": "Positionen: 2 von 9 Vorlagen",
+    }
+    assert selectors.sitzungseintrag({**ris_sitzung, "location": ""}, None) == {
+        "art": "Mo 28.12. · 17:00 Uhr",
+        "zeile": "Noch keine Vorlagen",
+    }
+    fraktion = {
+        "type": "faction",
+        "start": beginn,
+        "location": "Online",
+        "status": "invited",
+        "status_display": "Eingeladen",
+    }
+    assert selectors.sitzungseintrag(fraktion, None) == {
+        "art": "Mo 28.12. · 17:00 Uhr · Fraktion · Online",
+        "zeile": "Eingeladen",
+    }
 
 
 @pytest.mark.django_db

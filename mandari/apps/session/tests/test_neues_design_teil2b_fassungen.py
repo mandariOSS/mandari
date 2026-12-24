@@ -317,8 +317,8 @@ def test_keine_gefuellten_knoepfe_ausserhalb_des_kopfbands() -> None:
         html = client.get(adresse).content.decode()
         inhalt = html[html.index('class="work-page-content"') : html.index("</main>")]
         kopf = html[html.index('data-gestaltung="neu"') : html.index('class="work-page-content"')]
-        assert "bg-primary-600 hover:bg-primary-700" not in inhalt, f"{name}: gefüllter Knopf im Inhalt"
-        assert kopf.count("bg-primary-600 hover:bg-primary-700") <= 1, f"{name}: mehr als eine Hauptaktion"
+        assert "bg-primary text-primary-foreground" not in inhalt, f"{name}: gefüllter Knopf im Inhalt"
+        assert kopf.count("bg-primary text-primary-foreground") <= 1, f"{name}: mehr als eine Hauptaktion"
         for farbe in ("green", "blue", "indigo", "amber", "teal", "red", "purple"):
             assert f"bg-{farbe}-600 hover:bg-{farbe}-700" not in inhalt, f"{name}: Knopf in {farbe}"
 

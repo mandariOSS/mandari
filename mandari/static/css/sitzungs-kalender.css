@@ -11,7 +11,7 @@
   --fc-neutral-bg-color: var(--wf-grau-hell);
   --fc-neutral-text-color: var(--wf-text2);
   --fc-list-event-hover-bg-color: var(--wf-grau-hell);
-  --fc-today-bg-color: rgb(var(--primary-600) / 0.06);
+  --fc-today-bg-color: rgb(var(--primary-50));
   --fc-now-indicator-color: rgb(var(--primary-600));
   --fc-event-bg-color: rgb(var(--primary-600));
   --fc-event-border-color: rgb(var(--primary-600));
@@ -23,25 +23,46 @@
   --fc-button-border-color: var(--wf-linie-stark);
   --fc-button-hover-bg-color: var(--wf-grau);
   --fc-button-hover-border-color: var(--wf-linie-stark);
-  --fc-button-active-bg-color: var(--wf-grau);
+  --fc-button-active-bg-color: var(--kopf);
   --fc-button-active-border-color: var(--wf-linie-stark);
   --fc-list-event-dot-width: 8px;
   font-size: 0.875rem;
 }
 .dark .sitzungs-kalender {
   --fc-today-bg-color: rgb(var(--primary-400) / 0.1);
-  --fc-event-bg-color: rgb(var(--primary-500));
-  --fc-event-border-color: rgb(var(--primary-500));
   --fc-more-link-text-color: rgb(var(--primary-300));
 }
 /* Bisherige Seiten (Insight, bisheriger Work-Rahmen): Der Kalender steht in einer Karte (dark:bg-gray-800). Fläche,
    Kopf und Knöpfe in der Kartenfarbe, Tageszeilen und Hover eine Stufe heller; sonst stünden Kopf und Knöpfe als
    dunkleres Band in der Karte und die Tageszeilen höben sich nicht ab. */
 .dark .sitzungs-kalender.auf-karte {
-  --wf-flaeche: #1f2937;
-  --wf-grau: #374151;
-  --wf-grau-hell: #374151;
-  --wf-linie: #374151;
+  --wf-flaeche: var(--color-gray-800);
+  --wf-grau: var(--color-gray-700);
+  --wf-grau-hell: var(--color-gray-700);
+  --wf-linie: var(--border);
+}
+
+/* Raster und Terminliste als Karte auf dem Grund der Seite, die Wochentage als abgesetzter Kopf */
+.sitzungs-kalender .fc :is(.fc-scrollgrid, .fc-list) {
+  background: var(--wf-flaeche);
+}
+.sitzungs-kalender .fc .fc-col-header {
+  background: var(--kopf);
+}
+/* Runder Rahmen um das Raster; die äußeren Linien der Zellen entfallen dafür */
+.sitzungs-kalender .fc .fc-view:has(> .fc-scrollgrid) {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.sitzungs-kalender .fc .fc-view > .fc-scrollgrid {
+  border: 0;
+}
+.sitzungs-kalender .fc .fc-scrollgrid-section > * {
+  border-right: 0;
+}
+.sitzungs-kalender .fc .fc-scrollgrid-section:last-child > * {
+  border-bottom: 0;
 }
 
 /* Werkzeugleiste: Titel 18 px, Knöpfe 32 px; schmal bricht sie um statt überzulaufen */
@@ -60,7 +81,7 @@
   font-size: 0.875rem;
   font-weight: 500;
   line-height: 1;
-  border-radius: 0.375rem;
+  border-radius: calc(var(--radius) - 2px);
 }
 .sitzungs-kalender .fc .fc-button .fc-icon {
   font-size: 1.125rem;
@@ -68,6 +89,7 @@
 }
 .sitzungs-kalender .fc .fc-button-primary:not(:disabled).fc-button-active {
   font-weight: 600;
+  color: var(--primary-text);
 }
 .sitzungs-kalender .fc .fc-button-primary:disabled {
   opacity: 0.5;
@@ -89,6 +111,14 @@
   color: var(--wf-work-text);
   font-weight: 700;
 }
+/* Tage des Nachbarmonats: nicht verblassen (FullCalendar setzt 30 % Deckkraft), sondern gedämpfte Schrift */
+.sitzungs-kalender .fc .fc-day-other .fc-daygrid-day-top {
+  opacity: 1;
+}
+.sitzungs-kalender .fc .fc-day-other .fc-daygrid-day-number {
+  color: var(--color-gray-500);
+  font-weight: 400;
+}
 .sitzungs-kalender .fc .fc-daygrid-day-frame {
   min-height: 6rem;
 }
@@ -107,6 +137,10 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.sitzungs-kalender .fc .fc-daygrid-event .fc-event-title {
+  vertical-align: top;
+  text-overflow: ellipsis;
+}
 .sitzungs-kalender .fc .fc-daygrid-event-dot {
   display: none;
 }
@@ -115,10 +149,11 @@
   color: var(--fc-event-text-color);
 }
 .sitzungs-kalender .fc .fc-daygrid-dot-event:hover {
-  background: rgb(var(--primary-700));
+  background: color-mix(in srgb, var(--fc-event-bg-color) 85%, black);
 }
 .sitzungs-kalender .fc .fc-daygrid-dot-event .fc-event-time {
   flex: none;
+  margin-inline-end: 0.375rem;
   font-weight: 500;
 }
 .sitzungs-kalender .fc .fc-daygrid-dot-event .fc-event-title {
@@ -134,7 +169,8 @@
 
 /* Liste (am Handy Standard): Tageskopf als ruhige Zeile, Termine 14 px */
 .sitzungs-kalender .fc .fc-list {
-  border-radius: 0.375rem;
+  border-radius: var(--radius);
+  overflow: hidden;
 }
 .sitzungs-kalender .fc .fc-list-day-cushion {
   font-size: 0.8125rem;
@@ -151,7 +187,7 @@
   hyphens: auto;
 }
 
-/* Arten von Terminen (Issue #1489): Sitzungen der Gremien in der Kennfarbe (wie bisher), Fraktionssitzungen
+/* Arten von Terminen (Issue #1489): Sitzungen der Gremien in der Kennfarbe, Fraktionssitzungen
    petrolgrün, eigene Termine himbeerrot, Fristen der Dokumente bernsteinfarben, Aufgaben schiefergrau; weiße Schrift hält überall
    mindestens 4,5:1. Dieselben Klassen färben den Punkt an den Kästchen über dem Kalender. */
 .sitzungs-kalender .termin-sitzung {

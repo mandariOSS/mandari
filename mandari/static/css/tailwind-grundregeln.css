@@ -1,13 +1,18 @@
 /* Grundregeln (bis Tailwind 3 „@layer base“, Issue #1461): direkt nach Preflight, vor allen Bausteinen.
    Abweichungen der Standardwerte von Tailwind 4, Kennfarbe und Bänder. Import in input.css. */
 
+/* Seitentitel wie in shadcn/ui etwas enger gesetzt (Issue #1967); Klassen der Vorlage gehen vor */
+h1 {
+  letter-spacing: -0.025em;
+}
+
 /* Standardwerte von Tailwind 3, die Tailwind 4 geändert hat */
 *,
 ::after,
 ::before,
 ::backdrop,
 ::file-selector-button {
-  border-color: var(--color-gray-200, currentcolor);
+  border-color: var(--border, currentcolor);
 }
 input::placeholder,
 textarea::placeholder {
@@ -72,10 +77,10 @@ select option:disabled {
   color: var(--color-gray-400);
 }
 
-/* Kennfarbe (Issue #783): Tailwind liest primary-* aus diesen Kanälen (tailwind.config.js).
-   Standard Indigo für Work, Session und Konto; das Bürgerportal (data-portal="insight") ist Grün wie auf
-   mandari.de. Körperschaftsportale setzen ihre eigene Skala im Layout (insight_core/farbskala.py).
-   Grün geprüft: 600 trägt weißen Text (6,1 : 1), 500 auf Weiß 4,5 : 1, 400 auf gray-900 10 : 1. */
+/* Kennfarbe (Issue #783, #1967): Tailwind liest primary-* aus diesen Kanälen (@theme in input.css). Jedes Produkt hat
+   seine Farbe von mandari.de: Work (und Konto) Indigo, Session Petrol, das Bürgerportal Grün. Körperschaftsportale
+   setzen ihre eigene Skala im Layout (insight_core/farbskala.py; Petrol ist damit aus #0f5e8c berechnet).
+   Geprüft: 600 trägt weißen Text (Indigo 6,3 : 1, Petrol 7,0 : 1, Grün 6,1 : 1), 700 steht auf 50, dunkel 300 auf der Karte. */
 :root {
   --primary-50: 238 242 255;
   --primary-100: 224 231 255;
@@ -88,6 +93,19 @@ select option:disabled {
   --primary-800: 55 48 163;
   --primary-900: 49 46 129;
   --primary-950: 30 27 75;
+}
+[data-portal="session"] {
+  --primary-50: 238 246 251;
+  --primary-100: 221 236 245;
+  --primary-200: 190 218 234;
+  --primary-300: 138 194 222;
+  --primary-400: 101 165 200;
+  --primary-500: 34 117 164;
+  --primary-600: 15 94 140;
+  --primary-700: 12 75 112;
+  --primary-800: 10 60 90;
+  --primary-900: 8 47 70;
+  --primary-950: 5 30 45;
 }
 [data-portal="insight"] {
   --primary-50: 240 249 243;
@@ -102,14 +120,14 @@ select option:disabled {
   --primary-900: 11 59 33;
   --primary-950: 5 36 20;
 }
-/* Bänder (Issue #783, Stufe 2): Weiß für Inhalt, kühles Grau für Leiste, Kopf- und Nebenbänder, Tinte für den Fuß */
+/* Bänder (Issue #783, Stufe 2): hell für Inhalt und Felder, grau für Nebenbänder und Überfahren, Tinte für den Fuß */
 :root {
   --band-hell: 255 255 255;
   --band-grau: 238 240 244;
   --band-tinte: 17 24 39;
 }
 .dark {
-  --band-hell: 17 24 39;
-  --band-grau: 24 33 49;
+  --band-hell: 21 30 46;
+  --band-grau: 31 40 57;
   --band-tinte: 10 14 24;
 }

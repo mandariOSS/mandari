@@ -1,0 +1,131 @@
+{{/*
+Netzwerkrichtlinien (Issue #963, #1950). Wirksam nur mit einem Netz-Plugin, das NetworkPolicy durchsetzt.
+
+  <release>-data    Datenbank, Cache, Suchindex und Gotenberg: eingehend nur aus dieser Installation, ausgehend nichts
+  <release>-egress  alle übrigen Pods: ausgehend nur diese Installation, DNS, öffentliche Adressen auf den Ports
+                    aus networkPolicy.egress.ports und die ausdrücklich genannten Ziele
+*/}}
+{{- define "mandari.urlPort" -}}
+{{- /* Port einer Verbindungsadresse, sonst die Vorgabe: include "mandari.urlPort" (dict "url" … "default" 5432) */ -}}
+{{- $port := .default -}}
+{{- if .url -}}
+{{- $host := (urlParse .url).host -}}
+{{- if regexMatch ":[0-9]+$" $host -}}
+{{- $port = regexFind "[0-9]+$" $host -}}
+{{- end -}}
+{{- end -}}
+{{- $port -}}
+{{- end -}}
+{{- if .Values.networkPolicy.enabled }}
+{{- $daten := list "postgres" "redis" "elasticsearch" "gotenberg" }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "mandari.fullname" . }}-data
+  labels:
+    {{- include "mandari.labels" . | nindent 4 }}
+spec:
+  # Datenbank, Cache, Suchindex und Gotenberg nehmen nur Verbindungen aus dieser Installation an.
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/component
+        operator: In
+        values: [{{ join ", " $daten }}]
+      - key: app.kubernetes.io/instance
+        operator: In
+        values: [{{ .Release.Name }}]
+  policyTypes:
+    - Ingress
+    {{- if .Values.networkPolicy.egress.enabled }}
+    # Ohne egress-Regel: Diese Dienste bauen selbst keine Verbindung auf
+    - Egress
+    {{- end }}
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "mandari.selectorLabels" . | nindent 14 }}
+{{- if .Values.networkPolicy.egress.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "mandari.fullname" . }}-egress
+  labels:
+    {{- include "mandari.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/component
+        operator: NotIn
+        values: [{{ join ", " $daten }}]
+      - key: app.kubernetes.io/instance
+        operator: In
+        values: [{{ .Release.Name }}]
+  policyTypes:
+    - Egress
+  egress:
+    # Diese Installation
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "mandari.selectorLabels" . | nindent 14 }}
+    # Namensauflösung; der Ort des DNS-Dienstes ist je Cluster verschieden
+    - ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    # Öffentliche Adressen: Ratsinformationssysteme, Mail, KI-Anbieter, Objektspeicher. Private Netze, Link-Local und
+    # die Metadaten des Hosters bleiben gesperrt.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              {{- range .Values.networkPolicy.egress.blockedCidrs }}
+              - {{ . }}
+              {{- end }}
+        - ipBlock:
+            cidr: ::/0
+            except:
+              {{- range .Values.networkPolicy.egress.blockedCidrsV6 }}
+              - {{ . | quote }}
+              {{- end }}
+      ports:
+        {{- range .Values.networkPolicy.egress.ports }}
+        - {protocol: TCP, port: {{ . }}}
+        {{- end }}
+    {{- with .Values.networkPolicy.egress.ingressControllers }}
+    # Eigene Adresse der Installation: Viele Cluster leiten sie intern direkt an den Ingress-Controller
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values: [{{ join ", " . }}]
+    {{- end }}
+    {{- $extern := list }}
+    {{- if not .Values.postgres.enabled }}
+    {{- $extern = append $extern (include "mandari.urlPort" (dict "url" .Values.externalDatabase.url "default" 5432)) }}
+    {{- end }}
+    {{- if not .Values.redis.enabled }}
+    {{- $extern = append $extern (include "mandari.urlPort" (dict "url" .Values.externalRedis.url "default" 6379)) }}
+    {{- end }}
+    {{- if and (not .Values.elasticsearch.enabled) .Values.externalElasticsearch.url }}
+    {{- $extern = append $extern (include "mandari.urlPort" (dict "url" .Values.externalElasticsearch.url "default" 9200)) }}
+    {{- end }}
+    {{- if .Values.tracing.otlpEndpoint }}
+    {{- $extern = append $extern (include "mandari.urlPort" (dict "url" .Values.tracing.otlpEndpoint "default" 4318)) }}
+    {{- end }}
+    {{- with $extern | uniq }}
+    # Eigene Datendienste außerhalb des Charts (externalDatabase, externalRedis, externalElasticsearch, tracing): nur ihr
+    # Port, an jede Adresse, denn sie stehen meist in einem privaten Netz
+    - ports:
+        {{- range . }}
+        - {protocol: TCP, port: {{ . }}}
+        {{- end }}
+    {{- end }}
+    {{- with .Values.networkPolicy.egress.extra }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+{{- end }}
+{{- end }}

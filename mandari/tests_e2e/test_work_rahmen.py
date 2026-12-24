@@ -163,3 +163,16 @@ def test_ohne_schalter_bleibt_der_bisherige_rahmen(page: Any, goto: Any, login: 
     goto(f"/work/{admin.organization.slug}/")
     expect(page.locator("aside.work-sidebar")).to_have_count(1)
     expect(page.locator('html[data-rahmen="neu"]')).to_have_count(0)
+
+
+def test_gedruckt_wird_immer_hell(page: Any, goto: Any, login: Any, neu: Any, dark_mode: Any) -> None:
+    """Issue #1967: Im dunklen Design druckt der Browser hell; danach ist die Ansicht wieder dunkel."""
+    login(neu.user.email, PASSWORD)
+    goto(f"/work/{neu.organization.slug}/")
+    dark_mode(True)
+    dunkel = "() => document.documentElement.classList.contains('dark')"
+    page.wait_for_function(dunkel)
+    page.evaluate("() => window.dispatchEvent(new Event('beforeprint'))")
+    assert page.evaluate(dunkel) is False
+    page.evaluate("() => window.dispatchEvent(new Event('afterprint'))")
+    assert page.evaluate(dunkel) is True

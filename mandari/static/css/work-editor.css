@@ -78,7 +78,7 @@
 }
 
 .dark .editor-panel {
-    background: #111827;
+    background: var(--card);
 }
 
 /* Editor Content - TinyMCE */
@@ -99,7 +99,7 @@
 }
 
 .dark #editor-container {
-    background: #111827;
+    background: var(--card);
 }
 
 /* TipTap ProseMirror editor styles — matches PDF export margins for WYSIWYG.
@@ -186,7 +186,7 @@
 }
 
 .dark #editor-container .tiptap hr {
-    border-top-color: #374151;
+    border-top-color: var(--border);
 }
 
 #editor-container .tiptap a {
@@ -224,7 +224,7 @@
 }
 
 .dark .editor-paper {
-    background: #0f172a;
+    background: var(--background);
 }
 
 .editor-page {
@@ -240,7 +240,7 @@
 }
 
 .dark .editor-page {
-    background: #111827;
+    background: var(--card);
     box-shadow: 0 1px 3px rgba(0,0,0,0.4);
 }
 
@@ -284,7 +284,7 @@
     letter-spacing: 0.08em;
 }
 .dark #editor-container .tiptap div.page-break::after {
-    background: #111827;
+    background: var(--card);
     color: #94a3b8;
 }
 #editor-container .tiptap div.page-break.ProseMirror-selectednode::before {
@@ -313,7 +313,7 @@
 }
 
 .dark #editor-container .tiptap .page-gap {
-    background: #1e293b;
+    background: var(--popover);
 }
 
 .dark #editor-container .tiptap .page-gap .page-gap-line {
@@ -392,7 +392,7 @@
 
 .dark #editor-container .tiptap table.editor-table td,
 .dark #editor-container .tiptap table.editor-table th {
-    border-color: #4b5563;
+    border-color: var(--border-strong);
 }
 
 #editor-container .tiptap table.editor-table th {
@@ -402,7 +402,7 @@
 }
 
 .dark #editor-container .tiptap table.editor-table th {
-    background: #1f2937;
+    background: var(--popover);
 }
 
 #editor-container .tiptap table.editor-table td p,
@@ -504,8 +504,8 @@
 }
 
 .dark .slash-cmd-popup {
-    background: #1f2937;
-    border-color: #374151;
+    background: var(--popover);
+    border-color: var(--border);
     box-shadow: 0 8px 24px rgba(0,0,0,0.4);
 }
 
@@ -535,7 +535,7 @@
 
 .dark .slash-cmd-item:hover,
 .dark .slash-cmd-item--active {
-    background: #374151;
+    background: var(--accent);
 }
 
 .slash-cmd-icon {
@@ -551,8 +551,8 @@
 }
 
 .dark .slash-cmd-icon {
-    background: #111827;
-    border-color: #374151;
+    background: var(--card);
+    border-color: var(--border);
 }
 
 .slash-cmd-icon svg,
@@ -597,8 +597,8 @@
 }
 
 .dark .table-actions-dropdown {
-    background: #1f2937;
-    border-color: #374151;
+    background: var(--popover);
+    border-color: var(--border);
 }
 
 .table-actions-dropdown button {
@@ -622,7 +622,7 @@
 }
 
 .dark .table-actions-dropdown button:hover {
-    background: #374151;
+    background: var(--accent);
 }
 
 .table-actions-dropdown button.text-red-600:hover {
@@ -648,8 +648,8 @@
 }
 
 .dark .color-picker-dropdown {
-    background: #1f2937;
-    border-color: #374151;
+    background: var(--popover);
+    border-color: var(--border);
 }
 
 .color-swatch {
@@ -690,7 +690,7 @@
 }
 
 .dark .image-modal {
-    background: #1f2937;
+    background: var(--popover);
 }
 
 /* Collaboration cursors */
@@ -765,14 +765,14 @@
 }
 
 .dark .comment-popup-btn {
-    background: #1f2937;
-    border-color: #374151;
+    background: var(--popover);
+    border-color: var(--border);
     color: #d1d5db;
     box-shadow: 0 4px 12px rgba(0,0,0,0.3);
 }
 
 .dark .comment-popup-btn:hover {
-    background: #374151;
+    background: var(--accent);
 }
 
 .comment-popup-card {
@@ -785,8 +785,8 @@
 }
 
 .dark .comment-popup-card {
-    background: #1f2937;
-    border-color: #374151;
+    background: var(--popover);
+    border-color: var(--border);
     box-shadow: 0 8px 24px rgba(0,0,0,0.4);
 }
 
@@ -874,8 +874,8 @@
 .dark .history-diff-viewer blockquote { color: #9ca3af; }
 
 .dark .editor-sidebar {
-    background: #0f172a;
-    border-color: #1e293b;
+    background: var(--background);
+    border-color: var(--border);
 }
 
 /* Chat Messages */
@@ -911,8 +911,8 @@
 }
 
 .chat-message.ai .chat-avatar {
-    background: rgb(var(--primary-600)); /* Kennfarbe statt Lila-Verlauf (Issue #851) */
-    color: white;
+    background: var(--primary);
+    color: var(--primary-foreground);
 }
 
 .chat-message.user .chat-avatar {
@@ -935,8 +935,8 @@
 }
 
 .dark .chat-message.ai .chat-bubble {
-    background: #1e293b;
-    border-color: #334155;
+    background: var(--popover);
+    border-color: var(--border-strong);
 }
 
 .chat-message.user .chat-bubble {
@@ -956,8 +956,8 @@
 }
 
 .dark .quick-actions {
-    background: #111827;
-    border-color: #1e293b;
+    background: var(--card);
+    border-color: var(--border);
 }
 
 .quick-action-btn {
@@ -977,12 +977,12 @@
 }
 
 .dark .quick-action-btn {
-    background: #1e293b;
+    background: var(--popover);
     color: #d1d5db;
 }
 
 .dark .quick-action-btn:hover {
-    background: #334155;
+    background: var(--accent);
 }
 
 /* Chat Input */
@@ -993,8 +993,8 @@
 }
 
 .dark .chat-input-wrapper {
-    background: #111827;
-    border-color: #1e293b;
+    background: var(--card);
+    border-color: var(--border);
 }
 
 /* Sidebar tabs */

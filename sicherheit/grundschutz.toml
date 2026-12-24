@@ -17,9 +17,9 @@ titel = "mandari: System Security Plan nach Grundschutz++"
 # Datum der letzten Prüfung durch die Projektleitung (mindestens halbjährlich, sicherheit/README.md)
 geprueft_am = 2026-12-14
 # Datum der letzten inhaltlichen Änderung (wird zu last-modified und version im Plan)
-geaendert_am = 2026-12-14
+geaendert_am = 2026-12-23
 katalog = "https://raw.githubusercontent.com/BSI-Bund/Stand-der-Technik-Bibliothek/main/control_layer/Grundschutz%2B%2B/Grundschutz%2B%2B-resolved_catalog.json"
-katalog_stand = "2026-12-04"
+katalog_stand = "2026-12-18"
 geltungsbereich = """\
 Die Software mandari: Quellcode im Repository mandariOSS/mandari mit Spiegel auf openCode, der Prozess für \
 Entwicklung, Test, Freigabe und Auslieferung, die veröffentlichten Artefakte (Container-Images, SBOM, VEX) und die \
@@ -218,17 +218,17 @@ titel = "Softwarebestandteile (SBOM)"
 modalverb = "SOLLTE"
 stufe = "normal-SdT"
 status = "implemented"
-umsetzung = "Zu jedem Release erzeugt die CI eine CycloneDX-SBOM für Anwendung, Ingestor und Frontend und hängt sie an das GitHub-Release."
-nachweise = ["scripts/build_sbom.sh", ".github/workflows/release.yml", "DEPENDENCIES.md"]
+umsetzung = "Zu jedem Release erzeugt die CI eine CycloneDX-SBOM für Anwendung, Ingestor und Frontend und hängt sie an das GitHub-Release. Ab Version 0.16 trägt jedes Release-Image dazu eine signierte Stückliste mit den Paketen des Basis-Images."
+nachweise = ["scripts/build_sbom.sh", ".github/workflows/release.yml", "DEPENDENCIES.md", "sicherheit/README.md"]
 
 [[anforderung]]
 id = "DEV.4.4"
 titel = "Integrität externer Software"
 modalverb = "SOLLTE"
 stufe = "normal-SdT"
-status = "partial"
-umsetzung = "Python- und npm-Pakete werden gegen die Prüfsummen der Lockfiles installiert, auch in den Images (die CI prüft, dass dort nichts ohne Hash-Prüfung installiert wird); Actions sind über den Commit-SHA festgelegt. Offen: Die Basis-Images im Dockerfile der Anwendung sind nur über ihren Tag festgelegt, nicht über den Digest."
-nachweise = ["mandari/uv.lock", "scripts/check_image_hashes.py", "mandari/Dockerfile"]
+status = "implemented"
+umsetzung = "Python- und npm-Pakete werden gegen die Prüfsummen der Lockfiles installiert, auch in den Images; Actions sind über den Commit-SHA festgelegt, die Basis-Images aller Dockerfiles über Tag und Digest. Die CI prüft bei jedem Pull Request und vor jedem Release-Bau, dass die Images nichts ohne Hash-Prüfung installieren und kein Basis-Image ohne Digest nutzen. Dependabot hebt Versionen und Prüfsummen gemeinsam."
+nachweise = ["mandari/uv.lock", "scripts/check_image_hashes.py", "mandari/Dockerfile", ".github/dependabot.yml"]
 
 [[anforderung]]
 id = "DEV.4.5"
@@ -270,9 +270,9 @@ id = "DEV.4.9"
 titel = "Voreinstellungen nach dem Prinzip \"Security by Default\""
 modalverb = "SOLLTE"
 stufe = "normal-SdT"
-status = "partial"
-umsetzung = "Sicher voreingestellt sind HSTS, Secure-, HttpOnly- und SameSite-Cookies, die Zwei-Faktor-Pflicht für Konten mit Verwaltungsrechten, Uploads nur nach Positivliste und der Anmeldelink (Standard aus). Offen: Die strenge Content-Security-Policy der Anwendung läuft standardmäßig nur im Berichtsmodus; bis zur Umstellung erzwingt der Proxy eine allgemeinere Richtlinie."
-nachweise = ["mandari/mandari/settings.py", "docs/ACCOUNT_SECURITY.md", "docs/ENGINEERING_STANDARDS.md", "Caddyfile"]
+status = "implemented"
+umsetzung = "Sicher voreingestellt sind HSTS, Secure-, HttpOnly- und SameSite-Cookies, die Zwei-Faktor-Pflicht für Konten mit Verwaltungsrechten, Uploads nur nach Positivliste, der Anmeldelink (Standard aus) und die strenge Content-Security-Policy der Anwendung (Skripte nur vom eigenen Ursprung oder mit Nonce, ohne eval). Abschwächen lässt sich das nur ausdrücklich in der Konfiguration; bei der Content-Security-Policy warnt dann die Konfigurationsprüfung."
+nachweise = ["mandari/mandari/settings.py", "docs/ACCOUNT_SECURITY.md", "docs/ENGINEERING_STANDARDS.md", "mandari/apps/common/doctor/umgebung.py", "mandari/apps/common/tests/test_security_headers.py"]
 
 [[anforderung]]
 id = "DEV.4.10"
@@ -316,8 +316,8 @@ titel = "Integritätsprüfung"
 modalverb = "SOLLTE"
 stufe = "normal-SdT"
 status = "implemented"
-umsetzung = "sicherheit/README.md beschreibt die Prüfung der signierten Release-Tags mit dem veröffentlichten Schlüssel; Images sind über ihren Digest eindeutig, die SBOM hängt an jedem Release."
-nachweise = ["sicherheit/README.md", "sicherheit/allowed_signers"]
+umsetzung = "sicherheit/README.md beschreibt die Prüfung der signierten Release-Tags mit dem veröffentlichten Schlüssel und die Prüfung der Images mit Cosign: Ab Version 0.16 belegt eine signierte Herkunftsangabe (SLSA), dass ein Image aus dem Release-Workflow dieses Repositorys stammt."
+nachweise = ["sicherheit/README.md", "sicherheit/allowed_signers", ".github/workflows/release.yml"]
 
 [[anforderung]]
 id = "DEV.6.1"
@@ -334,7 +334,7 @@ titel = "Sichere Bereitstellung"
 modalverb = "SOLLTE"
 stufe = "normal-SdT"
 status = "implemented"
-umsetzung = "Bereitgestellt wird über den Release-Workflow: Die CI baut die Images aus dem getaggten Commit und veröffentlicht sie in der Container-Registry, die SBOM hängt als Datei am GitHub-Release; installiert und aktualisiert wird mit install.sh und update.sh (Sicherung, Gesundheitsprüfung, automatischer Rückfall) oder dem Helm-Chart."
+umsetzung = "Bereitgestellt wird über den Release-Workflow: Die CI baut die Images aus dem getaggten Commit und veröffentlicht sie in der Container-Registry, ab Version 0.16 mit signierter Herkunftsangabe, Stückliste und Schwachstellenbewertung; installiert und aktualisiert wird mit install.sh und update.sh (Sicherung, Gesundheitsprüfung, automatischer Rückfall) oder dem Helm-Chart."
 nachweise = [".github/workflows/release.yml", "update.sh", "DEPLOYMENT.md"]
 
 [[anforderung]]
@@ -478,7 +478,7 @@ titel = "Integritätstest"
 modalverb = "SOLLTE"
 stufe = "normal-SdT"
 status = "implemented"
-umsetzung = "Die CI installiert Abhängigkeiten nur gegen die Prüfsummen der Lockfiles. Signiert und damit auf Unversehrtheit prüfbar sind die Release-Tags ab Version 0.16 und die Commits der Projektleitung (SSH, sicherheit/allowed_signers) sowie die Commits, die GitHub beim Zusammenführen erzeugt; Commits anderer Mitwirkender tragen deren eigene Signatur oder keine."
+umsetzung = "Die CI installiert Abhängigkeiten nur gegen die Prüfsummen der Lockfiles. Signiert und damit auf Unversehrtheit prüfbar sind ab Version 0.16 die Release-Tags und die Nachweise an den Images (Digest, Herkunft, Stückliste), außerdem die Commits der Projektleitung (SSH, sicherheit/allowed_signers) sowie die Commits, die GitHub beim Zusammenführen erzeugt; Commits anderer Mitwirkender tragen deren eigene Signatur oder keine."
 nachweise = [".github/workflows/pr-check.yml", "mandari/uv.lock", "sicherheit/README.md"]
 
 [[anforderung]]
@@ -773,8 +773,8 @@ titel = "Software Bill of Materials (SBOM)"
 modalverb = "SOLLTE"
 stufe = "normal-SdT"
 status = "implemented"
-umsetzung = "SBOM im Format CycloneDX je Release für Anwendung, Ingestor und Frontend."
-nachweise = ["scripts/build_sbom.sh", ".github/workflows/release.yml", "DEPENDENCIES.md"]
+umsetzung = "SBOM im Format CycloneDX je Release für Anwendung, Ingestor und Frontend, ab Version 0.16 auch signiert an den Images."
+nachweise = ["scripts/build_sbom.sh", ".github/workflows/release.yml", "DEPENDENCIES.md", "sicherheit/README.md"]
 
 [[anforderung]]
 id = "ASST.2.4.1"
@@ -1051,6 +1051,14 @@ umsetzung = "Jede Wartung ist als Pull Request mit Anlass, Zeitpunkt, Beteiligte
 nachweise = ["docs/WEITERENTWICKLUNG.md", "CHANGELOG.md"]
 
 [[anforderung]]
+id = "ASST.5.8"
+titel = "Schutz bei Fernwartungen"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "not-applicable"
+umsetzung = "Nicht anwendbar: Die Software enthält keine Fernwartungsfunktion (siehe KONF.4.3). Wie ein Betreiber seine Server aus der Ferne wartet, regelt sein Sicherheitskonzept."
+
+[[anforderung]]
 id = "ASST.6.1"
 titel = "Abhandenkommen"
 modalverb = "SOLLTE"
@@ -1248,9 +1256,9 @@ id = "KONF.1.5"
 titel = "Verschlüsselung von Konfigurationsgeheimnissen"
 modalverb = "SOLLTE"
 stufe = "normal-SdT"
-status = "partial"
-umsetzung = "Geheimnisse der CI liegen verschlüsselt als GitHub-Secrets. Auf dem Server einer Instanz stehen die Konfigurationsgeheimnisse unverschlüsselt in .env bzw. im Kubernetes-Secret, geschützt durch Dateirechte; eine Anbindung an einen Secret-Store ist nicht eingebaut."
-nachweise = ["install.sh", "SECURITY.md"]
+status = "implemented"
+umsetzung = "Geheimnisse der CI liegen verschlüsselt als GitHub-Secrets. Auf dem Server einer Instanz legt deploy/geheimnisse Schlüssel und Passwörter verschlüsselt ab (systemd-creds, mit TPM, wo vorhanden) und entschlüsselt sie nur in den Arbeitsspeicher, je Dienst nur die eigenen; der Betreiber richtet das mit einem Befehl ein, bis dahin stehen sie in der .env, geschützt durch Dateirechte. Über NAME_FILE und im Helm-Chart über secrets.existingSecret lässt sich ein eigener Secret-Store anbinden. Zugangsdaten, die im Admin gepflegt werden, liegen mit AES-256-GCM verschlüsselt in der Datenbank."
+nachweise = ["deploy/geheimnisse/geheimnisse.sh", "deploy/geheimnisse/compose.yml", "shared/mandari_oparl/geheimnisse.py", "mandari/apps/common/tests/test_geheimnisse.py", "DEPLOYMENT.md", "deploy/kubernetes/README.md", "docs/KRYPTOKONZEPT.md"]
 
 [[anforderung]]
 id = "KONF.2.1"
@@ -1497,6 +1505,15 @@ stufe = "normal-SdT"
 status = "not-applicable"
 grund = "betrieb"
 umsetzung = "Die Zeitquelle ist die des Hosts."
+
+[[anforderung]]
+id = "KONF.4.6"
+titel = "Automatischer Rückfallmodus"
+modalverb = "SOLLTE"
+stufe = "normal-SdT"
+status = "implemented"
+umsetzung = "Fällt ein Teil der Installation aus, arbeitet die Anwendung von selbst eingeschränkt weiter: Suche über die Datenbank ohne Suchindex, PDF ohne den PDF-Dienst, neutrale Fehlerseiten ohne Datenbank; ohne die Datenbank werden keine Inhalte ausgeliefert. Die Aktualisierung prüft den neuen Stand und kehrt bei einem Fehler selbst zum letzten funktionierenden Image zurück."
+nachweise = ["docs/MONITORING.md", "update.sh", "mandari/apps/common/tests/test_fehlerseiten_ohne_datenbank.py"]
 
 [[anforderung]]
 id = "KONF.5.1"
@@ -1831,9 +1848,9 @@ id = "KONF.7.15"
 titel = "Lokale Firewall"
 modalverb = "SOLLTE"
 stufe = "normal-SdT"
-status = "partial"
-umsetzung = "Datenbank, Cache und Suche sind nur im internen Netz der Installation erreichbar, das Kubernetes-Chart bringt NetworkPolicies mit. Ausgehende Verbindungen der Anwendung sind nicht eingeschränkt; die Firewall des Hosts richtet der Betreiber ein."
-nachweise = ["docker-compose.yml", "deploy/kubernetes/helm/mandari", "SECURITY.md"]
+status = "implemented"
+umsetzung = "Eingehend veröffentlicht die Installation nur die Ports des Webservers; Datenbank, Cache und Suche sind nur im internen Netz erreichbar. Ausgehend sind nur DNS und öffentliche Adressen auf den Ports für HTTP(S), Mail und Postfach erlaubt, private Netze und die Metadaten des Hosters gesperrt: im Helm-Chart ab Werk als NetworkPolicy, mit Docker Compose über deploy/scripts/firewall.sh, das der Betreiber mit einem Befehl einrichtet. Die Vorlage für die Firewall des Servers steht in DEPLOYMENT.md. Beide Wege prüft die CI an einer echten Installation."
+nachweise = ["docker-compose.yml", "deploy/kubernetes/helm/mandari/templates/networkpolicy.yaml", "deploy/scripts/firewall.sh", "deploy/scripts/installation_rauchtest.sh", "deploy/kubernetes/rauchtest.sh", "DEPLOYMENT.md", "SECURITY.md"]
 
 [[anforderung]]
 id = "KONF.7.16"
@@ -1865,18 +1882,18 @@ id = "KONF.8.1.1"
 titel = "Automatische Sicherheitsupdates"
 modalverb = "SOLLTE"
 stufe = "normal-SdT"
-status = "partial"
-umsetzung = "Sicherheitsupdates der Images (Basis-Image, Systempakete, Abhängigkeiten) kommen mit dem nächsten Release oder einer Korrektur innerhalb der Fristen. In laufenden Containern wird nichts automatisch installiert; die Aktualisierung startet der Betreiber."
-nachweise = ["docs/RELEASE_POLITIK.md", "update.sh"]
+status = "implemented"
+umsetzung = "Die Images enthalten das ausgelieferte System. Jede Nacht prüft ein Workflow die Images der jüngsten Version; gibt es für eine Lücke in Basis-Image, Systempaketen oder Abhängigkeiten eine Korrektur, entsteht innerhalb der Fristen der Release-Politik eine Patch-Version. Sie wird automatisch eingespielt (update.sh --auto, nachts, ab Werk eingerichtet), mit Sicherung und Rückfall. Das Betriebssystem des Servers aktualisiert der Betreiber; DEPLOYMENT.md weist darauf hin."
+nachweise = ["update.sh", "install.sh", ".github/workflows/vex.yml", "docs/RELEASE_POLITIK.md", "DEPLOYMENT.md"]
 
 [[anforderung]]
 id = "KONF.8.2"
 titel = "Automatische Updates der Anwendung"
 modalverb = "SOLLTE"
 stufe = "normal-SdT"
-status = "partial"
-umsetzung = "Eine automatische Aktualisierung der Anwendung ist nicht eingebaut; update.sh aktualisiert auf Befehl des Betreibers mit Sicherung, Gesundheitsprüfung und automatischem Rückfall."
-nachweise = ["update.sh", "DEPLOYMENT.md"]
+status = "implemented"
+umsetzung = "install.sh richtet die automatische Installation von Patch-Versionen ein (AUTO_UPDATE=patch): Prüfung jede Nacht, Einspielen mit Sicherung, Anwendungsprüfung und automatischem Rückfall, Ergebnis per Mail. Neue Versionen mit Funktionen und Migrationen werden gemeldet und kommen nach Freigabe oder mit AUTO_UPDATE=alle. manage.py doctor zeigt den Stand. In Kubernetes hebt der Betreiber das Image-Tag automatisch an (deploy/kubernetes/README.md)."
+nachweise = ["update.sh", "install.sh", "mandari/apps/common/aktualisierung.py", "mandari/apps/common/doctor/version.py", "DEPLOYMENT.md", "deploy/kubernetes/README.md"]
 
 [[anforderung]]
 id = "KONF.9.1"
@@ -2430,9 +2447,9 @@ id = "KONF.14.1.1"
 titel = "Obligatorische Verschlüsselung"
 modalverb = "SOLLTE"
 stufe = "normal-SdT"
-status = "partial"
-umsetzung = "Eingehend ist HTTPS erzwungen (Weiterleitung, HSTS). Ausgehende Abrufe öffentlicher Ratsinformationssysteme nutzen unverschlüsseltes HTTP, wenn eine Quelle nichts anderes anbietet."
-nachweise = ["Caddyfile", "mandari/mandari/settings.py"]
+status = "implemented"
+umsetzung = "Eingehend ist HTTPS erzwungen (Weiterleitung, HSTS). Ausgehende Abrufe bei Ratsinformationssystemen gehen immer zuerst über HTTPS und fallen nicht auf HTTP zurück, wenn der Server HTTPS kann. HTTP bleibt allein für Quellen, die nichts anderes anbieten; übertragen werden dabei nur öffentliche Daten ohne Anmeldung, der Admin weist diese Quellen aus. Organisationen können keinen eigenen Mailserver ohne TLS eintragen; ist für den Mailserver der Installation TLS abgeschaltet, warnt manage.py doctor. KI-Anbieter werden nur über HTTPS angesprochen; ein Objektspeicher außerhalb des eigenen Netzes ohne HTTPS ist eine Warnung in manage.py doctor. Zwischen den Containern einer Installation auf demselben Server bleibt der Verkehr im internen Netz."
+nachweise = ["Caddyfile", "mandari/mandari/settings.py", "shared/mandari_oparl/https_zuerst.py", "ingestor/tests/test_https_zuerst.py", "docs/ABRUFREGELN.md", "mandari/apps/work/organization/services.py", "mandari/insight_core/doctor.py"]
 
 [[anforderung]]
 id = "KONF.14.1.2"

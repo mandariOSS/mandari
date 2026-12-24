@@ -34,8 +34,8 @@ erreichbar; Rechte und Kontext wie PersonDetailView. Die bisherige Seite bleibt 
 {% endblock %}
 
 {% block page_content %}
-<div class="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_20rem] min-[1600px]:grid-cols-[minmax(0,1fr)_24rem]">
-    <div class="min-w-0 space-y-10">
+<div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] min-[1600px]:grid-cols-[minmax(0,1fr)_24rem]">
+    <div class="min-w-0 space-y-4">
         <c-rahmen.abschnitt titel="Mitgliedschaften" titel_id="mitgliedschaften-titel" zusatz="{{ memberships|length }}" data-testid="mitgliedschaften">
             {% if memberships %}
             <c-rahmen.liste class="mt-2">
@@ -58,7 +58,7 @@ erreichbar; Rechte und Kontext wie PersonDetailView. Die bisherige Seite bleibt 
         <c-rahmen.abschnitt titel="Letzte Anwesenheiten" titel_id="anwesenheiten-titel">
             <c-rahmen.liste class="mt-2">
                 {% for attendance in recent_attendances %}
-                <li class="relative grid grid-cols-[5.5rem_minmax(0,1fr)] sm:grid-cols-[5.5rem_minmax(0,1fr)_9rem] items-baseline gap-x-4 gap-y-0.5 py-2.5 hover:bg-band-grau/60">
+                <li class="relative grid grid-cols-[5.5rem_minmax(0,1fr)] sm:grid-cols-[5.5rem_minmax(0,1fr)_9rem] items-baseline gap-x-4 gap-y-0.5 py-2.5 hover:bg-muted/50">
                     <span class="pl-1 text-sm font-semibold tabular-nums text-gray-900 dark:text-white">{{ attendance.meeting.start|date:"d.m.Y" }}</span>
                     <div class="min-w-0">
                         <a href="{% url 'session:meeting_detail' tenant_slug=tenant_slug meeting_id=attendance.meeting.id %}" class="font-medium text-gray-900 dark:text-white hover:underline underline-offset-4 wrap-break-word after:absolute after:inset-0">{{ attendance.meeting.name }}</a>
@@ -72,7 +72,7 @@ erreichbar; Rechte und Kontext wie PersonDetailView. Die bisherige Seite bleibt 
         {% endif %}
     </div>
 
-    <aside class="min-w-0 space-y-8" aria-label="Kontaktdaten">
+    <aside class="min-w-0 space-y-4" aria-label="Kontaktdaten">
         <c-rahmen.abschnitt titel="Kontakt" titel_id="kontakt-titel">
             <c-ui.angaben class="mt-2" data-testid="person-angaben">
                 {% if person.email %}

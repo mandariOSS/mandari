@@ -16,7 +16,15 @@ from django.views.generic import TemplateView
 from apps.common.feldverschluesselung import sortiert
 from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import ausfuehren, profil
-from apps.work.notifications.models import PREFERENCE_CATEGORIES, NotificationType, preference_hint
+from apps.work.befehle import push as push_befehle
+from apps.work.notifications import push
+from apps.work.notifications.models import (
+    BEREICHE,
+    EIGENER_MAILWEG,
+    PREFERENCE_CATEGORIES,
+    NotificationType,
+    preference_hint,
+)
 from apps.work.rahmen import NeueVorlageMixin
 
 from .. import selectors, services
@@ -37,13 +45,21 @@ class ProfileNotificationsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         prefs = services.ensure_notification_preferences(self.membership)
         context["preferences"] = prefs
 
+        # Eine Auswahl statt Schalter und Häufigkeit (Issue #1987); „nie“ heißt aus
+        context["email_wahl"] = (
+            "never" if not prefs.email_enabled or prefs.email_digest == "never" else prefs.email_digest
+        )
         type_lookup = dict(NotificationType.choices)
         context["notification_types"] = [
             {
                 "value": val,
                 "label": type_lookup[val],
-                "in_app_enabled": prefs.is_type_enabled(val, "in_app"),
-                "email_enabled": prefs.is_type_enabled(val, "email"),
+                # Die gespeicherte Wahl: Bei ausgeschalteten E-Mails zeigte die Seite sonst alle Arten als abgewählt, und
+                # Speichern schaltete sie wirklich ab
+                "in_app_enabled": prefs.gewaehlt(val, "in_app"),
+                "email_enabled": prefs.gewaehlt(val, "email"),
+                "push_enabled": prefs.gewaehlt(val, "push"),
+                "eigener_mailweg": val in EIGENER_MAILWEG,
                 "category": category_name,
                 "hint": preference_hint(val),
             }
@@ -52,10 +68,34 @@ class ProfileNotificationsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
             for val in type_values
             if val in type_lookup
         ]
+        # Registrierungsanfragen lassen sich nicht abschalten; das betrifft nur, wer sie entscheiden darf
+        context["darf_freischalten"] = self.has_permission("members.invite")
+        context["bereiche"] = [
+            {
+                "schluessel": schluessel,
+                "titel": titel,
+                "inhalt": inhalt,
+                "arten": [art for art in context["notification_types"] if art["category"] == schluessel],
+            }
+            for schluessel, (titel, inhalt) in BEREICHE.items()
+        ]
+        # Push-Mitteilungen (Issue #1987): dieses Gerät fragt die Seite selbst ab, die übrigen stehen in der Liste
+        context["push_aktiv"] = push.aktiv()
+        if context["push_aktiv"]:
+            sitzung = self.request.session.session_key
+            context["push_andere"] = [g for g in push.geraete(self.request.user) if g.sitzung.session_key != sitzung]
         return context
 
     def post(self, request, *args, **kwargs):
-        """Benachrichtigungen speichern: alle angezeigten Arten (nicht angekreuzt heißt aus)."""
+        """Benachrichtigungen speichern: alle angezeigten Arten (nicht angekreuzt heißt aus). Oder ein Gerät entfernen."""
+        if request.POST.get("geraet_entfernen"):
+            ergebnis = ausfuehren(request, push_befehle.ENTFERNEN, {"device": request.POST["geraet_entfernen"]})
+            # 404: schon entfernt, etwa in einem anderen Tab
+            if ergebnis.ok or (ergebnis.problem is not None and ergebnis.problem.status == 404):
+                messages.success(request, "Das Gerät bekommt keine Mitteilungen mehr.")
+            else:
+                messages.error(request, ergebnis.meldung)
+            return redirect("work:profile_notifications", org_slug=self.organization.slug)
         inhalt = services.notification_preferences_from_form(request.POST)
         ergebnis = ausfuehren(request, profil.BENACHRICHTIGUNGEN, inhalt)
         if ergebnis.ok:

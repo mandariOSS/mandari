@@ -51,7 +51,7 @@
                         </span>
                         {% endif %}
                     </div>
-                    <h1 class="text-xl font-bold text-gray-900 dark:text-white">{{ application.title }}</h1>
+                    <h1 class="text-xl font-semibold text-foreground">{{ application.title }}</h1>
                 </div>
                 {% if "process_applications" in permission_checker.permissions %}
                 <div class="flex items-center gap-2 shrink-0">
@@ -63,7 +63,7 @@
                     {% if can_convert %}
                     {% if "create_papers" in permission_checker.permissions %}
                     <a href="{% url 'session:application_convert' tenant_slug=tenant_slug application_id=application.id %}"
-                       class="inline-flex items-center gap-2 px-3 py-1.5 text-sm font-medium bg-primary-600 hover:bg-primary-700 text-white rounded-lg transition-colors">
+                       class="inline-flex items-center gap-2 px-3 py-1.5 text-sm font-medium bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg transition-colors">
                         <i data-lucide="arrow-right-circle" class="w-4 h-4"></i>
                         In Vorlage umwandeln
                     </a>

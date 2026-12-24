@@ -3,9 +3,9 @@
 # Optimized for faster builds with better caching
 
 # uv mit fester Version (Dependabot hebt sie wie die Python-Basis)
-FROM ghcr.io/astral-sh/uv:0.13.10 AS uv
+FROM ghcr.io/astral-sh/uv:0.13.10@sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f AS uv
 
-FROM python:3.14-slim AS builder
+FROM python:3.14-slim@sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76 AS builder
 
 # Install build dependencies
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -50,7 +50,7 @@ RUN --network=none /opt/build-backend/bin/pip wheel --no-cache-dir --no-deps --n
     && uv pip install --system --no-deps --no-index /tmp/wheels/*.whl
 
 # --- Final stage ---
-FROM python:3.14-slim
+FROM python:3.14-slim@sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76
 
 WORKDIR /app
 

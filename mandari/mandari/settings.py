@@ -20,6 +20,11 @@ env_path = BASE_DIR.parent / ".env"
 if env_path.exists():
     load_dotenv(env_path)
 
+# Schlüssel und Passwörter aus Dateien (NAME_FILE, Issue #1950), vor der ersten Einstellung, die sie liest
+from mandari_oparl.geheimnisse import laden as geheimnisse_laden
+
+geheimnisse_laden()
+
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
@@ -200,7 +205,7 @@ MIDDLEWARE = [
     # Direkt danach, damit die gemessene Antwortzeit den gesamten Middleware-Stapel umfasst (apps/common/metrics.py)
     "apps.common.metrics.RequestMetricsMiddleware",
     "django.middleware.security.SecurityMiddleware",
-    # Content-Security-Policy (Django 6): Report-Only oder erzwungen, siehe Block CSP_RICHTLINIE
+    # Content-Security-Policy (Django 6): erzwungen, mit Rückweg auf Report-Only, siehe Block CSP_RICHTLINIE
     "django.middleware.csp.ContentSecurityPolicyMiddleware",
     # Danach (die Antwort sieht sie vorher): eigene Policy für den Admin, dessen Alpine eval braucht (#172)
     "apps.common.csp.AdminCspMiddleware",
@@ -981,6 +986,14 @@ if WORK_NOTIFICATION_SUBSCRIPTION not in ("aus", "schatten", "aktiv"):
     from django.core.exceptions import ImproperlyConfigured
 
     raise ImproperlyConfigured("WORK_NOTIFICATION_SUBSCRIPTION muss aus, schatten oder aktiv sein.")
+# Benachrichtigungsmails (Issue #1987): Die erste geht sofort, weitere der nächsten Minuten sammelt eine Mail. Braucht
+# TASKS_BACKEND=journal (Worker mit Zeitplänen); 0 = jede Benachrichtigung einzeln.
+WORK_BENACHRICHTIGUNG_BUENDELN_MINUTEN = int(os.environ.get("WORK_BENACHRICHTIGUNG_BUENDELN_MINUTEN") or "10")
+# Push-Mitteilungen auf Geräten der Person (Issue #1987): Web Push über die Pushdienste der Browserhersteller, Inhalt
+# Ende-zu-Ende verschlüsselt. false bietet sie nicht an. Weitere Pushdienste (Hosts, kommagetrennt), etwa für Browser
+# mit eigenem Dienst: WEB_PUSH_DIENSTE.
+WEB_PUSH = os.environ.get("WEB_PUSH", "true").strip().lower() in ("1", "true", "yes")
+WEB_PUSH_DIENSTE = [teil.strip().lower() for teil in os.environ.get("WEB_PUSH_DIENSTE", "").split(",") if teil.strip()]
 # Mails von Session und Bürgerportal aus Ereignissen (Issue #529, apps/common/mail/ereignisse.py, DEPLOYMENT.md
 # „Mails von Session und Bürgerportal als Abonnement“), je Modul ein Schalter: "aus" (Standard) versendet wie bisher in der Anfrage.
 # "schatten" versendet weiter in der Anfrage und schreibt dazu Ereignisse, die Abonnements session.benachrichtigung
@@ -1303,6 +1316,10 @@ INSIGHT_QUESTIONS_ENABLED = os.environ.get("INSIGHT_QUESTIONS_ENABLED", "false")
 INSIGHT_DIGEST_ENABLED = os.environ.get("INSIGHT_DIGEST_ENABLED", "True").lower() in ("true", "1", "yes")
 INSIGHT_DIGEST_MAX_ALERTS_PER_MAIL = int(os.environ.get("INSIGHT_DIGEST_MAX_ALERTS_PER_MAIL", "20"))
 INSIGHT_DIGEST_FROM_EMAIL = os.environ.get("INSIGHT_DIGEST_FROM_EMAIL", "")  # Falls leer → DEFAULT_FROM_EMAIL
+# Automatische Updates der Installation (#1949): "patch" spielt Patch-Versionen nachts ein, "alle" auch neue Linien.
+# Die Arbeit macht update.sh --auto auf dem Server; hier liest nur manage.py doctor den Wert.
+AUTO_UPDATE = os.environ.get("AUTO_UPDATE", "").strip().lower()
+
 # Betriebsmonitor: Alarm-Empfänger (kommagetrennt; leer → Moderations-Empfänger bzw. Superuser) und Schwellen
 INSIGHT_ALERT_EMAILS = [e.strip() for e in os.environ.get("INSIGHT_ALERT_EMAILS", "").split(",") if e.strip()]
 INSIGHT_SOURCE_STALE_WARNING_HOURS = int(os.environ.get("INSIGHT_SOURCE_STALE_WARNING_HOURS", "48"))
@@ -1679,13 +1696,17 @@ LOGGING = logging_config(debug=DEBUG)
 # eval von JavaScript. Der Django-Admin (Unfold) bringt ein eigenes Alpine mit eval mit und bekommt unter /admin/
 # zusätzlich 'unsafe-eval' (apps/common/csp.py, AdminCspMiddleware).
 #
-# Stufen: Ohne CSP_ERZWINGEN sendet Django die Policy nur als Report-Only (Meldungen an /csp-report/); erzwungen
-# wird dann allein die permissive Policy des Reverse Proxys (Caddyfile, nur wenn die Anwendung keine sendet). Mit
-# CSP_ERZWINGEN=1 erzwingt Django die Policy selbst, und der Proxy setzt keine eigene mehr.
+# Ab Werk erzwingt Django die Policy selbst (#1948); der Reverse Proxy setzt dann keine eigene (Caddyfile, "?").
+# Rückweg für den Notfall: Mit CSP_ERZWINGEN=false geht sie nur als Report-Only hinaus (Meldungen an /csp-report/),
+# und erzwungen wird allein die permissive Policy des Proxys; "manage.py doctor" warnt dann. Mit dem Dev-Server von
+# Vite gilt immer Report-Only: Seine Skripte kommen von einem anderen Ursprung (localhost:5173).
 
 from django.utils.csp import CSP
 
-CSP_ERZWINGEN = os.environ.get("CSP_ERZWINGEN", "False").lower() in ("true", "1", "yes")
+CSP_ERZWINGEN = (
+    os.environ.get("CSP_ERZWINGEN", "").strip().lower() not in ("false", "0", "no")
+    and not DJANGO_VITE["default"]["dev_mode"]
+)
 
 CSP_RICHTLINIE = {
     "default-src": [CSP.SELF],

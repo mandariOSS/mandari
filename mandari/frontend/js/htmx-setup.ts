@@ -22,7 +22,7 @@
 
 import htmx from 'htmx.org'
 import { confirmAction } from './alpine/confirm-dialog'
-import { showToast } from './alpine/toast'
+import { showToast, toastErledigt } from './alpine/toast'
 import {
   type AutosaveFehler,
   type AutosaveFehlerMeldung,
@@ -37,6 +37,8 @@ import { csrfToken, csrfTokenAktuell } from './csrf'
 export { csrfToken }
 
 let statusregion: HTMLElement | null = null
+/** Eine Anfrage kam nicht durch; die nächste erfolgreiche nimmt die Meldung zurück */
+let ohneVerbindung = false
 
 /**
  * Statusregion für Screenreader, einmal leer im Dokument angelegt (`setupHtmx`): Angekündigt wird verlässlich nur die
@@ -199,6 +201,10 @@ export function setupHtmx(): void {
   // unsafe-eval (#172). Nachbearbeitung läuft über die data-*-Attribute oben.
   htmx.config.allowEval = false
   htmx.config.selfRequestsOnly = true
+  // `style` gehört Alpine: htmx setzte es beim Austausch erst auf den alten Wert und nach 20 ms auf den aus der Antwort,
+  // also auf leer. Damit verschwand das `display: none` von `x-show`, und Verborgenes stand offen (Anwesenheit der
+  // laufenden Fraktionssitzung nach jeder Aktualisierung).
+  htmx.config.attributesToSettle = ['class', 'width', 'height']
 
   // Statusregion für Screenreader leer anlegen, bevor die erste Anfrage startet
   statusRegion()
@@ -256,6 +262,10 @@ export function setupHtmx(): void {
     if (!source) return
     const detail = (event as CustomEvent<RequestDetail>).detail
     const successful = detail?.successful === true
+    if (successful && ohneVerbindung) {
+      ohneVerbindung = false
+      toastErledigt('verbindung', 'Die Verbindung zum Server steht wieder.')
+    }
     const autosave = autosaveFormular(event)
     if (autosave) meldeAutosave(autosave, detail)
     const after = source.closest<HTMLElement>('[data-after-request]')
@@ -295,7 +305,9 @@ export function setupHtmx(): void {
   })
   document.body.addEventListener('htmx:sendError', (event) => {
     if (autosaveFormular(event) || ausEchtzeit(event)) return
-    showToast('Keine Verbindung zum Server.', 'error')
+    // Bleibt stehen, bis die nächste Anfrage durchkommt
+    ohneVerbindung = true
+    showToast('Keine Verbindung zum Server.', 'error', { kennung: 'verbindung' })
   })
 
   // hx-confirm auf den eigenen Dialog umleiten (statt nativem Browser-confirm)

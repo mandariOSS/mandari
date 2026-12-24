@@ -14,6 +14,7 @@ from __future__ import annotations
 import mimetypes
 import re
 import time
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -306,6 +307,33 @@ class TestVorbereitungNeu:
         page.get_by_role("button", name="Tagesordnung").first.click()
         expect(page.locator(f"#nav-item-{letzter.id}")).to_be_in_viewport()
         problems.assert_clean("Vorbereitung mit 81 TOPs")
+
+    @pytest.mark.parametrize("breite", [1366, 1440, 1920])
+    def test_drei_bereiche_nebeneinander(
+        self, page: Any, goto: Any, login: Any, admin: Any, schalter_an: None, tmp_path: Path, breite: int
+    ) -> None:
+        """Issue #1967: Tagesordnung mit Titeln, Unterlagen und Arbeit stehen am Notebook und am großen Bildschirm
+        nebeneinander, auch bei einem TOP ohne Unterlagen; nichts läuft aus seinem Bereich."""
+        meeting = _sitzung(admin, tmp_path)
+        tops = list(OParlAgendaItem.objects.filter(meeting=meeting).order_by("order"))
+        page.set_viewport_size({"width": breite, "height": 900})
+        login(admin.user.email, PASSWORD)
+        for nummer, top in enumerate(tops[:2]):
+            goto(f"/work/{admin.organization.slug}/meetings/{meeting.id}/prepare/#top-{top.id}")
+            page.reload()
+            wait_for_component(page, "vorbereitung")
+            _warte_auf_top(page, str(top.id))
+            expect(page.locator(f"#nav-item-{top.id} .titel")).to_be_visible()
+            kaesten = [page.locator(w).bounding_box() for w in (".vb-liste", ".vb-unterlagen", ".vb-feld")]
+            assert all(k and k["width"] >= 220 for k in kaesten), (top.number, kaesten)
+            for links, rechts in pairwise(kaesten):
+                assert links["x"] + links["width"] <= rechts["x"] + 1, (top.number, kaesten)
+            leer = page.get_by_text("Zu diesem TOP gibt es keine Unterlagen.")
+            expect(leer).to_be_visible() if nummer == 0 else expect(leer).to_be_hidden()
+            reiter = page.evaluate(
+                "() => { const l = document.querySelector('.vb-reiter'); return [l.scrollWidth, l.clientWidth] }"
+            )
+            assert reiter[0] <= reiter[1], reiter
 
     @pytest.mark.parametrize("breite", [1440, 390])
     def test_meldung_liegt_ueber_der_leiste(

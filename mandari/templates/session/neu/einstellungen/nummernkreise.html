@@ -20,9 +20,9 @@ _numbering_fields.html (hier _nummernkreise_felder.html); Kontext NumberingSetti
 
 {% block page_content %}
 {% url 'session:settings_numbering_save' tenant_slug=tenant_slug as save_url %}
-<div class="lg:flex lg:gap-10">
+<div class="lg:flex lg:gap-6">
     {% include "session/neu/einstellungen/_unterpunkte.html" %}
-    <div class="min-w-0 flex-1 grid gap-x-12 gap-y-10 2xl:grid-cols-[minmax(0,1fr)_26rem]">
+    <div class="min-w-0 flex-1 grid gap-4 2xl:grid-cols-[minmax(0,1fr)_26rem]">
         <c-rahmen.abschnitt titel="Kreise" titel_id="kreise-titel" zusatz="{{ ranges|length }}" class="min-w-0 max-w-5xl" data-testid="nummernkreise">
             <c-rahmen.satz eng>Platzhalter: <code class="font-mono text-[0.8125rem]">{lfd}</code> oder <code class="font-mono text-[0.8125rem]">{lfd:4}</code> laufende Nummer, <code class="font-mono text-[0.8125rem]">{jahr}</code>, <code class="font-mono text-[0.8125rem]">{jj}</code>, <code class="font-mono text-[0.8125rem]">{wp}</code> (Wahlperiode), <code class="font-mono text-[0.8125rem]">{prefix}</code>, <code class="font-mono text-[0.8125rem]">{gremium}</code>; Unternummern mit <code class="font-mono text-[0.8125rem]">{parent}</code> und <code class="font-mono text-[0.8125rem]">{sub}</code>.</c-rahmen.satz>
             {% if ranges %}
@@ -84,7 +84,7 @@ _numbering_fields.html (hier _nummernkreise_felder.html); Kontext NumberingSetti
             </div>
         </c-rahmen.abschnitt>
 
-        <div class="min-w-0 space-y-10">
+        <div class="min-w-0 space-y-4">
             <c-rahmen.abschnitt titel="Bezeichnung der Nummer" titel_id="bezeichnung-titel">
                 <form method="post" action="{{ save_url }}" class="mt-3 flex flex-wrap items-start gap-2">
                     {% csrf_token %}

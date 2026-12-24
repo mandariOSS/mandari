@@ -35,8 +35,8 @@
                     </div>
                     <div class="relative">
                         <input type="checkbox" name="email_enabled" class="sr-only peer" {% if preferences.email_enabled %}checked{% endif %}>
-                        <div class="w-11 h-6 bg-gray-200 dark:bg-gray-700 rounded-full peer-checked:bg-primary-600 transition-colors"></div>
-                        <div class="absolute left-0.5 top-0.5 w-5 h-5 bg-white rounded-full shadow-xs transition-transform peer-checked:translate-x-5"></div>
+                        <div class="w-11 h-6 bg-gray-200 dark:bg-gray-700 rounded-full peer-checked:bg-primary transition-colors"></div>
+                        <div class="absolute left-0.5 top-0.5 w-5 h-5 bg-white rounded-full shadow-xs transition-transform peer-checked:translate-x-5 dark:peer-checked:bg-primary-foreground"></div>
                     </div>
                 </label>
 
@@ -59,7 +59,7 @@
              x-data="{ quietEnabled: {{ preferences.quiet_hours_enabled|yesno:'true,false' }} }">
             <div class="px-6 py-4 border-b border-gray-200 dark:border-gray-700">
                 <h4 class="text-[15px] font-bold text-gray-900 dark:text-white">Ruhezeiten</h4>
-                <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">Keine E-Mails während der Ruhezeiten</p>
+                <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">Was in dieser Zeit anfällt, kommt danach in einer Mail</p>
             </div>
             <div class="px-6 py-6 space-y-4">
                 <label class="flex items-center justify-between cursor-pointer">
@@ -73,8 +73,8 @@
                         <input type="checkbox" name="quiet_hours_enabled" class="sr-only peer"
                                {% if preferences.quiet_hours_enabled %}checked{% endif %}
                                @change="quietEnabled = $event.target.checked">
-                        <div class="w-11 h-6 bg-gray-200 dark:bg-gray-700 rounded-full peer-checked:bg-primary-600 transition-colors"></div>
-                        <div class="absolute left-0.5 top-0.5 w-5 h-5 bg-white rounded-full shadow-xs transition-transform peer-checked:translate-x-5"></div>
+                        <div class="w-11 h-6 bg-gray-200 dark:bg-gray-700 rounded-full peer-checked:bg-primary transition-colors"></div>
+                        <div class="absolute left-0.5 top-0.5 w-5 h-5 bg-white rounded-full shadow-xs transition-transform peer-checked:translate-x-5 dark:peer-checked:bg-primary-foreground"></div>
                     </div>
                 </label>
 
@@ -147,7 +147,7 @@
 
             <div class="border-t border-gray-200 dark:border-gray-700 px-6 py-4 flex justify-end">
                 <button type="submit"
-                        class="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700 shadow-xs transition-colors">
+                        class="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-primary-foreground bg-primary rounded-lg hover:bg-primary/90 shadow-xs transition-colors">
                     <i data-lucide="save" class="w-4 h-4"></i>
                     Speichern
                 </button>

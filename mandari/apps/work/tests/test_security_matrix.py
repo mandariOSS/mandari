@@ -135,6 +135,7 @@ SELBSTBEDIENUNG: dict[str, str] = {
     "profile_notifications": "eigene Benachrichtigungseinstellungen",
     "notification_preferences": "Weiterleitung zu den eigenen Benachrichtigungseinstellungen",
     "notifications_mark_all_read": "eigene Benachrichtigungen als gelesen markieren",
+    "push_geraet": "Push auf dem eigenen Gerät einrichten oder abschalten (Issue #1987)",
     "notification_mark_read": "eigene Benachrichtigung als gelesen markieren",
     "profile_absence": "eigene Abwesenheit eintragen oder stornieren",
     "profile_requests": "eigenen Änderungsantrag einreichen oder zurückziehen",
@@ -154,6 +155,7 @@ NICHT_IN_MATRIX: dict[str, str] = {
     "accept_invitation": "öffentliche Annahme einer Einladung per Token, ohne Org-Slug",
     "submission_confirm": "öffentliche Eingangsbestätigung der Verwaltung per signiertem Token, ohne Org-Slug (#580)",
     "umfrage_gast": "Terminumfrage für Gäste ohne Konto per Token, ohne Org-Slug (#1489)",
+    "benachrichtigung_abbestellen": "eigene E-Mails abbestellen per signiertem Token, ohne Org-Slug (#1987)",
     "umfrage_gast_antwort": "eigene Antwort eines Gastes in einer Terminumfrage per Token, ohne Org-Slug (#1489)",
 }
 
@@ -1228,6 +1230,18 @@ CASES: list[Case] = [
     _sicherheit("revoke_session", session_key="unbekannt"),
     _sicherheit("revoke_all_sessions"),
     Case("profile_notifications", data={"email_enabled": "on", "email_digest": "daily"}),
+    Case(
+        "push_geraet",
+        "einrichten",
+        method="json",
+        data={
+            "aktion": "einrichten",
+            "endpoint": "https://fcm.googleapis.com/fcm/send/beispiel",
+            # Schlüsselpaar aus dem Beispiel in RFC 8291, Anhang A
+            "p256dh": "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
+            "auth": "BTBZMqHH6r4Tts7J_aSIgg",
+        },
+    ),
     Case(
         "profile_absence",
         "create_absence",

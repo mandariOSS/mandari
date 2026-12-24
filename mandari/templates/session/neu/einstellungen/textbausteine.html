@@ -17,9 +17,9 @@ steht als ruhiges Formular am Ende des Abschnitts. Formulare und Felder wie sess
 {% endblock %}
 
 {% block page_content %}
-<div class="lg:flex lg:gap-10">
+<div class="lg:flex lg:gap-6">
     {% include "session/neu/einstellungen/_unterpunkte.html" %}
-    <div class="min-w-0 flex-1 grid gap-x-12 gap-y-10 2xl:grid-cols-2">
+    <div class="min-w-0 flex-1 grid gap-4 2xl:grid-cols-2">
         <c-rahmen.abschnitt titel="Standard-Tagesordnungspunkte" titel_id="standard-tops-titel" zusatz="{{ standard_items|length }}" class="min-w-0" data-testid="standard-tops">
             {% if standard_items %}
             <c-rahmen.liste class="mt-2">

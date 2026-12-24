@@ -443,8 +443,8 @@ def test_hoechstens_die_hauptaktion_im_kopfband_ist_gefuellt() -> None:
         html = _abruf(tenant, welt, "Administrator", name)
         seite = html[html.index('data-gestaltung="neu"') : html.index("</main>")]
         inhalt = html[html.index('class="work-page-content"') : html.index("</main>")]
-        assert seite.count("bg-primary-600 hover:bg-primary-700") <= 1, f"{name}: mehr als ein gefüllter Knopf"
-        assert "bg-primary-600 hover:bg-primary-700" not in inhalt, f"{name}: gefüllter Knopf im Inhalt"
+        assert seite.count("bg-primary text-primary-foreground") <= 1, f"{name}: mehr als ein gefüllter Knopf"
+        assert "bg-primary text-primary-foreground" not in inhalt, f"{name}: gefüllter Knopf im Inhalt"
         for farbe in ("green", "blue", "indigo", "amber", "red", "teal", "purple"):
             # Punkte des Stands (session/neu/_status.html) sind gefüllt, aber kein Knopf: nur Knöpfe mit Zeigefarbe
             assert f"bg-{farbe}-600 hover:bg-{farbe}-700" not in seite, f"{name}: Knopf in {farbe}"

@@ -14,10 +14,11 @@ publiccodeYmlVersion: "0"
 name: mandari
 url: "https://github.com/mandariOSS/mandari"
 landingURL: "https://mandari.de"
-logo: docs/assets/logo.svg
+# openCode zeigt nur ein Logo aus dem obersten Ordner; logo.svg ist eine Kopie von docs/assets/logo.svg.
+logo: logo.svg
 
-softwareVersion: "0.15.4"
-releaseDate: "2026-12-17"
+softwareVersion: "0.15.5"
+releaseDate: "2026-12-23"
 
 platforms:
   - web
@@ -45,9 +46,10 @@ description:
     shortDescription: >-
       Offenes Ratsinformationssystem: Bürgerportal, Fraktions-Arbeitsbereich und
       Sitzungsdienst der Verwaltung in einer Anwendung, mit OParl-Schnittstelle.
+    # openCode zeigt landingURL, organisation.uri und documentation nicht an, Links in der Beschreibung schon.
     longDescription: >
-      mandari macht Ratsinformationen aus deutschen Kommunen zugänglich und bildet die
-      Gremienarbeit vollständig ab. Die Plattform liest Sitzungen, Vorlagen und Beschlüsse über
+      [mandari](https://mandari.de) macht Ratsinformationen aus deutschen Kommunen zugänglich und
+      bildet die Gremienarbeit vollständig ab. Die Plattform liest Sitzungen, Vorlagen und Beschlüsse über
       den Standard [OParl](https://oparl.org) aus bestehenden Ratsinformationssystemen und bietet
       drei Zugänge in einer Anwendung:
 
@@ -68,9 +70,16 @@ description:
 
       mandari steht unter der AGPL-3.0-or-later, lässt sich auf einem eigenen Server mit Docker
       Compose oder Kubernetes betreiben und ist mehrmandantenfähig. Vertrauliche Inhalte werden
-      mit AES-256-GCM und Schlüsseln je Mandant verschlüsselt. Neue Versionen erscheinen alle
-      zwei Wochen; Sicherheitslücken werden nach festen Fristen behoben
+      mit AES-256-GCM und Schlüsseln je Mandant verschlüsselt. Neue Versionen erscheinen
+      regelmäßig; Sicherheitslücken werden nach festen Fristen behoben
       ([Sicherheitsrichtlinie](https://github.com/mandariOSS/mandari/blob/main/SECURITY.md)).
+
+
+      **Informationen und Kontakt:** Funktionen, Beispiele und Angebote für Kommunen und Fraktionen
+      stehen auf [mandari.de](https://mandari.de), Fragen und Terminwünsche nimmt die
+      [Kontaktseite](https://mandari.de/kontakt/) entgegen. Installation, Betrieb und Bedienung
+      beschreibt die [Dokumentation](https://docs.mandari.de), zum Ausprobieren gibt es eine
+      [öffentliche Demo](https://demo.mandari.de).
     documentation: "https://docs.mandari.de"
     apiDocumentation: "https://docs.mandari.de/insight/oparl-api/"
     features:
@@ -89,8 +98,8 @@ description:
       Open council information system: citizen portal, workspace for council groups
       and meeting management in one application, with OParl API.
     longDescription: >
-      mandari makes council information from German municipalities accessible and covers the
-      entire work of councils and committees. It reads meetings, papers and decisions via the
+      [mandari](https://mandari.de) makes council information from German municipalities accessible
+      and covers the entire work of councils and committees. It reads meetings, papers and decisions via the
       [OParl](https://oparl.org) standard from existing council information systems and offers
       three portals in one application:
 
@@ -110,8 +119,15 @@ description:
 
       mandari is licensed under AGPL-3.0-or-later, can be self-hosted with Docker Compose or
       Kubernetes and supports multiple tenants. Confidential content is encrypted with
-      AES-256-GCM and a key per tenant. New versions are released every two weeks; security
+      AES-256-GCM and a key per tenant. New versions are released regularly; security
       vulnerabilities are fixed within fixed deadlines.
+
+
+      **Information and contact:** features and offers are described on
+      [mandari.de](https://mandari.de) (German), questions are welcome via the
+      [contact page](https://mandari.de/kontakt/). Installation, operation and use are covered by the
+      [documentation](https://docs.mandari.de), and there is a
+      [public demo](https://demo.mandari.de).
     documentation: "https://docs.mandari.de"
     apiDocumentation: "https://docs.mandari.de/insight/oparl-api/"
     features:

@@ -6,7 +6,7 @@ Kontext: permission_categories, role_permissions.
 {% endcomment %}
 <c-rahmen.abschnitt titel="Berechtigungen" titel_id="rechte-titel">
     <c-rahmen.satz eng>Welche Berechtigungen die Rolle gibt. Kategorie aufklappen, um einzelne Rechte zu wählen.</c-rahmen.satz>
-    <ul class="mt-3 divide-y divide-gray-200 dark:divide-gray-800 border-y border-gray-200 dark:border-gray-800">
+    <ul class="liste mt-3">
         {% for cat_code, cat in permission_categories.items %}
         <li>
             <div class="flex items-center justify-between gap-4 py-2" role="group" aria-label="{{ cat.name }}">

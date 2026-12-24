@@ -7,7 +7,7 @@
 {% if not ki_endpunkt %}
 {# Ohne freigegebenen KI-Endpunkt kein Chat (Issue #950) #}
 <div class="max-w-2xl mx-auto w-full">
-    <h1 class="text-2xl lg:text-3xl font-bold text-gray-900 dark:text-white mb-2 text-center">KI-Assistent</h1>
+    <h1 class="text-2xl lg:text-3xl font-semibold tracking-tight text-foreground mb-2 text-center">KI-Assistent</h1>
     <c-ui.empty-state icon="sparkles" title="Derzeit nicht verfügbar">{% if ki_assistent_aus %}Der KI-Assistent ist derzeit abgeschaltet.{% else %}Der KI-Assistent ist auf dieser Plattform nicht eingerichtet.{% endif %}</c-ui.empty-state>
 </div>
 {% else %}
@@ -136,7 +136,7 @@
                             </div>
                             <button type="submit"
                                     :disabled="!input.trim() || isLoading"
-                                    class="flex items-center justify-center bg-primary-600 hover:bg-primary-700 disabled:bg-gray-100 dark:disabled:bg-gray-700 text-white disabled:text-gray-300 dark:disabled:text-gray-500 rounded-xl transition-all disabled:cursor-not-allowed shadow-xs hover:shadow-md disabled:shadow-none shrink-0"
+                                    class="flex items-center justify-center bg-primary hover:bg-primary/90 disabled:bg-gray-100 dark:disabled:bg-gray-700 text-primary-foreground disabled:text-gray-300 dark:disabled:text-gray-500 rounded-xl transition-all disabled:cursor-not-allowed shadow-xs hover:shadow-md disabled:shadow-none shrink-0"
                                     style="width: 56px; height: 56px;">
                                 <svg class="w-5 h-5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>
                             </button>

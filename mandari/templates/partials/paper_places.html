@@ -5,10 +5,10 @@ weitere aufklappbar, „stadtweit“ mit Begründung, Hinweis ohne Hausnummer, I
 (services.plan_boundaries.paper_plan_context), paper_map_data (Daten der Karte, gelesen von frontend/js/paper-map.ts).
 Die Sicherheit steht als Wort da; Farbe nur zusätzlich: Grün gesichert, Bernstein unsicher.
 {% endcomment %}
-<section aria-labelledby="orte-titel" data-testid="vorgang-orte">
-    <h2 id="orte-titel" class="text-[1.125rem] font-bold tracking-tight text-gray-900 dark:text-white mb-3">Orte</h2>
+<section aria-labelledby="orte-titel" class="abschnitt" data-testid="vorgang-orte">
+    <h2 id="orte-titel" class="text-base font-semibold text-foreground mb-3">Orte</h2>
     <div id="paper-map"
-         class="mb-4 h-56 rounded-xl z-0"
+         class="mb-4 h-56 rounded-md z-0"
          data-tile-url="{% url 'insight_core:insight:tile_proxy' z=0 x=0 y=0 %}"
          role="img"
          aria-label="Karte mit den Orten dieses Vorgangs"></div>

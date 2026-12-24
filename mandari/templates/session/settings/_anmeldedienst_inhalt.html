@@ -5,8 +5,8 @@ Anmeldedienst (Single Sign-on, Issue #95), gemeinsam für den neuen und den bish
 Ein Formular an settings_sso; Kontext AnmeldedienstEinstellungenView (dienst, rollen, gruppen_text, orte,
 freigegebene_hosts, verknuepft, domains_text, mfa_text).
 {% endcomment %}
-<div class="min-w-0 flex-1 grid gap-x-12 gap-y-10 2xl:grid-cols-[minmax(0,1fr)_24rem]">
-    <form method="post" action="{% url 'session:settings_sso' tenant_slug=tenant_slug %}" class="min-w-0 max-w-3xl space-y-10" data-testid="anmeldedienst-formular">
+<div class="min-w-0 flex-1 grid gap-4 2xl:grid-cols-[minmax(0,1fr)_24rem]">
+    <form method="post" action="{% url 'session:settings_sso' tenant_slug=tenant_slug %}" class="min-w-0 max-w-3xl space-y-4" data-testid="anmeldedienst-formular">
         {% csrf_token %}
         {% idempotenzschluessel %}
         <c-rahmen.abschnitt titel="Anmeldung" titel_id="anmeldung-titel">

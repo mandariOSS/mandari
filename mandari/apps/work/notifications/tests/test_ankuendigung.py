@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Ankündigungen in Work: Befehl, Hinweisband auf Start, Glocke, gelesen je Person, Zurückziehen (Issue #857)."""
+"""Ankündigungen in Work: Befehl, Meldung auf Start, Glocke, gelesen je Person, Zurückziehen (Issue #857)."""
 
 from __future__ import annotations
 
+import json
+import re
 from io import StringIO
 from typing import Any
 
@@ -53,6 +55,15 @@ def ankuendigungen(**filter: Any) -> Any:
 
 def start(client: Any, org: Any) -> Any:
     return client.get(reverse("work:dashboard", kwargs={"org_slug": org.slug}))
+
+
+def meldung_in(inhalt: str) -> dict[str, Any] | None:
+    """Ankündigung, wie Start sie dem Stapel der Kurzmeldungen übergibt (``partials/toasts.html``); höchstens eine."""
+    gefunden = re.findall(
+        r'<script id="ankuendigung-meldung" type="application/json">(.*?)</script>', inhalt, re.DOTALL
+    )
+    assert len(gefunden) <= 1
+    return json.loads(gefunden[0]) if gefunden else None
 
 
 @pytest.fixture
@@ -214,7 +225,7 @@ def rahmen_einstellen(organisation: Any, rahmen: str) -> None:
 
 
 @pytest.mark.django_db
-class TestHinweisband:
+class TestMeldungAufStart:
     @pytest.mark.parametrize("rahmen", ["bisher", "neu"])
     def test_start_zeigt_die_ungelesene_ankuendigung(
         self, zwei_orgs: dict[str, Any], client_for: Any, rahmen: str
@@ -226,19 +237,41 @@ class TestHinweisband:
 
         assert response.status_code == 200
         inhalt = response.content.decode()
-        assert inhalt.count('data-testid="hinweisband"') == 1
-        assert TITEL in inhalt and TEXT in inhalt
-        assert f'href="{LINK}"' in inhalt and "Was ist neu" in inhalt
-        assert "Rückmeldung geben" in inhalt
-        assert reverse("work:support", kwargs={"org_slug": zwei_orgs["a"].slug}) in inhalt
+        meldung = meldung_in(inhalt)
+        assert meldung is not None
+        assert (meldung["titel"], meldung["message"]) == (TITEL, TEXT)
+        assert meldung["aktionen"] == [
+            {"text": "Was ist neu", "link": LINK, "gelesen": True},
+            {
+                "text": "Rückmeldung geben",
+                "link": reverse("work:support", kwargs={"org_slug": zwei_orgs["a"].slug}),
+                "gelesen": False,
+            },
+        ]
+        benachrichtigung = ankuendigungen(recipient=zwei_orgs["nur_a"]).get()
+        assert meldung["gelesen_url"] == reverse(
+            "work:notification_mark_read",
+            kwargs={"org_slug": zwei_orgs["a"].slug, "notification_id": benachrichtigung.id},
+        )
+        # Kurzmeldung im Stapel unten rechts statt Band im Inhalt; der Browser merkt sie sich je Person (Issue #1967)
+        assert 'data-testid="hinweisband"' not in inhalt
+        assert meldung["kennung"] == f"{zwei_orgs['nur_a'].user_id}:work-update-test"
+
+    def test_meldung_ohne_rueckmeldung_hat_einen_link(self, zwei_orgs: dict[str, Any], client_for: Any) -> None:
+        ankuendigen()
+
+        meldung = meldung_in(start(client_for(zwei_orgs["nur_a"].user), zwei_orgs["a"]).content.decode())
+
+        assert meldung is not None
+        assert [aktion["text"] for aktion in meldung["aktionen"]] == ["Was ist neu"]
 
     @pytest.mark.parametrize("rahmen", ["bisher", "neu"])
-    def test_ohne_ankuendigung_kein_band(self, zwei_orgs: dict[str, Any], client_for: Any, rahmen: str) -> None:
+    def test_ohne_ankuendigung_keine_meldung(self, zwei_orgs: dict[str, Any], client_for: Any, rahmen: str) -> None:
         rahmen_einstellen(zwei_orgs["a"], rahmen)
 
         response = start(client_for(zwei_orgs["nur_a"].user), zwei_orgs["a"])
 
-        assert 'data-testid="hinweisband"' not in response.content.decode()
+        assert meldung_in(response.content.decode()) is None
 
     def test_wegklicken_gilt_dauerhaft_und_in_allen_organisationen(
         self, zwei_orgs: dict[str, Any], client_for: Any
@@ -257,20 +290,17 @@ class TestHinweisband:
         assert antwort.status_code == 200
         assert ankuendigungen(recipient__user=zwei_orgs["beide_a"].user, is_read=False).count() == 0
         for organisation in (zwei_orgs["a"], zwei_orgs["b"]):
-            assert 'data-testid="hinweisband"' not in start(client, organisation).content.decode()
+            assert meldung_in(start(client, organisation).content.decode()) is None
         # Andere Personen sehen sie weiter
         anderer = start(client_for(zwei_orgs["nur_a"].user), zwei_orgs["a"]).content.decode()
-        assert 'data-testid="hinweisband"' in anderer
+        assert meldung_in(anderer) is not None
 
-    def test_erscheint_bei_zwei_organisationen_nur_einmal_im_band(
-        self, zwei_orgs: dict[str, Any], client_for: Any
-    ) -> None:
+    def test_erscheint_bei_zwei_organisationen_nur_einmal(self, zwei_orgs: dict[str, Any], client_for: Any) -> None:
         ankuendigen()
 
         inhalt = start(client_for(zwei_orgs["beide_a"].user), zwei_orgs["a"]).content.decode()
 
-        assert inhalt.count('data-testid="hinweisband"') == 1
-        assert inhalt.count(TITEL) == 1
+        assert meldung_in(inhalt) is not None
 
     def test_glocke_alle_gelesen_gilt_auch_in_der_anderen_organisation(
         self, zwei_orgs: dict[str, Any], client_for: Any
@@ -281,7 +311,7 @@ class TestHinweisband:
         client.post(reverse("work:notifications_mark_all_read", kwargs={"org_slug": zwei_orgs["b"].slug}))
 
         assert not ankuendigungen(recipient=zwei_orgs["beide_a"], is_read=False).exists()
-        assert 'data-testid="hinweisband"' not in start(client, zwei_orgs["a"]).content.decode()
+        assert meldung_in(start(client, zwei_orgs["a"]).content.decode()) is None
 
     def test_spaeter_angelegt_nach_lesen_in_anderer_organisation_bleibt_gelesen(
         self, zwei_orgs: dict[str, Any], client_for: Any
@@ -294,7 +324,7 @@ class TestHinweisband:
         assert ankuendigungen(recipient=zwei_orgs["beide_b"]).get().is_read is True
         assert ankuendigungen(recipient=zwei_orgs["nur_b"]).get().is_read is False
         inhalt = start(client_for(zwei_orgs["beide_a"].user), zwei_orgs["b"]).content.decode()
-        assert 'data-testid="hinweisband"' not in inhalt
+        assert meldung_in(inhalt) is None
 
     def test_nur_die_neueste_ankuendigung(self, zwei_orgs: dict[str, Any], client_for: Any) -> None:
         ankuendigen(schluessel="erste")
@@ -311,12 +341,12 @@ class TestHinweisband:
         mitglied = zwei_orgs["nur_a"]
         client = client_for(mitglied.user)
 
-        inhalt = start(client, zwei_orgs["a"]).content.decode()
-        assert "Zweite Ankündigung" in inhalt and TITEL not in inhalt
+        meldung = meldung_in(start(client, zwei_orgs["a"]).content.decode())
+        assert meldung is not None and meldung["titel"] == "Zweite Ankündigung"
 
         ankuendigung.gelesen(ankuendigungen(recipient=mitglied, metadata__ankuendigung="zweite").get())
-        # Die ältere, noch ungelesene erscheint danach nicht mehr im Band, bleibt aber in der Glocke
-        assert 'data-testid="hinweisband"' not in start(client, zwei_orgs["a"]).content.decode()
+        # Die ältere, noch ungelesene erscheint danach nicht mehr als Meldung, bleibt aber in der Glocke
+        assert meldung_in(start(client, zwei_orgs["a"]).content.decode()) is None
         assert ankuendigungen(recipient=mitglied, metadata__ankuendigung="erste", is_read=False).exists()
 
     def test_fremde_benachrichtigung_laesst_sich_nicht_lesen(self, zwei_orgs: dict[str, Any], client_for: Any) -> None:
@@ -333,12 +363,12 @@ class TestHinweisband:
         assert not ankuendigungen(recipient__user=zwei_orgs["beide_a"].user, is_read=True).exists()
 
     def test_gast_bekommt_keinen_link_zur_rueckmeldung(self, zwei_orgs: dict[str, Any]) -> None:
-        from apps.work.dashboard.hinweise import hinweis_fuer_start
+        from apps.work.dashboard.hinweise import ankuendigung_fuer_start
 
         ankuendigen("--mit-gaesten", "--rueckmeldung")
 
-        assert hinweis_fuer_start(zwei_orgs["gast"]).rueckmeldung_url == ""  # type: ignore[union-attr]
-        assert hinweis_fuer_start(zwei_orgs["nur_a"]).rueckmeldung_url  # type: ignore[union-attr]
+        assert ankuendigung_fuer_start(zwei_orgs["gast"]).rueckmeldung_url == ""  # type: ignore[union-attr]
+        assert ankuendigung_fuer_start(zwei_orgs["nur_a"]).rueckmeldung_url  # type: ignore[union-attr]
 
 
 @pytest.mark.django_db
@@ -386,7 +416,7 @@ class TestZurueckziehen:
         assert {n.id: (n.title, n.message, n.is_read, n.read_at) for n in ankuendigungen()} == vorher
         assert all("zurueckgezogen_am" in n.metadata for n in ankuendigungen())
         assert NotificationHub.get_unread_count(mitglied) == 0
-        assert 'data-testid="hinweisband"' not in start(client, zwei_orgs["a"]).content.decode()
+        assert meldung_in(start(client, zwei_orgs["a"]).content.decode()) is None
         liste = client.get(reverse("work:notifications_partial", kwargs={"org_slug": zwei_orgs["a"].slug})).json()
         assert TITEL not in liste["html"]
 

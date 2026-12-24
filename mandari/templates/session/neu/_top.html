@@ -3,9 +3,9 @@
 Ein Tagesordnungspunkt im neuen Rahmen (Issues #26, #944). Kontext wie session/partials/agenda_item_row.html: item,
 tenant_slug, agenda_can_edit, agenda_can_retract, is_sub (optional). Nummer, Titel, Kennzeichen als Text (keine
 Pillen), Vorlage und Beratungsfolge, Ergebnis; die Aktionen (nach oben, nach unten, bearbeiten, absetzen bzw. Absetzung
-aufheben, löschen) sind Knöpfe mit 32 px und stehen ab sm rechts, am Handy unter dem Punkt.
+aufheben, löschen) sind Knöpfe mit 32 px und stehen rechts, in einer schmalen Spalte unter dem Punkt.
 {% endcomment %}
-<li class="grid grid-cols-[2.5rem_minmax(0,1fr)] sm:grid-cols-[2.5rem_minmax(0,1fr)_auto] gap-x-3 gap-y-1 py-3 border-b border-gray-200 dark:border-gray-800 {% if is_sub %}pl-8 sm:pl-10{% endif %}"
+<li class="grid grid-cols-[2.5rem_minmax(0,1fr)] @2xl:grid-cols-[2.5rem_minmax(0,1fr)_auto] gap-x-3 gap-y-1 py-3 {% if is_sub %}pl-8 sm:pl-10{% endif %}"
     {% if agenda_can_edit and not is_sub %}draggable="true" data-agenda-item="{{ item.id }}"{% endif %} data-testid="top">
     <span class="pt-px tabular-nums font-semibold text-gray-700 dark:text-gray-300">{{ item.number }}</span>
     <div class="min-w-0">
@@ -31,38 +31,38 @@ aufheben, löschen) sind Knöpfe mit 32 px und stehen ab sm rechts, am Handy unt
         {% endif %}
     </div>
     {% if agenda_can_edit %}
-    <div class="col-start-2 sm:col-start-3 sm:row-start-1 flex flex-wrap items-center gap-0.5 -ml-2 sm:ml-0 text-gray-600 dark:text-gray-400">
+    <div class="col-start-2 @2xl:col-start-3 @2xl:row-start-1 flex flex-wrap items-center gap-0.5 -ml-2 @2xl:ml-0 text-muted-foreground">
         {% if not is_sub %}<span class="hidden lg:inline-flex items-center justify-center w-8 h-8 cursor-grab text-gray-400" title="Ziehen zum Umsortieren" aria-hidden="true"><i data-lucide="grip-vertical" class="w-4 h-4"></i></span>{% endif %}
         <form method="post" action="{% url 'session:agenda_item_move' tenant_slug=tenant_slug item_id=item.id %}">
             {% csrf_token %}{% idempotenzschluessel %}<input type="hidden" name="direction" value="up">
-            <button type="submit" class="inline-flex items-center justify-center w-8 h-8 rounded-md hover:bg-band-grau hover:text-gray-900 dark:hover:text-white" title="Nach oben" aria-label="TOP {{ item.number }} nach oben"><i data-lucide="chevron-up" class="w-4 h-4" aria-hidden="true"></i></button>
+            <button type="submit" class="inline-flex items-center justify-center w-8 h-8 rounded-md hover:bg-accent hover:text-foreground" title="Nach oben" aria-label="TOP {{ item.number }} nach oben"><i data-lucide="chevron-up" class="w-4 h-4" aria-hidden="true"></i></button>
         </form>
         <form method="post" action="{% url 'session:agenda_item_move' tenant_slug=tenant_slug item_id=item.id %}">
             {% csrf_token %}{% idempotenzschluessel %}<input type="hidden" name="direction" value="down">
-            <button type="submit" class="inline-flex items-center justify-center w-8 h-8 rounded-md hover:bg-band-grau hover:text-gray-900 dark:hover:text-white" title="Nach unten" aria-label="TOP {{ item.number }} nach unten"><i data-lucide="chevron-down" class="w-4 h-4" aria-hidden="true"></i></button>
+            <button type="submit" class="inline-flex items-center justify-center w-8 h-8 rounded-md hover:bg-accent hover:text-foreground" title="Nach unten" aria-label="TOP {{ item.number }} nach unten"><i data-lucide="chevron-down" class="w-4 h-4" aria-hidden="true"></i></button>
         </form>
-        <a href="{% url 'session:agenda_item_edit' tenant_slug=tenant_slug item_id=item.id %}" class="inline-flex items-center justify-center w-8 h-8 rounded-md hover:bg-band-grau hover:text-gray-900 dark:hover:text-white" title="Bearbeiten" aria-label="TOP {{ item.number }} bearbeiten"><i data-lucide="pencil" class="w-4 h-4" aria-hidden="true"></i></a>
+        <a href="{% url 'session:agenda_item_edit' tenant_slug=tenant_slug item_id=item.id %}" class="inline-flex items-center justify-center w-8 h-8 rounded-md hover:bg-accent hover:text-foreground" title="Bearbeiten" aria-label="TOP {{ item.number }} bearbeiten"><i data-lucide="pencil" class="w-4 h-4" aria-hidden="true"></i></a>
         {% if item.is_withdrawn %}
         <form method="post" action="{% url 'session:agenda_item_withdraw' tenant_slug=tenant_slug item_id=item.id %}">
             {% csrf_token %}{% idempotenzschluessel %}<input type="hidden" name="restore" value="1">
-            <button type="submit" class="inline-flex items-center justify-center w-8 h-8 rounded-md hover:bg-band-grau hover:text-green-700" title="Absetzung aufheben" aria-label="Absetzung von TOP {{ item.number }} aufheben"><i data-lucide="rotate-ccw" class="w-4 h-4" aria-hidden="true"></i></button>
+            <button type="submit" class="inline-flex items-center justify-center w-8 h-8 rounded-md hover:bg-accent hover:text-green-700" title="Absetzung aufheben" aria-label="Absetzung von TOP {{ item.number }} aufheben"><i data-lucide="rotate-ccw" class="w-4 h-4" aria-hidden="true"></i></button>
         </form>
         {% else %}
         <form method="post" action="{% url 'session:agenda_item_withdraw' tenant_slug=tenant_slug item_id=item.id %}" data-prompt="Grund der Absetzung (optional):" data-prompt-field="reason">
             {% csrf_token %}{% idempotenzschluessel %}<input type="hidden" name="reason" value="">
-            <button type="submit" class="inline-flex items-center justify-center w-8 h-8 rounded-md hover:bg-band-grau hover:text-amber-700" title="Absetzen (dokumentiert)" aria-label="TOP {{ item.number }} absetzen"><i data-lucide="circle-off" class="w-4 h-4" aria-hidden="true"></i></button>
+            <button type="submit" class="inline-flex items-center justify-center w-8 h-8 rounded-md hover:bg-accent hover:text-amber-700" title="Absetzen (dokumentiert)" aria-label="TOP {{ item.number }} absetzen"><i data-lucide="circle-off" class="w-4 h-4" aria-hidden="true"></i></button>
         </form>
         {% endif %}
         <form method="post" action="{% url 'session:agenda_item_delete' tenant_slug=tenant_slug item_id=item.id %}" data-confirm="TOP wirklich löschen? Für reguläre Änderungen bitte absetzen statt löschen.">
             {% csrf_token %}
             {% idempotenzschluessel %}
-            <button type="submit" class="inline-flex items-center justify-center w-8 h-8 rounded-md hover:bg-band-grau hover:text-red-700" title="Löschen" aria-label="TOP {{ item.number }} löschen"><i data-lucide="trash-2" class="w-4 h-4" aria-hidden="true"></i></button>
+            <button type="submit" class="inline-flex items-center justify-center w-8 h-8 rounded-md hover:bg-accent hover:text-red-700" title="Löschen" aria-label="TOP {{ item.number }} löschen"><i data-lucide="trash-2" class="w-4 h-4" aria-hidden="true"></i></button>
         </form>
     </div>
     {% elif agenda_can_retract and item.is_public and not item.parent_id %}
     {# Genehmigte Niederschrift: nur noch Rücknahme auf nichtöffentlich (Unterpunkte folgen ihrem TOP) #}
-    <div class="col-start-2 sm:col-start-3 sm:row-start-1 -ml-2 sm:ml-0">
-        <a href="{% url 'session:agenda_item_edit' tenant_slug=tenant_slug item_id=item.id %}" class="inline-flex items-center justify-center w-8 h-8 rounded-md text-gray-600 dark:text-gray-400 hover:bg-band-grau hover:text-gray-900" title="Auf nichtöffentlich setzen" aria-label="TOP {{ item.number }} auf nichtöffentlich setzen"><i data-lucide="eye-off" class="w-4 h-4" aria-hidden="true"></i></a>
+    <div class="col-start-2 @2xl:col-start-3 @2xl:row-start-1 -ml-2 @2xl:ml-0">
+        <a href="{% url 'session:agenda_item_edit' tenant_slug=tenant_slug item_id=item.id %}" class="inline-flex items-center justify-center w-8 h-8 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground" title="Auf nichtöffentlich setzen" aria-label="TOP {{ item.number }} auf nichtöffentlich setzen"><i data-lucide="eye-off" class="w-4 h-4" aria-hidden="true"></i></a>
     </div>
     {% endif %}
 </li>

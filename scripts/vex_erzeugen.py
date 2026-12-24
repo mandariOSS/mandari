@@ -11,7 +11,9 @@ VEX-Dokument, auf das ``security-insights.yml`` verweist. Dieses Skript erzeugt 
    ihn auch openCode.
 3. ``analysis.firstIssued`` ist der Zeitpunkt, an dem wir den Befund zum ersten Mal gesehen haben. Er steht in einer
    Zustandsdatei (``--stand``) und bleibt über Läufe und Paketversionen hinweg gleich.
-4. Jeder Befund trägt eine CVSS-Bewertung, denn openCode wertet nur solche aus. Fehlt in den Quellen ein CVSS-Wert,
+4. Befunde in Paketen der Distribution (Container-Images) tragen deren Einschätzung, etwa „keine Korrektur geplant“
+   (Feld ``Status`` von Trivy). Offen bleiben sie trotzdem, solange wir sie nicht selbst bewertet haben.
+5. Jeder Befund trägt eine CVSS-Bewertung, denn openCode wertet nur solche aus. Fehlt in den Quellen ein CVSS-Wert,
    steht die Untergrenze der Schweregradstufe da, mit dieser Begründung im Feld ``justification``.
 
     python scripts/vex_erzeugen.py --version main --stand vex/stand.json --ausgabe vex/main.cdx.json trivy/*.json
@@ -57,6 +59,16 @@ REAKTIONEN = {"can_not_fix", "will_not_fix", "update", "rollback", "workaround_a
 # Untergrenzen der CVSS-Stufen (CVSS v3.1, Abschnitt 5) für Befunde ohne CVSS-Wert in den Quellen.
 STUFEN_UNTERGRENZE = {"CRITICAL": 9.0, "HIGH": 7.0, "MEDIUM": 4.0, "LOW": 0.1}
 GRENZE_HOCH = 7.0
+
+# Einschätzung der Distribution zu Befunden ohne korrigierte Version (Trivy, Feld „Status“)
+STATUS_DER_DISTRIBUTION = {
+    "affected": "Die Distribution hat noch keine Korrektur veröffentlicht. Sie kommt mit dem nächsten Image, sobald es sie gibt.",
+    "under_investigation": "Die Distribution prüft den Befund noch.",
+    "fix_deferred": "Die Distribution hat die Korrektur zurückgestellt.",
+    "will_not_fix": "Die Distribution plant für diese Fassung keine Korrektur.",
+    "end_of_life": "Die Distribution pflegt dieses Paket nicht mehr.",
+}
+UMFANG = "Ausgelieferte Abhängigkeiten aus scripts/build_sbom.sh (Anwendung, Ingestor, Frontend)"
 
 
 @dataclass(frozen=True)
@@ -252,6 +264,7 @@ def vex_bauen(
     stand: dict[str, str],
     version: str,
     jetzt: dt.datetime,
+    umfang: str = UMFANG,
 ) -> tuple[dict[str, Any], list[str]]:
     """Das VEX-Dokument und Warnungen (abgelaufene Bewertungen); ``stand`` wird um neue Befunde ergänzt."""
     warnungen: list[str] = []
@@ -293,6 +306,9 @@ def vex_bauen(
             if bewertung.bewertet_am:
                 beantwortet = dt.datetime.combine(bewertung.bewertet_am, dt.time(), tzinfo=dt.UTC)
                 eigenschaften.append({"name": "firstResponded", "value": _zeit(beantwortet)})
+        elif not befund.get("FixedVersion") and befund.get("Status") in STATUS_DER_DISTRIBUTION:
+            analyse["detail"] = STATUS_DER_DISTRIBUTION[befund["Status"]]
+            analyse["response"] = ["can_not_fix"]
         if befund.get("FixedVersion"):
             eigenschaften.append({"name": "mandari:korrigiert_in", "value": str(befund["FixedVersion"])})
 
@@ -336,12 +352,7 @@ def vex_bauen(
                 "externalReferences": [{"type": "vcs", "url": "https://github.com/mandariOSS/mandari"}],
             },
             "supplier": {"name": "mandari", "url": ["https://mandari.de"]},
-            "properties": [
-                {
-                    "name": "mandari:umfang",
-                    "value": "Ausgelieferte Abhängigkeiten aus scripts/build_sbom.sh (Anwendung, Ingestor, Frontend)",
-                }
-            ],
+            "properties": [{"name": "mandari:umfang", "value": umfang}],
         },
         "components": [komponenten[purl] for purl in sorted(komponenten)],
         # Auch ohne Befunde eine Liste: openCode erwartet das Feld.
@@ -388,6 +399,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--ausgabe", required=True, type=Path, help="Zieldatei für das VEX (CycloneDX JSON)")
     parser.add_argument("--bewertungen", type=Path, default=BEWERTUNGEN)
     parser.add_argument("--pip-audit-ausnahmen", type=Path, default=PIP_AUDIT_AUSNAHMEN)
+    parser.add_argument("--umfang", default=UMFANG, help="Was das VEX abdeckt, etwa ein Image mit Digest")
     parser.add_argument("--jetzt", help="Zeitpunkt (ISO 8601), nur für Tests")
     args = parser.parse_args(argv)
 
@@ -401,7 +413,9 @@ def main(argv: list[str] | None = None) -> int:
     stand: dict[str, str] = {}
     if args.stand.exists():
         stand = json.loads(args.stand.read_text(encoding="utf-8")).get("erstmals", {})
-    dokument, warnungen = vex_bauen(befunde_lesen(args.berichte), bewertungen, stand, args.version, jetzt)
+    dokument, warnungen = vex_bauen(
+        befunde_lesen(args.berichte), bewertungen, stand, args.version, jetzt, umfang=args.umfang
+    )
 
     # Hat sich außer den Zeitstempeln nichts geändert, bleibt die Datei, wie sie ist (kein Commit je Lauf)
     vorher = json.loads(args.ausgabe.read_text(encoding="utf-8")) if args.ausgabe.exists() else None

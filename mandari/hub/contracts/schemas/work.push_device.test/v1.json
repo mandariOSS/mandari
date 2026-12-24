@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.push_device.test:v1",
+  "title": "Probemitteilung schicken",
+  "description": "Schickt eine Probemitteilung an ein eigenes Gerät. Geräte anderer sind 404. Nur die Person selbst, nicht eine Anwendung mit Access-Token (403). Recht in der Organisation: aktive Mitgliedschaft, auch als Gast; der Befehl ändert nur Eigenes der handelnden Person. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "device"
+  ],
+  "properties": {
+    "device": {
+      "title": "Gerät",
+      "description": "Kennung des Geräts.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "device": "0b9f2c3a-6d1e-4c57-9a55-1f0f6f2f8a10"
+    }
+  ]
+}

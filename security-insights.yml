@@ -7,8 +7,8 @@
 
 header:
   schema-version: 2.0.0
-  last-updated: '2026-12-14'
-  last-reviewed: '2026-12-14'
+  last-updated: '2026-12-23'
+  last-reviewed: '2026-12-23'
   url: https://github.com/mandariOSS/mandari/blob/main/security-insights.yml
 
 project:
@@ -87,6 +87,12 @@ repository:
         predicate-uri: https://cyclonedx.org/bom
         location: https://github.com/mandariOSS/mandari/releases/download/{version}/sbom-mandari-python.cdx.json
         comment: Weitere SBOMs am Release (sbom-ingestor-python.cdx.json, sbom-mandari-npm.cdx.json).
+      - name: Build-Herkunft der Container-Images
+        predicate-uri: https://slsa.dev/provenance/v1
+        location: https://github.com/mandariOSS/mandari/pkgs/container/mandari
+        comment: |
+          Ab v0.16.0 signiert am Image (Sigstore), ebenso SBOM, VEX und Trivy-Ergebnis des Images; auch am Image
+          ingestor. Prüfen mit cosign: sicherheit/README.md, Abschnitt „Images“.
   security:
     assessments:
       self:

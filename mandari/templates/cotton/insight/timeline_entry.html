@@ -26,9 +26,9 @@ Der Slot ist die Detailzeile.
             {% elif state == "expected" %}<span class="ml-2 font-medium text-primary-700 dark:text-primary-300">voraussichtlich</span>
             {% elif state == "cancelled" %}<span class="ml-2 font-medium text-gray-700 dark:text-gray-300">abgesagt</span>{% endif %}
         </p>
-        <p class="mt-0.5 text-[1.0625rem] font-semibold leading-snug text-gray-900 dark:text-white wrap-break-word">
+        <p class="mt-0.5 text-eintrag font-semibold leading-snug text-gray-900 dark:text-white wrap-break-word">
             {% if href %}<a href="{{ href }}" class="hover:underline underline-offset-4">{{ title }}</a>{% else %}{{ title }}{% endif %}
         </p>
-        <div class="mt-1 text-[0.95rem] text-gray-700 dark:text-gray-300">{{ slot }}</div>
+        <div class="mt-1 text-angabe text-gray-700 dark:text-gray-300">{{ slot }}</div>
     </div>
 </li>

@@ -20,7 +20,7 @@ Dateien mit Grund), rechts Art und Sichtbarkeit; darunter, wie der Import arbeit
 <form method="post" enctype="multipart/form-data" x-data="documentImport" @submit="onSubmit($event)" class="max-w-368">
     {% csrf_token %}
     {% idempotenzschluessel %}
-    <div class="grid gap-x-12 gap-y-8 xl:grid-cols-2">
+    <div class="grid gap-4 xl:grid-cols-2">
         <c-rahmen.abschnitt titel="Dateien" titel_id="dateien-titel">
             <c-form.datei name="import_files" id="import_files" accept=".pdf,.docx" multiple ref="fileInput" ziehen="isDragging"
                           labelledby="dateien-titel" hinweis="PDF und DOCX, je Datei bis {{ import_max_mb }} MB" class="mt-3"
@@ -33,7 +33,7 @@ Dateien mit Grund), rechts Art und Sichtbarkeit; darunter, wie der Import arbeit
                         <span class="flex-1 min-w-0 truncate text-gray-900 dark:text-white" x-text="file.name"></span>
                         <span class="shrink-0 text-[0.8125rem] text-gray-600 dark:text-gray-400" x-text="(isDocx(file) ? 'DOCX' : 'PDF') + ', ' + formatFileSize(file.size)"></span>
                         <button type="button" @click="removeFile(index)" :aria-label="'Datei ' + file.name + ' entfernen'"
-                                class="inline-flex items-center justify-center w-8 h-8 shrink-0 rounded-md text-gray-600 dark:text-gray-400 hover:bg-band-grau hover:text-gray-900 dark:hover:text-white">
+                                class="inline-flex items-center justify-center w-8 h-8 shrink-0 rounded-md text-gray-600 dark:text-gray-400 hover:bg-accent hover:text-gray-900 dark:hover:text-white">
                             <i data-lucide="x" class="w-4 h-4" aria-hidden="true"></i>
                         </button>
                     </li>
@@ -82,12 +82,12 @@ Dateien mit Grund), rechts Art und Sichtbarkeit; darunter, wie der Import arbeit
         </c-rahmen.abschnitt>
     </div>
 
-    <div class="mt-8 flex flex-wrap items-center gap-4">
+    <div class="mt-8 flex flex-wrap items-center gap-2">
         <c-ui.button type="submit" size="sm" x-bind:disabled="selectedFiles.length === 0 || submitting" x-bind:aria-busy="submitting">
             <i data-lucide="loader-circle" class="w-4 h-4 animate-spin" x-show="submitting" x-cloak aria-hidden="true"></i>
             <span x-text="submitLabel()">Importieren</span>
         </c-ui.button>
-        <c-ui.textlink href="{% url 'work:documents' org_slug=organization.slug %}" class="text-sm">Abbrechen</c-ui.textlink>
+        <c-ui.button variant="secondary" size="sm" href="{% url 'work:documents' org_slug=organization.slug %}" immer="1">Abbrechen</c-ui.button>
     </div>
 </form>
 {% endblock %}

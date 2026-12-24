@@ -29,6 +29,10 @@ idempotent und durch eine Cache-Sperre gegen parallele Läufe geschützt:
   nichts, solange ``WORK_SUCHE`` auf ``aus`` (Standard) steht.
 - ``papierkorb_leeren``: alle ``WORK_TRASH_INTERVAL_MINUTES`` (Standard 60) Minuten Dokumente endgültig löschen, die
   länger im Papierkorb liegen, als ihre Organisation es eingestellt hat (Issue #1820, ``motions/papierkorb.py``).
+- ``benachrichtigungen_buendeln``: jede Minute fällige Benachrichtigungen je Person zu einer Mail zusammenfassen
+  (gesammelt nach der ersten, nach der Ruhezeit, täglich oder wöchentlich; Issue #1987, ``notifications/zustellung.py``).
+- ``push_geraete_aufraeumen``: täglich Geräte für Push-Mitteilungen löschen, deren Anmeldung abgelaufen oder beendet ist
+  (Issue #1987, ``notifications/push.py``).
 
 Die Erinnerung zum Eintragen von TOPs und die automatische Einladung zum festen Zeitpunkt einer Reihe
 (Issue #871) laufen im Einladungslauf mit.
@@ -143,3 +147,21 @@ def papierkorb_leeren() -> dict[str, object]:
     from .motions.papierkorb import automatisch_leeren
 
     return automatisch_leeren()
+
+
+@every(minutes=1)
+@task
+def benachrichtigungen_buendeln() -> dict[str, int]:
+    """Fällige Benachrichtigungen je Mitgliedschaft zu einer Mail zusammenfassen und einreihen (Issue #1987)."""
+    from .notifications.zustellung import buendeln
+
+    return buendeln()
+
+
+@every(days=1)
+@task
+def push_geraete_aufraeumen() -> dict[str, int]:
+    """Geräte für Push-Mitteilungen löschen, deren Anmeldung abgelaufen oder beendet ist (Issue #1987)."""
+    from .notifications.push import aufraeumen
+
+    return {"geloescht": aufraeumen()}

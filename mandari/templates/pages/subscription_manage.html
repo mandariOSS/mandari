@@ -14,7 +14,7 @@
      data-keyword="{{ subscriber.keyword|default:'' }}">
     <!-- Header -->
     <div class="mb-8">
-        <h1 class="text-3xl font-bold text-gray-900 dark:text-white mb-2">Abo verwalten</h1>
+        <h1 class="text-3xl font-semibold tracking-tight text-foreground mb-2">Abo verwalten</h1>
         <p class="text-gray-600 dark:text-gray-400">
             {{ subscriber.email }} &mdash; {{ subscriber.body.get_display_name }}
         </p>
@@ -102,7 +102,7 @@
                 Abo k&uuml;ndigen
             </a>
             <button type="submit"
-                    class="inline-flex items-center gap-2 px-6 py-2.5 bg-primary-600 hover:bg-primary-700 text-white font-semibold rounded-lg transition-all shadow-xs hover:shadow-md">
+                    class="inline-flex items-center gap-2 px-6 py-2.5 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold rounded-lg transition-all shadow-xs hover:shadow-md">
                 <i data-lucide="save" class="w-4 h-4"></i>
                 Speichern
             </button>

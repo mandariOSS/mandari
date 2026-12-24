@@ -18,10 +18,10 @@ keine Symbolkacheln. Formulare und Felder wie session/settings/privacy.html; Kon
 {% endblock %}
 
 {% block page_content %}
-<div class="lg:flex lg:gap-10">
+<div class="lg:flex lg:gap-6">
     {% include "session/neu/einstellungen/_unterpunkte.html" %}
-    <div class="min-w-0 flex-1 grid gap-x-12 gap-y-10 2xl:grid-cols-[minmax(0,1fr)_26rem]">
-        <form method="post" class="min-w-0 max-w-4xl space-y-10" data-testid="datenschutz-einstellungen">
+    <div class="min-w-0 flex-1 grid gap-4 2xl:grid-cols-[minmax(0,1fr)_26rem]">
+        <form method="post" class="min-w-0 max-w-4xl space-y-4" data-testid="datenschutz-einstellungen">
             <c-rahmen.abschnitt titel="Aufbewahrungsfristen je Datenart" titel_id="fristen-titel">
                 <c-rahmen.satz eng>Angabe in Jahren; 0 schaltet die Frist ab, dann wird nichts gelöscht. Maßgeblich sind die örtlichen Satzungen und Aufbewahrungsvorschriften, Details im Löschkonzept.</c-rahmen.satz>
                 <div class="mt-3 grid gap-4 sm:grid-cols-2">
@@ -50,7 +50,7 @@ keine Symbolkacheln. Formulare und Felder wie session/settings/privacy.html; Kon
             {% idempotenzschluessel %}
         </form>
 
-        <div class="min-w-0 space-y-10">
+        <div class="min-w-0 space-y-4">
             <c-rahmen.abschnitt titel="Anonymisierungs- und Löschlauf" titel_id="loeschlauf-titel" data-testid="loeschlauf">
                 <c-rahmen.satz eng>Wendet die Fristen an: Kontakt- und Bankdaten ausgeschiedener Mandatsträger werden entfernt (der Name bleibt in historischen Beschlüssen erhalten), nichtöffentliche Inhalte, alte Audit-Einträge und abgelaufene Archivpakete werden gelöscht. Jeder Lauf steht im Audit-Log{% if permission_checker.sieht_betriebshinweise %}; alternativ per Kommandozeile mit <code class="font-mono text-[0.8125rem]">manage.py session_privacy_purge</code>{% endif %}.</c-rahmen.satz>
                 <div class="mt-3 flex flex-wrap gap-2">

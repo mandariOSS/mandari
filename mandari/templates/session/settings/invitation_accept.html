@@ -9,7 +9,7 @@
         {% if invalid %}
         <div class="p-8 text-center">
             <i data-lucide="link-2-off" class="w-12 h-12 mx-auto text-gray-300 dark:text-gray-600 mb-4"></i>
-            <h1 class="text-xl font-bold text-gray-900 dark:text-white mb-2">Einladung ungültig</h1>
+            <h1 class="text-xl font-semibold tracking-tight text-foreground mb-2">Einladung ungültig</h1>
             <p class="text-sm text-gray-500 dark:text-gray-400">
                 Diese Einladung ist abgelaufen, wurde bereits angenommen oder existiert nicht.
                 Bitte wenden Sie sich an Ihre Verwaltung.
@@ -17,7 +17,7 @@
         </div>
         {% else %}
         <div class="px-6 py-5 border-b border-gray-200 dark:border-gray-700 text-center">
-            <h1 class="text-xl font-bold text-gray-900 dark:text-white">Einladung zum Sitzungsdienst</h1>
+            <h1 class="text-xl font-semibold text-foreground">Einladung zum Sitzungsdienst</h1>
             <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">{{ invitation.tenant.name }}</p>
         </div>
 
@@ -60,7 +60,7 @@
 
             {% if needs_account or email_matches %}
             <button type="submit"
-                    class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-primary-600 hover:bg-primary-700 text-white font-medium rounded-lg transition-colors">
+                    class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-primary hover:bg-primary/90 text-primary-foreground font-medium rounded-lg transition-colors">
                 <i data-lucide="check" class="w-5 h-5"></i>
                 Einladung annehmen
             </button>

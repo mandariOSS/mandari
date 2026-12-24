@@ -9,7 +9,7 @@ Modaler Dialog wie „Raum wechseln“: Fokusfalle, Escape schließt, der Fokus 
             {% for k in work_rahmen.kuerzel %}
             <div class="flex items-center justify-between gap-4 py-1.5">
                 <dt class="text-gray-800 dark:text-gray-200">{{ k.text }}</dt>
-                <dd class="shrink-0 text-gray-600 dark:text-gray-400">{% for taste in k.tasten %}{% if not forloop.first %} {{ k.zwischen }} {% endif %}<kbd class="inline-flex items-center h-6 px-1.5 rounded-sm border border-gray-300 dark:border-gray-600 bg-band-grau font-sans text-xs font-medium text-gray-800 dark:text-gray-200">{{ taste }}</kbd>{% endfor %}</dd>
+                <dd class="shrink-0 text-gray-600 dark:text-gray-400">{% for taste in k.tasten %}{% if not forloop.first %} {{ k.zwischen }} {% endif %}<kbd class="inline-flex items-center h-6 px-1.5 rounded-sm border border-gray-300 dark:border-gray-600 bg-muted font-sans text-xs font-medium text-gray-800 dark:text-gray-200">{{ taste }}</kbd>{% endfor %}</dd>
             </div>
             {% endfor %}
         </dl>

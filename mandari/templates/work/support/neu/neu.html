@@ -50,7 +50,7 @@ work/support/create.html.
                     <li class="flex items-center gap-3 py-1.5 text-sm">
                         <span class="flex-1 min-w-0 truncate text-gray-800 dark:text-gray-200" x-text="file.name"></span>
                         <span class="text-[0.8125rem] text-gray-600 dark:text-gray-400" x-text="formatSize(file.size)"></span>
-                        <button type="button" @click="removeFile(index)" class="inline-flex items-center justify-center w-8 h-8 rounded-md text-gray-600 hover:text-red-700 dark:text-gray-400 dark:hover:text-red-400 hover:bg-band-grau"
+                        <button type="button" @click="removeFile(index)" class="inline-flex items-center justify-center w-8 h-8 rounded-md text-gray-600 hover:text-red-700 dark:text-gray-400 dark:hover:text-red-400 hover:bg-accent"
                                 :aria-label="'Anhang entfernen: ' + file.name" aria-label="Anhang entfernen">
                             <i data-lucide="x" class="w-4 h-4" aria-hidden="true"></i>
                         </button>
@@ -63,9 +63,9 @@ work/support/create.html.
     {% if helpdesk_aktiv %}
     <p class="text-sm text-gray-700 dark:text-gray-300" data-testid="ticket-helpdesk-hinweis">Ihr Ticket geht an das Support-Team. Die Antwort kommt per E-Mail an {{ user.email }}.</p>
     {% endif %}
-    <div class="flex flex-wrap items-center gap-4 pt-2">
+    <div class="flex flex-wrap items-center gap-2 pt-2">
         <c-ui.button type="submit">Ticket erstellen</c-ui.button>
-        <c-ui.textlink href="{% url 'work:support' org_slug=organization.slug %}" class="text-sm">Abbrechen</c-ui.textlink>
+        <c-ui.button variant="secondary" size="sm" href="{% url 'work:support' org_slug=organization.slug %}" immer="1">Abbrechen</c-ui.button>
     </div>
 </form>
 {% endblock %}

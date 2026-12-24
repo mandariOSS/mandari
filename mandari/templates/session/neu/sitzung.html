@@ -40,8 +40,8 @@ offenes Formular „TOP hinzufügen“ und das Umsortieren per Ziehen halten die
 {% endblock %}
 
 {% block page_content %}
-<div class="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_20rem] min-[1600px]:grid-cols-[minmax(0,1fr)_24rem]">
-    <div class="min-w-0 space-y-10">
+<div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] min-[1600px]:grid-cols-[minmax(0,1fr)_24rem]">
+    <div class="min-w-0 space-y-4">
         {% with a=agenda_public|length b=agenda_non_public|length %}{% with anzahl=a|add:b %}
         <c-rahmen.abschnitt titel="Tagesordnung" titel_id="tagesordnung-titel" zusatz="{% if anzahl %}{{ anzahl }} Punkt{{ anzahl|pluralize:'e' }}{% endif %}" data-testid="tagesordnung"
                            id="sitzung-tagesordnung" data-echtzeit="gremiensitzung.{{ meeting.id }}" data-echtzeit-seite="1">
@@ -57,9 +57,9 @@ offenes Formular „TOP hinzufügen“ und das Umsortieren per Ziehen halten die
             {% if agenda_templates %}{% include "session/meetings/_agenda_template.html" %}{% endif %}
 
             {% if agenda_public or agenda_non_public %}
-            <div {% if agenda_can_edit %}data-tagesordnung-reihenfolge="{% url 'session:agenda_reorder' tenant_slug=tenant_slug meeting_id=meeting.id %}"{% endif %}>
+            <div class="listen-rand @container"{% if agenda_can_edit %} data-tagesordnung-reihenfolge="{% url 'session:agenda_reorder' tenant_slug=tenant_slug meeting_id=meeting.id %}"{% endif %}>
                 <h3 class="mt-4 text-sm font-semibold text-gray-700 dark:text-gray-300">Öffentlicher Teil</h3>
-                <ol class="mt-1 border-t border-gray-200 dark:border-gray-800" id="agenda-list-public" data-agenda-section="public">
+                <ol class="liste mt-1" id="agenda-list-public" data-agenda-section="public">
                     {% for item in agenda_public %}
                     {% include "session/neu/_top.html" %}
                     {% empty %}
@@ -68,7 +68,7 @@ offenes Formular „TOP hinzufügen“ und das Umsortieren per Ziehen halten die
                 </ol>
                 {% if agenda_non_public %}
                 <h3 class="mt-6 inline-flex items-center gap-1.5 text-sm font-semibold text-gray-700 dark:text-gray-300"><i data-lucide="lock" class="w-3.5 h-3.5" aria-hidden="true"></i>Nichtöffentlicher Teil</h3>
-                <ol class="mt-1 border-t border-gray-200 dark:border-gray-800" id="agenda-list-nonpublic" data-agenda-section="nonpublic">
+                <ol class="liste mt-1" id="agenda-list-nonpublic" data-agenda-section="nonpublic">
                     {% for item in agenda_non_public %}
                     {% include "session/neu/_top.html" %}
                     {% endfor %}

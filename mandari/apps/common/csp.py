@@ -6,8 +6,8 @@ Der Browser schickt Verstöße gegen die Content-Security-Policy an ``report-uri
 (Legacy-Format ``application/csp-report``) bzw. ``report-to`` (Reporting API,
 ``application/reports+json``). Beide Formate landen hier, werden auf die
 aussagekräftigen Felder reduziert, als Warnung protokolliert (journald) und als
-Prometheus-Zähler je Direktive gezählt. Damit lässt sich die Report-Only-Phase
-auswerten, bevor die Policy erzwungen wird.
+Prometheus-Zähler je Direktive gezählt. Damit fällt auf, wenn die erzwungene
+Policy eine Seite stört.
 
 Schutz: Nur POST, kein CSRF (der Browser sendet ohne Token), Körper höchstens
 ``MAX_BODY`` Bytes, je Absenderadresse höchstens ``RATE_LIMIT`` Meldungen pro

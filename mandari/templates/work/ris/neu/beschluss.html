@@ -32,16 +32,16 @@ und mit der veröffentlichten Statusmeldung als Vermerk, außer die Verwaltung i
 {% elif no_session_tenant %}
 <c-rahmen.satz>Die Verwaltung Ihrer Kommune führt ihr Ratsinformationssystem noch nicht mit mandari Session.</c-rahmen.satz>
 {% else %}
-<div class="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_20rem] min-[1600px]:grid-cols-[minmax(0,1fr)_24rem]">
+<div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] min-[1600px]:grid-cols-[minmax(0,1fr)_24rem]">
     <c-rahmen.abschnitt titel="Beschlusstext" titel_id="beschlusstext-titel" class="min-w-0">
         {% if item.resolution_text %}
-        <div class="mt-2 max-w-184 text-[0.95rem] leading-relaxed text-gray-900 dark:text-gray-100 whitespace-pre-line wrap-break-word" data-testid="beschlusstext">{{ item.resolution_text }}</div>
+        <div class="mt-2 max-w-184 text-angabe leading-relaxed text-gray-900 dark:text-gray-100 whitespace-pre-line wrap-break-word" data-testid="beschlusstext">{{ item.resolution_text }}</div>
         {% else %}
         <c-rahmen.satz>Zu diesem Beschluss ist kein Text veröffentlicht.</c-rahmen.satz>
         {% endif %}
     </c-rahmen.abschnitt>
 
-    <aside class="min-w-0 space-y-8" aria-label="Umsetzung und Sitzung">
+    <aside class="min-w-0 space-y-4" aria-label="Umsetzung und Sitzung">
         <c-rahmen.band ton="grau" dicht titel="Umsetzung" titel_id="umsetzung-titel" data-testid="umsetzung">
             {% if item.ergebnis == 'approved' %}
             <p class="mt-2 text-sm">{% include "work/ris/neu/_umsetzung.html" %}</p>

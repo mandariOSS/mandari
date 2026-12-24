@@ -33,7 +33,7 @@ Original und Wiederherstellen, darunter der Unterschied. Kontext: can_edit; Alpi
             </div>
             {% if can_edit %}
             <button type="button" @click="restoreRevision(selectedRevision)"
-                    class="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700 shadow-xs">
+                    class="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-primary-foreground bg-primary rounded-lg hover:bg-primary/90 shadow-xs">
                 <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
                 Wiederherstellen
             </button>

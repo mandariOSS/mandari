@@ -23,7 +23,7 @@ Kontext AkteView.
 {% endblock %}
 
 {% block page_content %}
-<div class="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_22rem]">
+<div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
     <c-rahmen.abschnitt titel="Dokumente" titel_id="dokumente-titel" zusatz="{% if dokumente %}{{ dokumente|length }}{% endif %}" class="min-w-0" data-testid="dokumente">
         {% if dokumente %}
         <c-rahmen.liste class="mt-2">
@@ -70,7 +70,7 @@ Kontext AkteView.
         {% endif %}
     </c-rahmen.abschnitt>
 
-    <aside class="min-w-0 space-y-10" aria-label="Angaben zur Akte">
+    <aside class="min-w-0 space-y-4" aria-label="Angaben zur Akte">
         <c-rahmen.abschnitt titel="Angaben" titel_id="angaben-titel" data-testid="akte-angaben">
             <c-ui.angaben class="mt-2">
                 <dt>Art</dt><dd>{{ akte.get_art_display }}</dd>

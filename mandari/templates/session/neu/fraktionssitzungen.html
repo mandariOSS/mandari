@@ -25,10 +25,10 @@ views/entschaedigung.FraktionssitzungenView.
 <c-form.reihe method="get" aria-label="Zeitraum wählen" data-testid="fraktionssitzungen-filter">
     <c-form.field name="from" id="zeitraum-von" type="date" label="Von" value="{{ period_start|date:'Y-m-d' }}" dicht class="w-40" />
     <c-form.field name="to" id="zeitraum-bis" type="date" label="Bis" value="{{ period_end|date:'Y-m-d' }}" dicht class="w-40" />
-    <c-ui.button type="submit" variant="secondary" size="sm">Anzeigen</c-ui.button>
+    <c-ui.button type="submit" variant="secondary">Anzeigen</c-ui.button>
 </c-form.reihe>
 
-<div class="mt-8 space-y-10">
+<div class="mt-4 space-y-4">
     <c-rahmen.abschnitt titel="Meldungen" titel_id="meldungen-titel" data-testid="fraktionssitzungen">
         {% if sitzungen %}
         <c-rahmen.liste class="mt-2">

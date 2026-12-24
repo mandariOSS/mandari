@@ -24,7 +24,7 @@ def test_offline_seite_mit_nonce() -> None:
     assert "Du bist offline" in html
     assert "/static/" not in html
 
-    kopf = antwort.headers.get("Content-Security-Policy-Report-Only", "")
+    kopf = antwort.headers.get("Content-Security-Policy", "")
     treffer = re.search(r"'nonce-([^']+)'", kopf)
     assert treffer, kopf
     nonce = treffer.group(1)

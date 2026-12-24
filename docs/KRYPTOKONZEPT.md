@@ -467,6 +467,12 @@ entschlüsselten Werten, **nur im Speicher**. Sie speichern nichts im Klartext u
   Grenze: Nach dem Löschen eines Kontos bleiben `email_index` (in den Sicherungen bis zu deren Frist) und der
   Indexschlüssel bestehen. Die Adresse ist dann nicht mehr lesbar; wer Hauptschlüssel und Sicherung hat, könnte
   aber eine vermutete Adresse daran prüfen.
+- **Geräte für Push-Mitteilungen** (Issue #1987, `work.PushGeraet`): Adresse beim Pushdienst, Schlüssel des Browsers und
+  Gerätename mit dem Personenschlüssel. Die Kennung des Geräts ist der gekürzte Blind-Index der Adresse
+  (`blind_index_plattform`, Zweck `push.ziel`). Der Inhalt einer Mitteilung ist nach RFC 8291 für das Gerät verschlüsselt
+  (ECDH auf P-256, HKDF, AES-128-GCM; Bibliothek `http-ece`). Das Schlüsselpaar, mit dem sich die Installation beim
+  Pushdienst ausweist (VAPID, RFC 8292), entsteht zufällig beim ersten Gebrauch und liegt mit dem
+  Hauptschlüssel eingepackt in der Datenbank (`common.Indexschluessel`, Zweck `push.vapid`).
 - **Session-Person** (Issue #1696): Adresse, Telefon, Anschrift und Bankverbindung mit dem Personenschlüssel
   (`telefon`, `anschrift`, `kontoinhaber`, `iban`, `bic`; die binäre Altablage `*_encrypted` zieht
   `inhalte_verschluesseln` um). Namen, Titel und Anrede mit dem Mandantenschlüssel: Sie bleiben nach dem
@@ -654,7 +660,8 @@ Hauptschlüssels ohne Schalter. Ab 0.17 ist AES-256-GCM der Standard.
 
 Der Hauptschlüssel liegt ausschließlich in der Umgebung der Container, die ihn brauchen
 (Anwendung, die Worker `worker`, `worker-heavy` und `worker-live` und der Migrationsjob; Quelle ist die `.env` beziehungsweise das
-Kubernetes-Secret) und wird **nie** persistiert. Die
+Kubernetes-Secret) und wird **nie** persistiert. Mit `deploy/geheimnisse` liegt auch die Quelle verschlüsselt, und die
+Anwendung liest den Schlüssel aus einer Datei im Arbeitsspeicher (DEPLOYMENT.md, „Geheimnisse verschlüsselt ablegen“). Die
 Mandantenschlüssel liegen verschlüsselt in der Datenbank. Daraus folgt: Eine
 Kopie der Datenbank allein — etwa ein entwendetes Backup — gibt keine
 verschlüsselten Inhalte preis.
@@ -732,7 +739,8 @@ gehört eine frische Datenbanksicherung dazu.
    Migrationsjob), den neuen Schlüssel eintragen und den
    bisherigen in `ENCRYPTION_MASTER_KEY_PREVIOUS`. Dienste neu starten. Ab jetzt wird mit
    dem neuen Schlüssel geschrieben, alles Bisherige bleibt lesbar.
-   - Docker Compose: beide Variablen in der `.env`. Wer eine eigene Compose-Datei
+   - Docker Compose: beide Variablen in der `.env`; liegen die Geheimnisse verschlüsselt
+     (`deploy/geheimnisse`), danach `sudo deploy/geheimnisse/geheimnisse.sh einrichten`. Wer eine eigene Compose-Datei
      betreibt, muss `ENCRYPTION_MASTER_KEY_PREVIOUS` dort ebenfalls an die Dienste
      weiterreichen.
    - Helm: `secrets.encryptionKey` (neu) und `secrets.encryptionKeyPrevious` (bisher);

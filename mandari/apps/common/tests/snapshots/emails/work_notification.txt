@@ -1,17 +1,14 @@
-Mandari Work
-
-Aufgabe zugewiesen
+Fraktion Test
 
 # Neue Aufgabe: Haushaltsrede vorbereiten
 
 Bernd Muster hat dir die Aufgabe „Haushaltsrede vorbereiten“ zugewiesen (fällig am 30.09.2026).
 
-BM Bernd Muster
-Fraktion Test
+Von Bernd Muster
 
-[Details anzeigen](https://mandari.example/work/fraktion-test/tasks/00000000-0000-0000-0000-000000000602/)
+[In mandari öffnen](https://mandari.example/work/fraktion-test/tasks/00000000-0000-0000-0000-000000000602/?benachrichtigung=00000000-0000-0000-0000-000000000601)
 
-Sie erhalten diese E-Mail, weil Sie Benachrichtigungen für Fraktion Test aktiviert haben.
-[Einstellungen anpassen](https://mandari.example/work/fraktion-test/notifications/preferences/)
+Sie erhalten diese E-Mail, weil Sie bei Fraktion Test in mandari mitarbeiten.
+[Benachrichtigungen einstellen](https://mandari.example/work/fraktion-test/notifications/preferences/) · [Seltener oder keine E-Mails](https://mandari.example/work/benachrichtigungen/abbestellen/token/)
 
 mandari — Open Source unter AGPL-3.0-or-later, © Sven Konopka · [Datenschutz](https://mandari.de/datenschutz/) · [Impressum](https://mandari.de/impressum/)

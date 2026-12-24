@@ -17,7 +17,7 @@
 
 {% block page_content %}
 <div class="max-w-3xl" x-data="{ method: '{{ item.voting_method }}' }">
-    <h1 class="text-2xl font-bold text-gray-900 dark:text-white mb-1">Abstimmung erfassen</h1>
+    <h1 class="text-2xl font-semibold tracking-tight text-foreground mb-1">Abstimmung erfassen</h1>
     <p class="text-sm text-gray-500 dark:text-gray-400 mb-6">TOP {{ item.number }}: {{ item.name }}</p>
 
     {% if locked %}
@@ -213,7 +213,7 @@
         </fieldset>
         <div class="flex items-center gap-3">
             {% if not locked %}
-            <button type="submit" class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-primary-600 hover:bg-primary-700 rounded-lg">
+            <button type="submit" class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-primary-foreground bg-primary hover:bg-primary/90 rounded-lg">
                 <i data-lucide="save" class="w-4 h-4"></i> Abstimmung speichern
             </button>
             {% endif %}

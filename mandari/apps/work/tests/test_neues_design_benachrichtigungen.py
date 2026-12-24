@@ -9,7 +9,7 @@ Rückweg, Rechte und die Kopplung von „Als gelesen markieren“ über Datenatt
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
@@ -19,9 +19,11 @@ from django.conf import settings
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.templatetags.zeitangaben import zeitpunkt_kurz_text
 from apps.common.tests.factories import MembershipFactory, UserFactory
 from apps.work.notifications.models import Notification
 from apps.work.notifications.services import NotificationHub
+from apps.work.notifications.views import zeitgruppen
 from apps.work.tests.gleichstand import vergleiche
 
 pytestmark = pytest.mark.django_db
@@ -169,10 +171,47 @@ def test_vorlage_ohne_farbkreise_und_kaesten() -> None:
 
 
 def test_zeitangabe_auf_deutsch(org: Any, person: Any, client_for: Any) -> None:
-    """Ältere Einträge stehen als „vor 1 Tag, 4 Stunden“, nicht wie bei ``naturaltime`` als „1 Tage, 4 Stunden her“ (#1789)."""
+    """Ältere Einträge nennen den Zeitpunkt (#1987), nicht wie bei ``naturaltime`` „1 Tage, 4 Stunden her“ (#1789)."""
     eintrag = _benachrichtigung(person, "Älterer Eintrag")
     vorher = timezone.now() - timedelta(days=1, hours=4, minutes=5)
     Notification.objects.filter(pk=eintrag.pk).update(created_at=vorher)
     html = client_for(person.user).get(_url(org)).content.decode()
-    assert "vor 1 Tag, 4 Stunden" in html
+    assert zeitpunkt_kurz_text(vorher) in html
     assert "1 Tage" not in html and "Stunden her" not in html
+
+
+@pytest.mark.parametrize(
+    ("jetzt", "erwartet"),
+    [
+        # Mittwoch: Montag gehört noch zu dieser Woche
+        ("2026-12-23T09:00", {"Heute": [0, 8], "Gestern": [10, 32], "Diese Woche": [40, 56], "Älter": [60, 400]}),
+        # Montag: Gestern liegt in der Vorwoche, „Diese Woche“ gibt es nicht
+        ("2026-12-21T09:00", {"Heute": [0, 8], "Gestern": [10, 32], "Älter": [40, 56, 60, 400]}),
+    ],
+)
+def test_zeitgruppen(jetzt: str, erwartet: dict[str, list[int]]) -> None:
+    """Je Zeitraum eine Gruppe, leere fehlen; Grenzen sind Kalendertage in Deutschland (Issue #1987)."""
+    zeit = timezone.make_aware(datetime.fromisoformat(jetzt))
+    alle = [Notification(title=str(h), created_at=zeit - timedelta(hours=h)) for h in (0, 8, 10, 32, 40, 56, 60, 400)]
+    gruppen = zeitgruppen(alle, zeit)
+    assert {g["titel"]: [int(n.title) for n in g["eintraege"]] for g in gruppen} == erwartet  # type: ignore[attr-defined]
+
+
+def test_glocke_meldet_nur_ungelesene(org: Any, person: Any, bestand: list[Notification], client_for: Any) -> None:
+    """Ein Eintrag mit Ziel ist ein Link, einer ohne ein Knopf; nur Ungelesene nennen die Adresse zum Melden."""
+    client = client_for(person.user)
+    html = client.get(reverse("work:notifications_partial", kwargs={"org_slug": org.slug})).json()["html"]
+    assert html.count("data-gelesen=") == 2 and html.count("(ungelesen)") == 2
+    assert html.count("<a href=") == 2 and html.count('<button type="button"') == html.count("</button>") == 1
+    assert "hx-post" not in html  # htmx kennt nachgeladenen Inhalt nicht; gemeldet wurde so nie etwas
+    Notification.objects.all().delete()
+    leer = client.get(reverse("work:notifications_partial", kwargs={"org_slug": org.slug})).json()["html"]
+    assert "Keine Benachrichtigungen" in leer
+
+
+def test_hinweis_auf_push(org: Any, person: Any, client_for: Any, settings: Any) -> None:
+    """Unter der Glocke steht der Hinweis nur, wo die Installation Push anbietet."""
+    client = client_for(person.user)
+    assert 'data-testid="push-hinweis"' in client.get(_url(org)).content.decode()
+    settings.WEB_PUSH = False
+    assert 'data-testid="push-hinweis"' not in client.get(_url(org)).content.decode()

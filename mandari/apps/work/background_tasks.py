@@ -9,20 +9,18 @@ Tasks are configured via TASKS setting in settings.py.
 from __future__ import annotations
 
 import logging
+from datetime import datetime
 from typing import Any
 
 from django.conf import settings
 from django.tasks import TaskContext, task
 from django.template.loader import render_to_string
 
-from apps.common import mail
-from apps.common.email import render_email
+from apps.work.notifications.zustellung import MAILART, SCHLUESSEL, SCHLUESSEL_BUENDEL
+
+__all__ = ["MAILART", "SCHLUESSEL", "SCHLUESSEL_BUENDEL"]
 
 logger = logging.getLogger(__name__)
-
-#: Mailart der Benachrichtigungsmails und Präfix ihres Idempotenzschlüssels im Postausgang
-MAILART = "work.benachrichtigung"
-SCHLUESSEL = f"{MAILART}:"
 
 
 def _empfaenger_hindernis(notification: Any) -> str | None:
@@ -47,31 +45,23 @@ def benachrichtigungsmail_zustellen(schluessel: str) -> bool:
     Prüfung des Postausgangs vor jedem Versandversuch (``mail.vor_dem_versand``, Issue #529).
 
     Eine Benachrichtigungsmail wartet im Postausgang, solange Warteschlange und Wiederholungen dauern. Sie geht nur
-    raus, wenn es die Benachrichtigung noch gibt und die Empfängerin sie noch bekommen darf (``_empfaenger_hindernis``).
-    Eine Mail dieser Art ohne Schlüssel einer Benachrichtigung hat keinen Bezug, den es zu prüfen gäbe.
+    raus, wenn es die Benachrichtigung noch gibt, die Empfängerin sie noch bekommen darf und noch bekommen will
+    (``zustellung.noch_zustellen``: gelesen, abbestellt, Bezug verloren), und nicht in ihrer Ruhezeit. Eine Mail dieser Art ohne Schlüssel einer
+    Benachrichtigung hat keinen Bezug, den es zu prüfen gäbe. Bei einer Sammelmail gilt die Prüfung für jede enthaltene
+    Benachrichtigung (``zustellung.buendel_zustellen``, Issue #1987).
     """
     from django.core.exceptions import ValidationError
 
-    from apps.work.notifications.models import Notification
+    from apps.work.notifications.zustellung import buendel_zustellen, einzelne_zustellen
 
     if not schluessel.startswith(SCHLUESSEL):
         return True
     try:
-        notification = (
-            Notification.objects.select_related("recipient__user")
-            .filter(pk=schluessel.removeprefix(SCHLUESSEL))
-            .first()
-        )
+        if schluessel.startswith(SCHLUESSEL_BUENDEL):
+            return buendel_zustellen(schluessel.removeprefix(SCHLUESSEL_BUENDEL))
+        return einzelne_zustellen(schluessel.removeprefix(SCHLUESSEL))
     except (ValueError, ValidationError):
         return False
-    if notification is None:
-        logger.info("Notification email dropped before delivery, notification no longer exists")
-        return False
-    grund = _empfaenger_hindernis(notification)
-    if grund is not None:
-        logger.info("Notification email %s dropped before delivery, %s", notification.pk, grund)
-        return False
-    return True
 
 
 @task(queue_name="mail")
@@ -88,6 +78,7 @@ def send_notification_email_task(notification_id: str):
     jedem Versandversuch prüft der Postausgang die Empfängerin erneut (``benachrichtigungsmail_zustellen``). Sonst
     versendet der Auftrag selbst.
     """
+    from apps.work.notifications import zustellung
     from apps.work.notifications.models import Notification, NotificationPreference
 
     try:
@@ -102,71 +93,69 @@ def send_notification_email_task(notification_id: str):
         logger.info("Notification email %s already sent, skipping", notification_id)
         return
 
-    # Zwischen Anlegen und Versand deaktiviert oder Bezug verloren: keine Mail mehr
-    grund = _empfaenger_hindernis(notification)
+    # Zwischen Anlegen und Versand deaktiviert, Bezug verloren, schon gelesen oder Mail abbestellt: keine Mail mehr
+    prefs = NotificationPreference.objects.filter(membership=notification.recipient).first()
+    grund = zustellung.noch_zustellen(notification, prefs)
     if grund is not None:
         logger.info("Notification email %s skipped, %s", notification_id, grund)
+        Notification.objects.filter(pk=notification.pk).update(email_ab=None, email_buendel=None)
         return
 
-    recipient_email = notification.recipient.user.email
-    if not recipient_email:
-        logger.warning(f"No email for notification recipient {notification_id}")
+    # Inzwischen auf eine Zusammenfassung umgestellt oder in der Ruhezeit: mit ihr bzw. danach zustellen
+    spaeter = zustellung.ruhezeit_ende(prefs)
+    if prefs is not None and prefs.email_digest != "instant":
+        spaeter = zustellung.naechste_zusammenfassung(prefs)
+    if spaeter is not None:
+        Notification.objects.filter(pk=notification.pk).update(email_ab=spaeter, email_buendel=None)
         return
 
-    # Check user preferences
     try:
-        prefs = NotificationPreference.objects.get(membership=notification.recipient)
-        if not prefs.is_type_enabled(notification.notification_type, "email"):
-            logger.info(f"Email disabled for notification type {notification.notification_type}")
-            return
-        if prefs.email_digest != "instant":
-            logger.info("Email digest not instant, skipping immediate send")
-            return
-    except NotificationPreference.DoesNotExist:
-        # Default to sending if no preferences set
-        pass
-
-    # Render email content
-    context = {
-        "notification": notification,
-        "recipient": notification.recipient,
-        "actor": notification.actor,
-        "site_name": "Mandari Work",
-        "base_url": getattr(settings, "SITE_URL", "http://localhost:8000"),
-    }
-
-    try:
-        html_content, text_content = render_email("work/notifications/email/notification.html", context)
-    except Exception as e:
-        logger.error(f"Failed to render email template: {e}")
-        return
-
-    # Send email (bzw. in den Postausgang legen, siehe oben)
-    try:
-        mail.send(
-            kind=MAILART,
-            subject=notification.title,
-            body=text_content,
-            html_body=html_content,
-            to=[recipient_email],
-            organization=notification.recipient.organization,
-            idempotency_key=f"{SCHLUESSEL}{notification.id}",
-        )
-
-        # Mark as sent (bzw. zum Versand angenommen)
-        notification.email_sent = True
-        from django.utils import timezone
-
-        notification.email_sent_at = timezone.now()
-        notification.save(update_fields=["email_sent", "email_sent_at"])
-
+        zustellung.senden([notification], prefs, schluessel=f"{SCHLUESSEL}{notification.id}")
         logger.info("Notification email %s sent", notification_id)
-
     except Exception:
         # Weiterreichen: Mit TASKS_BACKEND=journal wiederholt der Runner den Versand mit wachsender
         # Wartezeit; das sofort ausführende Backend fängt den Fehler selbst ab (wie bisher kein Abbruch).
         logger.exception("Failed to send notification email %s", notification_id)
         raise
+
+
+@task(queue_name="mail")
+def benachrichtigungen_mailen(buendel: str) -> int:
+    """
+    Mehrere Benachrichtigungen einer Mitgliedschaft in einer Mail versenden (Issue #1987): Auftrag des Zeitplans
+    ``benachrichtigungen_buendeln``. Wiederholbar: Der Schlüssel des Bündels legt die Mail im Postausgang nur einmal
+    an, und schon Versendetes überspringt er.
+    """
+    from apps.work.notifications.zustellung import buendel_senden
+
+    return buendel_senden(buendel)
+
+
+@task(queue_name="mail")
+def push_an_geraet(geraet_id: str, notification_ids: list[str], bis: str) -> bool:
+    """
+    Push-Mitteilung an ein Gerät (Issue #1987): eine Benachrichtigung oder mehrere als Zusammenfassung, höchstens bis
+    ``bis`` (ISO-Zeitpunkt). Ein Auftrag je Gerät: Antwortet ein Pushdienst nicht, wiederholt der Runner nur diesen.
+    """
+    from apps.work.notifications import push
+
+    return push.an_geraet(geraet_id, notification_ids, datetime.fromisoformat(bis))
+
+
+@task(queue_name="mail")
+def push_nach_ruhezeit(membership_id: str, seit: str, ende: str) -> int:
+    """Am Ende einer Ruhezeit: was dort angefallen und noch ungelesen ist, in einer Mitteilung je Gerät (Issue #1987)."""
+    from apps.work.notifications import push
+
+    return push.nach_ruhezeit(membership_id, datetime.fromisoformat(seit), datetime.fromisoformat(ende))
+
+
+@task(queue_name="mail")
+def push_probe(geraet_id: str, user_id: str) -> bool:
+    """Probemitteilung an ein Gerät dieser Person (Issue #1987)."""
+    from apps.work.notifications import push
+
+    return push.probe(geraet_id, user_id)
 
 
 @task()

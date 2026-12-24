@@ -22,9 +22,9 @@ session/settings/terms.html (term_save, term_delete, term_change); Kontext TermL
 {% endblock %}
 
 {% block page_content %}
-<div class="lg:flex lg:gap-10">
+<div class="lg:flex lg:gap-6">
     {% include "session/neu/einstellungen/_unterpunkte.html" %}
-    <div class="min-w-0 flex-1 grid gap-x-12 gap-y-10 2xl:grid-cols-[minmax(0,1fr)_24rem]">
+    <div class="min-w-0 flex-1 grid gap-4 2xl:grid-cols-[minmax(0,1fr)_24rem]">
         <c-rahmen.abschnitt titel="Perioden" titel_id="perioden-titel" zusatz="{{ terms|length }}" class="min-w-0 max-w-4xl" data-testid="perioden">
             {% if terms %}
             <c-rahmen.liste class="mt-2">

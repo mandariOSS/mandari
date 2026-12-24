@@ -422,7 +422,7 @@ def test_filter_reiter_und_feld_in_den_massen_von_work(
         feld = re.search(rf'<select id="{kennung}"[^>]*>', bereich, re.S)
         assert feld and "min-h-8" in feld.group(0) and "text-sm" in feld.group(0), kennung
     reiter = bereich.split('aria-label="Arten der Treffer"', 1)[1].split("</nav>", 1)[0]
-    assert "min-h-8" in reiter
+    assert 'class="umschalter"' in reiter, "Umschalter in den Maßen von Work (32 px, gestaltung.css)"
     eingabe = re.search(r'<input id="suche-eingabe"[^>]*>', html, re.S)
     assert eingabe and "min-h-10" in eingabe.group(0) and "autofocus" not in eingabe.group(0)
     assert html.count('id="suche-form"') == 1

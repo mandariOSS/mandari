@@ -5,8 +5,9 @@
 mandari erscheint alle zwei Wochen. Unterstützt wird nur die **jüngste Version**: Sie erhält
 Sicherheitskorrekturen und Korrekturen kritischer Fehler als Patch-Version oder mit der nächsten
 Version, wenn diese innerhalb der Frist erscheint. Pflegeversionen und LTS gibt es nicht. Wer
-selbst betreibt, geht mit dem Takt (`./update.sh --tag v<Version>` beziehungsweise `helm upgrade`,
-ohne Handarbeit). Den automatischen Rückfall von `update.sh` gibt es nur mit einer festen Version;
+selbst betreibt, lässt Patch-Versionen automatisch einspielen
+([DEPLOYMENT.md](DEPLOYMENT.md#automatische-updates)) und geht mit dem Takt
+(`./update.sh --tag v<Version>` beziehungsweise `helm upgrade`, ohne Handarbeit). Den automatischen Rückfall von `update.sh` gibt es nur mit einer festen Version;
 ein bewegliches Tag wie `latest` zeigt nach dem Update schon auf das neue Image.
 
 | Version | Unterstützt | bis |
@@ -282,9 +283,9 @@ Ausnahme.
 | Mandantentrennung | Jede Abfrage ist organisationsgebunden; eine automatisierte Matrix prüft über 160 Adressen des Arbeitsbereichs gegen jede Rolle |
 | Uploads | Eine gemeinsame Prüfung nach Dateityp und Größe für alle Upload-Pfade (`apps/common/uploads.py`, Profile und Grenzen in [docs/ENGINEERING_STANDARDS.md](docs/ENGINEERING_STANDARDS.md#41-uploads)); aktive Inhalte wie HTML, SVG oder Skripte werden nie angenommen; Nicht-Bild-Anhänge werden als Download ausgeliefert, nicht eingebettet; ein CI-Gate meldet neue Upload-Stellen ohne Prüfung |
 | Transport | HSTS, sichere Cookies, `SECURE_PROXY_SSL_HEADER`, Referrer-Policy; Zertifikate automatisch |
-| Content-Security-Policy | Aktiv im Berichtsmodus (`SECURE_CSP_REPORT_ONLY`) mit Nonce an allen eingebetteten Skripten |
+| Content-Security-Policy | Ab Werk erzwungen (`CSP_RICHTLINIE`): Skripte nur vom eigenen Ursprung oder mit Nonce, ohne `eval` |
 | Protokollierung | Vollständiges Audit-Log im Verwaltungs-RIS mit Hash-Kette, strukturierte Logs mit Anfrage-Kennung, keine personenbezogenen Inhalte in Log-Zeilen; Container-Logs 90 Tage im systemd-Journal, Zugriffslogs 14 Tage, beides in der täglichen Sicherung ([docs/PROTOKOLLIERUNG.md](docs/PROTOKOLLIERUNG.md)) |
-| Lieferkette | Stückliste (SBOM, CycloneDX) für Anwendung, Ingestor und Frontend als Anhang jedes Releases ([DEPENDENCIES.md](DEPENDENCIES.md#stückliste-sbom-je-release)). Alle Abhängigkeiten in Lockfiles; `pip-audit` (Django-Anwendung **und** Ingestor) blockiert jede Meldung, `npm audit` jede ab „high“; Dependabot, REUSE-Lizenzinventar. Nächtlicher Schwachstellen-Nachweis (CycloneDX-VEX) für `main` und das jüngste Release, signierte Release-Tags ab 0.16 ([sicherheit/README.md](sicherheit/README.md)) |
+| Lieferkette | Stückliste (SBOM, CycloneDX) für Anwendung, Ingestor und Frontend als Anhang jedes Releases ([DEPENDENCIES.md](DEPENDENCIES.md#stückliste-sbom-je-release)). Alle Abhängigkeiten in Lockfiles; `pip-audit` (Django-Anwendung **und** Ingestor) blockiert jede Meldung, `npm audit` jede ab „high“; Dependabot, REUSE-Lizenzinventar. Nächtlicher Schwachstellen-Nachweis (CycloneDX-VEX) für `main` und das jüngste Release, signierte Release-Tags ab 0.16; an den Release-Images Stückliste, VEX, Build-Herkunft (SLSA) und Trivy-Ergebnis, signiert über Sigstore und mit Cosign prüfbar ([sicherheit/README.md](sicherheit/README.md#images)) |
 | Nachweise | Sicherheitsplan nach BSI Grundschutz++ (OSCAL, [`SystemSecurityPlan.json`](SystemSecurityPlan.json)) mit Umsetzungsstand und Begründung je Anforderung aus Entwicklung, Tests, Assets und Konfiguration; Angaben nach OpenSSF Security Insights ([`security-insights.yml`](security-insights.yml)) |
 | Prüfungen | Über 13.000 automatisierte Tests je Änderung, darunter Sicherheitsmatrizen für Mandantentrennung, Gastzugänge und die Trennung öffentlicher von nicht-öffentlichen Daten |
 
@@ -293,13 +294,19 @@ Ausnahme.
 - Die Datei `.env` beziehungsweise das Kubernetes-Secret enthält den
   Verschlüsselungsschlüssel. **Sichern Sie sie getrennt vom Server.** Ohne diesen Schlüssel
   sind verschlüsselte Inhalte unwiederbringlich unlesbar.
+- Schlüssel und Passwörter müssen nicht im Klartext in der `.env` stehen: `deploy/geheimnisse` legt sie
+  verschlüsselt ab und entschlüsselt sie nur in den Arbeitsspeicher, `NAME_FILE` bindet einen eigenen
+  Secret-Store an ([DEPLOYMENT.md](DEPLOYMENT.md), „Geheimnisse verschlüsselt ablegen“).
 - `DEBUG` bleibt in Produktion aus. `manage.py check --deploy` läuft in der CI blockierend.
 - Die Provisioning-Schnittstelle ist ohne `PROVISIONING_API_KEY` (v1) bzw. `PROVISIONING_V2_API_KEY`
   (v2) vollständig abgeschaltet. v2 lässt sich zusätzlich mit `PROVISIONING_V2_ALLOWED_NETWORKS` auf
   interne Netze beschränken; die Route gehört nicht ins offene Netz
   ([docs/SCHNITTSTELLE.md](docs/SCHNITTSTELLE.md#provisioning-api)).
 - Elasticsearch und PostgreSQL gehören nicht ins offene Netz; im Compose-Stack sind sie nur
-  intern erreichbar, in Kubernetes hilft `networkPolicy.enabled=true`.
+  intern erreichbar, in Kubernetes sorgt `networkPolicy.enabled=true` (Vorgabe) dafür.
+- Ausgehend braucht mandari nur DNS, HTTP(S) und Mail zu öffentlichen Adressen. Das Helm-Chart lässt
+  ab Werk nichts anderes zu, mit Docker Compose richtet es `deploy/scripts/firewall.sh` ein
+  ([DEPLOYMENT.md](DEPLOYMENT.md), „Firewall des Servers“).
 - Sicherheitsrelevante Einstellungen und Maßnahmen sind unter
   <https://docs.mandari.de/datenschutz/tom/> beschrieben.
 

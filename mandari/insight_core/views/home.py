@@ -27,7 +27,7 @@ from ._helpers import get_active_body, is_all_bodies_mode
 # =============================================================================
 
 #: Dritte Liste der Übersicht: so viele Ergebnisse, aus Sitzungen höchstens so viele Tage zurück
-BESCHLUESSE_ANZAHL = 4
+BESCHLUESSE_ANZAHL = 5
 BESCHLUESSE_TAGE = 180
 
 

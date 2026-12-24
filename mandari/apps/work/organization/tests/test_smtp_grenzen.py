@@ -120,3 +120,13 @@ def test_versand_verbindet_nicht_ins_interne_netz(org: Any, oeffentliche_aufloes
     org.save()
     with pytest.raises(OrgMailError):
         verbindung(org)
+
+
+@pytest.mark.django_db
+def test_ohne_tls_wird_kein_server_gespeichert(org: Any, oeffentliche_aufloesung: dict[str, str]) -> None:
+    """Ohne TLS gingen Passwort und Inhalte im Klartext durchs Netz (Issue #1950)."""
+    with pytest.raises(ServiceError, match="TLS einschalten"):
+        services.save_email_settings(org, _daten(smtp_use_tls=False, smtp_password="geheim-1234"))
+
+    org.refresh_from_db()
+    assert org.smtp_host == ""

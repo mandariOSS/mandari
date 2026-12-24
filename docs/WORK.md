@@ -1,4 +1,4 @@
-# Work: Registrierung, Einreichen bei der Verwaltung, neues Design
+# Work: Registrierung, Einreichen bei der Verwaltung, neues Design, Suche, Benachrichtigungen
 
 Implementierungsnotizen zu mandari Work (Arbeitsbereich für Fraktionen und Organisationen).
 
@@ -462,7 +462,7 @@ nach jedem nächtlichen Neuaufbau:
   vergangene Positionen mit Ergebnis
 - **Antrag mit Kommentaren** an Textstellen (offen mit Antwort, erledigt) und einem allgemeinen Kommentar, dazu zwei
   **Änderungsanträge** (zum eigenen Antrag und zu einer Vorlage des RIS)
-- **Ankündigung** „Was ist neu in Work“ im Hinweisband auf Start und in der Glocke (#857) für alle Mitglieder außer
+- **Ankündigung** „Was ist neu in Work“ als Meldung auf Start (einmal je Browser) und in der Glocke (#857) für alle Mitglieder außer
   dem Gast
 - **Neues Design an** für die Demo-Organisation (setzt `setup_demo_environment` bei jedem Aufbau)
 
@@ -570,3 +570,97 @@ python manage.py work_suchindex leeren --organisation <slug>
 Ein Wechsel des Einbettungsmodells macht die gespeicherten Vektoren unbrauchbar; danach `work_suchindex aufbauen`.
 **Rückweg:** `WORK_SUCHE=aus` und Neustart (die Daten bleiben, die Recherche ist wieder die Suche); den Index entfernt
 `work_suchindex leeren`.
+
+## 5. Benachrichtigungen
+
+Eine Benachrichtigung entsteht an einer Stelle (`NotificationHub.send`, `mandari/apps/work/notifications/services.py`)
+und erscheint in mandari in der Glocke. Ob und wann dazu eine E-Mail geht, entscheidet
+`mandari/apps/work/notifications/zustellung.py` (Issue #1987).
+
+### Was die Person einstellt
+
+Profil → Benachrichtigungen, je Organisation (Push auf dem Gerät gilt für alle):
+
+- **E-Mail:** eine Auswahl – sofort, täglich, wöchentlich oder keine –, dazu die Ruhezeit für E-Mail und Push.
+- **Worüber:** sieben Bereiche (`BEREICHE` in `notifications/models.py`) mal drei Wege: in mandari, E-Mail, Push. Das
+  Kästchen eines Bereichs setzt alle seine Arten, aufgeklappt lassen sie sich einzeln wählen.
+- „In mandari“ ist die Grundlage: Ohne sie entsteht die Benachrichtigung nicht, E-Mail und Push der Art sind dann gesperrt.
+  Gesperrtes behält beim Speichern seinen Stand (`_notification_preferences_from_matrix`). Ausnahme sind Arten, deren
+  E-Mail einen eigenen Weg geht (`EIGENER_MAILWEG`): Sie lässt sich auch ohne „In mandari“ ab- und zuwählen.
+- **Push in der Organisation ausgeschaltet** (`push_enabled=False`): Dann steht über den Bereichen ein Kästchen zum
+  Einschalten. Einzelne Arten lassen sich erst danach wählen.
+- Registrierungsanfragen erscheinen immer; der Satz dazu steht nur bei Personen, die sie freischalten dürfen.
+
+### Wann eine E-Mail geht
+
+| Einstellung der Person | E-Mail |
+|---|---|
+| Sofort | die erste gleich; was in den nächsten zehn Minuten dazukommt, sammelt die nächste Mail |
+| Täglich, wöchentlich | eine Zusammenfassung um 07:30 Uhr, wöchentlich am Montag |
+| Ruhezeit | nichts in dieser Zeit, danach alles in einer Mail |
+| Nie, E-Mail aus oder Art abgewählt | keine |
+
+- **Gelesen heißt erledigt:** Was die Person in mandari vor dem Versand gelesen hat, steht in keiner Mail mehr.
+- **Prüfung vor jedem Versuch:** Der Postausgang fragt, ob die Person noch aktiv ist, den Bezug sehen darf und die Mail
+  noch will (nicht gelesen, nicht abbestellt). Trifft das auf einen Eintrag einer Sammelmail nicht mehr zu, wird sie
+  verworfen und der Rest neu geplant. Hat inzwischen die Ruhezeit begonnen, kommt die Mail danach.
+- **Geänderte Einstellungen** gelten auch für schon Vorgemerktes. Was gerade fällig ist, verschiebt das Speichern nicht.
+- Förmliche Einladungen und Protokolle (`work.fraktion.*`) sind keine Benachrichtigungen. Sie gehen unabhängig davon.
+
+Den Stand trägt die Benachrichtigung selbst: `email_ab` (ab wann die Mail gehen darf) und `email_buendel` (zu welcher
+Mail sie gehört). Der Zeitplan `benachrichtigungen_buendeln` fasst jede Minute Fälliges je Person zusammen.
+
+### Push-Mitteilungen auf Geräten
+
+Work zeigt Benachrichtigungen auch bei geschlossenem mandari an: im Browser am Rechner und am Handy oder in der App auf
+dem Home-Bildschirm. Die Person schaltet jedes Gerät selbst ein (Profil → Benachrichtigungen, „Push auf diesem Gerät“).
+Es gilt für alle ihre Organisationen; was kommt, regeln deren Einstellungen je Art.
+
+- **Vorgabe:** Push kommt bei dem, was die Person selbst betrifft oder eilt (`PUSH_VORGABE` in `notifications/models.py`):
+  Zuweisungen, Erwähnungen, Fristen, Absagen, Einladungen. Alles andere wählt sie dazu.
+- **Sperrbildschirm:** Eine Mitteilung nennt Art und Organisation. Titel und Text zeigt sie erst, wenn die Person das für
+  dieses Gerät einschaltet.
+- **Ruhezeit:** Das Gerät bleibt still. Danach kommt eine Mitteilung über alles noch Ungelesene.
+- **Kein Doppel:** Ist Work gerade vorn, zeigt die Seite die Benachrichtigung selbst. Öffnet die Person eine Mitteilung
+  oder den Link einer Mail, gilt die Benachrichtigung als gelesen.
+- **Ende:** Ein Gerät hängt an der Anmeldung. Nach dem Abmelden oder einer beendeten Sitzung verschickt mandari nichts mehr
+  dorthin; was der Pushdienst schon hat, kann er noch zustellen (höchstens zwölf Stunden). Ein neues Passwort beendet alle
+  anderen Anmeldungen und damit deren Geräte. Wo die Person es in mandari ändert, bleibt sie angemeldet, und das Gerät läuft
+  weiter. Unter „Weitere Geräte“ lassen sich andere entfernen.
+- **Wieder angemeldet:** Wer Mitteilungen in diesem Browser eingeschaltet hatte, bekommt sie nach der nächsten Anmeldung
+  ohne neuen Klick. Teilen sich mehrere einen Browser, gilt das für die Person, die gerade angemeldet ist; mit dem Wechsel
+  bekommt der Browser eine neue Adresse, unter der Mitteilungen für die vorige Person nicht mehr ankommen.
+- **iPhone und iPad** zeigen Mitteilungen nur aus der App auf dem Home-Bildschirm (ab iOS 16.4). Die Seite erklärt den Weg.
+
+Zugestellt wird nach den Standards Web Push (RFC 8030, 8291, 8292) über den Pushdienst des Browsers. Der Server
+verschlüsselt den Inhalt für genau dieses Gerät, der Pushdienst sieht ihn nicht ([Datenschutz](DATENSCHUTZ.md#38-push-mitteilungen-auf-geräten-work)).
+Umsetzung: `notifications/webpush.py` (Protokoll), `notifications/push.py` (was wann wohin), `templates/pwa/sw.js` (Anzeige),
+Befehle `work.push_device.*`.
+
+### Abbestellen ohne Anmeldung
+
+Jede dieser Mails trägt einen signierten Link, im Text und in den Kopfzeilen `List-Unsubscribe` und
+`List-Unsubscribe-Post` (RFC 8058). Mailprogramme zeigen dazu einen Knopf „Abbestellen“. Der Aufruf des Links ändert
+nichts, er zeigt die Auswahl: täglich, wöchentlich oder keine E-Mails. Er gilt für eine Mitgliedschaft und läuft nicht
+ab; mehr als deren E-Mail-Einstellung lässt sich damit weder sehen noch ändern.
+
+### Betrieb der Zustellung
+
+| Einstellung | Bedeutung |
+|---|---|
+| `WORK_BENACHRICHTIGUNG_BUENDELN_MINUTEN` | Minuten, in denen weitere Mails gesammelt werden (Standard 10); `0` = jede einzeln |
+| `WEB_PUSH` | Push-Mitteilungen anbieten (Standard `true`); `false` blendet sie aus und verschickt nichts mehr |
+| `WEB_PUSH_DIENSTE` | weitere zulässige Pushdienste (Hosts, kommagetrennt) neben denen von Google, Mozilla, Apple und Microsoft |
+
+Gesammelt wird mit `TASKS_BACKEND=journal`; Mails und Push-Mitteilungen verschickt dann der Worker. Steht er, wartet alles,
+bis er wieder läuft: Einen Ersatz gibt es in dieser Betriebsart nicht.
+
+Mit `TASKS_BACKEND=immediate` (Betrieb ohne Worker) geht jede Mail sofort und einzeln. Zusammenfassungen und Mails nach der
+Ruhezeit verschickt `python manage.py benachrichtigungen_versenden` per Crontab (etwa alle 15 Minuten). Push-Mitteilungen
+gehen gleich aus der Anfrage; nach einer Ruhezeit kommt keine Sammelmitteilung.
+
+Lässt sich eine Mail nicht versenden, wiederholt sie die Warteschlange. Gibt die auf (oder gibt es keine), nimmt der nächste
+Lauf die Benachrichtigungen in eine neue Mail auf, höchstens bis einen Tag nach dem geplanten Zeitpunkt. Liegt die Mail schon
+im Postausgang (`MAIL_QUEUE`), ist er allein zuständig: Er versucht es achtmal in rund zehn Stunden und gibt sie dann auf,
+bei einer endgültigen Ablehnung des Empfängers sofort. Eine neue Mail folgt darauf nicht, auch nicht für eine
+Zusammenfassung; in mandari stehen die Benachrichtigungen weiter. Aufgegebene Aufträge zählt `mandari_tasks_dead{queue="mail"}`.

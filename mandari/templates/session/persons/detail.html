@@ -27,7 +27,7 @@
                     {{ person.given_name|slice:":1" }}{{ person.family_name|slice:":1" }}
                 </div>
                 <div class="flex-1">
-                    <h1 class="text-xl font-bold text-gray-900 dark:text-white">
+                    <h1 class="text-xl font-semibold text-foreground">
                         {% if person.title %}{{ person.title }} {% endif %}{{ person.display_name }}
                     </h1>
                     {% if person.form_of_address %}

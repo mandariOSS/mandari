@@ -529,6 +529,10 @@ die diese Person nennen, im Journal geleert.
 | `work.profile.update_visibility` | Befehl | 1 | `apps.work` | personenbezogen | Sichtbarkeit im Team ändern |
 | `work.public_api_access.regenerate_token` | Befehl | 1 | `apps.work` | intern | Token der Fraktions-API erneuern |
 | `work.public_api_access.update` | Befehl | 1 | `apps.work` | intern | Öffentliche Fraktions-API einstellen |
+| `work.push_device.register` | Befehl | 1 | `apps.work` | personenbezogen | Gerät für Push-Mitteilungen einrichten |
+| `work.push_device.remove` | Befehl | 1 | `apps.work` | personenbezogen | Gerät für Push-Mitteilungen entfernen |
+| `work.push_device.test` | Befehl | 1 | `apps.work` | personenbezogen | Probemitteilung schicken |
+| `work.push_device.update` | Befehl | 1 | `apps.work` | personenbezogen | Gerät für Push-Mitteilungen ändern |
 | `work.revision.restore` | Befehl | 1 | `apps.work` | intern | Frühere Fassung wiederherstellen |
 | `work.risreassignment.revert` | Befehl | 1 | `apps.work` | intern | Übernahme aus dem Ratsinformationssystem zurücknehmen |
 | `work.role.create` | Befehl | 1 | `apps.work` | intern | Rolle anlegen |
@@ -14583,10 +14587,11 @@ Beispiel 1:
 |---|---|---|---|
 | `email_enabled` | nein | Wahrheitswert | Benachrichtigungen auch per E-Mail. |
 | `email_digest` | nein | Code: `instant`, `daily`, `weekly`, `never` | Wie oft E-Mails kommen. |
+| `push_enabled` | nein | Wahrheitswert | Benachrichtigungen als Push-Mitteilung auf den eingerichteten Geräten. |
 | `quiet_hours_enabled` | nein | Wahrheitswert | In der Ruhezeit kommen keine Benachrichtigungen. |
 | `quiet_hours_start` | nein | Zeichenkette (Muster `^[0-2][0-9]:[0-5][0-9]$`) | Beginn der Ruhezeit als HH:MM. |
 | `quiet_hours_end` | nein | Zeichenkette (Muster `^[0-2][0-9]:[0-5][0-9]$`) | Ende der Ruhezeit als HH:MM. |
-| `types` | nein | Objekt | Je Art der Benachrichtigung, ob sie in Work (in_app) und per E-Mail (email) kommt. |
+| `types` | nein | Objekt | Je Art der Benachrichtigung, ob sie in Work (in_app), per E-Mail (email) und als Push-Mitteilung (push) kommt. |
 
 Beispiel 1:
 
@@ -15282,6 +15287,102 @@ Beispiel 1:
   "past_days": 30,
   "future_days": 90,
   "allowed_origins": "https://fraktion.example.org"
+}
+```
+
+### work.push_device.register v1
+
+**Gerät für Push-Mitteilungen einrichten.** Richtet einen Browser oder die installierte App für Push-Mitteilungen ein oder erneuert das Abonnement (PushSubscription nach W3C Push API). Das Gerät gilt für alle Organisationen der Person und hängt an der genannten Anmeldung: Endet sie, kommen keine Mitteilungen mehr. Zulässig sind nur die Pushdienste der Browserhersteller (422). Adresse und Schlüssel sind verschlüsselt gespeichert, die Quittung nennt sie nie. Nur die Person selbst, nicht eine Anwendung mit Access-Token (403). Recht in der Organisation: aktive Mitgliedschaft, auch als Gast; der Befehl ändert nur Eigenes der handelnden Person. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.push_device.register/v1.json`](../mandari/hub/contracts/schemas/work.push_device.register/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `session` | ja | Zeichenkette (uuid) | Kennung der laufenden Anmeldung auf diesem Gerät. |
+| `endpoint` | ja, Inhalt | Zeichenkette (höchstens 1000 Zeichen) | Adresse des Abonnements beim Pushdienst (endpoint), https; liegt verschlüsselt. |
+| `p256dh` | ja | Zeichenkette (Muster `^[A-Za-z0-9_=-]{80,100}$`) | Öffentlicher Schlüssel des Browsers (keys.p256dh), Base64url. |
+| `auth` | ja | Zeichenkette (Muster `^[A-Za-z0-9_=-]{20,30}$`) | Geheimnis des Abonnements (keys.auth), Base64url. |
+| `name` | nein, Inhalt | Zeichenkette (höchstens 120 Zeichen) | Bezeichnung des Geräts in der Liste. |
+| `show_content` | nein | Wahrheitswert | Titel und Text der Benachrichtigung auch auf dem Sperrbildschirm zeigen; sonst nur ihre Art und die Organisation. |
+
+Beispiel 1:
+
+```json
+{
+  "session": "0b9f2c3a-6d1e-4c57-9a55-1f0f6f2f8a10",
+  "endpoint": "https://updates.push.services.mozilla.com/wpush/v2/beispiel",
+  "p256dh": "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
+  "auth": "BTBZMqHH6r4Tts7J_aSIgg",
+  "name": "Firefox auf Windows PC",
+  "show_content": false
+}
+```
+
+### work.push_device.remove v1
+
+**Gerät für Push-Mitteilungen entfernen.** Beendet die Push-Mitteilungen auf einem eigenen Gerät. Geräte anderer sind 404. Nur die Person selbst, nicht eine Anwendung mit Access-Token (403). Recht in der Organisation: aktive Mitgliedschaft, auch als Gast; der Befehl ändert nur Eigenes der handelnden Person. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.push_device.remove/v1.json`](../mandari/hub/contracts/schemas/work.push_device.remove/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `device` | ja | Zeichenkette (uuid) | Kennung des Geräts. |
+
+Beispiel 1:
+
+```json
+{
+  "device": "0b9f2c3a-6d1e-4c57-9a55-1f0f6f2f8a10"
+}
+```
+
+### work.push_device.test v1
+
+**Probemitteilung schicken.** Schickt eine Probemitteilung an ein eigenes Gerät. Geräte anderer sind 404. Nur die Person selbst, nicht eine Anwendung mit Access-Token (403). Recht in der Organisation: aktive Mitgliedschaft, auch als Gast; der Befehl ändert nur Eigenes der handelnden Person. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.push_device.test/v1.json`](../mandari/hub/contracts/schemas/work.push_device.test/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `device` | ja | Zeichenkette (uuid) | Kennung des Geräts. |
+
+Beispiel 1:
+
+```json
+{
+  "device": "0b9f2c3a-6d1e-4c57-9a55-1f0f6f2f8a10"
+}
+```
+
+### work.push_device.update v1
+
+**Gerät für Push-Mitteilungen ändern.** Legt fest, ob die Mitteilungen auf einem eigenen Gerät Titel und Text zeigen. Geräte anderer sind 404. Nur die Person selbst, nicht eine Anwendung mit Access-Token (403). Recht in der Organisation: aktive Mitgliedschaft, auch als Gast; der Befehl ändert nur Eigenes der handelnden Person. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.push_device.update/v1.json`](../mandari/hub/contracts/schemas/work.push_device.update/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `device` | ja | Zeichenkette (uuid) | Kennung des Geräts. |
+| `show_content` | ja | Wahrheitswert | Titel und Text der Benachrichtigung auch auf dem Sperrbildschirm zeigen; sonst nur ihre Art und die Organisation. |
+
+Beispiel 1:
+
+```json
+{
+  "device": "0b9f2c3a-6d1e-4c57-9a55-1f0f6f2f8a10",
+  "show_content": true
 }
 ```
 

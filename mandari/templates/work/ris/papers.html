@@ -44,7 +44,7 @@
             {% endfor %}
         </select>
         <button type="submit" name="direkt" value="1" aria-label="Suchen"
-                class="px-4 py-2.5 bg-primary-600 text-white rounded-xl hover:bg-primary-700 shadow-xs transition-colors text-sm">
+                class="px-4 py-2.5 bg-primary text-primary-foreground rounded-xl hover:bg-primary/90 shadow-xs transition-colors text-sm">
             <i data-lucide="filter" class="w-4 h-4"></i>
         </button>
         {% if search_query or selected_type or selected_year %}
@@ -125,7 +125,7 @@
         {% endif %}
         {% for num in papers.paginator.page_range %}
             {% if papers.number == num %}
-            <li><span class="px-4 py-2 rounded-lg bg-primary-500 text-white font-medium">{{ num }}</span></li>
+            <li><span class="px-4 py-2 rounded-lg bg-primary text-primary-foreground font-medium">{{ num }}</span></li>
             {% elif num > papers.number|add:'-3' and num < papers.number|add:'3' %}
             <li>
                 <a href="?page={{ num }}{% if search_query %}&q={{ search_query }}{% endif %}{% if selected_type %}&type={{ selected_type }}{% endif %}{% if selected_year %}&year={{ selected_year }}{% endif %}"

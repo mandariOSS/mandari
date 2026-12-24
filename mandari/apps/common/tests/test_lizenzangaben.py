@@ -91,6 +91,7 @@ def test_markenlizenz_gilt_nur_fuer_kennzeichen() -> None:
         "mandari/static/images/favicon.ico",
         "mandari/static/images/favicon.svg",
         "docs/assets/logo.svg",
+        "logo.svg",
     ]
     for pfad in kennzeichen:
         assert (REPO / pfad).exists(), pfad

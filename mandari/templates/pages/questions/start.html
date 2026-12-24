@@ -14,7 +14,7 @@
     </nav>
 
     <div class="mb-6">
-        <h1 class="text-3xl font-bold text-gray-900 dark:text-white mb-2">Wem möchten Sie eine Frage stellen?</h1>
+        <h1 class="text-3xl font-semibold tracking-tight text-foreground mb-2">Wem möchten Sie eine Frage stellen?</h1>
         <p class="text-gray-600 dark:text-gray-400 max-w-2xl">
             Alle aktuellen Mandatsträger:innen {% if active_body %}der {{ active_body.get_display_name }}{% endif %}. Die Antwortquote zeigt,
             wie zuverlässig jemand bisher auf öffentliche Fragen reagiert hat.
@@ -42,7 +42,7 @@
                 </p>
             </div>
             <a href="{% url 'insight_core:insight:ask_question' p.id %}"
-               class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-primary-600 text-white hover:bg-primary-700 transition-colors">
+               class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors">
                 <i data-lucide="message-circle-question" class="w-3.5 h-3.5"></i> Fragen
             </a>
         </div>

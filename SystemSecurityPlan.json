@@ -3,8 +3,8 @@
     "uuid": "fd2f198a-a193-573f-a9ce-46a27695365b",
     "metadata": {
       "title": "mandari: System Security Plan nach Grundschutz++",
-      "last-modified": "2026-12-14T00:00:00Z",
-      "version": "2026-12-14",
+      "last-modified": "2026-12-23T00:00:00Z",
+      "version": "2026-12-23",
       "oscal-version": "1.1.3",
       "links": [
         {
@@ -16,7 +16,7 @@
           "rel": "reference"
         }
       ],
-      "remarks": "Erzeugt aus sicherheit/grundschutz.toml mit scripts/ssp_erzeugen.py. Katalog: Grundschutz++, Stand 2026-12-04. Zuletzt geprüft am 2026-12-14."
+      "remarks": "Erzeugt aus sicherheit/grundschutz.toml mit scripts/ssp_erzeugen.py. Katalog: Grundschutz++, Stand 2026-12-18. Zuletzt geprüft am 2026-12-14."
     },
     "import-profile": {
       "href": "https://raw.githubusercontent.com/BSI-Bund/Stand-der-Technik-Bibliothek/main/control_layer/Grundschutz%2B%2B/Grundschutz%2B%2B-resolved_catalog.json"
@@ -867,7 +867,7 @@
             {
               "component-uuid": "4c47e9a5-2020-52e6-ad39-09f44db6f1fa",
               "uuid": "8605fbed-442d-5deb-8422-ce5977330c50",
-              "description": "Zu jedem Release erzeugt die CI eine CycloneDX-SBOM für Anwendung, Ingestor und Frontend und hängt sie an das GitHub-Release.",
+              "description": "Zu jedem Release erzeugt die CI eine CycloneDX-SBOM für Anwendung, Ingestor und Frontend und hängt sie an das GitHub-Release. Ab Version 0.16 trägt jedes Release-Image dazu eine signierte Stückliste mit den Paketen des Basis-Images.",
               "implementation-status": {
                 "state": "implemented"
               },
@@ -882,6 +882,10 @@
                 },
                 {
                   "href": "https://github.com/mandariOSS/mandari/blob/main/DEPENDENCIES.md",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/sicherheit/README.md",
                   "rel": "evidence"
                 }
               ]
@@ -908,9 +912,9 @@
             {
               "component-uuid": "4c47e9a5-2020-52e6-ad39-09f44db6f1fa",
               "uuid": "dce09e11-10c6-5d59-b751-9b0133a16ddc",
-              "description": "Python- und npm-Pakete werden gegen die Prüfsummen der Lockfiles installiert, auch in den Images (die CI prüft, dass dort nichts ohne Hash-Prüfung installiert wird); Actions sind über den Commit-SHA festgelegt. Offen: Die Basis-Images im Dockerfile der Anwendung sind nur über ihren Tag festgelegt, nicht über den Digest.",
+              "description": "Python- und npm-Pakete werden gegen die Prüfsummen der Lockfiles installiert, auch in den Images; Actions sind über den Commit-SHA festgelegt, die Basis-Images aller Dockerfiles über Tag und Digest. Die CI prüft bei jedem Pull Request und vor jedem Release-Bau, dass die Images nichts ohne Hash-Prüfung installieren und kein Basis-Image ohne Digest nutzen. Dependabot hebt Versionen und Prüfsummen gemeinsam.",
               "implementation-status": {
-                "state": "partial"
+                "state": "implemented"
               },
               "links": [
                 {
@@ -923,6 +927,10 @@
                 },
                 {
                   "href": "https://github.com/mandariOSS/mandari/blob/main/mandari/Dockerfile",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/.github/dependabot.yml",
                   "rel": "evidence"
                 }
               ]
@@ -1103,9 +1111,9 @@
             {
               "component-uuid": "4c47e9a5-2020-52e6-ad39-09f44db6f1fa",
               "uuid": "e48c75a3-3d66-5c2d-9afa-185274217353",
-              "description": "Sicher voreingestellt sind HSTS, Secure-, HttpOnly- und SameSite-Cookies, die Zwei-Faktor-Pflicht für Konten mit Verwaltungsrechten, Uploads nur nach Positivliste und der Anmeldelink (Standard aus). Offen: Die strenge Content-Security-Policy der Anwendung läuft standardmäßig nur im Berichtsmodus; bis zur Umstellung erzwingt der Proxy eine allgemeinere Richtlinie.",
+              "description": "Sicher voreingestellt sind HSTS, Secure-, HttpOnly- und SameSite-Cookies, die Zwei-Faktor-Pflicht für Konten mit Verwaltungsrechten, Uploads nur nach Positivliste, der Anmeldelink (Standard aus) und die strenge Content-Security-Policy der Anwendung (Skripte nur vom eigenen Ursprung oder mit Nonce, ohne eval). Abschwächen lässt sich das nur ausdrücklich in der Konfiguration; bei der Content-Security-Policy warnt dann die Konfigurationsprüfung.",
               "implementation-status": {
-                "state": "partial"
+                "state": "implemented"
               },
               "links": [
                 {
@@ -1121,7 +1129,11 @@
                   "rel": "evidence"
                 },
                 {
-                  "href": "https://github.com/mandariOSS/mandari/blob/main/Caddyfile",
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/mandari/apps/common/doctor/umgebung.py",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/mandari/apps/common/tests/test_security_headers.py",
                   "rel": "evidence"
                 }
               ]
@@ -1300,7 +1312,7 @@
             {
               "component-uuid": "4c47e9a5-2020-52e6-ad39-09f44db6f1fa",
               "uuid": "83aa9b61-f6ed-5ee0-8364-1c8b3024725f",
-              "description": "sicherheit/README.md beschreibt die Prüfung der signierten Release-Tags mit dem veröffentlichten Schlüssel; Images sind über ihren Digest eindeutig, die SBOM hängt an jedem Release.",
+              "description": "sicherheit/README.md beschreibt die Prüfung der signierten Release-Tags mit dem veröffentlichten Schlüssel und die Prüfung der Images mit Cosign: Ab Version 0.16 belegt eine signierte Herkunftsangabe (SLSA), dass ein Image aus dem Release-Workflow dieses Repositorys stammt.",
               "implementation-status": {
                 "state": "implemented"
               },
@@ -1311,6 +1323,10 @@
                 },
                 {
                   "href": "https://github.com/mandariOSS/mandari/blob/main/sicherheit/allowed_signers",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/.github/workflows/release.yml",
                   "rel": "evidence"
                 }
               ]
@@ -1370,7 +1386,7 @@
             {
               "component-uuid": "4c47e9a5-2020-52e6-ad39-09f44db6f1fa",
               "uuid": "4787661a-0522-5e20-b7a7-b6f75375a399",
-              "description": "Bereitgestellt wird über den Release-Workflow: Die CI baut die Images aus dem getaggten Commit und veröffentlicht sie in der Container-Registry, die SBOM hängt als Datei am GitHub-Release; installiert und aktualisiert wird mit install.sh und update.sh (Sicherung, Gesundheitsprüfung, automatischer Rückfall) oder dem Helm-Chart.",
+              "description": "Bereitgestellt wird über den Release-Workflow: Die CI baut die Images aus dem getaggten Commit und veröffentlicht sie in der Container-Registry, ab Version 0.16 mit signierter Herkunftsangabe, Stückliste und Schwachstellenbewertung; installiert und aktualisiert wird mit install.sh und update.sh (Sicherung, Gesundheitsprüfung, automatischer Rückfall) oder dem Helm-Chart.",
               "implementation-status": {
                 "state": "implemented"
               },
@@ -1976,7 +1992,7 @@
             {
               "component-uuid": "4c47e9a5-2020-52e6-ad39-09f44db6f1fa",
               "uuid": "ba1a339a-dfa2-5f48-bdc3-a6431fd3c6ce",
-              "description": "Die CI installiert Abhängigkeiten nur gegen die Prüfsummen der Lockfiles. Signiert und damit auf Unversehrtheit prüfbar sind die Release-Tags ab Version 0.16 und die Commits der Projektleitung (SSH, sicherheit/allowed_signers) sowie die Commits, die GitHub beim Zusammenführen erzeugt; Commits anderer Mitwirkender tragen deren eigene Signatur oder keine.",
+              "description": "Die CI installiert Abhängigkeiten nur gegen die Prüfsummen der Lockfiles. Signiert und damit auf Unversehrtheit prüfbar sind ab Version 0.16 die Release-Tags und die Nachweise an den Images (Digest, Herkunft, Stückliste), außerdem die Commits der Projektleitung (SSH, sicherheit/allowed_signers) sowie die Commits, die GitHub beim Zusammenführen erzeugt; Commits anderer Mitwirkender tragen deren eigene Signatur oder keine.",
               "implementation-status": {
                 "state": "implemented"
               },
@@ -3205,7 +3221,7 @@
             {
               "component-uuid": "4c47e9a5-2020-52e6-ad39-09f44db6f1fa",
               "uuid": "d9ee5306-b5d6-5a7c-bf9c-089f7fb5e7bf",
-              "description": "SBOM im Format CycloneDX je Release für Anwendung, Ingestor und Frontend.",
+              "description": "SBOM im Format CycloneDX je Release für Anwendung, Ingestor und Frontend, ab Version 0.16 auch signiert an den Images.",
               "implementation-status": {
                 "state": "implemented"
               },
@@ -3220,6 +3236,10 @@
                 },
                 {
                   "href": "https://github.com/mandariOSS/mandari/blob/main/DEPENDENCIES.md",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/sicherheit/README.md",
                   "rel": "evidence"
                 }
               ]
@@ -4319,6 +4339,33 @@
           "remarks": "Dokumentation von Wartungen"
         },
         {
+          "uuid": "86c75251-a6e8-53f5-b86b-a3c567565bcd",
+          "control-id": "Grundschutz_ASST.5.8",
+          "props": [
+            {
+              "name": "modal_verb",
+              "value": "SOLLTE",
+              "ns": "https://github.com/BSI-Bund/Stand-der-Technik-Bibliothek/tree/main/documentation/namespaces/modal_verbs.csv"
+            },
+            {
+              "name": "sec_level",
+              "value": "normal-SdT",
+              "ns": "https://github.com/BSI-Bund/Stand-der-Technik-Bibliothek/tree/main/documentation/namespaces/security_level.csv"
+            }
+          ],
+          "by-components": [
+            {
+              "component-uuid": "4c47e9a5-2020-52e6-ad39-09f44db6f1fa",
+              "uuid": "398b8525-fefc-5cb0-94b9-ddae164dc2ed",
+              "description": "Nicht anwendbar: Die Software enthält keine Fernwartungsfunktion (siehe KONF.4.3). Wie ein Betreiber seine Server aus der Ferne wartet, regelt sein Sicherheitskonzept.",
+              "implementation-status": {
+                "state": "not-applicable"
+              }
+            }
+          ],
+          "remarks": "Schutz bei Fernwartungen"
+        },
+        {
           "uuid": "0f5e5fdf-7121-5247-8582-96d652cbbf4d",
           "control-id": "Grundschutz_ASST.6.1",
           "props": [
@@ -5091,17 +5138,37 @@
             {
               "component-uuid": "4c47e9a5-2020-52e6-ad39-09f44db6f1fa",
               "uuid": "9e2af7c6-3e09-54d8-9110-a6460d740172",
-              "description": "Geheimnisse der CI liegen verschlüsselt als GitHub-Secrets. Auf dem Server einer Instanz stehen die Konfigurationsgeheimnisse unverschlüsselt in .env bzw. im Kubernetes-Secret, geschützt durch Dateirechte; eine Anbindung an einen Secret-Store ist nicht eingebaut.",
+              "description": "Geheimnisse der CI liegen verschlüsselt als GitHub-Secrets. Auf dem Server einer Instanz legt deploy/geheimnisse Schlüssel und Passwörter verschlüsselt ab (systemd-creds, mit TPM, wo vorhanden) und entschlüsselt sie nur in den Arbeitsspeicher, je Dienst nur die eigenen; der Betreiber richtet das mit einem Befehl ein, bis dahin stehen sie in der .env, geschützt durch Dateirechte. Über NAME_FILE und im Helm-Chart über secrets.existingSecret lässt sich ein eigener Secret-Store anbinden. Zugangsdaten, die im Admin gepflegt werden, liegen mit AES-256-GCM verschlüsselt in der Datenbank.",
               "implementation-status": {
-                "state": "partial"
+                "state": "implemented"
               },
               "links": [
                 {
-                  "href": "https://github.com/mandariOSS/mandari/blob/main/install.sh",
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/deploy/geheimnisse/geheimnisse.sh",
                   "rel": "evidence"
                 },
                 {
-                  "href": "https://github.com/mandariOSS/mandari/blob/main/SECURITY.md",
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/deploy/geheimnisse/compose.yml",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/shared/mandari_oparl/geheimnisse.py",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/mandari/apps/common/tests/test_geheimnisse.py",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/DEPLOYMENT.md",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/deploy/kubernetes/README.md",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/docs/KRYPTOKONZEPT.md",
                   "rel": "evidence"
                 }
               ]
@@ -6023,6 +6090,47 @@
             }
           ],
           "remarks": "Zeitquellen"
+        },
+        {
+          "uuid": "8ea96370-4c68-5361-9d97-cacd9168aab4",
+          "control-id": "Grundschutz_KONF.4.6",
+          "props": [
+            {
+              "name": "modal_verb",
+              "value": "SOLLTE",
+              "ns": "https://github.com/BSI-Bund/Stand-der-Technik-Bibliothek/tree/main/documentation/namespaces/modal_verbs.csv"
+            },
+            {
+              "name": "sec_level",
+              "value": "normal-SdT",
+              "ns": "https://github.com/BSI-Bund/Stand-der-Technik-Bibliothek/tree/main/documentation/namespaces/security_level.csv"
+            }
+          ],
+          "by-components": [
+            {
+              "component-uuid": "4c47e9a5-2020-52e6-ad39-09f44db6f1fa",
+              "uuid": "d3f80694-7178-5884-8862-64e0580fc9db",
+              "description": "Fällt ein Teil der Installation aus, arbeitet die Anwendung von selbst eingeschränkt weiter: Suche über die Datenbank ohne Suchindex, PDF ohne den PDF-Dienst, neutrale Fehlerseiten ohne Datenbank; ohne die Datenbank werden keine Inhalte ausgeliefert. Die Aktualisierung prüft den neuen Stand und kehrt bei einem Fehler selbst zum letzten funktionierenden Image zurück.",
+              "implementation-status": {
+                "state": "implemented"
+              },
+              "links": [
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/docs/MONITORING.md",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/update.sh",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/mandari/apps/common/tests/test_fehlerseiten_ohne_datenbank.py",
+                  "rel": "evidence"
+                }
+              ]
+            }
+          ],
+          "remarks": "Automatischer Rückfallmodus"
         },
         {
           "uuid": "a5f5b2fe-164c-52a4-bdcb-8219a5774bd9",
@@ -7244,9 +7352,9 @@
             {
               "component-uuid": "4c47e9a5-2020-52e6-ad39-09f44db6f1fa",
               "uuid": "6121b671-153d-5043-b920-39e86663471a",
-              "description": "Datenbank, Cache und Suche sind nur im internen Netz der Installation erreichbar, das Kubernetes-Chart bringt NetworkPolicies mit. Ausgehende Verbindungen der Anwendung sind nicht eingeschränkt; die Firewall des Hosts richtet der Betreiber ein.",
+              "description": "Eingehend veröffentlicht die Installation nur die Ports des Webservers; Datenbank, Cache und Suche sind nur im internen Netz erreichbar. Ausgehend sind nur DNS und öffentliche Adressen auf den Ports für HTTP(S), Mail und Postfach erlaubt, private Netze und die Metadaten des Hosters gesperrt: im Helm-Chart ab Werk als NetworkPolicy, mit Docker Compose über deploy/scripts/firewall.sh, das der Betreiber mit einem Befehl einrichtet. Die Vorlage für die Firewall des Servers steht in DEPLOYMENT.md. Beide Wege prüft die CI an einer echten Installation.",
               "implementation-status": {
-                "state": "partial"
+                "state": "implemented"
               },
               "links": [
                 {
@@ -7254,7 +7362,23 @@
                   "rel": "evidence"
                 },
                 {
-                  "href": "https://github.com/mandariOSS/mandari/blob/main/deploy/kubernetes/helm/mandari",
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/deploy/kubernetes/helm/mandari/templates/networkpolicy.yaml",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/deploy/scripts/firewall.sh",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/deploy/scripts/installation_rauchtest.sh",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/deploy/kubernetes/rauchtest.sh",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/DEPLOYMENT.md",
                   "rel": "evidence"
                 },
                 {
@@ -7380,17 +7504,29 @@
             {
               "component-uuid": "4c47e9a5-2020-52e6-ad39-09f44db6f1fa",
               "uuid": "7c6f217f-f89d-50bc-a723-8dd9e0b188df",
-              "description": "Sicherheitsupdates der Images (Basis-Image, Systempakete, Abhängigkeiten) kommen mit dem nächsten Release oder einer Korrektur innerhalb der Fristen. In laufenden Containern wird nichts automatisch installiert; die Aktualisierung startet der Betreiber.",
+              "description": "Die Images enthalten das ausgelieferte System. Jede Nacht prüft ein Workflow die Images der jüngsten Version; gibt es für eine Lücke in Basis-Image, Systempaketen oder Abhängigkeiten eine Korrektur, entsteht innerhalb der Fristen der Release-Politik eine Patch-Version. Sie wird automatisch eingespielt (update.sh --auto, nachts, ab Werk eingerichtet), mit Sicherung und Rückfall. Das Betriebssystem des Servers aktualisiert der Betreiber; DEPLOYMENT.md weist darauf hin.",
               "implementation-status": {
-                "state": "partial"
+                "state": "implemented"
               },
               "links": [
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/update.sh",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/install.sh",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/.github/workflows/vex.yml",
+                  "rel": "evidence"
+                },
                 {
                   "href": "https://github.com/mandariOSS/mandari/blob/main/docs/RELEASE_POLITIK.md",
                   "rel": "evidence"
                 },
                 {
-                  "href": "https://github.com/mandariOSS/mandari/blob/main/update.sh",
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/DEPLOYMENT.md",
                   "rel": "evidence"
                 }
               ]
@@ -7417,9 +7553,9 @@
             {
               "component-uuid": "4c47e9a5-2020-52e6-ad39-09f44db6f1fa",
               "uuid": "ce83ba29-7222-5156-99aa-269c235e3b8b",
-              "description": "Eine automatische Aktualisierung der Anwendung ist nicht eingebaut; update.sh aktualisiert auf Befehl des Betreibers mit Sicherung, Gesundheitsprüfung und automatischem Rückfall.",
+              "description": "install.sh richtet die automatische Installation von Patch-Versionen ein (AUTO_UPDATE=patch): Prüfung jede Nacht, Einspielen mit Sicherung, Anwendungsprüfung und automatischem Rückfall, Ergebnis per Mail. Neue Versionen mit Funktionen und Migrationen werden gemeldet und kommen nach Freigabe oder mit AUTO_UPDATE=alle. manage.py doctor zeigt den Stand. In Kubernetes hebt der Betreiber das Image-Tag automatisch an (deploy/kubernetes/README.md).",
               "implementation-status": {
-                "state": "partial"
+                "state": "implemented"
               },
               "links": [
                 {
@@ -7427,7 +7563,23 @@
                   "rel": "evidence"
                 },
                 {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/install.sh",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/mandari/apps/common/aktualisierung.py",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/mandari/apps/common/doctor/version.py",
+                  "rel": "evidence"
+                },
+                {
                   "href": "https://github.com/mandariOSS/mandari/blob/main/DEPLOYMENT.md",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/deploy/kubernetes/README.md",
                   "rel": "evidence"
                 }
               ]
@@ -9435,9 +9587,9 @@
             {
               "component-uuid": "4c47e9a5-2020-52e6-ad39-09f44db6f1fa",
               "uuid": "778384a0-fb69-54c3-997d-de88549e4006",
-              "description": "Eingehend ist HTTPS erzwungen (Weiterleitung, HSTS). Ausgehende Abrufe öffentlicher Ratsinformationssysteme nutzen unverschlüsseltes HTTP, wenn eine Quelle nichts anderes anbietet.",
+              "description": "Eingehend ist HTTPS erzwungen (Weiterleitung, HSTS). Ausgehende Abrufe bei Ratsinformationssystemen gehen immer zuerst über HTTPS und fallen nicht auf HTTP zurück, wenn der Server HTTPS kann. HTTP bleibt allein für Quellen, die nichts anderes anbieten; übertragen werden dabei nur öffentliche Daten ohne Anmeldung, der Admin weist diese Quellen aus. Organisationen können keinen eigenen Mailserver ohne TLS eintragen; ist für den Mailserver der Installation TLS abgeschaltet, warnt manage.py doctor. KI-Anbieter werden nur über HTTPS angesprochen; ein Objektspeicher außerhalb des eigenen Netzes ohne HTTPS ist eine Warnung in manage.py doctor. Zwischen den Containern einer Installation auf demselben Server bleibt der Verkehr im internen Netz.",
               "implementation-status": {
-                "state": "partial"
+                "state": "implemented"
               },
               "links": [
                 {
@@ -9446,6 +9598,26 @@
                 },
                 {
                   "href": "https://github.com/mandariOSS/mandari/blob/main/mandari/mandari/settings.py",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/shared/mandari_oparl/https_zuerst.py",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/ingestor/tests/test_https_zuerst.py",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/docs/ABRUFREGELN.md",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/mandari/apps/work/organization/services.py",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/mandari/insight_core/doctor.py",
                   "rel": "evidence"
                 }
               ]

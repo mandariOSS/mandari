@@ -47,7 +47,7 @@ zu- oder absagt, den Empfang bestätigt oder Briefe versandt sind (gremiensitzun
 {% endblock %}
 
 {% block page_content %}
-<div class="space-y-10" id="rueckmeldungen-inhalt" data-echtzeit="gremiensitzung.{{ meeting.id }}" data-echtzeit-seite="1">
+<div class="space-y-4" id="rueckmeldungen-inhalt" data-echtzeit="gremiensitzung.{{ meeting.id }}" data-echtzeit-seite="1">
     {% if letter_batches %}
     <c-rahmen.abschnitt titel="Zustellung per Brief" titel_id="briefe-titel" data-testid="briefe">
         <c-rahmen.satz eng>Serienbrief mit einem Anschreiben je Person: Anschrift, Tagesordnung und persönlicher Rückmeldelink mit QR-Code.</c-rahmen.satz>

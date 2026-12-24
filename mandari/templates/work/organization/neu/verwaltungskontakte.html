@@ -17,11 +17,11 @@ Kontext: AdministrationContactListView.
 {% endblock %}
 
 {% block work_content %}
-<div class="lg:flex lg:gap-10">
+<div class="lg:flex lg:gap-6">
     {% include "work/organization/neu/_unterpunkte.html" with seite="kontakte" %}
     <div class="min-w-0 flex-1 max-w-3xl">
         {% if admin_contacts %}
-        <ul class="divide-y divide-gray-200 dark:divide-gray-800 border-y border-gray-200 dark:border-gray-800 text-sm" data-testid="kontakte-liste">
+        <ul class="liste text-sm" data-testid="kontakte-liste">
             {% for contact in admin_contacts %}
             <li class="flex items-center justify-between gap-3 py-1.5">
                 <span class="min-w-0"><span class="font-medium text-gray-900 dark:text-white">{{ contact.label }}</span> <span class="text-gray-600 dark:text-gray-400 break-all">{{ contact.email }}</span></span>
