@@ -7,7 +7,6 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 ## [Unreleased]
 
 ### Sicherheit
-- Work, Ende-zu-Ende-Verschlüsselung: `matrix-sdk-crypto-wasm` 19.3.1 (#1982). Behebt vier als kritisch eingestufte Lücken der Bibliothek (GHSA-45gv-27rj-p9hg, GHSA-88h7-52fr-r3r8, GHSA-f7mj-mq4w-h54w, GHSA-847h-2gmw-xp5h): Ein manipulierter Server hätte sich beim Bestätigen einer Person über Emojis eine fremde Identität unterschieben und so an Schlüssel kommen können. Betroffen sind Organisationen, die die Ende-zu-Ende-Verschlüsselung eingeschaltet haben; Voraussetzung ist die Kontrolle über den Server. Die Funktionen aus den beiden anderen Meldungen (Bestätigen per QR-Code, `import_cross_signing_keys`) ruft mandari nicht auf.
 - Anwendung, Content-Security-Policy ab Werk erzwungen (#1948, #172): Der Browser führt nur noch Skripte vom eigenen Ursprung oder mit Nonce aus und kein `eval`; bisher meldete er Verstöße nur, und es galt die allgemeinere Richtlinie des Reverse Proxys. Rückweg: `CSP_ERZWINGEN=false` in der `.env`, `manage.py doctor` (neue Prüfung `csp`) warnt dann. Betreiber mit eigenem Proxy lassen den Kopf `Content-Security-Policy` der Anwendung unverändert durch (`DEPLOYMENT.md`).
 - Lieferkette, Basis-Images mit Digest (#1948): Jedes `FROM` in den Dockerfiles nennt Tag und Prüfsumme (`image:tag@sha256:…`); ein Tag kann auf ein anderes Image zeigen, eine Prüfsumme nicht. `scripts/check_image_hashes.py` lässt einen Pull Request ohne Digest scheitern, Dependabot hebt Tag und Digest wöchentlich in allen Dockerfiles. `POSTGRES_IMAGE` ersetzt die Basis von `deploy/postgres`, `deploy/backup` und `deploy/tresor` wie bisher. Das Image `mandari-postgres` entsteht nur noch aus `dev`, damit ein älterer Digest auf `main` die beweglichen Tags nicht zurücksetzt.
 - Sicherheitsplan nach Grundschutz++ (#1948): DEV.4.4 (Integrität externer Software) und DEV.4.9 (Security by Default) sind umgesetzt. Der Plan folgt dem Katalog des BSI vom 18.12.2026 mit zwei neuen Anforderungen (ASST.5.8, KONF.4.6); `scripts/ssp_erzeugen.py` liest dessen neues Format.
@@ -53,6 +52,13 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 - Work, laufende Fraktionssitzung: Das Feld „Anwesenheit“ öffnete sich nach jeder Live-Aktualisierung von selbst, lag über den Notizen und ließ sich nicht schließen (seit 0.15.0). Es bleibt jetzt zu, bis jemand es öffnet (#1967).
 - OpenID Connect, Ketten ohne Anmeldezeitpunkt (#1957): Eine Sitzung ohne gemerkten Anmeldezeitpunkt (angemeldet vor 0.13.0 und seitdem immer wieder verlängert) bekam ohne `max_age` einen Code. Die Kette dazu hatte kein `auth_time`, jede Erneuerung endete mit `invalid_grant`, und Anwendungen wie die mandari-App waren nach 15 Minuten abgemeldet. Ohne gemerkten Zeitpunkt gilt die Anmeldung jetzt immer als zu alt: Die Person meldet sich einmal neu an, mit `prompt=none` gibt es `login_required`. Bestehende Ketten ohne Zeitpunkt lassen sich weiter nicht erneuern; die Anwendung meldet sich einmal neu an.
 - Konto, Mail-Kontingente (#1923): Die Grenzen für „Passwort vergessen“, die Bestätigung der Registrierung und den Anmeldelink (Mails je Adresse und je IP-Adresse und Stunde) halten auch bei gleichzeitigen Anfragen. Bisher wurde erst geprüft und dann gezählt, gleichzeitige Anfragen konnten die Grenze so gemeinsam überschreiten.
+
+## [0.15.6] – 2026-12-24
+
+Sicherheitspatch für die Ende-zu-Ende-Verschlüsselung in Work. Keine neuen Funktionen, keine Migrationen, keine neuen Einstellungen.
+
+### Sicherheit
+- Work, Ende-zu-Ende-Verschlüsselung: `matrix-sdk-crypto-wasm` 19.3.1 (#1997). Behebt vier als kritisch eingestufte Lücken der Bibliothek (GHSA-45gv-27rj-p9hg, GHSA-88h7-52fr-r3r8, GHSA-f7mj-mq4w-h54w, GHSA-847h-2gmw-xp5h): Ein manipulierter Server konnte beim Bestätigen einer Person über Emojis eine fremde Identität unterschieben und so an Schlüssel kommen. Betroffen sind Organisationen, die die Ende-zu-Ende-Verschlüsselung eingeschaltet haben; Voraussetzung ist die Kontrolle über den Server. Die Funktionen aus den beiden anderen Meldungen (Bestätigen per QR-Code, `import_cross_signing_keys`) ruft mandari nicht auf.
 
 ## [0.15.5] – 2026-12-23
 
