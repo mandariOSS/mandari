@@ -577,6 +577,20 @@ Eine Benachrichtigung entsteht an einer Stelle (`NotificationHub.send`, `mandari
 und erscheint in mandari in der Glocke. Ob und wann dazu eine E-Mail geht, entscheidet
 `mandari/apps/work/notifications/zustellung.py` (Issue #1987).
 
+### Was die Person einstellt
+
+Profil → Benachrichtigungen, je Organisation (Push auf dem Gerät gilt für alle):
+
+- **E-Mail:** eine Auswahl – sofort, täglich, wöchentlich oder keine –, dazu die Ruhezeit für E-Mail und Push.
+- **Worüber:** sieben Bereiche (`BEREICHE` in `notifications/models.py`) mal drei Wege: in mandari, E-Mail, Push. Das
+  Kästchen eines Bereichs setzt alle seine Arten, aufgeklappt lassen sie sich einzeln wählen.
+- „In mandari“ ist die Grundlage: Ohne sie entsteht die Benachrichtigung nicht, E-Mail und Push der Art sind dann gesperrt.
+  Gesperrtes behält beim Speichern seinen Stand (`_notification_preferences_from_matrix`). Ausnahme sind Arten, deren
+  E-Mail einen eigenen Weg geht (`EIGENER_MAILWEG`): Sie lässt sich auch ohne „In mandari“ ab- und zuwählen.
+- **Push in der Organisation ausgeschaltet** (`push_enabled=False`): Dann steht über den Bereichen ein Kästchen zum
+  Einschalten. Einzelne Arten lassen sich erst danach wählen.
+- Registrierungsanfragen erscheinen immer; der Satz dazu steht nur bei Personen, die sie freischalten dürfen.
+
 ### Wann eine E-Mail geht
 
 | Einstellung der Person | E-Mail |

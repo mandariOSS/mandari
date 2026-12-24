@@ -44,7 +44,7 @@ from django.utils import timezone
 from apps.common import mail
 from apps.common.email import render_email
 
-from .models import ANNOUNCEMENT_WITHDRAWN_KEY, PREFERENCE_CATEGORIES, Notification, NotificationPreference
+from .models import ANNOUNCEMENT_WITHDRAWN_KEY, BEREICHE, PREFERENCE_CATEGORIES, Notification, NotificationPreference
 
 logger = logging.getLogger(__name__)
 
@@ -73,17 +73,6 @@ AUFGEBEN_NACH: Final = timedelta(days=1)
 KENNUNG_IM_LINK: Final = "benachrichtigung"
 
 SALZ_ABBESTELLEN: Final = "work.benachrichtigung.abbestellen"
-
-#: Überschriften der Bereiche in einer Sammelmail (Schlüssel aus ``PREFERENCE_CATEGORIES``)
-BEREICHE: Final[dict[str, str]] = {
-    "meetings": "Sitzungen und Termine",
-    "tasks": "Aufgaben",
-    "motions": "Dokumente",
-    "faction": "Interne Sitzungen",
-    "organization": "Organisation",
-    "support": "Support",
-    "system": "Mitteilungen",
-}
 
 
 # ---------------------------------------------------------------------------
@@ -504,7 +493,9 @@ def _gruppen(offen: Sequence[Notification]) -> list[dict[str, Any]]:
         }
         gruppen.setdefault(_bereich(notification.notification_type), []).append(eintrag)
     return [
-        {"titel": titel, "eintraege": gruppen[bereich]} for bereich, titel in BEREICHE.items() if bereich in gruppen
+        {"titel": titel, "eintraege": gruppen[bereich]}
+        for bereich, (titel, _inhalt) in BEREICHE.items()
+        if bereich in gruppen
     ]
 
 
