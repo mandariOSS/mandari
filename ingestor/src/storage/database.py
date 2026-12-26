@@ -51,6 +51,7 @@ from src.client.filter_notes import (
     UNFILTERED_LISTS_KEY,
 )
 from src.client.list_tally import LIST_COUNTS_KEY
+from src.client.oparl_compat import RENAMED_MEETING_PREFIX, consultation_meeting
 from src.client.source_options import SourceFetchOptions
 from src.config import settings
 from src.metrics import metrics
@@ -342,6 +343,9 @@ def _with_values(expression: Any, values: Mapping[str, Any]) -> Any:
 #: Abgelöste Kennung eines Tagesordnungspunkts in ``raw_json`` (Umstellung der Kennungen aus Sitzungsseiten,
 #: Issue #863). Der Abruf schreibt sie bei jedem Speichern wieder an den Punkt, der Rückweg findet die Zeile daran.
 PREVIOUS_ID_FIELD: Final = "mandari:previousId"
+
+#: Beratungen je Abfrage, wenn der Bestand auf die heutige Kennung der Sitzung umgestellt wird
+RELINK_PAGE: Final = 500
 
 
 def agenda_item_consultation_reference(raw: Any) -> str | None:
@@ -3819,6 +3823,19 @@ class DatabaseStorage:
             if prior is not None and unscheduled:
                 # Auch melden, wenn die Quelle die Bezüge nie an der Beratung nannte (Rückverweis des Punkts)
                 prior = replace(prior, raw_json={**prior.raw_json, **unscheduled})
+            raw_for_event: Mapping[str, Any] = consultation.raw_json or {}
+            sitzung = consultation.meeting_external_id
+            if sitzung and sitzung != raw_for_event.get("meeting"):
+                # more! rubin: Die Beratung nennt die Sitzung unter der alten Kennung (``consultation_meeting``),
+                # das Ereignis die im Bestand
+                raw_for_event = {**raw_for_event, "meeting": sitzung}
+            if prior is not None and sitzung and prior.raw_json.get("meeting") not in (None, "", sitzung):
+                # Verglichen wird mit der Sitzung, die die Zeile bisher nannte, nicht mit der in den Rohdaten: Der
+                # nachgezogene Verweis gilt einmal als Änderung, danach nicht mehr
+                bisher: str | None = sitzung
+                if stored is None:
+                    bisher = await self._stored_meeting_reference(session, consultation.external_id)
+                prior = replace(prior, raw_json={**prior.raw_json, "meeting": bisher})
             # Ohne Änderung bleiben ``modified`` und ``updated_at`` stehen (Issue #1229)
             keep = (
                 emit
@@ -3827,7 +3844,7 @@ class DatabaseStorage:
                     prior,
                     ris_events.consultation_events(
                         consultation.id,
-                        consultation.raw_json or {},
+                        raw_for_event,
                         prior,
                         paper_id=paper_id,
                         paper_external_id=consultation.paper_external_id,
@@ -3863,7 +3880,6 @@ class DatabaseStorage:
                         .values(agenda_item_external_id=linked[1])
                     )
             if emit:
-                raw_for_event: Mapping[str, Any] = consultation.raw_json or {}
                 agenda_item_id = row[2] if agenda_ref else None
                 if linked is not None:
                     raw_for_event = {**raw_for_event, "agendaItem": linked[1]}
@@ -3901,6 +3917,161 @@ class DatabaseStorage:
             return None
         kennung = beratungsschritte.schritt_kennung(consultation.external_id, punkt)
         return consultation.model_copy(update={"id": self.id_bases.id(kennung), "external_id": kennung})
+
+    @staticmethod
+    async def _stored_meeting_reference(session: AsyncSession, consultation_external_id: str) -> str | None:
+        """Sitzung, die die Zeile einer Beratung vor dem Upsert nennt."""
+        found = await session.execute(
+            select(OParlConsultation.meeting_external_id).where(
+                OParlConsultation.external_id == consultation_external_id
+            )
+        )
+        return found.scalar_one_or_none()
+
+    async def link_consultations_to_papers(self, source_id: UUID, *, apply: bool = True) -> int:
+        """
+        Beratungen einer Quelle ohne Vorlage mit der Vorlage verbinden, die sie nennen und die inzwischen im Bestand
+        steht (Issue #2000). Kam die Beratung vor ihrer Vorlage und blieb danach unverändert, fehlte die Verbindung auf
+        Dauer. Eine Transaktion mit den Ereignissen, keine Abrufe. ``apply=False`` zählt nur. Rückgabe: Zahl der
+        Beratungen.
+        """
+        kommunen = select(OParlBody.id).where(OParlBody.source_id == source_id).scalar_subquery()
+        bedingung = and_(
+            OParlConsultation.body_id.in_(kommunen),
+            OParlConsultation.paper_id.is_(None),
+            OParlConsultation.deleted.isnot(True),
+            OParlPaper.external_id == OParlConsultation.paper_external_id,
+            OParlPaper.body_id.in_(kommunen),
+            OParlPaper.deleted.isnot(True),
+        )
+        async with self.get_session() as session:
+            if not apply:
+                found = await session.execute(select(func.count()).select_from(OParlConsultation).where(bedingung))
+                return int(found.scalar_one())
+            verbunden = (
+                await session.execute(
+                    update(OParlConsultation)
+                    .where(bedingung)
+                    .values(paper_id=OParlPaper.id, updated_at=func.now(), public_modified_at=func.now())
+                    .returning(*_consultation_link_returning())
+                    .execution_options(synchronize_session=False)
+                )
+            ).all()
+            for row in verbunden:
+                await self._emit_consultation_relink(session, row, paper_linked=True)
+            await session.commit()
+            return len(verbunden)
+
+    async def relink_renamed_meetings(self, body_id: UUID, *, apply: bool = True) -> int:
+        """
+        Beratungen einer Kommune, die ihre Sitzung noch unter der alten Kennung nennen (more! rubin,
+        ``consultation_meeting``), auf die heutige umstellen. Nur Bestand, keine Abrufe; ein zweiter Lauf findet nichts
+        mehr. ``apply=False`` zählt nur. Rückgabe: Zahl der Beratungen.
+
+        Je Beratung eine Transaktion mit Ereignis, die nur den Verweis schreibt, und nur, solange Sitzung und Punkt noch
+        die gelesenen sind und die Beratung steht: Ein gleichzeitiger Abgleich behält damit recht.
+        """
+        zahl = 0
+        nach = ""
+        while True:
+            async with self.get_session() as session:
+                seite = (
+                    await session.execute(
+                        select(
+                            OParlConsultation.external_id,
+                            OParlConsultation.meeting_external_id,
+                            OParlConsultation.agenda_item_external_id,
+                        )
+                        .where(
+                            OParlConsultation.body_id == body_id,
+                            OParlConsultation.external_id > nach,
+                            OParlConsultation.deleted.isnot(True),
+                            OParlConsultation.agenda_item_external_id.contains(
+                                f"/agendaItem/{RENAMED_MEETING_PREFIX}", autoescape=True
+                            ),
+                            OParlConsultation.meeting_external_id.contains("/meeting/"),
+                            ~OParlConsultation.meeting_external_id.contains(
+                                f"/meeting/{RENAMED_MEETING_PREFIX}", autoescape=True
+                            ),
+                        )
+                        .order_by(OParlConsultation.external_id)
+                        .limit(RELINK_PAGE)
+                    )
+                ).all()
+            for kennung, bisher, punkt in seite:
+                sitzung = consultation_meeting({"meeting": bisher, "agendaItem": punkt})
+                if sitzung == bisher:
+                    continue
+                if not apply or await self._relink_meeting(kennung, bisher, punkt, sitzung):
+                    zahl += 1
+            if len(seite) < RELINK_PAGE:
+                return zahl
+            nach = seite[-1][0]
+
+    async def _relink_meeting(self, consultation_external_id: str, old: str, agenda_item: str, new: str | None) -> bool:
+        """Sitzung einer Beratung von ``old`` auf ``new`` umstellen, wenn die Zeile noch so steht; ob geschrieben."""
+        async with self.get_session() as session:
+            found = await session.execute(
+                update(OParlConsultation)
+                .where(
+                    OParlConsultation.external_id == consultation_external_id,
+                    OParlConsultation.meeting_external_id == old,
+                    OParlConsultation.agenda_item_external_id == agenda_item,
+                    OParlConsultation.deleted.isnot(True),
+                )
+                .values(meeting_external_id=new, updated_at=func.now(), public_modified_at=func.now())
+                .returning(*_consultation_link_returning(), OParlConsultation.agenda_item_external_id)
+            )
+            row = found.first()
+            if row is None:
+                return False
+            await self._emit_consultation_relink(session, row[:-1], previous_meeting=old, agenda_item=row[-1])
+            await session.commit()
+            return True
+
+    async def _emit_consultation_relink(
+        self,
+        session: AsyncSession,
+        row: Sequence[Any],
+        *,
+        previous_meeting: str | None = None,
+        agenda_item: str | None = None,
+        paper_linked: bool = False,
+    ) -> None:
+        """
+        Ereignis zu einem im Bestand nachgezogenen Bezug einer Beratung (``_consultation_link_returning``, Zeile nach
+        dem Schreiben): neue Sitzung (``previous_meeting``: die bisherige) oder erstmals ihre Vorlage. Für eine aus
+        Datenschutzgründen zurückgenommene Beratung kein Ereignis.
+        """
+        consultation_id, body_id, raw, paper_id, paper_external_id, meeting_external_id, reason = row
+        if reason == ris_events.REASON_PRIVACY or not await self._events_for(session, body_id):
+            return
+        jetzt: dict[str, Any] = dict(raw) if isinstance(raw, Mapping) else {}
+        if meeting_external_id:
+            jetzt["meeting"] = meeting_external_id
+        if agenda_item:
+            jetzt["agendaItem"] = agenda_item
+        punkt = jetzt.get("agendaItem") or jetzt.get("agendaitem")
+        agenda_item_id = None
+        if isinstance(punkt, str):
+            found = await session.execute(
+                select(OParlAgendaItem.id).where(
+                    OParlAgendaItem.external_id == punkt, _owned_by_source_of(OParlAgendaItem, body_id)
+                )
+            )
+            agenda_item_id = found.scalar_one_or_none()
+        vorher = {**jetzt, "meeting": previous_meeting} if previous_meeting else jetzt
+        drafts = ris_events.consultation_events(
+            consultation_id,
+            jetzt,
+            ris_events.Prior(raw_json=vorher, deleted=False, deletion_reason=reason),
+            paper_id=paper_id,
+            paper_external_id=paper_external_id,
+            ids=self.id_bases,
+            agenda_item_id=agenda_item_id,
+            paper_linked=paper_linked,
+        )
+        await self._emit(session, body_id, drafts)
 
     @staticmethod
     async def _no_longer_scheduled(

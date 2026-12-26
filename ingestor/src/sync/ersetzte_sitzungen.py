@@ -30,10 +30,12 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+from src.client.oparl_compat import RENAMED_MEETING_PREFIX
+
 #: Schlüssel in ``sync_config``: ``false`` schaltet das Markieren für die Quelle aus
 SCHALTER = "ersetzte_sitzungen"
 #: Vorsatz, den more! rubin der Kennung einer Sitzung und ihrer Punkte nach dem Termin gibt
-VORSATZ = "ni_"
+VORSATZ = RENAMED_MEETING_PREFIX
 
 
 def eingeschaltet(sync_config: Mapping[str, Any] | None) -> bool:
