@@ -46,6 +46,7 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 - Ingestor, SessionNet-Listen ohne Treffer (#2000): HTTP 401 auf eine gefilterte Liste ohne Änderungen gilt nach einer Gegenprobe als leeres Ergebnis. Bisher las mandari dann jedes Mal die ganze Liste, in Köln bis zum Ende des Zeitfensters.
 - Ingestor, Vollabgleich (#2000): Er fragt Objekte einzeln ab, die in vollständig gelesenen Listen fehlen, und markiert sie als gelöscht, wenn die Quelle sie verneint. Gremien, die nur Sitzungen nennen, lädt er nach.
 - Sitzungen ohne bekanntes Ende (#2000): ALLRIS trägt dann 23:59:59 oder 00:00 Uhr des Folgetags ein, und mandari zeigte etwa „17:00 bis 23:59 Uhr“. Solche Zeiten gelten jetzt als nicht angegeben, der Bestand zieht mit dem nächsten Vollabgleich nach.
+- Dateityp aus ALLRIS (#2000): Die Quelle nennt nur „pdf“. Die OParl-Schnittstelle gibt jetzt `application/pdf` aus, und die Dokumentliste in Work zeigt das PDF-Symbol.
 - Betriebsmonitor, Datenabgleich (#2000): Vorlagen, die more! rubin mehrfach nennt (Darmstadt, Kreis Recklinghausen, Regionalverband Ruhr), gelten nicht mehr als Lücke; gezählt werden verschiedene Objekte.
 - Work, Glocke (#1987): Wer eine Benachrichtigung aus der Glocke öffnete, hatte sie danach weiter als ungelesen. Sie gilt jetzt als gelesen, auch beim Öffnen in einem neuen Tab.
 - Work, Einstellungen der Benachrichtigungen (#1987): Bei ausgeschalteten E-Mails zeigte die Seite alle Arten als abgewählt, und Speichern wählte sie wirklich ab. Die eigene Auswahl bleibt jetzt stehen und gilt wieder, sobald E-Mails eingeschaltet sind.
