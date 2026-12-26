@@ -2396,6 +2396,8 @@ class DatabaseStorage:
             }
             owned = _owned_by_source_of(OParlMeeting, body_id)
             stored = await self._stored_if_same(session, OParlMeeting, values, update_set, where=owned)
+            if stored is not None and await self._organizations_of(session, stored[0]) != set(org_ids):
+                stored = None  # Neue Zuordnung der Gremien: unter der Sperre schreiben wie jede andere Änderung
             emit = await self._events_for(session, body_id)
             prior = await self._prior(session, OParlMeeting, meeting.external_id, lock=stored is None) if emit else None
             emit = emit and not _withheld(prior)
@@ -2414,7 +2416,7 @@ class DatabaseStorage:
             row = stored or await self._upserted(session, stmt, "meeting", meeting.external_id)
             meeting_id = row[0]
             # Link M2M organizations from raw_json, vor dem Commit
-            organizations_changed = await self._link_meeting_organizations(
+            organizations_changed = stored is None and await self._link_meeting_organizations(
                 session, meeting_id, org_ids, compare=prior is not None
             )
             if keep and organizations_changed:
@@ -2449,6 +2451,15 @@ class DatabaseStorage:
 
             return meeting_id
 
+    @staticmethod
+    async def _organizations_of(session: AsyncSession, meeting_id: UUID) -> set[UUID]:
+        """Gremien, die der Sitzung zugeordnet sind (``oparl_meetings_organizations``)."""
+        found = await session.execute(
+            text("SELECT oparlorganization_id FROM oparl_meetings_organizations WHERE oparlmeeting_id = :mid"),
+            {"mid": meeting_id},
+        )
+        return {row[0] for row in found}
+
     async def _link_meeting_organizations(
         self,
         session: AsyncSession,
@@ -2476,11 +2487,7 @@ class DatabaseStorage:
                 {"mid": meeting_id},
             )
             return removed.first() is not None
-        before = await session.execute(
-            text("SELECT oparlorganization_id FROM oparl_meetings_organizations WHERE oparlmeeting_id = :mid"),
-            {"mid": meeting_id},
-        )
-        if {row[0] for row in before} == set(org_ids):
+        if await self._organizations_of(session, meeting_id) == set(org_ids):
             return False
         # Clear existing M2M links
         await session.execute(
