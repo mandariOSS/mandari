@@ -377,9 +377,10 @@ async def test_vermerk_wird_einmal_am_tag_neu_geprueft(netz):
 
 async def test_muenster_401_mit_carry_modified_since(netz):
     """
-    Münster: ``organization`` und ``agendaitem`` antworten auf den Filter mit HTTP 401 (33-mal je Nacht), Vorlagen
-    filtert die Quelle, verliert den Filter aber in ``links.next`` (``carry_modified_since``). Nach dem ersten Lauf
-    kommen die beiden Listen ohne Filter und ohne 401; die Vorlagen bleiben auf jeder Seite gefiltert.
+    ``organization`` und ``agendaitem`` antworten auf jeden Filter mit HTTP 401, auch in der Gegenprobe mit altem
+    Zeitpunkt (sonst hieße 401 nur „keine Treffer“, ``test_sessionnet_leere_treffer.py``). Vorlagen filtert die
+    Quelle, verliert den Filter aber in ``links.next`` (``carry_modified_since``). Nach dem ersten Lauf kommen die
+    beiden Listen ohne Filter und ohne 401; die Vorlagen bleiben auf jeder Seite gefiltert.
     """
     muenster = Ris(MUENSTER)
     muenster.lehnt_ab = {"organization": 401, "agendaitem": 401}
@@ -394,7 +395,8 @@ async def test_muenster_401_mit_carry_modified_since(netz):
 
     result = await _abgleich(orchestrator, muenster)
     assert result.success and result.errors == [], result.errors
-    assert muenster.filter_je_anfrage("organization") == [True, False, False]  # 401, dann zwei Seiten ohne Filter
+    # 401, Gegenprobe ebenfalls 401, dann zwei Seiten ohne Filter
+    assert muenster.filter_je_anfrage("organization") == [True, True, False, False]
     assert muenster.filter_je_anfrage("paper") == [True, True]  # Folgeseite mit angehängtem Filter
 
     # Zweiter Lauf: keine Anfrage mit 401 mehr, die übrigen Listen weiter gefiltert

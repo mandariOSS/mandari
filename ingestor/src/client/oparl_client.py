@@ -13,7 +13,6 @@ Features:
 
 import asyncio
 import contextlib
-import hashlib
 import json
 import time
 from collections import deque
@@ -32,6 +31,7 @@ from src.circuit_breaker import CircuitBreaker, CircuitBreakerConfig, CircuitOpe
 from src.client import redirects
 from src.client.filter_notes import FilterNotes
 from src.client.host_pacing import host_pacer
+from src.client.list_tally import ListCount, ListTally
 from src.client.oparl_compat import is_oparl_error, modified_since_dropped, oparl_error_message, sdnet_empty_list
 from src.client.robots import robots_gate
 from src.config import settings
@@ -130,40 +130,15 @@ def _is_list_page(data: Any) -> bool:
     return isinstance(data, list) or (isinstance(data, dict) and isinstance(data.get("data"), list))
 
 
+#: Änderungszeitpunkt der Gegenprobe zu einem abgelehnten Filter: davor liegt kein Objekt (``_filter_accepted``)
+FILTER_CONTROL_SINCE = datetime(1990, 1, 1, tzinfo=UTC)
+
+#: So lange wartet der Client höchstens auf eine Antwort, wenn ein Server die einfache Zeitgrenze überschreitet
+#: (``_extend_timeout``)
+READ_TIMEOUT_MAX = 180.0
+
 #: Fehlertext einer Liste, deren Folgeseiten mit immer neuer Adresse dieselben Einträge liefern (Issue #1088)
 REPEATED_PAGES_ERROR = "Folgeseiten liefern immer dieselben Einträge (Liste im Kreis)"
-
-
-#: Zeitstempel, die beim Vergleich von Einträgen mit Platzhalter-Kennung nicht zählen (``page_keys``)
-_STAMP_FIELDS = frozenset({"created", "modified"})
-
-
-def page_keys(items: list[Any]) -> frozenset[str]:
-    """
-    Schlüssel der Einträge einer Seite für die Kreis-Erkennung (Issue #1088): die Kennung (``id``).
-
-    Trägt eine Kennung auf einer Seite verschiedene Einträge, benennt sie kein Objekt, sondern ist ein Platzhalter: Die
-    Stadt Münster liefert gelöschte Beratungen als ``…/consultations/0`` (Vorlage ``vo/0``, Sitzung ``0``), oft
-    seitenweise. Solche Einträge zählen über ihren Inhalt; sonst sähe jede dieser Seiten wie eine Wiederholung der
-    vorigen aus, und die Liste bräche ab, obwohl jede Seite neue Einträge bringt. Gleiche Kopien eines Eintrags
-    zählen weiter als seine Kennung: Liefert die Quelle abwechselnd ``[A]`` und ``[A, A]``, ist das eine
-    Wiederholung. Wiederholt die Quelle Platzhalter wörtlich, gleicht auch der Inhalt, und die Erkennung greift wie
-    bisher. ``created`` und ``modified`` zählen dabei nicht: Manche Quellen stempeln sie mit dem Zeitpunkt des Abrufs
-    (more! rubin, Issue #122), eine Wiederholung sähe sonst jedes Mal neu aus. Einträge ohne Kennung zählen nicht.
-    """
-    contents: dict[str, set[str]] = {}
-    for item in items:
-        if isinstance(item, dict) and isinstance(item.get("id"), str):
-            content = {name: value for name, value in item.items() if name not in _STAMP_FIELDS}
-            canonical = json.dumps(content, sort_keys=True, ensure_ascii=False, separators=(",", ":"), default=str)
-            contents.setdefault(item["id"], set()).add(hashlib.sha256(canonical.encode("utf-8")).hexdigest())
-    keys: set[str] = set()
-    for item_id, digests in contents.items():
-        if len(digests) == 1:
-            keys.add(item_id)
-        else:
-            keys.update(f"inhalt:{digest}" for digest in digests)
-    return frozenset(keys)
 
 
 def unique_page_ids(items: list[Any]) -> tuple[str, ...]:
@@ -462,8 +437,13 @@ class OParlClient:
         robots_override: RobotsOverride | None = None,
         fetch_deadline: datetime | None = None,
         filter_notes: FilterNotes | None = None,
+        tombstone_delay: timedelta | None = None,
     ) -> None:
         self.max_concurrent = max_concurrent
+        # Reifezeit für Löschmarken (sync_config["loeschmarken_reife_stunden"]): jüngere gibt fetch_list nicht weiter
+        self.tombstone_delay = tombstone_delay
+        #: Kennungen der zurückgehaltenen Löschmarken dieses Clients
+        self.held_tombstones: set[str] = set()
         # Vermerke „filtert nicht“ der Quelle, je Liste und für Server, deren Filter sie ganz ignoriert (Issue #1041).
         # Gehören der Quelle dieses Clients; der Orchestrator lädt sie aus ihrer sync_config und speichert sie dort.
         self.filter_notes = filter_notes if filter_notes is not None else FilterNotes()
@@ -471,6 +451,8 @@ class OParlClient:
         # fetch_list keine Seite mehr und die Prüfung des Filters unterbleibt (``deadline_passed``)
         self.fetch_deadline = fetch_deadline
         self.timeout = timeout or settings.oparl_request_timeout
+        #: Längere Zeitgrenze je Host, solange er sie braucht (``_extend_timeout``)
+        self._read_timeouts: dict[str, float] = {}
         # Wartezeit je Abrufplatz vor jeder Anfrage (OPARL_WAIT_TIME); bei max_concurrent Plätzen bis zu
         # max_concurrent / wait_time Anfragen je Sekunde
         self.wait_time = settings.oparl_wait_time if wait_time is None else wait_time
@@ -500,6 +482,8 @@ class OParlClient:
         # Listen (Adresse wie an fetch_list übergeben), die an ``max_pages`` endeten, obwohl die Quelle eine weitere
         # Seite nannte; Wert ist die nicht mehr angefragte Folgeseite (Issue #869). Ohne Eintrag war die Liste ganz.
         self.page_limit_lists: dict[str, str] = {}
+        # Zählung der Listen, die dieser Client ganz und ohne Filter gelesen hat (Adresse wie an fetch_list übergeben)
+        self.list_counts: dict[str, ListCount] = {}
 
         # Hosts, die jede Anfrage per http:// auf dieselbe Adresse per https:// umleiten (Issue #1431): ALLRIS 4 nennt
         # Kennungen und Folgeseiten mit http://, der Server leitet jede auf https:// um. Nach der ersten solchen
@@ -934,6 +918,8 @@ class OParlClient:
                 except (httpx.RequestError, httpx.TimeoutException) as e:
                     last_error = str(e)
                     timed_out = isinstance(e, httpx.TimeoutException)
+                    if isinstance(e, httpx.ReadTimeout):
+                        self._extend_timeout(url)
                     error_type = "timeout" if timed_out else "request_error"
                     metrics.record_http_error(self.source_name, error_type)
 
@@ -951,6 +937,7 @@ class OParlClient:
             unexpected = False
 
         self.stats.errors += 1
+        self._read_timeouts.pop(urlparse(url).netloc, None)
         health = self.host_health.get(urlparse(url).netloc)
         series = health is not None and health.server_error_series
         return FetchResult(
@@ -962,6 +949,27 @@ class OParlClient:
             timed_out=timed_out,
             retries_exhausted=not unexpected,
         )
+
+    def _read_timeout(self, url: str) -> float:
+        """Zeitgrenze der nächsten Anfrage an den Host; eine verlängerte endet spätestens mit dem Zeitfenster."""
+        seconds = self._read_timeouts.get(urlparse(url).netloc, self.timeout)
+        if self.fetch_deadline is not None:
+            left = (self.fetch_deadline - datetime.now(UTC)).total_seconds()
+            seconds = max(self.timeout, min(seconds, left))
+        return seconds
+
+    def _extend_timeout(self, url: str) -> None:
+        """
+        Nach einer Zeitüberschreitung länger warten: doppelt so lange, höchstens ``READ_TIMEOUT_MAX``.
+
+        SD.NET RIM rechnet an einer Seite der Sitzungsliste bis zu 82 Sekunden (Merzenich, 26.12.2026). Drei Versuche
+        mit derselben Grenze lassen den Server dreimal umsonst rechnen, und der Vollabgleich kommt nie über die Seite
+        hinaus. Antwortet der Host in der längeren Zeit, gilt sie bis zum Ende des Laufs; antwortet er auch dann
+        nicht, beginnt die nächste Adresse wieder mit der einfachen (``_fetch_with_retry``).
+        """
+        host = urlparse(url).netloc
+        current = self._read_timeouts.get(host, self.timeout)
+        self._read_timeouts[host] = max(current, min(current * 2, READ_TIMEOUT_MAX))
 
     def _half_open_wait(self, remaining: float) -> float | None:
         """
@@ -1014,7 +1022,9 @@ class OParlClient:
             try:
                 response = await redirects.send(
                     self._client,
-                    self._client.build_request("GET", url, headers=headers),
+                    self._client.build_request(
+                        "GET", url, headers=headers, timeout=httpx.Timeout(self.timeout, read=self._read_timeout(url))
+                    ),
                     before_redirect=redirects.check_and_pace(
                         self._client,
                         user_agent=self.user_agent,
@@ -1165,12 +1175,15 @@ class OParlClient:
                 ``ListFetchError``, nie eine leere Scheibe.
 
         Beantwortet SD.NET RIM die gefilterte erste Seite mit HTTP 404 und Code 802, ist die Liste leer und
-        vollständig (Issue #1034, ``filtered_empty_lists``).
+        vollständig (Issue #1034, ``filtered_empty_lists``). Dasselbe gilt für HTTP 401 von SessionNet auf den Filter,
+        wenn eine Gegenprobe mit einem alten Zeitpunkt Einträge liefert (``_filter_accepted``).
+
+        Eine ganz und ohne Filter gelesene Liste steht mit ihrer Zählung in ``list_counts``.
 
         Eine Liste im Kreis bricht mit ``ListFetchError`` ab: ``links.next`` verweist auf eine schon gelesene Seite
         (Issue #869), oder zwei Seiten in Folge bringen keine Kennung, die nicht schon auf ihrer vorigen Seite stand,
         und die Quelle nennt noch eine Folgeseite (Issue #1088; mit ``next_page`` zählt die vorliegende erste Seite
-        nicht mit).
+        nicht mit). Nennt die Liste ihre Objekte je Verwendung, gilt eine höhere Grenze (``ListTally``).
 
         Yields:
             Lists of items from each page
@@ -1180,14 +1193,13 @@ class OParlClient:
         requested_url = url
         self.filtered_empty_lists.discard(requested_url)
         self.page_limit_lists.pop(requested_url, None)
+        self.list_counts.pop(requested_url, None)
+        tally = ListTally()
         url = self._with_list_params(url, self.list_params)
         current_url: str | None = url
         pages_fetched = 0
         # Gelesene Seiten: Verweist links.next auf eine davon, liefe die Liste im Kreis (Issue #869)
         read_pages: set[str] = set()
-        # Kennungen der zuletzt gelesenen Seite mit Kennungen und Seiten in Folge ohne neue Kennung (Issue #1088)
-        previous_ids: frozenset[str] = frozenset()
-        stale_pages = 0
         # Zuletzt ganz gelesene Seite (Fortsetzung eines am Fensterende abgebrochenen Vollabgleichs)
         last_page_url: str | None = None
         last_page_ids: tuple[str, ...] = ()
@@ -1243,6 +1255,16 @@ class OParlClient:
                 and result.status_code in (400, 401, 403)
                 and result.error_kind != ERROR_KIND_UA_BLOCKED  # Sperre, kein Capability-Problem
             ):
+                if result.status_code == 401 and await self._filter_accepted(url):
+                    # SessionNet (Köln, Münster): HTTP 401 heißt „keine Treffer“. Leere, vollständige Liste
+                    console.print(f"[dim]{url}: keine Treffer für den Filter (SessionNet: HTTP 401)[/dim]")
+                    self.filtered_empty_lists.add(requested_url)
+                    if notes.clear_list(requested_url):
+                        console.print(f"[green]{url}: Liste filtert mit modified_since, Vermerk gelöscht[/green]")
+                    break
+                if self.deadline_passed():
+                    # Fenster während der Gegenprobe abgelaufen: kein Befund über den Filter
+                    raise FetchWindowClosedError(url, current_url, last_page_url, last_page_ids)
                 console.print(
                     f"[yellow]{url}: modified_since abgelehnt (HTTP {result.status_code}) — diese Liste ohne Filter, "
                     f"vermerkt bis zur Prüfung in einem Tag[/yellow]"
@@ -1376,16 +1398,12 @@ class OParlClient:
             # Extract items - handle multiple OParl response formats
             items = self._extract_items(result.data)
 
-            # Bringt die Seite keine Kennung, die nicht schon auf der vorigen stand, zählt sie als Wiederholung;
-            # Seiten ohne Kennungen zählen nicht (Issue #1088). Nur die vorige Seite, kein Speicher über die Liste.
-            page_ids = page_keys(items)
-            if page_ids:
-                stale_pages = stale_pages + 1 if page_ids <= previous_ids else 0
-                previous_ids = page_ids
+            tally.add(items, result.data.get("pagination") if isinstance(result.data, dict) else None)
 
-            if items:
-                self.stats.objects_processed += len(items)
-                yield items
+            settled = self._without_fresh_tombstones(items)
+            if settled:
+                self.stats.objects_processed += len(settled)
+                yield settled
             # Fortsetzungsseite ist nur eine Folgeseite: Die erste Seite (mit ``list_params`` und Filtern) fragt ein
             # neuer Lauf ohnehin an, als Fortsetzung liefe sie im Kreis (``read_pages``)
             if next_page is not None or pages_fetched > 1:
@@ -1428,7 +1446,7 @@ class OParlClient:
             # Immer neue Adressen, aber dieselben Einträge (OWL-IT, Issue #1088): Zwei Seiten in Folge ohne neue
             # Kennung gegenüber ihrer vorigen Seite, und die Quelle nennt noch eine weitere. Objektlisten haben keine
             # Seitengrenze, sie liefen sonst endlos im Takt des Hosts.
-            if current_url and stale_pages >= 2:
+            if current_url and tally.circular:
                 console.print(
                     f"[red]Liste {url} läuft im Kreis: Folgeseiten liefern immer dieselben Einträge ({page_url})[/red]"
                 )
@@ -1436,6 +1454,63 @@ class OParlClient:
                 raise ListFetchError(
                     url, current_url, self._loop_result(current_url, result.status_code, error=REPEATED_PAGES_ERROR)
                 )
+
+        # Ganz gelesen, ohne Filter und ab der ersten Seite: Zählung für den Datenabgleich festhalten
+        filtered = modified_since or modified_until or _has_list_filter(url) or _LIST_FILTERS & self.list_params.keys()
+        whole = not filtered and next_page is None
+        if whole and pages_fetched and requested_url not in self.page_limit_lists:
+            self.list_counts[requested_url] = tally.count()
+
+    def _without_fresh_tombstones(self, items: list[Any]) -> list[Any]:
+        """
+        Einträge ohne Löschmarken, die jünger als die Reifezeit der Quelle sind (``tombstone_delay``).
+
+        ALLRIS 4 (Bonn, Osnabrück) meldet alle zwei Stunden einzelne Objekte als gelöscht und nimmt das im nächsten
+        Durchlauf still zurück: mit dem alten ``modified``, also in keiner Änderungsliste. Sofort übernommen, fehlte
+        jedes davon bis zum nächsten Vollabgleich (Bonn im Dezember 2026: 15.948 TOPs, 13.411 Dateien). Eine echte
+        Löschung behält ihren Zeitpunkt; das Änderungsfenster reicht über die Reifezeit zurück
+        (``SourceFetchOptions.modified_since_margin``), ein späterer Lauf übernimmt sie also. Ohne lesbaren Zeitpunkt
+        oder mit einem Zeitpunkt weit in der Zukunft gilt die Löschmarke sofort.
+        """
+        settled = []
+        for item in items:
+            if self.fresh_tombstone(item):
+                self.held_tombstones.add(str(item.get("id") or ""))
+            else:
+                settled.append(item)
+        return settled
+
+    def fresh_tombstone(self, item: Any) -> bool:
+        """Löschmarke, die nach der Reifezeit der Quelle noch nicht gilt (``_without_fresh_tombstones``)?"""
+        if self.tombstone_delay is None or not isinstance(item, dict) or item.get("deleted") is not True:
+            return False
+        stated = item.get("modified")
+        modified = parse_datetime(stated) if isinstance(stated, str) else None
+        if modified is None:
+            return False
+        if modified.tzinfo is None:
+            modified = modified.replace(tzinfo=UTC)
+        now = datetime.now(UTC)
+        return now - self.tombstone_delay < modified < now + timedelta(days=1)
+
+    async def _filter_accepted(self, url: str) -> bool:
+        """
+        Gegenprobe zu HTTP 401 auf ``modified_since``: Liefert dieselbe Liste mit einem Zeitpunkt vor allen Objekten
+        Einträge, wertet die Quelle den Filter aus, und die 401 hieß „keine Treffer“.
+
+        SessionNet-OParl (Köln, Münster) beantwortet jede leere Trefferliste mit HTTP 401 („Unauthorized“). Als
+        abgelehnter Filter gewertet läse jeder Lauf ohne Änderungen die ganze Liste: in Köln fast jede Nacht 43.650
+        Vorlagen, sodass das Abruffenster für den Vollabgleich nie reichte. Eine Anfrage je leerer Liste.
+        """
+        if self.deadline_passed():
+            return False
+        control = await self.fetch(self._append_modified_since(url, FILTER_CONTROL_SINCE), use_cache=False)
+        data = control.data
+        if control.error or is_oparl_error(data) or not _is_list_page(data):
+            return False
+        if isinstance(data, dict) and not self.carry_modified_since and modified_since_dropped(data.get("links")):
+            return False
+        return bool(self._extract_items(data))
 
     @staticmethod
     def _loop_result(page_url: str, status_code: int = 0, *, error: str | None = None) -> FetchResult:
@@ -1455,7 +1530,7 @@ class OParlClient:
         Prüft mit einer Anfrage, ob die Quelle eine Liste mit ``modified_since`` filtert.
 
         Unabhängig vom bisherigen Befund des Hosts (der Parameter wird immer gesendet). Ergebnis:
-        ``supported`` (auch, wenn SD.NET RIM „keine Treffer“ meldet, Issue #1034), ``unsupported`` (HTTP
+        ``supported`` (auch, wenn SD.NET RIM oder SessionNet „keine Treffer“ melden), ``unsupported`` (HTTP
         400/401/403), ``ignored`` (Filter fehlt in den Listen-Links oder die erste Seite enthält Objekte, die vor
         ``since`` zuletzt geändert wurden) oder ``inconclusive``.
         """
@@ -1467,6 +1542,10 @@ class OParlClient:
             return MODIFIED_SINCE_INCONCLUSIVE  # Sperre oder Störung, kein Befund zum Filter
         if result.status_code == 404 and sdnet_empty_list(result.error_data):
             return MODIFIED_SINCE_SUPPORTED  # leere Liste nach dem Filter: Die Quelle wertet ihn aus
+        if result.status_code == 401 and await self._filter_accepted(
+            self._with_list_params(list_url, self.list_params)
+        ):
+            return MODIFIED_SINCE_SUPPORTED  # SessionNet: HTTP 401 heißt „keine Treffer“
         if result.status_code in (400, 401, 403):
             return MODIFIED_SINCE_UNSUPPORTED
         data = result.data

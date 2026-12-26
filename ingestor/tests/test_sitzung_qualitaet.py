@@ -164,6 +164,20 @@ def test_ende_nur_nach_dem_beginn() -> None:
     assert plausibles_ende(start, ohne_zone) == ohne_zone
 
 
+def test_ende_des_tages_heisst_ohne_ende() -> None:
+    # ALLRIS: 23:59:59 am Sitzungstag oder 00:00 am Folgetag (Ortszeit), wenn die Sitzung kein Ende hat
+    for tag, versatz in (("2026-12-14", "+01:00"), ("2026-07-02", "+02:00")):
+        start = datetime.fromisoformat(f"{tag}T17:00:00{versatz}")
+        mitternacht = datetime.fromisoformat(f"{tag}T00:00:00{versatz}") + timedelta(days=1)
+        for ende in (mitternacht, mitternacht - timedelta(seconds=1), mitternacht - timedelta(minutes=1)):
+            assert plausibles_ende(start, ende) is None
+            assert plausibles_ende(start, ende.astimezone(UTC)) is None
+        for ende in (mitternacht - timedelta(minutes=2), mitternacht + timedelta(minutes=5)):
+            assert plausibles_ende(start, ende) == ende
+        # Späte Sitzung, die wirklich um Mitternacht endet
+        assert plausibles_ende(mitternacht - timedelta(hours=1), mitternacht) == mitternacht
+
+
 # ---- Im Abruf: Processor und Ereignis ------------------------------------------------------------------------------
 
 

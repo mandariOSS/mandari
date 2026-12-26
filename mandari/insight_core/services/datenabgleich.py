@@ -81,6 +81,8 @@ SCHWELLEN: Final[dict[str, dict[str, tuple[int, float]]]] = {
     "vorlage_ohne_dateien": {"critical": (10, 0.10), "warning": (3, 0.03)},
     # Abgleich mit der Quelle: Objekte, die uns fehlen (``totalElements`` minus Bestand)
     "fehlbestand": {"critical": (100, 0.20), "warning": (20, 0.10)},
+    # Abgleich mit der Quelle: Objekte, die sie führt und die im Bestand als gelöscht stehen
+    "geloescht": {"warning": (100, 0.10)},
 }
 #: Datenstand der Kommune: auffällig bzw. kritisch ab diesem Alter (kritisch: Fenster des Änderungsabgleichs)
 STAND_AUFFAELLIG: Final = timedelta(days=3)
@@ -546,7 +548,20 @@ def _bewerte_quelle(kommune: Kommune, eintrag: dict[str, Any]) -> None:
         # Ob ``totalElements`` gelöschte Objekte mitzählt, legt OParl nicht fest: Als fehlend gilt nur, was auch mit den
         # als gelöscht markierten nicht im Bestand steht (kein Alarm durch Löschmarkierungen)
         geloescht = werte.get("mit_geloeschten")
-        fehlt = quelle - max(bestand, geloescht if isinstance(geloescht, int) else bestand)
+        mit_geloeschten = max(bestand, geloescht if isinstance(geloescht, int) else bestand)
+        fehlt = quelle - mit_geloeschten
+        # Decken erst Löschmarkierungen die Zahl der Quelle, können sie falsch sein: ALLRIS meldet Objekte für kurze
+        # Zeit als gelöscht und nimmt es still zurück (Bonn, 26.12.2026: 16.000 TOPs)
+        verdeckt = min(quelle, mit_geloeschten) - bestand
+        if (stufe := _stufe("geloescht", verdeckt, quelle)) != "ok":
+            text = (
+                f"{name}: Quelle {quelle}, Bestand {bestand}; {verdeckt} davon stehen als gelöscht im Bestand "
+                f"({_prozent(verdeckt, quelle)}), falsche Löschmarken?"
+            )
+            if werte.get("nur_hinweis"):
+                kommune.hinweise.append(text)
+            else:
+                kommune.melde(stufe, text)
         if fehlt >= SCHWELLEN["fehlbestand"]["warning"][0]:
             stufe = _stufe("fehlbestand", fehlt, quelle)
             text = f"{name}: Quelle {quelle}, Bestand {bestand} ({fehlt} fehlen, {_prozent(fehlt, quelle)})"

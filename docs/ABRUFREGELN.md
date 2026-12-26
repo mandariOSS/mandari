@@ -322,7 +322,9 @@ eigenen Abrufe (siehe „Je Quelle nur langsamer“).
   wartet nur die Restzeit. Ist kein Platz oder kein Zeitpunkt frei, bittet sie mit HTTP 503 und `Retry-After: 30` um
   einen neuen Versuch, statt den Takt zu überziehen (`mandari/insight_core/views/files.py`).
 - **Zeitgrenzen** gelten je Verbindungsaufbau und je Lesevorgang (Warten auf das nächste Datenpaket), nicht für die
-  ganze Anfrage: 60 Sekunden an der Schnittstelle (`OPARL_REQUEST_TIMEOUT`), 30 Sekunden bei den Scrapern,
+  ganze Anfrage: 60 Sekunden an der Schnittstelle (`OPARL_REQUEST_TIMEOUT`; nach einer Zeitüberschreitung im nächsten
+  Versuch 120, dann 180 Sekunden, `_extend_timeout`: SD.NET RIM braucht für manche Seiten länger als eine Minute, und
+  ein abgebrochener Versuch kostet den Server dieselbe Arbeit), 30 Sekunden bei den Scrapern,
   120 Sekunden bei Dateien der Texterkennung im Ingestor (`TEXT_EXTRACTION_TIMEOUT`); in der Anwendung im
   Dokument-Cache und im Löschabgleich 10 Sekunden für den Verbindungsaufbau und 30 Sekunden zum Lesen
   (`mandari/hub/ris/abruf.py`, `http_timeout`), bei Personenfotos 15 Sekunden, in der Vorschau 5 Sekunden für den
@@ -561,7 +563,7 @@ Inkrementelle Läufe fragen jede Liste mit `modified_since` ab (`ingestor/src/sy
 - **Beginn des Fensters:** der Beginn des letzten vollständig erfolgreichen Abgleichs der Kommune, abzüglich eines
   Sicherheitsabstands von 120 Minuten (`modified_since_for`; `INGESTOR_MODIFIED_SINCE_MARGIN_MINUTES`, je Quelle
   `modified_since_margin_minutes`, 0 bis 10080). Der Abstand fängt abweichende Uhren und spät sichtbare Änderungen
-  der Quelle ab.
+  der Quelle ab. Mit `loeschmarken_reife_stunden` ist er mindestens zwei Stunden länger als die Reifezeit.
 - **Höchstens sieben Tage:** Das Fenster beginnt nie früher als sieben Tage zurück um Mitternacht
   (`MODIFIED_SINCE_FALLBACK_DAYS`, `fallback_modified_since`). Dieses Fenster gilt auch ohne einen vollständigen
   Abgleich (etwa bei einer neuen Kommune) und wenn der letzte vollständige Abgleich länger zurückliegt. Den Tag
@@ -611,6 +613,10 @@ Der Vermerk „filtert nicht“ gilt je Liste und nur für die Quelle, bei der e
   16.10.2026: Bei der Stadt Hamm und der Bezirksregierung Köln lehnt nur `body/1/location` den Filter ab (HTTP 400),
   bei der Stadt Münster nur `organization` und `agendaitem` (HTTP 401). Dasselbe gilt, wenn eine Liste nur auf die
   gefilterte Anfrage mit HTTP 404 oder einem OParl-Fehlerobjekt antwortet und ohne Filter lesbar ist.
+- **HTTP 401 ohne Treffer:** SessionNet (Köln, Münster, Neuss) beantwortet eine gefilterte Liste ohne Treffer mit HTTP
+  401, dieselbe Liste mit Treffern normal. Auf ein 401 folgt deshalb eine Gegenprobe mit `modified_since` 1990: Liefert
+  sie eine Liste, ist der Filter in Ordnung und das Ergebnis leer; die Liste bekommt keinen Vermerk
+  (`_filter_accepted`). Bis dahin las jeder Lauf solche Listen ohne Filter.
 - **Vermerk:** Die Liste steht mit Grund und Zeitpunkt der letzten Prüfung in `sync_config["unfiltered_lists"]` der
   Quelle. Folgeläufe fragen sie gleich ohne Filter an, ohne die abgelehnte Anfrage. Der inkrementelle Lauf vergleicht
   selbst und bricht wie oben nach fünf Seiten ohne Änderung ab.
@@ -680,14 +686,14 @@ Listen (auch als JSON-Array ohne Hülle), HTTP 401 und HTTP 503 (Issue
 
 ### Langsame Listen
 
-Manche Server brauchen für einzelne Listen länger als die Zeitgrenze von 60 Sekunden (`OPARL_REQUEST_TIMEOUT`), etwa
+Manche Server brauchen für einzelne Listen länger als die Zeitgrenze (`OPARL_REQUEST_TIMEOUT`, 60 bis 180 Sekunden), etwa
 für die Beratungen der Stadt Hamm (`body/1/consultation?modified_since=…`, gemessen am 15.10.2026). Für optionale
 Listen (Mitgliedschaften, Tagesordnungspunkte, Beratungen, Dateien, Orte; `OPTIONAL_LIST_TYPES`) gilt deshalb,
 mit Eintrag in `sync_config["slow_lists"]` (`ingestor/src/sync/slices.py`; `ingestor/src/sync/orchestrator.py`,
 `_suspend_slow_list`; Issue [#1033](https://github.com/mandariOSS/mandari/issues/1033)):
 
 - **Zeitüberschreitung:** Bricht die Liste ab, weil die letzte Anfrage in eine Zeitüberschreitung lief oder mit
-  HTTP 504 endete, setzt der Ingestor sie aus, statt sie im nächsten Lauf wieder dreimal 60 Sekunden lang anzufragen.
+  HTTP 504 endete, setzt der Ingestor sie aus, statt sie im nächsten Lauf wieder dreimal anzufragen.
   Andere Fehler (etwa HTTP 500 oder ein Verbindungsfehler) bleiben wie bisher eine Lücke.
 - **Wachsender Abstand:** 1 Stunde nach der ersten Zeitüberschreitung, nach jeder weiteren in Folge doppelt so lange:
   1, 2, 4, 8, 16, dann höchstens 24 Stunden (`slow_backoff`, `SLOW_LIST_BASE`, `SLOW_LIST_MAX`). Hat ein Versuch
@@ -723,6 +729,24 @@ mit Eintrag in `sync_config["slow_lists"]` (`ingestor/src/sync/slices.py`; `inge
   sie beginnt; jeder Lauf nennt ausgesetzte Listen unter `details.suspended_lists`. Pflichtlisten (Gremien, Personen,
   Sitzungen, Vorlagen) setzt der Ingestor nie aus: Dort bleibt eine Zeitüberschreitung eine Lücke.
 
+### Löschmarken mit Reifezeit
+
+ALLRIS meldet Objekte zeitweise als gelöscht und nimmt es still zurück: In Bonn und Osnabrück stand am 26.12.2026 alle
+zwei Stunden ein anderer Teil der Tagesordnungspunkte und Dateien für Minuten mit `deleted: true` in den Listen, danach
+wieder regulär mit altem `modified`. Der Änderungsabgleich sah nur die Löschmarke. Mit
+`sync_config["loeschmarken_reife_stunden"]` (1 bis 48) übergeht er eine Löschmarke, deren `modified` jünger ist; das
+Änderungsfenster reicht weit genug zurück, dass eine echte Löschung in einem der nächsten Läufe zählt.
+
+### Vertagte Beratungen
+
+Eine vertagte Vorlage steht auf den Tagesordnungen mehrerer Sitzungen, die Quelle führt dafür aber nur eine Beratung.
+SessionNet nennt sie in der Vorlage je Sitzung einmal unter derselben Kennung; ALLRIS hängt sie an den Punkt der neuen
+Sitzung um, meist ohne neues `modified`. Jeder Punkt bekommt eine eigene Zeile: die erste unter der Kennung der Quelle,
+jede weitere unter `<Beratung>#agendaItem=<Punkt>` (`ingestor/src/storage/beratungsschritte.py`). Nach den Listen ergänzt
+der Abgleich Punkte, die eine Beratung nennen und keine Zeile haben, und markiert überholte als gelöscht: inkrementell
+für Sitzungen ab 90 Tagen zurück, im Vollabgleich für alle. Keine zusätzlichen Abrufe. Den ganzen Bestand einer Quelle
+trägt `python -m src.main beratungsschritte --source <URL>` nach (Probelauf, `--ausfuehren` schreibt).
+
 ### Inhaltsvergleich
 
 Liefert eine Quelle keine verlässlichen Zeitstempel (OParl 1.0: `modified` fehlt, oder `created` und `modified`
@@ -732,6 +756,13 @@ Anfragen, verhindert aber, dass unveränderte Objekte in jedem Lauf neu geschrie
 
 ## Vollabgleich
 
+- **Nicht mehr gelistete Objekte:** Hat der Vollabgleich eine Liste ganz und ohne Filter gelesen, fragt er Sitzungen,
+  Vorlagen, Punkte, Beratungen und Dateien des Bestands, die darin fehlen, einzeln ab (höchstens 100 je Liste; fehlen
+  mehr als 100 und mehr als 5 %, nennt die Liste nur einen Teil, und er prüft nichts) und markiert sie als gelöscht,
+  wenn die Quelle sie verneint (`ingestor/src/sync/nicht_mehr_gelistet.py`). Davor und danach muss sie ein gelistetes
+  Objekt liefern.
+- **Fehlende Gremien:** Nennen Sitzungen Gremien, die nicht in der Gremienliste stehen, lädt der Vollabgleich sie
+  einzeln nach (höchstens 100, Ende nach zehn Absagen in Folge; `ingestor/src/sync/fehlende_gremien.py`).
 - **Wann:** je Quelle einmal je Zeitfenster, sobald das Fenster beginnt und ein Platz frei ist
   (`ingestor/src/scheduler/takt.py`, `full_sync_due`). Ohne eigenes `full_sync_window` gilt das Standardfenster ab
   `--full-sync-hour` für 5 Stunden (`default_full_sync_window`, `FULL_SYNC_DEFAULT_HOURS`), in Ortszeit
@@ -1040,6 +1071,7 @@ es zu Beginn jedes Laufs der Quelle, die Texterkennung spätestens nach 5 Minute
 | `full_sync_every_days` | Mindestabstand zwischen vollständigen Vollabgleichen in Tagen, ganze Zahl von 1 bis 365 | `7` |
 | `full_sync_slices` | Vollabgleich nur in Zeitscheiben (siehe [Vollabgleich in Zeitscheiben](#vollabgleich-in-zeitscheiben)): `since` (Pflicht), `days` (1 bis 366, Standard 30), optional `lists` | `{"days": 30, "since": "2010-01-01"}` |
 | `modified_since_margin_minutes` | Sicherheitsabstand des Änderungsfensters in Minuten, ganze Zahl von 0 bis 10080 | `60` |
+| `loeschmarken_reife_stunden` | So viele Stunden gilt eine Löschmarke im Änderungsabgleich noch nicht (siehe [Löschmarken mit Reifezeit](#löschmarken-mit-reifezeit)), ganze Zahl von 1 bis 48; für ALLRIS 4 | `4` |
 | `list_params` | Parameter für die erste Seite jeder Liste (nicht `modified_since`, Werte bis 100 Zeichen) | `{"size": 100}` |
 | `carry_modified_since` | Quelle filtert, verliert den Filter aber in `links.next`; hebt einen Vermerk „filtert nicht“ für den Server auf, nicht den für einzelne Listen | `true` |
 | `file_downloads` | `false`: keine Dateien dieser Quelle abrufen; nur ein ausdrückliches `false` schaltet ab. `"bei_bedarf"`: nichts vorab, die Vorschau holt und speichert ein Dokument, wenn eine Person es öffnet (erst setzen, wenn die Version mit #1582 läuft) | `false`, `"bei_bedarf"` |
