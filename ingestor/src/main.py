@@ -950,7 +950,7 @@ def sitzungsverweise_nachziehen(
                 if source is None:
                     console.print(f"[red]Quelle nicht gefunden: {source_url}[/red]")
                     return 1
-            quellen = [source] if source is not None else await orchestrator.storage.get_all_sources()
+            quellen = [source] if source else await orchestrator.storage.get_all_sources(active_only=False)
             for quelle in quellen:
                 # Kennungen wie im Abgleich, auch bei umgezogenen Quellen (``id_base``)
                 orchestrator._register_id_base(quelle.url, quelle)
@@ -960,9 +960,7 @@ def sitzungsverweise_nachziehen(
             for body in await orchestrator.storage.get_all_bodies():
                 if body.source_id not in {quelle.id for quelle in quellen}:
                     continue
-                zahl = await orchestrator.storage.relink_renamed_meetings(
-                    body.id, orchestrator.processor.process_consultation, apply=ausfuehren
-                )
+                zahl = await orchestrator.storage.relink_renamed_meetings(body.id, apply=ausfuehren)
                 if zahl:
                     table.add_row(body.name, str(zahl))
             vorlagen = 0

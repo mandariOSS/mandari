@@ -234,6 +234,15 @@ class ScraperSyncRunner:
                     f"{adapter.stats.detail_pages_attempted} Detailseiten)"
                 )
 
+            # Unveränderte Beratungen schreibt der Crawl nicht neu; stand ihre Vorlage beim Speichern noch nicht im
+            # Bestand, verbindet sie erst dieser Schritt. Scheitert er, gilt der Lauf als nicht vollständig, der Rest
+            # (Suchindex, Zeitstempel) läuft weiter.
+            if full and crawl_completed:
+                try:
+                    await self.storage.link_consultations_to_papers(self.source.id)
+                except Exception as e:  # noqa: BLE001 - was gespeichert ist, soll trotzdem in den Suchindex
+                    result.errors.append(f"Beratungen nicht mit ihren Vorlagen verbunden: {e}")
+
             # Vollständig erfolgreich: durchgelaufen, ohne Fehler und ohne Lücke (Issue #556)
             complete = crawl_completed and not result.errors and adapter.stats.complete
             if crawl_completed and not complete:
@@ -302,11 +311,6 @@ class ScraperSyncRunner:
                         console.print(f"[green]  {extracted} Dateien extrahiert[/green]")
             except Exception as e:
                 result.errors.append(f"Text extraction: {e}")
-
-        # Unveränderte Beratungen schreibt der Crawl nicht neu; stand ihre Vorlage beim Speichern noch nicht im
-        # Bestand, verbindet sie erst dieser Schritt
-        if full and crawl_completed:
-            await self.storage.link_consultations_to_papers(self.source.id)
 
         # Elasticsearch-Indexierung (gleicher Pfad wie OParl-Sync), je Body;
         # Löschungen aus dem Index nur einmal
