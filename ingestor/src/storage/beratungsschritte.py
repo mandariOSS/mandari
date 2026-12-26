@@ -64,10 +64,11 @@ _GILT = (
     " AND " + _TITEL.format(spalte="t.name") + " = " + _TITEL.format(spalte="p.name") + "))"
 )
 
-#: Steht die Zeile der Beratung ``:c`` an einem anderen Punkt als ``:t``, der noch gilt? Dann eine Zeile: ob ``:t`` im
-#: Bestand steht. Eine über den Titel abgeleitete Zuordnung (Issue #1578) weicht der Quelle immer.
+#: Steht die Zeile der Beratung ``:c`` an einem anderen Punkt als ``:t``, der noch gilt? Dann eine Zeile: ob ``:t``
+#: samt Sitzung im Bestand steht. Eine über den Titel abgeleitete Zuordnung (Issue #1578) weicht der Quelle immer.
 HAELT_ANDEREN_PUNKT = text(
-    "SELECT EXISTS (SELECT 1 FROM oparl_agenda_items n WHERE n.external_id = :t AND n.deleted IS NOT TRUE)"
+    "SELECT EXISTS (SELECT 1 FROM oparl_agenda_items n JOIN oparl_meetings nm ON nm.id = n.meeting_id"
+    " WHERE n.external_id = :t AND n.deleted IS NOT TRUE AND nm.deleted IS NOT TRUE)"
     " FROM oparl_consultations c"
     " JOIN oparl_agenda_items t ON t.external_id = c.agenda_item_external_id AND t.deleted IS NOT TRUE"
     " JOIN oparl_meetings m ON m.id = t.meeting_id AND m.deleted IS NOT TRUE AND m.body_id IN "
@@ -78,9 +79,10 @@ HAELT_ANDEREN_PUNKT = text(
 )
 
 #: Nennt die Quelle zu einer Beratung weder Sitzung noch Punkt mehr: Trägt die Zeile noch eine Sitzung, deren Punkt
-#: es nicht mehr gibt (Vorlage von der Tagesordnung genommen)?
+#: es nicht mehr gibt (Vorlage von der Tagesordnung genommen)? Dann die beiden bisherigen Bezüge.
 BEZUG_ENTFALLEN = text(
-    "SELECT 1 FROM oparl_consultations c WHERE c.external_id = :c AND c.meeting_external_id IS NOT NULL"
+    "SELECT c.meeting_external_id, c.agenda_item_external_id FROM oparl_consultations c"
+    " WHERE c.external_id = :c AND c.meeting_external_id IS NOT NULL"
     " AND c.agenda_item_inferred IS NOT TRUE AND c.body_id IN "
     + _KOMMUNEN
     + " AND NOT EXISTS (SELECT 1 FROM oparl_agenda_items t"
@@ -88,9 +90,12 @@ BEZUG_ENTFALLEN = text(
 )
 
 #: Nicht gelöschte Punkte der Kommune ``:body``, die eine Beratung ihrer Quelle nennen, deren Zeile an einem anderen
-#: Punkt steht, und unter denen diese Vorlage noch nicht steht. ``:seit``: nur Sitzungen ab diesem Tag, leer alle.
+#: Punkt steht, und unter denen diese Vorlage noch nicht steht. Rohdaten sind die Fassung, die die Vorlage zu diesem
+#: Punkt nennt (eigene Rolle), sonst die der Beratung. ``:seit``: nur Sitzungen ab diesem Tag, leer alle.
 FEHLENDE_SCHRITTE = text(
-    "SELECT c.external_id, t.external_id, m.external_id, c.raw_json, p.external_id, p.id"
+    "SELECT c.external_id, t.external_id, m.external_id, coalesce((SELECT x FROM jsonb_array_elements("
+    "CASE jsonb_typeof(p.raw_json->'consultation') WHEN 'array' THEN p.raw_json->'consultation' ELSE '[]' END) x"
+    " WHERE x->>'id' = c.external_id AND x->>'agendaItem' = t.external_id LIMIT 1), c.raw_json), p.external_id, p.id"
     " FROM oparl_meetings m"
     " JOIN oparl_agenda_items t ON t.meeting_id = m.id AND t.deleted IS NOT TRUE"
     " JOIN oparl_consultations c ON c.external_id = "

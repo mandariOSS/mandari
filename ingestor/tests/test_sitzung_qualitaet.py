@@ -174,6 +174,8 @@ def test_ende_des_tages_heisst_ohne_ende() -> None:
             assert plausibles_ende(start, ende.astimezone(UTC)) is None
         for ende in (mitternacht - timedelta(minutes=2), mitternacht + timedelta(minutes=5)):
             assert plausibles_ende(start, ende) == ende
+        # Späte Sitzung, die wirklich um Mitternacht endet
+        assert plausibles_ende(mitternacht - timedelta(hours=1), mitternacht) == mitternacht
 
 
 # ---- Im Abruf: Processor und Ereignis ------------------------------------------------------------------------------

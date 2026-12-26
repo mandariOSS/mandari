@@ -1288,8 +1288,10 @@ class SyncOrchestrator:
                 result.http_stats = client.stats
                 result.success = True
                 await self._apply_host_findings(result, client)
-                if client.tombstones_held:
-                    console.print(f"[dim]{client.tombstones_held} frische Löschmarken zurückgehalten (Reifezeit)[/dim]")
+                if client.held_tombstones:
+                    console.print(
+                        f"[dim]{len(client.held_tombstones)} frische Löschmarken zurückgehalten (Reifezeit)[/dim]"
+                    )
                 if full:
                     await self._recheck_modified_since(client, url, bodies_data)
                     await self._save_list_counts(client, url, bodies_data)
@@ -2649,6 +2651,8 @@ class SyncOrchestrator:
             resume.note_finished(list_url)
         # Nur eine ganz, ohne Filter und ab der ersten Seite gelesene Liste nennt alle Objekte (``list_counts``)
         if listed and list_url in client.list_counts:
+            # Zurückgehaltene Löschmarken nennt die Liste; ihre Objekte warten auf die Reifezeit
+            listed.update({nicht_mehr_gelistet.schluessel(held): held for held in client.held_tombstones})
             await self._mark_unlisted(client, entity_type, body_id, listed, es_deletions)
 
         total = count + updated_count + carried

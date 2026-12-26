@@ -139,6 +139,23 @@ async def test_unbekannter_punkt_bekommt_keinen_schritt(quelle: Quelle) -> None:
         assert await quelle.lauf() == {}
 
 
+async def test_schritt_behaelt_seine_rolle_wenn_die_vorlage_vor_der_sitzung_kommt(quelle: Quelle) -> None:
+    herbst, top = f"{BASE}/meetings/9", f"{BASE}/agendaitems/91"
+    await quelle.vorlage(_fassung(MAI, TOP_MAI, "Vorberatung"), _fassung(herbst, top, "Entscheidung"))
+    assert await quelle.bestand() == {BERATUNG: (MAI, TOP_MAI, "Vorberatung")}
+    await quelle.sitzung(herbst, "2026-09-24", top, consultation=BERATUNG)
+    await quelle.lauf()
+    assert (await quelle.bestand())[schritt_kennung(BERATUNG, top)] == (herbst, top, "Entscheidung")
+
+
+async def test_kein_schritt_in_einer_geloeschten_sitzung(storage: DatabaseStorage, quelle: Quelle) -> None:  # noqa: F811
+    async with storage.get_session() as session:
+        await session.execute(text("UPDATE oparl_meetings SET deleted = true WHERE external_id = :m"), {"m": JULI})
+        await session.commit()
+    await quelle.vorlage(_fassung(MAI, TOP_MAI, "Vorberatung"), _fassung(JULI, TOP_JULI, "Entscheidung"))
+    assert await quelle.bestand() == {BERATUNG: (MAI, TOP_MAI, "Vorberatung")}
+
+
 async def test_schritt_aus_der_vorlage_braucht_keinen_verweis_des_punkts(quelle: Quelle) -> None:
     await quelle.sitzung(MAI, "2026-05-21", TOP_MAI, titel="Verkehr")
     await quelle.sitzung(JULI, "2026-07-02", TOP_JULI, titel="Verkehr")
@@ -221,8 +238,11 @@ async def test_sitzung_ohne_gueltigen_punkt_faellt_weg(storage: DatabaseStorage,
     await storage.mark_entity_deleted("agendaitem", TOP_MAI, body_id=quelle.body_id)
     await quelle.vorlage({"id": BERATUNG, "role": "Entscheidung"})
     assert await quelle.bestand() == {BERATUNG: (MAI, TOP_MAI, "Entscheidung")}
+    # Auch ein Bezug, den nur der Punkt nannte, wird als entfallen gemeldet
+    anzahl = await quelle.ereignisse()
     await quelle.liste(role="Entscheidung")
     assert await quelle.bestand() == {BERATUNG: (None, None, "Entscheidung")}
+    assert await quelle.ereignisse() == anzahl + 1
 
 
 async def test_gremien_die_nur_sitzungen_nennen(storage: DatabaseStorage, quelle: Quelle) -> None:  # noqa: F811

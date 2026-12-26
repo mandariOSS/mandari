@@ -10,25 +10,25 @@ Herzogenrath je 1).
 
 Hat der Vollabgleich eine Liste ganz und ohne Filter gelesen, kennt er alle Objekte der Quelle. Was im Bestand steht,
 aber nicht in der Liste, fragt er einzeln ab und markiert es wie einen Tombstone (``mark_entity_deleted``), wenn die
-Quelle es verneint (``verneint``): Löschmarke, Fehlerobjekt oder HTTP 400, 401, 403, 404, 410. Eine Störung (5xx,
-Zeitüberschreitung, robots.txt) beweist nichts. Damit auch ein gesperrter Zugang nichts beweist, muss dieselbe Quelle
-davor ein gelistetes Objekt liefern (Gegenprobe).
+Quelle es verneint (``verneint``): Löschmarke oder HTTP 400, 401, 403, 404, 410. Eine Störung (5xx, Zeitüberschreitung,
+robots.txt, Fehlerobjekt mit HTTP 200) beweist nichts. Damit auch ein gesperrter Zugang nichts beweist, muss dieselbe
+Quelle davor und danach ein gelistetes Objekt liefern (Gegenprobe).
 
 Grenzen: Sitzungen, Vorlagen, TOPs, Beratungen und Dateien (``TYPEN``), nicht Personen und Mitgliedschaften, die mit
 dem Ende eines Amts aus den Listen fallen. Manche Liste nennt nur einen Teil der Objekte, den Rest liefert die Quelle
 eingebettet: Dateien der Bezirksregierung Köln (1.056 von 5.511), nichtöffentliche TOPs in Herzogenrath. Fehlt mehr
-als ``MAX_ANTEIL`` des Bestands in der Liste, prüft der Abgleich deshalb nichts. Sonst höchstens ``MAX_JE_LISTE``
-Abrufe je Liste und Vollabgleich, zuletzt Geändertes zuerst; der Rest kommt im nächsten.
+als ``MAX_ANTEIL`` des Bestands in der Liste (und mehr als ``MAX_JE_LISTE`` Objekte), prüft der Abgleich deshalb nichts.
+Sonst höchstens ``MAX_JE_LISTE`` Objekte je Liste und Vollabgleich; sind es mehr, wechselt der Ausschnitt täglich.
 """
 
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
+from datetime import date
 from typing import Any, Final
 
 from src.client.oparl_client import FetchResult
-from src.client.oparl_compat import is_oparl_error
 
 TYPEN: Final = frozenset({"meeting", "paper", "agendaitem", "consultation", "file"})
 MAX_JE_LISTE: Final = 100
@@ -46,8 +46,14 @@ def schluessel(kennung: str) -> str:
 def verneint(result: FetchResult) -> bool:
     """Sagt die Quelle, dass es das Objekt nicht (mehr) gibt? Störungen und Unklares zählen nicht."""
     if isinstance(result.data, dict):
-        return result.data.get("deleted") is True or is_oparl_error(result.data)
+        return result.data.get("deleted") is True
     return result.status_code in _VERNEINT
+
+
+def _liefert(result: FetchResult, kennung: str) -> bool:
+    """Hat die Quelle das Objekt ``kennung`` geliefert?"""
+    data = result.data if isinstance(result.data, dict) else {}
+    return data.get("deleted") is not True and schluessel(str(data.get("id") or "")) == schluessel(kennung)
 
 
 @dataclass
@@ -81,19 +87,30 @@ async def pruefen(
     if len(kandidaten) > max(MAX_JE_LISTE, MAX_ANTEIL * len(bestand)):
         ergebnis.hinweis = "Liste nennt nur einen Teil des Bestands, nichts geprüft"
         return ergebnis
+    probe = list(gelistet.values())[-1]
     ergebnis.abrufe = 1
-    probe = await abrufen(list(gelistet.values())[-1])
-    if not isinstance(probe.data, dict) or verneint(probe):
+    if not _liefert(await abrufen(probe), probe):
         ergebnis.hinweis = "Gegenprobe gescheitert, nichts geprüft"
         return ergebnis
-    for kennung in kandidaten[:MAX_JE_LISTE]:
+    if len(kandidaten) > MAX_JE_LISTE:
+        beginn = date.today().toordinal() * MAX_JE_LISTE % len(kandidaten)
+        kandidaten = (kandidaten[beginn:] + kandidaten[:beginn])[:MAX_JE_LISTE]
+    weg: list[dict[str, Any]] = []
+    for kennung in kandidaten:
         if not weiter():
             ergebnis.hinweis = "Zeitfenster abgelaufen"
             break
         ergebnis.abrufe += 1
         result = await abrufen(kennung)
-        if not verneint(result) or frisch(result.data):
-            continue
-        modified = result.data.get("modified") if isinstance(result.data, dict) else None
-        ergebnis.markiert += await markieren({"id": kennung, "modified": modified})
+        if verneint(result) and not frisch(result.data):
+            modified = result.data.get("modified") if isinstance(result.data, dict) else None
+            weg.append({"id": kennung, "modified": modified})
+    if not weg:
+        return ergebnis
+    ergebnis.abrufe += 1
+    if not _liefert(await abrufen(probe), probe):
+        ergebnis.hinweis = "zweite Gegenprobe gescheitert, nichts markiert"
+        return ergebnis
+    for item in weg:
+        ergebnis.markiert += await markieren(item)
     return ergebnis

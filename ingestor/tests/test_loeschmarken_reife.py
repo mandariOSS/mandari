@@ -37,7 +37,7 @@ async def _lesen(eintraege: list[dict[str, Any]], reife: timedelta | None) -> tu
         ids = [int(o["id"].rsplit("/", 1)[1]) async for seite in client.fetch_list(LISTE) for o in seite]
     finally:
         await client._client.aclose()
-    return ids, client.tombstones_held
+    return ids, len(client.held_tombstones)
 
 
 EINTRAEGE = [
@@ -91,3 +91,17 @@ def test_echte_loeschung_kommt_bei_jedem_takt_an(abstand_minuten: int) -> None:
         while lauf - geloescht < REIFE:
             voriger, lauf = lauf, lauf + timedelta(minutes=abstand_minuten)
         assert modified_since_for(voriger, margin, now=lauf) <= geloescht
+
+
+@pytest.mark.parametrize(
+    ("parameter", "gezaehlt"), [({"limit": "500"}, True), ({"created_since": "2020-01-01T00:00:00+01:00"}, False)]
+)
+async def test_nur_ungefilterte_listen_werden_gezaehlt(parameter: dict[str, str], gezaehlt: bool) -> None:
+    client = _client(lambda _request: httpx.Response(200, json={"data": [*EINTRAEGE, "kaputt", {}], "links": {}}))
+    client.list_params = parameter
+    client.tombstone_delay = REIFE
+    try:
+        _ = [seite async for seite in client.fetch_list(LISTE)]
+    finally:
+        await client._client.aclose()
+    assert (LISTE in client.list_counts) is gezaehlt

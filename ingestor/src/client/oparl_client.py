@@ -133,6 +133,9 @@ def _is_list_page(data: Any) -> bool:
 #: Änderungszeitpunkt der Gegenprobe zu einem abgelehnten Filter: davor liegt kein Objekt (``_filter_accepted``)
 FILTER_CONTROL_SINCE = datetime(1990, 1, 1, tzinfo=UTC)
 
+#: Filter der OParl-Listen, die auch in ``sync_config["list_params"]`` stehen können: Die Liste ist dann nicht ganz
+FILTER_PARAMS = frozenset({"created_since", "created_until", "modified_until"})
+
 #: So lange wartet der Client höchstens auf eine Antwort, wenn ein Server die einfache Zeitgrenze überschreitet
 #: (``_extend_timeout``)
 READ_TIMEOUT_MAX = 180.0
@@ -442,8 +445,8 @@ class OParlClient:
         self.max_concurrent = max_concurrent
         # Reifezeit für Löschmarken (sync_config["loeschmarken_reife_stunden"]): jüngere gibt fetch_list nicht weiter
         self.tombstone_delay = tombstone_delay
-        #: Zurückgehaltene Löschmarken dieses Clients
-        self.tombstones_held = 0
+        #: Kennungen der zurückgehaltenen Löschmarken dieses Clients
+        self.held_tombstones: set[str] = set()
         # Vermerke „filtert nicht“ der Quelle, je Liste und für Server, deren Filter sie ganz ignoriert (Issue #1041).
         # Gehören der Quelle dieses Clients; der Orchestrator lädt sie aus ihrer sync_config und speichert sie dort.
         self.filter_notes = filter_notes if filter_notes is not None else FilterNotes()
@@ -1456,7 +1459,8 @@ class OParlClient:
                 )
 
         # Ganz gelesen, ohne Filter und ab der ersten Seite: Zählung für den Datenabgleich festhalten
-        whole = modified_since is None and modified_until is None and next_page is None
+        filtered = modified_since or modified_until or FILTER_PARAMS & self.list_params.keys()
+        whole = not filtered and next_page is None
         if whole and pages_fetched and requested_url not in self.page_limit_lists:
             self.list_counts[requested_url] = tally.count()
 
@@ -1471,15 +1475,20 @@ class OParlClient:
         (``SourceFetchOptions.modified_since_margin``), ein späterer Lauf übernimmt sie also. Ohne lesbaren Zeitpunkt
         oder mit einem Zeitpunkt weit in der Zukunft gilt die Löschmarke sofort.
         """
-        settled = [item for item in items if not self.fresh_tombstone(item)]
-        self.tombstones_held += len(items) - len(settled)
+        settled = []
+        for item in items:
+            if self.fresh_tombstone(item):
+                self.held_tombstones.add(str(item.get("id") or ""))
+            else:
+                settled.append(item)
         return settled
 
     def fresh_tombstone(self, item: Any) -> bool:
         """Löschmarke, die nach der Reifezeit der Quelle noch nicht gilt (``_without_fresh_tombstones``)?"""
         if self.tombstone_delay is None or not isinstance(item, dict) or item.get("deleted") is not True:
             return False
-        modified = parse_datetime(item.get("modified"))
+        stated = item.get("modified")
+        modified = parse_datetime(stated) if isinstance(stated, str) else None
         if modified is None:
             return False
         if modified.tzinfo is None:

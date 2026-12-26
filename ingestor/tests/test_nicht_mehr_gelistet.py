@@ -6,7 +6,8 @@ Nach einem Vollabgleich: Objekte, die die Quelle nicht mehr führt und nie als g
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
+from types import SimpleNamespace
 from typing import Any
 from uuid import UUID
 
@@ -40,7 +41,7 @@ def objekt(nummer: int, **felder: Any) -> dict[str, Any]:
         (antwort(1, data=objekt(1, deleted=True)), True),  # SD.NET RIM, ALLRIS 4
         (antwort(1, 401), True),  # SessionNet
         (antwort(1, 400), True),  # more! rubin
-        (antwort(1, data=FEHLER), True),
+        (antwort(1, data=FEHLER), False),  # Fehlerobjekt mit HTTP 200: Störung
         (antwort(1, 404), True),
         (antwort(1, 403), True),  # nicht mehr freigegeben
         (antwort(1, data=objekt(1)), False),
@@ -81,9 +82,21 @@ class Quelle:
 async def test_nur_verneintes_wird_markiert() -> None:
     quelle = Quelle({4: antwort(4, 401), 5: antwort(5, 500), 6: antwort(6, data=objekt(6, deleted=True, modified="x"))})
     ergebnis = await quelle.pruefen([1, 2, 3, 4, 5, 6, 7], [1, 2, 3])
-    assert quelle.abrufe == [3, 4, 5, 6, 7]  # Gegenprobe, dann die vier fehlenden
+    assert quelle.abrufe == [3, 4, 5, 6, 7, 3]  # die vier fehlenden zwischen zwei Gegenproben
     assert quelle.markiert == [(kennung(4), None), (kennung(6), "x")]
-    assert (ergebnis.kandidaten, ergebnis.abrufe, ergebnis.markiert) == (4, 5, 2)
+    assert (ergebnis.kandidaten, ergebnis.abrufe, ergebnis.markiert) == (4, 6, 2)
+
+
+async def test_zugang_waehrend_der_pruefung_gesperrt() -> None:
+    class Gesperrt(Quelle):
+        async def abrufen(self, url: str) -> FetchResult:
+            self.abrufe.append(int(url.rsplit("/", 1)[1]))
+            return antwort(3, data=objekt(3)) if len(self.abrufe) == 1 else antwort(3, 403)
+
+    quelle = Gesperrt({})
+    ergebnis = await quelle.pruefen([1, 2, 3, 4, 5], [1, 2, 3])
+    assert quelle.abrufe == [3, 4, 5, 3] and quelle.markiert == []
+    assert "zweite Gegenprobe" in ergebnis.hinweis
 
 
 async def test_http_und_https_sind_dieselbe_kennung() -> None:
@@ -100,7 +113,7 @@ async def test_http_und_https_sind_dieselbe_kennung() -> None:
     assert ergebnis.kandidaten == 0 and quelle.abrufe == []
 
 
-@pytest.mark.parametrize("probe", [antwort(3, 401), antwort(3, 0), antwort(3, data=FEHLER)])
+@pytest.mark.parametrize("probe", [antwort(3, 401), antwort(3, 0), antwort(3, data=FEHLER), antwort(3, data={"a": 1})])
 async def test_gescheiterte_gegenprobe_markiert_nichts(probe: FetchResult) -> None:
     """Sperrt die Quelle den Zugang, verneint sie alles: Dann beweist die Antwort nichts."""
     quelle = Quelle({3: probe, 4: antwort(4, 401)})
@@ -120,7 +133,12 @@ async def test_hoechstens_so_viele_abrufe_je_liste(monkeypatch: pytest.MonkeyPat
     monkeypatch.setattr(nicht_mehr_gelistet, "MAX_ANTEIL", 1.0)
     quelle = Quelle({n: antwort(n, 404) for n in range(10, 20)})
     ergebnis = await quelle.pruefen([*range(10, 20), 1], [1])
-    assert quelle.abrufe == [1, 10, 11, 12] and ergebnis.markiert == 3
+    assert ergebnis.markiert == 3 and len(quelle.abrufe) == 5
+    # Der Ausschnitt wechselt täglich, damit jedes Objekt an die Reihe kommt
+    monkeypatch.setattr(nicht_mehr_gelistet, "date", SimpleNamespace(today=lambda: date.today() + timedelta(days=1)))
+    morgen = Quelle(quelle.antworten)
+    await morgen.pruefen([*range(10, 20), 1], [1])
+    assert morgen.markiert != quelle.markiert
 
 
 async def test_frische_loeschmarke_und_fensterende() -> None:
@@ -191,6 +209,20 @@ async def _vollabgleich(monkeypatch: pytest.MonkeyPatch, speicher: Speicher, han
         )
     finally:
         await client._client.aclose()
+
+
+async def test_zurueckgehaltene_loeschmarke_gilt_als_gelistet(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Die Liste nennt Sitzung 3 mit frischer Löschmarke, der Einzelabruf antwortet mit HTTP 401
+    frisch = objekt(3, deleted=True, modified=datetime.now(UTC).isoformat())
+    liste = [frisch, objekt(1)]
+    ris = _ris(liste)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(401) if request.url.path.endswith("/3") else ris(request)
+
+    speicher = Speicher([1, 3])
+    await _vollabgleich(monkeypatch, speicher, handler, full=True, reife=timedelta(hours=4))
+    assert speicher.geloescht == []
 
 
 async def test_vollabgleich_markiert_verschwundene_sitzungen(monkeypatch: pytest.MonkeyPatch) -> None:
