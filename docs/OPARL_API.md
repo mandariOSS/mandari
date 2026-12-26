@@ -555,11 +555,17 @@ Die Antwort ist NDJSON (`application/x-ndjson`): je Zeile ein JSON-Objekt.
   dem Snapshot noch einmal als `upsert` erscheinen – idempotent verarbeiten.
 - **Wiedereinstieg:** Wer nach `410` neu einsteigt, ersetzt seinen Stand durch den Snapshot: Was darin
   nicht mehr vorkommt, ist entfernt.
-- **HTTP:** `Cache-Control: no-store`, kein `ETag`; `Content-Length` nur bei unkomprimierter
-  Übertragung. Der Snapshot entsteht vollständig, bevor die Übertragung beginnt; bei großen Kommunen
-  kann die Antwort deshalb auf sich warten lassen (Zeitlimit des Abnehmers großzügig wählen). Je
-  Client-Adresse entsteht höchstens ein Snapshot zugleich (sonst `429` mit `Retry-After`); entstehen
-  insgesamt gerade zu viele, antwortet die Schnittstelle mit `503` und `Retry-After`.
+- **Große Kommunen (ab 0.16, #2007):** Der Snapshot entsteht einmal im Hintergrund und geht dann an alle
+  Abnehmer. Liegt gerade keiner bereit, antwortet die Schnittstelle mit `503` und `Retry-After`: nach der
+  genannten Zeit erneut abrufen, bis `200` kommt (meist wenige Minuten). Der fertige Snapshot ist höchstens
+  drei Tage alt, in der Regel höchstens einen; den Rest liefert der Feed ab seinem Cursor. Nimmt der
+  Herausgeber etwas zurück, gilt der vorhandene Snapshot sofort nicht mehr.
+- **HTTP:** Der fertige Snapshot trägt `ETag` und `Cache-Control: no-cache`; ein Abruf mit `If-None-Match`
+  ergibt `304`, solange es denselben noch gibt. Er wird gepackt übertragen (`Accept-Encoding: gzip`, bei
+  `curl` mit `--compressed`), `Content-Length` nennt dann die gepackte Größe.
+- **Kleine Kommunen** bekommen den Snapshot sofort, frisch gebaut: `Cache-Control: no-store`, kein `ETag`.
+  Je Client-Adresse entsteht höchstens einer zugleich (sonst `429` mit `Retry-After`); entstehen insgesamt
+  gerade zu viele, antwortet die Schnittstelle mit `503` und `Retry-After`.
 
 ## Dateien (File)
 
@@ -706,7 +712,7 @@ Ohne erkannte Fraktion fehlen alle vier Felder. Die Erkennung läuft nach dem Ab
 | `OPARL_LICENSE_URL` | leer | URL der Lizenz am System-Objekt (`license`); leer = keine übergreifende Angabe |
 | `OPARL_CHANGES_ENABLED` | `false` | Änderungsfeed je Kommune einschalten (Aggregator und Session-Schnittstelle) |
 | `OPARL_CHANGES_RETENTION_DAYS` | `90` | Gültigkeit eines Cursors des Änderungsfeeds in Tagen (mindestens 30) |
-| `OPARL_SNAPSHOT_PARALLEL` | `2` | Snapshots, die gleichzeitig entstehen dürfen; weitere Anfragen erhalten `503` mit `Retry-After`. Je Client-Adresse höchstens einer (`429`) |
+| `OPARL_SNAPSHOT_PARALLEL` | `2` | Snapshots, die gleichzeitig in der Anwendung entstehen dürfen (große baut der Worker); weitere Anfragen erhalten `503` mit `Retry-After`. Je Client-Adresse höchstens einer (`429`) |
 
 **Änderungsfeed einschalten:** Der Feed liest die öffentlichen Ereignisse `ris.*` aus dem Journal der
 Ereignistechnik. Er gehört erst eingeschaltet (`OPARL_CHANGES_ENABLED=true`), wenn in der Installation
@@ -741,7 +747,15 @@ zusammen auf 0.15 (die Migration `insight_core.0079` legt die Spalte an, bevor d
 Tabelle) und `manage.py modified_festschreiben --ausfuehren` (stapelweise, `--stapel`, `--pause`) ausführen: Das
 schreibt das bisherige `modified` der übrigen Zeilen fest, ohne die Ausgabe zu ändern; idempotent.
 
-**Snapshot im Betrieb:** Ein Snapshot liest den ganzen öffentlichen Bestand einer Kommune. Er wird in
+**Snapshot im Betrieb:** Ein Snapshot liest den ganzen öffentlichen Bestand einer Kommune. Ab 500 Vorgängen baut ihn
+deshalb der Worker (`oparl_snapshots_bauen`, ein eigener Prozess, immer nur
+einer zugleich) und legt ihn gepackt unter `snapshots/` in der Dokumentablage ab. Das geschieht nur auf Abruf und je
+Kommune und Form höchstens einmal am Tag, dazu nach einer Rücknahme. Was drei Tage alt ist, entfernt der Zeitplan
+`snapshots_pflegen`. Voraussetzung ist die gemeinsame Dokumentablage von Anwendung und Worker (Standard,
+`FILE_STORE_SHARED`).
+
+Der Snapshot einer kleineren Kommune entsteht in der Anfrage, ebenso der eines Mandanten von Session und jeder in
+einer Installation ohne laufenden Worker. Er wird in
 eine temporäre Datei geschrieben (Platz im temporären Verzeichnis des Containers: bei großen Kommunen
 einige hundert Megabyte) und danach in Blöcken übertragen; die Datenbank liest nur die Anfrage selbst,
 ein langsamer Abnehmer hält keine Verbindung fest. `OPARL_SNAPSHOT_PARALLEL` begrenzt, wie viele
@@ -796,7 +810,7 @@ python scripts/feed_abnehmer.py https://<installation>/oparl/v1/body/<uuid> --vo
 | Bausteine des Modells (Typ-URLs, Datum und Zeit, gekürzte Objekte, `organizationType`) | `mandari/hub/ris/canonical.py` | dieselben |
 | Serialisierung: Zeitfilter, Blättern, Listen-Hülle, Gelöschtes in inkrementellen Listen | `mandari/hub/api/serialization.py` | dieselbe |
 | Änderungsfeed | `mandari/hub/api/changes.py` | derselbe |
-| Snapshot | `mandari/hub/api/snapshot.py` | derselbe |
+| Snapshot | `mandari/hub/api/snapshot.py`, fertige Dateien in `mandari/hub/api/snapshot_ablage.py` | `mandari/hub/api/snapshot.py` |
 | HTTP-Hülle: JSON, `ETag`/`304`, Fehler, CORS, Rate-Limit | `mandari/hub/api/http.py` | dieselbe |
 
 Wer ein Feld ergänzt oder ändert, tut das in der Abbildung der Quelle; wer das Verhalten von Listen,
