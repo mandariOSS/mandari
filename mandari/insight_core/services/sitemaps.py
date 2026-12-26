@@ -191,7 +191,7 @@ def _alle_eintraege(art: Art, body_id: Any) -> Iterator[Eintrag]:
         yield kennung, geaendert, datum
 
 
-def _packen(eintraege: list[Eintrag]) -> bytes:
+def _packen(eintraege: Iterable[Eintrag]) -> bytes:
     """Einträge einer Datei als gepackter Text, je Zeile Kennung, letzte Änderung und Datum (ISO 8601 oder leer)."""
     zeilen = (
         f"{kennung.hex} {geaendert.isoformat() if geaendert else ''} {datum.isoformat() if datum else ''}"
