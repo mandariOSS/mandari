@@ -133,9 +133,6 @@ def _is_list_page(data: Any) -> bool:
 #: Änderungszeitpunkt der Gegenprobe zu einem abgelehnten Filter: davor liegt kein Objekt (``_filter_accepted``)
 FILTER_CONTROL_SINCE = datetime(1990, 1, 1, tzinfo=UTC)
 
-#: Filter der OParl-Listen, die auch in ``sync_config["list_params"]`` stehen können: Die Liste ist dann nicht ganz
-FILTER_PARAMS = frozenset({"created_since", "created_until", "modified_until"})
-
 #: So lange wartet der Client höchstens auf eine Antwort, wenn ein Server die einfache Zeitgrenze überschreitet
 #: (``_extend_timeout``)
 READ_TIMEOUT_MAX = 180.0
@@ -1459,7 +1456,7 @@ class OParlClient:
                 )
 
         # Ganz gelesen, ohne Filter und ab der ersten Seite: Zählung für den Datenabgleich festhalten
-        filtered = modified_since or modified_until or FILTER_PARAMS & self.list_params.keys()
+        filtered = modified_since or modified_until or _has_list_filter(url) or _LIST_FILTERS & self.list_params.keys()
         whole = not filtered and next_page is None
         if whole and pages_fetched and requested_url not in self.page_limit_lists:
             self.list_counts[requested_url] = tally.count()

@@ -18,14 +18,15 @@ Grenzen: Sitzungen, Vorlagen, TOPs, Beratungen und Dateien (``TYPEN``), nicht Pe
 dem Ende eines Amts aus den Listen fallen. Manche Liste nennt nur einen Teil der Objekte, den Rest liefert die Quelle
 eingebettet: Dateien der Bezirksregierung Köln (1.056 von 5.511), nichtöffentliche TOPs in Herzogenrath. Fehlt mehr
 als ``MAX_ANTEIL`` des Bestands in der Liste (und mehr als ``MAX_JE_LISTE`` Objekte), prüft der Abgleich deshalb nichts.
-Sonst höchstens ``MAX_JE_LISTE`` Objekte je Liste und Vollabgleich; sind es mehr, wechselt der Ausschnitt täglich.
+Sonst höchstens ``MAX_JE_LISTE`` Objekte je Liste und Vollabgleich, zufällig gewählt: So kommt bei jedem Abstand der
+Vollabgleiche jedes an die Reihe.
 """
 
 from __future__ import annotations
 
+import random
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
-from datetime import date
 from typing import Any, Final
 
 from src.client.oparl_client import FetchResult
@@ -93,18 +94,19 @@ async def pruefen(
         ergebnis.hinweis = "Gegenprobe gescheitert, nichts geprüft"
         return ergebnis
     if len(kandidaten) > MAX_JE_LISTE:
-        beginn = date.today().toordinal() * MAX_JE_LISTE % len(kandidaten)
-        kandidaten = (kandidaten[beginn:] + kandidaten[:beginn])[:MAX_JE_LISTE]
+        kandidaten = random.sample(kandidaten, MAX_JE_LISTE)
     weg: list[dict[str, Any]] = []
     for kennung in kandidaten:
         if not weiter():
-            ergebnis.hinweis = "Zeitfenster abgelaufen"
             break
         ergebnis.abrufe += 1
         result = await abrufen(kennung)
         if verneint(result) and not frisch(result.data):
             modified = result.data.get("modified") if isinstance(result.data, dict) else None
             weg.append({"id": kennung, "modified": modified})
+    if not weiter():  # auch keine Gegenprobe mehr
+        ergebnis.hinweis = "Zeitfenster abgelaufen, nichts markiert"
+        return ergebnis
     if not weg:
         return ergebnis
     ergebnis.abrufe += 1
