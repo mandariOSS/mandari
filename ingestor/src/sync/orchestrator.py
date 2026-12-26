@@ -1862,7 +1862,8 @@ class SyncOrchestrator:
         # Vertagte Beratungen: je Tagesordnungspunkt eine eigene Zeile, im Vollabgleich für alle Sitzungen
         await self._beratungsschritte(body_id, full, stats)
         # Punkte anstehender Sitzungen ohne Beratung über den Titel der Vorlage zuordnen (ALLRIS, Issue #1578)
-        await self._beratungen_per_titel(source_id, body_id, stats)
+        if beratungen_per_titel.noetig(full, stats):
+            await self._beratungen_per_titel(source_id, body_id, stats)
         # Sitzungen, die die Quelle unter neuer Kennung weiterführt (more! rubin: ``ni_…``), als gelöscht markieren
         await self._ersetzte_sitzungen(source_id, body_id, es_deletions, stats)
         terms_url = processed_body.legislative_term_list_url

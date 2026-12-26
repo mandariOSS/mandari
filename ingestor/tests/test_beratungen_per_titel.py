@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import uuid
 
-from src.sync.beratungen_per_titel import Kandidat, eindeutige_paare, eingeschaltet
+from src.sync.beratungen_per_titel import Kandidat, eindeutige_paare, eingeschaltet, noetig
 
 SITZUNG = uuid.uuid4()
 
@@ -47,3 +47,12 @@ def test_schalter() -> None:
     # Wie beim Kontingent des Nachladens schaltet auch 0 ab, ein leerer Wert nicht
     assert not eingeschaltet({"beratungen_per_titel": 0})
     assert eingeschaltet({"beratungen_per_titel": None})
+
+
+def test_nur_nach_einem_abgleich_mit_neuem() -> None:
+    leer = {"papers": 0, "meetings": 0, "agenda_items": 0, "consultations": 0, "files": 7, "persons": 1}
+    assert not noetig(False, leer)
+    assert not noetig(False, {})
+    assert noetig(True, leer)
+    for art in ("papers", "meetings", "agenda_items", "consultations"):
+        assert noetig(False, {**leer, art: 1}), art

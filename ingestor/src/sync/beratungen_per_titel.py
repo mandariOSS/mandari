@@ -47,6 +47,15 @@ def eingeschaltet(sync_config: Mapping[str, Any] | None) -> bool:
     return not (wert is False or (isinstance(wert, int) and wert == 0))
 
 
+def noetig(full: bool, stats: Mapping[str, Any]) -> bool:
+    """
+    Ob dieser Abgleich etwas gebracht hat, das Zuordnungen ändern kann: Vorlagen, Sitzungen, Punkte oder Beratungen.
+    Sonst ergäbe die Prüfung dasselbe wie nach dem letzten Lauf; die meisten Änderungsabgleiche bringen nichts Neues
+    (Issue #1934). Rückt nur eine Sitzung in den Zeitraum nach, ordnet sie der nächste Abgleich mit Änderungen zu.
+    """
+    return full or any(stats.get(art) for art in ("papers", "meetings", "agenda_items", "consultations"))
+
+
 @dataclass(frozen=True)
 class Kandidat:
     """Beratung, deren Vorlage den Titel des Tagesordnungspunkts trägt und deren Gremium in der Sitzung tagt."""

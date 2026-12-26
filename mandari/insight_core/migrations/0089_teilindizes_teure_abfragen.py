@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Drei Teilindizes für Abfragen, die viel lesen und fast nichts finden (Issue #1934).
+"""Vier Teilindizes für Abfragen, die viel lesen und fast nichts finden (Issue #1934).
 
 Gemessen in Produktion (``pg_stat_statements`` vom 12.12. bis 26.12.2026):
 
@@ -13,6 +13,9 @@ Gemessen in Produktion (``pg_stat_statements`` vom 12.12. bis 26.12.2026):
 - ``oparl_files_alte_ablage``: Größe der Kopien im alten Layout (``file_cache_limit.usage_bytes``,
   ``file_cache.stored_bytes``). Es gibt keine mehr; gelesen wurden trotzdem alle abgelegten Dateien, 105.592 Blöcke und
   7 bis 20 s je Aufruf.
+
+- ``oparl_papers_sichtbar``: Zahl der Vorgänge einer Kommune für das Blättern (``BegrenzterPaginator``). Der Index
+  enthält alles, was die Zählung braucht; ohne ihn liest sie bis zu 5.000 Zeilen der Tabelle (380 ms im Mittel).
 
 Die Bedingungen stehen wörtlich wie in den Abfragen: Mit ``WHERE agenda_item_inferred`` statt ``IS TRUE`` nimmt
 PostgreSQL 16 den Index nicht. Ihre Spalten stehen schon in anderen Indizes, sparsame Änderungen (HOT) bleiben möglich.
@@ -34,6 +37,7 @@ INDIZES = (
         "text_extraction_status = 'pending' AND NOT deleted AND source_missing_since IS NULL",
     ),
     ("oparl_files_alte_ablage", "oparl_files", '"id"', "local_status = 'ok' AND blob_id IS NULL"),
+    ("oparl_papers_sichtbar", "oparl_papers", '"body_id", "id"', "NOT deleted"),
 )
 
 

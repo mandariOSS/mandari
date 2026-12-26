@@ -642,6 +642,9 @@ UNENCRYPTED_BINARY_FIELDS: dict[str, str] = {
     "insight_search.Abschnitt.pruefsumme": (
         "Prüfsumme (16 Byte SHA-256) eines eingebetteten Abschnitts öffentlicher RIS-Daten, kein Inhalt (Issue #1694)"
     ),
+    "insight_core.SitemapDatei.eintraege": (
+        "gepackte Adressen und Änderungsdaten der öffentlichen Sitemaps, dieselben wie unter /sitemap-….xml (Issue #1934)"
+    ),
     "work.Motion.yjs_document_legacy": (
         "frühere Klartextspalte des Editor-Zustands; die Migration work/0057 verschlüsselt sie in "
         "yjs_document_encrypted, danach enthält sie nur eine Markierung (leer). Entfällt mit einer Folgeversion"
