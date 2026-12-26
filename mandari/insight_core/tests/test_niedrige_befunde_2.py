@@ -62,27 +62,26 @@ def test_stand_aendert_sich_mit_einer_ruecknahme(
     geo_body: OParlBody, make_paper: Callable[..., OParlPaper], django_capture_on_commit_callbacks: Any
 ) -> None:
     vorgang = make_paper(geo_body)
-    vorher = ruecknahme_stand.stand(geo_body.pk)
+    vorher = ruecknahme_stand.stand()
 
     with django_capture_on_commit_callbacks(execute=True):
         assert retraction.retract(vorgang, reason=retraction.REASON_WITHDRAWN) is True
 
     # Die Rücknahme in der Anwendung verwirft den Stand sofort
-    assert ruecknahme_stand.stand(geo_body.pk) != vorher
-    assert ruecknahme_stand.stand() != ""
+    assert ruecknahme_stand.stand() != vorher
 
 
 def test_markierung_ausserhalb_der_anwendung_wird_nach_ablauf_gesehen(
     geo_body: OParlBody, make_paper: Callable[..., OParlPaper]
 ) -> None:
     vorgang = make_paper(geo_body)
-    vorher = ruecknahme_stand.stand(geo_body.pk)
+    vorher = ruecknahme_stand.stand()
     OParlPaper.objects.filter(pk=vorgang.pk).update(deleted=True)
 
     # Innerhalb der Geltungsdauer bleibt der gelesene Stand, danach zählt die nächste Ausgabe neu
-    assert ruecknahme_stand.stand(geo_body.pk) == vorher
-    cache.delete(ruecknahme_stand._value_key(geo_body.pk))
-    assert ruecknahme_stand.stand(geo_body.pk) != vorher
+    assert ruecknahme_stand.stand() == vorher
+    cache.delete(ruecknahme_stand._value_key())
+    assert ruecknahme_stand.stand() != vorher
 
 
 def test_stand_unterscheidet_wiederherstellung_und_neue_ruecknahme(
@@ -92,14 +91,34 @@ def test_stand_unterscheidet_wiederherstellung_und_neue_ruecknahme(
     alt, neu = make_paper(geo_body), make_paper(geo_body)
     frueher = timezone.now() - timedelta(hours=2)
     OParlPaper.objects.filter(pk=alt.pk).update(deleted=True, deleted_at=frueher)
-    vorher = ruecknahme_stand.stand(geo_body.pk)
+    vorher = ruecknahme_stand.stand()
 
     # Wie der Ingestor: ohne die Anwendung, mit Zeitpunkt der Markierung
     OParlPaper.objects.filter(pk=alt.pk).update(deleted=False, deleted_at=None)
     OParlPaper.objects.filter(pk=neu.pk).update(deleted=True, deleted_at=timezone.now())
-    cache.delete(ruecknahme_stand._value_key(geo_body.pk))
+    cache.delete(ruecknahme_stand._value_key())
 
-    assert ruecknahme_stand.stand(geo_body.pk) != vorher
+    assert ruecknahme_stand.stand() != vorher
+
+
+def test_stand_unterscheidet_ruecknahme_vor_der_juengsten_markierung(
+    geo_body: OParlBody, make_paper: Callable[..., OParlPaper]
+) -> None:
+    """
+    Zahl und jüngster Zeitpunkt bleiben gleich: Ein alter Vorgang (etwa einer anderen Kommune) kehrt zurück, und eine
+    Rücknahme wird sichtbar, deren Zeitpunkt vor der jüngsten liegt.
+    """
+    alt, juengster, neu = (make_paper(geo_body) for _ in range(3))
+    jetzt = timezone.now()
+    OParlPaper.objects.filter(pk=alt.pk).update(deleted=True, deleted_at=jetzt - timedelta(hours=2))
+    OParlPaper.objects.filter(pk=juengster.pk).update(deleted=True, deleted_at=jetzt)
+    vorher = ruecknahme_stand.stand()
+
+    OParlPaper.objects.filter(pk=alt.pk).update(deleted=False, deleted_at=None)
+    OParlPaper.objects.filter(pk=neu.pk).update(deleted=True, deleted_at=jetzt - timedelta(seconds=1))
+    cache.delete(ruecknahme_stand._value_key())
+
+    assert ruecknahme_stand.stand() != vorher
 
 
 def test_stand_aendert_sich_mit_der_ruecknahme_einer_datei(
@@ -109,12 +128,12 @@ def test_stand_aendert_sich_mit_der_ruecknahme_einer_datei(
     datei = OParlFile.objects.create(
         external_id="https://ris.beispielstadt.example/oparl/file/1", paper=vorgang, name="Anlage 1"
     )
-    vorher = ruecknahme_stand.stand(geo_body.pk)
+    vorher = ruecknahme_stand.stand()
 
     with django_capture_on_commit_callbacks(execute=True):
         assert retraction.retract(datei, reason=retraction.REASON_WITHDRAWN) is True
 
-    nachher = ruecknahme_stand.stand(geo_body.pk)
+    nachher = ruecknahme_stand.stand()
     assert nachher != vorher
     # Auch die Zählung selbst sieht die Datei (Markierung ohne die Anwendung)
     assert nachher.split(":", 1)[1] != vorher.split(":", 1)[1]
@@ -129,13 +148,13 @@ def test_stand_aendert_sich_mit_der_ruecknahme_einer_beratung_durch_den_ingestor
     beratung = OParlConsultation.objects.create(
         external_id="https://ris.beispielstadt.example/oparl/consultation/1", paper=vorgang
     )
-    vorher = ruecknahme_stand.stand(geo_body.pk)
+    vorher = ruecknahme_stand.stand()
 
     # Wie der Ingestor: Markierung ohne die Anwendung, die Kommune steht nur am Vorgang
     OParlConsultation.objects.filter(pk=beratung.pk).update(deleted=True, deleted_at=timezone.now())
-    cache.delete(ruecknahme_stand._value_key(geo_body.pk))
+    cache.delete(ruecknahme_stand._value_key())
 
-    assert ruecknahme_stand.stand(geo_body.pk) != vorher
+    assert ruecknahme_stand.stand() != vorher
 
 
 def test_alte_zaehlung_ueberdeckt_den_neuen_stand_nicht(
@@ -146,8 +165,8 @@ def test_alte_zaehlung_ueberdeckt_den_neuen_stand_nicht(
     echte_zaehlung = ruecknahme_stand._count
     laeufe: list[str] = []
 
-    def zaehlen(body_id: Any) -> str:
-        ergebnis = echte_zaehlung(body_id)
+    def zaehlen() -> str:
+        ergebnis = echte_zaehlung()
         if not laeufe:
             # Zwischen Zählung und Ablage: Rücknahme samt forget
             OParlPaper.objects.filter(pk=vorgang.pk).update(deleted=True, deleted_at=timezone.now())
@@ -157,8 +176,8 @@ def test_alte_zaehlung_ueberdeckt_den_neuen_stand_nicht(
 
     monkeypatch.setattr(ruecknahme_stand, "_count", zaehlen)
 
-    veraltet = ruecknahme_stand.stand(geo_body.pk)
-    aktuell = ruecknahme_stand.stand(geo_body.pk)
+    veraltet = ruecknahme_stand.stand()
+    aktuell = ruecknahme_stand.stand()
 
     assert len(laeufe) == 2, "nach der Rücknahme wird neu gezählt"
     assert aktuell != veraltet and aktuell.split(":", 1)[1] == laeufe[1]

@@ -272,6 +272,15 @@ class TestBlaettern:
         assert client.get("/insight/vorgaenge/?page=2").status_code == 404
 
     @pytest.mark.parametrize("liste", LISTEN)
+    def test_gezaehlt_wird_ohne_reihenfolge(self, kommunen: dict[str, Any], liste: str) -> None:
+        """Mit Sortierung läse die Datenbank jede Zeile bis zur Grenze, um zu zählen (Issue #1934)."""
+        with CaptureQueriesContext(connection) as erfasst:
+            assert Client().get(f"/insight/k/nord/{liste}/").status_code == 200
+        gezaehlt = [a["sql"] for a in erfasst.captured_queries if a["sql"].startswith("SELECT COUNT(*) FROM (")]
+        # Nur die äußere Reihenfolge zählt; Unterabfragen je Zeile (nächste Sitzung eines Gremiums) sortieren weiter
+        assert gezaehlt and not any(re.search(r"ORDER BY [^()]*LIMIT \d+\) subquery$", sql) for sql in gezaehlt)
+
+    @pytest.mark.parametrize("liste", LISTEN)
     def test_canonical_und_brotkrumen(self, kommunen: dict[str, Any], liste: str) -> None:
         html = Client().get(f"/insight/k/nord/{liste}/").content.decode()
 
