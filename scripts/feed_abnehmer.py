@@ -162,11 +162,14 @@ class Durchlauf:
     def _snapshot(self, adresse: str) -> tuple[str | None, list[str]]:
         b = self.bericht
         gewartet = 0.0
+        beginn = time.monotonic()
         while True:
             start = time.monotonic()
             antwort = self._holen("GET", adresse)
             pause = antwort.kopf.get("retry-after", "")
-            if antwort.status != 503 or not pause.isdigit() or gewartet + int(pause) > self.geduld:
+            # Auch die Dauer der Abrufe zählt zur Geduld
+            verstrichen = max(gewartet, time.monotonic() - beginn)
+            if antwort.status != 503 or not pause.isdigit() or verstrichen + int(pause) > self.geduld:
                 break
             antwort.inhalt.close()
             self.warten(int(pause))

@@ -116,6 +116,21 @@ def test_wartet_bis_der_snapshot_einer_grossen_kommune_bereitliegt(
     assert ungeduldig.bericht.befunde == ["Snapshot: Status 503"]
 
 
+def test_geduld_zaehlt_auch_die_dauer_der_abrufe(monkeypatch: pytest.MonkeyPatch) -> None:
+    uhr = [0.0]
+    pausen: list[float] = []
+
+    def abruf(*_: Any) -> Any:
+        uhr[0] += 60
+        return abnehmer.Antwort(503, {"retry-after": "100"}, io.BytesIO(b"{}"))
+
+    monkeypatch.setattr(abnehmer.time, "monotonic", lambda: uhr[0])
+    durchlauf = abnehmer.Durchlauf(abruf, pause=0, geduld=250, warten=pausen.append)
+    assert durchlauf._snapshot("x") == (None, [])
+    # 60 s Abruf und 100 s Pause passen, nach dem dritten Abruf (180 s) reicht es nicht mehr für die nächste Pause
+    assert pausen == [100, 100]
+
+
 def test_durchlauf_von_vorn_ohne_befund(welt: dict[str, Any]) -> None:
     eins, zwei = welt["vorlagen"][:2]
     ereignis("ris.paper.changed", welt["body"].pk, eins.pk)

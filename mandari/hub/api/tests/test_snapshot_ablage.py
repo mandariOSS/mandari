@@ -33,13 +33,17 @@ from insight_core.models import (
     REASON_WITHDRAWN,
     OParlAgendaItem,
     OParlBody,
+    OParlLegislativeTerm,
     OParlMeeting,
+    OParlMembership,
+    OParlOrganization,
     OParlPaper,
+    OParlPerson,
     OParlSource,
     SnapshotDatei,
 )
 from insight_core.schedules import snapshots_pflegen
-from insight_core.services import body_deletion
+from insight_core.services import body_deletion, file_cache
 
 pytestmark = pytest.mark.django_db
 
@@ -60,6 +64,7 @@ def body(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[OParlBody]
         OPARL_API_CACHE_SECONDS=0,
         OPARL_CHANGES_ENABLED=True,
         OPARL_FILES_ROOT=str(tmp_path),
+        FILE_CACHE_MIN_FREE_GB=0,
     ):
         source = OParlSource.objects.create(name="Musterstadt", url=f"{RIS}/system")
         kommune = OParlBody.objects.create(external_id=f"{RIS}/body/1", source=source, name="Musterstadt")
@@ -230,6 +235,45 @@ def test_ruecknahme_ohne_ereignis_sperrt_die_datei(body: OParlBody, modell: Any,
     assert modell.objects.get(deleted=True).name not in namen
 
 
+def test_spaet_festgeschriebene_ruecknahme_sperrt_die_datei(body: OParlBody) -> None:
+    """Die Rücknahme setzt ihren Zeitpunkt vor dem Snapshot und wird erst nach dessen Lesen sichtbar."""
+    zeile = _bereit(body)
+    assert zeile.erstellt_at is not None
+    OParlPaper.objects.filter(name="Vorlage 1").update(
+        deleted=True, deleted_at=zeile.erstellt_at - timedelta(minutes=1), deletion_reason=REASON_PRIVACY
+    )
+
+    assert _abruf(body).status_code == 503
+
+
+@pytest.mark.parametrize("person_hier", [True, False])
+def test_ruecknahme_einer_mitgliedschaft_zweier_kommunen_sperrt_die_datei(body: OParlBody, person_hier: bool) -> None:
+    andere = OParlBody.objects.create(external_id=f"{RIS}/body/2", source=body.source, name="Kreis")
+    person = OParlPerson.objects.create(
+        external_id=f"{RIS}/person/1", body=body if person_hier else andere, name="Ada Beispiel"
+    )
+    gremium = OParlOrganization.objects.create(
+        external_id=f"{RIS}/organization/1", body=andere if person_hier else body, name="Kreistag"
+    )
+    mitgliedschaft = OParlMembership.objects.create(
+        external_id=f"{RIS}/membership/1", person=person, organization=gremium
+    )
+    _bereit(body)
+    mitgliedschaft.mark_deleted(reason=REASON_PRIVACY)
+
+    assert _abruf(body).status_code == 503
+
+
+def test_ruecknahme_einer_geteilten_wahlperiode_sperrt_die_datei(body: OParlBody) -> None:
+    andere = OParlBody.objects.create(external_id=f"{RIS}/body/2", source=body.source, name="Kreis")
+    periode = OParlLegislativeTerm.objects.create(external_id=f"{RIS}/term/1", body=andere, name="2025 bis 2030")
+    periode.shared_bodies.add(body)
+    _bereit(body)
+    periode.mark_deleted(reason=REASON_WITHDRAWN)
+
+    assert _abruf(body).status_code == 503
+
+
 def test_loeschung_in_der_quelle_meldet_der_feed_die_datei_bleibt(body: OParlBody) -> None:
     _bereit(body)
     vorlage = OParlPaper.objects.get(name="Vorlage 1")
@@ -349,6 +393,28 @@ def test_gescheiterter_bau_bleibt_vorgemerkt_und_haelt_andere_nicht_auf(body: OP
     assert len(_dateien()) == 1
 
 
+def test_ohne_platz_kein_bau(body: OParlBody, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Die Reserve der Dokumentablage gilt auch für Snapshots; die Anforderung bleibt bestehen."""
+    snapshot_ablage.anfordern(body.pk, snapshot_ablage.KOMMPARL)
+    monkeypatch.setattr(file_cache, "has_room_for", lambda groesse: False)
+
+    assert snapshot_ablage.offene_bauen(aggregator.snapshot_source) == {"gescheitert": 1}
+    assert not snapshot_ablage.ordner().exists()
+    assert SnapshotDatei.objects.get().angefordert_at is not None
+
+
+def test_kommune_waehrend_des_baus_geloescht(body: OParlBody) -> None:
+    snapshot_ablage.anfordern(body.pk, snapshot_ablage.KOMMPARL)
+
+    def quelle(pk: Any, form: str) -> Any:
+        gefunden = aggregator.snapshot_source(pk, form)
+        SnapshotDatei.objects.all().delete()
+        return gefunden
+
+    assert snapshot_ablage.bauen(SnapshotDatei.objects.get(), quelle) is False
+    assert _dateien() == []
+
+
 def test_loeschen_der_kommune_nimmt_den_snapshot_mit(body: OParlBody) -> None:
     kennung = body.pk
     datei = snapshot_ablage.ordner() / _bereit(body).datei
@@ -361,6 +427,20 @@ def test_loeschen_der_kommune_nimmt_den_snapshot_mit(body: OParlBody) -> None:
     os.utime(datei, (alt, alt))
     assert snapshot_ablage.pflegen() == 1
     assert not datei.exists()
+
+
+def test_pflege_entfernt_abgelaufene_auch_wenn_die_erneuerung_scheitert(body: OParlBody) -> None:
+    _bereit(body)
+    alt = timezone.now() - snapshot_ablage.HOECHSTENS - timedelta(minutes=1)
+    SnapshotDatei.objects.update(erstellt_at=alt, angefordert_at=alt)
+    TaskRow.objects.all().delete()
+
+    assert snapshot_ablage.pflegen() == 1
+    assert _dateien() == []
+    assert SnapshotDatei.objects.get().angefordert_at == alt, "die Anforderung bleibt"
+    assert TaskRow.objects.filter(args__args__0=snapshot_ablage.BEFEHL).count() == 1
+    _bauen()
+    assert _abruf(body).status_code == 200
 
 
 def test_pflege_entfernt_abgelaufene_und_reste_und_reiht_offene_ein(body: OParlBody) -> None:

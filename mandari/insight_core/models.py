@@ -2868,6 +2868,8 @@ class SnapshotDatei(models.Model):
     folgenummer = models.BigIntegerField("Folgenummer des Feeds", default=0)
     #: Abschnitt des Bestands (``hub.api.changes.Feed.epoch``), für den Datei und Cursor gelten
     abschnitt = models.TextField("Abschnitt", blank=True, default="")
+    #: Kennwert der Objekte, die vor dem Lesen zurückgenommen waren (``snapshot_ablage._ruecknahmen``)
+    ruecknahmen = models.CharField("Rücknahmen", max_length=64, blank=True, default="")
     objekte = models.PositiveIntegerField("Objekte", default=0)
     groesse = models.PositiveBigIntegerField("Größe gepackt (Byte)", default=0)
     #: Name der Datei unter ``snapshots/`` in der Dokumentablage

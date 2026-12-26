@@ -19,8 +19,10 @@ Abnehmer bekommt dieselben Zeilen. Deshalb baut ihn der Worker und legt ihn gepa
 
 **Nur Öffentliches:** Eine Datei hält den Stand ihres Cursors fest. Nimmt der Herausgeber danach etwas zurück (Grund
 zurückgezogen, nicht mehr öffentlich, Datenschutz), wird sie nicht mehr ausgeliefert, sondern neu gebaut. Geprüft wird
-bei jedem Abruf doppelt: im Journal (Ereignisse hinter der Folgenummer der Datei) und an den Löschmarken des Bestands,
-falls eine Quelle keine Ereignisse schreibt. Was nur in der Quelle entfallen ist, meldet der Feed wie bisher als
+bei jedem Abruf doppelt: im Journal (Ereignisse hinter der Folgenummer der Datei) und am Bestand, falls eine Quelle
+keine Ereignisse schreibt. Dafür hält die Datei fest, welche Objekte vor dem Lesen zurückgenommen waren (``_ruecknahmen``);
+sind es heute andere, gilt sie nicht. Zeitpunkte genügten nicht: Eine Rücknahme kann den ihren vor dem Snapshot setzen und
+erst danach festgeschrieben werden. Was nur in der Quelle entfallen ist, meldet der Feed wie bisher als
 ``delete``. Ob es für die Kommune überhaupt einen Snapshot gibt, entscheidet die Ausgabe vorher
 (``hub.api.aggregator``); nach einer Rücknahme der ganzen Kommune gilt ein neuer Abschnitt (``Feed.epoch``).
 
@@ -31,6 +33,7 @@ solche in Installationen ohne laufenden Worker oder ohne gemeinsame Dokumentabla
 from __future__ import annotations
 
 import gzip
+import hashlib
 import logging
 import os
 import re
@@ -43,6 +46,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import IO, Any, Final, cast
 
+from django.db.models import Q
 from django.http import HttpRequest, HttpResponse
 from django.http.response import HttpResponseBase
 from django.utils import timezone
@@ -59,6 +63,7 @@ from insight_core.models import (
     OParlAgendaItem,
     OParlConsultation,
     OParlFile,
+    OParlLegislativeTerm,
     OParlLocation,
     OParlMeeting,
     OParlMembership,
@@ -91,18 +96,8 @@ BEFEHL: Final = "oparl_snapshots_bauen"
 ZEITGRENZE: Final = 3600
 BUDGET: Final = 2400
 
-#: Kommune der Objekte, die ein Snapshot enthält, je Modell
-_KOMMUNE: Final[dict[type[Any], str]] = {
-    OParlOrganization: "body_id",
-    OParlPerson: "body_id",
-    OParlMembership: "organization__body_id",
-    OParlMeeting: "body_id",
-    OParlAgendaItem: "meeting__body_id",
-    OParlPaper: "body_id",
-    OParlConsultation: "body_id",
-    OParlFile: "body_id",
-    OParlLocation: "body_id",
-}
+#: Ein Bau belegt neben der vorigen Datei auch die ungepackten Zeilen: zusammen höchstens so viel mal ihre Größe
+PLATZ: Final = 10
 _GZIP = re.compile(r"\bgzip\b(?!\s*;\s*q=0(?:\.0+)?\s*(?:,|$))")
 
 
@@ -170,12 +165,35 @@ def zurueckgenommen_seit(zeile: SnapshotDatei, feed: changes.Feed) -> bool:
         return True
     if danach.filter(type=changes.DEPUBLISHED, payload__reason__in=sorted(DEPUBLISHED_REASONS)).exists():
         return True
-    return any(
-        modell._default_manager.filter(
-            withdrawn_q(), **{kommune: feed.body_id, "deleted_at__gte": zeile.erstellt_at}
-        ).exists()
-        for modell, kommune in _KOMMUNE.items()
-    )
+    return _ruecknahmen(feed.body_id) != zeile.ruecknahmen
+
+
+def _umfang(body_id: uuid.UUID) -> dict[type[Any], Q]:
+    """Objekte, die ein Snapshot der Kommune enthalten kann, in einer eigenen Zeile oder eingebettet."""
+    eigene, vorgang, sitzung = Q(body_id=body_id), Q(paper__body_id=body_id), Q(meeting__body_id=body_id)
+    return {
+        OParlLegislativeTerm: OParlLegislativeTerm.of_body(body_id),
+        OParlOrganization: eigene,
+        OParlPerson: eigene,
+        # Person der einen, Gremium der anderen Kommune: Die Mitgliedschaft steht bei beiden
+        OParlMembership: Q(person__body_id=body_id) | Q(organization__body_id=body_id),
+        OParlMeeting: eigene,
+        OParlAgendaItem: sitzung,
+        OParlPaper: eigene,
+        OParlConsultation: eigene | vorgang,
+        OParlFile: eigene | vorgang | sitzung,
+        OParlLocation: eigene,
+    }
+
+
+def _ruecknahmen(body_id: uuid.UUID) -> str:
+    """Kennwert der Objekte der Kommune, die der Herausgeber zurückgenommen hat. Markiert sind wenige Zeilen."""
+    kennwert = hashlib.sha256()
+    for modell, umfang in _umfang(body_id).items():
+        markiert = modell._default_manager.filter(umfang, withdrawn_q()).order_by().values_list("pk", flat=True)
+        for kennung in sorted(set(markiert)):
+            kennwert.update(f"{modell.__name__}:{kennung};".encode())
+    return kennwert.hexdigest()
 
 
 def _ausliefern(request: HttpRequest, zeile: SnapshotDatei) -> HttpResponseBase | None:
@@ -273,7 +291,11 @@ def bauen(zeile: SnapshotDatei, quelle: Quelle) -> bool:
         _entfernen(zeile)
         return False
     snapshot, form = gefunden
+    if not file_cache.has_room_for(PLATZ * zeile.groesse):
+        raise OSError("Zu wenig Platz in der Dokumentablage (FILE_CACHE_MIN_FREE_GB)")
     start = time.monotonic()
+    # Vor dem Lesen: Was danach festgeschrieben wird, ändert den Kennwert, gleich ob es in der Datei steht
+    ruecknahmen = _ruecknahmen(zeile.body_id)
     ordner().mkdir(parents=True, exist_ok=True)
     name = f"{zeile.body_id}-{zeile.form}-{uuid.uuid4().hex}.ndjson.gz"
     teil = ordner() / f"{name}.part"
@@ -286,17 +308,22 @@ def bauen(zeile: SnapshotDatei, quelle: Quelle) -> bool:
     finally:
         teil.unlink(missing_ok=True)
     bisher = zeile.datei
-    SnapshotDatei.objects.filter(pk=zeile.pk).update(
+    ersetzt = SnapshotDatei.objects.filter(pk=zeile.pk).update(
         angefordert_at=None,
         erstellt_at=stand.created,
         cursor=stand.cursor,
         folgenummer=stand.seq,
         abschnitt=snapshot.feed.epoch,
+        ruecknahmen=ruecknahmen,
         objekte=objekte,
         groesse=groesse,
         datei=name,
     )
     _loeschen(bisher)
+    if not ersetzt:
+        # Die Kommune ist währenddessen gelöscht worden
+        _loeschen(name)
+        return False
     logger.info(
         "Snapshot %s der Kommune %s: %d Objekte, %.1f MB gepackt, %.0f s",
         zeile.form,
@@ -328,10 +355,13 @@ def pflegen() -> int:
     Abgelaufene Snapshots und Reste abgebrochener Läufe entfernen, liegen gebliebene Anforderungen wieder einreihen;
     Rückgabe: Zahl der entfernten Dateien.
     """
-    abgelaufen = SnapshotDatei.objects.filter(angefordert_at__isnull=True, erstellt_at__lt=timezone.now() - HOECHSTENS)
     entfernt = 0
-    for zeile in abgelaufen:
-        _entfernen(zeile)
+    for zeile in SnapshotDatei.objects.filter(erstellt_at__lt=timezone.now() - HOECHSTENS):
+        # Nur diesen Stand: Inzwischen kann der Worker eine neue Datei eingetragen haben. Eine offene Anforderung bleibt
+        stand = SnapshotDatei.objects.filter(pk=zeile.pk, datei=zeile.datei)
+        if not stand.filter(angefordert_at__isnull=True).delete()[0] and not stand.update(datei="", erstellt_at=None):
+            continue
+        _loeschen(zeile.datei)
         entfernt += 1
     if ordner().is_dir():
         bekannt = set(SnapshotDatei.objects.exclude(datei="").values_list("datei", flat=True))

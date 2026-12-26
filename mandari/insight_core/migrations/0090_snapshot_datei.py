@@ -45,6 +45,10 @@ class Migration(migrations.Migration):
                     models.TextField(blank=True, default="", verbose_name="Abschnitt"),
                 ),
                 (
+                    "ruecknahmen",
+                    models.CharField(blank=True, default="", max_length=64, verbose_name="Rücknahmen"),
+                ),
+                (
                     "objekte",
                     models.PositiveIntegerField(default=0, verbose_name="Objekte"),
                 ),
