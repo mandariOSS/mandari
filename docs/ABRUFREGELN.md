@@ -754,7 +754,8 @@ in `meeting` weiter die alte, in `agendaItem` aber den Punkt der neuen Fassung. 
 die Beratung die neue Kennung (`consultation_meeting` in `ingestor/src/client/oparl_compat.py`); die Rohdaten bleiben, wie
 die Quelle sie liefert. Sonst stünde an der Vorlage eine Beratung ohne Sitzung und Datum. Jeder Abgleich stellt so um, was
 er liest. Den Bestand holt `python -m src.main sitzungsverweise` ohne Abrufe nach (Probelauf, `--ausfuehren` schreibt,
-`--source <URL>` für eine Quelle).
+`--source <URL>` für eine Quelle). Derselbe Befehl verbindet Beratungen, die vor ihrer Vorlage in den Bestand kamen, mit
+ihr; Scraper-Quellen holen das nach jedem Vollabgleich nach (`link_consultations_to_papers`).
 
 ### Inhaltsvergleich
 

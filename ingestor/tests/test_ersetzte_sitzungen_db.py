@@ -348,3 +348,20 @@ async def test_beratung_vor_dem_termin_bleibt(kommune: Kommune) -> None:
 
     assert (await _verweis(kommune))[0] == ALT
     assert await kommune.storage.relink_renamed_meetings(kommune.body_id, kommune.processor.process_consultation) == 0
+
+
+async def test_beratung_vor_ihrer_vorlage_wird_verbunden(storage: DatabaseStorage, kommune: Kommune) -> None:
+    """Die Beratung kam zuerst; eine fremde Quelle mit derselben Vorlagenadresse verbindet sich nicht."""
+    await _beratung(kommune, _punkt(NEU, 1))
+    async with storage.get_session() as session:
+        await session.execute(update(OParlConsultation).values(paper_id=None))
+        await session.commit()
+    fremd = await Kommune(storage, "https://mettmann.gremien.info/oparl", "https://mettmann.gremien.info/b").anlegen()
+
+    assert await storage.link_consultations_to_papers(fremd.source_id) == 0
+    assert await storage.link_consultations_to_papers(kommune.source_id, apply=False) == 1
+    assert await storage.link_consultations_to_papers(kommune.source_id) == 1
+    assert await storage.link_consultations_to_papers(kommune.source_id) == 0
+    async with storage.get_session() as session:
+        vorlage = (await session.execute(select(OParlConsultation.paper_id))).scalar_one()
+    assert vorlage == kommune.processor.generate_uuid(f"{GI}/paper/13")

@@ -45,6 +45,7 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 
 ### Behoben
 - Ingestor, Beratungen vergangener Sitzungen bei more! rubin (#2000): Der Verlauf einer Vorlage nennt Sitzung und Datum auch für frühere Beratungen. Die Quelle gibt einer Sitzung nach dem Termin eine neue Kennung, ihre Beratungen verweisen weiter auf die alte; mandari folgt jetzt der Kennung aus dem Tagesordnungspunkt. Nach dem Update den Bestand einmal nachziehen: `python -m src.main sitzungsverweise --ausfuehren` im Ingestor, ohne Abrufe bei den Quellen (`docs/ABRUFREGELN.md`).
+- Ingestor, Beratungen ohne Vorlage bei SessionNet und ALLRIS ohne OParl (#2000): Kam eine Beratung vor ihrer Vorlage in den Bestand, blieb sie ohne Verbindung. Der Vollabgleich holt das nach, `sitzungsverweise` auch für den Bestand.
 - Work, Glocke (#1987): Wer eine Benachrichtigung aus der Glocke öffnete, hatte sie danach weiter als ungelesen. Sie gilt jetzt als gelesen, auch beim Öffnen in einem neuen Tab.
 - Work, Einstellungen der Benachrichtigungen (#1987): Bei ausgeschalteten E-Mails zeigte die Seite alle Arten als abgewählt, und Speichern wählte sie wirklich ab. Die eigene Auswahl bleibt jetzt stehen und gilt wieder, sobald E-Mails eingeschaltet sind.
 - Konto, Namen der Geräte (#1987): Die Liste der Anmeldungen nennt iPhone, iPad und Android jetzt richtig; bisher standen sie dort als Mac oder Linux.

@@ -3924,6 +3924,35 @@ class DatabaseStorage:
         )
         return found.scalar_one_or_none()
 
+    async def link_consultations_to_papers(self, source_id: UUID, *, apply: bool = True) -> int:
+        """
+        Beratungen einer Quelle ohne Vorlage mit der Vorlage verbinden, die sie nennen und die inzwischen im Bestand
+        steht (Issue #2000). Kam die Beratung vor ihrer Vorlage und blieb danach unverändert, fehlte die Verbindung auf
+        Dauer. Eine Anweisung, keine Abrufe, kein Ereignis: Das der Beratung nannte die Vorlage schon. ``apply=False``
+        zählt nur. Rückgabe: Zahl der Beratungen.
+        """
+        kommunen = select(OParlBody.id).where(OParlBody.source_id == source_id).scalar_subquery()
+        bedingung = and_(
+            OParlConsultation.body_id.in_(kommunen),
+            OParlConsultation.paper_id.is_(None),
+            OParlConsultation.deleted.isnot(True),
+            OParlPaper.external_id == OParlConsultation.paper_external_id,
+            OParlPaper.body_id.in_(kommunen),
+            OParlPaper.deleted.isnot(True),
+        )
+        async with self.get_session() as session:
+            if not apply:
+                found = await session.execute(select(func.count()).select_from(OParlConsultation).where(bedingung))
+                return int(found.scalar_one())
+            result = await session.execute(
+                update(OParlConsultation)
+                .where(bedingung)
+                .values(paper_id=OParlPaper.id, updated_at=func.now(), public_modified_at=func.now())
+                .execution_options(synchronize_session=False)
+            )
+            await session.commit()
+            return int(getattr(result, "rowcount", 0) or 0)
+
     async def relink_renamed_meetings(
         self, body_id: UUID, process: Callable[[dict[str, Any]], ProcessedConsultation], *, apply: bool = True
     ) -> int:

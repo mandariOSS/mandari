@@ -390,6 +390,9 @@ class FakeStorage:
     async def update_scraper_state(self, url, state) -> None:
         self.state = state
 
+    async def link_consultations_to_papers(self, source_id) -> int:
+        return 0
+
     async def update_body_sync_time(self, body_id) -> None:
         self.synced_bodies.append(body_id)
 

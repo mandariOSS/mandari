@@ -936,8 +936,9 @@ def sitzungsverweise_nachziehen(
     Beratungen auf die heutige Kennung ihrer Sitzung umstellen (docs/ABRUFREGELN.md, „Sitzung unter neuer Kennung“).
 
     more! rubin führt eine Sitzung nach dem Termin unter neuer Kennung, ihre Beratungen nennen weiter die alte. Neue
-    Fassungen stellt jeder Abgleich um; dieser Lauf holt den Bestand nach, ohne Abrufe. Idempotent: Ein zweiter Lauf
-    findet nichts mehr. Ohne ``--ausfuehren`` nur Zählung je Kommune (Probelauf).
+    Fassungen stellt jeder Abgleich um; dieser Lauf holt den Bestand nach, ohne Abrufe. Er verbindet auch Beratungen,
+    die vor ihrer Vorlage in den Bestand kamen, mit ihr. Idempotent: Ein zweiter Lauf findet nichts mehr. Ohne
+    ``--ausfuehren`` nur Zählung (Probelauf).
     """
 
     async def run_relink() -> int:
@@ -964,7 +965,11 @@ def sitzungsverweise_nachziehen(
                 )
                 if zahl:
                     table.add_row(body.name, str(zahl))
+            vorlagen = 0
+            for quelle in quellen:
+                vorlagen += await orchestrator.storage.link_consultations_to_papers(quelle.id, apply=ausfuehren)
         console.print(table)
+        console.print(f"Beratungen ohne Verbindung zu ihrer vorhandenen Vorlage: {vorlagen}")
         if not ausfuehren:
             console.print("Probelauf, --ausfuehren schreibt")
         return 0

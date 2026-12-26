@@ -303,6 +303,11 @@ class ScraperSyncRunner:
             except Exception as e:
                 result.errors.append(f"Text extraction: {e}")
 
+        # Unveränderte Beratungen schreibt der Crawl nicht neu; stand ihre Vorlage beim Speichern noch nicht im
+        # Bestand, verbindet sie erst dieser Schritt
+        if full and crawl_completed:
+            await self.storage.link_consultations_to_papers(self.source.id)
+
         # Elasticsearch-Indexierung (gleicher Pfad wie OParl-Sync), je Body;
         # Löschungen aus dem Index nur einmal
         total_synced = sum(stats.values())
