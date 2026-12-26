@@ -581,8 +581,10 @@ class _Mitschnitt:
 
     async def execute(self, stmt: Any, *args: Any, **kwargs: Any) -> Any:
         self.gesendet.append(stmt)
+        # Der Vergleich vor dem Schreiben (``_stored_if_same``) findet hier keinen gleichen Bestand
+        zeile = (SOURCE_ID,) if isinstance(stmt, Insert) else None
         return SimpleNamespace(
-            scalar_one=lambda: SOURCE_ID, scalar_one_or_none=lambda: self.sync_config, first=lambda: (SOURCE_ID,)
+            scalar_one=lambda: SOURCE_ID, scalar_one_or_none=lambda: self.sync_config, first=lambda: zeile
         )
 
     async def commit(self) -> None:
