@@ -133,6 +133,10 @@ def _is_list_page(data: Any) -> bool:
 #: Änderungszeitpunkt der Gegenprobe zu einem abgelehnten Filter: davor liegt kein Objekt (``_filter_accepted``)
 FILTER_CONTROL_SINCE = datetime(1990, 1, 1, tzinfo=UTC)
 
+#: So lange wartet der Client höchstens auf eine Antwort, wenn ein Server die einfache Zeitgrenze überschreitet
+#: (``_extend_timeout``)
+READ_TIMEOUT_MAX = 180.0
+
 #: Fehlertext einer Liste, deren Folgeseiten mit immer neuer Adresse dieselben Einträge liefern (Issue #1088)
 REPEATED_PAGES_ERROR = "Folgeseiten liefern immer dieselben Einträge (Liste im Kreis)"
 
@@ -447,6 +451,8 @@ class OParlClient:
         # fetch_list keine Seite mehr und die Prüfung des Filters unterbleibt (``deadline_passed``)
         self.fetch_deadline = fetch_deadline
         self.timeout = timeout or settings.oparl_request_timeout
+        #: Längere Zeitgrenze je Host, solange er sie braucht (``_extend_timeout``)
+        self._read_timeouts: dict[str, float] = {}
         # Wartezeit je Abrufplatz vor jeder Anfrage (OPARL_WAIT_TIME); bei max_concurrent Plätzen bis zu
         # max_concurrent / wait_time Anfragen je Sekunde
         self.wait_time = settings.oparl_wait_time if wait_time is None else wait_time
@@ -912,6 +918,8 @@ class OParlClient:
                 except (httpx.RequestError, httpx.TimeoutException) as e:
                     last_error = str(e)
                     timed_out = isinstance(e, httpx.TimeoutException)
+                    if isinstance(e, httpx.ReadTimeout):
+                        self._extend_timeout(url)
                     error_type = "timeout" if timed_out else "request_error"
                     metrics.record_http_error(self.source_name, error_type)
 
@@ -929,6 +937,7 @@ class OParlClient:
             unexpected = False
 
         self.stats.errors += 1
+        self._read_timeouts.pop(urlparse(url).netloc, None)
         health = self.host_health.get(urlparse(url).netloc)
         series = health is not None and health.server_error_series
         return FetchResult(
@@ -940,6 +949,27 @@ class OParlClient:
             timed_out=timed_out,
             retries_exhausted=not unexpected,
         )
+
+    def _read_timeout(self, url: str) -> float:
+        """Zeitgrenze der nächsten Anfrage an den Host; eine verlängerte endet spätestens mit dem Zeitfenster."""
+        seconds = self._read_timeouts.get(urlparse(url).netloc, self.timeout)
+        if self.fetch_deadline is not None:
+            left = (self.fetch_deadline - datetime.now(UTC)).total_seconds()
+            seconds = max(self.timeout, min(seconds, left))
+        return seconds
+
+    def _extend_timeout(self, url: str) -> None:
+        """
+        Nach einer Zeitüberschreitung länger warten: doppelt so lange, höchstens ``READ_TIMEOUT_MAX``.
+
+        SD.NET RIM rechnet an einer Seite der Sitzungsliste bis zu 82 Sekunden (Merzenich, 26.12.2026). Drei Versuche
+        mit derselben Grenze lassen den Server dreimal umsonst rechnen, und der Vollabgleich kommt nie über die Seite
+        hinaus. Antwortet der Host in der längeren Zeit, gilt sie bis zum Ende des Laufs; antwortet er auch dann
+        nicht, beginnt die nächste Adresse wieder mit der einfachen (``_fetch_with_retry``).
+        """
+        host = urlparse(url).netloc
+        current = self._read_timeouts.get(host, self.timeout)
+        self._read_timeouts[host] = max(current, min(current * 2, READ_TIMEOUT_MAX))
 
     def _half_open_wait(self, remaining: float) -> float | None:
         """
@@ -992,7 +1022,9 @@ class OParlClient:
             try:
                 response = await redirects.send(
                     self._client,
-                    self._client.build_request("GET", url, headers=headers),
+                    self._client.build_request(
+                        "GET", url, headers=headers, timeout=httpx.Timeout(self.timeout, read=self._read_timeout(url))
+                    ),
                     before_redirect=redirects.check_and_pace(
                         self._client,
                         user_agent=self.user_agent,

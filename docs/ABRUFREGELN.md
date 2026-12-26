@@ -322,7 +322,9 @@ eigenen Abrufe (siehe „Je Quelle nur langsamer“).
   wartet nur die Restzeit. Ist kein Platz oder kein Zeitpunkt frei, bittet sie mit HTTP 503 und `Retry-After: 30` um
   einen neuen Versuch, statt den Takt zu überziehen (`mandari/insight_core/views/files.py`).
 - **Zeitgrenzen** gelten je Verbindungsaufbau und je Lesevorgang (Warten auf das nächste Datenpaket), nicht für die
-  ganze Anfrage: 60 Sekunden an der Schnittstelle (`OPARL_REQUEST_TIMEOUT`), 30 Sekunden bei den Scrapern,
+  ganze Anfrage: 60 Sekunden an der Schnittstelle (`OPARL_REQUEST_TIMEOUT`; nach einer Zeitüberschreitung im nächsten
+  Versuch 120, dann 180 Sekunden, `_extend_timeout`: SD.NET RIM braucht für manche Seiten länger als eine Minute, und
+  ein abgebrochener Versuch kostet den Server dieselbe Arbeit), 30 Sekunden bei den Scrapern,
   120 Sekunden bei Dateien der Texterkennung im Ingestor (`TEXT_EXTRACTION_TIMEOUT`); in der Anwendung im
   Dokument-Cache und im Löschabgleich 10 Sekunden für den Verbindungsaufbau und 30 Sekunden zum Lesen
   (`mandari/hub/ris/abruf.py`, `http_timeout`), bei Personenfotos 15 Sekunden, in der Vorschau 5 Sekunden für den
@@ -684,14 +686,14 @@ Listen (auch als JSON-Array ohne Hülle), HTTP 401 und HTTP 503 (Issue
 
 ### Langsame Listen
 
-Manche Server brauchen für einzelne Listen länger als die Zeitgrenze von 60 Sekunden (`OPARL_REQUEST_TIMEOUT`), etwa
+Manche Server brauchen für einzelne Listen länger als die Zeitgrenze (`OPARL_REQUEST_TIMEOUT`, 60 bis 180 Sekunden), etwa
 für die Beratungen der Stadt Hamm (`body/1/consultation?modified_since=…`, gemessen am 15.10.2026). Für optionale
 Listen (Mitgliedschaften, Tagesordnungspunkte, Beratungen, Dateien, Orte; `OPTIONAL_LIST_TYPES`) gilt deshalb,
 mit Eintrag in `sync_config["slow_lists"]` (`ingestor/src/sync/slices.py`; `ingestor/src/sync/orchestrator.py`,
 `_suspend_slow_list`; Issue [#1033](https://github.com/mandariOSS/mandari/issues/1033)):
 
 - **Zeitüberschreitung:** Bricht die Liste ab, weil die letzte Anfrage in eine Zeitüberschreitung lief oder mit
-  HTTP 504 endete, setzt der Ingestor sie aus, statt sie im nächsten Lauf wieder dreimal 60 Sekunden lang anzufragen.
+  HTTP 504 endete, setzt der Ingestor sie aus, statt sie im nächsten Lauf wieder dreimal anzufragen.
   Andere Fehler (etwa HTTP 500 oder ein Verbindungsfehler) bleiben wie bisher eine Lücke.
 - **Wachsender Abstand:** 1 Stunde nach der ersten Zeitüberschreitung, nach jeder weiteren in Folge doppelt so lange:
   1, 2, 4, 8, 16, dann höchstens 24 Stunden (`slow_backoff`, `SLOW_LIST_BASE`, `SLOW_LIST_MAX`). Hat ein Versuch
