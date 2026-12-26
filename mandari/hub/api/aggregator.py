@@ -51,7 +51,7 @@ from django.http.response import HttpResponseBase
 from django.urls import reverse
 
 from apps.common import module
-from hub.api import changes, kommparl, snapshot, verzeichnis
+from hub.api import changes, kommparl, snapshot, snapshot_ablage, verzeichnis
 from hub.api.http import endpoint, error_response, json_response
 from hub.api.serialization import TimeFilters, list_cache_key, list_response, page_number
 from hub.ris import selectors as ris
@@ -661,6 +661,27 @@ def snapshot_for_measurement(pk: uuid.UUID) -> snapshot.Snapshot:
     return _kommparl_snapshot(output, pk, _feed(output, pk, publication.retracted_at(found), profile=True))
 
 
+def snapshot_source(pk: uuid.UUID, form: str) -> tuple[snapshot.Snapshot, snapshot.Frame] | None:
+    """
+    Inhalt und Form eines Snapshots für den Bau im Worker (``hub.api.snapshot_ablage``). ``None``, wenn es für die
+    Kommune keinen gibt: dieselben Stände wie beim Abruf (``_feed_or_unavailable``).
+    """
+    if not changes.enabled() or _paused_response(pk) is not None:
+        return None
+    state = publication.body_state(pk)
+    if state is not None and state.withdrawn:
+        return None
+    found = OParlBody.objects.filter(pk=pk, is_listed=True).values_list("deleted", "source__sync_config").first()
+    profile = form == snapshot_ablage.KOMMPARL
+    if found is None or (found[0] and profile):
+        return None
+    output = mapping()
+    feed = _feed(output, pk, publication.retracted_at(found[1]), profile=profile)
+    if profile:
+        return _kommparl_snapshot(output, pk, feed), snapshot.kommparl_frame()
+    return _snapshot(output, pk, feed), snapshot.mandari_frame(feed)
+
+
 def feed_for_measurement(pk: uuid.UUID) -> changes.Feed:
     """
     Feed einer Kommune nach dem Profil wie unter ``…/kommparl/changes``, ohne Schalter und Veröffentlichungsstand zu
@@ -678,7 +699,10 @@ def body_snapshot(request: HttpRequest, pk: uuid.UUID) -> HttpResponseBase:
     feed = _feed_or_unavailable(request, output, pk, "snapshot")
     if isinstance(feed, HttpResponse):
         return _deprecated(feed, successor)
-    return changes.deprecated(snapshot.snapshot_response(request, _snapshot(output, pk, feed)), successor)
+    response = snapshot_ablage.antwort(
+        request, feed, snapshot_ablage.MANDARI, lambda: snapshot.snapshot_response(request, _snapshot(output, pk, feed))
+    )
+    return changes.deprecated(response, successor)
 
 
 @endpoint
@@ -688,7 +712,12 @@ def body_kommparl_snapshot(request: HttpRequest, pk: uuid.UUID) -> HttpResponseB
     feed = _feed_or_unavailable(request, output, pk, "snapshot", profile=True)
     if isinstance(feed, HttpResponse):
         return feed
-    return snapshot.kommparl_snapshot_response(request, _kommparl_snapshot(output, pk, feed))
+    return snapshot_ablage.antwort(
+        request,
+        feed,
+        snapshot_ablage.KOMMPARL,
+        lambda: snapshot.kommparl_snapshot_response(request, _kommparl_snapshot(output, pk, feed)),
+    )
 
 
 def _meeting_location_response(output: BestandMapping, pk: uuid.UUID) -> HttpResponse:

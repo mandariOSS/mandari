@@ -28,6 +28,9 @@ Zeitpläne des Bürgerportals (``apps.events.schedule``, Issue #515).
 - ``oeffentliche_zahlen_fortschreiben``: alle zehn Minuten die Zahlen je Kommune für ``/api/stats/`` und
   ``/api/stats/bodies/`` zählen und ablegen (Issue #1478, ``services.portal_stats.api_stand``). Die Abrufe lesen nur
   diesen Stand; ohne Stand zählt der erste Abruf einmal selbst.
+- ``snapshots_pflegen``: stündlich abgelaufene Snapshot-Dateien der offenen Schnittstelle entfernen und liegen
+  gebliebene Anforderungen wieder einreihen (Issue #2007, ``hub.api.snapshot_ablage``). Gebaut wird nur auf Abruf, vom
+  Befehl ``oparl_snapshots_bauen`` in einem eigenen Prozess.
 """
 
 from __future__ import annotations
@@ -81,6 +84,15 @@ def oeffentliche_zahlen_fortschreiben() -> int:
     Lässt sich der Stand nicht ablegen, scheitert der Lauf (sichtbar in den Aufträgen), statt Erfolg zu melden.
     """
     return len(api_stand(refresh=True)["je_kommune"]["papers"])
+
+
+@every(hours=1)
+@task
+def snapshots_pflegen() -> int:
+    """Abgelaufene Snapshot-Dateien entfernen, offene Anforderungen einreihen; Rückgabe: Zahl der entfernten."""
+    from hub.api import snapshot_ablage
+
+    return snapshot_ablage.pflegen()
 
 
 @task

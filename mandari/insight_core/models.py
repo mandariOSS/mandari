@@ -2851,6 +2851,40 @@ class SitemapDatei(models.Model):
         return f"Sitemap {self.art} {self.seite} ({self.body_id})"
 
 
+class SnapshotDatei(models.Model):
+    """
+    Fertiger Snapshot einer Kommune in einer Form der offenen Schnittstelle (Issue #2007, ``hub.api.snapshot_ablage``):
+    wann ihn jemand angefordert hat und wo die gepackte Datei liegt, mit dem Stand des Änderungsfeeds, ab dem ein
+    Abnehmer weiterliest. Abgeleitete Daten ohne Fremdschlüssel, wie ``SitemapDatei``.
+    """
+
+    body_id = models.UUIDField("Kommune")
+    form = models.CharField("Form", max_length=20)
+    #: Gesetzt, solange der Worker ihn bauen oder erneuern soll
+    angefordert_at = models.DateTimeField("Angefordert am", blank=True, null=True)
+    #: Zeitpunkt des Cursors, vor dem Lesen des Bestands festgehalten; leer, solange es keine Datei gibt
+    erstellt_at = models.DateTimeField("Stand vom", blank=True, null=True)
+    cursor = models.TextField("Cursor", blank=True, default="")
+    folgenummer = models.BigIntegerField("Folgenummer des Feeds", default=0)
+    #: Abschnitt des Bestands (``hub.api.changes.Feed.epoch``), für den Datei und Cursor gelten
+    abschnitt = models.TextField("Abschnitt", blank=True, default="")
+    objekte = models.PositiveIntegerField("Objekte", default=0)
+    groesse = models.PositiveBigIntegerField("Größe gepackt (Byte)", default=0)
+    #: Name der Datei unter ``snapshots/`` in der Dokumentablage
+    datei = models.CharField("Datei", max_length=120, blank=True, default="")
+
+    class Meta:
+        db_table = "insight_snapshot_datei"
+        verbose_name = "Snapshot-Datei"
+        verbose_name_plural = "Snapshot-Dateien"
+        constraints = [
+            models.UniqueConstraint(fields=["body_id", "form"], name="snapshot_datei_je_form"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Snapshot {self.form} ({self.body_id})"
+
+
 # =============================================================================
 # Contact Requests (Public Contact Form)
 # =============================================================================

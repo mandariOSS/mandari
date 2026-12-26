@@ -8,8 +8,9 @@ dabei, was die Schnittstelle zusagt:
 1. Der Body nennt ``mandari:changes`` und ``mandari:snapshot``.
 2. ``HEAD`` auf den Snapshot liefert den Cursor in der Kopfzeile ``Snapshot-Cursor``.
 3. Der Snapshot: erste Zeile mit ``snapshot_cursor``, ``changes`` und ``objects``; danach genau ``objects``
-   Zeilen, jede ein Objekt mit ``id`` und ``type``. Gemessen werden Zeit bis zum ersten Byte (so lange baut der
-   Server), Gesamtzeit und Größe.
+   Zeilen, jede ein Objekt mit ``id`` und ``type``. Entsteht der Snapshot erst (``503`` mit ``Retry-After``, bei großen
+   Kommunen ohne fertige Datei), wartet der Durchlauf und versucht es erneut, höchstens ``--geduld`` Minuten. Gemessen
+   werden die Wartezeit, die Zeit bis zum ersten Byte, Gesamtzeit und Größe.
 4. Der Feed ab dem Cursor des Snapshots (mit ``--von-vorn`` von Beginn des Journals, dann mit allen Einträgen
    seit dem Einschalten der Erzeuger), Seite für Seite über ``links.next``, bis eine Seite leer ist. Jede
    Seite trägt ``cursor`` und ``links.next``; jeder Eintrag ``cursor``, ``operation``, ``type``, ``id`` und
@@ -107,13 +108,23 @@ def _zeilen(datei: IO[bytes]) -> Iterator[bytes]:
 
 class Durchlauf:
     def __init__(
-        self, abruf: Abruf, *, pause: float = 0.6, stichprobe: int = 30, seiten: int = 200, von_vorn: bool = False
+        self,
+        abruf: Abruf,
+        *,
+        pause: float = 0.6,
+        stichprobe: int = 30,
+        seiten: int = 200,
+        von_vorn: bool = False,
+        geduld: float = 3600,
+        warten: Callable[[float], None] = time.sleep,
     ) -> None:
         self.abruf = abruf
         self.pause = pause
         self.stichprobe = stichprobe
         self.seiten = seiten
         self.von_vorn = von_vorn
+        self.geduld = geduld
+        self.warten = warten
         self.bericht = Bericht()
         self._erster = True
 
@@ -150,8 +161,18 @@ class Durchlauf:
 
     def _snapshot(self, adresse: str) -> tuple[str | None, list[str]]:
         b = self.bericht
-        start = time.monotonic()
-        antwort = self._holen("GET", adresse)
+        gewartet = 0.0
+        while True:
+            start = time.monotonic()
+            antwort = self._holen("GET", adresse)
+            pause = antwort.kopf.get("retry-after", "")
+            if antwort.status != 503 or not pause.isdigit() or gewartet + int(pause) > self.geduld:
+                break
+            antwort.inhalt.close()
+            self.warten(int(pause))
+            gewartet += int(pause)
+        if gewartet:
+            b.zahlen["snapshot_gewartet_s"] = gewartet
         if antwort.status != 200:
             b.befund(f"Snapshot: Status {antwort.status}")
             antwort.inhalt.close()
@@ -264,6 +285,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--seiten", type=int, default=200, help="Höchstens so viele Seiten des Feeds, Vorgabe 200")
     parser.add_argument("--pause", type=float, default=0.6, help="Sekunden zwischen zwei Abrufen, Vorgabe 0,6")
     parser.add_argument("--zeitlimit", type=float, default=900, help="Zeitlimit je Abruf in Sekunden, Vorgabe 900")
+    parser.add_argument("--geduld", type=float, default=60, help="Minuten, bis ein Snapshot bereitliegt, Vorgabe 60")
     parser.add_argument(
         "--von-vorn", action="store_true", help="Feed von vorn statt ab dem Cursor des Snapshots lesen (alle Einträge)"
     )
@@ -275,6 +297,7 @@ def main(argv: list[str] | None = None) -> int:
         stichprobe=args.stichprobe,
         seiten=args.seiten,
         von_vorn=args.von_vorn,
+        geduld=args.geduld * 60,
     )
     bericht = durchlauf.lauf(args.body)
     for name, wert in bericht.zahlen.items():
