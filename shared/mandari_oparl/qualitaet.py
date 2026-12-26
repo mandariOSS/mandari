@@ -4,7 +4,7 @@ Angaben der Quelle zu einer Sitzung prüfen und bereinigen (Issue #1441).
 
 Ratsinformationssysteme tragen eine Absage oft nicht in ``cancelled`` ein, sondern in den Namen der Sitzung
 („… - ENTFÄLLT -“, „… Sitzung wurde abgesagt | Mail …“), und liefern als ``end`` ein Datum ohne Uhrzeit, das dann vor
-dem Beginn liegt. Unverändert übernommen, erscheinen abgesagte Sitzungen in Kalender, Suche und KI-Assistent als
+dem Beginn liegt, oder das Ende des Tages. Unverändert übernommen, erscheinen abgesagte Sitzungen in Kalender, Suche und KI-Assistent als
 stattfindend, und Sitzungen enden vor ihrem Beginn.
 
 Die Regeln gelten für alle Quellen. Der Ingestor wendet sie beim Schreiben an, die Ausgabe beim Lesen, damit auch der
@@ -17,8 +17,9 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime
-from typing import Any
+from datetime import datetime, time
+from typing import Any, Final
+from zoneinfo import ZoneInfo
 
 _BUCHSTABE = "A-Za-zÄÖÜäöüß"
 #: „entfällt nicht“: Verneinung hinter dem Wort. „ENTFÄLLT nicht öffentliche Sitzung“ ist keine, dort gehört „nicht“
@@ -39,6 +40,9 @@ _ZIER_NACH_NAME = re.compile(r"[\s\-–—*+(\[:,;]+$")
 _ZIER_AM_VERMERK = re.compile(r"^[\s\-–—*+]+|[\s\-–—*+]+$")
 #: Zustände der Quelle, nach denen die Sitzung stattgefunden hat: Dann ist ein Wort im Namen keine Absage
 _STATTGEFUNDEN = frozenset({"durchgeführt", "durchgefuehrt", "abgeschlossen", "beendet"})
+#: Uhrzeiten (Ortszeit), die Quellen als Ende einer Sitzung ohne bekanntes Ende eintragen: das Ende des Tages
+_ENDE_OFFEN: Final = frozenset({time(0, 0), time(23, 59), time(23, 59, 59)})
+_ORTSZEIT: Final = ZoneInfo("Europe/Berlin")
 
 
 @dataclass(frozen=True)
@@ -129,15 +133,19 @@ def sitzungsangaben(roh: Mapping[str, Any]) -> Sitzungsangaben:
 
 def plausibles_ende(start: datetime | None, ende: datetime | None) -> datetime | None:
     """
-    Ende einer Sitzung, wenn es nach dem Beginn liegt, sonst ``None``.
+    Ende einer Sitzung, wenn es nach dem Beginn liegt und eine echte Uhrzeit nennt, sonst ``None``.
 
     Viele Quellen liefern als ``end`` nur das Datum; als Zeitpunkt gelesen ist das Mitternacht am Sitzungstag und liegt
     vor dem Beginn. Ein falsches Ende schadet mehr als ein fehlendes („17:00 bis 00:00 Uhr“, Kalendereinträge mit
-    negativer Dauer). Ohne Beginn bleibt das Ende, wie es ist. Verglichen wird auf die Sekunde, so genau wie die
+    negativer Dauer). ALLRIS trägt bei Sitzungen ohne bekanntes Ende das Ende des Tages ein, als 23:59:59 oder als 00:00
+    des Folgetags (Bonn, Osnabrück, Herzogenrath, Oberhausen), ebenso SD.NET (23:59): Diese Uhrzeiten gelten als nicht
+    angegeben. Ohne Beginn bleibt das Ende, wie es ist. Verglichen wird auf die Sekunde, so genau wie die
     Ausgabe: Ein Ende in derselben Sekunde wie der Beginn stünde dort mit demselben Zeitpunkt.
     """
     if ende is None or start is None:
         return ende
+    if ende.tzinfo is not None and ende.astimezone(_ORTSZEIT).time().replace(microsecond=0) in _ENDE_OFFEN:
+        return None
     try:
         return ende if ende.replace(microsecond=0) > start.replace(microsecond=0) else None
     except TypeError:
