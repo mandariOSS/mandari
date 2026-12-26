@@ -3596,10 +3596,13 @@ class DatabaseStorage:
             if step is None:
                 return consultation.id
             consultation = step
-            unscheduled = complete and await self._no_longer_scheduled(session, consultation, body_id)
+            unscheduled = await self._no_longer_scheduled(session, consultation, body_id) if complete else None
             emit = await self._events_for(session, body_id)
             prior = await self._prior(session, OParlConsultation, consultation.external_id) if emit else None
             emit = emit and not _withheld(prior)
+            if prior is not None and unscheduled:
+                # Auch melden, wenn die Quelle die Bezüge nie an der Beratung nannte (Rückverweis des Punkts)
+                prior = replace(prior, raw_json={**prior.raw_json, **unscheduled})
             stmt = pg_insert(OParlConsultation).values(
                 id=consultation.id,
                 external_id=consultation.external_id,
@@ -3760,14 +3763,20 @@ class DatabaseStorage:
         return consultation.model_copy(update={"id": self.id_bases.id(kennung), "external_id": kennung})
 
     @staticmethod
-    async def _no_longer_scheduled(session: AsyncSession, consultation: ProcessedConsultation, body_id: UUID) -> bool:
-        """Nennt die Quelle weder Sitzung noch Punkt, und trägt die Zeile eine Sitzung ohne gültigen Punkt?"""
+    async def _no_longer_scheduled(
+        session: AsyncSession, consultation: ProcessedConsultation, body_id: UUID
+    ) -> dict[str, Any] | None:
+        """
+        Nennt die Quelle weder Sitzung noch Punkt, und trägt die Zeile eine Sitzung ohne gültigen Punkt? Dann diese
+        bisherigen Bezüge, sonst ``None``.
+        """
         if consultation.meeting_external_id or consultation.agenda_item_external_id:
-            return False
+            return None
         found = await session.execute(
             beratungsschritte.BEZUG_ENTFALLEN, {"c": consultation.external_id, "body": body_id}
         )
-        return found.first() is not None
+        row = found.first()
+        return {"meeting": row[0], "agendaItem": row[1]} if row is not None else None
 
     async def sync_consultation_steps(
         self,

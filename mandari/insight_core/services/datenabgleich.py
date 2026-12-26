@@ -554,11 +554,14 @@ def _bewerte_quelle(kommune: Kommune, eintrag: dict[str, Any]) -> None:
         # Zeit als gelöscht und nimmt es still zurück (Bonn, 26.12.2026: 16.000 TOPs)
         verdeckt = min(quelle, mit_geloeschten) - bestand
         if (stufe := _stufe("geloescht", verdeckt, quelle)) != "ok":
-            kommune.melde(
-                stufe,
+            text = (
                 f"{name}: Quelle {quelle}, Bestand {bestand}; {verdeckt} davon stehen als gelöscht im Bestand "
-                f"({_prozent(verdeckt, quelle)}), falsche Löschmarken?",
+                f"({_prozent(verdeckt, quelle)}), falsche Löschmarken?"
             )
+            if werte.get("nur_hinweis"):
+                kommune.hinweise.append(text)
+            else:
+                kommune.melde(stufe, text)
         if fehlt >= SCHWELLEN["fehlbestand"]["warning"][0]:
             stufe = _stufe("fehlbestand", fehlt, quelle)
             text = f"{name}: Quelle {quelle}, Bestand {bestand} ({fehlt} fehlen, {_prozent(fehlt, quelle)})"

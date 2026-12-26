@@ -100,7 +100,7 @@ class ListTally:
         if not keys:
             return
         ids = tuple(item["id"] for item in items if isinstance(item, dict) and isinstance(item.get("id"), str))
-        deleted = {item["id"] for item in items if isinstance(item, dict) and item.get("deleted") is True}
+        deleted = {item.get("id") for item in items if isinstance(item, dict) and item.get("deleted") is True}
         self.entries += sum(1 for item_id in ids if item_id not in deleted)
         # Kennungen und Schlüssel sind fast immer dasselbe; nur bei Platzhaltern kommen Schlüssel für den Inhalt dazu
         fresh = {key for key in keys.union(ids) if hash(key) not in self._seen}

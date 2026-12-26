@@ -904,6 +904,8 @@ def beratungsschritte_nachtragen(
             if source is None:
                 console.print(f"[red]Quelle nicht gefunden: {source_url}[/red]")
                 return 1
+            # Kennungen wie im Abgleich, auch bei umgezogenen Quellen (``id_base``)
+            orchestrator._register_id_base(source.url, source)
             table = Table(title="Vertagte Beratungen")
             table.add_column("Kommune")
             table.add_column("ergänzt", justify="right")

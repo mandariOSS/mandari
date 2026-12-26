@@ -17,7 +17,7 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime, time
+from datetime import datetime, time, timedelta
 from typing import Any, Final
 from zoneinfo import ZoneInfo
 
@@ -42,6 +42,8 @@ _ZIER_AM_VERMERK = re.compile(r"^[\s\-–—*+]+|[\s\-–—*+]+$")
 _STATTGEFUNDEN = frozenset({"durchgeführt", "durchgefuehrt", "abgeschlossen", "beendet"})
 #: Uhrzeiten (Ortszeit), die Quellen als Ende einer Sitzung ohne bekanntes Ende eintragen: das Ende des Tages
 _ENDE_OFFEN: Final = frozenset({time(0, 0), time(23, 59), time(23, 59, 59)})
+#: Bis zu dieser Dauer kann eine Sitzung wirklich um Mitternacht enden
+_ENDE_GLAUBHAFT: Final = timedelta(hours=3)
 _ORTSZEIT: Final = ZoneInfo("Europe/Berlin")
 
 
@@ -139,15 +141,17 @@ def plausibles_ende(start: datetime | None, ende: datetime | None) -> datetime |
     vor dem Beginn. Ein falsches Ende schadet mehr als ein fehlendes („17:00 bis 00:00 Uhr“, Kalendereinträge mit
     negativer Dauer). ALLRIS trägt bei Sitzungen ohne bekanntes Ende das Ende des Tages ein, als 23:59:59 oder als 00:00
     des Folgetags (Bonn, Osnabrück, Herzogenrath, Oberhausen), ebenso SD.NET (23:59): Diese Uhrzeiten gelten als nicht
-    angegeben. Ohne Beginn bleibt das Ende, wie es ist. Verglichen wird auf die Sekunde, so genau wie die
+    angegeben, außer die Sitzung begann so spät am Abend, dass sie stimmen können (``_ENDE_GLAUBHAFT``). Ohne Beginn bleibt das Ende, wie es ist. Verglichen wird auf die Sekunde, so genau wie die
     Ausgabe: Ein Ende in derselben Sekunde wie der Beginn stünde dort mit demselben Zeitpunkt.
     """
     if ende is None or start is None:
         return ende
-    if ende.tzinfo is not None and ende.astimezone(_ORTSZEIT).time().replace(microsecond=0) in _ENDE_OFFEN:
-        return None
     try:
-        return ende if ende.replace(microsecond=0) > start.replace(microsecond=0) else None
+        if ende.replace(microsecond=0) <= start.replace(microsecond=0):
+            return None
+        if ende.tzinfo is None or ende - start <= _ENDE_GLAUBHAFT:
+            return ende
+        return None if ende.astimezone(_ORTSZEIT).time().replace(microsecond=0) in _ENDE_OFFEN else ende
     except TypeError:
         # Zeitpunkte mit und ohne Zeitzone lassen sich nicht vergleichen: nicht raten, nichts verwerfen
         return ende

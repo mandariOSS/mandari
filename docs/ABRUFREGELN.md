@@ -739,9 +739,10 @@ Anfragen, verhindert aber, dass unveränderte Objekte in jedem Lauf neu geschrie
 ## Vollabgleich
 
 - **Nicht mehr gelistete Objekte:** Hat der Vollabgleich eine Liste ganz und ohne Filter gelesen, fragt er Sitzungen,
-  Vorlagen, Punkte, Beratungen und Dateien des Bestands, die darin fehlen, einzeln ab (höchstens 100 je Liste, keine,
-  wenn mehr als 5 % fehlen) und markiert sie als gelöscht, wenn die Quelle sie verneint
-  (`ingestor/src/sync/nicht_mehr_gelistet.py`). Vorher muss sie ein gelistetes Objekt liefern.
+  Vorlagen, Punkte, Beratungen und Dateien des Bestands, die darin fehlen, einzeln ab (höchstens 100 je Liste; fehlen
+  mehr als 100 und mehr als 5 %, nennt die Liste nur einen Teil, und er prüft nichts) und markiert sie als gelöscht,
+  wenn die Quelle sie verneint (`ingestor/src/sync/nicht_mehr_gelistet.py`). Davor und danach muss sie ein gelistetes
+  Objekt liefern.
 - **Fehlende Gremien:** Nennen Sitzungen Gremien, die nicht in der Gremienliste stehen, lädt der Vollabgleich sie
   einzeln nach (höchstens 100, Ende nach zehn Absagen in Folge; `ingestor/src/sync/fehlende_gremien.py`).
 - **Wann:** je Quelle einmal je Zeitfenster, sobald das Fenster beginnt und ein Platz frei ist
