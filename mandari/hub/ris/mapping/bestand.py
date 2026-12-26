@@ -1122,7 +1122,8 @@ class BestandMapping:
                 "type": schema_type("file"),
                 "name": file_obj.name,
                 "fileName": file_obj.file_name,
-                "mimeType": file_obj.mime_type,
+                # ALLRIS nennt nur „pdf“, OParl verlangt den vollständigen Typ
+                "mimeType": "application/pdf" if file_obj.mime_type == "pdf" else file_obj.mime_type,
                 "size": file_obj.size,
                 # OParl 1.1: Datum (yyyy-mm-dd), kein Zeitpunkt
                 "date": _file_day(file_obj),

@@ -42,8 +42,8 @@
              {% if file.access_url or file.download_url %}@click="openDoc('{% url 'insight_core:insight:file_proxy' file.id %}', '{{ file.name|default:file.file_name|default:"Dokument"|escapejs }}', '{% if file.context_info.organization_name %}{{ file.context_info.organization_name|escapejs }}{% endif %}{% if file.paper.reference %}{% if file.context_info.organization_name %} · {% endif %}{{ file.paper.reference|escapejs }}{% endif %}{% if file.context_info.meeting_date %} · Sitzung {{ file.context_info.meeting_date|date:"d.m.Y" }}{% endif %}{% if file.size %} · {{ file.size|filesizeformat }}{% endif %}')"{% endif %}>
             <!-- File type icon -->
             <div class="w-10 h-10 rounded-lg flex items-center justify-center shrink-0
-                {% if file.mime_type == 'application/pdf' %}bg-red-100 dark:bg-red-900/30{% else %}bg-gray-100 dark:bg-gray-700{% endif %}">
-                {% if file.mime_type == 'application/pdf' %}
+                {% if 'pdf' in file.mime_type %}bg-red-100 dark:bg-red-900/30{% else %}bg-gray-100 dark:bg-gray-700{% endif %}">
+                {% if 'pdf' in file.mime_type %}
                 <i data-lucide="file-text" class="w-5 h-5 text-red-500 dark:text-red-400"></i>
                 {% else %}
                 <i data-lucide="file" class="w-5 h-5 text-gray-500 dark:text-gray-400"></i>
