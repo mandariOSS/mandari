@@ -17,14 +17,21 @@ robots.txt (samt Ausnahme der Quelle), User-Agent der Quelle, Schutzschalter. Da
 
 Das Ergebnis steht je Kommune in ``sync_config["datenabgleich_quelle"]`` der Quelle (unter Zeilensperre). Bewertung
 und Anzeige übernimmt die Anwendung (``mandari/insight_core/services/datenabgleich.py``, Betriebsmonitor, Alarm).
-Server ohne ``totalElements`` (die Angabe ist in OParl optional) bekommen nur den Bestand, ohne Bewertung.
+
+**Zählung im Vollabgleich.** ``totalElements`` zählt Einträge, nicht Objekte: more! rubin nennt eine Vorlage einmal je
+Beratung (Darmstadt 20.894 Einträge für 7.404 Vorlagen). Und SessionNet (Köln, Münster) nennt gar keine Gesamtzahl.
+Beides klärt der Vollabgleich, der jede Liste ohnehin ganz liest: Weicht die Zahl der verschiedenen Objekte von
+``totalElements`` ab oder fehlt die Angabe, steht die Zählung je Liste in ``sync_config["listenzaehlung"]``
+(``zaehlungen``). Der Abgleich rechnet Wiederholungen damit heraus und nimmt ohne ``totalElements`` die gezählten
+Objekte, bis zu ``ZAEHLUNG_GUELTIG`` lang (``objekte_der_quelle``). Ohne Zählung bekommt eine Liste ohne
+``totalElements`` nur den Bestand, ohne Bewertung.
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final
@@ -32,6 +39,7 @@ from urllib.parse import urlsplit
 
 from sqlalchemy import text
 
+from src.client.list_tally import LIST_COUNTS_KEY, ListCount
 from src.client.oparl_client import OParlClient
 from src.client.source_options import SourceFetchOptions
 
@@ -43,6 +51,8 @@ SCHLUESSEL: Final = "datenabgleich_quelle"
 ABSTAND: Final = timedelta(hours=23)
 #: Höchstdauer eines Abgleichs im Daemon; danach endet er, das Ergebnis bis dahin zählt nicht
 FRIST_SEKUNDEN: Final = 15 * 60
+#: So lange gilt die Zählung einer Liste ohne ``totalElements`` (Vollabgleiche laufen spätestens monatlich)
+ZAEHLUNG_GUELTIG: Final = timedelta(days=45)
 #: Listen am Body (Typ wie in ``skip_lists``, Schlüssel im Body; einige Server nennen sie in der Mehrzahl)
 LISTEN: Final[dict[str, tuple[str, ...]]] = {
     "paper": ("paper",),
@@ -54,6 +64,7 @@ LISTEN: Final[dict[str, tuple[str, ...]]] = {
 
 #: Bestand je Kommune und Liste (TOPs über ihre Sitzung): nicht gelöschte Objekte und alle samt Löschmarkierung. Ob
 #: ``totalElements`` gelöschte Objekte mitzählt, legt OParl nicht fest; die Anwendung vergleicht mit beiden Zahlen
+#: Ohne weitere Schritte vertagter Beratungen (``src/storage/beratungsschritte.py``): Die führt nur der Bestand
 _BESTAND_SQL: Final = text(
     """
     SELECT
@@ -61,8 +72,10 @@ _BESTAND_SQL: Final = text(
       (SELECT count(*) FROM oparl_papers WHERE body_id = :body) AS paper_alle,
       (SELECT count(*) FILTER (WHERE NOT deleted) FROM oparl_meetings WHERE body_id = :body) AS meeting,
       (SELECT count(*) FROM oparl_meetings WHERE body_id = :body) AS meeting_alle,
-      (SELECT count(*) FILTER (WHERE NOT deleted) FROM oparl_consultations WHERE body_id = :body) AS consultation,
-      (SELECT count(*) FROM oparl_consultations WHERE body_id = :body) AS consultation_alle,
+      (SELECT count(*) FILTER (WHERE NOT deleted) FROM oparl_consultations WHERE body_id = :body
+         AND strpos(external_id, '#agendaItem=') = 0) AS consultation,
+      (SELECT count(*) FROM oparl_consultations WHERE body_id = :body
+         AND strpos(external_id, '#agendaItem=') = 0) AS consultation_alle,
       (SELECT count(*) FILTER (WHERE NOT a.deleted) FROM oparl_agenda_items a JOIN oparl_meetings m
          ON m.id = a.meeting_id WHERE m.body_id = :body) AS agendaitem,
       (SELECT count(*) FROM oparl_agenda_items a JOIN oparl_meetings m ON m.id = a.meeting_id
@@ -134,6 +147,50 @@ def total_elements(data: Any) -> int | None:
     return wert if isinstance(wert, int) and not isinstance(wert, bool) and wert >= 0 else None
 
 
+def zaehlungen(
+    counts: Mapping[str, ListCount], bodies: Iterable[Any], now: datetime | None = None
+) -> dict[str, dict[str, Any] | None]:
+    """
+    Zählungen der Hauptlisten aus einem Vollabgleich, wie sie an der Quelle stehen (Adresse -> Eintrag). ``None`` löscht
+    den Eintrag: Stimmen Objekte und ``totalElements`` überein, sagt die Zählung nichts Neues.
+    """
+    at = _iso(now or datetime.now(UTC))
+    eintraege: dict[str, dict[str, Any] | None] = {}
+    for body in bodies:
+        for adresse in listen_der_kommune(body).values():
+            count = counts.get(adresse)
+            if count is None:
+                continue
+            if count.total is not None and count.distinct >= count.total:
+                eintraege[adresse] = None
+            else:
+                eintraege[adresse] = {"at": at, "eintraege": count.entries, "objekte": count.distinct}
+    return eintraege
+
+
+def objekte_der_quelle(
+    gesamt: int | None, zaehlung: Any, now: datetime | None = None
+) -> tuple[int | None, dict[str, Any]]:
+    """
+    Zahl der Objekte einer Liste aus ``totalElements`` (``gesamt``) und ihrer letzten Zählung, dazu die Angaben, die
+    diese Zahl erklären: ``eintraege`` (Einträge samt Wiederholungen) oder ``gezaehlt`` (Zeitpunkt der Zählung).
+    """
+    if not isinstance(zaehlung, Mapping):
+        return gesamt, {}
+    eintraege, objekte = zaehlung.get("eintraege"), zaehlung.get("objekte")
+    if not isinstance(eintraege, int) or not isinstance(objekte, int) or not 0 < objekte <= eintraege:
+        return gesamt, {}
+    if gesamt is None:
+        at = _stamp(zaehlung.get("at"))
+        if at is None or (now or datetime.now(UTC)) - at > ZAEHLUNG_GUELTIG:
+            return None, {}
+        return objekte, {"gezaehlt": _iso(at)}
+    if objekte == eintraege:
+        return gesamt, {}
+    # Seit der Zählung dazugekommene Einträge im selben Verhältnis: Wiederholungen verteilen sich über die Liste
+    return round(gesamt * objekte / eintraege), {"eintraege": gesamt}
+
+
 @dataclass
 class Ergebnis:
     """Abgleich einer Quelle: Befund je Kommune (wie abgelegt) und ein Hinweis, falls er nicht oder nur teils lief."""
@@ -196,6 +253,8 @@ async def gleiche_ab(
         return ergebnis
     deadline = options.fetch_deadline(now)
     vermerkt = _vermerkt(sync_config)
+    stored = sync_config.get(LIST_COUNTS_KEY) if isinstance(sync_config, Mapping) else None
+    gezaehlt = stored if isinstance(stored, Mapping) else {}
     alle = await _kommunen(storage, source.id)
     kommunen = [
         k for k in alle if not kommune or kommune.lower() in str(k["name"]).lower() or kommune in str(k["external_id"])
@@ -231,7 +290,8 @@ async def gleiche_ab(
                     fehler = result.error or f"HTTP {result.status_code}"
                     listen[typ] = {"fehler": str(fehler)[:120]}
                 else:
-                    listen[typ] = {"quelle": total_elements(result.data)}
+                    quelle, erklaerung = objekte_der_quelle(total_elements(result.data), gezaehlt.get(adresse), now)
+                    listen[typ] = {"quelle": quelle, **erklaerung}
             if abgebrochen:
                 # Unvollständig: Der bisherige Befund der Kommune bleibt stehen, der nächste Abgleich holt sie nach
                 ergebnis.hinweis = f"Abruffenster endete bei {body['name']}, nicht alle Kommunen abgeglichen"

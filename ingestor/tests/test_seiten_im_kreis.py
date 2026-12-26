@@ -21,7 +21,8 @@ from urllib.parse import parse_qs, urlparse
 import httpx
 import pytest
 
-from src.client.oparl_client import REPEATED_PAGES_ERROR, ListFetchError, OParlClient, page_keys
+from src.client.list_tally import page_keys
+from src.client.oparl_client import REPEATED_PAGES_ERROR, ListFetchError, OParlClient
 from src.sync.orchestrator import MAX_BODY_PAGES, missed_bodies_note, sync_complete
 from tests.test_quellenanlage import (  # noqa: F401 - _ohne_pause: autouse-Fixture
     BASE,
