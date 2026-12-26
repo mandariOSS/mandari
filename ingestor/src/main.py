@@ -886,5 +886,44 @@ def beratungen_verknuepfen(
         raise typer.Exit(code)
 
 
+@app.command("beratungsschritte")
+def beratungsschritte_nachtragen(
+    source_url: str = typer.Option(..., "--source", "-s", help="URL der Quelle (wie in list-sources)"),
+    ausfuehren: bool = typer.Option(False, "--ausfuehren", help="Schreiben; ohne den Schalter nur zählen"),
+) -> None:
+    """
+    Vertagte Beratungen im ganzen Bestand einer Quelle nachtragen (docs/ABRUFREGELN.md, „Vertagte Beratungen“).
+
+    Dasselbe wie im Vollabgleich, aber ohne Abrufe. Idempotent: Ein zweiter Lauf findet nichts mehr. Ohne
+    ``--ausfuehren`` nur Zählung je Kommune (Probelauf).
+    """
+
+    async def run_steps() -> int:
+        async with SyncOrchestrator() as orchestrator:
+            source = await orchestrator.storage.get_source_by_url(source_url)
+            if source is None:
+                console.print(f"[red]Quelle nicht gefunden: {source_url}[/red]")
+                return 1
+            table = Table(title="Vertagte Beratungen")
+            table.add_column("Kommune")
+            table.add_column("ergänzt", justify="right")
+            table.add_column("überholt", justify="right")
+            for body in await orchestrator.storage.get_all_bodies():
+                if body.source_id != source.id:
+                    continue
+                ergaenzt, ueberholt = await orchestrator.storage.sync_consultation_steps(
+                    body.id, orchestrator.processor.process_consultation, apply=ausfuehren
+                )
+                table.add_row(body.name, str(ergaenzt), str(ueberholt))
+        console.print(table)
+        if not ausfuehren:
+            console.print("Probelauf, --ausfuehren schreibt")
+        return 0
+
+    code = asyncio.run(run_steps())
+    if code:
+        raise typer.Exit(code)
+
+
 if __name__ == "__main__":
     app()

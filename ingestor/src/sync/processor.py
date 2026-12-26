@@ -73,14 +73,26 @@ def unique_nested(entities: list[ProcessedEntity]) -> list[ProcessedEntity]:
     Fassungen nacheinander, änderte jeder Abgleich die Zeile mehrmals und meldete Scheinänderungen. Es bleibt je
     Typ und Kennung die zuletzt geänderte Fassung (``modified``), bei gleichem Stand die letzte; die Reihenfolge
     der ersten Nennung bleibt erhalten. Objekte ohne Kennung bleiben alle.
+
+    Beratungen unter verschiedenen Tagesordnungspunkten sind Schritte einer vertagten Beratung: Sie bleiben alle, der
+    Speicher führt jeden Schritt in seiner eigenen Zeile (``src/storage/beratungsschritte.py``). Eine Fassung ohne
+    Punkt fällt neben ihnen weg.
     """
-    chosen: dict[tuple[OParlType, str], tuple[int, ProcessedEntity]] = {}
+    scheduled = {
+        entity.external_id
+        for entity in entities
+        if isinstance(entity, ProcessedConsultation) and entity.agenda_item_external_id
+    }
+    chosen: dict[tuple[OParlType, str, str | None], tuple[int, ProcessedEntity]] = {}
     without_id: list[tuple[int, ProcessedEntity]] = []
     for position, entity in enumerate(entities):
         if not entity.external_id:
             without_id.append((position, entity))
             continue
-        key = (entity.oparl_type, entity.external_id)
+        step = entity.agenda_item_external_id if isinstance(entity, ProcessedConsultation) else None
+        if step is None and isinstance(entity, ProcessedConsultation) and entity.external_id in scheduled:
+            continue
+        key = (entity.oparl_type, entity.external_id, step)
         earlier = chosen.get(key)
         if earlier is None:
             chosen[key] = (position, entity)

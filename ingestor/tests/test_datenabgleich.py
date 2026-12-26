@@ -19,6 +19,7 @@ from uuid import uuid4
 
 import pytest
 
+from src.client.list_tally import ListCount
 from src.client.oparl_client import FetchResult
 from src.sync import datenabgleich
 
@@ -253,6 +254,44 @@ async def test_kommune_filtert_und_ergaenzt(lauf: SimpleNamespace) -> None:
 
     assert list(ergebnis.kommunen) == ["https://ris.example.org/oparl/v1.1/body/2"]
     assert lauf.abgelegt[0][1] is False, "zu den übrigen dazu"
+
+
+def test_zaehlungen_nur_wo_totalelements_nicht_genuegt() -> None:
+    """Je Hauptliste: Wiederholungen oder keine Gesamtzahl ergeben einen Eintrag, eine passende Zählung löscht ihn."""
+    body = {name: f"{BASIS}/{name}" for name in ("paper", "meeting", "agendaItem", "location")}
+    counts = {
+        f"{BASIS}/paper": ListCount(20894, 7404, 20894),
+        f"{BASIS}/meeting": ListCount(2790, 2790, 2790),
+        f"{BASIS}/agendaItem": ListCount(120000, 120000, None),
+        f"{BASIS}/location": ListCount(500, 7, None),  # keine Hauptliste
+    }
+    at = JETZT.isoformat(timespec="seconds")
+    assert datenabgleich.zaehlungen(counts, [body], JETZT) == {
+        f"{BASIS}/paper": {"at": at, "eintraege": 20894, "objekte": 7404},
+        f"{BASIS}/meeting": None,
+        f"{BASIS}/agendaItem": {"at": at, "eintraege": 120000, "objekte": 120000},
+    }
+
+
+@pytest.mark.parametrize(
+    ("gesamt", "zaehlung", "erwartet"),
+    [
+        (20894, {"eintraege": 20894, "objekte": 7404}, (7404, {"eintraege": 20894})),
+        (21000, {"eintraege": 20894, "objekte": 7404}, (7442, {"eintraege": 21000})),
+        (100, {"eintraege": 90, "objekte": 90}, (100, {})),
+        (100, None, (100, {})),
+        (100, {"eintraege": 0, "objekte": 0}, (100, {})),
+        (None, {"eintraege": 50, "objekte": 40, "at": "2026-11-01T00:00:00+00:00"}, (40, "gezaehlt")),
+        (None, {"eintraege": 50, "objekte": 40, "at": "2026-09-01T00:00:00+00:00"}, (None, {})),
+        (None, None, (None, {})),
+    ],
+)
+def test_objekte_der_quelle(gesamt: int | None, zaehlung: Any, erwartet: tuple[int | None, Any]) -> None:
+    quelle, erklaerung = datenabgleich.objekte_der_quelle(gesamt, zaehlung, JETZT)
+    if erwartet[1] == "gezaehlt":
+        assert (quelle, erklaerung) == (40, {"gezaehlt": "2026-11-01T00:00:00+00:00"})
+    else:
+        assert (quelle, erklaerung) == erwartet
 
 
 def test_faellig_hoechstens_taeglich() -> None:
