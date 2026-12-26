@@ -141,7 +141,7 @@ def test_abrufe_verschiedener_kommunen_teilen_sich_einen_auftrag(body: OParlBody
         OParlPaper.objects.create(external_id=f"{RIS}/paper/{nummer}", body=andere, name=f"Vorlage {nummer}")
     jetzt = timezone.now().replace(second=5)
     with pytest.MonkeyPatch.context() as uhr:
-        uhr.setattr(snapshot_ablage.timezone, "now", lambda: jetzt)
+        uhr.setattr(timezone, "now", lambda: jetzt)
         assert {_abruf(kommune).status_code for kommune in (body, andere)} == {503}
 
     assert TaskRow.objects.filter(args__args__0=snapshot_ablage.BEFEHL).count() == 1
