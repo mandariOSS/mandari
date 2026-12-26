@@ -31,6 +31,15 @@
 # Version und dass keine Version fehlt.
 
 [[eintrag]]
+datum = 2026-12-26
+version = "0.15.7"
+bereich = "recherche"
+titel = "Vertagte Vorlagen stehen an jeder Sitzung, die sie behandelt."
+text = """Steht eine Vorlage auf mehreren Tagesordnungen, zeigt jeder Punkt jetzt seine Vorlage, und die Vorlage nennt \
+alle Sitzungen. Bisher blieb je nach Kommune nur einer dieser Punkte verknüpft. Hat die Kommune kein Ende der Sitzung \
+angegeben, steht dort nur noch der Beginn statt „bis 23:59 Uhr“."""
+
+[[eintrag]]
 datum = 2026-12-24
 version = "0.15.6"
 bereich = "ueberall"

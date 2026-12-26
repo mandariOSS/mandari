@@ -6,6 +6,20 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 
 ## [Unreleased]
 
+## [0.15.7] – 2026-12-26
+
+Lückenlose Daten aus den Ratsinformationssystemen: Vorlagen stehen an allen Tagesordnungen, die sie nennen, vorübergehende Löschmeldungen der Quelle wirken nicht mehr, und langsame Quellen kommen bis ans Ende ihrer Listen. Keine Migrationen. Neu sind die Einstellung `loeschmarken_reife_stunden` je Quelle und der Befehl `beratungsschritte` (`docs/ABRUFREGELN.md`).
+
+### Behoben
+- Ingestor, vertagte Beratungen (#2000): Steht eine Vorlage auf mehreren Tagesordnungen, zeigt jeder Punkt seine Vorlage und die Vorlage jede Sitzung. SessionNet und ALLRIS führen dafür nur eine Beratung; bisher blieb ein Punkt übrig, die anderen standen ohne Vorlage da. Der Vollabgleich trägt den Bestand nach, sofort geht es mit `beratungsschritte --source <URL>` (Probelauf, `--ausfuehren` schreibt).
+- Ingestor, vorübergehende Löschmarken (#2000): ALLRIS meldet Punkte und Dateien zeitweise als gelöscht und nimmt es still zurück, mandari behielt die Löschung bis zum nächsten Vollabgleich. Mit `sync_config["loeschmarken_reife_stunden"]` (für ALLRIS 4: `4`) zählt eine Löschmarke erst nach dieser Zeit. Der Datenabgleich meldet Kommunen, bei denen viele gelistete Objekte als gelöscht im Bestand stehen.
+- Ingestor, SessionNet-Listen ohne Treffer (#2000): HTTP 401 auf eine gefilterte Liste ohne Änderungen gilt nach einer Gegenprobe als leeres Ergebnis. Bisher las mandari dann jedes Mal die ganze Liste, in Köln bis zum Ende des Zeitfensters.
+- Ingestor, Vollabgleich (#2000): Er fragt Objekte einzeln ab, die in vollständig gelesenen Listen fehlen, und markiert sie als gelöscht, wenn die Quelle sie verneint. Gremien, die nur Sitzungen nennen, lädt er nach.
+- Ingestor, langsame Listenseiten (#2000): Nach einer Zeitüberschreitung wartet der nächste Versuch 120, dann 180 statt wieder 60 Sekunden. SD.NET RIM braucht für manche Seiten der Sitzungsliste über eine Minute; bei elf Kommunen (etwa Merzenich, Solingen, Moers) kam der Vollabgleich deshalb nie zu Ende, und ältere Sitzungen fehlten.
+- Sitzungen ohne bekanntes Ende (#2000): ALLRIS trägt dann 23:59:59 oder 00:00 Uhr des Folgetags ein, und mandari zeigte etwa „17:00 bis 23:59 Uhr“. Solche Zeiten gelten jetzt als nicht angegeben, der Bestand zieht mit dem nächsten Vollabgleich nach.
+- Dateityp aus ALLRIS (#2000): Die Quelle nennt nur „pdf“. Die OParl-Schnittstelle gibt jetzt `application/pdf` aus, und die Dokumentliste in Work zeigt das PDF-Symbol.
+- Betriebsmonitor, Datenabgleich (#2000): Vorlagen, die more! rubin mehrfach nennt (Darmstadt, Kreis Recklinghausen, Regionalverband Ruhr), gelten nicht mehr als Lücke; gezählt werden verschiedene Objekte.
+
 ## [0.15.6] – 2026-12-24
 
 Sicherheitspatch für die Ende-zu-Ende-Verschlüsselung in Work. Keine neuen Funktionen, keine Migrationen, keine neuen Einstellungen.
