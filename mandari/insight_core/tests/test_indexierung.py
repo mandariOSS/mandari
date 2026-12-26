@@ -51,7 +51,7 @@ from insight_core.models import (
     SitemapDatei,
     validate_body_slug,
 )
-from insight_core.services import file_cache, indexierung, safe_fetch, sitemaps
+from insight_core.services import body_deletion, file_cache, indexierung, safe_fetch, sitemaps
 
 pytestmark = pytest.mark.django_db
 
@@ -255,19 +255,52 @@ class TestSitemapIndex:
         sitemaps.aufteilungen_erneuern()
         with CaptureQueriesContext(connection) as erfasst:
             seiten = [_locs(_xml(client, f"/sitemap-insight-koeln-vorgaenge-{seite}.xml")) for seite in (1, 2, 3)]
-        assert not any('FROM "oparl_papers"' in abfrage["sql"] for abfrage in erfasst.captured_queries)
+        bestand = [a["sql"] for a in erfasst.captured_queries if 'FROM "oparl_papers"' in a["sql"]]
+        assert len(bestand) == 3 and all('"deleted_at" >=' in sql for sql in bestand), "nur die Rücknahmen seither"
         vorgaenge = OParlPaper.objects.filter(body=stadt["body"], deleted=False).order_by("created_at", "id")
         assert [loc.rstrip("/").rsplit("/", 1)[1] for seite in seiten for loc in seite] == [
             str(vorgang.pk) for vorgang in vorgaenge
         ]
         assert client.get("/sitemap-insight-koeln-vorgaenge-4.xml").status_code == 404
 
+    @pytest.mark.parametrize(("art", "modell"), [("vorgaenge", OParlPaper), ("sitzungen", OParlMeeting)])
+    def test_zurueckgenommenes_fehlt_sofort(
+        self, client: Client, stadt: dict[str, Any], art: str, modell: type[OParlPaper] | type[OParlMeeting]
+    ) -> None:
+        """Eine Rücknahme wirkt nicht erst mit der nächsten Berechnung, auch die des Ingestors nicht."""
+        sitemaps.aufteilungen_erneuern()
+        pfad = f"/sitemap-insight-koeln-{art}-1.xml"
+        vorher = _locs(_xml(client, pfad))
+        kennung = vorher[0].rstrip("/").rsplit("/", 1)[1]
+        # Der Ingestor setzt den Zeitpunkt vor dem Schreiben: Er kann knapp vor der Berechnung liegen
+        modell.objects.filter(pk=kennung).update(deleted=True, deleted_at=timezone.now() - timedelta(minutes=5))
+        assert _locs(_xml(client, pfad)) == vorher[1:]
+
+    def test_datei_eines_anderen_standes_gilt_nicht(self, client: Client, stadt: dict[str, Any]) -> None:
+        """Nach einem Rückfall schreibt ein älteres Image nur die Aufteilung: Ihre Dateien rechnet mandari neu."""
+        sitemaps.aufteilungen_erneuern()
+        pfad = "/sitemap-insight-koeln-vorgaenge-1.xml"
+        vorher = _locs(_xml(client, pfad))
+        SitemapDatei.objects.filter(art="vorgaenge").update(eintraege=sitemaps._packen([]))
+        SitemapAufteilung.objects.update(berechnet_am=timezone.now())
+        assert _locs(_xml(client, pfad)) == vorher
+        assert sitemaps.aufteilungen_erneuern() == 1, "die Sitzungen holt der Zeitplan nach"
+
+    def test_loeschen_der_kommune_nimmt_die_vorberechnung_mit(self, stadt: dict[str, Any]) -> None:
+        andere = _kommune(2, "Stadt Bleibt", slug="bleibt")
+        _vorgang(andere, 90)
+        sitemaps.aufteilungen_erneuern()
+        body_deletion.delete_body_data(str(stadt["body"].pk))
+        assert set(SitemapDatei.objects.values_list("body_id", flat=True)) == {andere.pk}
+        assert set(SitemapAufteilung.objects.values_list("body_id", flat=True)) == {andere.pk}
+
     def test_unveraenderte_datei_wird_nicht_neu_geschrieben(self, stadt: dict[str, Any]) -> None:
         sitemaps.aufteilungen_erneuern()
         with CaptureQueriesContext(connection) as erfasst:
             sitemaps.aufteilungen_erneuern(aelter_als=timedelta(0))
-        schreibend = [a["sql"] for a in erfasst.captured_queries if a["sql"].startswith(("INSERT", "UPDATE", "DELETE"))]
-        assert not any('"insight_sitemap_datei"' in sql for sql in schreibend if not sql.startswith("DELETE"))
+        schreibend = [a["sql"] for a in erfasst.captured_queries if a["sql"].startswith(("INSERT", "UPDATE"))]
+        dateien = [sql for sql in schreibend if '"insight_sitemap_datei"' in sql]
+        assert dateien and not any('"eintraege"' in sql for sql in dateien), "nur der Zeitpunkt, nicht die Einträge"
 
         # Fällt ein Vorgang weg, schrumpft die letzte Datei; überzählige Dateien entfallen
         OParlPaper.objects.filter(body=stadt["body"]).update(deleted=True)
@@ -337,8 +370,9 @@ class TestSitemapIndex:
         _vorgang(aelter, 0)
         sitemaps.aufteilungen_erneuern()
         jetzt = timezone.now()
-        SitemapAufteilung.objects.filter(body_id=stadt["body"].pk).update(berechnet_am=jetzt - timedelta(hours=25))
-        SitemapAufteilung.objects.filter(body_id=aelter.pk).update(berechnet_am=jetzt - timedelta(hours=26))
+        for modell in (SitemapAufteilung, SitemapDatei):
+            modell.objects.filter(body_id=stadt["body"].pk).update(berechnet_am=jetzt - timedelta(hours=25))
+            modell.objects.filter(body_id=aelter.pk).update(berechnet_am=jetzt - timedelta(hours=26))
         _kommune(3, "Stadt Neu", slug="neu")
 
         reihenfolge: list[tuple[str, str]] = []
@@ -830,7 +864,8 @@ class TestLastmodNurGlaubhaft:
             client.get("/sitemap-insight-bonn-vorgaenge-1.xml")
         abfragen = [abfrage["sql"] for abfrage in erfasst.captured_queries if '"oparl_papers"' in abfrage["sql"]]
 
-        assert len(abfragen) == 1
+        assert len(abfragen) == 2, "die Berechnung und die Rücknahmen seither"
+        assert abfragen[1].startswith('SELECT "oparl_papers"."id" AS "id" FROM')
         auswahl = abfragen[0].split(" FROM ")[0]
         assert "CASE WHEN" in auswahl
         assert "raw_json" not in auswahl and "text_content" not in auswahl

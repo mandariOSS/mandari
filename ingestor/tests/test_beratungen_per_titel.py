@@ -4,8 +4,17 @@
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime, timedelta
 
-from src.sync.beratungen_per_titel import Kandidat, eindeutige_paare, eingeschaltet, noetig
+from src.sync.beratungen_per_titel import (
+    PRUEFEN_NACH,
+    Kandidat,
+    eindeutige_paare,
+    eingeschaltet,
+    noetig,
+    pruefung_gelungen,
+    pruefung_offen,
+)
 
 SITZUNG = uuid.uuid4()
 
@@ -51,8 +60,20 @@ def test_schalter() -> None:
 
 def test_nur_nach_einem_abgleich_mit_neuem() -> None:
     leer = {"papers": 0, "meetings": 0, "agenda_items": 0, "consultations": 0, "files": 7, "persons": 1}
-    assert not noetig(False, leer)
-    assert not noetig(False, {})
-    assert noetig(True, leer)
+    kommune, jetzt = uuid.uuid4(), datetime(2026, 12, 26, 12, tzinfo=UTC)
+    pruefung_gelungen(kommune, jetzt - timedelta(hours=1))
+    assert not noetig(kommune, False, leer, jetzt)
+    assert not noetig(kommune, False, {}, jetzt)
+    assert noetig(kommune, True, leer, jetzt)
     for art in ("papers", "meetings", "agenda_items", "consultations"):
-        assert noetig(False, {**leer, art: 1}), art
+        assert noetig(kommune, False, {**leer, art: 1}, jetzt), art
+
+
+def test_ohne_gelungene_pruefung_immer() -> None:
+    kommune, jetzt = uuid.uuid4(), datetime(2026, 12, 26, 12, tzinfo=UTC)
+    assert noetig(kommune, False, {}, jetzt), "erste Prüfung in diesem Prozess"
+    pruefung_gelungen(kommune, jetzt)
+    assert not noetig(kommune, False, {}, jetzt)
+    assert noetig(kommune, False, {}, jetzt + PRUEFEN_NACH), "Sitzungen rücken in den Zeitraum nach"
+    pruefung_offen(kommune)
+    assert noetig(kommune, False, {}, jetzt)

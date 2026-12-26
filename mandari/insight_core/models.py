@@ -2835,6 +2835,9 @@ class SitemapDatei(models.Model):
     seite = models.PositiveIntegerField("Seite")
     #: Gepackte Einträge (``services.sitemaps._packen``)
     eintraege = models.BinaryField("Einträge")
+    #: Wie an der Aufteilung derselben Berechnung. Weicht es ab, gilt die Datei nicht: Ein älteres Image hat nach einem
+    #: Rückfall nur die Aufteilung neu geschrieben
+    berechnet_am = models.DateTimeField("Berechnet am")
 
     class Meta:
         db_table = "insight_sitemap_datei"

@@ -1862,7 +1862,7 @@ class SyncOrchestrator:
         # Vertagte Beratungen: je Tagesordnungspunkt eine eigene Zeile, im Vollabgleich für alle Sitzungen
         await self._beratungsschritte(body_id, full, stats)
         # Punkte anstehender Sitzungen ohne Beratung über den Titel der Vorlage zuordnen (ALLRIS, Issue #1578)
-        if beratungen_per_titel.noetig(full, stats):
+        if beratungen_per_titel.noetig(body_id, full, stats, datetime.now(UTC)):
             await self._beratungen_per_titel(source_id, body_id, stats)
         # Sitzungen, die die Quelle unter neuer Kennung weiterführt (more! rubin: ``ni_…``), als gelöscht markieren
         await self._ersetzte_sitzungen(source_id, body_id, es_deletions, stats)
@@ -2138,6 +2138,8 @@ class SyncOrchestrator:
         entity_id = await self.storage.mark_entity_deleted(entity_type, external_id, modified=modified, body_id=body_id)
         if entity_id is None:
             return False
+        # Zuordnungen auf das gelöschte Objekt nimmt die nächste Prüfung zurück (``_beratungen_per_titel``)
+        beratungen_per_titel.pruefung_offen(body_id)
         index_name = self._ES_INDEX_BY_ENTITY_TYPE.get(entity_type)
         if index_name is not None and es_deletions is not None:
             es_deletions.setdefault(index_name, []).append(str(entity_id))
@@ -2863,10 +2865,13 @@ class SyncOrchestrator:
         """
         Beratungen ohne Sitzung und Punkt über den Titel ihrer Vorlage den Punkten der Sitzungen um heute zuordnen und
         überholte abgeleitete Zuordnungen zurücknehmen (``src/sync/beratungen_per_titel.py``, Issue #1578). Nur
-        Bestand, keine Abrufe; gezählt in ``stats`` (``per_titel``). Fehler halten den Abgleich nicht auf.
+        Bestand, keine Abrufe; gezählt in ``stats`` (``per_titel``). Fehler halten den Abgleich nicht auf; der nächste
+        holt die Prüfung nach.
         """
+        beratungen_per_titel.pruefung_offen(body_id)
         try:
             if not beratungen_per_titel.eingeschaltet(await self.storage.source_sync_config(source_id)):
+                beratungen_per_titel.pruefung_gelungen(body_id, datetime.now(UTC))
                 return
             geprueft = await self.storage.release_inferred_consultation_links(body_id)
             jetzt = datetime.now(UTC)
@@ -2893,6 +2898,7 @@ class SyncOrchestrator:
         except Exception as e:  # noqa: BLE001 - die Zuordnung ergänzt nur, der Abgleich bleibt gültig
             console.print(f"[yellow]  Zuordnung von Beratungen über den Titel gescheitert: {e}[/yellow]")
             return
+        beratungen_per_titel.pruefung_gelungen(body_id, jetzt)
         geaendert = zugeordnet + geprueft["zurueckgenommen"]
         if not geaendert and not geprueft["bestaetigt"]:
             return

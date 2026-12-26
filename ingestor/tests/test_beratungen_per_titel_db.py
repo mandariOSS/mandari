@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from src.storage.database import DatabaseStorage
 from src.storage.models import Base, OParlAgendaItem, OParlConsultation
+from src.sync import beratungen_per_titel
 from src.sync.orchestrator import SyncOrchestrator
 from src.sync.processor import OParlProcessor
 
@@ -207,7 +208,9 @@ class Kommune:
 
 @pytest.fixture
 async def kommune(storage: DatabaseStorage) -> Kommune:
-    return await Kommune(storage).anlegen()
+    kommune = await Kommune(storage).anlegen()
+    beratungen_per_titel.pruefung_offen(kommune.body_id)
+    return kommune
 
 
 def _bezug(beratung: OParlConsultation) -> tuple[str | None, str | None, bool]:
@@ -235,6 +238,33 @@ async def test_zuordnung_ueber_titel_und_gremium(kommune: Kommune) -> None:
     await kommune.vorlage()
     assert _bezug(await kommune.beratung()) == (MEETING, ITEM, True)
     assert len(await kommune.ereignisse()) == anzahl
+
+
+async def test_loeschung_und_fehler_verlangen_die_naechste_pruefung(
+    kommune: Kommune, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ohne Änderungen entfällt die Prüfung (Issue #1934), nicht aber nach einer Löschmarke oder einem Fehler."""
+
+    def noetig() -> bool:
+        return beratungen_per_titel.noetig(kommune.body_id, False, {}, datetime.now(UTC))
+
+    assert noetig()
+    await kommune.lauf()
+    assert not noetig()
+
+    orchestrator = SyncOrchestrator.__new__(SyncOrchestrator)
+    orchestrator.storage, orchestrator.processor = kommune.storage, kommune.processor
+    assert await orchestrator._mark_deleted({"id": ITEM}, "agendaitem", None, body_id=kommune.body_id)
+    assert noetig()
+    assert (await kommune.lauf())["per_titel"]["zurueckgenommen"] == 1
+    assert not noetig()
+
+    async def kaputt(*args: Any, **kwargs: Any) -> None:
+        raise RuntimeError("Datenbank nicht erreichbar")
+
+    monkeypatch.setattr(kommune.storage, "consultation_title_candidates", kaputt)
+    await kommune.lauf()
+    assert noetig()
 
 
 async def test_mehrdeutiger_titel_bleibt_offen(kommune: Kommune) -> None:

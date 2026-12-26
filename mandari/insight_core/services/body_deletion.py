@@ -123,6 +123,7 @@ def delete_body_data(body_id: str) -> dict:
     logger.info(f"[BodyDeletion] Starte Löschung von '{body_name}' ({body_id})")
 
     # Ablage nach SHA-256 (#788): Referenzen freigeben, damit Inhalte ohne andere Nutzer aufgeräumt werden
+    from . import sitemaps
     from .file_store import release_queryset
 
     release_queryset(OParlFile.objects.filter(body=body, blob__isnull=False))
@@ -165,6 +166,8 @@ def delete_body_data(body_id: str) -> dict:
             counts["legislative_terms_handed_over"] += _geteilte_wahlperioden_uebergeben(body)
             counts["derived_geodata"] += abgeleitete_geodaten_entfernen(OParlBody.objects.filter(pk=body.pk))
             deleted, detail = body.delete()
+            # Ohne Fremdschlüssel, geht deshalb nicht mit der Kaskade
+            counts["sitemaps"] = sitemaps.vergessen(body_id)
     except ProtectedError:
         # Während des Laufs neu entstanden, etwa ein Abo: Die Kommune bleibt mit diesen Daten stehen
         references = body_references(body_id)

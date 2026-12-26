@@ -26,7 +26,7 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -37,6 +37,8 @@ ZURUECK = timedelta(days=14)
 VORAUS = timedelta(days=60)
 #: Kürzere Titel („Anfragen“, „Mitteilungen“) sind zu allgemein für eine Zuordnung
 MINDESTLAENGE = 10
+#: Spätestens so lange nach der letzten gelungenen Prüfung läuft die nächste, auch ohne Änderungen
+PRUEFEN_NACH = timedelta(hours=24)
 
 
 def eingeschaltet(sync_config: Mapping[str, Any] | None) -> bool:
@@ -47,13 +49,32 @@ def eingeschaltet(sync_config: Mapping[str, Any] | None) -> bool:
     return not (wert is False or (isinstance(wert, int) and wert == 0))
 
 
-def noetig(full: bool, stats: Mapping[str, Any]) -> bool:
+#: Letzte gelungene Prüfung je Kommune in diesem Prozess
+_geprueft: dict[UUID, datetime] = {}
+
+
+def pruefung_gelungen(body_id: UUID, zeitpunkt: datetime) -> None:
+    _geprueft[body_id] = zeitpunkt
+
+
+def pruefung_offen(body_id: UUID) -> None:
+    """Der nächste Abgleich prüft wieder: Ein Objekt der Kommune ist gelöscht oder die Prüfung gescheitert."""
+    _geprueft.pop(body_id, None)
+
+
+def noetig(body_id: UUID, full: bool, stats: Mapping[str, Any], jetzt: datetime) -> bool:
     """
-    Ob dieser Abgleich etwas gebracht hat, das Zuordnungen ändern kann: Vorlagen, Sitzungen, Punkte oder Beratungen.
-    Sonst ergäbe die Prüfung dasselbe wie nach dem letzten Lauf; die meisten Änderungsabgleiche bringen nichts Neues
-    (Issue #1934). Rückt nur eine Sitzung in den Zeitraum nach, ordnet sie der nächste Abgleich mit Änderungen zu.
+    Ob sich Zuordnungen seit der letzten Prüfung geändert haben können: Der Abgleich hat Vorlagen, Sitzungen, Punkte
+    oder Beratungen gebracht oder eine Löschung markiert (``pruefung_offen``). Sonst ergäbe die Prüfung dasselbe wie
+    zuletzt; die meisten Änderungsabgleiche bringen nichts Neues (Issue #1934).
+
+    Ohne gelungene Prüfung in diesem Prozess und nach ``PRUEFEN_NACH`` läuft sie immer: So holt ein Abgleich eine
+    gescheiterte nach, und Sitzungen, die nur in den Zeitraum nachrücken, kommen hinzu.
     """
-    return full or any(stats.get(art) for art in ("papers", "meetings", "agenda_items", "consultations"))
+    zuletzt = _geprueft.get(body_id)
+    if full or zuletzt is None or jetzt - zuletzt >= PRUEFEN_NACH:
+        return True
+    return any(stats.get(art) for art in ("papers", "meetings", "agenda_items", "consultations"))
 
 
 @dataclass(frozen=True)

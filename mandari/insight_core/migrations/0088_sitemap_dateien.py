@@ -27,6 +27,7 @@ class Migration(migrations.Migration):
                 ("art", models.CharField(max_length=20, verbose_name="Art")),
                 ("seite", models.PositiveIntegerField(verbose_name="Seite")),
                 ("eintraege", models.BinaryField(verbose_name="Einträge")),
+                ("berechnet_am", models.DateTimeField(verbose_name="Berechnet am")),
             ],
             options={
                 "verbose_name": "Sitemap-Datei",

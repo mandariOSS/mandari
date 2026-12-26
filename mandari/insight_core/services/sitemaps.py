@@ -17,7 +17,8 @@ Vorberechnet (Issues #1259, #1934): Aufteilung und Einträge lesen den ganzen Be
 zu 30 Sekunden. Deshalb rechnet der Zeitplan ``insight_core.schedules.sitemap_aufteilen`` beides im Worker vor, je
 Kommune und Art in einem Durchgang, und speichert es (``SitemapAufteilung`` für den Index, ``SitemapDatei`` je Datei),
 neu, sobald es älter als ``ERNEUERN_NACH`` ist. Index und Dateien lesen nur die gespeicherten Werte, mit oder ohne
-Cache. Geschrieben wird eine Datei nur, wenn sich ihre Einträge geändert haben. Fehlt eine Aufteilung (neu gelistete
+Cache. Geschrieben wird eine Datei nur, wenn sich ihre Einträge geändert haben. Was seit der Berechnung
+zurückgenommen wurde, lässt der Abruf weg (``_zurueckgenommen``). Fehlt eine Aufteilung (neu gelistete
 Kommune, geänderte Dateigröße) oder ist sie älter als ``HOECHSTENS_ALT`` (kein Worker), rechnet der Index sie selbst,
 aber höchstens ``INDEX_RECHENZEIT_SEKUNDEN`` je Abruf; was dann noch fehlt, erscheint nach dem nächsten Lauf des
 Zeitplans.
@@ -43,6 +44,7 @@ sagt Suchmaschinen nichts über den Inhalt.
 
 from __future__ import annotations
 
+import hashlib
 import time
 import uuid
 import zlib
@@ -52,7 +54,7 @@ from datetime import UTC, date, datetime, timedelta
 from itertools import batched
 from typing import Any
 
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import Case, DateTimeField, F, Q, QuerySet, When
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -69,6 +71,9 @@ INDEX_RECHENZEIT_SEKUNDEN = 5.0
 #: So lange rechnet ein Lauf des Zeitplans höchstens (Zeitgrenze der Warteschlange ``default``: 5 Minuten); was
 #: offen bleibt, kommt im nächsten Lauf zuerst
 ZEITPLAN_RECHENZEIT_SEKUNDEN = 240.0
+#: Um so viel früher als die Berechnung beginnt die Suche nach Rücknahmen: Der Ingestor setzt den Zeitpunkt der Markierung
+#: vor dem Schreiben, die Berechnung kann den Vorgang also noch gesehen haben
+RUECKNAHME_SPIELRAUM = timedelta(hours=1)
 #: Aktuell ist ein Vorgang bzw. eine Sitzung, deren Datum bzw. Termin höchstens so weit zurückliegt; Künftiges auch
 AKTUELL = timedelta(days=365)
 #: Gremien, Personen und Ratsfragen der Grund-Sitemap: je höchstens so viele
@@ -232,6 +237,18 @@ def _aus_gespeichertem(art: Art, werte: Any) -> list[Datei]:
     ]
 
 
+def _nacheinander(art: Art, body_id: Any) -> None:
+    """
+    Eine Berechnung je Kommune und Art schreibt zur Zeit, bis die Transaktion endet: Sonst mischten Worker und Abruf
+    Dateien zweier Stände. Nur PostgreSQL; SQLite (Tests) schreibt ohnehin nacheinander.
+    """
+    if connection.vendor != "postgresql":
+        return
+    kennung = hashlib.blake2b(f"insight.sitemap:{body_id}:{art.kennung}".encode(), digest_size=8).digest()
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(%s)", [int.from_bytes(kennung, "big", signed=True)])
+
+
 def aufteilen(art: Art, body_id: Any) -> list[Datei]:
     """
     Dateien einer Kommune und Art in einem Durchgang über den Bestand berechnen und speichern: die Aufteilung für den
@@ -239,6 +256,8 @@ def aufteilen(art: Art, body_id: Any) -> list[Datei]:
     """
     from ..models import SitemapAufteilung, SitemapDatei
 
+    # Vor dem Lesen: Ab hier zählt eine Rücknahme als später (``_zurueckgenommen``)
+    berechnet_am = timezone.now()
     dateien: list[Datei] = []
     inhalte: list[bytes] = []
     for seite, eintraege in enumerate(batched(_alle_eintraege(art, body_id), EINTRAEGE_JE_DATEI), start=1):
@@ -246,21 +265,26 @@ def aufteilen(art: Art, body_id: Any) -> list[Datei]:
         dateien.append(Datei(art=art, seite=seite, eintraege=len(eintraege), lastmod=lastmod))
         inhalte.append(_packen(eintraege))
     with transaction.atomic():
+        _nacheinander(art, body_id)
         gespeichert = SitemapDatei.objects.filter(body_id=body_id, art=art.kennung)
         gespeichert.filter(seite__gt=len(dateien)).delete()
         bisher = {seite: bytes(inhalt) for seite, inhalt in gespeichert.values_list("seite", "eintraege")}
         for seite, inhalt in enumerate(inhalte, start=1):
             if bisher.get(seite) != inhalt:
                 SitemapDatei.objects.update_or_create(
-                    body_id=body_id, art=art.kennung, seite=seite, defaults={"eintraege": inhalt}
+                    body_id=body_id,
+                    art=art.kennung,
+                    seite=seite,
+                    defaults={"eintraege": inhalt, "berechnet_am": berechnet_am},
                 )
+        gespeichert.update(berechnet_am=berechnet_am)
         SitemapAufteilung.objects.update_or_create(
             body_id=body_id,
             art=art.kennung,
             defaults={
                 "eintraege_je_datei": EINTRAEGE_JE_DATEI,
                 "dateien": _gespeichert(dateien),
-                "berechnet_am": timezone.now(),
+                "berechnet_am": berechnet_am,
             },
         )
     return dateien
@@ -335,14 +359,14 @@ def aufteilungen_erneuern(
     body_ids = ris_selectors.listed_body_ids()
     for modell in (SitemapAufteilung, SitemapDatei):
         modell.objects.exclude(body_id__in=body_ids).delete()
-    # Eine Aufteilung, deren Einträge fehlen (Stand vor #1934), gilt als fehlend
-    mit_eintraegen = set(SitemapDatei.objects.values_list("body_id", "art").distinct())
+    # Eine Aufteilung ohne Einträge derselben Berechnung (von einem Image vor #1934) gilt als fehlend
+    mit_eintraegen = set(SitemapDatei.objects.values_list("body_id", "art", "berechnet_am").distinct())
     stand = {
         (body_id, kennung): berechnet
         for body_id, kennung, berechnet, dateien in SitemapAufteilung.objects.filter(
             body_id__in=body_ids, eintraege_je_datei=EINTRAEGE_JE_DATEI
         ).values_list("body_id", "art", "berechnet_am", "dateien")
-        if not dateien or (body_id, kennung) in mit_eintraegen
+        if not dateien or (body_id, kennung, berechnet) in mit_eintraegen
     }
     grenze = timezone.now() - aelter_als
     faellig: list[tuple[datetime | None, Any, Art]] = []
@@ -363,27 +387,50 @@ def aufteilungen_erneuern(
     return anzahl
 
 
+def _zurueckgenommen(art: Art, body_id: Any, seit: datetime) -> set[Any]:
+    """Vorgänge bzw. Sitzungen der Kommune, die seit der Berechnung als gelöscht markiert sind."""
+    from ..models import OParlMeeting, OParlPaper
+
+    modell: Any = OParlPaper if art.kennung == "vorgaenge" else OParlMeeting
+    markiert = modell.objects.filter(body_id=body_id, deleted=True, deleted_at__gte=seit - RUECKNAHME_SPIELRAUM)
+    return set(markiert.order_by().values_list("id", flat=True))
+
+
 def eintraege(art: Art, body_id: Any, seite: int) -> Iterator[Eintrag]:
     """
-    Einträge einer Datei (``seite`` ab 1) aus der Vorberechnung; leer, wenn es die Datei nicht gibt.
+    Einträge einer Datei (``seite`` ab 1) aus der Vorberechnung, ohne inzwischen Zurückgenommenes; leer, wenn es die
+    Datei nicht gibt.
 
     Nur ohne Vorberechnung in der geltenden Dateigröße (neu gelistete Kommune, erster Abruf nach einem Update) rechnet
     der Abruf sie selbst.
     """
     from ..models import SitemapAufteilung, SitemapDatei
 
-    berechnet = SitemapAufteilung.objects.filter(
+    aufteilung = SitemapAufteilung.objects.filter(
         body_id=body_id, art=art.kennung, eintraege_je_datei=EINTRAEGE_JE_DATEI
-    ).values_list("dateien", flat=True)
-    dateien = berechnet.first()
-    if dateien is not None and seite > len(dateien):
-        return iter(())
-    gespeichert = SitemapDatei.objects.filter(body_id=body_id, art=art.kennung, seite=seite)
-    inhalt = gespeichert.values_list("eintraege", flat=True).first() if dateien is not None else None
-    if inhalt is None:
+    ).values_list("berechnet_am", "dateien")
+    datei = SitemapDatei.objects.filter(body_id=body_id, art=art.kennung, seite=seite)
+    stand = aufteilung.first()
+    if stand is not None and seite > len(stand[1]):
+        return
+    inhalt = datei.filter(berechnet_am=stand[0]).values_list("eintraege", flat=True).first() if stand else None
+    if stand is None or inhalt is None:
         aufteilen(art, body_id)
-        inhalt = gespeichert.values_list("eintraege", flat=True).first()
-    return _auspacken(bytes(inhalt)) if inhalt is not None else iter(())
+        stand = aufteilung.first()
+        inhalt = datei.values_list("eintraege", flat=True).first()
+    if stand is None or inhalt is None:
+        return
+    entfallen = _zurueckgenommen(art, body_id, stand[0])
+    for eintrag in _auspacken(bytes(inhalt)):
+        if eintrag[0] not in entfallen:
+            yield eintrag
+
+
+def vergessen(body_id: Any) -> int:
+    """Vorberechnung einer gelöschten Kommune entfernen (``body_deletion``). Rückgabe: Zahl der Zeilen."""
+    from ..models import SitemapAufteilung, SitemapDatei
+
+    return sum(modell.objects.filter(body_id=body_id).delete()[0] for modell in (SitemapAufteilung, SitemapDatei))
 
 
 def gremien(body_id: Any) -> Iterator[tuple[Any, datetime | None]]:

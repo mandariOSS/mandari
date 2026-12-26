@@ -101,6 +101,26 @@ def test_stand_unterscheidet_wiederherstellung_und_neue_ruecknahme(
     assert ruecknahme_stand.stand() != vorher
 
 
+def test_stand_unterscheidet_ruecknahme_vor_der_juengsten_markierung(
+    geo_body: OParlBody, make_paper: Callable[..., OParlPaper]
+) -> None:
+    """
+    Zahl und jüngster Zeitpunkt bleiben gleich: Ein alter Vorgang (etwa einer anderen Kommune) kehrt zurück, und eine
+    Rücknahme wird sichtbar, deren Zeitpunkt vor der jüngsten liegt.
+    """
+    alt, juengster, neu = (make_paper(geo_body) for _ in range(3))
+    jetzt = timezone.now()
+    OParlPaper.objects.filter(pk=alt.pk).update(deleted=True, deleted_at=jetzt - timedelta(hours=2))
+    OParlPaper.objects.filter(pk=juengster.pk).update(deleted=True, deleted_at=jetzt)
+    vorher = ruecknahme_stand.stand()
+
+    OParlPaper.objects.filter(pk=alt.pk).update(deleted=False, deleted_at=None)
+    OParlPaper.objects.filter(pk=neu.pk).update(deleted=True, deleted_at=jetzt - timedelta(seconds=1))
+    cache.delete(ruecknahme_stand._value_key())
+
+    assert ruecknahme_stand.stand() != vorher
+
+
 def test_stand_aendert_sich_mit_der_ruecknahme_einer_datei(
     geo_body: OParlBody, make_paper: Callable[..., OParlPaper], django_capture_on_commit_callbacks: Any
 ) -> None:

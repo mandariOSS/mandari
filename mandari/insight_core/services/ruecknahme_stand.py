@@ -11,9 +11,9 @@ deshalb in den Schlüssel dieser Einträge ein; ändert er sich, entsteht die Au
   einem Schlüssel mit der Generation: Eine Ausgabe, die noch vor der Rücknahme gezählt hat, schreibt ihr Ergebnis unter
   die alte Generation und überdeckt den neuen Stand nicht.
 - **Zählung:** je Art (Vorgänge, Sitzungen, Tagesordnungspunkte, Dateien, Beratungen) die Zahl der als gelöscht markierten
-  Datensätze und der jüngste Zeitpunkt einer Markierung. So fallen auch Markierungen des Ingestors auf (eigener
+  Datensätze, der jüngste Zeitpunkt einer Markierung und die Summe aller Zeitpunkte. So fallen auch Markierungen des Ingestors auf (eigener
   Prozess, ohne :func:`forget`), spätestens nach ``SECONDS``; und ebenso der Fall, dass ein Datensatz
-  wiederhergestellt und ein anderer zurückgenommen wird (gleiche Zahl, anderer Zeitpunkt).
+  wiederhergestellt und ein anderer zurückgenommen wird, auch in zwei Kommunen (gleiche Zahl, andere Summe).
 
 Der Stand gilt für alle Kommunen zusammen. Je Kommune gezählt brauchte er Verknüpfungen (Tagesordnungspunkte hängen an
 der Sitzung, Dateien und Beratungen teils nur am Vorgang) und in Produktion 410 ms vor jedem Feed (Issue #1934); über
@@ -24,9 +24,10 @@ aller Kommunen neu. Das kommt an höchstens einigen Dutzend Minuten am Tag vor, 
 from __future__ import annotations
 
 import time
+from datetime import UTC, datetime
 
 from django.core.cache import cache
-from django.db.models import Count, Max
+from django.db.models import Count, DurationField, ExpressionWrapper, F, Max, Sum, Value
 
 #: So lange gilt eine Zählung, bevor neu gezählt wird
 SECONDS = 60
@@ -35,6 +36,8 @@ GENERATION_SECONDS = 24 * 60 * 60
 
 _PREFIX = "insight:ruecknahme-stand:v3:"
 _GENERATION_KEY = f"{_PREFIX}generation"
+#: Bezugspunkt der Summe: Zeitpunkte selbst lassen sich nicht addieren, Abstände schon
+_BEZUG = datetime(2020, 1, 1, tzinfo=UTC)
 
 
 def _generation() -> str:
@@ -48,11 +51,17 @@ def _value_key(generation: str | None = None) -> str:
 def _count() -> str:
     from insight_core.models import OParlAgendaItem, OParlConsultation, OParlFile, OParlMeeting, OParlPaper
 
+    abstand = ExpressionWrapper(F("deleted_at") - Value(_BEZUG), output_field=DurationField())
     parts = []
     for model in (OParlPaper, OParlMeeting, OParlAgendaItem, OParlFile, OParlConsultation):
-        found = model.objects.filter(deleted=True).aggregate(count=Count("pk"), latest=Max("deleted_at"))
-        latest = found["latest"]
-        parts.append(f"{found['count']}@{int(latest.timestamp() * 1000) if latest else 0}")
+        found = model.objects.filter(deleted=True).aggregate(
+            count=Count("pk"), latest=Max("deleted_at"), summe=Sum(abstand)
+        )
+        latest, summe = found["latest"], found["summe"]
+        parts.append(
+            f"{found['count']}@{int(latest.timestamp() * 1000) if latest else 0}"
+            f"+{int(summe.total_seconds() * 1000) if summe else 0}"
+        )
     return ".".join(parts)
 
 
