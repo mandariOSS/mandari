@@ -565,7 +565,7 @@ def test_loeschmarkierungen_und_unsichere_dateien_alarmieren_nicht(quelle: OParl
             BASIS: {
                 "at": timezone.now().isoformat(),
                 "listen": {
-                    "paper": {"quelle": 1000, "bestand": 700, "mit_geloeschten": 1000},
+                    "paper": {"quelle": 1000, "bestand": 950, "mit_geloeschten": 1000},
                     "file": {"quelle": 1000, "bestand": 100, "mit_geloeschten": 100, "nur_hinweis": True},
                 },
             }
@@ -576,6 +576,20 @@ def test_loeschmarkierungen_und_unsichere_dateien_alarmieren_nicht(quelle: OParl
 
     assert kommune.status == "ok"
     assert any("Zuordnung zur Kommune unsicher" in hinweis for hinweis in kommune.hinweise)
+
+
+@pytest.mark.parametrize("nur_hinweis", [False, True])
+def test_viele_loeschmarken_auf_gelisteten_objekten_warnen(quelle: OParlSource, nur_hinweis: bool) -> None:
+    """Die Quelle führt 1.000 TOPs, im Bestand gelten 300 davon als gelöscht (ALLRIS Bonn, falsche Löschmarken)."""
+    listen = {"agendaitem": {"quelle": 1000, "bestand": 700, "mit_geloeschten": 1200, "nur_hinweis": nur_hinweis}}
+    _mit(quelle, datenabgleich_quelle={BASIS: {"at": timezone.now().isoformat(), "listen": listen}})
+
+    (kommune,) = datenabgleich.bewerte_kommunen(quelle)
+
+    # Bei unsicherer Zuordnung zur Kommune bleibt es ein Hinweis
+    assert kommune.status == ("ok" if nur_hinweis else "warning")
+    (text,) = kommune.hinweise if nur_hinweis else kommune.gruende
+    assert "300 davon stehen als gelöscht im Bestand (30%)" in text
 
 
 def test_alter_fehlervermerk_ist_nur_ein_hinweis(quelle: OParlSource) -> None:

@@ -22,6 +22,14 @@
 # der Version und dass keine Version fehlt.
 
 [[eintrag]]
+datum = 2026-12-26
+version = "0.15.7"
+titel = "Der Weg einer Vorlage durch die Gremien ist vollständiger."
+text = """Behandeln mehrere Sitzungen dieselbe Vorlage, finden Sie sie jetzt in jeder dieser Tagesordnungen, und die \
+Vorlage nennt alle Termine. Bisher fehlte die Verknüpfung in manchen Kommunen, wenn eine Beratung vertagt wurde. Hat die \
+Kommune kein Ende der Sitzung angegeben, steht dort nur noch der Beginn."""
+
+[[eintrag]]
 datum = 2026-12-24
 version = "0.15.6"
 titel = "Das Bürgerportal bleibt mit dieser Version, wie es war."

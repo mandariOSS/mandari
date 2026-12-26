@@ -237,16 +237,23 @@ def test_tagesordnungspunkt_mit_und_ohne_kommune_ist_keine_aenderung():
     assert drafts == []
 
 
-def test_doppelte_eingebettete_beratung_wird_einmal_verarbeitet():
+def test_vertagte_beratung_behaelt_jeden_punkt():
+    """Zwei Punkte unter einer Kennung: zwei Schritte (``src/storage/beratungsschritte.py``), keiner überschreibt."""
     paper = OParlProcessor().process_paper(vorlage(), BASE)
     beratungen = [e for e in paper.nested_entities if e.external_id == CONSULTATION]
-    assert len(beratungen) == 1
+    assert [e.raw_json["meeting"] for e in beratungen] == [MEETING_ALT, MEETING]
+
+
+def test_doppelte_eingebettete_beratung_wird_einmal_verarbeitet():
+    doppelt = vorlage()
+    doppelt["consultation"][0]["agendaItem"] = TOP
+    [einzige] = OParlProcessor().process_paper(doppelt, BASE).nested_entities
     # Es bleibt die zuletzt geänderte Fassung
-    assert beratungen[0].raw_json["meeting"] == MEETING
-    # Auch wenn die Quelle die neuere zuerst nennt
-    umgekehrt = vorlage()
-    umgekehrt["consultation"].reverse()
-    [einzige] = OParlProcessor().process_paper(umgekehrt, BASE).nested_entities
+    assert einzige.raw_json["meeting"] == MEETING
+    # Auch wenn die Quelle die neuere zuerst nennt; eine Fassung ohne Punkt zählt daneben nicht
+    doppelt["consultation"].reverse()
+    doppelt["consultation"].append({"id": CONSULTATION, "type": f"{T11}Consultation", "role": "Anregung"})
+    [einzige] = OParlProcessor().process_paper(doppelt, BASE).nested_entities
     assert einzige.raw_json["meeting"] == MEETING
 
 

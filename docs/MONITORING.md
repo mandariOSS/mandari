@@ -195,10 +195,15 @@ jeder Kommune und vergleicht `pagination.totalElements` mit dem Bestand (nicht g
 Anfragen je Kommune, ein Versuch je Liste, mit Takt, robots.txt, Kennung und Abruffenster der Quelle
 (`docs/ABRUFREGELN.md`, „Werkzeuge“). Fehlen uns mindestens 20 Objekte und 10 % einer Liste, ist die Kommune
 auffällig, ab 100 und 20 % kritisch. Als fehlend zählt nur, was auch mit den als gelöscht markierten Objekten nicht im
-Bestand steht (ob `totalElements` Löschmarkierungen mitzählt, legt OParl nicht fest). Kleine Abweichungen, mehr
+Bestand steht (ob `totalElements` Löschmarkierungen mitzählt, legt OParl nicht fest). Decken erst Löschmarkierungen
+mindestens 100 Objekte und 10 % der Liste, ist die Kommune auffällig („falsche Löschmarken?“, siehe
+`loeschmarken_reife_stunden` in `docs/ABRUFREGELN.md`). Kleine Abweichungen, mehr
 Objekte als die Quelle (nicht nachgezogene Löschungen), nicht abrufbare Listen und die Dateiliste von Quellen mit
-mehreren Kommunen (eine Datei steht im Bestand nur bei einer Kommune) erscheinen als Hinweis. Server ohne `totalElements` (die Angabe ist optional) bekommen nur
-den Bestand. more! rubin (OParl 1.0) führt Vorlagenlisten mit doppelten Einträgen (rund 5 %); deshalb erst ab 10 %.
+mehreren Kommunen (eine Datei steht im Bestand nur bei einer Kommune) erscheinen als Hinweis. more! rubin
+(Darmstadt, Kreis Recklinghausen, Regionalverband Ruhr) nennt eine Vorlage je Beratung einmal, Darmstadt so 20.894
+Einträge für 7.404 Vorlagen. Jeder Vollabgleich zählt deshalb Einträge und verschiedene Objekte
+(`sync_config.listenzaehlung`), und der Datenabgleich rechnet die Wiederholungen heraus. Dieselbe Zählung gilt 45 Tage
+für Server ohne `totalElements` (die Angabe ist optional). Weitere Schritte vertagter Beratungen zählen nicht mit.
 
 Befunde stehen an der Quelle in `sync_config.datenabgleich` (Anwendung) und `sync_config.datenabgleich_quelle`
 (Ingestor), je Kennung der Kommune. Ältere als 48 Stunden bzw. 3 Tage zählen nicht mehr; dann steht der Hinweis
@@ -231,7 +236,8 @@ nur Anzahlen). Als eigener Endpunkt, damit ein anhaltender Befund andere Prüfun
 
 Typische Ursachen und erste Schritte: Beratung fehlt bei more! rubin (`*.gremien.info`) → Kennungen der Beratungen
 wechseln, erst der nächste Vollabgleich holt die Vorlagen; Work findet keine Vorlage bei SD.NET RIM → Beratung ohne
-Rückverweis auf den TOP (`modified` unverändert); Datenstand alt → im Sync-Protokoll `unstored` (Objekte, die das
+Rückverweis auf den TOP (`modified` unverändert); Vorlagen fehlen an TOPs vertagter Beratungen (SessionNet, ALLRIS) →
+Vollabgleich (`ingestor/src/storage/beratungsschritte.py`); Datenstand alt → im Sync-Protokoll `unstored` (Objekte, die das
 Fenster halten) und Abbrüche durch Zeitüberschreitung oder Schutzschalter ansehen; Fehlbestand an der Quelle →
 Vollabgleich vollständig? (`last_successful_full_sync`, Zeitscheiben, Fortsetzung).
 

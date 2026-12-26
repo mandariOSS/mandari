@@ -19,9 +19,17 @@ mehr Schonung oder haben Eigenheiten, die sich nicht automatisch erkennen lassen
     (``INGESTOR_MODIFIED_SINCE_MARGIN_MINUTES``, 120 Minuten). Werden Objekte erst Stunden nach ihrem
     ``modified`` sichtbar, braucht die Quelle mehr. Listen, deren ``modified`` keine Uhrzeit trägt, erkennt der
     Ingestor selbst und fragt sie ab 00:00 Uhr an (``sync_config["timed_lists"]``).
+``loeschmarken_reife_stunden``
+    Reifezeit für Löschmarken in Stunden (1 bis 48). Für Quellen, die vorhandene Objekte vorübergehend als gelöscht
+    melden (ALLRIS 4 in Bonn und Osnabrück: alle zwei Stunden andere, zurückgenommen mit altem ``modified``). Ein
+    Objekt gilt erst als gelöscht, wenn seine Löschmarke so alt ist und noch steht
+    (``OParlClient._without_fresh_tombstones``); echte Löschungen kommen um diese Zeit später an. Das
+    Änderungsfenster reicht dann mindestens so weit zurück, zuzüglich zwei Stunden. Ohne Wert gelten Löschmarken
+    sofort.
 ``list_params``
-    Zusätzliche Parameter für die erste Seite jeder Liste, z. B. ``{"size": 100}`` bei ALLRIS: weniger,
-    dafür größere Seiten. Die Folgeseiten kommen aus ``links.next`` der Quelle.
+    Zusätzliche Parameter für die erste Seite jeder Liste, z. B. ``{"size": 100}`` bei ALLRIS oder
+    ``{"limit": 500}`` bei SessionNet: weniger, dafür größere Seiten. Die Folgeseiten kommen aus ``links.next`` der
+    Quelle.
 ``carry_modified_since``
     Die Quelle filtert mit ``modified_since``, lässt den Parameter aber in ``links.next`` weg (ALLRIS). Der
     Client hängt ihn dann an jede Folgeseite an, statt die Quelle als „ohne Filter“ zu behandeln. Ohne den
@@ -127,10 +135,20 @@ MODIFIED_SINCE_MARGIN_KEY = "modified_since_margin_minutes"
 SKIP_LISTS_KEY = "skip_lists"
 SKIPPABLE_LIST_TYPES = frozenset({"membership", "agendaitem", "consultation", "file", "location", "legislativeterm"})
 MAX_MODIFIED_SINCE_MARGIN_MINUTES = 7 * 24 * 60
+TOMBSTONE_DELAY_KEY = "loeschmarken_reife_stunden"
+MAX_TOMBSTONE_DELAY_HOURS = 48
+#: So viel weiter als die Reifezeit reicht das Änderungsfenster zurück (Zeitpunkte der Quelle in Ortszeit ohne Zone)
+TOMBSTONE_WINDOW_RESERVE = timedelta(hours=2)
 DEFAULT_WINDOW_TZ = "Europe/Berlin"
 
 
 _PARAM_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]{0,39}$")
+
+
+def _tombstone_delay(value: Any) -> timedelta | None:
+    if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= MAX_TOMBSTONE_DELAY_HOURS:
+        return None
+    return timedelta(hours=value)
 
 
 def _skip_lists(value: Any) -> frozenset[str]:
@@ -357,6 +375,8 @@ class SourceFetchOptions:
     full_sync_slices: FullSyncSlices | None = None
     #: Optionale Listen, die der Abgleich nicht anfragt (``skip_lists``, Issue #1431)
     skip_lists: frozenset[str] = frozenset()
+    #: Reifezeit für Löschmarken (``loeschmarken_reife_stunden``)
+    tombstone_delay: timedelta | None = None
 
     @classmethod
     def from_sync_config(cls, sync_config: Any) -> SourceFetchOptions:
@@ -381,6 +401,7 @@ class SourceFetchOptions:
             modified_since_margin_minutes=_margin_minutes(sync_config.get(MODIFIED_SINCE_MARGIN_KEY)),
             full_sync_slices=FullSyncSlices.parse(sync_config.get(FULL_SYNC_SLICES_KEY)),
             skip_lists=_skip_lists(sync_config.get(SKIP_LISTS_KEY)),
+            tombstone_delay=_tombstone_delay(sync_config.get(TOMBSTONE_DELAY_KEY)),
         )
 
     def outside_sync_window(self, now: datetime | None = None) -> bool:
@@ -397,11 +418,18 @@ class SourceFetchOptions:
         return min(ends) if ends else None
 
     def modified_since_margin(self) -> timedelta:
-        """Sicherheitsabstand des Änderungsfensters: Wert der Quelle, sonst der Standard des Ingestors."""
+        """
+        Sicherheitsabstand des Änderungsfensters: Wert der Quelle, sonst der Standard des Ingestors. Mit einer
+        Reifezeit für Löschmarken mindestens diese zuzüglich ``TOMBSTONE_WINDOW_RESERVE``, sonst fiele eine
+        zurückgehaltene Löschmarke aus dem Fenster, bevor sie gilt.
+        """
         minutes = self.modified_since_margin_minutes
         if minutes is None:
             minutes = max(0, settings.modified_since_margin_minutes)
-        return timedelta(minutes=minutes)
+        margin = timedelta(minutes=minutes)
+        if self.tombstone_delay is not None:
+            margin = max(margin, self.tombstone_delay + TOMBSTONE_WINDOW_RESERVE)
+        return margin
 
     def full_window(self, default_window: FullSyncWindow | None = None) -> FullSyncWindow | None:
         """
@@ -455,4 +483,6 @@ class SourceFetchOptions:
         }
         if self.request_interval is not None:
             kwargs["request_interval"] = self.request_interval
+        if self.tombstone_delay is not None:
+            kwargs["tombstone_delay"] = self.tombstone_delay
         return kwargs

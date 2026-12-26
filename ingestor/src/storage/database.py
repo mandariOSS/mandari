@@ -48,11 +48,12 @@ from src.client.filter_notes import (
     UNFILTERED_HOSTS_KEY,
     UNFILTERED_LISTS_KEY,
 )
+from src.client.list_tally import LIST_COUNTS_KEY
 from src.client.source_options import SourceFetchOptions
 from src.config import settings
 from src.metrics import metrics
 from src.redaction import MaskingConsole
-from src.storage import events, ris_events
+from src.storage import beratungsschritte, events, ris_events
 from src.storage.engine import engine_erzeugen
 from src.storage.models import (
     OParlAgendaItem,
@@ -556,6 +557,18 @@ _UNKNOWN_CONSULTATIONS_OF_MEETINGS = text(
     " AND jsonb_typeof(ai.raw_json->'consultation') = 'string'"
     " AND NOT EXISTS (SELECT 1 FROM oparl_consultations c WHERE c.external_id = ai.raw_json->>'consultation')"
     " GROUP BY 1"
+)
+
+#: Gremien, die nicht gelöschte Sitzungen der Kommune nennen (``organization`` als Adressen oder Objekte) und die es im
+#: Bestand nicht gibt, mit den meisten Sitzungen zuerst
+_UNKNOWN_MEETING_ORGANIZATIONS = text(
+    "SELECT g.kennung FROM oparl_meetings m"
+    " CROSS JOIN LATERAL (SELECT DISTINCT CASE WHEN jsonb_typeof(e) = 'object' THEN e->>'id' ELSE e #>> '{}' END"
+    " AS kennung FROM jsonb_array_elements(CASE WHEN jsonb_typeof(m.raw_json->'organization') = 'array'"
+    " THEN m.raw_json->'organization' ELSE '[]'::jsonb END) e) g"
+    " WHERE m.body_id = :body AND m.deleted IS NOT TRUE AND g.kennung LIKE 'http%'"
+    " AND NOT EXISTS (SELECT 1 FROM oparl_organizations o WHERE o.external_id = g.kennung)"
+    " GROUP BY g.kennung ORDER BY count(*) DESC, g.kennung"
 )
 
 #: Titel in SQL vergleichbar machen (Groß- und Kleinschreibung, Leerraum egal), wie ``beratungen_per_titel``
@@ -1228,6 +1241,18 @@ class DatabaseStorage:
                 del sync_config[LEGACY_HOSTS_KEY]
                 changed = True
             return changed
+
+        await self._change_sync_config(OParlSource.url == source_url, change)
+
+    async def save_list_counts(self, source_url: str, counts: Mapping[str, dict[str, Any] | None]) -> None:
+        """
+        Zählungen ganz gelesener Listen in ``sync_config["listenzaehlung"]`` der Quelle ablegen (``None`` löscht einen
+        Eintrag), unter Zeilensperre. Den Inhalt bestimmt ``src/sync/datenabgleich.py``.
+        """
+
+        def change(sync_config: dict[str, Any]) -> bool:
+            changed = [_put_entry(sync_config, LIST_COUNTS_KEY, url, entry) for url, entry in counts.items()]
+            return any(changed)
 
         await self._change_sync_config(OParlSource.url == source_url, change)
 
@@ -1990,6 +2015,40 @@ class DatabaseStorage:
 
             return result_dict
 
+    async def active_external_ids(self, entity_type: str, body_id: UUID) -> list[str]:
+        """
+        Kennungen der nicht gelöschten Sitzungen, Vorlagen, TOPs, Beratungen oder Dateien einer Kommune, zuletzt
+        Geändertes zuerst (``src/sync/nicht_mehr_gelistet.py``). TOPs gelöschter Sitzungen zählen nicht.
+        """
+        if entity_type == "agendaitem":
+            stmt = (
+                select(OParlAgendaItem.external_id)
+                .join(OParlMeeting, OParlMeeting.id == OParlAgendaItem.meeting_id)
+                .where(
+                    OParlMeeting.body_id == body_id,
+                    OParlMeeting.deleted.isnot(True),
+                    OParlAgendaItem.deleted.isnot(True),
+                )
+                .order_by(OParlAgendaItem.oparl_modified.desc().nulls_last())
+            )
+        else:
+            model: Any = {
+                "meeting": OParlMeeting,
+                "paper": OParlPaper,
+                "consultation": OParlConsultation,
+                "file": OParlFile,
+            }[entity_type]
+            stmt = (
+                select(model.external_id)
+                .where(model.body_id == body_id, model.deleted.isnot(True))
+                .order_by(model.oparl_modified.desc().nulls_last())
+            )
+            if entity_type == "consultation":
+                # Weitere Schritte einer Beratung führt nur der Bestand (``beratungsschritte``)
+                stmt = stmt.where(func.strpos(OParlConsultation.external_id, beratungsschritte.TRENNER) == 0)
+        async with self.get_session() as session:
+            return list((await session.execute(stmt)).scalars())
+
     async def mark_entity_deleted(
         self,
         entity_type: str,
@@ -2522,7 +2581,9 @@ class DatabaseStorage:
             _owned_by_source_of(OParlConsultation, body_id),
         ]
         if external_ids:
-            conditions.append(OParlConsultation.external_id.not_in(external_ids))
+            # Ein weiterer Schritt (Vertagung) steht mit seiner Beratung in der Liste
+            beratung = func.split_part(OParlConsultation.external_id, beratungsschritte.TRENNER, 1)
+            conditions.append(beratung.not_in(external_ids))
         if paper.oparl_modified is not None:
             conditions.append(
                 or_(
@@ -3516,17 +3577,32 @@ class DatabaseStorage:
         consultation: ProcessedConsultation,
         body_id: UUID,
         paper_id: UUID | None = None,
+        *,
+        complete: bool = False,
     ) -> UUID:
         """
         Insert or update a consultation.
 
         Eine vorhandene Beratung schreibt nur ihre eigene Quelle (``_owned_by_source_of``), sonst
         ``ForeignObjectError``; ``paper_id`` kommt aus einem Verweis, der nur in der eigenen Quelle auflöst.
+
+        Steht die Beratung im Bestand an einem anderen, noch gültigen Tagesordnungspunkt (Vertagung), geht diese
+        Fassung an die Zeile ihres eigenen Schritts (``src/storage/beratungsschritte.py``). ``complete``: Die Fassung
+        kommt aus der Beratungsliste oder dem Einzelabruf und nennt Sitzung und Punkt, wenn es sie gibt; eine Sitzung,
+        deren Punkt es nicht mehr gibt, fällt dann weg.
         """
         async with self.get_session() as session:
+            step = await self._own_step(session, consultation, body_id)
+            if step is None:
+                return consultation.id
+            consultation = step
+            unscheduled = await self._no_longer_scheduled(session, consultation, body_id) if complete else None
             emit = await self._events_for(session, body_id)
             prior = await self._prior(session, OParlConsultation, consultation.external_id) if emit else None
             emit = emit and not _withheld(prior)
+            if prior is not None and unscheduled:
+                # Auch melden, wenn die Quelle die Bezüge nie an der Beratung nannte (Rückverweis des Punkts)
+                prior = replace(prior, raw_json={**prior.raw_json, **unscheduled})
             stmt = pg_insert(OParlConsultation).values(
                 id=consultation.id,
                 external_id=consultation.external_id,
@@ -3589,17 +3665,24 @@ class DatabaseStorage:
                 **_tombstone_update(OParlConsultation, stmt),
                 "updated_at": func.now(),
             }
+            if unscheduled:
+                update_set["meeting_external_id"] = None
+                update_set["agenda_item_external_id"] = None
             # Ohne Änderung bleiben ``modified`` und ``updated_at`` stehen (Issue #1229)
-            keep = emit and ris_events.unchanged(
-                prior,
-                ris_events.consultation_events(
-                    consultation.id,
-                    consultation.raw_json or {},
+            keep = (
+                emit
+                and not unscheduled
+                and ris_events.unchanged(
                     prior,
-                    paper_id=paper_id,
-                    paper_external_id=consultation.paper_external_id,
-                    ids=self.id_bases,
-                ),
+                    ris_events.consultation_events(
+                        consultation.id,
+                        consultation.raw_json or {},
+                        prior,
+                        paper_id=paper_id,
+                        paper_external_id=consultation.paper_external_id,
+                        ids=self.id_bases,
+                    ),
+                )
             )
             _stamp_update(OParlConsultation, update_set, keep=keep)
             _assert_no_enrichment_overwrite(update_set)
@@ -3657,6 +3740,88 @@ class DatabaseStorage:
                 await self._emit(session, body_id, drafts, consultation.oparl_modified)
             await session.commit()
             return consultation_id
+
+    async def _own_step(
+        self, session: AsyncSession, consultation: ProcessedConsultation, body_id: UUID
+    ) -> ProcessedConsultation | None:
+        """
+        Die Beratung unter der Kennung, unter der diese Fassung gespeichert wird: die der Quelle, oder die ihres
+        eigenen Schritts, wenn die Zeile der Quelle an einem anderen, noch gültigen Punkt steht
+        (``src/storage/beratungsschritte.py``); ``None``, wenn der Bestand den Punkt dieses Schritts nicht kennt. Eine
+        Abfrage über Indizes.
+        """
+        punkt = consultation.agenda_item_external_id
+        if not punkt or not beratungsschritte.mehrere_punkte_moeglich(consultation.external_id):
+            return consultation
+        parameter = {"c": consultation.external_id, "t": punkt, "body": body_id}
+        anderer = (await session.execute(beratungsschritte.HAELT_ANDEREN_PUNKT, parameter)).first()
+        if anderer is None:
+            return consultation
+        if not anderer[0]:
+            return None
+        kennung = beratungsschritte.schritt_kennung(consultation.external_id, punkt)
+        return consultation.model_copy(update={"id": self.id_bases.id(kennung), "external_id": kennung})
+
+    @staticmethod
+    async def _no_longer_scheduled(
+        session: AsyncSession, consultation: ProcessedConsultation, body_id: UUID
+    ) -> dict[str, Any] | None:
+        """
+        Nennt die Quelle weder Sitzung noch Punkt, und trägt die Zeile eine Sitzung ohne gültigen Punkt? Dann diese
+        bisherigen Bezüge, sonst ``None``.
+        """
+        if consultation.meeting_external_id or consultation.agenda_item_external_id:
+            return None
+        found = await session.execute(
+            beratungsschritte.BEZUG_ENTFALLEN, {"c": consultation.external_id, "body": body_id}
+        )
+        row = found.first()
+        return {"meeting": row[0], "agendaItem": row[1]} if row is not None else None
+
+    async def sync_consultation_steps(
+        self,
+        body_id: UUID,
+        process: Callable[[dict[str, Any]], ProcessedConsultation],
+        *,
+        since: datetime | None = None,
+        apply: bool = True,
+    ) -> tuple[int, int]:
+        """
+        Beratungsschritte einer Kommune nachführen (``src/storage/beratungsschritte.py``): Punkte, die eine Beratung
+        nennen und keine Zeile haben, bekommen eine (``since``: nur Sitzungen ab dann), überholte Schritte gelten als
+        gelöscht. Je Schritt eine Transaktion mit Ereignis wie im Abgleich. Nur Bestand, keine Abrufe; ein zweiter
+        Lauf findet nichts mehr. ``apply=False`` zählt nur. Rückgabe: Zahl der ergänzten und der überholten Schritte.
+        """
+        async with self.get_session() as session:
+            fehlend = (
+                await session.execute(beratungsschritte.FEHLENDE_SCHRITTE, {"body": body_id, "seit": since})
+            ).all()
+        for beratung, punkt, sitzung, raw, paper_external_id, paper_id in fehlend if apply else ():
+            fassung = {key: value for key, value in (raw or {}).items() if key != "agendaitem"}
+            schritt = process({**fassung, "id": beratung, "meeting": sitzung, "agendaItem": punkt})
+            schritt.paper_external_id = paper_external_id
+            await self.upsert_consultation(schritt, body_id, paper_id)
+        async with self.get_session() as session:
+            ueberholt = list(
+                (
+                    await session.execute(
+                        beratungsschritte.UEBERHOLTE_SCHRITTE,
+                        {"body": body_id, "trenner": beratungsschritte.TRENNER},
+                    )
+                ).scalars()
+            )
+        for kennung in ueberholt if apply else ():
+            await self.mark_entity_deleted("consultation", kennung, body_id=body_id)
+        return len(fehlend), len(ueberholt)
+
+    async def unknown_organizations_of_meetings(self, body_id: UUID) -> list[str]:
+        """
+        Gremien, die Sitzungen der Kommune nennen und die nicht im Bestand stehen, die mit den meisten Sitzungen zuerst
+        (``src/sync/fehlende_gremien.py``).
+        """
+        async with self.get_session() as session:
+            rows = await session.execute(_UNKNOWN_MEETING_ORGANIZATIONS, {"body": body_id})
+            return [row[0] for row in rows]
 
     @staticmethod
     async def _agenda_item_naming(

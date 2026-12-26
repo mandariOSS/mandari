@@ -17,8 +17,8 @@ landingURL: "https://mandari.de"
 # openCode zeigt nur ein Logo aus dem obersten Ordner; logo.svg ist eine Kopie von docs/assets/logo.svg.
 logo: logo.svg
 
-softwareVersion: "0.15.6"
-releaseDate: "2026-12-24"
+softwareVersion: "0.15.7"
+releaseDate: "2026-12-26"
 
 platforms:
   - web

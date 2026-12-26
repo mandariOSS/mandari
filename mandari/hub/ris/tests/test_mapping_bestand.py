@@ -219,6 +219,14 @@ def test_datei_mit_text_nur_am_objekt_endpunkt(welt: dict[str, Any]) -> None:
     assert eingebettet == abbildung.file(welt["file"]) and "text" not in eingebettet
 
 
+def test_dateityp_ist_ein_vollstaendiger_mime_type(welt: dict[str, Any]) -> None:
+    # ALLRIS nennt nur „pdf“
+    datei = welt["file"]
+    for quelle, ausgabe in (("pdf", "application/pdf"), ("image/png", "image/png")):
+        datei.mime_type = quelle
+        assert _abbildung().file(datei)["mimeType"] == ausgabe
+
+
 def test_gesperrte_datei_ohne_text(welt: dict[str, Any]) -> None:
     """In der Quelle nicht mehr abrufbar (Löschabgleich, #787): kein Text, sonst dieselbe Ausgabe."""
     datei = welt["file"]

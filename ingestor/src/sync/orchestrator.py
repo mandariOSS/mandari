@@ -89,7 +89,14 @@ from src.storage.database import (
 )
 from src.storage.events import start_correlation
 from src.storage.ris_events import content_fingerprint
-from src.sync import beratungen_nachladen, beratungen_per_titel, ersetzte_sitzungen
+from src.sync import (
+    beratungen_nachladen,
+    beratungen_per_titel,
+    ersetzte_sitzungen,
+    fehlende_gremien,
+    nicht_mehr_gelistet,
+)
+from src.sync.datenabgleich import zaehlungen
 from src.sync.fortsetzung import CHANGES, FULL, RESUME, ResumeEntry, ResumeRun
 from src.sync.gremien_kalender import SCHLUESSEL as GREMIUM_WEB
 from src.sync.gremien_kalender import KalenderLauf, OhneGremium
@@ -220,6 +227,9 @@ def day_start_window(modified_since: datetime, now: datetime | None = None) -> d
 #: liefert; ein Fehlerobjekt gilt dort wie bisher als leere Liste (``BodyListCheck``, Issue #1025). Listen, die die
 #: Quelle nicht freigibt (HTTP 403 für alle Clients), werden auch als Pflichtlisten vermerkt (Issue #1086).
 OPTIONAL_LIST_TYPES = frozenset({"membership", "agendaitem", "consultation", "file", "location", "legislativeterm"})
+
+#: So weit zurück ergänzt ein inkrementeller Lauf Schritte vertagter Beratungen (``_beratungsschritte``)
+SCHRITTE_ZURUECK = timedelta(days=90)
 #: Vermerkte Listen fragt auch der inkrementelle Lauf wieder an, wenn ihre letzte Prüfung so lange zurückliegt
 MISSING_LIST_RECHECK = timedelta(days=1)
 
@@ -1278,8 +1288,13 @@ class SyncOrchestrator:
                 result.http_stats = client.stats
                 result.success = True
                 await self._apply_host_findings(result, client)
+                if client.held_tombstones:
+                    console.print(
+                        f"[dim]{len(client.held_tombstones)} frische Löschmarken zurückgehalten (Reifezeit)[/dim]"
+                    )
                 if full:
                     await self._recheck_modified_since(client, url, bodies_data)
+                    await self._save_list_counts(client, url, bodies_data)
 
                 total_synced = (
                     result.meetings_synced
@@ -1378,6 +1393,19 @@ class SyncOrchestrator:
             console.print(f"[yellow]Vermerke „filtert nicht“ für {url} nicht gespeichert: {e}[/yellow]")
             return
         notes.saved()
+
+    async def _save_list_counts(self, client: OParlClient, url: str, bodies_data: list[dict[str, Any]]) -> None:
+        """
+        Zählungen der im Vollabgleich ganz gelesenen Hauptlisten für den Datenabgleich festhalten
+        (``src/sync/datenabgleich.py``). Fehler gefährden den Abgleich nie.
+        """
+        counts = zaehlungen(client.list_counts, bodies_data)
+        if not counts:
+            return
+        try:
+            await self.storage.save_list_counts(url, counts)
+        except Exception as e:  # noqa: BLE001 - der nächste Vollabgleich zählt wieder
+            console.print(f"[yellow]Zählung der Listen für {url} nicht gespeichert: {e}[/yellow]")
 
     #: Zeitfenster der modified_since-Prüfung: die Quelle soll nur Objekte liefern, die seitdem geändert wurden
     MODIFIED_SINCE_PROBE_DAYS = 7
@@ -1735,6 +1763,10 @@ class SyncOrchestrator:
                 stats["persons"] = person_result
                 progress.update(task2, completed=person_result, total=person_result)
 
+            if full and "organization" not in stats["incomplete"]:
+                # Gremien, die Sitzungen nennen und die Liste nicht: vor den Sitzungen, die ihr Gremium dann finden
+                await self._fehlende_gremien(client, body_id, body_external_id, body_name, stats)
+
             # Membership FK resolution uses per-page batched lookups
             # (get_person_ids_by_external_ids / get_organization_ids_by_external_ids)
             # instead of a global FK cache pre-load — see _sync_entity_type.
@@ -1827,6 +1859,8 @@ class SyncOrchestrator:
 
         # Beratungen, die Punkte anstehender Sitzungen nennen und die es nicht gibt, einzeln nachladen (Issue #1523)
         await self._beratungen_nachladen(client, source_id, body_id, body_external_id, body_name, stats)
+        # Vertagte Beratungen: je Tagesordnungspunkt eine eigene Zeile, im Vollabgleich für alle Sitzungen
+        await self._beratungsschritte(body_id, full, stats)
         # Punkte anstehender Sitzungen ohne Beratung über den Titel der Vorlage zuordnen (ALLRIS, Issue #1578)
         await self._beratungen_per_titel(source_id, body_id, stats)
         # Sitzungen, die die Quelle unter neuer Kennung weiterführt (more! rubin: ``ni_…``), als gelöscht markieren
@@ -2107,6 +2141,43 @@ class SyncOrchestrator:
         if index_name is not None and es_deletions is not None:
             es_deletions.setdefault(index_name, []).append(str(entity_id))
         return True
+
+    async def _mark_unlisted(
+        self,
+        client: OParlClient,
+        entity_type: str,
+        body_id: UUID,
+        listed: Mapping[str, str],
+        es_deletions: dict[str, list[str]] | None,
+    ) -> None:
+        """
+        Objekte im Bestand, die eine ganz gelesene Liste nicht mehr nennt, einzeln prüfen und wie einen Tombstone
+        markieren, wenn die Quelle sie verneint (``src/sync/nicht_mehr_gelistet.py``). Fehler halten den Abgleich
+        nicht auf, der nächste Vollabgleich versucht es wieder.
+        """
+
+        async def markieren(item: dict[str, Any]) -> bool:
+            return await self._mark_deleted(item, entity_type, es_deletions, body_id=body_id)
+
+        try:
+            ergebnis = await nicht_mehr_gelistet.pruefen(
+                await self.storage.active_external_ids(entity_type, body_id),
+                listed,
+                abrufen=client.fetch_optional,
+                markieren=markieren,
+                frisch=client.fresh_tombstone,
+                weiter=lambda: not client.deadline_passed(),
+            )
+        except Exception as e:  # noqa: BLE001 - das Markieren räumt nur auf, der Abgleich bleibt gültig
+            console.print(f"[yellow]  {entity_type}: nicht mehr gelistete Objekte nicht geprüft: {e}[/yellow]")
+            return
+        if ergebnis.kandidaten:
+            console.print(
+                f"[dim]  {entity_type}: {ergebnis.kandidaten} im Bestand, aber nicht mehr in der Liste; "
+                f"{ergebnis.markiert} als gelöscht markiert ({ergebnis.abrufe} Abrufe"
+                + (f", {ergebnis.hinweis}" if ergebnis.hinweis else "")
+                + ")[/dim]"
+            )
 
     async def _retract_session_location(
         self, meeting_external_id: str, modified: datetime | None = None, *, body_id: UUID
@@ -2389,9 +2460,16 @@ class SyncOrchestrator:
                 pages = self._slow_guard(pages, slices, list_url, entity_type, keep_since)
         if track_resume and resume is not None:
             pages = self._resume_guard(pages, resume, list_url)
+        # Vollabgleich: Kennungen der Liste merken, um danach zu finden, was die Quelle nicht mehr führt
+        listed: dict[str, str] = {}
+        track_listed = full and entity_type in nicht_mehr_gelistet.TYPEN and changes_since is None
 
         async for page in pages:
             pages_checked += 1
+            if track_listed:
+                for item in page:
+                    if isinstance(item, dict) and isinstance(item.get("id"), str):
+                        listed[nicht_mehr_gelistet.schluessel(item["id"])] = item["id"]
 
             # Memberships reference persons/organizations by external_id.
             # Resolve the FKs needed for THIS page with one batched SELECT
@@ -2571,6 +2649,11 @@ class SyncOrchestrator:
         absent = list_check is not None and (list_url in list_check.missing or list_url in list_check.required_errors)
         if track_resume and resume is not None and not suspended and not absent:
             resume.note_finished(list_url)
+        # Nur eine ganz, ohne Filter und ab der ersten Seite gelesene Liste nennt alle Objekte (``list_counts``)
+        if listed and list_url in client.list_counts:
+            # Zurückgehaltene Löschmarken nennt die Liste; ihre Objekte warten auf die Reifezeit
+            listed.update({nicht_mehr_gelistet.schluessel(held): held for held in client.held_tombstones})
+            await self._mark_unlisted(client, entity_type, body_id, listed, es_deletions)
 
         total = count + updated_count + carried
         if not full and (count > 0 or updated_count > 0 or deleted_count > 0 or skipped_count > 0):
@@ -2713,6 +2796,67 @@ class SyncOrchestrator:
             f"[dim]  Unter neuer Kennung weitergeführt, als gelöscht markiert: {sitzungen} Sitzung(en), "
             f"{punkte} Punkt(e)[/dim]"
         )
+
+    async def _fehlende_gremien(
+        self,
+        client: OParlClient,
+        body_id: UUID,
+        body_external_id: str,
+        body_name: str | None,
+        stats: dict[str, Any],
+    ) -> None:
+        """
+        Gremien nachladen, die Sitzungen der Kommune nennen und die nicht im Bestand stehen
+        (``src/sync/fehlende_gremien.py``). Nur Adressen vom Host der Kommune. Fehler halten den Abgleich nicht auf.
+        """
+        host = urlparse(body_external_id).netloc
+
+        async def speichern(daten: dict[str, Any]) -> bool:
+            processed = self.processor.process(daten, body_external_id)
+            if not isinstance(processed, ProcessedOrganization):
+                return False
+            return await self._store_entity(processed, body_id, "organization", body_name)
+
+        try:
+            ergebnis = await fehlende_gremien.nachladen(
+                [
+                    k
+                    for k in await self.storage.unknown_organizations_of_meetings(body_id)
+                    if urlparse(k).netloc == host
+                ],
+                abrufen=client.fetch_optional,
+                speichern=speichern,
+                weiter=lambda: not client.deadline_passed(),
+            )
+        except Exception as e:  # noqa: BLE001 - das Nachladen ergänzt nur, der Abgleich bleibt gültig
+            console.print(f"[yellow]  Fehlende Gremien nicht nachgeladen: {e}[/yellow]")
+            return
+        if ergebnis.abrufe:
+            stats["organizations"] = stats.get("organizations", 0) + ergebnis.gespeichert
+            console.print(
+                f"[dim]  Gremien aus Sitzungen nachgeladen: {ergebnis.gespeichert} ({ergebnis.abrufe} Abrufe)[/dim]"
+            )
+
+    async def _beratungsschritte(self, body_id: UUID, full: bool, stats: dict[str, Any]) -> None:
+        """
+        Tagesordnungspunkten, die eine an anderer Stelle geführte Beratung nennen, ihren eigenen Schritt geben und
+        überholte Schritte als gelöscht markieren (``src/storage/beratungsschritte.py``). Nur Bestand, keine Abrufe;
+        inkrementell für Sitzungen ab ``SCHRITTE_ZURUECK``. Fehler halten den Abgleich nicht auf.
+        """
+        try:
+            ergaenzt, ueberholt = await self.storage.sync_consultation_steps(
+                body_id,
+                self.processor.process_consultation,
+                since=None if full else datetime.now(UTC) - SCHRITTE_ZURUECK,
+            )
+        except Exception as e:  # noqa: BLE001 - die Schritte ergänzen nur, der Abgleich bleibt gültig
+            console.print(f"[yellow]  Vertagte Beratungen nicht nachgeführt: {e}[/yellow]")
+            return
+        if not ergaenzt and not ueberholt:
+            return
+        stats["consultations"] = stats.get("consultations", 0) + ergaenzt + ueberholt
+        stats["beratungsschritte"] = {"ergaenzt": ergaenzt, "ueberholt": ueberholt}
+        console.print(f"[dim]  Vertagte Beratungen: {ergaenzt} Schritt(e) ergänzt, {ueberholt} überholt[/dim]")
 
     async def _beratungen_per_titel(self, source_id: UUID, body_id: UUID, stats: dict[str, Any]) -> None:
         """
@@ -3623,7 +3767,8 @@ class SyncOrchestrator:
             paper_id = None
             if entity.paper_external_id:
                 paper_id = await self.storage.get_paper_uuid(entity.paper_external_id, body_id)
-            await self.storage.upsert_consultation(entity, body_id, paper_id)
+            # Einzeln gelesen nennt die Beratung ihre Sitzung, wenn sie eine hat; eingebettet in der Vorlage oft nicht
+            await self.storage.upsert_consultation(entity, body_id, paper_id, complete=True)
             metrics.record_entity_synced("consultation", body_name or "unknown")
         else:
             await self.storage.upsert_entity(entity, body_id)
