@@ -51,6 +51,7 @@ from src.client.filter_notes import (
     UNFILTERED_LISTS_KEY,
 )
 from src.client.list_tally import LIST_COUNTS_KEY
+from src.client.oparl_compat import RENAMED_MEETING_PREFIX
 from src.client.source_options import SourceFetchOptions
 from src.config import settings
 from src.metrics import metrics
@@ -342,6 +343,9 @@ def _with_values(expression: Any, values: Mapping[str, Any]) -> Any:
 #: Abgelöste Kennung eines Tagesordnungspunkts in ``raw_json`` (Umstellung der Kennungen aus Sitzungsseiten,
 #: Issue #863). Der Abruf schreibt sie bei jedem Speichern wieder an den Punkt, der Rückweg findet die Zeile daran.
 PREVIOUS_ID_FIELD: Final = "mandari:previousId"
+
+#: Beratungen je Abfrage, wenn der Bestand auf die heutige Kennung der Sitzung umgestellt wird
+RELINK_PAGE: Final = 500
 
 
 def agenda_item_consultation_reference(raw: Any) -> str | None:
@@ -3819,6 +3823,15 @@ class DatabaseStorage:
             if prior is not None and unscheduled:
                 # Auch melden, wenn die Quelle die Bezüge nie an der Beratung nannte (Rückverweis des Punkts)
                 prior = replace(prior, raw_json={**prior.raw_json, **unscheduled})
+            raw_for_event: Mapping[str, Any] = consultation.raw_json or {}
+            sitzung = consultation.meeting_external_id
+            if emit and sitzung and sitzung != raw_for_event.get("meeting"):
+                # more! rubin: Die Beratung nennt die Sitzung unter der alten Kennung (``consultation_meeting``).
+                # Das Ereignis nennt die Sitzung im Bestand, und der nachgezogene Verweis gilt als Änderung.
+                raw_for_event = {**raw_for_event, "meeting": sitzung}
+                if prior is not None:
+                    vorher = await self._stored_meeting_reference(session, consultation.external_id)
+                    prior = replace(prior, raw_json={**prior.raw_json, "meeting": vorher})
             # Ohne Änderung bleiben ``modified`` und ``updated_at`` stehen (Issue #1229)
             keep = (
                 emit
@@ -3827,7 +3840,7 @@ class DatabaseStorage:
                     prior,
                     ris_events.consultation_events(
                         consultation.id,
-                        consultation.raw_json or {},
+                        raw_for_event,
                         prior,
                         paper_id=paper_id,
                         paper_external_id=consultation.paper_external_id,
@@ -3863,7 +3876,6 @@ class DatabaseStorage:
                         .values(agenda_item_external_id=linked[1])
                     )
             if emit:
-                raw_for_event: Mapping[str, Any] = consultation.raw_json or {}
                 agenda_item_id = row[2] if agenda_ref else None
                 if linked is not None:
                     raw_for_event = {**raw_for_event, "agendaItem": linked[1]}
@@ -3901,6 +3913,67 @@ class DatabaseStorage:
             return None
         kennung = beratungsschritte.schritt_kennung(consultation.external_id, punkt)
         return consultation.model_copy(update={"id": self.id_bases.id(kennung), "external_id": kennung})
+
+    @staticmethod
+    async def _stored_meeting_reference(session: AsyncSession, consultation_external_id: str) -> str | None:
+        """Sitzung, die die Zeile einer Beratung vor dem Upsert nennt."""
+        found = await session.execute(
+            select(OParlConsultation.meeting_external_id).where(
+                OParlConsultation.external_id == consultation_external_id
+            )
+        )
+        return found.scalar_one_or_none()
+
+    async def relink_renamed_meetings(
+        self, body_id: UUID, process: Callable[[dict[str, Any]], ProcessedConsultation], *, apply: bool = True
+    ) -> int:
+        """
+        Beratungen einer Kommune, die ihre Sitzung noch unter der alten Kennung nennen (more! rubin,
+        ``consultation_meeting``), auf die heutige umstellen, je Beratung wie im Abgleich mit Ereignis. Nur Bestand,
+        keine Abrufe; ein zweiter Lauf findet nichts mehr. ``apply=False`` zählt nur. Rückgabe: Zahl der Beratungen.
+        """
+        zahl = 0
+        nach = ""
+        while True:
+            async with self.get_session() as session:
+                seite = (
+                    await session.execute(
+                        select(
+                            OParlConsultation.external_id,
+                            OParlConsultation.meeting_external_id,
+                            OParlConsultation.raw_json,
+                            OParlConsultation.paper_external_id,
+                            OParlConsultation.paper_id,
+                        )
+                        .where(
+                            OParlConsultation.body_id == body_id,
+                            OParlConsultation.external_id > nach,
+                            OParlConsultation.deleted.isnot(True),
+                            OParlConsultation.agenda_item_external_id.contains(
+                                f"/agendaItem/{RENAMED_MEETING_PREFIX}", autoescape=True
+                            ),
+                            OParlConsultation.meeting_external_id.contains("/meeting/"),
+                            ~OParlConsultation.meeting_external_id.contains(
+                                f"/meeting/{RENAMED_MEETING_PREFIX}", autoescape=True
+                            ),
+                        )
+                        .order_by(OParlConsultation.external_id)
+                        .limit(RELINK_PAGE)
+                    )
+                ).all()
+            for kennung, sitzung, raw, paper_external_id, paper_id in seite:
+                beratung = process({**(raw or {}), "id": kennung})
+                if beratung.meeting_external_id in (None, sitzung):
+                    continue
+                zahl += 1
+                if apply:
+                    # Beratungsschritte tragen die Rohdaten ihrer Beratung, mit deren Kennung
+                    beratung.raw_json = raw or {}
+                    beratung.paper_external_id = paper_external_id
+                    await self.upsert_consultation(beratung, body_id, paper_id)
+            if len(seite) < RELINK_PAGE:
+                return zahl
+            nach = seite[-1][0]
 
     @staticmethod
     async def _no_longer_scheduled(
