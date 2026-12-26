@@ -94,14 +94,19 @@ def test_echte_loeschung_kommt_bei_jedem_takt_an(abstand_minuten: int) -> None:
 
 
 @pytest.mark.parametrize(
-    ("parameter", "gezaehlt"), [({"limit": "500"}, True), ({"created_since": "2020-01-01T00:00:00+01:00"}, False)]
+    ("liste", "parameter", "gezaehlt"),
+    [
+        (LISTE, {"limit": "500"}, True),
+        (LISTE, {"created_since": "2020-01-01T00:00:00+01:00"}, False),
+        (f"{LISTE}?created_since=2020-01-01T00:00:00Z", {}, False),
+    ],
 )
-async def test_nur_ungefilterte_listen_werden_gezaehlt(parameter: dict[str, str], gezaehlt: bool) -> None:
+async def test_nur_ungefilterte_listen_werden_gezaehlt(liste: str, parameter: dict[str, str], gezaehlt: bool) -> None:
     client = _client(lambda _request: httpx.Response(200, json={"data": [*EINTRAEGE, "kaputt", {}], "links": {}}))
     client.list_params = parameter
     client.tombstone_delay = REIFE
     try:
-        _ = [seite async for seite in client.fetch_list(LISTE)]
+        _ = [seite async for seite in client.fetch_list(liste)]
     finally:
         await client._client.aclose()
-    assert (LISTE in client.list_counts) is gezaehlt
+    assert (liste in client.list_counts) is gezaehlt

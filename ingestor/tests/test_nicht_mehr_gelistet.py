@@ -6,8 +6,7 @@ Nach einem Vollabgleich: Objekte, die die Quelle nicht mehr führt und nie als g
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, timedelta
-from types import SimpleNamespace
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -134,20 +133,20 @@ async def test_hoechstens_so_viele_abrufe_je_liste(monkeypatch: pytest.MonkeyPat
     quelle = Quelle({n: antwort(n, 404) for n in range(10, 20)})
     ergebnis = await quelle.pruefen([*range(10, 20), 1], [1])
     assert ergebnis.markiert == 3 and len(quelle.abrufe) == 5
-    # Der Ausschnitt wechselt täglich, damit jedes Objekt an die Reihe kommt
-    monkeypatch.setattr(nicht_mehr_gelistet, "date", SimpleNamespace(today=lambda: date.today() + timedelta(days=1)))
-    morgen = Quelle(quelle.antworten)
-    await morgen.pruefen([*range(10, 20), 1], [1])
-    assert morgen.markiert != quelle.markiert
+    # Die Auswahl ist zufällig, damit jedes Objekt an die Reihe kommt
+    monkeypatch.setattr(nicht_mehr_gelistet.random, "sample", lambda liste, anzahl: liste[-anzahl:])
+    quelle.abrufe.clear()
+    await quelle.pruefen([*range(10, 20), 1], [1])
+    assert quelle.abrufe == [1, 17, 18, 19, 1]
 
 
 async def test_frische_loeschmarke_und_fensterende() -> None:
     quelle = Quelle({4: antwort(4, data=objekt(4, deleted=True))})
     assert (await quelle.pruefen([1, 4], [1], frisch=lambda data: data["id"] == kennung(4))).markiert == 0
-    offen = iter([True, True, False])
+    offen = iter([True, True, False, False])
     quelle = Quelle({n: antwort(n, 404) for n in (4, 5)})
     ergebnis = await quelle.pruefen([1, 4, 5], [1], weiter=lambda: next(offen))
-    assert ergebnis.markiert == 1 and ergebnis.hinweis == "Zeitfenster abgelaufen"
+    assert (len(quelle.abrufe), ergebnis.markiert) == (2, 0) and "Zeitfenster abgelaufen" in ergebnis.hinweis
 
 
 # ---------------------------------------------------------------------------
