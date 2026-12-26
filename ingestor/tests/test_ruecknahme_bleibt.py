@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from sqlalchemy import select, text, update
+from sqlalchemy import Select, select, text, update
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
@@ -149,6 +149,8 @@ class _Sitzung:
         return None
 
     async def execute(self, stmt: Any, *args: Any) -> _Ergebnis:
+        if isinstance(stmt, Select) and " IS NOT DISTINCT FROM " in str(stmt):
+            return _Ergebnis(None)  # Vergleich vor dem Schreiben (``_stored_if_same``): Der Bestand weicht ab
         self.anweisungen.append(stmt)
         return _Ergebnis(self._zeile if len(self.anweisungen) == 1 else None)
 
@@ -200,7 +202,7 @@ async def test_zurueckgenommene_zeile_schreibt_kein_ereignis(
     async def events_for(session: Any, body_id: Any) -> bool:
         return True
 
-    async def prior(session: Any, model: Any, external_id: str) -> ris_events.Prior:
+    async def prior(session: Any, model: Any, external_id: str, *, lock: bool = True) -> ris_events.Prior:
         return ris_events.Prior(raw_json={"name": "Erika Muster"}, deleted=True, deletion_reason=grund)
 
     async def emit(session: Any, body_id: Any, drafts: list[ris_events.Draft], modified: Any = None) -> None:
