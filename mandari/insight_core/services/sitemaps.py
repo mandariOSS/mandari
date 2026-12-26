@@ -10,17 +10,20 @@ Ratsfragen) und für Vorgänge und Sitzungen nummerierte Dateien mit höchstens 
 geht in der Produktion an Django.
 
 Die Dateien teilen den Bestand in der Reihenfolge des Eingangs (``created_at``, dann ``id``) auf: Neue Einträge
-landen meist in der letzten Datei; bekommt ein älterer Vorgang Text, rückt er an seine Stelle. Der Container hat wenig Speicher, deshalb lesen
-alle Abfragen nur Kennung und Änderungszeitpunkt (``values_list``) und laufen über ``iterator``; Seitenzahl, Anzahl
-und letzte Änderung je Datei rechnet die Datenbank in einer Abfrage je Art aus.
+landen meist in der letzten Datei; bekommt ein älterer Vorgang Text, rückt er an seine Stelle. Der Container hat wenig
+Speicher, deshalb lesen alle Abfragen nur die nötigen Spalten (``values_list``) und laufen über ``iterator``.
 
-Vorberechnet (Issue #1259): Diese Aufteilung liest den ganzen Bestand einer Kommune. Für alle gelisteten Kommunen
-brauchte der Index ohne Cache über 40 Sekunden, Suchmaschinen brechen dann ab. Deshalb rechnet der Zeitplan
-``insight_core.schedules.sitemap_aufteilen`` sie im Worker vor und speichert sie (``SitemapAufteilung``), neu, sobald
-sie älter als ``ERNEUERN_NACH`` ist. Der Index liest nur die gespeicherten Werte, eine Abfrage für alle Kommunen, mit
-oder ohne Cache. Fehlt eine Aufteilung (neu gelistete Kommune, geänderte Dateigröße) oder ist sie älter als
-``HOECHSTENS_ALT`` (kein Worker), rechnet der Index sie selbst, aber höchstens ``INDEX_RECHENZEIT_SEKUNDEN`` je
-Abruf; was dann noch fehlt, erscheint nach dem nächsten Lauf des Zeitplans.
+Vorberechnet (Issues #1259, #1934): Aufteilung und Einträge lesen den ganzen Bestand einer Kommune, in Produktion bis
+zu 30 Sekunden. Deshalb rechnet der Zeitplan ``insight_core.schedules.sitemap_aufteilen`` beides im Worker vor, je
+Kommune und Art in einem Durchgang, und speichert es (``SitemapAufteilung`` für den Index, ``SitemapDatei`` je Datei),
+neu, sobald es älter als ``ERNEUERN_NACH`` ist. Index und Dateien lesen nur die gespeicherten Werte, mit oder ohne
+Cache. Geschrieben wird eine Datei nur, wenn sich ihre Einträge geändert haben. Fehlt eine Aufteilung (neu gelistete
+Kommune, geänderte Dateigröße) oder ist sie älter als ``HOECHSTENS_ALT`` (kein Worker), rechnet der Index sie selbst,
+aber höchstens ``INDEX_RECHENZEIT_SEKUNDEN`` je Abruf; was dann noch fehlt, erscheint nach dem nächsten Lauf des
+Zeitplans.
+
+Vorlagen mit Personenbezug nach Art oder Titel (Issue #1560) sortiert Python aus, nach der Auswahl der Datenbank: Zehn
+Textmuster über jeden Vorgang der Kommune kosteten dort mehr als alles andere zusammen.
 
 ``lastmod`` ist nur ein glaubhafter Änderungszeitpunkt (``aenderungszeitpunkt``, Issue #939): Manche Quellen tragen
 statt des echten Werts einen Ersatzwert ein (Bonn: 1999-12-31 bei fast allen Vorgängen), und solche Angaben schwächen
@@ -41,24 +44,26 @@ sagt Suchmaschinen nichts über den Inhalt.
 from __future__ import annotations
 
 import time
+import uuid
+import zlib
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
+from itertools import batched
 from typing import Any
 
-from django.db import connection
-from django.db.models import Case, DateTimeField, F, Q, QuerySet, When, Window
-from django.db.models.functions import RowNumber
+from django.db import transaction
+from django.db.models import Case, DateTimeField, F, Q, QuerySet, When
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 #: Höchstens so viele Adressen je Datei (das Protokoll erlaubt 50.000; kleinere Dateien antworten schneller)
 EINTRAEGE_JE_DATEI = 10_000
-#: Älter als das rechnet der Zeitplan eine gespeicherte Aufteilung neu: Neue Dateien und ``lastmod`` erscheinen dann im
-#: Index (die Antworten selbst dürfen Suchmaschinen und Zwischenspeicher 24 Stunden halten)
-ERNEUERN_NACH = timedelta(hours=3)
+#: Älter als das rechnet der Zeitplan eine gespeicherte Aufteilung samt Einträgen neu, also einmal am Tag: So lange
+#: dürfen Suchmaschinen und Zwischenspeicher auch die Antworten halten. Neue Seiten meldet IndexNow sofort
+ERNEUERN_NACH = timedelta(hours=24)
 #: Älter als das gilt eine Aufteilung als liegen geblieben (läuft kein Worker?): Der Index rechnet sie dann selbst
-HOECHSTENS_ALT = timedelta(hours=24)
+HOECHSTENS_ALT = timedelta(hours=48)
 #: So lange darf der Index je Abruf selbst rechnen; den Rest übernimmt der Zeitplan
 INDEX_RECHENZEIT_SEKUNDEN = 5.0
 #: So lange rechnet ein Lauf des Zeitplans höchstens (Zeitgrenze der Warteschlange ``default``: 5 Minuten); was
@@ -159,21 +164,57 @@ def aenderungszeitpunkt(felder: tuple[str, ...] = RIS_ZEITPUNKTE, *, jetzt: date
 def _bestand(art: Art, body_id: Any) -> QuerySet[Any]:
     from .indexierung import sitzungen_mit_inhalt, vorgaenge_mit_inhalt
 
-    bestand = art.bestand(body_id)
     auswahl = vorgaenge_mit_inhalt if art.kennung == "vorgaenge" else sitzungen_mit_inhalt
-    if art.kennung == "vorgaenge":
+    return auswahl(art.bestand(body_id), timezone.now())
+
+
+#: Ein Eintrag: Kennung, letzte glaubhafte Änderung, Datum des Vorgangs bzw. Termin der Sitzung
+Eintrag = tuple[Any, datetime | None, date | datetime | None]
+
+
+def _alle_eintraege(art: Art, body_id: Any) -> Iterator[Eintrag]:
+    """Alle Einträge einer Kommune in der Reihenfolge der Aufteilung: eine Abfrage über den Bestand, gestreamt."""
+    from .personenbezug import grund_nach_art
+
+    vorgaenge = art.kennung == "vorgaenge"
+    worte = ("paper_type", "name") if vorgaenge else ()
+    zeilen = (
+        _bestand(art, body_id)
+        .order_by(*REIHENFOLGE)
+        .values_list("id", aenderungszeitpunkt(), art.datumsfeld, *worte)
+        .iterator(chunk_size=2_000)
+    )
+    for kennung, geaendert, datum, *angaben in zeilen:
         # Vorlagen mit kritischem Personenbezug tragen ``noindex`` und stehen nicht in der Sitemap (Issue #1560)
-        from .personenbezug import nach_art_q
+        if vorgaenge and grund_nach_art(*angaben):
+            continue
+        yield kennung, geaendert, datum
 
-        bestand = bestand.exclude(nach_art_q())
-    return auswahl(bestand, timezone.now())
+
+def _packen(eintraege: list[Eintrag]) -> bytes:
+    """Einträge einer Datei als gepackter Text, je Zeile Kennung, letzte Änderung und Datum (ISO 8601 oder leer)."""
+    zeilen = (
+        f"{kennung.hex} {geaendert.isoformat() if geaendert else ''} {datum.isoformat() if datum else ''}"
+        for kennung, geaendert, datum in eintraege
+    )
+    return zlib.compress("\n".join(zeilen).encode())
 
 
-def _zeitpunkt(wert: Any) -> datetime | None:
-    """Ergebnis von ``MAX`` als Zeitpunkt: Postgres liefert ``datetime``, SQLite (Tests) Text."""
+def _auspacken(inhalt: bytes) -> Iterator[Eintrag]:
+    for zeile in zlib.decompress(inhalt).decode().splitlines():
+        kennung, geaendert, datum = zeile.split(" ")
+        yield (
+            uuid.UUID(kennung),
+            datetime.fromisoformat(geaendert) if geaendert else None,
+            (datetime.fromisoformat(datum) if "T" in datum else date.fromisoformat(datum)) if datum else None,
+        )
+
+
+def _zeitpunkt(wert: str | None) -> datetime | None:
+    """Gespeicherter Zeitpunkt (ISO 8601); ohne Zeitzone gilt UTC."""
     if wert is None:
         return None
-    zeitpunkt = wert if isinstance(wert, datetime) else parse_datetime(str(wert))
+    zeitpunkt = parse_datetime(str(wert))
     if zeitpunkt is not None and timezone.is_naive(zeitpunkt):
         zeitpunkt = zeitpunkt.replace(tzinfo=UTC)
     return zeitpunkt
@@ -192,19 +233,36 @@ def _aus_gespeichertem(art: Art, werte: Any) -> list[Datei]:
 
 
 def aufteilen(art: Art, body_id: Any) -> list[Datei]:
-    """Aufteilung einer Kommune und Art aus dem Bestand berechnen (``_dateien_berechnen``) und speichern."""
-    from ..models import SitemapAufteilung
+    """
+    Dateien einer Kommune und Art in einem Durchgang über den Bestand berechnen und speichern: die Aufteilung für den
+    Index und die Einträge jeder Datei. Eine Datei, deren Einträge gleich geblieben sind, wird nicht neu geschrieben.
+    """
+    from ..models import SitemapAufteilung, SitemapDatei
 
-    dateien = _dateien_berechnen(art, body_id)
-    SitemapAufteilung.objects.update_or_create(
-        body_id=body_id,
-        art=art.kennung,
-        defaults={
-            "eintraege_je_datei": EINTRAEGE_JE_DATEI,
-            "dateien": _gespeichert(dateien),
-            "berechnet_am": timezone.now(),
-        },
-    )
+    dateien: list[Datei] = []
+    inhalte: list[bytes] = []
+    for seite, eintraege in enumerate(batched(_alle_eintraege(art, body_id), EINTRAEGE_JE_DATEI), start=1):
+        lastmod = max((geaendert for _, geaendert, _ in eintraege if geaendert is not None), default=None)
+        dateien.append(Datei(art=art, seite=seite, eintraege=len(eintraege), lastmod=lastmod))
+        inhalte.append(_packen(eintraege))
+    with transaction.atomic():
+        gespeichert = SitemapDatei.objects.filter(body_id=body_id, art=art.kennung)
+        gespeichert.filter(seite__gt=len(dateien)).delete()
+        bisher = {seite: bytes(inhalt) for seite, inhalt in gespeichert.values_list("seite", "eintraege")}
+        for seite, inhalt in enumerate(inhalte, start=1):
+            if bisher.get(seite) != inhalt:
+                SitemapDatei.objects.update_or_create(
+                    body_id=body_id, art=art.kennung, seite=seite, defaults={"eintraege": inhalt}
+                )
+        SitemapAufteilung.objects.update_or_create(
+            body_id=body_id,
+            art=art.kennung,
+            defaults={
+                "eintraege_je_datei": EINTRAEGE_JE_DATEI,
+                "dateien": _gespeichert(dateien),
+                "berechnet_am": timezone.now(),
+            },
+        )
     return dateien
 
 
@@ -272,15 +330,19 @@ def aufteilungen_erneuern(
     """
     from hub.ris import selectors as ris_selectors
 
-    from ..models import SitemapAufteilung
+    from ..models import SitemapAufteilung, SitemapDatei
 
     body_ids = ris_selectors.listed_body_ids()
-    SitemapAufteilung.objects.exclude(body_id__in=body_ids).delete()
+    for modell in (SitemapAufteilung, SitemapDatei):
+        modell.objects.exclude(body_id__in=body_ids).delete()
+    # Eine Aufteilung, deren Einträge fehlen (Stand vor #1934), gilt als fehlend
+    mit_eintraegen = set(SitemapDatei.objects.values_list("body_id", "art").distinct())
     stand = {
         (body_id, kennung): berechnet
-        for body_id, kennung, berechnet in SitemapAufteilung.objects.filter(
+        for body_id, kennung, berechnet, dateien in SitemapAufteilung.objects.filter(
             body_id__in=body_ids, eintraege_je_datei=EINTRAEGE_JE_DATEI
-        ).values_list("body_id", "art", "berechnet_am")
+        ).values_list("body_id", "art", "berechnet_am", "dateien")
+        if not dateien or (body_id, kennung) in mit_eintraegen
     }
     grenze = timezone.now() - aelter_als
     faellig: list[tuple[datetime | None, Any, Art]] = []
@@ -301,45 +363,27 @@ def aufteilungen_erneuern(
     return anzahl
 
 
-def _dateien_berechnen(art: Art, body_id: Any) -> list[Datei]:
+def eintraege(art: Art, body_id: Any, seite: int) -> Iterator[Eintrag]:
     """
-    Eine Abfrage: Die Datenbank nummeriert die Einträge in der Reihenfolge der Aufteilung (``ROW_NUMBER``),
-    teilt sie in Seiten und bildet je Seite Anzahl und jüngsten glaubhaften Änderungszeitpunkt. Zurück kommen nur
-    so viele Zeilen, wie es Dateien gibt.
+    Einträge einer Datei (``seite`` ab 1) aus der Vorberechnung; leer, wenn es die Datei nicht gibt.
 
-    Die innere Abfrage baut das ORM, mit demselben Ausdruck für den Änderungszeitpunkt wie ``eintraege``; die
-    äußere fasst ihre Zeilen je Seite zusammen. Werte gehen als Parameter.
+    Nur ohne Vorberechnung in der geltenden Dateigröße (neu gelistete Kommune, erster Abruf nach einem Update) rechnet
+    der Abruf sie selbst.
     """
-    nummeriert = (
-        _bestand(art, body_id)
-        .order_by()
-        .annotate(
-            seite=(Window(RowNumber(), order_by=[F(name).asc() for name in REIHENFOLGE]) - 1) / EINTRAEGE_JE_DATEI,
-            geaendert=aenderungszeitpunkt(),
-        )
-        .values_list("seite", "geaendert")
-    )
-    innen, parameter = nummeriert.query.sql_with_params()
-    # Innere Abfrage vom ORM, Werte als Parameter
-    sql = f"SELECT seite, COUNT(*), MAX(geaendert) FROM ({innen}) nummeriert GROUP BY seite ORDER BY seite"  # noqa: S608
-    with connection.cursor() as cursor:
-        cursor.execute(sql, parameter)
-        zeilen = cursor.fetchall()
-    return [
-        Datei(art=art, seite=int(seite) + 1, eintraege=int(anzahl), lastmod=_zeitpunkt(geaendert))
-        for seite, anzahl, geaendert in zeilen
-    ]
+    from ..models import SitemapAufteilung, SitemapDatei
 
-
-def eintraege(art: Art, body_id: Any, seite: int) -> Iterator[tuple[Any, datetime | None, date | datetime | None]]:
-    """Kennung, Änderungszeitpunkt und Datum bzw. Termin der Einträge einer Datei (``seite`` ab 1), gestreamt."""
-    start = (seite - 1) * EINTRAEGE_JE_DATEI
-    werte = (
-        _bestand(art, body_id)
-        .order_by(*REIHENFOLGE)
-        .values_list("id", aenderungszeitpunkt(), art.datumsfeld)[start : start + EINTRAEGE_JE_DATEI]
-    )
-    return werte.iterator(chunk_size=2_000)
+    berechnet = SitemapAufteilung.objects.filter(
+        body_id=body_id, art=art.kennung, eintraege_je_datei=EINTRAEGE_JE_DATEI
+    ).values_list("dateien", flat=True)
+    dateien = berechnet.first()
+    if dateien is not None and seite > len(dateien):
+        return iter(())
+    gespeichert = SitemapDatei.objects.filter(body_id=body_id, art=art.kennung, seite=seite)
+    inhalt = gespeichert.values_list("eintraege", flat=True).first() if dateien is not None else None
+    if inhalt is None:
+        aufteilen(art, body_id)
+        inhalt = gespeichert.values_list("eintraege", flat=True).first()
+    return _auspacken(bytes(inhalt)) if inhalt is not None else iter(())
 
 
 def gremien(body_id: Any) -> Iterator[tuple[Any, datetime | None]]:

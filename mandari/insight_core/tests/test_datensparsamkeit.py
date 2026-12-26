@@ -334,8 +334,8 @@ def test_vorgangsseite_noindex_und_sitemap(body: OParlBody) -> None:
     assert "noindex" in robots(im_text)
     assert personenbezug.grund(im_text) == personenbezug.TEXT
 
-    in_sitemap = set(OParlPaper.objects.filter(body=body).exclude(personenbezug.nach_art_q()))
-    assert normal in in_sitemap and eingabe not in in_sitemap
+    in_sitemap = {kennung for kennung, *_ in sitemaps.eintraege(sitemaps.ARTEN["vorgaenge"], body.pk, 1)}
+    assert normal.pk in in_sitemap and eingabe.pk not in in_sitemap
 
 
 def test_datei_mit_personenbezug_traegt_noindex(body: OParlBody) -> None:

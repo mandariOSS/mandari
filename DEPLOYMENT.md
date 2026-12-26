@@ -1170,7 +1170,7 @@ Auftrag an, auch mit mehreren Workern; ein verpasster Termin wird einmal nachgeh
 |---|---|---|
 | `insight_sync.schedules.haengende_syncs_bereinigen` | alle 5 min | Sync-Protokolle, die länger als 15 min laufen, als fehlgeschlagen markieren |
 | `insight_core.schedules.verortung_automatisch` | alle `GEOREF_AUTO_INTERVAL_MINUTES` (15) min | begrenzter Verortungslauf (`GEOREF_AUTO_ENABLED`, `GEOREF_AUTO_LIMIT`) |
-| `insight_core.schedules.sitemap_aufteilen` | alle 30 min | Aufteilung der Sitemaps je gelistete Kommune vorberechnen, fehlende zuerst, sonst älter als drei Stunden, höchstens 240 s je Lauf; der Sitemap-Index liest nur diese Werte (Issue #1259) |
+| `insight_core.schedules.sitemap_aufteilen` | alle 30 min | Aufteilung und Einträge der Sitemaps je gelistete Kommune vorberechnen, fehlende zuerst, sonst älter als 24 Stunden, höchstens 240 s je Lauf; Sitemap-Index und nummerierte Dateien lesen nur diese Werte (Issues #1259, #1934) |
 | `insight_core.schedules.oeffentliche_zahlen_fortschreiben` | alle 10 min | Zahlen je Kommune für `/api/stats/` und `/api/stats/bodies/` zählen und ablegen; die Abrufe lesen nur diesen Stand. Ohne Stand (er verfällt 30 min nach dem letzten Ablegen) zählt der nächste Abruf selbst, den nicht der Cache der Antwort bedient. Lässt sich der Stand nicht ablegen, scheitert der Lauf (Issue #1478) |
 | `apps.work.schedules.fraktionserinnerungen_senden` | alle `FACTION_REMINDER_INTERVAL_MINUTES` (15) min | Erinnerungen an Fraktionssitzungen |
 | `apps.work.schedules.fraktionseinladungen_senden` | alle `FACTION_INVITATION_INTERVAL_MINUTES` (15) min | automatische Einladungen (auch zum festen Zeitpunkt einer Reihe), Freigabe-Hinweise, Erinnerungen zum Eintragen von TOPs |
@@ -1188,7 +1188,8 @@ Auftrag an, auch mit mehreren Workern; ein verpasster Termin wird einmal nachgeh
 | `apps.events.schedules.auftraege_aufraeumen` | täglich 03:50 | beendete Aufträge: erledigte nach `EVENTS_TASKS_DONE_RETENTION_DAYS` (14), tote und fehlgeschlagene nach `EVENTS_TASKS_DEAD_RETENTION_DAYS` (90) Tagen |
 | `befehl:events_purge` | täglich 04:10, nur mit `EVENTS_JOURNAL_PURGE_ENABLED` (Standard aus) | Journal nach `EVENTS_JOURNAL_RETENTION_DAYS` (90), nie über den kleinsten Cursor; `docs/MONITORING.md`, „Nachspielen und Aufräumen des Journals“ |
 
-**Sitemaps nach dem Update (Issue #1259):** Ein neuer Zeitplan beginnt mit seinem nächsten Termin. Bis zum
+**Sitemaps nach dem Update (Issues #1259, #1934):** Ein neuer Zeitplan beginnt mit seinem nächsten Termin. Seit 0.16
+hält die Vorberechnung auch die Einträge der Dateien; `sitemap_aufteilen` ergänzt sie nach dem Update von selbst. Bis zum
 ersten Lauf von `sitemap_aufteilen` (höchstens 30 Minuten) ist die Vorberechnung leer: Der Sitemap-Index rechnet je
 Abruf höchstens 5 s selbst, die nummerierten Dateien der übrigen Kommunen fehlen so lange. Sofort füllen lässt sie
 sich einmal von Hand (höchstens 240 s, danach macht der Zeitplan weiter):

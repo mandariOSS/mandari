@@ -240,7 +240,7 @@ def paper_list_feed(request: HttpRequest) -> HttpResponse:
             body,
         )
 
-    return feeds.antwort(request, f"vorgaenge|{body.pk}|{abfrage}", bauen, body_id=body.pk)
+    return feeds.antwort(request, f"vorgaenge|{body.pk}|{abfrage}", bauen)
 
 
 def _suchtreffer(params: Any, body: OParlBody | None, body_ids: list[Any]) -> list[OParlPaper]:
@@ -353,7 +353,6 @@ def search_feed(request: HttpRequest) -> HttpResponse:
         request,
         f"suche|{body.pk if body is not None else 'alle'}|{abfrage}",
         bauen,
-        body_id=body.pk if body is not None else None,
     )
 
 
@@ -402,7 +401,7 @@ def paper_feed(request: HttpRequest, pk: uuid.UUID) -> HttpResponse:
             paper.body,
         )
 
-    return feeds.antwort(request, f"vorgang|{paper.pk}", bauen, body_id=paper.body_id)
+    return feeds.antwort(request, f"vorgang|{paper.pk}", bauen)
 
 
 def kommende_sitzungen(gremium: OParlOrganization, jetzt: Any) -> QuerySet[OParlMeeting]:
@@ -455,7 +454,7 @@ def organization_feed(request: HttpRequest, pk: uuid.UUID) -> HttpResponse:
             body,
         )
 
-    return feeds.antwort(request, f"gremium|{gremium.pk}", bauen, body_id=gremium.body_id)
+    return feeds.antwort(request, f"gremium|{gremium.pk}", bauen)
 
 
 def _beschluss_auswahl(request: HttpRequest, body: OParlBody) -> tuple[OParlOrganization | None, str]:
@@ -497,7 +496,7 @@ def decision_feed(request: HttpRequest) -> HttpResponse:
             body,
         )
 
-    return feeds.antwort(request, f"beschluesse|{body.pk}|{abfrage}", bauen, body_id=body.pk)
+    return feeds.antwort(request, f"beschluesse|{body.pk}|{abfrage}", bauen)
 
 
 # ---------------------------------------------------------------------------

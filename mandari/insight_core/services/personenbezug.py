@@ -26,7 +26,6 @@ Auffindbarkeit über Suchmaschinen und die Volltextsuche.
 
 from __future__ import annotations
 
-import re
 from typing import TYPE_CHECKING, Any, Final
 
 from django.core.cache import cache
@@ -45,33 +44,12 @@ EINWENDUNGEN: Final = _regeln.EINWENDUNGEN
 EINZELFALL: Final = _regeln.EINZELFALL
 TEXT: Final = "text"
 
-_PERSONAL: Final = _regeln.PERSONAL_MUSTER
-_EINWENDUNGEN: Final = _regeln.EINWENDUNGEN_MUSTER
-_EINZELFALL: Final = _regeln.EINZELFALL_MUSTER
 TEXT_MUSTER: Final = _regeln.TEXT_MUSTER
 grund_nach_art = _regeln.grund_nach_art
 im_text = _regeln.im_text
 
 #: So lange gilt das Ergebnis der Prüfung der Dokumente eines Vorgangs
 _MERKEN_SEKUNDEN: Final = 6 * 3600
-
-
-def nach_art_q() -> Q:
-    """
-    ``grund_nach_art`` als Bedingung für Querysets von Vorgängen (Sitemap): dieselben Muster auf ``paper_type`` und
-    ``name``. PostgreSQL schreibt die Wortgrenze ``\\y`` statt ``\\b``; sonst lesen beide die Muster gleich.
-    """
-    from django.db import connection
-
-    def muster(regel: re.Pattern[str]) -> str:
-        return regel.pattern.replace("\\b", "\\y") if connection.vendor == "postgresql" else regel.pattern
-
-    bedingung = Q()
-    for regel in (ortsschutz._EINWOHNER_ART, ortsschutz._BAU_ART, _PERSONAL, _EINWENDUNGEN, _EINZELFALL):
-        bedingung |= Q(paper_type__iregex=muster(regel))
-    for regel in (ortsschutz._EINWOHNER_TITEL, ortsschutz._BAU_TITEL, _PERSONAL, _EINWENDUNGEN, _EINZELFALL):
-        bedingung |= Q(name__iregex=muster(regel))
-    return bedingung
 
 
 def mit_angaben_q(prefix: str = "") -> Q:

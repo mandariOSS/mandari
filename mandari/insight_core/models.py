@@ -2821,6 +2821,33 @@ class SitemapAufteilung(models.Model):
         return f"Sitemap {self.art} ({self.body_id})"
 
 
+class SitemapDatei(models.Model):
+    """
+    Vorberechnete Einträge einer Sitemap-Datei (Issue #1934): Kennung, letzte Änderung und Datum je Eintrag.
+
+    Entsteht zusammen mit der Aufteilung in einem Durchgang (``services/sitemaps.py``, ``aufteilen``). Der Abruf einer
+    Datei liest nur diese Zeile; vorher suchte er jedes Mal im ganzen Bestand der Kommune. Abgeleitete Daten ohne
+    Fremdschlüssel, wie ``SitemapAufteilung``.
+    """
+
+    body_id = models.UUIDField("Kommune")
+    art = models.CharField("Art", max_length=20)
+    seite = models.PositiveIntegerField("Seite")
+    #: Gepackte Einträge (``services.sitemaps._packen``)
+    eintraege = models.BinaryField("Einträge")
+
+    class Meta:
+        db_table = "insight_sitemap_datei"
+        verbose_name = "Sitemap-Datei"
+        verbose_name_plural = "Sitemap-Dateien"
+        constraints = [
+            models.UniqueConstraint(fields=["body_id", "art", "seite"], name="sitemap_datei_je_seite"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Sitemap {self.art} {self.seite} ({self.body_id})"
+
+
 # =============================================================================
 # Contact Requests (Public Contact Form)
 # =============================================================================

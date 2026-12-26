@@ -21,9 +21,10 @@ Zeitpläne des Bürgerportals (``apps.events.schedule``, Issue #515).
   (Issue #940): bis zu ``TEXT_NEUERKENNUNG_PRUEFEN`` erledigte Texte auf erkennbare Fehler prüfen (Zeichensalat,
   falsche Kodierung, fast leer) und ihre Neuerkennung anfordern, solange weniger als ``TEXT_NEUERKENNUNG_OFFEN``
   ausstehen (``hub.ris.neuerkennung``). Die Neuerkennung plant ``texterkennung_einplanen`` nach den wartenden ein.
-- ``sitemap_aufteilen``: alle 30 Minuten die Aufteilung der Sitemaps vorberechnen (Issue #1259), je gelistete Kommune
-  und Art, fehlende zuerst, sonst die älter als drei Stunden (``services.sitemaps.aufteilungen_erneuern``). Der
-  Sitemap-Index liest nur diese Werte und antwortet so auch ohne Cache schnell.
+- ``sitemap_aufteilen``: alle 30 Minuten Aufteilung und Einträge der Sitemaps vorberechnen (Issues #1259, #1934), je
+  gelistete Kommune und Art, fehlende zuerst, sonst die älter als 24 Stunden
+  (``services.sitemaps.aufteilungen_erneuern``). Sitemap-Index und nummerierte Dateien lesen nur diese Werte und
+  antworten so auch ohne Cache schnell.
 - ``oeffentliche_zahlen_fortschreiben``: alle zehn Minuten die Zahlen je Kommune für ``/api/stats/`` und
   ``/api/stats/bodies/`` zählen und ablegen (Issue #1478, ``services.portal_stats.api_stand``). Die Abrufe lesen nur
   diesen Stand; ohne Stand zählt der erste Abruf einmal selbst.

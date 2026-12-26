@@ -48,6 +48,7 @@ from insight_core.models import (
     OParlSource,
     PublicQuestion,
     SitemapAufteilung,
+    SitemapDatei,
     validate_body_slug,
 )
 from insight_core.services import file_cache, indexierung, safe_fetch, sitemaps
@@ -223,13 +224,14 @@ class TestSitemapIndex:
         assert "/sitemap-insight-koeln-vorgaenge-7.xml" in index
         assert "/sitemap-insight-stadt-5-vorgaenge-1.xml" in index
         assert len(viele) == len(wenige)
-        assert not any("ROW_NUMBER" in abfrage["sql"].upper() for abfrage in viele.captured_queries)
+        assert not any('FROM "oparl_papers"' in abfrage["sql"] for abfrage in viele.captured_queries)
 
     def test_aufteilung_aus_der_vorberechnung(self, client: Client, stadt: dict[str, Any]) -> None:
         """Die Aufteilung liest den ganzen Bestand einer Kommune: Der Index rechnet sie nicht bei jedem Abruf neu."""
 
         def aufteilungen(erfasst: CaptureQueriesContext) -> int:
-            return sum("ROW_NUMBER" in abfrage["sql"].upper() for abfrage in erfasst.captured_queries)
+            tabellen = ('FROM "oparl_papers"', 'FROM "oparl_meetings"')
+            return sum(any(name in abfrage["sql"] for name in tabellen) for abfrage in erfasst.captured_queries)
 
         with CaptureQueriesContext(connection) as erster:
             vorher = client.get("/sitemap-insight-index.xml").content
@@ -247,6 +249,42 @@ class TestSitemapIndex:
         assert sitemaps.aufteilungen_erneuern() == 0, "noch frisch"
         assert sitemaps.aufteilungen_erneuern(aelter_als=timedelta(0)) == len(sitemaps.ARTEN)
         assert "koeln-vorgaenge-4.xml" in client.get("/sitemap-insight-index.xml").content.decode()
+
+    def test_datei_liest_nur_die_vorberechnung(self, client: Client, stadt: dict[str, Any]) -> None:
+        """Der Abruf einer Datei durchsucht den Bestand nicht (Issue #1934); er nennt dieselben Seiten wie vorher."""
+        sitemaps.aufteilungen_erneuern()
+        with CaptureQueriesContext(connection) as erfasst:
+            seiten = [_locs(_xml(client, f"/sitemap-insight-koeln-vorgaenge-{seite}.xml")) for seite in (1, 2, 3)]
+        assert not any('FROM "oparl_papers"' in abfrage["sql"] for abfrage in erfasst.captured_queries)
+        vorgaenge = OParlPaper.objects.filter(body=stadt["body"], deleted=False).order_by("created_at", "id")
+        assert [loc.rstrip("/").rsplit("/", 1)[1] for seite in seiten for loc in seite] == [
+            str(vorgang.pk) for vorgang in vorgaenge
+        ]
+        assert client.get("/sitemap-insight-koeln-vorgaenge-4.xml").status_code == 404
+
+    def test_unveraenderte_datei_wird_nicht_neu_geschrieben(self, stadt: dict[str, Any]) -> None:
+        sitemaps.aufteilungen_erneuern()
+        with CaptureQueriesContext(connection) as erfasst:
+            sitemaps.aufteilungen_erneuern(aelter_als=timedelta(0))
+        schreibend = [a["sql"] for a in erfasst.captured_queries if a["sql"].startswith(("INSERT", "UPDATE", "DELETE"))]
+        assert not any('"insight_sitemap_datei"' in sql for sql in schreibend if not sql.startswith("DELETE"))
+
+        # Fällt ein Vorgang weg, schrumpft die letzte Datei; überzählige Dateien entfallen
+        OParlPaper.objects.filter(body=stadt["body"]).update(deleted=True)
+        sitemaps.aufteilungen_erneuern(aelter_als=timedelta(0))
+        assert not SitemapDatei.objects.filter(art="vorgaenge").exists()
+        assert SitemapDatei.objects.filter(art="sitzungen").exists()
+
+    def test_datei_ohne_vorberechnung_rechnet_einmal(self, client: Client, stadt: dict[str, Any]) -> None:
+        """Nach dem Update steht die Aufteilung schon, die Einträge noch nicht."""
+        sitemaps.aufteilungen_erneuern()
+        SitemapDatei.objects.all().delete()
+        assert len(_locs(_xml(client, "/sitemap-insight-koeln-vorgaenge-1.xml"))) == sitemaps.EINTRAEGE_JE_DATEI
+        assert SitemapDatei.objects.filter(art="vorgaenge").count() == 3
+        # Den Rest (Sitzungen) holt der Zeitplan nach, obwohl die Aufteilung noch frisch ist
+        assert sitemaps.aufteilungen_erneuern() == 1
+        assert SitemapDatei.objects.filter(art="sitzungen").count() == 2
+        assert sitemaps.aufteilungen_erneuern() == 0
 
     def test_vorberechnung_gilt_nur_fuer_die_gleiche_dateigroesse(
         self, client: Client, stadt: dict[str, Any], monkeypatch: pytest.MonkeyPatch
@@ -299,8 +337,8 @@ class TestSitemapIndex:
         _vorgang(aelter, 0)
         sitemaps.aufteilungen_erneuern()
         jetzt = timezone.now()
-        SitemapAufteilung.objects.filter(body_id=stadt["body"].pk).update(berechnet_am=jetzt - timedelta(hours=4))
-        SitemapAufteilung.objects.filter(body_id=aelter.pk).update(berechnet_am=jetzt - timedelta(hours=5))
+        SitemapAufteilung.objects.filter(body_id=stadt["body"].pk).update(berechnet_am=jetzt - timedelta(hours=25))
+        SitemapAufteilung.objects.filter(body_id=aelter.pk).update(berechnet_am=jetzt - timedelta(hours=26))
         _kommune(3, "Stadt Neu", slug="neu")
 
         reihenfolge: list[tuple[str, str]] = []
@@ -327,6 +365,7 @@ class TestSitemapIndex:
         OParlBody.objects.filter(pk=andere.pk).update(is_listed=False)
         sitemaps.aufteilungen_erneuern()
         assert not SitemapAufteilung.objects.exists()
+        assert not SitemapDatei.objects.exists()
 
     def test_kommune_ohne_vorgaenge_hat_nur_die_grund_sitemap(self, client: Client) -> None:
         _kommune(1, "Stadt Leerheim", slug="leerheim")
@@ -786,7 +825,7 @@ class TestLastmodNurGlaubhaft:
             assert "<lastmod></lastmod>" not in inhalt, pfad
 
     def test_eintraege_lesen_nur_kennung_und_zeitpunkt(self, client: Client, bonn: dict[str, Any]) -> None:
-        """Speicher wie bisher: Die Datei liest je Eintrag zwei Spalten, den Zeitpunkt prüft die Datenbank."""
+        """Speicher: Die Berechnung liest je Eintrag nur wenige Spalten, den Zeitpunkt prüft die Datenbank."""
         with CaptureQueriesContext(connection) as erfasst:
             client.get("/sitemap-insight-bonn-vorgaenge-1.xml")
         abfragen = [abfrage["sql"] for abfrage in erfasst.captured_queries if '"oparl_papers"' in abfrage["sql"]]
@@ -794,7 +833,7 @@ class TestLastmodNurGlaubhaft:
         assert len(abfragen) == 1
         auswahl = abfragen[0].split(" FROM ")[0]
         assert "CASE WHEN" in auswahl
-        assert "raw_json" not in auswahl and '"name"' not in auswahl
+        assert "raw_json" not in auswahl and "text_content" not in auswahl
 
 
 # =============================================================================
@@ -1243,7 +1282,7 @@ class TestNurSeitenMitInhalt:
         assert [eintrag[:2] for eintrag in sitemaps.eintraege(sitemaps.ARTEN["vorgaenge"], body.pk, 1)] == [
             (vorgang.pk, None)
         ]
-        assert [datei.eintraege for datei in sitemaps._dateien_berechnen(sitemaps.ARTEN["vorgaenge"], body.pk)] == [1]
+        assert [datei.eintraege for datei in sitemaps.aufteilen(sitemaps.ARTEN["vorgaenge"], body.pk)] == [1]
 
     def test_sitzungen(self, body: OParlBody) -> None:
         jetzt = timezone.now()
