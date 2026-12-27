@@ -1051,7 +1051,12 @@ Release in Produktion. Selbst-Hoster lesen vor dem Update den Abschnitt „Brech
 Erste öffentliche Beta: Bürgerportal (Insight) mit OParl-Ingestor, mandari work für
 Fraktionen, mandari session für Verwaltungen.
 
-[Unreleased]: https://github.com/mandariOSS/mandari/compare/v0.15.3...dev
+[Unreleased]: https://github.com/mandariOSS/mandari/compare/v0.15.8...dev
+[0.15.8]: https://github.com/mandariOSS/mandari/compare/v0.15.7...v0.15.8
+[0.15.7]: https://github.com/mandariOSS/mandari/compare/v0.15.6...v0.15.7
+[0.15.6]: https://github.com/mandariOSS/mandari/compare/v0.15.5...v0.15.6
+[0.15.5]: https://github.com/mandariOSS/mandari/compare/v0.15.4...v0.15.5
+[0.15.4]: https://github.com/mandariOSS/mandari/compare/v0.15.3...v0.15.4
 [0.15.3]: https://github.com/mandariOSS/mandari/compare/v0.15.2...v0.15.3
 [0.15.2]: https://github.com/mandariOSS/mandari/compare/v0.15.1...v0.15.2
 [0.15.1]: https://github.com/mandariOSS/mandari/compare/v0.15.0...v0.15.1
