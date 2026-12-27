@@ -2291,6 +2291,14 @@ jobs:
           tar -xzf kubeconform.tgz kubeconform && mv kubeconform bin/kubeconform
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
+      # Ohne Zwischenspeicher lädt jeder Aufruf alle Schemas neu; GitHub drosselt das (rote Läufe ohne Fehler im Chart)
+      - name: Schemas von Kubernetes zwischenspeichern
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ runner.temp }}/kubeconform-schemas
+          key: kubeconform-${{ env.KUBERNETES_VERSION }}-${{ hashFiles('deploy/kubernetes/helm/**', 'deploy/kubernetes/manifests/**') }}
+          restore-keys: kubeconform-${{ env.KUBERNETES_VERSION }}-
+
       - name: helm lint
         run: |
           set -euo pipefail
@@ -2309,7 +2317,7 @@ jobs:
           pruefen() {
             echo "== $1"
             cat > "$gerendert"
-            kubeconform -strict -summary -kubernetes-version "$KUBERNETES_VERSION" "$gerendert"
+            SCHEMA_SPEICHER="$RUNNER_TEMP/kubeconform-schemas" bash deploy/kubernetes/schema_pruefen.sh "$gerendert"
             # Je Container jeder Name nur einmal in env: sonst gilt der letzte Eintrag, Server-Side Apply lehnt ab
             python3 deploy/kubernetes/umgebung_pruefen.py "$gerendert"
           }
@@ -2334,9 +2342,10 @@ jobs:
           set -euo pipefail
           python3 deploy/kubernetes/manifeste_erzeugen.py --pruefen
           python3 deploy/kubernetes/umgebung_pruefen.py deploy/kubernetes/manifests/mandari.yaml deploy/kubernetes/manifests/job-migrate.yaml
-          kubectl kustomize deploy/kubernetes/manifests \
-            | kubeconform -strict -summary -kubernetes-version "$KUBERNETES_VERSION" -
-          kubeconform -strict -summary -kubernetes-version "$KUBERNETES_VERSION" deploy/kubernetes/manifests/job-migrate.yaml
+          export SCHEMA_SPEICHER="$RUNNER_TEMP/kubeconform-schemas"
+          kubectl kustomize deploy/kubernetes/manifests > "$RUNNER_TEMP/manifeste.yaml"
+          bash deploy/kubernetes/schema_pruefen.sh "$RUNNER_TEMP/manifeste.yaml"
+          bash deploy/kubernetes/schema_pruefen.sh deploy/kubernetes/manifests/job-migrate.yaml
 
       - name: Compose-Dienste und Worker-Warteschlangen im Chart
         run: python3 deploy/kubernetes/dienste_abgleichen.py
@@ -2349,10 +2358,11 @@ jobs:
           done
           bash -n install-k8s.sh
           bash -n deploy/kubernetes/rauchtest.sh
+          bash -n deploy/kubernetes/schema_pruefen.sh
           bash -n deploy/scripts/installation_rauchtest.sh
           bash -n deploy/scripts/firewall.sh
           bash -n deploy/geheimnisse/geheimnisse.sh
-          shellcheck -S error install-k8s.sh deploy/kubernetes/rauchtest.sh deploy/scripts/firewall.sh deploy/geheimnisse/geheimnisse.sh
+          shellcheck -S error install-k8s.sh deploy/kubernetes/rauchtest.sh deploy/kubernetes/schema_pruefen.sh deploy/scripts/firewall.sh deploy/geheimnisse/geheimnisse.sh
 
   # ===========================================================================
   # Kubernetes-Rauchtest: echte Installation in k3d (Issue #963)
