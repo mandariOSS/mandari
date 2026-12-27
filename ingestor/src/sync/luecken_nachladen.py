@@ -73,9 +73,9 @@ class Runde:
             werte["fertig"] = self.fertig.isoformat(timespec="seconds")
         return werte
 
-    def faellig(self, jetzt: datetime) -> bool:
-        """Läuft die Runde noch, oder ist die letzte lange genug her?"""
-        return bool(self.nach) or self.fertig is None or jetzt - self.fertig >= RUNDE_NACH
+    def faellig(self, jetzt: datetime, nach: timedelta = RUNDE_NACH) -> bool:
+        """Läuft die Runde noch, oder ist das Ende der letzten mindestens ``nach`` her?"""
+        return bool(self.nach) or self.fertig is None or jetzt - self.fertig >= nach
 
     def weiter(self, zuletzt: str | None, *, durch: bool, jetzt: datetime) -> Runde:
         """Stand nach einem Lauf: durch alle Kennungen (``durch``) oder bis ``zuletzt``."""
@@ -101,7 +101,7 @@ def mit_stoerung(abruf: FetchResult) -> FetchResult:
 
 @dataclass
 class Ergebnis:
-    """Zählung eines Laufs über Sitzungen."""
+    """Zählung eines Laufs über einzelne Objekte."""
 
     abrufe: int = 0
     gespeichert: int = 0

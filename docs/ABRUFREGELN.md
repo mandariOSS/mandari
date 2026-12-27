@@ -737,6 +737,12 @@ wieder regulär mit altem `modified`. Der Änderungsabgleich sah nur die Löschm
 `sync_config["loeschmarken_reife_stunden"]` (1 bis 48) übergeht er eine Löschmarke, deren `modified` jünger ist; das
 Änderungsfenster reicht weit genug zurück, dass eine echte Löschung in einem der nächsten Läufe zählt.
 
+Manche Marken bleiben Tage stehen und verschwinden dann ebenso still. Bei Quellen mit Reifezeit fragt der Abgleich deshalb
+Vorlagen und Sitzungen einzeln ab, die gelöscht sind oder zu denen gelöschte Beratungen, Punkte oder Dateien gehören:
+Löschungen der letzten 14 Tage alle sechs Stunden, alle übrigen einmal je Woche, höchstens 60 Abrufe je Lauf. Bietet die
+Quelle das Objekt wieder an, nimmt mandari die Löschung zurück; nennt sie es weiter gelöscht oder gibt es nicht heraus,
+ändert sich nichts. Rücknahmen aus Datenschutzgründen fragt er nie ab (`ingestor/src/sync/loeschmarken_pruefen.py`).
+
 ### Vertagte Beratungen
 
 Eine vertagte Vorlage steht auf den Tagesordnungen mehrerer Sitzungen, die Quelle führt dafür aber nur eine Beratung.

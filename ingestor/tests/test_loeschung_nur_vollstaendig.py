@@ -618,7 +618,8 @@ async def test_sync_body_haelt_luecken_je_typ_fest(monkeypatch: pytest.MonkeyPat
         "meeting": "https://ris.example.org/oparl/body/1/meeting",
     }
 
-    stats = await orchestrator._sync_body(client=None, body_data=body, source_id=UUID(int=1), full=True)  # type: ignore[arg-type]
+    client: Any = SimpleNamespace(tombstone_delay=None)
+    stats = await orchestrator._sync_body(client=client, body_data=body, source_id=UUID(int=1), full=True)
 
     assert stats["incomplete"] == ["paper"]
     assert sync_complete([stats], [], _Client()) is False
