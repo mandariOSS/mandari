@@ -483,11 +483,12 @@ def datenstand(source: Any, kennung: str) -> datetime | None:
     fenster = config.get("body_sync_started")
     scraper = config.get("scraper_state")
     lauf = scraper.get("last_run") if isinstance(scraper, dict) else None
-    vollstaendig = isinstance(lauf, dict) and lauf.get("complete") is True
+    if not isinstance(lauf, dict) or lauf.get("complete") is not True:
+        lauf = {}
     kandidaten = [
         _zeitpunkt(fenster.get(kennung) if isinstance(fenster, dict) else None),
         getattr(source, "last_successful_full_sync", None),
-        _zeitpunkt(lauf.get("at")) if vollstaendig else None,
+        _zeitpunkt(lauf.get("at")),
     ]
     vorhanden = [stamp for stamp in kandidaten if stamp is not None]
     if vorhanden:
