@@ -31,6 +31,14 @@
 # Version und dass keine Version fehlt.
 
 [[eintrag]]
+datum = 2026-12-27
+version = "0.15.8"
+bereich = "recherche"
+titel = "Frühere Beratungen einer Vorlage nennen Sitzung und Datum."
+text = """In einigen Kommunen fehlten im Verlauf einer Vorlage Sitzung und Datum, sobald die Sitzung vorbei war. Jetzt stehen \
+sie auch bei früheren Beratungen, und der Verlauf führt wieder zur Sitzung."""
+
+[[eintrag]]
 datum = 2026-12-26
 version = "0.15.7"
 bereich = "recherche"
