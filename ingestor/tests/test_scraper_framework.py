@@ -93,7 +93,7 @@ class TestScraperConfig:
         assert config.base_url == "https://rat.example.de/bi/"
         assert config.rate_limit_seconds == 2.0
         assert config.max_concurrent == 1
-        assert config.calendar_window_days == (-60, 210)
+        assert config.calendar_window_days == (-60, 430)
         assert config.members_on_full_only is True
         assert config.max_detail_pages is None
 

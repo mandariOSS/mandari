@@ -121,7 +121,7 @@ def faellig(
     return [kennung for _, _, kennung in sorted(offen)]
 
 
-def _objekt(abruf: Abruf, typ: str, kennung: str) -> dict[str, Any] | None:
+def objekt(abruf: Abruf, typ: str, kennung: str) -> dict[str, Any] | None:
     """Objekt der Antwort, wenn es das erwartete ist (Typ, Kennung, nicht gelöscht), sonst ``None``."""
     daten = abruf.data
     if abruf.error or not isinstance(daten, dict) or is_oparl_error(daten):
@@ -176,7 +176,7 @@ async def nachladen(
             ergebnis.zurueckgestellt = len(reihenfolge) - index - 1
             versuche[kennung] = stempel
             break
-        beratung = _objekt(abruf, "Consultation", kennung)
+        beratung = objekt(abruf, "Consultation", kennung)
         if beratung is None:
             ergebnis.fehlgeschlagen += 1
             versuche[kennung] = stempel
@@ -195,14 +195,14 @@ async def nachladen(
                 ergebnis.zurueckgestellt = len(reihenfolge) - index - 1
                 versuche[kennung] = stempel
                 break
-            daten = _objekt(vorlagen_abruf, "Paper", vorlage)
-            if daten is None or not await _speichern(speichern, "paper", daten):
+            daten = objekt(vorlagen_abruf, "Paper", vorlage)
+            if daten is None or not await speichern_versuchen(speichern, "paper", daten):
                 # Ohne Vorlage hilft die Beratung am Punkt nicht: Sie bleibt offen und kommt nach der Wartezeit wieder
                 ergebnis.fehlgeschlagen += 1
                 versuche[kennung] = stempel
                 continue
             ergebnis.vorlagen += 1
-        if await _speichern(speichern, "consultation", beratung):
+        if await speichern_versuchen(speichern, "consultation", beratung):
             ergebnis.beratungen += 1
         else:
             ergebnis.fehlgeschlagen += 1
@@ -210,9 +210,10 @@ async def nachladen(
     return ergebnis, versuche
 
 
-async def _speichern(
+async def speichern_versuchen(
     speichern: Callable[[str, dict[str, Any]], Awaitable[bool]], art: str, daten: dict[str, Any]
 ) -> bool:
+    """Speichern; ein Objekt, an dem das scheitert, zählt als nicht gespeichert."""
     try:
         return await speichern(art, daten)
     except Exception as e:  # noqa: BLE001 - ein Objekt, das sich nicht speichern lässt, hält das Nachladen nicht auf
