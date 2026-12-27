@@ -33,7 +33,7 @@ from mandari_oparl.ergebnistext import derived_agenda_item_columns
 from mandari_oparl.extensions import agenda_item_columns, meeting_columns
 from mandari_oparl.qualitaet import plausibles_ende, sitzungsangaben
 
-from src.client.oparl_compat import consultation_agenda_item, oparl_type_url
+from src.client.oparl_compat import consultation_agenda_item, consultation_meeting, oparl_type_url
 
 # Sitzung in der Session-Schnittstelle von mandari: …/session/<Mandant>/api/oparl/meeting/<Kennung>/
 _SESSION_MEETING_ID = re.compile(r"^(?P<base>.+/session/[^/]+/api/oparl/)meeting/(?P<key>[^/]+)/$")
@@ -604,7 +604,7 @@ class OParlProcessor:
             oparl_created=parse_datetime(data.get("created")),
             oparl_modified=parse_datetime(data.get("modified")),
             paper_external_id=data.get("paper") if isinstance(data.get("paper"), str) else None,
-            meeting_external_id=data.get("meeting") if isinstance(data.get("meeting"), str) else None,
+            meeting_external_id=consultation_meeting(data),
             agenda_item_external_id=consultation_agenda_item(data),
             role=data.get("role"),
             authoritative=data.get("authoritative", False),

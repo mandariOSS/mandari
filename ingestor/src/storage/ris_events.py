@@ -538,6 +538,7 @@ def consultation_events(
     paper_external_id: str | None = None,
     ids: IdBases | None = None,
     agenda_item_id: UUID | None = None,
+    paper_linked: bool = False,
 ) -> list[Draft]:
     """
     ``ris.consultation.changed``; ohne bekannte Vorlage lässt sich die Beratung nicht melden.
@@ -545,6 +546,9 @@ def consultation_events(
     ``agenda_item_id``: Zeile des Tagesordnungspunkts im Bestand. Sie gilt vor der aus der Adresse gerechneten
     Kennung: Eine umgeschriebene Zeile behält ihre Kennung (ADR kanonisches Modell, Nachträge #88 und #863), und
     Ereignisse verweisen nur auf Zeilen des Bestands.
+
+    ``paper_linked``: Die Zeile hat gerade erst ihre Vorlage bekommen (``link_consultations_to_papers``). Das gilt als
+    Änderung; der Verweis selbst zählt sonst nicht, weil er eingebettet fehlt.
     """
     paper = str(paper_id) if paper_id is not None else reference(paper_external_id or raw.get("paper"), ids)
     if paper is None:
@@ -554,6 +558,8 @@ def consultation_events(
         payload["change"] = "added"
     else:
         keys = differing_keys(prior.raw_json, raw, CONSULTATION_BACKREFS)
+        if paper_linked:
+            keys.append("paper")
         if not keys:
             return []
         newly_scheduled = not prior.raw_json.get("meeting") and bool(raw.get("meeting"))

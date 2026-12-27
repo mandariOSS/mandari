@@ -390,6 +390,9 @@ class FakeStorage:
     async def update_scraper_state(self, url, state) -> None:
         self.state = state
 
+    async def link_consultations_to_papers(self, source_id) -> int:
+        return 0
+
     async def update_body_sync_time(self, body_id) -> None:
         self.synced_bodies.append(body_id)
 
@@ -522,3 +525,18 @@ async def test_runner_legt_je_koerperschaft_einen_body_an(fixture_fetcher):
     # Vollständig gelesen: Die Quelle gilt als aktuell (Issue #556)
     assert storage.state["last_run"]["complete"] is True
     assert storage.source_syncs == [{"full": True, "complete": True}]
+
+
+async def test_fehler_beim_verbinden_haelt_den_lauf_nicht_auf(fixture_fetcher):
+    """Scheitert das Verbinden der Beratungen, läuft die Indexierung weiter; der Lauf gilt als nicht vollständig."""
+    orchestrator = FakeOrchestrator()
+
+    async def scheitert(source_id) -> int:
+        raise RuntimeError("Datenbank weg")
+
+    orchestrator.storage.link_consultations_to_papers = scheitert  # type: ignore[method-assign]
+    result = await ScraperSyncRunner(orchestrator, FakeSource()).run(full=True)  # type: ignore[arg-type]
+
+    assert any("nicht mit ihren Vorlagen verbunden" in error for error in result.errors)
+    assert len(orchestrator.indexed) == 3
+    assert orchestrator.storage.source_syncs == [{"full": True, "complete": False}]
