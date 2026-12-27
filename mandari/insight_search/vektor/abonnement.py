@@ -33,7 +33,7 @@ from __future__ import annotations
 import logging
 import uuid
 from collections.abc import Iterable
-from typing import Final
+from typing import Any, Final
 
 from apps.events import Delivery, TargetUnavailableError
 from apps.events.models import Event
@@ -59,6 +59,17 @@ def _uuid(wert: object) -> uuid.UUID | None:
         return None
 
 
+def _nur_eigener_punkt(nutzlast: dict[str, Any]) -> bool:
+    """
+    Betrifft das Ereignis einer Beratung nur den Punkt, den es nennt? Ja bei einer neuen Beratung und wenn sich weder
+    Punkt noch Vorlage geändert haben: Dann kann kein anderer Punkt der Sitzung die Vorlage verloren haben.
+    """
+    if nutzlast.get("change") == "added":
+        return True
+    geaendert = {str(name).lower() for name in nutzlast.get("changed") or ()}
+    return bool(geaendert) and not geaendert & {"agendaitem", "paper"}
+
+
 def tagesordnungspunkte(
     events: list[Event], sitzungen: Iterable[uuid.UUID], vorgaenge: Iterable[uuid.UUID]
 ) -> list[uuid.UUID]:
@@ -66,9 +77,11 @@ def tagesordnungspunkte(
     Tagesordnungspunkte, deren Abschnitt sich ändern kann: die Punkte der Ereignisse, alle Punkte der betroffenen
     ``sitzungen`` (Name, Datum und Gremien stehen im Abschnitt) und die Punkte, unter denen die ``vorgaenge`` beraten
     werden (Aktenzeichen und Titel). Eine Beratung nennt ihren Punkt und ihre Sitzung: Wird eine Vorlage einem anderen
-    Punkt derselben Sitzung zugeordnet, verliert auch der bisherige sie. Dazu die Punkte, deren gespeicherter Abschnitt
-    einen der ``vorgaenge`` nennt (die Verbindung kann im Bestand schon fehlen). Eine Obermenge; jeder Abschnitt
-    entsteht aus dem Bestand, Unverändertes behält seinen Vektor.
+    Punkt derselben Sitzung zugeordnet, verliert auch der bisherige sie. Ist das ausgeschlossen
+    (``_nur_eigener_punkt``), genügt der genannte Punkt; sonst rechnete ein Vollabgleich je Beratung die ganze Sitzung
+    neu (Issue #2004). Dazu die Punkte, deren gespeicherter Abschnitt einen der ``vorgaenge`` nennt (die Verbindung
+    kann im Bestand schon fehlen). Eine Obermenge; jeder Abschnitt entsteht aus dem Bestand, Unverändertes behält
+    seinen Vektor.
     """
     from insight_core.services.search_projection import agenda_item_ids
 
@@ -85,7 +98,7 @@ def tagesordnungspunkte(
             punkt, sitzung = _uuid(nutzlast.get("agenda_item")), _uuid(nutzlast.get("meeting"))
             if punkt is not None:
                 punkte.add(punkt)
-            if sitzung is not None:
+            if sitzung is not None and (punkt is None or not _nur_eigener_punkt(nutzlast)):
                 sitzungen.add(sitzung)
     punkte |= agenda_item_ids(meetings=sitzungen, papers=vorgaenge)
     if vorgaenge:

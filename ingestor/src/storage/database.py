@@ -51,7 +51,7 @@ from src.client.filter_notes import (
     UNFILTERED_LISTS_KEY,
 )
 from src.client.list_tally import LIST_COUNTS_KEY
-from src.client.oparl_compat import RENAMED_MEETING_PREFIX, consultation_meeting
+from src.client.oparl_compat import RENAMED_MEETING_PREFIX, consultation_agenda_item, consultation_meeting
 from src.client.source_options import SourceFetchOptions
 from src.config import settings
 from src.metrics import metrics
@@ -3724,13 +3724,17 @@ class DatabaseStorage:
         Steht die Beratung im Bestand an einem anderen, noch gültigen Tagesordnungspunkt (Vertagung), geht diese
         Fassung an die Zeile ihres eigenen Schritts (``src/storage/beratungsschritte.py``). ``complete``: Die Fassung
         kommt aus der Beratungsliste oder dem Einzelabruf und nennt Sitzung und Punkt, wenn es sie gibt; eine Sitzung,
-        deren Punkt es nicht mehr gibt, fällt dann weg.
+        deren Punkt es nicht mehr gibt, fällt dann weg. Sonst kommt sie eingebettet in ihrer Vorlage, und was sie
+        auslässt, bleibt (``_with_stored_references``).
         """
         async with self.get_session() as session:
             step = await self._own_step(session, consultation, body_id)
             if step is None:
                 return consultation.id
-            consultation = step
+            # Eingebettet sagt die Beratung oft nichts Neues; dann bleiben ihre Rohdaten, wie sie beim Schreiben stehen
+            consultation, nothing_new = (
+                (step, False) if complete else await self._with_stored_references(session, step, body_id)
+            )
             unscheduled = await self._no_longer_scheduled(session, consultation, body_id) if complete else None
             stmt, values = _insert(
                 OParlConsultation,
@@ -3795,13 +3799,19 @@ class DatabaseStorage:
                 **_tombstone_update(OParlConsultation, stmt),
                 "updated_at": func.now(),
             }
+            if nothing_new:
+                del update_set["raw_json"]
             if unscheduled:
                 update_set["meeting_external_id"] = None
                 update_set["agenda_item_external_id"] = None
             emit = await self._events_for(session, body_id)
             # Für das Ereignis die Zeile des Punkts im Bestand, nicht die Kennung aus seiner Adresse (umgeschriebene
             # Punkte, Issue #863); im selben Befehl, ohne eigene Abfrage, nur ein Punkt der eigenen Quelle
-            agenda_ref = consultation.agenda_item_external_id if emit else None
+            agenda_ref = (
+                consultation.agenda_item_external_id or consultation_agenda_item(consultation.raw_json)
+                if emit
+                else None
+            )
             # Zweite Spalte: Tagesordnungspunkt der Zeile nach dem Upsert (auch einer früher gesetzte)
             returning: list[Any] = [OParlConsultation.id, OParlConsultation.agenda_item_external_id]
             if agenda_ref:
@@ -3824,6 +3834,8 @@ class DatabaseStorage:
                 # Auch melden, wenn die Quelle die Bezüge nie an der Beratung nannte (Rückverweis des Punkts)
                 prior = replace(prior, raw_json={**prior.raw_json, **unscheduled})
             raw_for_event: Mapping[str, Any] = consultation.raw_json or {}
+            if nothing_new and prior is not None:
+                raw_for_event = prior.raw_json
             sitzung = consultation.meeting_external_id
             if sitzung and sitzung != raw_for_event.get("meeting"):
                 # more! rubin: Die Beratung nennt die Sitzung unter der alten Kennung (``consultation_meeting``),
@@ -3917,6 +3929,33 @@ class DatabaseStorage:
             return None
         kennung = beratungsschritte.schritt_kennung(consultation.external_id, punkt)
         return consultation.model_copy(update={"id": self.id_bases.id(kennung), "external_id": kennung})
+
+    @staticmethod
+    async def _with_stored_references(
+        session: AsyncSession, consultation: ProcessedConsultation, body_id: UUID
+    ) -> tuple[ProcessedConsultation, bool]:
+        """
+        Eine eingebettete Beratung, ihre Rohdaten ergänzt um die Bezüge, die sie auslässt und der Bestand kennt
+        (``beratungsschritte.ergaenzte_fassung``), und ob sie nichts Neues sagt. Die Felder für Sitzung und Punkt
+        bleiben, wie die Quelle sie nennt: Der Upsert ersetzt die Spalten nur und leert sie nicht.
+
+        Gelesen wird ohne Sperre; sagt die Beratung etwas Neues, noch einmal mit Sperre. So schreibt sie keine Bezüge
+        zurück, die ein gleichzeitiger Abgleich gerade entfernt hat.
+        """
+        stmt = select(OParlConsultation.raw_json).where(
+            OParlConsultation.external_id == consultation.external_id,
+            _owned_by_source_of(OParlConsultation, body_id),
+        )
+        for query in (stmt, stmt.with_for_update(key_share=True)):
+            stored = (await session.execute(query)).scalar_one_or_none()
+            if not isinstance(stored, Mapping):
+                return consultation, False
+            merged = beratungsschritte.ergaenzte_fassung(
+                stored, consultation.raw_json or {}, consultation.paper_external_id
+            )
+            if merged == stored:
+                return consultation.model_copy(update={"raw_json": merged}), True
+        return consultation.model_copy(update={"raw_json": merged}), False
 
     @staticmethod
     async def _stored_meeting_reference(session: AsyncSession, consultation_external_id: str) -> str | None:

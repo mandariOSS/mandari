@@ -226,3 +226,36 @@ def test_tagesordnungspunkte_folgen_punkt_sitzung_vorlage_und_beratung(
     assert nach_vorgang == [("tops", [vorgang])]
     assert ("tops", sorted({punkt, geheim, beratungspunkt, abhaengig, gespeichert})) in ablauf["abgleichen"]
     assert [index for index, _ in ablauf["abgleichen"]] == ["papers", "meetings", "tops"]
+
+
+@pytest.mark.parametrize(
+    ("angaben", "ganze_sitzung"),
+    [
+        ({"change": "added"}, False),
+        ({"change": "changed", "changed": ["meeting"]}, False),
+        ({"change": "changed", "changed": ["authoritative", "role"]}, False),
+        # Der Punkt wechselt: Der bisherige verliert die Vorlage (ALLRIS schreibt ``agendaitem``)
+        ({"change": "changed", "changed": ["agendaItem", "meeting"]}, True),
+        ({"change": "scheduled", "changed": ["agendaitem", "meeting"]}, True),
+        ({"change": "changed", "changed": ["paper"]}, True),
+        ({"change": "changed"}, True),
+        # Ohne eigenen Punkt bleibt nur die Sitzung
+        ({"change": "added", "agenda_item": None}, True),
+    ],
+)
+def test_beratung_rechnet_die_sitzung_nur_wenn_noetig(
+    monkeypatch: pytest.MonkeyPatch, angaben: dict[str, Any], ganze_sitzung: bool
+) -> None:
+    """Issue #2004: Eine Beratung, die ihren Punkt behält, betrifft nur ihn, nicht alle Punkte der Sitzung."""
+    from insight_core.services import search_projection
+
+    punkt, sitzung, nachbar = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    monkeypatch.setattr(
+        search_projection, "agenda_item_ids", lambda *, meetings=(), papers=(): {nachbar} if meetings else set()
+    )
+    nutzlast = {"agenda_item": str(punkt), "meeting": str(sitzung), **angaben}
+
+    gefunden = abonnement.tagesordnungspunkte([_Ereignis("Consultation", nutzlast)], [], [])  # type: ignore[list-item]
+
+    erwartet = {punkt} if nutzlast["agenda_item"] else set()
+    assert set(gefunden) == (erwartet | {nachbar} if ganze_sitzung else erwartet)
