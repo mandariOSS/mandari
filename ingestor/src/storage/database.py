@@ -575,6 +575,9 @@ SYNC_CONFIG_FULL_SYNC_SLICE_PAGE_KEY: Final = "full_sync_slice_page"
 #: Schlüssel in ``OParlSource.sync_config``: Beratungen, deren Nachladen zuletzt versucht wurde (Kennung -> Zeitpunkt;
 #: Issue #1523, ``src/sync/beratungen_nachladen.py``)
 SYNC_CONFIG_CONSULTATION_FETCHES_KEY: Final = "beratungen_nachladen_versuche"
+#: Schlüssel in ``OParlSource.sync_config``: Stand des Nachladens genannter, aber fehlender Sitzungen und Beratungen je
+#: Kommune (``src/sync/luecken_nachladen.py``)
+SYNC_CONFIG_GAP_ROUNDS_KEY: Final = "luecken_nachladen_stand"
 #: Schlüssel in ``OParlSource.sync_config``: letzte Prüfung der Wahlperiodenliste je Kommune (``legislativeTermList``,
 #: Adresse -> ``checked_at`` in UTC, ISO 8601, und ``result``; ``src/sync/wahlperioden.py``, Issue #1453)
 SYNC_CONFIG_LEGISLATIVE_TERM_LISTS_KEY: Final = "legislative_term_lists"
@@ -589,6 +592,28 @@ _UNKNOWN_CONSULTATIONS_OF_MEETINGS = text(
     " AND jsonb_typeof(ai.raw_json->'consultation') = 'string'"
     " AND NOT EXISTS (SELECT 1 FROM oparl_consultations c WHERE c.external_id = ai.raw_json->>'consultation')"
     " GROUP BY 1"
+)
+
+#: Sitzungen, die Beratungen der Kommune nennen und die es im Bestand nicht gibt, ab der Kennung ``:nach``
+#: (``src/sync/luecken_nachladen.py``). Eine als gelöscht markierte Sitzung steht im Bestand und zählt nicht; ebenso
+#: wenig eine, die more! rubin nach dem Termin mit ``:vorsatz`` vor der Kennung weiterführt (``ersetzte_sitzungen``).
+_UNKNOWN_MEETINGS_OF_CONSULTATIONS = text(
+    "SELECT DISTINCT c.meeting_external_id FROM oparl_consultations c"
+    " WHERE c.body_id = :body AND c.deleted IS NOT TRUE AND c.meeting_external_id > :nach"
+    " AND NOT EXISTS (SELECT 1 FROM oparl_meetings m WHERE m.external_id = c.meeting_external_id)"
+    " AND NOT EXISTS (SELECT 1 FROM oparl_meetings n WHERE n.external_id"
+    " = regexp_replace(c.meeting_external_id, '([^/]+)$', CAST(:vorsatz AS text) || '\\1'))"
+    " ORDER BY 1 LIMIT :hoechstens"
+)
+
+#: Beratungen, die Tagesordnungspunkte der Kommune nennen und die es im Bestand nicht gibt, ab der Kennung ``:nach``
+_UNKNOWN_CONSULTATIONS_OF_BODY = text(
+    "SELECT DISTINCT ai.raw_json->>'consultation'"
+    " FROM oparl_agenda_items ai JOIN oparl_meetings m ON m.id = ai.meeting_id"
+    " WHERE m.body_id = :body AND ai.deleted IS NOT TRUE AND m.deleted IS NOT TRUE"
+    " AND jsonb_typeof(ai.raw_json->'consultation') = 'string' AND ai.raw_json->>'consultation' > :nach"
+    " AND NOT EXISTS (SELECT 1 FROM oparl_consultations c WHERE c.external_id = ai.raw_json->>'consultation')"
+    " ORDER BY 1 LIMIT :hoechstens"
 )
 
 #: Gremien, die nicht gelöschte Sitzungen der Kommune nennen (``organization`` als Adressen oder Objekte) und die es im
@@ -2803,6 +2828,38 @@ class DatabaseStorage:
                 _UNKNOWN_CONSULTATIONS_OF_MEETINGS, {"body": body_id, "von": since, "bis": until}
             )
             return [(row[0], row[1]) for row in rows]
+
+    async def unknown_meetings_of_consultations(self, body_id: UUID, after: str, limit: int) -> list[str]:
+        """Sitzungen, die Beratungen der Kommune nennen und die fehlen, der Kennung nach ab ``after``."""
+        return await self._unknown_references(
+            _UNKNOWN_MEETINGS_OF_CONSULTATIONS, body_id, after, limit, vorsatz=RENAMED_MEETING_PREFIX
+        )
+
+    async def unknown_consultations_of_body(self, body_id: UUID, after: str, limit: int) -> list[str]:
+        """Beratungen, die Tagesordnungspunkte der Kommune nennen und die fehlen, der Kennung nach ab ``after``."""
+        return await self._unknown_references(_UNKNOWN_CONSULTATIONS_OF_BODY, body_id, after, limit)
+
+    async def _unknown_references(
+        self, statement: Any, body_id: UUID, after: str, limit: int, **weitere: str
+    ) -> list[str]:
+        async with self.get_session() as session:
+            rows = await session.execute(statement, {"body": body_id, "nach": after, "hoechstens": limit, **weitere})
+            return [row[0] for row in rows]
+
+    async def note_gap_round(self, source_id: UUID, body: str, kind: str, state: dict[str, str]) -> None:
+        """Stand des Nachladens einer Kommune für ``kind`` festhalten (``src/sync/luecken_nachladen.py``)."""
+
+        def change(sync_config: dict[str, Any]) -> bool:
+            stored = sync_config.get(SYNC_CONFIG_GAP_ROUNDS_KEY)
+            bodies = dict(stored) if isinstance(stored, dict) else {}
+            before = bodies.get(body)
+            entry = {**(before if isinstance(before, dict) else {}), kind: state}
+            if entry == before:
+                return False
+            sync_config[SYNC_CONFIG_GAP_ROUNDS_KEY] = {**bodies, body: entry}
+            return True
+
+        await self._change_sync_config(OParlSource.id == source_id, change)
 
     async def source_sync_config(self, source_id: UUID) -> dict[str, Any]:
         """``sync_config`` der Quelle (leer, wenn es sie nicht gibt)."""

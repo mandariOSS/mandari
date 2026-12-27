@@ -119,8 +119,8 @@ Admin → Insight → OParl-Quellen → Hinzufügen:
     "body_name": "Stadt Eschweiler",
     "variant": "php",
     "rate_limit_seconds": 2.0,
-    "calendar_window_days": [-60, 210],
-    "full_window_days": [-365, 210]
+    "calendar_window_days": [-60, 430],
+    "full_window_days": [-365, 430]
   }
 }
 ```
@@ -133,8 +133,8 @@ Alle `scraper`-Schlüssel außer `base_url` sind optional:
 | `variant` | Auto-Detect | `"asp"` oder `"php"` |
 | `rate_limit_seconds` | `2.0` | Mindestabstand zwischen zwei Anfragen dieser Quelle an ihren Server, nie unter 1 s (kleinere Werte werden angehoben, Warnung im Log); andere Quellen auf demselben Server halten ihren eigenen Abstand ([Takt je Server](ABRUFREGELN.md#takt-je-server)) |
 | `max_concurrent` | `1` | immer 1 (Serialisierung, RIS-Server schonen) |
-| `calendar_window_days` | `[-60, 210]` | Kalenderfenster inkrementeller Läufe |
-| `full_window_days` | `[-365, 210]` | Fenster des Full-Crawls (Historie) |
+| `calendar_window_days` | `[-60, 430]` | Kalenderfenster inkrementeller Läufe; 14 Monate voraus, damit der Sitzungskalender des Folgejahrs vollständig ist |
+| `full_window_days` | `[-365, 430]` | Fenster des Full-Crawls (Historie) |
 | `max_detail_pages` | unbegrenzt | Obergrenze Detailseiten je Lauf (Onboarding/Pilot) |
 | `members_on_full_only` | `true` | Gremien-Mitglieder nur im Full-Crawl crawlen |
 | `bodies` | – (eine Körperschaft) | Mehrere Körperschaften je Instanz: `"auto"` oder Liste `[{"cpanr": 1, "name": "…", "short_name": "…"}]`, siehe Schritt 3a |
