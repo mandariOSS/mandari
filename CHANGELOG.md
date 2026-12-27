@@ -6,6 +6,16 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 
 ## [Unreleased]
 
+## [0.15.8] – 2026-12-27
+
+Der Weg einer Vorlage nennt auch frühere Sitzungen, und Vollabgleiche melden nur noch echte Änderungen. Keine neuen Funktionen, keine Migrationen, keine neuen Einstellungen.
+
+### Behoben
+- Ingestor, Beratungen vergangener Sitzungen bei more! rubin (#2000): Der Verlauf einer Vorlage nennt Sitzung und Datum auch für frühere Beratungen. Die Quelle gibt einer Sitzung nach dem Termin eine neue Kennung, ihre Beratungen verweisen weiter auf die alte; mandari folgt jetzt der Kennung aus dem Tagesordnungspunkt. Nach dem Update den Bestand einmal nachziehen: `python -m src.main sitzungsverweise --ausfuehren` im Ingestor, ohne Abrufe bei den Quellen (`docs/ABRUFREGELN.md`).
+- Ingestor, Beratungen ohne Vorlage bei SessionNet und ALLRIS ohne OParl (#2000): Kam eine Beratung vor ihrer Vorlage in den Bestand, blieb sie ohne Verbindung. Der Vollabgleich holt das nach, `sitzungsverweise` auch für den Bestand.
+- Ingestor, Beratungen aus ALLRIS (#2004): ALLRIS nennt Sitzung und Tagesordnungspunkt einer Beratung nur in der Beratungsliste, nicht in der Vorlage. Bisher ersetzte die knappe Fassung bei jedem Vollabgleich die vollständige und umgekehrt, je Beratung zwei Meldungen ohne Änderung. Jetzt gilt, was die Vorlage auslässt, als unverändert; echte Änderungen kommen weiter an.
+- Suche nach Bedeutung, weniger Rechenarbeit (#2004): Eine neue oder geänderte Beratung rechnet nur ihren eigenen Tagesordnungspunkt neu, nicht mehr alle Punkte der Sitzung. Nur wenn eine Vorlage den Punkt wechselt, zählt weiter die ganze Sitzung.
+
 ## [0.15.7] – 2026-12-26
 
 Lückenlose Daten aus den Ratsinformationssystemen: Vorlagen stehen an allen Tagesordnungen, die sie nennen, vorübergehende Löschmeldungen der Quelle wirken nicht mehr, und langsame Quellen kommen bis ans Ende ihrer Listen. Keine Migrationen. Neu sind die Einstellung `loeschmarken_reife_stunden` je Quelle und der Befehl `beratungsschritte` (`docs/ABRUFREGELN.md`).

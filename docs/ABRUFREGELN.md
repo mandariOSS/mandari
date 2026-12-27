@@ -729,6 +729,16 @@ der Abgleich Punkte, die eine Beratung nennen und keine Zeile haben, und markier
 für Sitzungen ab 90 Tagen zurück, im Vollabgleich für alle. Keine zusätzlichen Abrufe. Den ganzen Bestand einer Quelle
 trägt `python -m src.main beratungsschritte --source <URL>` nach (Probelauf, `--ausfuehren` schreibt).
 
+### Sitzung unter neuer Kennung
+
+more! rubin führt eine Sitzung nach dem Termin unter neuer Kennung (`…/meeting/ni_<alte Kennung>`). Ihre Beratungen nennen
+in `meeting` weiter die alte, in `agendaItem` aber den Punkt der neuen Fassung. Gehören beide zur selben Sitzung, gilt für
+die Beratung die neue Kennung (`consultation_meeting` in `ingestor/src/client/oparl_compat.py`); die Rohdaten bleiben, wie
+die Quelle sie liefert. Sonst stünde an der Vorlage eine Beratung ohne Sitzung und Datum. Jeder Abgleich stellt so um, was
+er liest. Den Bestand holt `python -m src.main sitzungsverweise` ohne Abrufe nach (Probelauf, `--ausfuehren` schreibt,
+`--source <URL>` für eine Quelle). Derselbe Befehl verbindet Beratungen, die vor ihrer Vorlage in den Bestand kamen, mit
+ihr; Scraper-Quellen holen das nach jedem Vollabgleich nach (`link_consultations_to_papers`).
+
 ### Inhaltsvergleich
 
 Liefert eine Quelle keine verlässlichen Zeitstempel (OParl 1.0: `modified` fehlt, oder `created` und `modified`

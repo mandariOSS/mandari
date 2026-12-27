@@ -927,5 +927,55 @@ def beratungsschritte_nachtragen(
         raise typer.Exit(code)
 
 
+@app.command("sitzungsverweise")
+def sitzungsverweise_nachziehen(
+    ausfuehren: bool = typer.Option(False, "--ausfuehren", help="Schreiben; ohne den Schalter nur zählen"),
+    source_url: str | None = typer.Option(None, "--source", "-s", help="URL einer Quelle; ohne Angabe alle"),
+) -> None:
+    """
+    Beratungen auf die heutige Kennung ihrer Sitzung umstellen (docs/ABRUFREGELN.md, „Sitzung unter neuer Kennung“).
+
+    more! rubin führt eine Sitzung nach dem Termin unter neuer Kennung, ihre Beratungen nennen weiter die alte. Neue
+    Fassungen stellt jeder Abgleich um; dieser Lauf holt den Bestand nach, ohne Abrufe. Er verbindet auch Beratungen,
+    die vor ihrer Vorlage in den Bestand kamen, mit ihr. Idempotent: Ein zweiter Lauf findet nichts mehr. Ohne
+    ``--ausfuehren`` nur Zählung (Probelauf).
+    """
+
+    async def run_relink() -> int:
+        async with SyncOrchestrator() as orchestrator:
+            source = None
+            if source_url is not None:
+                # Eine leere Angabe ist ein Fehler, nicht „alle Quellen“
+                source = await orchestrator.storage.get_source_by_url(source_url) if source_url.strip() else None
+                if source is None:
+                    console.print(f"[red]Quelle nicht gefunden: {source_url}[/red]")
+                    return 1
+            quellen = [source] if source else await orchestrator.storage.get_all_sources(active_only=False)
+            for quelle in quellen:
+                # Kennungen wie im Abgleich, auch bei umgezogenen Quellen (``id_base``)
+                orchestrator._register_id_base(quelle.url, quelle)
+            table = Table(title="Beratungen mit alter Kennung der Sitzung")
+            table.add_column("Kommune")
+            table.add_column("Beratungen", justify="right")
+            for body in await orchestrator.storage.get_all_bodies():
+                if body.source_id not in {quelle.id for quelle in quellen}:
+                    continue
+                zahl = await orchestrator.storage.relink_renamed_meetings(body.id, apply=ausfuehren)
+                if zahl:
+                    table.add_row(body.name, str(zahl))
+            vorlagen = 0
+            for quelle in quellen:
+                vorlagen += await orchestrator.storage.link_consultations_to_papers(quelle.id, apply=ausfuehren)
+        console.print(table)
+        console.print(f"Beratungen ohne Verbindung zu ihrer vorhandenen Vorlage: {vorlagen}")
+        if not ausfuehren:
+            console.print("Probelauf, --ausfuehren schreibt")
+        return 0
+
+    code = asyncio.run(run_relink())
+    if code:
+        raise typer.Exit(code)
+
+
 if __name__ == "__main__":
     app()

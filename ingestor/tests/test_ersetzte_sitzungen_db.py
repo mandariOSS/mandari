@@ -25,7 +25,7 @@ from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 
 from src.storage.database import DatabaseStorage
-from src.storage.models import Base, OParlAgendaItem, OParlMeeting, OParlSource
+from src.storage.models import Base, OParlAgendaItem, OParlConsultation, OParlMeeting, OParlSource
 from src.sync.orchestrator import SyncOrchestrator
 from src.sync.processor import OParlProcessor
 
@@ -267,3 +267,145 @@ async def test_ausgeschaltet_bleibt_alles(kommune: Kommune) -> None:
 
     assert await kommune.stand(ALT) == STEHT
     assert "ersetzte_sitzungen" not in stats
+
+
+BERATUNG = f"{GI}/consultation/4711"
+
+
+async def _beratung(kommune: Kommune, punkt: str | None, sitzung: str = ALT) -> None:
+    """Vorlage mit einer Beratung, die ``sitzung`` nennt und an ``punkt`` hängt."""
+    vorlage = {"id": f"{GI}/paper/13", "type": "https://schema.oparl.org/1.0/Paper", "name": "Radweg", "body": BODY}
+    paper_id = await kommune.storage.upsert_paper(kommune.processor.process_paper(vorlage, BODY), kommune.body_id)
+    daten = {
+        "id": BERATUNG,
+        "type": "https://schema.oparl.org/1.0/Consultation",
+        "paper": vorlage["id"],
+        "meeting": sitzung,
+        **({"agendaItem": punkt} if punkt else {}),
+    }
+    beratung = kommune.processor.process_consultation(daten, BODY)
+    await kommune.storage.upsert_consultation(beratung, kommune.body_id, paper_id)
+
+
+async def _setzen(kommune: Kommune, **spalten: Any) -> None:
+    """Spalten der Beratung im Bestand setzen, ohne Ereignis."""
+    async with kommune.storage.get_session() as session:
+        await session.execute(update(OParlConsultation).values(**spalten))
+        await session.commit()
+
+
+async def _verweis(kommune: Kommune) -> tuple[str | None, datetime]:
+    async with kommune.storage.get_session() as session:
+        zeile = await session.execute(
+            select(OParlConsultation.meeting_external_id, OParlConsultation.updated_at).where(
+                OParlConsultation.external_id == BERATUNG
+            )
+        )
+        return tuple(zeile.one())
+
+
+async def _beratungsereignisse(kommune: Kommune) -> list[dict[str, Any]]:
+    async with kommune.storage.get_session() as session:
+        found = await session.execute(
+            text("SELECT payload FROM events_event WHERE type = 'ris.consultation.changed' ORDER BY id")
+        )
+        return [row[0] for row in found]
+
+
+async def test_beratung_folgt_der_neuen_kennung(kommune: Kommune) -> None:
+    await kommune.sitzung(NEU, geaendert=NACHHER)
+    await _beratung(kommune, _punkt(NEU, 1))
+
+    assert (await _verweis(kommune))[0] == NEU
+    ereignisse = await _beratungsereignisse(kommune)
+    assert [e["change"] for e in ereignisse] == ["added"]
+    assert ereignisse[0]["meeting"] == str(await kommune.sitzung_id(NEU))
+
+
+async def test_bestand_wird_einmal_umgestellt(kommune: Kommune) -> None:
+    """Bestand vor #2000: Die Zeile nennt die alte Kennung. Der Lauf meldet die Änderung, ein zweiter findet nichts."""
+    await kommune.sitzung(NEU, geaendert=NACHHER)
+    await _beratung(kommune, _punkt(NEU, 1))
+    await _setzen(kommune, meeting_external_id=ALT)
+    umstellen = kommune.storage.relink_renamed_meetings
+
+    assert await umstellen(kommune.body_id, apply=False) == 1
+    assert (await _verweis(kommune))[0] == ALT
+
+    assert await umstellen(kommune.body_id) == 1
+    verweis, stand = await _verweis(kommune)
+    assert verweis == NEU
+    ereignis = (await _beratungsereignisse(kommune))[-1]
+    assert ereignis["change"] == "changed"
+    assert ereignis["changed"] == ["meeting"]
+    assert ereignis["meeting"] == str(await kommune.sitzung_id(NEU))
+
+    assert await umstellen(kommune.body_id) == 0
+    await _beratung(kommune, _punkt(NEU, 1))
+    assert await _verweis(kommune) == (NEU, stand)
+    # Nennt die Quelle die Sitzung später selbst unter der neuen Kennung, ändert sich nichts mehr
+    await _beratung(kommune, _punkt(NEU, 1), NEU)
+    assert (await _verweis(kommune))[0] == NEU
+    assert len(await _beratungsereignisse(kommune)) == 2
+
+
+async def test_abgleich_stellt_den_bestand_mit_ereignis_um(kommune: Kommune) -> None:
+    """Auch ohne den Lauf: Der nächste Abruf derselben Beratung zieht den Verweis nach und meldet ihn einmal."""
+    await kommune.sitzung(NEU, geaendert=NACHHER)
+    await _beratung(kommune, _punkt(NEU, 1))
+    await _setzen(kommune, meeting_external_id=ALT)
+
+    await _beratung(kommune, _punkt(NEU, 1))
+    await _beratung(kommune, _punkt(NEU, 1))
+
+    assert (await _verweis(kommune))[0] == NEU
+    assert [e.get("changed") for e in await _beratungsereignisse(kommune)] == [None, ["meeting"]]
+
+
+async def test_bestand_mit_punkt_aus_dem_rueckverweis(kommune: Kommune) -> None:
+    """Den Punkt kennt nur die Zeile, nicht die Rohdaten: umgestellt wird trotzdem."""
+    await kommune.sitzung(NEU, geaendert=NACHHER)
+    await _beratung(kommune, None)
+    await _setzen(kommune, agenda_item_external_id=_punkt(NEU, 1))
+
+    assert await kommune.storage.relink_renamed_meetings(kommune.body_id) == 1
+    assert (await _verweis(kommune))[0] == NEU
+
+
+async def test_gleichzeitig_geloeschte_beratung_bleibt_geloescht(kommune: Kommune) -> None:
+    """Zwischen Lesen und Schreiben markiert ein Abgleich die Beratung als gelöscht."""
+    await kommune.sitzung(NEU, geaendert=NACHHER)
+    await _beratung(kommune, _punkt(NEU, 1))
+    await _setzen(kommune, meeting_external_id=ALT, deleted=True, deletion_reason="quelle_geloescht")
+
+    assert not await kommune.storage._relink_meeting(BERATUNG, ALT, _punkt(NEU, 1), NEU)
+
+    async with kommune.storage.get_session() as session:
+        assert (await session.execute(select(OParlConsultation.deleted))).scalar_one() is True
+    assert len(await _beratungsereignisse(kommune)) == 1
+
+
+async def test_beratung_vor_dem_termin_bleibt(kommune: Kommune) -> None:
+    await kommune.sitzung(ALT, geaendert=VORHER)
+    await _beratung(kommune, _punkt(ALT, 1))
+
+    assert (await _verweis(kommune))[0] == ALT
+    assert await kommune.storage.relink_renamed_meetings(kommune.body_id) == 0
+
+
+async def test_beratung_vor_ihrer_vorlage_wird_verbunden(storage: DatabaseStorage, kommune: Kommune) -> None:
+    """Die Beratung kam zuerst; eine fremde Quelle mit derselben Vorlagenadresse verbindet sich nicht."""
+    await _beratung(kommune, _punkt(NEU, 1))
+    await _setzen(kommune, paper_id=None)
+    fremd = await Kommune(storage, "https://mettmann.gremien.info/oparl", "https://mettmann.gremien.info/b").anlegen()
+
+    assert await storage.link_consultations_to_papers(fremd.source_id) == 0
+    assert await storage.link_consultations_to_papers(kommune.source_id, apply=False) == 1
+    assert await storage.link_consultations_to_papers(kommune.source_id) == 1
+    assert await storage.link_consultations_to_papers(kommune.source_id) == 0
+    async with storage.get_session() as session:
+        vorlage = (await session.execute(select(OParlConsultation.paper_id))).scalar_one()
+    assert vorlage == kommune.processor.generate_uuid(f"{GI}/paper/13")
+    ereignisse = await _beratungsereignisse(kommune)
+    assert [(e["change"], e.get("changed")) for e in ereignisse] == [("added", None), ("changed", ["paper"])]
+    assert ereignisse[-1]["paper"] == str(vorlage)

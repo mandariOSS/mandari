@@ -92,6 +92,10 @@ def oparl_type_url(data: Any) -> str:
     return value if isinstance(value, str) else ""
 
 
+#: Vorsatz, den more! rubin der Kennung einer Sitzung und ihrer Punkte nach dem Termin gibt
+RENAMED_MEETING_PREFIX = "ni_"
+
+
 def consultation_agenda_item(data: Any) -> str | None:
     """Tagesordnungspunkt einer Beratung: ``agendaItem`` laut Spezifikation, ``agendaitem`` bei ALLRIS."""
     if not isinstance(data, dict):
@@ -101,6 +105,29 @@ def consultation_agenda_item(data: Any) -> str | None:
         if isinstance(value, str) and value:
             return value
     return None
+
+
+def consultation_meeting(data: Any) -> str | None:
+    """
+    Sitzung einer Beratung: ``meeting``, bei more! rubin unter ihrer heutigen Kennung (Issue #2000).
+
+    more! rubin (``*.gremien.info``, ``ruhrparlament.de``) führt eine Sitzung nach dem Termin unter neuer Kennung
+    (``…/meeting/ni_2026-UKEA-6``, siehe ``src/sync/ersetzte_sitzungen.py``). Der Punkt der Beratung nennt sie, ihr
+    ``meeting`` behält die alte (``…/meeting/2026-UKEA-6``), die in keiner Liste mehr steht. Gehört der Punkt zu
+    derselben Sitzung in neuer Fassung, gilt deshalb deren Kennung; sonst bleibt der Verweis, wie ihn die Quelle nennt.
+    """
+    meeting = data.get("meeting") if isinstance(data, dict) else None
+    if not isinstance(meeting, str):
+        return None
+    base, separator, key = meeting.rpartition("/meeting/")
+    item = consultation_agenda_item(data)
+    if not separator or not key or item is None:
+        return meeting
+    prefix = f"{base}/agendaItem/{RENAMED_MEETING_PREFIX}{key}"
+    # Nach der Sitzung folgen Vorlage und laufende Nummer, getrennt mit „|“ (in der Adresse kodiert)
+    if item.startswith(prefix) and item[len(prefix) :].lower().startswith(("%7c", "|")):
+        return f"{base}/meeting/{RENAMED_MEETING_PREFIX}{key}"
+    return meeting
 
 
 def is_oparl_error(data: Any) -> bool:
