@@ -95,6 +95,7 @@ from src.sync import (
     beratungen_per_titel,
     ersetzte_sitzungen,
     fehlende_gremien,
+    loeschmarken_pruefen,
     luecken_nachladen,
     nicht_mehr_gelistet,
 )
@@ -1863,6 +1864,8 @@ class SyncOrchestrator:
         await self._beratungen_nachladen(client, source_id, body_id, body_external_id, body_name, stats)
         # Sitzungen und Beratungen, die der Bestand nennt und die ihm fehlen, Lauf für Lauf nachholen
         await self._luecken_nachladen(client, source_id, body_id, body_external_id, body_name, stats)
+        # Löschmarken, die die Quelle still zurücknimmt, einzeln nachprüfen (ALLRIS, Issue #2000)
+        await self._loeschmarken_pruefen(client, source_id, body_id, body_external_id, body_name, stats)
         # Vertagte Beratungen: je Tagesordnungspunkt eine eigene Zeile, im Vollabgleich für alle Sitzungen
         await self._beratungsschritte(body_id, full, stats)
         # Punkte anstehender Sitzungen ohne Beratung über den Titel der Vorlage zuordnen (ALLRIS, Issue #1578)
@@ -2875,6 +2878,96 @@ class SyncOrchestrator:
         console.print(
             f"[dim]  Lücken nachgeladen: {gezaehlt['sitzungen']} Sitzung(en), {gezaehlt['beratungen']} Beratung(en), "
             f"{gezaehlt['vorlagen']} Vorlage(n) ({gezaehlt['abrufe']} Abrufe)"
+            + (f", beendet: {abbruch}" if abbruch else "")
+            + "[/dim]"
+        )
+
+    async def _loeschmarken_pruefen(
+        self,
+        client: OParlClient,
+        source_id: UUID,
+        body_id: UUID,
+        body_external_id: str,
+        body_name: str | None,
+        stats: dict[str, Any],
+    ) -> None:
+        """
+        Als gelöscht markierte Vorlagen und Sitzungen einzeln nachprüfen, nur bei Quellen mit Reifezeit für Löschmarken
+        (``src/sync/loeschmarken_pruefen.py``). Gezählt in ``stats`` (``loeschmarken``); nur wieder aufgenommene Objekte
+        zählen als Änderung des Laufs. Fehler halten den Abgleich nicht auf.
+        """
+        if client.tombstone_delay is None:
+            return
+
+        async def abrufen(url: str) -> FetchResult:
+            return luecken_nachladen.mit_stoerung(await client.fetch_optional(url))
+
+        async def speichern(entity_type: str, daten: dict[str, Any]) -> bool:
+            processed = self.processor.process(daten, body_external_id)
+            return bool(processed) and await self._store_entity(processed, body_id, entity_type, body_name)
+
+        def weiter() -> bool:
+            return not client.deadline_passed()
+
+        abrufe = 0
+        # Eine frische Löschung gehört zu beiden Runden, ein Lauf fragt sie nur einmal ab
+        gefragt: set[tuple[str, str]] = set()
+        zurueck = {"paper": 0, "meeting": 0}
+        abbruch: str | None = None
+        try:
+            staende = (await self.storage.source_sync_config(source_id)).get(SYNC_CONFIG_GAP_ROUNDS_KEY)
+            stand = staende.get(body_external_id) if isinstance(staende, dict) else None
+            stand = stand if isinstance(stand, dict) else {}
+            host = urlparse(body_external_id).netloc
+            jetzt = datetime.now(UTC)
+            for schluessel, seit, abstand in (
+                (
+                    loeschmarken_pruefen.STAND_FRISCH,
+                    jetzt - loeschmarken_pruefen.FRISCH,
+                    loeschmarken_pruefen.RUNDE_FRISCH,
+                ),
+                (loeschmarken_pruefen.STAND_ALLE, datetime(1970, 1, 1, tzinfo=UTC), loeschmarken_pruefen.RUNDE_ALLE),
+            ):
+                budget = loeschmarken_pruefen.KONTINGENT - abrufe
+                runde = luecken_nachladen.Runde.lesen(stand.get(schluessel))
+                if abbruch is not None or budget < 1 or not weiter() or not runde.faellig(jetzt, abstand):
+                    continue
+                objekte = await self.storage.deleted_at_source(body_id, seit, runde.nach, budget)
+                eigene = set(luecken_nachladen.auf_dem_server([kennung for _, kennung in objekte], host))
+                offen = [paar for paar in objekte if paar[1] in eigene and paar not in gefragt]
+                gefragt.update(offen)
+                ergebnis, gespeichert = await loeschmarken_pruefen.pruefen(
+                    offen,
+                    abrufen=abrufen,
+                    speichern=speichern,
+                    weiter=weiter,
+                )
+                abrufe += ergebnis.abrufe
+                abbruch = ergebnis.abbruch
+                if gespeichert:
+                    weiter_geloescht = set(await self.storage.deleted_at_source(body_id, seit, runde.nach, budget))
+                    for art, kennung in gespeichert:
+                        zurueck[art] += (art, kennung) not in weiter_geloescht
+                neu = runde.weiter(
+                    ergebnis.zuletzt if abbruch else (objekte[-1][1] if objekte else None),
+                    durch=abbruch is None and len(objekte) < budget,
+                    jetzt=jetzt,
+                )
+                await self.storage.note_gap_round(source_id, body_external_id, schluessel, neu.als_dict())
+        except Exception as e:  # noqa: BLE001 - die Prüfung ergänzt nur, der Abgleich bleibt gültig
+            console.print(f"[yellow]  Löschmarken nicht geprüft: {e}[/yellow]")
+            abbruch = str(e)
+        if not abrufe:
+            return
+        stats["papers"] = stats.get("papers", 0) + zurueck["paper"]
+        stats["meetings"] = stats.get("meetings", 0) + zurueck["meeting"]
+        stats["loeschmarken"] = {
+            "abrufe": abrufe,
+            "zurueckgenommen": sum(zurueck.values()),
+            **({"abbruch": abbruch} if abbruch else {}),
+        }
+        console.print(
+            f"[dim]  Löschmarken geprüft: {abrufe} Abrufe, {sum(zurueck.values())} Objekt(e) wieder aufgenommen"
             + (f", beendet: {abbruch}" if abbruch else "")
             + "[/dim]"
         )

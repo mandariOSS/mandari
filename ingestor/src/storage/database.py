@@ -616,6 +616,29 @@ _UNKNOWN_CONSULTATIONS_OF_BODY = text(
     " ORDER BY 1 LIMIT :hoechstens"
 )
 
+#: Vorlagen und Sitzungen der Kommune, die die Quelle seit ``:seit`` gelöscht hat oder zu denen sie seitdem Beratungen,
+#: Punkte oder Dateien gelöscht hat, ab der Kennung ``:nach``; ohne Rücknahmen aus Datenschutzgründen
+_DELETED_AT_SOURCE = text(
+    "SELECT art, kennung FROM ("
+    "SELECT 'paper' AS art, p.external_id AS kennung FROM oparl_papers p WHERE p.body_id = :body"
+    " AND p.deleted AND p.deletion_reason = :grund AND p.deleted_at >= :seit"
+    " UNION SELECT 'paper', p.external_id FROM oparl_consultations c JOIN oparl_papers p ON p.id = c.paper_id"
+    " WHERE c.body_id = :body AND c.deleted AND c.deletion_reason = :grund AND c.deleted_at >= :seit"
+    " AND p.deletion_reason IS DISTINCT FROM :datenschutz"
+    " UNION SELECT 'paper', p.external_id FROM oparl_files f JOIN oparl_papers p ON p.id = f.paper_id"
+    " WHERE f.body_id = :body AND f.deleted AND f.deletion_reason = :grund AND f.deleted_at >= :seit"
+    " AND p.deletion_reason IS DISTINCT FROM :datenschutz"
+    " UNION SELECT 'meeting', m.external_id FROM oparl_meetings m WHERE m.body_id = :body"
+    " AND m.deleted AND m.deletion_reason = :grund AND m.deleted_at >= :seit"
+    " UNION SELECT 'meeting', m.external_id FROM oparl_agenda_items ai JOIN oparl_meetings m ON m.id = ai.meeting_id"
+    " WHERE m.body_id = :body AND ai.deleted AND ai.deletion_reason = :grund AND ai.deleted_at >= :seit"
+    " AND m.deletion_reason IS DISTINCT FROM :datenschutz"
+    " UNION SELECT 'meeting', m.external_id FROM oparl_files f JOIN oparl_meetings m ON m.id = f.meeting_id"
+    " WHERE f.body_id = :body AND f.deleted AND f.deletion_reason = :grund AND f.deleted_at >= :seit"
+    " AND m.deletion_reason IS DISTINCT FROM :datenschutz"
+    ") x WHERE kennung > :nach ORDER BY kennung LIMIT :hoechstens"
+)
+
 #: Gremien, die nicht gelöschte Sitzungen der Kommune nennen (``organization`` als Adressen oder Objekte) und die es im
 #: Bestand nicht gibt, mit den meisten Sitzungen zuerst
 _UNKNOWN_MEETING_ORGANIZATIONS = text(
@@ -2845,6 +2868,25 @@ class DatabaseStorage:
         async with self.get_session() as session:
             rows = await session.execute(statement, {"body": body_id, "nach": after, "hoechstens": limit, **weitere})
             return [row[0] for row in rows]
+
+    async def deleted_at_source(self, body_id: UUID, since: datetime, after: str, limit: int) -> list[tuple[str, str]]:
+        """
+        Vorlagen und Sitzungen (``("paper"|"meeting", Kennung)``), die die Quelle seit ``since`` ganz oder in Teilen
+        gelöscht hat, der Kennung nach ab ``after`` (``src/sync/loeschmarken_pruefen.py``).
+        """
+        async with self.get_session() as session:
+            rows = await session.execute(
+                _DELETED_AT_SOURCE,
+                {
+                    "body": body_id,
+                    "seit": since,
+                    "nach": after,
+                    "hoechstens": limit,
+                    "grund": ris_events.REASON_DELETED_AT_SOURCE,
+                    "datenschutz": ris_events.REASON_PRIVACY,
+                },
+            )
+            return [(row[0], row[1]) for row in rows]
 
     async def note_gap_round(self, source_id: UUID, body: str, kind: str, state: dict[str, str]) -> None:
         """Stand des Nachladens einer Kommune für ``kind`` festhalten (``src/sync/luecken_nachladen.py``)."""
