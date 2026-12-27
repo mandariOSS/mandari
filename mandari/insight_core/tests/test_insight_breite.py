@@ -613,6 +613,32 @@ class TestZuletztBeschlossenGegenpruefung:
         assert not ist_beschluss("zur Kenntnis genommen")
         assert not ist_beschluss("vertagt")
 
+    @pytest.mark.parametrize(
+        ("ergebnis", "erwartet"),
+        [
+            ("ohne Beschlussfassung geschoben", False),
+            ("bei Anerkennung der Tagesordnung nicht aufgenommen oder vertagt", False),
+            ("eingebracht", False),
+            ("Sache ist erledigt", False),
+            ("ohne Votum in nachfolgende Gremien", False),
+            ("zur weiteren Bearbeitung in die Verwaltung überwiesen", False),
+            ("keine Beschlussfassung wegen Sitzungsabsage", False),
+            ("Absetzung beschlossen", False),
+            ("Abstimmungsergebnis:", False),
+            ("Abstimmungsergebnis:Einstimmig", True),
+            ("ungeändert empfohlen", True),
+            ("geänderte Empfehlung", True),
+            ("ohne Empfehlung", False),
+            ("Änderungsantrag abgelehnt, Vorlage beschlossen", True),
+            ("Der Rat beauftragt die Verwaltung, eine Planung für den Radweg vorzulegen.", True),
+        ],
+    )
+    def test_nur_entscheidungen_sind_beschluesse(self, ergebnis: str, erwartet: bool) -> None:
+        """Vermerke ohne Entscheidung standen unter „Zuletzt beschlossen“ (#2000)."""
+        from insight_core.services.paper_status import ist_beschluss
+
+        assert ist_beschluss(ergebnis) is erwartet
+
     def test_viele_kenntnisnahmen_verdraengen_die_beschluesse_nicht(self, rat: dict[str, Any]) -> None:
         from django.db import connection
         from django.test.utils import CaptureQueriesContext

@@ -67,6 +67,7 @@ def render(source: str, **context: object) -> str:
         ("beschlossen; Kenntnis der Stellungnahme", vokabular.BESCHLOSSEN),
         ("einstimmig", vokabular.BESCHLOSSEN),
         ("einstimmig bei einer Enthaltung", vokabular.BESCHLOSSEN),
+        ("Abstimmungsergebnis:Einstimmig", vokabular.BESCHLOSSEN),
         ("gewählt", vokabular.BESCHLOSSEN),
         # abgelehnt
         ("abgelehnt", vokabular.ABGELEHNT),
@@ -93,6 +94,9 @@ def render(source: str, **context: object) -> str:
         ("nicht behandelt", vokabular.VERTAGT),
         ("auf die nächste Sitzung verschoben", vokabular.VERTAGT),
         ("Vertagung beschlossen", vokabular.VERTAGT),
+        ("ohne Beschlussfassung geschoben", vokabular.VERTAGT),
+        ("Abstimmungsergebnis:Geschobenin den Hauptausschuss", vokabular.VERTAGT),
+        ("bei Anerkennung der Tagesordnung nicht aufgenommen oder vertagt", vokabular.VERTAGT),
         # verwiesen
         ("verwiesen", vokabular.VERWIESEN),
         ("Überwiesen an den Haupt- und Finanzausschuss", vokabular.VERWIESEN),
@@ -127,6 +131,7 @@ def render(source: str, **context: object) -> str:
         ("unbeantwortet", vokabular.NEUTRAL),
         ("wird schriftlich beantwortet", vokabular.NEUTRAL),
         ("Die Anfrage wird in der nächsten Sitzung beantwortet", vokabular.NEUTRAL),
+        ("Abstimmungsergebnis:", vokabular.NEUTRAL),
         ("", vokabular.NEUTRAL),
         (None, vokabular.NEUTRAL),
     ],

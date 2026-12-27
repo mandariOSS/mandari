@@ -191,6 +191,9 @@ class TestStandSatz:
             "1. Lesung - vertagt",
             "zurückgestellt, neuer Termin offen",
             "Abgesetzt.",
+            "ohne Beschlussfassung geschoben",
+            "Abstimmungsergebnis:Geschoben in den Rat",
+            "bei Anerkennung der Tagesordnung nicht aufgenommen oder vertagt",
         ],
     )
     def test_vertagt_erkannt(self, ergebnis: str) -> None:

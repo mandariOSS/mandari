@@ -31,7 +31,7 @@ from typing import Any, Final
 
 from django.utils import timezone
 
-from .ergebnis import Ergebnis, angekuendigt, ergebnis
+from .ergebnis import ABGELEHNT, BESCHLOSSEN, Ergebnis, angekuendigt, einordnen, ergebnis, ohne_vorsatz
 
 #: Art des Stands (für Tests und Darstellung)
 DECIDED: Final = "decided"
@@ -50,7 +50,16 @@ UNDATED: Final = "undated"
 EXPECTED: Final = "expected"
 
 #: Ergebnisse, nach denen die Sache erneut beraten werden muss (Wortfolgen, klein geschrieben)
-_DEFERRED_PHRASES: Final = (("vertagt",), ("zurückgestellt",), ("abgesetzt",), ("verschoben",), ("nicht", "behandelt"))
+_DEFERRED_PHRASES: Final = (
+    ("vertagt",),
+    ("zurückgestellt",),
+    ("abgesetzt",),
+    ("verschoben",),
+    ("geschoben",),
+    ("nicht", "behandelt"),
+    # Bonn: „bei Anerkennung der Tagesordnung nicht aufgenommen oder vertagt“
+    ("bei", "anerkennung", "der", "tagesordnung", "nicht", "aufgenommen"),
+)
 
 #: Trenner zwischen Teilen eines Ergebnisses („1. Lesung – vertagt“, „vertagt, neuer Termin offen“)
 _RESULT_PARTS: Final = re.compile(r"\s[-–]\s|[:;,()]")
@@ -98,6 +107,7 @@ _PARTICIPLES: Final = frozenset(
         "empfohlen",
         "erledigt",
         "genehmigt",
+        "geschoben",
         "gewählt",
         "verschoben",
         "vertagt",
@@ -229,22 +239,49 @@ KEINE_ENTSCHEIDUNG: Final = ("kenntnis", "beantwortet", "zurückgezogen", "erled
 ENTSCHEIDUNG: Final = ("beschloss", "angenommen", "abgelehnt", "zugestimmt", "genehmigt", "gewählt", "bestätigt")
 
 
+#: Weitere Wendungen ohne Entscheidung für die Vorauswahl in der Datenbank; ``ist_beschluss`` prüft danach genauer
+OHNE_BESCHLUSS: Final = (
+    *KEINE_ENTSCHEIDUNG,
+    "vertagt",
+    "zurückgestellt",
+    "abgesetzt",
+    "verschoben",
+    "geschoben",
+    "verwiesen",
+    "überwiesen",
+    "eingebracht",
+    "ohne votum",
+    "sache ist erledigt",
+    "nicht abgestimmt",
+    "weitere lesung",
+)
+#: Ein nicht zugeordnetes Ergebnis bis zu dieser Länge ist ein Vermerk („eingebracht“, „ohne Votum in nachfolgende
+#: Gremien“), ein längeres der Wortlaut eines Beschlusses („Der Rat beauftragt die Verwaltung, …“)
+_VERMERK_MAX_WOERTER: Final = 7
+
+
 def ist_beschluss(result: str | None) -> bool:
     """
     Ist das Ergebnis eine Entscheidung in der Sache (Liste „Zuletzt beschlossen“, Issue #841)?
 
-    Ja bei Wörtern einer Entscheidung („beschlossen“, „abgelehnt“ …), auch wenn zusätzlich eine Kenntnisnahme genannt
-    ist. Nein bei leeren, vertagten oder abgesetzten Ergebnissen und bei „zur Kenntnis genommen“, „Kenntnisnahme“,
-    „beantwortet“ und „zurückgezogen“ ohne Entscheidung.
+    Maßgeblich ist dieselbe Zuordnung wie beim Etikett (``ergebnis.einordnen``): beschlossen und abgelehnt zählen,
+    vertagt, verwiesen, abgesetzt und zur Kenntnis genommen nicht. Ohne Zuordnung zählen Texte mit dem Wort einer
+    Entscheidung („Änderungsantrag abgelehnt, Vorlage beschlossen“), Empfehlungen und der Wortlaut eines Beschlusses,
+    nicht aber kurze Vermerke wie „eingebracht“, „Sache ist erledigt“ oder „ohne Votum in nachfolgende Gremien“.
     """
     text = _clean(result).lower()
     if not text:
         return False
+    schluessel = einordnen(text)
+    if schluessel:
+        return schluessel in (BESCHLOSSEN, ABGELEHNT)
     if any(wort in text for wort in ENTSCHEIDUNG):
         return True
-    if _is_deferred(result):
+    if _is_deferred(result) or any(wort in text for wort in KEINE_ENTSCHEIDUNG):
         return False
-    return not any(wort in text for wort in KEINE_ENTSCHEIDUNG)
+    if "empfehlung" in text:
+        return "ohne empfehlung" not in text
+    return len(text.split()) > _VERMERK_MAX_WOERTER
 
 
 def _shorten(text: str, limit: int = _RESULT_MAX_CHARS) -> str:
@@ -288,7 +325,7 @@ def paper_status(entries: Sequence[Mapping[str, Any]], now: datetime | None = No
     when = f"Am {_local_date(last['date'])}"
     where = in_committee(last.get("organization_name"), last.get("organization_count"))
     prefix = f"{when} {where}" if where else when
-    result = _clean(last.get("result"))
+    result = ohne_vorsatz(_clean(last.get("result")))
     public = last.get("public", True) is not False
     follow = _next_sentence(upcoming)
 
