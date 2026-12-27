@@ -28,9 +28,13 @@ Nur Beratungen aus OParl-Schnittstellen: Die Scraper bilden je Punkt eine eigene
 
 from __future__ import annotations
 
-from typing import Final
+from collections.abc import Mapping
+from typing import Any, Final
 
 from sqlalchemy import text
+
+from src.client.oparl_compat import consultation_agenda_item, consultation_meeting
+from src.storage.ris_events import CONSULTATION_BACKREFS, differing_keys
 
 #: Trennt in der Kennung eines weiteren Schritts die Beratung der Quelle vom Tagesordnungspunkt. Die Anwendung kennt
 #: denselben Wert (``mandari/insight_core/services/datenabgleich.py``)
@@ -45,6 +49,31 @@ def schritt_kennung(beratung: str, punkt: str) -> str:
 def mehrere_punkte_moeglich(kennung: str) -> bool:
     """Kann die Beratung mehrere Punkte haben? Nicht die der Scraper, deren Kennung selbst ein ``#`` enthält."""
     return bool(kennung) and "#" not in kennung
+
+
+#: Sitzung und Punkt einer Beratung in den Schreibweisen der Quellen (``consultation_agenda_item``)
+_BEZUEGE: Final = ("meeting", "agendaItem", "agendaitem")
+
+
+def ergaenzte_fassung(bisher: Mapping[str, Any], neu: Mapping[str, Any], vorlage: str | None) -> dict[str, Any]:
+    """
+    Rohdaten einer Beratung, die in ihrer Vorlage ``vorlage`` eingebettet kam, ergänzt um ``bisher`` (Issue #2004).
+
+    ALLRIS (Bonn, Osnabrück) nennt Sitzung, Punkt und Vorlage nur in der Beratungsliste. Die eingebettete Fassung
+    ersetzte sie samt Prüfsumme, die Liste stellte sie wieder her: zwei Änderungen je Beratung und Vollabgleich, ohne
+    dass sich etwas geändert hat. Auslassen ist deshalb keine Aussage (wie bei den Spalten, die ein Abgleich nur
+    ersetzt und nicht leert). Sagt die neue Fassung nichts anderes, gilt die bisherige unverändert. Sonst gilt die
+    neue mit den bisherigen Bezügen, aber ohne Prüfsumme: Die Liste schreibt die Beratung dann wieder vollständig.
+    """
+    auslassbar = CONSULTATION_BACKREFS.union(_BEZUEGE)
+    andere_vorlage = bool(vorlage) and bisher.get("paper") not in (None, "", vorlage)
+    if not andere_vorlage and all(
+        key in auslassbar and neu.get(key) in (None, "") for key in differing_keys(bisher, neu)
+    ):
+        return dict(bisher)
+    if consultation_meeting(neu) or consultation_agenda_item(neu):
+        return dict(neu)
+    return {**neu, **{key: bisher[key] for key in _BEZUEGE if bisher.get(key)}}
 
 
 #: Beratung, die ein Punkt nennt (Adresse oder Objekt mit ``id``)

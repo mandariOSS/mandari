@@ -13,6 +13,8 @@ Beobachtet in Produktion (Vollabgleich 15.10.2026):
   "meeting"]`` für 395 Beratungen, je zweimal).
 - gremien.info liefert dieselbe Person in den Listen mehrerer Kommunen mit den Mitgliedschaften in anderer
   Reihenfolge; die Prüfsumme über die wörtliche Antwort schrieb sie in jedem Lauf neu (ohne Ereignis).
+- ALLRIS (Bonn, Osnabrück; Issue #2004) nennt Sitzung und Punkt einer Beratung nur in der Beratungsliste, nicht
+  eingebettet in der Vorlage. Der Vollabgleich vom 26.12.2026 meldete rund 60.000 Beratungen je zweimal.
 
 Antworten aus ``httpx.MockTransport``, nachgebildet und pseudonymisiert. Die Tests gegen PostgreSQL brauchen
 ``INGESTOR_TEST_DATABASE_URL`` (in der CI gesetzt; lokal ohne Datenbank übersprungen).
@@ -38,6 +40,7 @@ from src.client.oparl_client import OParlClient
 from src.config import settings
 from src.scrapers.base import CONTENT_HASH_FIELD
 from src.storage import ris_events
+from src.storage.beratungsschritte import ergaenzte_fassung
 from src.storage.database import (
     DatabaseStorage,
     full_sync_progress_of,
@@ -242,6 +245,45 @@ def test_vertagte_beratung_behaelt_jeden_punkt():
     paper = OParlProcessor().process_paper(vorlage(), BASE)
     beratungen = [e for e in paper.nested_entities if e.external_id == CONSULTATION]
     assert [e.raw_json["meeting"] for e in beratungen] == [MEETING_ALT, MEETING]
+
+
+#: ALLRIS trägt an vielen Objekten fest diesen Zeitstempel; dann entscheidet die Prüfsumme
+ALLRIS_ZEIT = "2000-01-01T00:00:00+01:00"
+
+
+def allris_eingebettet(rolle: str = "Entscheidung") -> dict[str, Any]:
+    return {
+        "id": CONSULTATION,
+        "type": f"{T11}Consultation",
+        "role": rolle,
+        "organization": [ORG],
+        "authoritative": False,
+        "created": ALLRIS_ZEIT,
+        "modified": ALLRIS_ZEIT,
+    }
+
+
+def allris_in_liste(rolle: str = "Entscheidung") -> dict[str, Any]:
+    return {**allris_eingebettet(rolle), "paper": PAPER, "meeting": MEETING, "agendaitem": TOP}
+
+
+def test_eingebettete_beratung_ohne_bezuege_ist_keine_aenderung():
+    bestand = {**allris_in_liste(), CONTENT_HASH_FIELD: "abc"}
+
+    assert ergaenzte_fassung(bestand, allris_eingebettet(), PAPER) == bestand
+    # Eine echte Änderung kommt an, die Bezüge bleiben; ohne Prüfsumme schreibt die Liste wieder vollständig
+    neu = ergaenzte_fassung(bestand, allris_eingebettet("Kenntnisnahme"), PAPER)
+    assert neu == {**allris_eingebettet("Kenntnisnahme"), "meeting": MEETING, "agendaitem": TOP}
+
+
+def test_eingebettete_beratung_mit_eigenen_angaben_gilt():
+    bestand = allris_in_liste()
+
+    umgehaengt = {**allris_eingebettet(), "meeting": MEETING_ALT, "agendaItem": TOP_ALT}
+    assert ergaenzte_fassung(bestand, umgehaengt, PAPER) == umgehaengt
+    # Steht die Beratung jetzt in einer anderen Vorlage, bleibt die alte Angabe nicht stehen
+    andere = ergaenzte_fassung(bestand, allris_eingebettet(), f"{BASE}/paper/4712")
+    assert andere == {**allris_eingebettet(), "meeting": MEETING, "agendaitem": TOP}
 
 
 def test_doppelte_eingebettete_beratung_wird_einmal_verarbeitet():
@@ -479,6 +521,59 @@ async def test_vollabgleich_ohne_inhaltliche_aenderung_meldet_nichts(speicher: D
         LISTEN["membership"] = alt
     geaendert = [p for typ, p in await _ereignisse(speicher) if typ == "ris.membership.changed"]
     assert [p.get("changed") for p in geaendert] == [["role"]]
+
+
+@pytest.mark.integration
+async def test_vollabgleich_allris_meldet_beratungen_nur_bei_aenderung(
+    speicher: DatabaseStorage, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Issue #2004: Eingebettet fehlen Sitzung und Punkt, die Liste nennt sie. Bestand und Journal bleiben ruhig."""
+    rolle, abgesetzt = ["Entscheidung"], [False]
+    monkeypatch.setitem(LISTEN, "paper", lambda: {**vorlage(), "consultation": [allris_eingebettet(rolle[0])]})
+    monkeypatch.setitem(
+        LISTEN,
+        "consultation",
+        lambda: {**allris_eingebettet(rolle[0]), "paper": PAPER} if abgesetzt[0] else allris_in_liste(rolle[0]),
+    )
+    ohne_liste = kommune()
+    monkeypatch.setitem(globals(), "kommune", lambda: {**ohne_liste, "consultation": f"{BASE}/consultation"})
+    source_id = await speicher.upsert_source(SOURCE, "Bezirk")
+
+    async def abgleich() -> tuple[list[Any], Any]:
+        async with speicher._engine.begin() as conn:
+            await conn.execute(text("DELETE FROM events_event"))
+        assert (await _vollabgleich(speicher, source_id))["incomplete"] == []
+        async with speicher._engine.begin() as conn:
+            zeile = await conn.execute(
+                text(
+                    "SELECT meeting_external_id, agenda_item_external_id, raw_json, xmin::text, updated_at"
+                    " FROM oparl_consultations"
+                )
+            )
+            stand = zeile.one()
+        return [p for typ, p in await _ereignisse(speicher) if typ == "ris.consultation.changed"], stand
+
+    _, erster = await abgleich()
+    assert erster[:2] == (MEETING, TOP)
+    assert CONTENT_HASH_FIELD in erster[2]
+
+    for _ in range(2):
+        ereignisse, stand = await abgleich()
+        assert ereignisse == []
+        assert stand == erster  # dieselbe Fassung der Zeile: nicht einmal geschrieben
+
+    rolle[0] = "Kenntnisnahme"
+    ereignisse, stand = await abgleich()
+    assert [e["changed"] for e in ereignisse] == [["role"]]
+    assert ereignisse[0]["meeting"] and ereignisse[0]["agenda_item"]
+    assert stand[:2] == (MEETING, TOP)
+    assert CONTENT_HASH_FIELD in stand[2]
+
+    # Nennt auch die Liste keine Sitzung mehr, ist das eine Änderung
+    abgesetzt[0] = True
+    ereignisse, stand = await abgleich()
+    assert [e["changed"] for e in ereignisse] == [["agendaitem", "meeting"]]
+    assert "meeting" not in stand[2]
 
 
 @pytest.mark.integration

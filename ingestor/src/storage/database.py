@@ -51,7 +51,7 @@ from src.client.filter_notes import (
     UNFILTERED_LISTS_KEY,
 )
 from src.client.list_tally import LIST_COUNTS_KEY
-from src.client.oparl_compat import RENAMED_MEETING_PREFIX, consultation_meeting
+from src.client.oparl_compat import RENAMED_MEETING_PREFIX, consultation_agenda_item, consultation_meeting
 from src.client.source_options import SourceFetchOptions
 from src.config import settings
 from src.metrics import metrics
@@ -3724,13 +3724,14 @@ class DatabaseStorage:
         Steht die Beratung im Bestand an einem anderen, noch gültigen Tagesordnungspunkt (Vertagung), geht diese
         Fassung an die Zeile ihres eigenen Schritts (``src/storage/beratungsschritte.py``). ``complete``: Die Fassung
         kommt aus der Beratungsliste oder dem Einzelabruf und nennt Sitzung und Punkt, wenn es sie gibt; eine Sitzung,
-        deren Punkt es nicht mehr gibt, fällt dann weg.
+        deren Punkt es nicht mehr gibt, fällt dann weg. Sonst kommt sie eingebettet in ihrer Vorlage, und was sie
+        auslässt, bleibt (``_with_stored_references``).
         """
         async with self.get_session() as session:
             step = await self._own_step(session, consultation, body_id)
             if step is None:
                 return consultation.id
-            consultation = step
+            consultation = step if complete else await self._with_stored_references(session, step, body_id)
             unscheduled = await self._no_longer_scheduled(session, consultation, body_id) if complete else None
             stmt, values = _insert(
                 OParlConsultation,
@@ -3917,6 +3918,41 @@ class DatabaseStorage:
             return None
         kennung = beratungsschritte.schritt_kennung(consultation.external_id, punkt)
         return consultation.model_copy(update={"id": self.id_bases.id(kennung), "external_id": kennung})
+
+    @staticmethod
+    async def _with_stored_references(
+        session: AsyncSession, consultation: ProcessedConsultation, body_id: UUID
+    ) -> ProcessedConsultation:
+        """
+        Eine eingebettete Beratung mit den Bezügen, die sie auslässt und der Bestand kennt
+        (``beratungsschritte.ergaenzte_fassung``). Bezüge der Zeile, die die Quelle nie an der Beratung nannte
+        (Rückverweis des Punkts, Zuordnung über den Titel), bleiben dort, gelten aber nicht als ihre Angabe. Eine
+        Abfrage über den Index der Kennung.
+        """
+        found = await session.execute(
+            select(
+                OParlConsultation.raw_json,
+                OParlConsultation.meeting_external_id,
+                OParlConsultation.agenda_item_external_id,
+            ).where(
+                OParlConsultation.external_id == consultation.external_id,
+                _owned_by_source_of(OParlConsultation, body_id),
+            )
+        )
+        row = found.first()
+        if row is None or not isinstance(row.raw_json, Mapping):
+            return consultation
+        values: dict[str, Any] = {
+            "raw_json": beratungsschritte.ergaenzte_fassung(
+                row.raw_json, consultation.raw_json or {}, consultation.paper_external_id
+            )
+        }
+        if not consultation.meeting_external_id and not consultation.agenda_item_external_id:
+            if consultation_meeting(row.raw_json):
+                values["meeting_external_id"] = row.meeting_external_id
+            if consultation_agenda_item(row.raw_json):
+                values["agenda_item_external_id"] = row.agenda_item_external_id
+        return consultation.model_copy(update=values)
 
     @staticmethod
     async def _stored_meeting_reference(session: AsyncSession, consultation_external_id: str) -> str | None:
