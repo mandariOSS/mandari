@@ -235,6 +235,19 @@ def test_vollabgleich_deckt_das_haengende_fenster(quelle: OParlSource) -> None:
     assert datenabgleich.bewerte_kommunen(quelle, jetzt)[0].status == "ok"
 
 
+@pytest.mark.parametrize(("vollstaendig", "erwartet"), [(True, "ok"), (False, "critical")])
+def test_scraper_quelle_zaehlt_ihren_letzten_vollstaendigen_lauf(
+    quelle: OParlSource, vollstaendig: bool, erwartet: str
+) -> None:
+    """SessionNet ohne OParl (Dortmund, Sittensen): Vollabgleich einmal je Woche, dazwischen alle zwei Stunden ein Lauf."""
+    jetzt = timezone.now()
+    quelle.last_successful_full_sync = jetzt - timedelta(days=8)
+    lauf = {"at": (jetzt - timedelta(hours=2)).isoformat(), "full": False, "complete": vollstaendig}
+    _mit(quelle, body_sync_started={}, scraper_state={"last_run": lauf}, datenabgleich={BASIS: _befund()})
+
+    assert datenabgleich.bewerte_kommunen(quelle, jetzt)[0].status == erwartet
+
+
 def test_veraltete_befunde_zaehlen_nicht(quelle: OParlSource) -> None:
     alt = (timezone.now() - timedelta(days=3)).isoformat()
     _mit(

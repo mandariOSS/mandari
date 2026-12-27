@@ -474,14 +474,20 @@ def _dauer(alter: timedelta) -> str:
 def datenstand(source: Any, kennung: str) -> datetime | None:
     """
     Bis wann der Bestand der Kommune nachweislich vollständig ist: der spätere Zeitpunkt aus dem Beginn ihres
-    Änderungsfensters (``sync_config["body_sync_started"]``) und dem letzten lückenlosen Vollabgleich der Quelle; ohne
-    beides (Scraper-Quellen) der letzte lückenlose Abgleich der Quelle.
+    Änderungsfensters (``sync_config["body_sync_started"]``) und dem letzten lückenlosen Vollabgleich der Quelle.
+    Scraper-Quellen führen kein Änderungsfenster, jeder Lauf liest dieselben Monate: Dort zählt auch der letzte
+    vollständige Lauf (``scraper_state.last_run``), sonst wäre die Quelle zwischen zwei wöchentlichen Vollabgleichen
+    auffällig. Ohne all das der letzte lückenlose Abgleich der Quelle.
     """
     config = source.sync_config if isinstance(source.sync_config, dict) else {}
     fenster = config.get("body_sync_started")
+    scraper = config.get("scraper_state")
+    lauf = scraper.get("last_run") if isinstance(scraper, dict) else None
+    vollstaendig = isinstance(lauf, dict) and lauf.get("complete") is True
     kandidaten = [
         _zeitpunkt(fenster.get(kennung) if isinstance(fenster, dict) else None),
         getattr(source, "last_successful_full_sync", None),
+        _zeitpunkt(lauf.get("at")) if vollstaendig else None,
     ]
     vorhanden = [stamp for stamp in kandidaten if stamp is not None]
     if vorhanden:
