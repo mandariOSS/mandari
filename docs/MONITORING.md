@@ -185,7 +185,7 @@ Datenlücken (siehe [Alarmierung](#alarmierung)), „auffällig“ ist eine Warn
 | TOPs mit Beratungsverweis (`raw_json.consultation`), deren Beratung fehlt **oder** für die Work keine Vorlage findet (Work sucht über `OParlConsultation.agenda_item_external_id` mit Vorlage) | ab 3 und 3 % | ab 10 und 10 % |
 | Beratungen der TOPs im Fenster ohne Vorlage | ab 5 und 3 % | – |
 | Vorlagen dieser Beratungen ohne Dateien, obwohl die Rohdaten `mainFile`/`auxiliaryFile` nennen | ab 3 und 3 % | ab 10 und 10 % |
-| Datenstand der Kommune: späterer Zeitpunkt aus Beginn des Änderungsfensters (`sync_config.body_sync_started`, rückt nur nach einem lückenlosen Abgleich vor) und letztem lückenlosen Vollabgleich der Quelle | älter als 3 Tage | älter als 7 Tage: Weiter fragt der Änderungsabgleich nicht zurück, ältere Änderungen holt nur ein Vollabgleich |
+| Datenstand der Kommune: späterer Zeitpunkt aus Beginn des Änderungsfensters (`sync_config.body_sync_started`, rückt nur nach einem lückenlosen Abgleich vor) und letztem lückenlosen Vollabgleich der Quelle, bei Quellen ohne OParl auch der letzte vollständige Lauf | älter als 3 Tage | älter als 7 Tage: Weiter fragt der Änderungsabgleich nicht zurück, ältere Änderungen holt nur ein Vollabgleich |
 
 Als Hinweis ohne Einfluss auf die Ampel: Werte unter der Schwelle und lückenhaft vermerkte Listen (ausgesetzte langsame
 Listen, offene Fortsetzung eines Vollabgleichs, offene Zeitscheiben, nicht freigegebene Listen).

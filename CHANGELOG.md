@@ -63,6 +63,7 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 - Work, laufende Fraktionssitzung: Das Feld „Anwesenheit“ öffnete sich nach jeder Live-Aktualisierung von selbst, lag über den Notizen und ließ sich nicht schließen (seit 0.15.0). Es bleibt jetzt zu, bis jemand es öffnet (#1967).
 - OpenID Connect, Ketten ohne Anmeldezeitpunkt (#1957): Eine Sitzung ohne gemerkten Anmeldezeitpunkt (angemeldet vor 0.13.0 und seitdem immer wieder verlängert) bekam ohne `max_age` einen Code. Die Kette dazu hatte kein `auth_time`, jede Erneuerung endete mit `invalid_grant`, und Anwendungen wie die mandari-App waren nach 15 Minuten abgemeldet. Ohne gemerkten Zeitpunkt gilt die Anmeldung jetzt immer als zu alt: Die Person meldet sich einmal neu an, mit `prompt=none` gibt es `login_required`. Bestehende Ketten ohne Zeitpunkt lassen sich weiter nicht erneuern; die Anwendung meldet sich einmal neu an.
 - Konto, Mail-Kontingente (#1923): Die Grenzen für „Passwort vergessen“, die Bestätigung der Registrierung und den Anmeldelink (Mails je Adresse und je IP-Adresse und Stunde) halten auch bei gleichzeitigen Anfragen. Bisher wurde erst geprüft und dann gezählt, gleichzeitige Anfragen konnten die Grenze so gemeinsam überschreiten.
+- Betriebsmonitor, Datenstand bei Quellen ohne OParl (#2000): Kommunen, die mandari über die Weboberfläche von SessionNet liest, galten zwischen zwei Vollabgleichen als auffällig und nach sieben Tagen als kritisch, mit Alarm-Mail. Jetzt zählt auch der letzte vollständige Lauf.
 
 ## [0.15.7] – 2026-12-26
 
