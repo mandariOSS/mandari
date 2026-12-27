@@ -73,6 +73,7 @@ from src.redaction import MaskingConsole
 from src.scrapers.base import CONTENT_HASH_FIELD
 from src.storage.database import (
     SYNC_CONFIG_CONSULTATION_FETCHES_KEY,
+    SYNC_CONFIG_GAP_ROUNDS_KEY,
     DatabaseStorage,
     ForeignObjectError,
     full_sync_progress_of,
@@ -94,6 +95,7 @@ from src.sync import (
     beratungen_per_titel,
     ersetzte_sitzungen,
     fehlende_gremien,
+    luecken_nachladen,
     nicht_mehr_gelistet,
 )
 from src.sync.datenabgleich import zaehlungen
@@ -1859,6 +1861,8 @@ class SyncOrchestrator:
 
         # Beratungen, die Punkte anstehender Sitzungen nennen und die es nicht gibt, einzeln nachladen (Issue #1523)
         await self._beratungen_nachladen(client, source_id, body_id, body_external_id, body_name, stats)
+        # Sitzungen und Beratungen, die der Bestand nennt und die ihm fehlen, Lauf für Lauf nachholen
+        await self._luecken_nachladen(client, source_id, body_id, body_external_id, body_name, stats)
         # Vertagte Beratungen: je Tagesordnungspunkt eine eigene Zeile, im Vollabgleich für alle Sitzungen
         await self._beratungsschritte(body_id, full, stats)
         # Punkte anstehender Sitzungen ohne Beratung über den Titel der Vorlage zuordnen (ALLRIS, Issue #1578)
@@ -2762,6 +2766,116 @@ class SyncOrchestrator:
             f"[dim]  Beratungen nachgeladen: {ergebnis.beratungen} (Vorlagen {ergebnis.vorlagen}, gescheitert "
             f"{ergebnis.fehlgeschlagen}, zurückgestellt {ergebnis.zurueckgestellt}, {ergebnis.abrufe} Abrufe)"
             + (f", beendet: {ergebnis.abbruch}" if ergebnis.abbruch else "")
+            + "[/dim]"
+        )
+
+    async def _luecken_nachladen(
+        self,
+        client: OParlClient,
+        source_id: UUID,
+        body_id: UUID,
+        body_external_id: str,
+        body_name: str | None,
+        stats: dict[str, Any],
+    ) -> None:
+        """
+        Sitzungen und Beratungen, die der Bestand nennt und die ihm fehlen, einzeln laden
+        (``src/sync/luecken_nachladen.py``). Gespeichert wird wie im Abgleich; gezählt in ``stats`` (``luecken``),
+        damit der Suchindex sie aufnimmt. Fehler halten den Abgleich nicht auf.
+        """
+        gezaehlt = {"sitzungen": 0, "beratungen": 0, "vorlagen": 0, "abrufe": 0}
+
+        async def abrufen(url: str) -> FetchResult:
+            return luecken_nachladen.mit_stoerung(await client.fetch_optional(url))
+
+        async def vorlage_bekannt(url: str) -> bool:
+            return await self.storage.get_paper_uuid(url, body_id) is not None
+
+        async def speichern(entity_type: str, daten: dict[str, Any]) -> bool:
+            # Eine frühere Beratung ohne Vorlage (more! rubin: alte Kennungen) hilft am Tagesordnungspunkt nicht
+            if entity_type == "consultation" and not daten.get("paper"):
+                return False
+            processed = self.processor.process(daten, body_external_id)
+            if not processed:
+                return False
+            return await self._store_entity(processed, body_id, entity_type, body_name)
+
+        def weiter() -> bool:
+            return not client.deadline_passed()
+
+        try:
+            sync_config = await self.storage.source_sync_config(source_id)
+            budget = luecken_nachladen.kontingent(sync_config)
+            staende = sync_config.get(SYNC_CONFIG_GAP_ROUNDS_KEY)
+            stand = staende.get(body_external_id) if isinstance(staende, dict) else None
+            stand = stand if isinstance(stand, dict) else {}
+            host = urlparse(body_external_id).netloc
+            jetzt = datetime.now(UTC)
+            abbruch: str | None = None
+
+            runde = luecken_nachladen.Runde.lesen(stand.get(luecken_nachladen.SITZUNGEN))
+            if budget > 0 and weiter() and runde.faellig(jetzt):
+                genannt = await self.storage.unknown_meetings_of_consultations(body_id, runde.nach, budget)
+                sitzungen = await luecken_nachladen.sitzungen(
+                    luecken_nachladen.auf_dem_server(genannt, host),
+                    abrufen=abrufen,
+                    speichern=speichern,
+                    weiter=weiter,
+                )
+                gezaehlt["sitzungen"] = sitzungen.gespeichert
+                gezaehlt["abrufe"] += sitzungen.abrufe
+                abbruch = sitzungen.abbruch
+                neu = runde.weiter(
+                    sitzungen.zuletzt if abbruch else (genannt[-1] if genannt else None),
+                    durch=abbruch is None and len(genannt) < budget,
+                    jetzt=jetzt,
+                )
+                await self.storage.note_gap_round(
+                    source_id, body_external_id, luecken_nachladen.SITZUNGEN, neu.als_dict()
+                )
+
+            # Je Beratung bis zu zwei Abrufe (Beratung und unbekannte Vorlage)
+            rest = budget - gezaehlt["abrufe"]
+            runde = luecken_nachladen.Runde.lesen(stand.get(luecken_nachladen.BERATUNGEN))
+            if abbruch is None and rest >= 2 and weiter() and runde.faellig(jetzt):
+                genannt = await self.storage.unknown_consultations_of_body(body_id, runde.nach, rest // 2)
+                reihenfolge = luecken_nachladen.auf_dem_server(genannt, host)
+                ergebnis, _ = await beratungen_nachladen.nachladen(
+                    reihenfolge,
+                    kontingent=rest,
+                    jetzt=jetzt,
+                    abrufen=abrufen,
+                    vorlage_bekannt=vorlage_bekannt,
+                    speichern=speichern,
+                    weiter=weiter,
+                )
+                gezaehlt["beratungen"] = ergebnis.beratungen
+                gezaehlt["vorlagen"] = ergebnis.vorlagen
+                gezaehlt["abrufe"] += ergebnis.abrufe
+                abbruch = ergebnis.abbruch
+                erledigt = len(reihenfolge) - ergebnis.zurueckgestellt
+                offen = abbruch is not None or ergebnis.zurueckgestellt > 0
+                neu = runde.weiter(
+                    (reihenfolge[erledigt - 1] if erledigt else None) if offen else (genannt[-1] if genannt else None),
+                    durch=not offen and len(genannt) < rest // 2,
+                    jetzt=jetzt,
+                )
+                await self.storage.note_gap_round(
+                    source_id, body_external_id, luecken_nachladen.BERATUNGEN, neu.als_dict()
+                )
+        except Exception as e:  # noqa: BLE001 - das Nachladen ergänzt nur, der Abgleich bleibt gültig
+            console.print(f"[yellow]  Lücken nicht nachgeladen: {e}[/yellow]")
+            abbruch = str(e)
+        if not gezaehlt["abrufe"]:
+            return
+        stats["meetings"] = stats.get("meetings", 0) + gezaehlt["sitzungen"]
+        stats["consultations"] = stats.get("consultations", 0) + gezaehlt["beratungen"]
+        stats["papers"] = stats.get("papers", 0) + gezaehlt["vorlagen"]
+        stats["luecken"] = {**gezaehlt, **({"abbruch": abbruch} if abbruch else {})}
+        console.print(
+            f"[dim]  Lücken nachgeladen: {gezaehlt['sitzungen']} Sitzung(en), {gezaehlt['beratungen']} Beratung(en), "
+            f"{gezaehlt['vorlagen']} Vorlage(n) ({gezaehlt['abrufe']} Abrufe)"
+            + (f", beendet: {abbruch}" if abbruch else "")
             + "[/dim]"
         )
 
