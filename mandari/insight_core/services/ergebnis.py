@@ -60,7 +60,10 @@ _ERKLAERUNG_MAX: Final = 200
 _VERSCHOBEN_MAX_WOERTER: Final = 6
 
 _ABGESETZT: Final = re.compile(r"\babgesetzt\b|\babsetzung\b|\bvon der tagesordnung (genommen|abgesetzt|gestrichen)\b")
-_VERTAGT: Final = re.compile(r"\bvertagt\b|\bzurückgestellt\b|\bnicht behandelt\b|\bvertagung beschlossen\b")
+#: „geschoben“ schreibt Münster („ohne Beschlussfassung geschoben“), Moers auch ohne Leerzeichen („Geschobenin den Rat“)
+_VERTAGT: Final = re.compile(
+    r"\bvertagt\b|\bzurückgestellt\b|\bnicht behandelt\b|\bvertagung beschlossen\b|\b(?:auf)?geschoben"
+)
 _VERWIESEN: Final = re.compile(r"\b(verwiesen|überwiesen|zurückverwiesen|verweisung|überweisung)\b")
 #: Antrag zum Verfahren (auch „Verweisungsantrag“); wird er abgelehnt, ist über die Sache nichts gesagt
 _VERFAHREN: Final = re.compile(r"\b(absetzung|vertagung|verweisung|überweisung|zurückverweisung|rückverweisung)")
@@ -103,6 +106,10 @@ _NUR_MEHRHEIT: Final = re.compile(r"^(einstimmig|mehrheitlich|einvernehmlich)\b"
 _OFFEN: Final = re.compile(r"\b(zurückgezogen|erledigt|ohne beschluss|nicht abgestimmt)\b")
 
 
+#: Feldname, den manche Systeme mitliefern („Abstimmungsergebnis:Einstimmig“), auch mehrfach oder ohne Ergebnis dahinter
+_VORSATZ: Final = re.compile(r"^(?:abstimmungsergebnis\s*:\s*)+", re.IGNORECASE)
+
+
 @dataclass(frozen=True)
 class Ergebnis:
     """Ergebnis für das Etikett: Schlüssel des Vokabulars (leer bei neutral), Begriff, Erklärung und Rohtext."""
@@ -132,8 +139,13 @@ class Ergebnis:
         return f"{self.erklaerung} Im Ratsinformationssystem: „{_kuerzen(self.roh, _ERKLAERUNG_MAX)}“"
 
 
+def ohne_vorsatz(text: str) -> str:
+    """Ergebnistext ohne vorangestellten Feldnamen: „Abstimmungsergebnis:Einstimmig“ → „Einstimmig“."""
+    return _VORSATZ.sub("", text)
+
+
 def _bereinigen(roh: object) -> str:
-    return " ".join(str(roh or "").split()).strip(" .:;,")
+    return ohne_vorsatz(" ".join(str(roh or "").split())).strip(" .:;,")
 
 
 def _kuerzen(text: str, grenze: int) -> str:

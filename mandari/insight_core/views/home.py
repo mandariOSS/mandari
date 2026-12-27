@@ -19,7 +19,7 @@ from hub.ris import selectors as ris_selectors
 
 from ..models import OParlAgendaItem, OParlBody, OParlPaper
 from ..services import fraktionskuerzel, indexierung, kommunenverzeichnis
-from ..services.paper_status import ENTSCHEIDUNG, KEINE_ENTSCHEIDUNG, ist_beschluss
+from ..services.paper_status import ENTSCHEIDUNG, OHNE_BESCHLUSS, ist_beschluss
 from ._helpers import get_active_body, is_all_bodies_mode
 
 # =============================================================================
@@ -45,7 +45,7 @@ def zuletzt_beschlossen(body: OParlBody, anzahl: int = BESCHLUESSE_ANZAHL) -> li
     # Kenntnisnahmen, Antworten und Vertagungen ohne Entscheidungswort schon in der Abfrage aussortieren: Auch nach
     # vielen Kenntnisnahmen erscheinen so bis zu ``anzahl`` Beschlüsse (Feinprüfung danach mit ist_beschluss)
     keine = Q()
-    for wort in (*KEINE_ENTSCHEIDUNG, "vertagt", "zurückgestellt", "abgesetzt", "verschoben"):
+    for wort in OHNE_BESCHLUSS:
         keine |= Q(result__icontains=wort)
     entscheidung = Q()
     for wort in ENTSCHEIDUNG:
