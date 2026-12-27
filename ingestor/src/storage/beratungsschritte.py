@@ -64,6 +64,7 @@ def ergaenzte_fassung(bisher: Mapping[str, Any], neu: Mapping[str, Any], vorlage
     dass sich etwas geändert hat. Auslassen ist deshalb keine Aussage (wie bei den Spalten, die ein Abgleich nur
     ersetzt und nicht leert). Sagt die neue Fassung nichts anderes, gilt die bisherige unverändert. Sonst gilt die
     neue mit den bisherigen Bezügen, aber ohne Prüfsumme: Die Liste schreibt die Beratung dann wieder vollständig.
+    Nennt sie eine andere Sitzung oder einen Punkt, gelten nur ihre eigenen Bezüge.
     """
     auslassbar = CONSULTATION_BACKREFS.union(_BEZUEGE)
     andere_vorlage = bool(vorlage) and bisher.get("paper") not in (None, "", vorlage)
@@ -71,7 +72,8 @@ def ergaenzte_fassung(bisher: Mapping[str, Any], neu: Mapping[str, Any], vorlage
         key in auslassbar and neu.get(key) in (None, "") for key in differing_keys(bisher, neu)
     ):
         return dict(bisher)
-    if consultation_meeting(neu) or consultation_agenda_item(neu):
+    sitzung = consultation_meeting(neu)
+    if consultation_agenda_item(neu) or (sitzung and sitzung != consultation_meeting(bisher)):
         return dict(neu)
     return {**neu, **{key: bisher[key] for key in _BEZUEGE if bisher.get(key)}}
 

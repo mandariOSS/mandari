@@ -64,10 +64,10 @@ def _nur_eigener_punkt(nutzlast: dict[str, Any]) -> bool:
     Betrifft das Ereignis einer Beratung nur den Punkt, den es nennt? Ja bei einer neuen Beratung und wenn sich weder
     Punkt noch Vorlage geändert haben: Dann kann kein anderer Punkt der Sitzung die Vorlage verloren haben.
     """
-    geaendert = nutzlast.get("changed")
     if nutzlast.get("change") == "added":
         return True
-    return bool(geaendert) and not {str(name).lower() for name in geaendert} & {"agendaitem", "paper"}
+    geaendert = {str(name).lower() for name in nutzlast.get("changed") or ()}
+    return bool(geaendert) and not geaendert & {"agendaitem", "paper"}
 
 
 def tagesordnungspunkte(

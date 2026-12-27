@@ -281,6 +281,11 @@ def test_eingebettete_beratung_mit_eigenen_angaben_gilt():
 
     umgehaengt = {**allris_eingebettet(), "meeting": MEETING_ALT, "agendaItem": TOP_ALT}
     assert ergaenzte_fassung(bestand, umgehaengt, PAPER) == umgehaengt
+    # Dieselbe Sitzung ohne Punkt: Er bleibt. Eine andere Sitzung: Der Punkt der alten gilt nicht mehr
+    gleiche = {**allris_eingebettet("Anhörung"), "meeting": MEETING}
+    assert ergaenzte_fassung(bestand, gleiche, PAPER) == {**gleiche, "agendaitem": TOP}
+    verlegt = {**allris_eingebettet(), "meeting": MEETING_ALT}
+    assert ergaenzte_fassung(bestand, verlegt, PAPER) == verlegt
     # Steht die Beratung jetzt in einer anderen Vorlage, bleibt die alte Angabe nicht stehen
     andere = ergaenzte_fassung(bestand, allris_eingebettet(), f"{BASE}/paper/4712")
     assert andere == {**allris_eingebettet(), "meeting": MEETING, "agendaitem": TOP}
@@ -574,6 +579,43 @@ async def test_vollabgleich_allris_meldet_beratungen_nur_bei_aenderung(
     ereignisse, stand = await abgleich()
     assert [e["changed"] for e in ereignisse] == [["agendaitem", "meeting"]]
     assert "meeting" not in stand[2]
+
+
+@pytest.mark.integration
+async def test_eingebettete_beratung_holt_keine_entfernten_bezuege_zurueck(
+    speicher: DatabaseStorage, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Setzt ein gleichzeitiger Abgleich die Vorlage ab, nachdem der Bestand gelesen ist, bleibt sie abgesetzt."""
+    source_id = await speicher.upsert_source(SOURCE, "Bezirk")
+    processor = OParlProcessor(speicher.id_bases)
+    body_id = await speicher.upsert_body(processor.process_body(kommune()), source_id)
+
+    async def speichern(daten: dict[str, Any], *, complete: bool) -> None:
+        beratung = processor.process_consultation(daten, BASE)
+        beratung.paper_external_id = PAPER
+        await speicher.upsert_consultation(beratung, body_id, complete=complete)
+
+    await speichern(allris_in_liste(), complete=True)
+    ergaenzen = speicher._with_stored_references
+
+    async def danach_abgesetzt(*args: Any) -> Any:
+        ergebnis = await ergaenzen(*args)
+        await speichern({**allris_eingebettet("Anhörung"), "paper": PAPER}, complete=True)
+        return ergebnis
+
+    monkeypatch.setattr(speicher, "_with_stored_references", danach_abgesetzt)
+    await speichern(allris_eingebettet(), complete=False)
+
+    async with speicher.get_session() as session:
+        zeile = (
+            await session.execute(
+                text("SELECT meeting_external_id, agenda_item_external_id, raw_json FROM oparl_consultations")
+            )
+        ).one()
+    assert zeile[:2] == (None, None)
+    assert "meeting" not in zeile[2]
+    letztes = [p for typ, p in await _ereignisse(speicher) if typ == "ris.consultation.changed"][-1]
+    assert "meeting" not in letztes
 
 
 @pytest.mark.integration
