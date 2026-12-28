@@ -16,6 +16,7 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
+from django.conf import settings
 from django.contrib.sessions.models import Session
 from django.http import HttpResponse
 from django.test import Client, RequestFactory
@@ -182,7 +183,9 @@ def _suche(client: Client, adresse: str, **kopf: str) -> tuple[HttpResponse, _Su
 
 
 def test_suche_je_kommune_ohne_sitzung(nord: OParlBody) -> None:
-    antwort, dienst = _suche(Client(), "/insight/k/nord/suche/?q=Wann+wird+der+Radweg+gebaut%3F")
+    client = Client()
+    sitzungen = Session.objects.count()  # Zeilen anderer Tests desselben Durchgangs können noch liegen
+    antwort, dienst = _suche(client, "/insight/k/nord/suche/?q=Wann+wird+der+Radweg+gebaut%3F")
     html = antwort.content.decode()
 
     assert antwort.status_code == 200, "keine Weiterleitung, die den Suchbegriff verliert"
@@ -191,7 +194,8 @@ def test_suche_je_kommune_ohne_sitzung(nord: OParlBody) -> None:
     assert re.search(r'<meta name="robots" content="noindex', html)
     assert 'action="/insight/k/nord/suche/"' in html, "weitere Suchen bleiben in der Kommune"
     assert 'href="http://testserver/insight/k/nord/suche/?q=Wann+wird+der+Radweg+gebaut%3F"' in html
-    assert not Session.objects.exists(), "schreibt nichts in die Sitzung"
+    assert settings.SESSION_COOKIE_NAME not in client.cookies, "schreibt nichts in die Sitzung"
+    assert Session.objects.count() == sitzungen
 
 
 def test_austausch_bleibt_in_der_kommune(nord: OParlBody) -> None:
