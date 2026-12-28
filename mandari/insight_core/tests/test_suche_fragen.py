@@ -84,8 +84,10 @@ def test_rangfolge_verlangt_nur_die_suchwoerter() -> None:
 @pytest.mark.parametrize(
     ("eingabe", "rest", "erwartet"),
     [
-        ("Anträge werden zum Radweg beschlossen", "werden zum Radweg beschlossen", "zum Radweg beschlossen werden"),
+        ("Anträge werden zum Radweg beschlossen", "werden zum Radweg beschlossen", "werden zum Radweg beschlossen ."),
+        ("Anträge werden Straße saniert", "werden Straße saniert", "werden Straße saniert ."),
         ("Anträge Radweg", "Radweg", "Radweg"),
+        ("Welche Anträge Radweg?", "Radweg?", "Radweg?"),
         ("Welche Anträge gibt es zum Radweg?", "Welche gibt es zum Radweg?", "Welche gibt es zum Radweg?"),
         ("Radweg Hiltrup gebaut im letzten Jahr?", "Radweg Hiltrup gebaut", "Radweg Hiltrup gebaut ?"),
     ],
@@ -96,6 +98,19 @@ def test_erkannte_filter_aendern_nicht_ob_es_eine_frage_ist(eingabe: str, rest: 
     assert wirksam == erwartet
     if len(rest.split()) > 1:
         assert (search_frage.zerlegen(wirksam) is None) == (search_frage.zerlegen(eingabe) is None)
+
+
+def test_abgezogener_filter_laesst_pflichtwoerter_und_reihenfolge(monkeypatch: pytest.MonkeyPatch) -> None:
+    rest = "werden Straße saniert"
+    wirksam = search_frage.rest_wie_eingabe(rest, f"Anträge {rest}")
+    genau, unscharf = search_ranking.parse(wirksam), search_ranking.fuzzy_query(wirksam, "papers")
+
+    assert genau.alternatives[0].text == "werden saniert", "„Straße“ bleibt ein freistehendes Grundwort ohne Pflicht"
+    assert genau.optional_suffixes == ["straße"]
+    # Genau wie ohne die Zerlegung von Fragen
+    monkeypatch.setattr(search_frage, "zerlegen", lambda eingabe: None)
+    assert genau == search_ranking.parse(rest)
+    assert unscharf == search_ranking.fuzzy_query(rest, "papers")
 
 
 def test_unscharfe_suche_ohne_fragewoerter() -> None:

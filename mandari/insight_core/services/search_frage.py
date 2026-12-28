@@ -21,7 +21,7 @@ from typing import Final
 
 from insight_search.komposita import falte
 
-__all__ = ["Frage", "ist_nebenwort", "rest_wie_eingabe", "zerlegen"]
+__all__ = ["Frage", "ist_nebenwort", "ohne_satzende", "rest_wie_eingabe", "zerlegen"]
 
 
 def _liste(woerter: str) -> frozenset[str]:
@@ -54,6 +54,8 @@ _STANDWOERTER: Final = _liste(
 )
 _WEG: Final = _FRAGEWOERTER | _VERBEN | _NEBENWOERTER
 _SATZZEICHEN: Final = '?!.,;:„“”"()'
+#: Satzende eines Rests, der keine Frage ist (``rest_wie_eingabe``); freistehend, so tippt es niemand
+_AUSSAGE: Final = " ."
 
 
 @dataclass(frozen=True)
@@ -70,6 +72,8 @@ def ist_nebenwort(gefaltet: str) -> bool:
 
 
 def _ist_frage(woerter: list[str], eingabe: str) -> bool:
+    if eingabe.endswith(_AUSSAGE):
+        return False
     # Auch „…?!“ und „…?“ in Anführungszeichen
     text = eingabe.rstrip()
     if "?" in text[len(text.rstrip(_SATZZEICHEN)) :]:
@@ -99,14 +103,16 @@ def rest_wie_eingabe(rest: str, eingabe: str) -> str:
     """Rest der Eingabe nach Abzug erkannter Filter, der genau dann als Frage gilt, wenn die Eingabe eine war.
 
     „Anträge werden zum Radweg beschlossen“ ist keine Frage. Ohne „Anträge“ (Filter „Art“) begänne der Rest mit einem
-    Verb und gälte als eine; „beschlossen“ wäre dann keine Pflicht mehr. Das Verb wandert deshalb ans Ende: Die
-    Pflichtwörter bleiben dieselben. Umgekehrt behält eine Frage ihr Fragezeichen, wenn es am entfernten Wort stand.
+    Verb und gälte als eine; „beschlossen“ wäre dann keine Pflicht mehr. Umgekehrt verliert eine Frage ihr
+    Fragezeichen, wenn es am entfernten Wort stand. Ein Satzzeichen am Ende hält deshalb fest, was die Eingabe war;
+    Wörter und Reihenfolge bleiben, denn ein Straßenwort ist am Anfang Pflicht, dahinter nicht.
     """
+    rest_ist_frage = zerlegen(rest) is not None
     if zerlegen(eingabe) is not None:
-        return rest if zerlegen(rest) is not None or "?" in rest else f"{rest} ?"
-    woerter = rest.split()
-    for _ in woerter:
-        if zerlegen(" ".join(woerter)) is None:
-            break
-        woerter = [*woerter[1:], woerter[0]]
-    return " ".join(woerter)
+        return rest if rest_ist_frage or "?" in rest else f"{rest} ?"
+    return f"{rest}{_AUSSAGE}" if rest_ist_frage else rest
+
+
+def ohne_satzende(text: str) -> str:
+    """Der Text ohne das Satzende aus ``rest_wie_eingabe``: Es ist kein Suchwort."""
+    return text.removesuffix(_AUSSAGE)

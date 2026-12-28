@@ -191,7 +191,8 @@ MAX_ALTERNATIVES: Final = 16
 def parse(query: str) -> ParsedQuery:
     """Zerlegt die Anfrage in Lesarten für die Hauptklausel (Straßen, Gleichbedeutungen); von einer Frage die Suchwörter."""
     frage = search_frage.zerlegen(query[:MAX_PARSE_LENGTH])
-    text = " ".join(normalize(frage.kern if frage else query)[:MAX_PARSE_LENGTH].split()[:MAX_PARSE_TOKENS])
+    eingabe = frage.kern if frage else search_frage.ohne_satzende(query)
+    text = " ".join(normalize(eingabe)[:MAX_PARSE_LENGTH].split()[:MAX_PARSE_TOKENS])
     parsed = ParsedQuery(original=text)
     core: list[str] = []
     compound: tuple[int, str, str] | None = None
@@ -458,7 +459,7 @@ def fuzzy_query(query: str, index_name: str) -> dict[str, Any]:
     """Rückfall bei (fast) keinen genauen Treffern: alle Wörter Pflicht, je Wort kleine Schreibfehler erlaubt."""
     frage = search_frage.zerlegen(query[:MAX_PARSE_LENGTH])
     common = {
-        "query": normalize(frage.kern if frage else query),
+        "query": normalize(frage.kern if frage else search_frage.ohne_satzende(query)),
         "type": "best_fields",
         "operator": "and",
         "fuzziness": "AUTO:6,10",
