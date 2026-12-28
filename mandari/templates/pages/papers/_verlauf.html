@@ -2,15 +2,27 @@
 Weg des Vorgangs als Zeitleiste (Issue #1273, insight_core/services/vorgang_weg.py): die Vorlage, eine übergeordnete
 Vorlage, Folgevorlagen und die Antwort der Verwaltung, Beratungen mit Ergebnis-Etikett (#1260) und Lücken mit Namen
 („Antwort der Verwaltung steht noch aus“, „Ergebnis noch nicht veröffentlicht“). Sagt der Ergebnistext des
-Ratsinformationssystems mehr als das Etikett, steht er daneben. Kontext: weg (WegDesVorgangs).
+Ratsinformationssystems mehr als das Etikett, steht er daneben. Berichte der Verwaltung zum Bearbeitungsstand (#2024)
+stehen mit Wortlaut und Seite dabei; ist die Sache offen, sagt der letzte Eintrag, was als Nächstes kommt.
+Kontext: weg (WegDesVorgangs).
 {% endcomment %}
 <section aria-labelledby="verlauf-titel" class="abschnitt">
-    <h2 id="verlauf-titel" class="abschnitt-titel">Verlauf</h2>
+    <h2 id="verlauf-titel" class="abschnitt-titel">{% if weg.offen %}Wie geht es weiter?{% else %}Verlauf{% endif %}</h2>
     <c-insight.timeline class="mt-4" data-testid="vorgang-verlauf">
         {% for s in weg.stationen %}
         <c-insight.timeline-entry date="{% if s.datum %}{{ s.datum|date:'d.m.Y' }}{% else %}{{ s.datum_text }}{% endif %}" title="{{ s.titel }}" href="{{ s.href }}" state="{{ s.zustand }}">
             {% if s.ergebnis or s.ergebnis_text %}<p class="flex flex-wrap items-baseline gap-x-2 gap-y-1">{% if s.ergebnis %}<c-insight.ergebnis :ergebnis="s.ergebnis" />{% endif %}{% if s.ergebnis_text %}<span class="wrap-break-word">{{ s.ergebnis_text }}</span>{% endif %}</p>{% endif %}
             {% if s.detail %}<p class="{% if s.ergebnis or s.ergebnis_text %}mt-1 {% endif %}wrap-break-word">{{ s.detail }}.</p>{% endif %}
+            {% if s.zitat %}
+            <blockquote class="{% if s.detail %}mt-1 {% endif %}wrap-break-word"{% if s.quelle_href %} cite="{{ s.quelle_href }}"{% endif %}>„{{ s.zitat }}{% if s.zitat_rest %} …{% endif %}“</blockquote>
+            {% if s.zitat_rest %}
+            <details class="mt-1">
+                <summary class="cursor-pointer font-medium text-primary-700 dark:text-primary-300">Weiterlesen</summary>
+                <blockquote class="mt-1 wrap-break-word"{% if s.quelle_href %} cite="{{ s.quelle_href }}"{% endif %}>„… {{ s.zitat_rest }}“</blockquote>
+            </details>
+            {% endif %}
+            {% endif %}
+            {% if s.quelle %}<p class="mt-1"><a href="{{ s.quelle_href }}" rel="nofollow" class="text-primary-700 dark:text-primary-300 hover:underline underline-offset-4">{{ s.quelle }}</a></p>{% endif %}
         </c-insight.timeline-entry>
         {% endfor %}
     </c-insight.timeline>
