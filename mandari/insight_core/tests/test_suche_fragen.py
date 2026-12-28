@@ -141,7 +141,7 @@ def nord(db: Any) -> OParlBody:
 def _suche(client: Client, adresse: str, **kopf: str) -> tuple[HttpResponse, _Suchdienst]:
     dienst = _Suchdienst()
     with patch("insight_core.services.search_service.get_search_service", return_value=dienst):
-        return client.get(adresse, headers=kopf), dienst  # type: ignore[arg-type,return-value]
+        return client.get(adresse, headers=kopf), dienst  # type: ignore[return-value]
 
 
 def test_suche_je_kommune_ohne_sitzung(nord: OParlBody) -> None:
