@@ -49,19 +49,31 @@ OHNE_OFFENEN_STAND_AB_FASSUNG = 3
 
 #: Satzende: Punkt, Ausrufe- oder Fragezeichen, Leerraum, Großbuchstabe
 _SATZGRENZE = re.compile(r"(?<=[.!?])\s+(?=[A-ZÄÖÜ„])")
-#: Satz über den Gang der Beratung …
+#: Teilsätze: In „Die Finanzierung der beschlossenen Sanierung steht aus“ ist nicht die Beratung offen
+_TEILSATZ = re.compile(r"[,;:]\s")
+#: Wort zum Gang der Beratung, nur ganz („beschlossen“, nicht „beschlossenen“) …
 _BERATUNG = re.compile(
-    r"\b(?:berät|beraten|Beratung|Termin|Sitzung|Gremi|Entscheidung|entschieden|Beschluss|beschlossen|Wahl|Abstimmung"
-    r"|abgestimmt)",
+    r"\b(?:berät|beraten|(?:Beratungs|Sitzungs)?termine?|(?:Vor)?beratung(?:en)?|Beratungsergebnis(?:se)?"
+    r"|Sitzung(?:en)?|Gremi\w*|Entscheidung(?:en)?|entschieden|(?:Rats)?beschluss|Beschlussfassung|beschlossen|Wahl(?:en)?|Abstimmung(?:en)?"
+    r"|abgestimmt)\b",
     re.IGNORECASE,
 )
-#: … der ihn als offen beschreibt
-_OFFEN = re.compile(r"\bangesetzt\b|\bnoch nicht\b|\bnoch kein|\b(?:steht|stehen)\b.{0,60}\baus\b", re.IGNORECASE)
+_ANGESETZT = re.compile(r"\bangesetzt\b", re.IGNORECASE)
+#: … und ein Wort, das ihn im selben Teilsatz als offen beschreibt
+_OFFEN = re.compile(r"\bnoch nicht\b|\bnoch kein|\b(?:steht|stehen)\b.{0,60}\baus\b", re.IGNORECASE)
 #: „Ein Ergebnis ist noch nicht veröffentlicht“: stimmt, solange keine weitere Beratung stattfand
 _ERGEBNIS_OFFEN = re.compile(r"\bErgebnis\w*\b.{0,60}\bnoch nicht\b|\bnoch kein\w* Ergebnis", re.IGNORECASE)
-#: „Der Rat entscheidet am 09.12.2026“: falsch, sobald der Tag vorbei ist
-_KUENFTIG = re.compile(r"\b(?:entscheidet|entscheiden|berät|beschließt|befasst sich|soll|sollen)\b", re.IGNORECASE)
-_DATUM = re.compile(r"(?<!\d)(\d{1,2})\.(\d{1,2})\.(\d{4})(?!\d)")
+#: „Der Rat entscheidet am 09.12.2026“, „soll in der Sitzung am …“: falsch, sobald an diesem Tag beraten wurde. Nicht
+#: „Die Satzung soll am … in Kraft treten“
+_KUENFTIG = re.compile(
+    r"\b(?:entscheidet|(?<!zu )entscheiden|berät|beschließt|befasst sich)\b"
+    r"|\bsoll(?:en)?\b.*\b(?:(?:beraten|beschließen|abstimmen|befassen|\w*sitzung am)\b"
+    r"|(?:entschieden|beschlossen|abgestimmt) werden\b|\w*beschluss\b.*\bfassen\b)"
+    r"|\b(?:entschieden|beschlossen|abgestimmt) werden soll|\b\w*sitzung am\b.*\bsoll(?:en)?\b",
+    re.IGNORECASE,
+)
+#: Datum, das die Zusammenfassung nennt; nicht „der Beschluss vom 01.12.2026“
+_DATUM = re.compile(r"(?<!\d)(?<!\bvom )(\d{1,2})\.(\d{1,2})\.(\d{4})(?!\d)")
 
 
 def discard_for_files(file_ids: Iterable[uuid.UUID], *, dry_run: bool = False) -> int:
@@ -145,22 +157,33 @@ def beratungsstaende(vorgang_ids: Iterable[Any], *, now: datetime | None = None)
     }
 
 
+def _tage(text: str) -> set[str]:
+    """Tage (ISO), die der Text nennt."""
+    return {f"{jahr}-{int(monat):02d}-{int(tag):02d}" for tag, monat, jahr in _DATUM.findall(text)}
+
+
 def _offener_stand(text: str) -> list[tuple[str, set[str]]]:
     """
-    Sätze der Zusammenfassung, die den Gang der Beratung als offen beschreiben, mit den Tagen, die sie nennen
-    (ISO): Art ``angesetzt`` („noch nicht beraten“, „am … angesetzt“), ``ergebnis`` („Ergebnis noch nicht
-    veröffentlicht“) oder ``termin`` („entscheidet am …“).
+    Aussagen der Zusammenfassung, die den Gang der Beratung als offen beschreiben, mit den Tagen, die sie nennen:
+    Art ``angesetzt`` („noch nicht beraten“, „am … angesetzt“), ``ergebnis`` („Ergebnis noch nicht veröffentlicht“)
+    oder ``termin`` („entscheidet am …“).
     """
-    saetze = []
+    aussagen = []
     for satz in _SATZGRENZE.split(text or ""):
-        tage = {f"{jahr}-{int(monat):02d}-{int(tag):02d}" for tag, monat, jahr in _DATUM.findall(satz)}
+        tage = _tage(satz)
         if _ERGEBNIS_OFFEN.search(satz):
-            saetze.append(("ergebnis", tage))
-        elif _OFFEN.search(satz) and _BERATUNG.search(satz):
-            saetze.append(("angesetzt", tage))
-        elif tage and _KUENFTIG.search(satz):
-            saetze.append(("termin", tage))
-    return saetze
+            aussagen.append(("ergebnis", tage))
+            continue
+        offen = []
+        for teil in _TEILSATZ.split(satz):
+            if _ANGESETZT.search(teil) and _BERATUNG.search(satz):
+                offen.append(("angesetzt", _tage(teil) or tage))
+            elif _OFFEN.search(teil) and _BERATUNG.search(teil):
+                offen.append(("angesetzt", _tage(teil)))
+        if not offen and tage and _KUENFTIG.search(satz):
+            offen.append(("termin", tage))
+        aussagen.extend(offen)
+    return aussagen
 
 
 def ueberholt(vorgang: OParlPaper, schritte: Iterable[Any], *, now: datetime | None = None) -> bool:
@@ -168,13 +191,14 @@ def ueberholt(vorgang: OParlPaper, schritte: Iterable[Any], *, now: datetime | N
     Beschreibt eine Zusammenfassung vor Prompt-Fassung 3 eine Beratung als offen, die inzwischen stattfand (#2028)?
 
     ``schritte``: Beratungsverlauf nur mit öffentlichen Angaben. Es zählen vergangene, nicht abgesagte Beratungen.
-    „Noch nicht beraten“ und „angesetzt“ sind dann falsch, „entscheidet am …“, wenn an diesem Tag beraten wurde, und
-    „Ergebnis noch nicht veröffentlicht“, wenn der Satz die jüngste Beratung nicht nennt.
+    „Noch nicht beraten“ und „angesetzt“ ohne Tag sind dann falsch, „am … angesetzt“, wenn an diesem Tag oder danach
+    beraten wurde, „entscheidet am …“, wenn an diesem Tag beraten wurde, und „Ergebnis noch nicht veröffentlicht“,
+    wenn der Satz die jüngste Beratung nicht nennt.
     """
     if int(vorgang.summary_prompt_fassung or 0) >= OHNE_OFFENEN_STAND_AB_FASSUNG:
         return False
-    saetze = _offener_stand(vorgang.summary or "")
-    if not saetze:
+    aussagen = _offener_stand(vorgang.summary or "")
+    if not aussagen:
         return False
     jetzt = now or timezone.now()
     beraten = sorted(
@@ -183,10 +207,10 @@ def ueberholt(vorgang: OParlPaper, schritte: Iterable[Any], *, now: datetime | N
     if not beraten:
         return False
     return any(
-        art == "angesetzt"
-        or (art == "termin" and not tage.isdisjoint(beraten))
-        or (art == "ergebnis" and beraten[-1] not in tage)
-        for art, tage in saetze
+        (art == "ergebnis" and beraten[-1] not in tage)
+        or (art != "ergebnis" and not tage.isdisjoint(beraten))
+        or (art == "angesetzt" and (not tage or max(tage) <= beraten[-1]))
+        for art, tage in aussagen
     )
 
 

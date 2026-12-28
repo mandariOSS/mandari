@@ -462,6 +462,9 @@ class TestUeberholt:
             "Ein Termin für die Wahl im Rat ist noch nicht bekannt.",
             "Die Wahlen durch den Rat stehen noch aus.",
             f"Der Rat entscheidet am {_tag(3)}.",
+            f"Der Antrag soll in der Sitzung am {_tag(3)} behandelt werden.",
+            f"Die Vorberatung ist für den {_tag(5)} angesetzt.",
+            "Ein Beratungstermin ist noch nicht bekannt.",
             f"Der Ausschuss hat am {_tag(30)} beraten; ein Ergebnis ist noch nicht veröffentlicht.",
         ],
     )
@@ -482,6 +485,11 @@ class TestUeberholt:
             "Betroffen sind Personen, die noch keine zehn Jahre tot sind.",
             f"Die Satzung soll am {_tag(-40)} in Kraft treten.",
             "Der Rat hat den Antrag an den Schulausschuss verwiesen.",
+            "Die Finanzierung der im Rat beschlossenen Sanierung steht noch aus.",
+            f"Die Verwaltung soll den Beschluss vom {_tag(3)} umsetzen.",
+            f"Der Ausschuss hat am {_tag(3)} beschlossen und empfiehlt dem Rat, ebenso zu entscheiden.",
+            f"Die Beratung im Rat ist am {_tag(-10)} angesetzt.",
+            f"Der Ausschuss hat am {_tag(3)} beraten, die Beratung im Rat ist am {_tag(-10)} angesetzt.",
         ],
     )
     def test_satz_bleibt_richtig(self, satz: str) -> None:

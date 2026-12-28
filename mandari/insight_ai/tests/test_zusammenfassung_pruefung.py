@@ -52,7 +52,7 @@ from insight_ai.tests.test_zusammenfassung_claude import (  # noqa: F401 (_saube
     _sauber,
     _vorgang,
 )
-from insight_core.models import OParlBody, OParlConsultation, OParlMeeting, OParlPaper, OParlSource
+from insight_core.models import OParlAgendaItem, OParlBody, OParlConsultation, OParlMeeting, OParlPaper, OParlSource
 
 
 @pytest.fixture
@@ -153,6 +153,7 @@ def test_uebernahme_und_erlaubte_angaben() -> None:
         "Vor dem Neumarkt 12 fehlen Bänke.",
         "Am Lindenhof 12 entsteht ein Neubau.",
         "Betroffen sind die Grundstücke Haus Uhlenkotten 2 und 4.",
+        "Am Haus Uhlenkotten 2 sollen Wohnungen entstehen.",
     ],
 )
 def test_hausnummern(text: str) -> None:
@@ -178,6 +179,7 @@ def test_hausnummern(text: str) -> None:
         "Der Bus fährt an der Linie 12 entlang.",
         "Im Wahlkreis 12 wird neu gewählt.",
         "Im Haus Kannen 12 Plätze mehr als bisher.",
+        "Die Stadt will im Haus Kannen 12 zusätzliche Plätze schaffen.",
         "Das Haus Uhlenkotten 2026 neu zu planen, war strittig.",
     ],
 )
@@ -351,6 +353,42 @@ class TestKlick:
         satz = next(angabe for angabe in vorbereitung.erlaubt if angabe.startswith("Am "))
         assert len(satz.split()) > UEBERNAHME_WOERTER and satz in vorbereitung.quelle
         assert pruefen(f"Eine Brücke soll gebaut werden. {satz}", vorbereitung.pruefquelle()) is None
+
+    def test_ergebnistext_bleibt_unter_der_uebernahmeregel(self, body: OParlBody) -> None:
+        """Den Stand-Satz schreibt mandari, das lange Ergebnis darin die Kommune."""
+        vorgang = _vorgang(body, text="Der Rat beschließt den Bau einer Brücke.")
+        sitzung = OParlMeeting.objects.create(
+            external_id="https://ris.example.org/oparl/meeting/ergebnis",
+            body=body,
+            name="Rat",
+            start=timezone.now() - timedelta(days=2),
+        )
+        punkt = OParlAgendaItem.objects.create(
+            external_id="https://ris.example.org/oparl/agendaitem/ergebnis",
+            meeting=sitzung,
+            name="Brücke",
+            public=True,
+            result=(
+                "Die Brücke ist marode. Die Stadt baut eine neue Brücke und schafft dabei einen sicheren Weg für alle "
+                "Menschen."
+            ),
+        )
+        OParlConsultation.objects.create(
+            external_id="https://ris.example.org/oparl/consultation/ergebnis",
+            body=body,
+            paper=vorgang,
+            paper_external_id=vorgang.external_id,
+            meeting_external_id=sitzung.external_id,
+            agenda_item_external_id=punkt.external_id,
+        )
+        vorbereitung = SummaryService(provider=_claude("")[0]).vorbereiten(vorgang)
+        assert vorbereitung is not None and "Die Stadt baut eine neue Brücke" in vorbereitung.quelle
+        assert not [angabe for angabe in vorbereitung.erlaubt if "Brücke und schafft" in angabe]
+        befund = pruefen(
+            "Die Stadt baut eine neue Brücke und schafft dabei einen sicheren Weg für alle Menschen.",
+            vorbereitung.pruefquelle(),
+        )
+        assert befund is not None and befund.regel == "uebernahme"
 
     def test_bestanden_mit_prompt_fassung(self, body: OParlBody) -> None:
         vorgang = _vorgang(body, text="Der Rat beschließt den Bau einer Brücke für 2.500.000 Euro.")

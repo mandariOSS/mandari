@@ -161,8 +161,11 @@ _ORTSANGABE: Final = re.compile(
     r"(?!\s?(?:%|Prozent|Euro|EUR|€|Jahre|Meter|km|Uhr|[.,]\d))",
 )
 #: Straßen, die nach einem Gut oder Hof heißen („Haus Uhlenkotten 2 und 4“, Issue #2028); nicht „Haus Kannen 12 Plätze“
+#: und „Haus Kannen 12 zusätzliche Plätze“ (im Zweifel ist es eine Hausnummer: „Haus Uhlenkotten 2 sollen Wohnungen …“)
 _HAUSNAME: Final = re.compile(
     r"\bHaus\s+[A-ZÄÖÜ][\wäöüß-]+\s+\d{1,3}(?:\s?[a-zA-Z])?(?![\w/])(?!\s+[A-ZÄÖÜ])(?!\s?(?:%|€|m\b|km\b|[.,]\d))"
+    r"(?!\s+(?:zusätzlich|neu|weiter|ander|frei|barrierefrei|gefördert|öffentlich|städtisch|groß|klein|möbliert|belegt)"
+    r"(?:e[nrs]?)?\s+[A-ZÄÖÜ])"
 )
 #: Keine Anschrift: Zeitangaben („am Montag 12 …“) und Verweise („zur Vorlage 123“, „im Ausschuss 3“)
 _KEIN_ORT: Final = frozenset(

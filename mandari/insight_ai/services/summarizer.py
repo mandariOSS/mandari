@@ -513,9 +513,15 @@ class SummaryService:
             ChatMessage(role="user", content=user_prompt),
         ]
         # Wörtlich erlaubt (Prüfung, Issue #1271): Titel, Kommune und Gremien aus Metadaten und Beratungsverlauf, dazu
-        # der Stand-Satz, den mandari selbst schreibt (Issue #2028)
+        # der Stand-Satz, den mandari selbst schreibt (Issue #2028); nicht die Ergebnistexte, die darin stehen können
         gremien = {str(schritt.organization_name) for schritt in schritte if schritt.organization_name}
-        erlaubt = (paper.name or "", body_name or "", *sorted(organizations | gremien), *_SATZGRENZE.split(stand_satz))
+        ergebnisse = " ".join(" ".join(str(schritt.result or "").split()) for schritt in schritte)
+        eigene = [
+            satz
+            for satz in _SATZGRENZE.split(stand_satz)
+            if satz.removeprefix("Ergebnis: ").rstrip(" .…") not in ergebnisse
+        ]
+        erlaubt = (paper.name or "", body_name or "", *sorted(organizations | gremien), *eigene)
         return Vorbereitung(
             nachrichten=messages,
             datei_ids=datei_ids,
