@@ -160,6 +160,10 @@ _ORTSANGABE: Final = re.compile(
     r"(?P<name>[A-ZÄÖÜ][\wäöüß-]+)\s+(?P<nummer>\d{1,3})(?:\s?[a-zA-Z])?(?![\w/])"
     r"(?!\s?(?:%|Prozent|Euro|EUR|€|Jahre|Meter|km|Uhr|[.,]\d))",
 )
+#: Straßen, die nach einem Gut oder Hof heißen („Haus Uhlenkotten 2 und 4“, Issue #2028); nicht „Haus Kannen 12 Plätze“
+_HAUSNAME: Final = re.compile(
+    r"\bHaus\s+[A-ZÄÖÜ][\wäöüß-]+\s+\d{1,3}(?:\s?[a-zA-Z])?(?![\w/])(?!\s+[A-ZÄÖÜ])(?!\s?(?:%|€|m\b|km\b|[.,]\d))"
+)
 #: Keine Anschrift: Zeitangaben („am Montag 12 …“) und Verweise („zur Vorlage 123“, „im Ausschuss 3“)
 _KEIN_ORT: Final = frozenset(
     {"montag", "dienstag", "mittwoch", "donnerstag", "freitag", "samstag", "sonntag", "jahr", "tag", "ende", "anfang"}
@@ -332,7 +336,7 @@ def hausnummer(text: str) -> bool:
         davor = text[: treffer.start()].split()
         if davor and davor[-1][:1].isupper() and davor[-1].casefold() not in _FUNKTIONSWOERTER:
             return True
-    if re.search(r"\bHaus(?:nummer|\s?-?Nr\.?)\s*\d", text, re.IGNORECASE):
+    if re.search(r"\bHaus(?:nummer|\s?-?Nr\.?)\s*\d", text, re.IGNORECASE) or _HAUSNAME.search(text):
         return True
     return any(_ortsname(treffer.group("name")) for treffer in _ORTSANGABE.finditer(text))
 

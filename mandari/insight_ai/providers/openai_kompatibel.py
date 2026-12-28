@@ -7,7 +7,8 @@ zentralen KI-Konfiguration (``apps.common.ki_anbieter.endpunkt_fuer_insight``); 
 Positivliste ``KI_ERLAUBTE_HOSTS`` geprüft. Direkte HTTP-Anfragen statt SDK, damit Denktext von Modellen mit
 Reasoning (``reasoning_content``/``reasoning``) nie als Antwort gilt.
 
-``chat_completion`` liefert eine Antwort ohne Werkzeuge (Zusammenfassung, Verortung). ``chat_with_tools`` ist eine
+``chat_completion`` liefert eine Antwort ohne Werkzeuge (Zusammenfassung, Verortung), an Endpunkten mit
+``KiEndpunkt.strukturiert`` auf Wunsch als JSON nach Schema (Issue #2028). ``chat_with_tools`` ist eine
 Runde des KI-Assistenten mit OpenAI-kompatiblem Function Calling an denselben Endpunkt mit denselben Regeln für das
 Ausweichmodell; es gibt keine zweite Anbieterklasse.
 """
@@ -95,21 +96,28 @@ class OpenAIKompatiblerProvider(AbstractAIProvider):
         """Anbieter, zuletzt verwendetes Modell (auch das Ausweichmodell) und Verarbeitungsort."""
         return zusammenfassung_hinweis(self.endpunkt.anzeigename, self._model, self.endpunkt.verarbeitungsort)
 
+    @property
+    def strukturiert(self) -> bool:
+        """Antwortet auf Wunsch als JSON nach Schema (``SummaryService`` fragt dann auch die Einfache Sprache an)"""
+        return self.endpunkt.strukturiert
+
     def chat_completion(
         self,
         messages: list[ChatMessage],
         max_tokens: int = 1500,
         temperature: float = 0.3,
+        schema: dict[str, Any] | None = None,
     ) -> ChatResponse:
         """
-        Antwort aus ``message.content``. Nach 404, 408, 429, 5xx oder Zeitüberschreitung einmal das Ausweichmodell
-        am selben Endpunkt mit demselben Schlüssel; sonst ``KiAnbieterError``.
+        Antwort aus ``message.content``, mit ``schema`` als JSON danach. Nach 404, 408, 429, 5xx oder
+        Zeitüberschreitung einmal das Ausweichmodell am selben Endpunkt mit demselben Schlüssel; sonst
+        ``KiAnbieterError``.
         """
         if self.endpunkt.max_output_tokens > 0:
             max_tokens = min(max_tokens, self.endpunkt.max_output_tokens)
         nachrichten = [{"role": msg.role, "content": msg.content} for msg in messages]
         try:
-            return self._anfrage(self.endpunkt.modell, nachrichten, max_tokens, temperature)
+            return self._anfrage(self.endpunkt.modell, nachrichten, max_tokens, temperature, schema)
         except _AusweichbarError as fehler:
             ausweich = self.endpunkt.ausweichmodell
             if not ausweich or ausweich == self.endpunkt.modell:
@@ -118,7 +126,7 @@ class OpenAIKompatiblerProvider(AbstractAIProvider):
                 "KI-Aufruf: Ausweichmodell nach %s (anbieter=%s host=%s)", fehler, self.endpunkt.anbieter, self.host
             )
             try:
-                return self._anfrage(ausweich, nachrichten, max_tokens, temperature)
+                return self._anfrage(ausweich, nachrichten, max_tokens, temperature, schema)
             except _AusweichbarError as zweiter:
                 raise KiAnbieterError(str(zweiter)) from zweiter
 
@@ -174,7 +182,12 @@ class OpenAIKompatiblerProvider(AbstractAIProvider):
         return eingabe, ausgabe, int(usage.get("total_tokens") or 0) or eingabe + ausgabe
 
     def _anfrage(
-        self, modell: str, nachrichten: list[dict[str, str]], max_tokens: int, temperature: float
+        self,
+        modell: str,
+        nachrichten: list[dict[str, str]],
+        max_tokens: int,
+        temperature: float,
+        schema: dict[str, Any] | None = None,
     ) -> ChatResponse:
         payload: dict[str, Any] = {
             "model": modell,
@@ -184,6 +197,11 @@ class OpenAIKompatiblerProvider(AbstractAIProvider):
             "temperature": temperature,
             "stream": False,
         }
+        if schema is not None:
+            payload["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {"name": "antwort", "schema": schema, "strict": True},
+            }
         daten = self._senden(payload, self.TIMEOUT)
         try:
             message = (daten.get("choices") or [{}])[0].get("message") or {}

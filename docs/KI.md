@@ -482,7 +482,8 @@ Alle Merkmale ergänzen die bestehenden Antworten; kein Feld ist entfallen oder 
 - **Insight-Zusammenfassungen:** Eine Freigabe vor der Anzeige würde Redaktion für tausende Vorgänge je Kommune
   verlangen. Die Zusammenfassungen bleiben deshalb ungeprüft und gekennzeichnet. Seit #1271 verwirft ein Programm vor
   dem Speichern Zusammenfassungen mit Zahlen, Daten oder Fraktionen, die nicht im Material stehen, mit längeren
-  wörtlichen Übernahmen und mit Hausnummern; jede neue Fassung des Prompts beurteilt ein Mensch vorher an einer
+  wörtlichen Übernahmen und mit Hausnummern (nach dem Klick bekommt das Modell den Grund und einen zweiten Versuch,
+  #2028); jede neue Fassung des Prompts beurteilt ein Mensch vorher an einer
   festen Stichprobe (`manage.py zusammenfassung_stichprobe`). Das ist keine Prüfung je Text im Sinne von Abs. 4, die
   Kennzeichnung bleibt.
 - **Schreibhilfe:** Die Übernahme durch die schreibende Person ist die Prüfung. Das Dokument verantwortet danach

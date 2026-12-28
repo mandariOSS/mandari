@@ -21,7 +21,8 @@ dessen Stand wird mitgespeichert, damit ein späteres Ergebnis die Zusammenfassu
 
 Vor dem Speichern prüft ein Programm jede Zusammenfassung gegen das Material des Prompts (Issue #1271,
 ``zusammenfassung_pruefung``): Zahlen, Daten, Beträge und Fraktionen müssen dort stehen, längere wörtliche Übernahmen
-und Hausnummern führen zum Verwerfen. Eine verworfene Zusammenfassung wird protokolliert und nicht angezeigt
+und Hausnummern führen zum Verwerfen. Beim Klick bekommt das Modell den Grund und schreibt sie einmal neu (Issue
+#2028); im Batch gibt es keinen zweiten Versuch. Eine verworfene Zusammenfassung wird protokolliert und nicht angezeigt
 (``SummaryRejectedError``); fällt nur die Fassung in Einfacher Sprache durch, entfällt nur sie. Gespeichert wird mit
 der Prompt-Fassung (``prompts.PROMPT_FASSUNG``).
 
@@ -31,7 +32,9 @@ Endpunkt des Bürgerportals. Mit der Zusammenfassung wird gespeichert, wer sie e
 """
 
 import logging
-from dataclasses import dataclass
+import re
+import time
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, Final
 
@@ -56,6 +59,7 @@ from .prompts import (
     anlage_block,
     beratungsverlauf_block,
     build_paper_summary_user_prompt,
+    korrektur_auftrag,
     orte_block,
 )
 
@@ -84,6 +88,11 @@ EVICTED: Final = "evicted"
 TEXT_BUDGET_CHARS: Final = 200_000
 #: Zusätzliche Ausgabe-Token für die Fassung in Einfacher Sprache
 ZUSATZ_AUSGABE_EINFACH: Final = 800
+#: Ein zweiter Versuch nach einer verworfenen Zusammenfassung nur, wenn der erste höchstens so lange dauerte: Jemand
+#: wartet auf die Antwort
+ZWEITER_VERSUCH_BIS_SEKUNDEN: Final = 60
+#: Satzgrenze im Stand-Satz („Am 12.11.2026 im Rat beschlossen. Nächste Beratung am …“)
+_SATZGRENZE: Final = re.compile(r"(?<=[.!?])\s+(?=[A-ZÄÖÜ])")
 
 
 def zerlegen(antwort: str, *, json_pflicht: bool = False) -> tuple[str, str]:
@@ -162,7 +171,7 @@ class Vorbereitung:
     stand: str = ""
     #: Material der Prüfung (Issue #1271): Nutzerprompt mit Metadaten, Beratungsverlauf und Dokumenten
     quelle: str = ""
-    #: Angaben, die wörtlich in der Zusammenfassung stehen dürfen (Titel, Gremien, Kommune)
+    #: Angaben, die wörtlich in der Zusammenfassung stehen dürfen (Titel, Gremien, Kommune, Stand-Satz)
     erlaubt: tuple[str, ...] = ()
 
     def pruefquelle(self) -> zusammenfassung_pruefung.Quelle:
@@ -177,8 +186,10 @@ class Entwurf:
     zusammenfassung: str
     einfach: str
     pruefung: zusammenfassung_pruefung.Pruefung
+    #: Token aller Versuche zusammen
     input_tokens: int = 0
     output_tokens: int = 0
+    versuche: int = 1
 
 
 class SummaryService:
@@ -251,11 +262,12 @@ class SummaryService:
             # Der KI-Aufruf dauert Minuten: Datenbankverbindung solange an den Pool zurückgeben
             release_idle_thread_connections()
 
-            entwurf = self.entwurf_erstellen(vorbereitung)
+            entwurf = self.entwurf_erstellen(vorbereitung, zweiter_versuch=True)
             summary, einfach = entwurf.zusammenfassung, entwurf.einfach
 
             logger.info(
-                f"Summary generated for {paper.id}: {entwurf.input_tokens} input, {entwurf.output_tokens} output tokens"
+                f"Summary generated for {paper.id}: {entwurf.input_tokens} input, {entwurf.output_tokens} output tokens, "
+                f"{entwurf.versuche} attempts"
             )
 
             # Während der Erstellung zurückgenommen (Vorgang oder Anlage)? Dann nichts ausgeben
@@ -341,20 +353,54 @@ class SummaryService:
                 "Die Zusammenfassung konnte gerade nicht erstellt werden. Bitte später erneut versuchen."
             ) from e
 
-    def entwurf_erstellen(self, vorbereitung: Vorbereitung) -> Entwurf:
+    def entwurf_erstellen(self, vorbereitung: Vorbereitung, *, zweiter_versuch: bool = False) -> Entwurf:
         """
         Fragt den Anbieter mit dem vorbereiteten Prompt und prüft die Antwort mechanisch; speichert nichts.
 
         Einzelaufruf (``generate_summary``) und Stichprobe (``manage.py zusammenfassung_stichprobe``) nutzen ihn.
         Fehler des Anbieters gehen unverändert weiter; eine strukturierte Antwort ohne Zusammenfassung ist ein
         ``SummaryError``.
+
+        Mit ``zweiter_versuch`` (Einzelaufruf, Issue #2028) bekommt das Modell nach einer verworfenen Zusammenfassung
+        den Grund und schreibt sie einmal neu, wenn der erste Versuch höchstens ``ZWEITER_VERSUCH_BIS_SEKUNDEN``
+        dauerte. Scheitert der zweite Aufruf selbst (Anbieter, Monatsbudget), bleibt es beim ersten Ergebnis.
         """
+        beginn = time.monotonic()
+        erster, antwort = self._entwurf(vorbereitung, vorbereitung.nachrichten)
+        befund = erster.pruefung.befund
+        if (
+            not zweiter_versuch
+            or befund is None
+            or not antwort.strip()
+            or time.monotonic() - beginn > ZWEITER_VERSUCH_BIS_SEKUNDEN
+        ):
+            return erster
+        logger.info("KI-Zusammenfassung: zweiter Versuch nach „%s“", befund.regel)
+        nachrichten = [
+            *vorbereitung.nachrichten,
+            ChatMessage(role="assistant", content=antwort),
+            ChatMessage(role="user", content=korrektur_auftrag(befund.grund, einfach=vorbereitung.schema is not None)),
+        ]
+        try:
+            zweiter, _antwort = self._entwurf(vorbereitung, nachrichten)
+        except Exception as fehler:
+            logger.warning("KI-Zusammenfassung: zweiter Versuch gescheitert (%s)", type(fehler).__name__)
+            return erster
+        return replace(
+            zweiter,
+            input_tokens=erster.input_tokens + zweiter.input_tokens,
+            output_tokens=erster.output_tokens + zweiter.output_tokens,
+            versuche=2,
+        )
+
+    def _entwurf(self, vorbereitung: Vorbereitung, nachrichten: list[ChatMessage]) -> tuple[Entwurf, str]:
+        """Ein Aufruf des Anbieters mit mechanischer Prüfung; dazu die Antwort im Wortlaut."""
         # Modelle mit Reasoning brauchen viel Platz vor der eigentlichen Antwort: Obergrenze aus der
         # KI-Konfiguration (AISettings.insight_max_output_tokens)
         max_tokens = getattr(self.provider, "max_output_tokens", 0) or STANDARD_MAX_AUSGABE
         if vorbereitung.schema is not None:
             response = self.provider.chat_completion(
-                messages=vorbereitung.nachrichten,
+                messages=nachrichten,
                 max_tokens=max_tokens + ZUSATZ_AUSGABE_EINFACH,
                 temperature=0.3,
                 schema=vorbereitung.schema,
@@ -364,19 +410,20 @@ class SummaryService:
                 raise SummaryError("Antwort ohne Zusammenfassung")
         else:
             response = self.provider.chat_completion(
-                messages=vorbereitung.nachrichten,
+                messages=nachrichten,
                 max_tokens=max_tokens,
                 temperature=0.3,
             )
             summary, einfach = response.content, ""
         pruefung = zusammenfassung_pruefung.pruefen_beide(summary, einfach, vorbereitung.pruefquelle())
-        return Entwurf(
+        entwurf = Entwurf(
             zusammenfassung=summary,
             einfach=einfach,
             pruefung=pruefung,
             input_tokens=getattr(response, "input_tokens", 0) or 0,
             output_tokens=getattr(response, "output_tokens", 0) or 0,
         )
+        return entwurf, response.content or ""
 
     def vorbereiten(
         self, paper: "OParlPaper", orte: list[Any] | None = None, einfach: bool = False
@@ -410,12 +457,11 @@ class SummaryService:
         organizations = set()
         try:
             from hub.ris.selectors import consultation_meeting_in_source, not_withdrawn_meetings_by_external_id
-            from insight_core.models import withdrawn_q
 
-            # Get meeting external IDs from consultations (ohne von Session zurückgenommene, nur Sitzungen aus der
-            # Quelle der Beratung)
+            # Get meeting external IDs from consultations (ohne zurückgenommene und in der Quelle gelöschte, nur
+            # Sitzungen aus der Quelle der Beratung)
             meeting_ext_ids = (
-                paper.consultations.exclude(withdrawn_q())
+                paper.consultations.filter(deleted=False)
                 .filter(consultation_meeting_in_source())
                 .values_list("meeting_external_id", flat=True)
                 .distinct()[:10]
@@ -438,7 +484,8 @@ class SummaryService:
 
         jetzt = timezone.now()
         schritte = public_consultation_history([paper.pk]).get(paper.pk, [])
-        verlauf = beratungsverlauf_block(schritte, paper_status(status_eintraege(schritte), jetzt).text, now=jetzt)
+        stand_satz = paper_status(status_eintraege(schritte), jetzt).text
+        verlauf = beratungsverlauf_block(schritte, stand_satz, now=jetzt)
 
         # Build prompts
         einfach = einfach or orte is not None
@@ -465,9 +512,10 @@ class SummaryService:
             ChatMessage(role="system", content=system_prompt),
             ChatMessage(role="user", content=user_prompt),
         ]
-        # Wörtlich erlaubt (Prüfung, Issue #1271): Titel, Kommune und Gremien aus Metadaten und Beratungsverlauf
+        # Wörtlich erlaubt (Prüfung, Issue #1271): Titel, Kommune und Gremien aus Metadaten und Beratungsverlauf, dazu
+        # der Stand-Satz, den mandari selbst schreibt (Issue #2028)
         gremien = {str(schritt.organization_name) for schritt in schritte if schritt.organization_name}
-        erlaubt = (paper.name or "", body_name or "", *sorted(organizations | gremien))
+        erlaubt = (paper.name or "", body_name or "", *sorted(organizations | gremien), *_SATZGRENZE.split(stand_satz))
         return Vorbereitung(
             nachrichten=messages,
             datei_ids=datei_ids,

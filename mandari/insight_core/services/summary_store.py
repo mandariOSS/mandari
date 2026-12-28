@@ -14,13 +14,19 @@ Mit der Zusammenfassung steht der Beratungsstand, den sie kannte (``OParlPaper.s
 sich, ist sie veraltet (``veraltet``): Die Vorgangsseite sagt das, und der Batch erzeugt sie neu (Auswahl
 ``veraltete``, Übernahme mit ``speichern(..., ersetzt=...)``). Zusammenfassungen von vor #1257 haben keinen Stand;
 sie gelten als veraltet, sobald der Vorgang ein Ergebnis hat.
+
+Zusammenfassungen vor Prompt-Fassung 3 nennen oft den offenen Stand („am 25.11.2026 angesetzt“, „noch nicht beraten“).
+Fand die Sitzung statt und blieb ihr Ergebnis aus, ändert sich die Prüfsumme nicht, der Satz ist aber falsch
+(``ueberholt``, Issue #2028). Seite und Listen behandeln sie wie veraltete. Der Tagesbatch erzeugt sie nicht von selbst
+neu, das macht ``manage.py zusammenfassungen_nachziehen --ueberholt`` (Auswahl ``ueberholte``).
 """
 
 from __future__ import annotations
 
 import hashlib
+import re
 import uuid
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from datetime import date, datetime
 from typing import Any
 
@@ -30,7 +36,7 @@ from django.utils import timezone
 
 from hub.ris import anreicherung
 
-from ..models import OParlAgendaItem, OParlConsultation, OParlFile, OParlPaper, withdrawn_q
+from ..models import OParlAgendaItem, OParlConsultation, OParlFile, OParlPaper
 
 #: Länge des gespeicherten Anbieterhinweises (``OParlPaper.summary_hinweis``)
 HINWEIS_LAENGE = 300
@@ -38,6 +44,24 @@ HINWEIS_LAENGE = 300
 STAND_LAENGE = 32
 #: So viele Vorgänge prüft ``veraltete`` je Abfrage des Beratungsverlaufs
 STAND_BLOCK = 500
+#: Ab dieser Prompt-Fassung nennt eine Zusammenfassung den offenen Stand nicht mehr (``ueberholt``, Issue #2028)
+OHNE_OFFENEN_STAND_AB_FASSUNG = 3
+
+#: Satzende: Punkt, Ausrufe- oder Fragezeichen, Leerraum, Großbuchstabe
+_SATZGRENZE = re.compile(r"(?<=[.!?])\s+(?=[A-ZÄÖÜ„])")
+#: Satz über den Gang der Beratung …
+_BERATUNG = re.compile(
+    r"\b(?:berät|beraten|Beratung|Termin|Sitzung|Gremi|Entscheidung|entschieden|Beschluss|beschlossen|Wahl|Abstimmung"
+    r"|abgestimmt)",
+    re.IGNORECASE,
+)
+#: … der ihn als offen beschreibt
+_OFFEN = re.compile(r"\bangesetzt\b|\bnoch nicht\b|\bnoch kein|\b(?:steht|stehen)\b.{0,60}\baus\b", re.IGNORECASE)
+#: „Ein Ergebnis ist noch nicht veröffentlicht“: stimmt, solange keine weitere Beratung stattfand
+_ERGEBNIS_OFFEN = re.compile(r"\bErgebnis\w*\b.{0,60}\bnoch nicht\b|\bnoch kein\w* Ergebnis", re.IGNORECASE)
+#: „Der Rat entscheidet am 09.12.2026“: falsch, sobald der Tag vorbei ist
+_KUENFTIG = re.compile(r"\b(?:entscheidet|entscheiden|berät|beschließt|befasst sich|soll|sollen)\b", re.IGNORECASE)
+_DATUM = re.compile(r"(?<!\d)(\d{1,2})\.(\d{1,2})\.(\d{4})(?!\d)")
 
 
 def discard_for_files(file_ids: Iterable[uuid.UUID], *, dry_run: bool = False) -> int:
@@ -121,11 +145,74 @@ def beratungsstaende(vorgang_ids: Iterable[Any], *, now: datetime | None = None)
     }
 
 
-def veraltet(vorgang: OParlPaper, *, now: datetime | None = None) -> bool:
-    """Kennt die gespeicherte Zusammenfassung einen anderen Beratungsstand als den aktuellen? Ohne: ``False``."""
-    if not vorgang.summary:
+def _offener_stand(text: str) -> list[tuple[str, set[str]]]:
+    """
+    Sätze der Zusammenfassung, die den Gang der Beratung als offen beschreiben, mit den Tagen, die sie nennen
+    (ISO): Art ``angesetzt`` („noch nicht beraten“, „am … angesetzt“), ``ergebnis`` („Ergebnis noch nicht
+    veröffentlicht“) oder ``termin`` („entscheidet am …“).
+    """
+    saetze = []
+    for satz in _SATZGRENZE.split(text or ""):
+        tage = {f"{jahr}-{int(monat):02d}-{int(tag):02d}" for tag, monat, jahr in _DATUM.findall(satz)}
+        if _ERGEBNIS_OFFEN.search(satz):
+            saetze.append(("ergebnis", tage))
+        elif _OFFEN.search(satz) and _BERATUNG.search(satz):
+            saetze.append(("angesetzt", tage))
+        elif tage and _KUENFTIG.search(satz):
+            saetze.append(("termin", tage))
+    return saetze
+
+
+def ueberholt(vorgang: OParlPaper, schritte: Iterable[Any], *, now: datetime | None = None) -> bool:
+    """
+    Beschreibt eine Zusammenfassung vor Prompt-Fassung 3 eine Beratung als offen, die inzwischen stattfand (#2028)?
+
+    ``schritte``: Beratungsverlauf nur mit öffentlichen Angaben. Es zählen vergangene, nicht abgesagte Beratungen.
+    „Noch nicht beraten“ und „angesetzt“ sind dann falsch, „entscheidet am …“, wenn an diesem Tag beraten wurde, und
+    „Ergebnis noch nicht veröffentlicht“, wenn der Satz die jüngste Beratung nicht nennt.
+    """
+    if int(vorgang.summary_prompt_fassung or 0) >= OHNE_OFFENEN_STAND_AB_FASSUNG:
         return False
-    return (vorgang.summary_stand or "") != beratungsstaende([vorgang.pk], now=now).get(vorgang.pk, "")
+    saetze = _offener_stand(vorgang.summary or "")
+    if not saetze:
+        return False
+    jetzt = now or timezone.now()
+    beraten = sorted(
+        _tag(schritt.date) for schritt in schritte if schritt.date and schritt.date <= jetzt and not schritt.cancelled
+    )
+    if not beraten:
+        return False
+    return any(
+        art == "angesetzt"
+        or (art == "termin" and not tage.isdisjoint(beraten))
+        or (art == "ergebnis" and beraten[-1] not in tage)
+        for art, tage in saetze
+    )
+
+
+def nicht_aktuell(vorgaenge: Iterable[OParlPaper], *, now: datetime | None = None) -> set[Any]:
+    """
+    Kennungen der Vorgänge, deren gespeicherte Zusammenfassung nicht zum Beratungsstand passt: Sie kennt ein Ergebnis
+    nicht (Prüfsumme) oder beschreibt eine vergangene Beratung als offen (``ueberholt``). Eine Abfrage für alle.
+    """
+    from hub.ris.selectors import public_consultation_history
+
+    mit_text = [vorgang for vorgang in vorgaenge if vorgang.summary]
+    if not mit_text:
+        return set()
+    jetzt = now or timezone.now()
+    verlaeufe = public_consultation_history([vorgang.pk for vorgang in mit_text])
+    return {
+        vorgang.pk
+        for vorgang in mit_text
+        if (vorgang.summary_stand or "") != beratungsstand(verlaeufe.get(vorgang.pk, []), now=jetzt)
+        or ueberholt(vorgang, verlaeufe.get(vorgang.pk, []), now=jetzt)
+    }
+
+
+def veraltet(vorgang: OParlPaper, *, now: datetime | None = None) -> bool:
+    """Passt die gespeicherte Zusammenfassung nicht zum Beratungsstand (``nicht_aktuell``)? Ohne: ``False``."""
+    return bool(nicht_aktuell([vorgang], now=now))
 
 
 def _mit_moeglichem_stand() -> Q:
@@ -136,32 +223,22 @@ def _mit_moeglichem_stand() -> Q:
     punkte = OParlAgendaItem.objects.filter(
         external_id=OuterRef("agenda_item_external_id"), deleted=False, meeting__deleted=False
     ).filter(Q(public=False) | (Q(result__isnull=False) & ~Q(result="")))
-    beratungen = OParlConsultation.objects.filter(paper_id=OuterRef("pk")).exclude(withdrawn_q()).filter(Exists(punkte))
+    beratungen = OParlConsultation.objects.filter(paper_id=OuterRef("pk"), deleted=False).filter(Exists(punkte))
     return Q(Exists(beratungen)) | ~Q(summary_stand="")
 
 
-def veraltete(
-    kommunen: Mapping[Any, date | None] | None = None,
-    *,
-    limit: int,
-    ab: date | None = None,
-    now: datetime | None = None,
-    ohne: Any = None,
-) -> list[OParlPaper]:
+def _bestand(kommunen: Mapping[Any, date | None] | None, ab: date | None, ohne: Any) -> QuerySet[OParlPaper]:
     """
-    Vorgänge mit veralteter Zusammenfassung (``veraltet``), neueste zuerst, höchstens ``limit``: Tagesbatch und
-    ``manage.py zusammenfassungen_nachziehen`` (Issue #1257).
+    Vorgänge mit Zusammenfassung, die neu erstellt werden dürfen, neueste zuerst (``veraltete``, ``ueberholte``).
 
     ``kommunen``: Kennung der Kommune → Stichtag (``None``: ohne Stichtag); ohne Angabe alle Kommunen. ``ab``: nur
     Vorgänge ab diesem Datum. Wie ``fuer_tagesbatch`` nur nicht gelöschte Vorgänge gelisteter Kommunen, deren
-    Veröffentlichung weder pausiert noch zurückgenommen ist, und nur mit aktueller Anlage mit Text. Der Stand wird
-    blockweise berechnet (``STAND_BLOCK`` Vorgänge je Abfrage des Beratungsverlaufs). ``ohne``: Kennungen von
-    Vorgängen, die nicht in Frage kommen (Unterabfrage, etwa mit derselben Prompt-Fassung schon verworfene, #1271).
+    Veröffentlichung weder pausiert noch zurückgenommen ist, und nur mit aktueller Anlage mit Text. ``ohne``:
+    Kennungen von Vorgängen, die nicht in Frage kommen (Unterabfrage, etwa mit derselben Prompt-Fassung schon
+    verworfene, #1271).
     """
     from insight_core import publication
 
-    if limit <= 0 or (kommunen is not None and not kommunen):
-        return []
     gesperrt = [
         uuid.UUID(kennung) for kennung, stand in publication.states().items() if stand.paused or stand.withdrawn
     ]
@@ -178,30 +255,86 @@ def veraltete(
     if ohne is not None:
         auswahl = auswahl.exclude(pk__in=ohne)
     mit_text = _aktuelle_dateien_mit_text().filter(paper_id=OuterRef("pk"))
-    auswahl = (
+    return (
         auswahl.filter(Exists(mit_text))
-        .filter(_mit_moeglichem_stand())
         .select_related("body", "body__source")
         .defer("raw_json", "summary_einfach")
         .order_by("-date", "-pk")
     )
+
+
+def veraltete(
+    kommunen: Mapping[Any, date | None] | None = None,
+    *,
+    limit: int,
+    ab: date | None = None,
+    now: datetime | None = None,
+    ohne: Any = None,
+) -> list[OParlPaper]:
+    """
+    Vorgänge, deren Zusammenfassung ein anderes Ergebnis kennt als das aktuelle, neueste zuerst, höchstens ``limit``:
+    Tagesbatch und ``manage.py zusammenfassungen_nachziehen`` (Issue #1257). Auswahl wie ``_bestand``; der Stand wird
+    blockweise berechnet (``STAND_BLOCK`` Vorgänge je Abfrage des Beratungsverlaufs).
+    """
+    if kommunen is not None and not kommunen:
+        return []
+
+    def pruefen(block: list[OParlPaper], jetzt: datetime) -> list[OParlPaper]:
+        staende = beratungsstaende([vorgang.pk for vorgang in block], now=jetzt)
+        return [vorgang for vorgang in block if (vorgang.summary_stand or "") != staende.get(vorgang.pk, "")]
+
+    return _blockweise(_bestand(kommunen, ab, ohne).filter(_mit_moeglichem_stand()), pruefen, limit=limit, now=now)
+
+
+def ueberholte(
+    kommunen: Mapping[Any, date | None] | None = None,
+    *,
+    limit: int,
+    ab: date | None = None,
+    now: datetime | None = None,
+    ohne: Any = None,
+) -> list[OParlPaper]:
+    """
+    Vorgänge, deren Zusammenfassung eine vergangene Beratung als offen beschreibt (``ueberholt``, Issue #2028), neueste
+    zuerst, höchstens ``limit``; nur für ``manage.py zusammenfassungen_nachziehen --ueberholt``. Auswahl wie
+    ``_bestand``.
+    """
+    from hub.ris.selectors import public_consultation_history
+
+    if kommunen is not None and not kommunen:
+        return []
+
+    def pruefen(block: list[OParlPaper], jetzt: datetime) -> list[OParlPaper]:
+        mit_satz = [vorgang for vorgang in block if _offener_stand(vorgang.summary or "")]
+        verlaeufe = public_consultation_history([vorgang.pk for vorgang in mit_satz]) if mit_satz else {}
+        return [vorgang for vorgang in mit_satz if ueberholt(vorgang, verlaeufe.get(vorgang.pk, []), now=jetzt)]
+
+    auswahl = _bestand(kommunen, ab, ohne).filter(summary_prompt_fassung__lt=OHNE_OFFENEN_STAND_AB_FASSUNG)
+    return _blockweise(auswahl, pruefen, limit=limit, now=now)
+
+
+def _blockweise(
+    auswahl: QuerySet[OParlPaper],
+    pruefen: Callable[[list[OParlPaper], datetime], list[OParlPaper]],
+    *,
+    limit: int,
+    now: datetime | None,
+) -> list[OParlPaper]:
+    """Vorgänge der Auswahl, die ``pruefen`` behält, in ihrer Reihenfolge, höchstens ``limit``."""
+    if limit <= 0:
+        return []
     jetzt = now or timezone.now()
     treffer: list[OParlPaper] = []
     block: list[OParlPaper] = []
-
-    def pruefen() -> None:
-        staende = beratungsstaende([vorgang.pk for vorgang in block], now=jetzt)
-        treffer.extend(vorgang for vorgang in block if (vorgang.summary_stand or "") != staende.get(vorgang.pk, ""))
-        block.clear()
-
     for vorgang in auswahl.iterator(chunk_size=STAND_BLOCK):
         block.append(vorgang)
         if len(block) >= STAND_BLOCK:
-            pruefen()
+            treffer.extend(pruefen(block, jetzt))
+            block = []
             if len(treffer) >= limit:
                 break
-    if block and len(treffer) < limit:
-        pruefen()
+    if block:
+        treffer.extend(pruefen(block, jetzt))
     return treffer[:limit]
 
 

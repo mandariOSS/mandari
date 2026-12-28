@@ -34,6 +34,7 @@ from insight_ai.services import zusammenfassung_batch
 from insight_ai.services.prompts import PAPER_SUMMARY_SYSTEM_PROMPT, PROMPT_FASSUNG
 from insight_ai.services.summarizer import SummaryRejectedError, SummaryService
 from insight_ai.services.zusammenfassung_pruefung import (
+    UEBERNAHME_WOERTER,
     Quelle,
     fremde_fraktion,
     fremde_zahl,
@@ -51,7 +52,7 @@ from insight_ai.tests.test_zusammenfassung_claude import (  # noqa: F401 (_saube
     _sauber,
     _vorgang,
 )
-from insight_core.models import OParlBody, OParlPaper, OParlSource
+from insight_core.models import OParlBody, OParlConsultation, OParlMeeting, OParlPaper, OParlSource
 
 
 @pytest.fixture
@@ -151,6 +152,7 @@ def test_uebernahme_und_erlaubte_angaben() -> None:
         "Das Haus mit der Hausnummer 12 wird abgerissen.",
         "Vor dem Neumarkt 12 fehlen Bänke.",
         "Am Lindenhof 12 entsteht ein Neubau.",
+        "Betroffen sind die Grundstücke Haus Uhlenkotten 2 und 4.",
     ],
 )
 def test_hausnummern(text: str) -> None:
@@ -175,6 +177,8 @@ def test_hausnummern(text: str) -> None:
         "Die Stelle ist in der Entgeltgruppe 9 eingruppiert.",
         "Der Bus fährt an der Linie 12 entlang.",
         "Im Wahlkreis 12 wird neu gewählt.",
+        "Im Haus Kannen 12 Plätze mehr als bisher.",
+        "Das Haus Uhlenkotten 2026 neu zu planen, war strittig.",
     ],
 )
 def test_keine_hausnummern(text: str) -> None:
@@ -242,6 +246,22 @@ def _claude(text: str) -> tuple[ClaudeZusammenfassung, _Client]:
     return ClaudeZusammenfassung(_endpunkt(), client=sdk), sdk
 
 
+def _folge(*antworten: str | Exception) -> tuple[ClaudeZusammenfassung, _Client]:
+    """Anbieter, der bei jeder Anfrage die nächste Antwort gibt (als JSON, wie mit Schema verlangt)."""
+    sdk = _Client()
+    folge = iter(antworten)
+    senden = sdk.messages.create
+
+    def create(**params: Any) -> Any:
+        antwort = next(folge)
+        inhalt = json.dumps({"zusammenfassung": antwort, "einfache_sprache": ""}, ensure_ascii=False, default=str)
+        sdk.antwort = antwort if isinstance(antwort, Exception) else _nachricht(inhalt)
+        return senden(**params)
+
+    sdk.messages.create = create
+    return ClaudeZusammenfassung(_endpunkt(), client=sdk), sdk
+
+
 @pytest.mark.django_db
 class TestKlick:
     @pytest.fixture(autouse=True)
@@ -267,6 +287,70 @@ class TestKlick:
             PROMPT_FASSUNG,
         )
         assert eintrag.entwurf.startswith("Die CDU") and eintrag.modell == "claude-haiku-5-5"
+
+    def test_zweiter_versuch_mit_dem_grund(self, body: OParlBody) -> None:
+        """Verworfen: Das Modell bekommt seinen Text und den Grund, der zweite Versuch wird gespeichert (#2028)."""
+        vorgang = _vorgang(body, text="Der Rat beschließt den Bau einer Brücke für 2.500.000 Euro.")
+        falsch, richtig = "Die CDU will eine Brücke bauen.", "Eine neue Brücke soll gebaut werden."
+        anbieter, sdk = _folge(falsch, richtig)
+
+        assert SummaryService(provider=anbieter).generate_summary(vorgang) == richtig
+
+        vorgang.refresh_from_db()
+        assert vorgang.summary == richtig and not VerworfeneZusammenfassung.objects.exists()
+        erste, zweite = sdk.anfragen
+        assert zweite["messages"][0] == erste["messages"][0] and zweite["system"] == erste["system"]
+        assert [nachricht["role"] for nachricht in zweite["messages"]] == ["user", "assistant", "user"]
+        assert falsch in zweite["messages"][1]["content"]
+        assert "<befund>\nNicht in der Quelle: CDU\n</befund>" in zweite["messages"][2]["content"]
+
+    def test_hoechstens_zwei_versuche(self, body: OParlBody) -> None:
+        vorgang = _vorgang(body, text="Der Rat beschließt den Bau einer Brücke.")
+        anbieter, sdk = _folge("Die CDU will bauen.", "Die SPD will bauen.", "Eine Brücke soll gebaut werden.")
+        with pytest.raises(SummaryRejectedError):
+            SummaryService(provider=anbieter).generate_summary(vorgang)
+        assert len(sdk.anfragen) == 2
+        # Festgehalten wird, was am Ende verworfen wurde
+        assert VerworfeneZusammenfassung.objects.get().entwurf == "Die SPD will bauen."
+
+    def test_zweiter_versuch_scheitert_oder_dauert_zu_lange(self, body: OParlBody, monkeypatch: Any) -> None:
+        vorgang = _vorgang(body, text="Der Rat beschließt den Bau einer Brücke.")
+        anbieter, sdk = _folge("Die CDU will bauen.", RuntimeError("weg"))
+        dienst = SummaryService(provider=anbieter)
+        vorbereitung = dienst.vorbereiten(vorgang, einfach=True)
+        assert vorbereitung is not None
+        entwurf = dienst.entwurf_erstellen(vorbereitung, zweiter_versuch=True)
+        assert entwurf.zusammenfassung == "Die CDU will bauen." and entwurf.versuche == 1 and len(sdk.anfragen) == 2
+
+        # Wer schon lange wartet, bekommt keinen zweiten Versuch; die Stichprobe fragt immer nur einmal
+        monkeypatch.setattr("insight_ai.services.summarizer.ZWEITER_VERSUCH_BIS_SEKUNDEN", -1)
+        for zweiter_versuch in (True, False):
+            anbieter, sdk = _folge("Die CDU will bauen.", "Eine Brücke soll gebaut werden.")
+            entwurf = SummaryService(provider=anbieter).entwurf_erstellen(vorbereitung, zweiter_versuch=zweiter_versuch)
+            assert not entwurf.pruefung.bestanden and len(sdk.anfragen) == 1
+
+    def test_stand_satz_der_seite_darf_woertlich_stehen(self, body: OParlBody) -> None:
+        """Den Stand-Satz schreibt mandari selbst; ihn zu wiederholen ist keine Übernahme aus den Dokumenten (#2028)."""
+        vorgang = _vorgang(body, text="Der Rat beschließt den Bau einer Brücke.")
+        sitzung = OParlMeeting.objects.create(
+            external_id="https://ris.example.org/oparl/meeting/brücke",
+            body=body,
+            name="Ausschuss für Verkehr, Bau und Liegenschaften der Stadt",
+            start=timezone.now() - timedelta(days=2),
+        )
+        OParlConsultation.objects.create(
+            external_id="https://ris.example.org/oparl/consultation/brücke",
+            body=body,
+            paper=vorgang,
+            paper_external_id=vorgang.external_id,
+            meeting_external_id=sitzung.external_id,
+        )
+        dienst = SummaryService(provider=_claude("")[0])
+        vorbereitung = dienst.vorbereiten(vorgang)
+        assert vorbereitung is not None
+        satz = next(angabe for angabe in vorbereitung.erlaubt if angabe.startswith("Am "))
+        assert len(satz.split()) > UEBERNAHME_WOERTER and satz in vorbereitung.quelle
+        assert pruefen(f"Eine Brücke soll gebaut werden. {satz}", vorbereitung.pruefquelle()) is None
 
     def test_bestanden_mit_prompt_fassung(self, body: OParlBody) -> None:
         vorgang = _vorgang(body, text="Der Rat beschließt den Bau einer Brücke für 2.500.000 Euro.")

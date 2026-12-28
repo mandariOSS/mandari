@@ -8,7 +8,11 @@ keinen Stand; sie gelten als veraltet, sobald der Vorgang ein Ergebnis hat. Für
 Tagesbatch sie ab dem Stichtag selbst nach; dieser Befehl ist für den übrigen Bestand.
 
     python manage.py zusammenfassungen_nachziehen [--kommune "<Kommune>" …] [--ab JJJJ-MM-TT]
-        [--limit 100] [--hoechstens-usd 5] [--ausfuehren]
+        [--ueberholt] [--limit 100] [--hoechstens-usd 5] [--ausfuehren]
+
+Mit ``--ueberholt`` geht es stattdessen um Zusammenfassungen vor Prompt-Fassung 3, die eine vergangene Beratung noch als
+offen beschreiben („am … angesetzt“, „noch nicht beraten“, ``summary_store.ueberholt``, Issue #2028). Der Tagesbatch
+erzeugt sie nicht von selbst neu.
 
 Ohne ``--ausfuehren`` wird nur gezählt, geplant und geschätzt; nichts geht an die Claude API. Mit ``--ausfuehren``
 reicht ein Lauf genau einen Message Batch ein (halber Preis):
@@ -56,6 +60,11 @@ class Command(BaseCommand):
         )
         parser.add_argument("--ab", type=date.fromisoformat, help="Nur Vorgänge ab diesem Datum (JJJJ-MM-TT)")
         parser.add_argument(
+            "--ueberholt",
+            action="store_true",
+            help="Statt der veralteten solche, die eine vergangene Beratung noch als offen beschreiben",
+        )
+        parser.add_argument(
             "--limit", type=int, default=100, help="Höchstens so viele Vorgänge in diesem Lauf (Standard 100)"
         )
         parser.add_argument(
@@ -90,13 +99,15 @@ class Command(BaseCommand):
             kommunen=kommunen,
             ab=options["ab"],
             hoechstens_usd=options["hoechstens_usd"],
+            ueberholt=options["ueberholt"],
             ausfuehren=ausfuehren,
         )
         if ergebnis.gefunden == 0 and ergebnis.grund:
             self.stdout.write(f"Nichts eingereicht: {ergebnis.grund}")
             return
         self.stdout.write(
-            f"Veraltete Zusammenfassungen (höchstens {limit}): {ergebnis.gefunden} gefunden, "
+            f"{'Überholte' if options['ueberholt'] else 'Veraltete'} Zusammenfassungen (höchstens {limit}): "
+            f"{ergebnis.gefunden} gefunden, "
             f"{ergebnis.anfragen} im Batch, geschätzt höchstens {ergebnis.geschaetzt_usd.quantize(Decimal('0.0001'))} USD"
         )
         if ergebnis.wartend:
