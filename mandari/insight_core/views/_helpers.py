@@ -9,7 +9,7 @@ from typing import Any
 
 from django.core.paginator import Paginator
 from django.db.models import QuerySet
-from django.http import HttpRequest
+from django.http import HttpRequest, HttpResponse
 from django.utils.functional import cached_property
 
 from hub.ris import selectors as ris_selectors
@@ -63,7 +63,9 @@ def _resolve_active_body(request: HttpRequest) -> OParlBody | None:
     return None
 
 
-def link_confirmation(request: HttpRequest, *, title: str, message: str, button: str, icon: str = "mail-check"):
+def link_confirmation(
+    request: HttpRequest, *, title: str, message: str, button: str, icon: str = "mail-check"
+) -> HttpResponse:
     """
     Bestätigungsseite für Links aus E-Mails: Der Aufruf per GET ändert nichts.
 

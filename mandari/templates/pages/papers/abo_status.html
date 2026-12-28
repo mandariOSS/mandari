@@ -1,0 +1,12 @@
+{% extends "base_insight.html" %}
+
+{% block title %}{{ titel }}{% endblock %}
+
+{% block content %}
+{# Antwort auf einen Link aus einer Mail zu einem Vorgang (Issue #2025) #}
+<h1 class="text-[1.75rem] leading-tight font-semibold tracking-tight text-foreground">{{ titel }}</h1>
+<p class="mt-3 max-w-2xl text-[1.0625rem] leading-relaxed text-gray-900 dark:text-gray-100">{{ text }}</p>
+{% if paper %}
+<p class="mt-6"><c-ui.textlink href="{% url 'insight_core:insight:paper_detail' pk=paper.pk %}">{{ betreff|default:"Zum Vorgang" }}</c-ui.textlink></p>
+{% endif %}
+{% endblock %}

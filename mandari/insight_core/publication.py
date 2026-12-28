@@ -294,6 +294,7 @@ DETAIL_PAGES: dict[str, tuple[str, str]] = {
     "question_detail": ("PublicQuestion", "pk"),
     # Feeds und Kalenderdatei eines Eintrags (Issue #1274)
     "paper_feed": ("OParlPaper", "pk"),
+    "vorgang_abo_eintragen": ("OParlPaper", "pk"),
     "organization_feed": ("OParlOrganization", "pk"),
     "meeting_ics": ("OParlMeeting", "pk"),
     # Live-Seite und Kinomodus einer Sitzung samt ihren Teilansichten

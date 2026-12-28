@@ -846,6 +846,7 @@ def test_mails_von_session_und_buergerportal_mit_aktiv_nicht_in_der_anfrage(stan
         "insight_core/services/question_service.py::send_verification_email",
         "insight_core/services/question_service.py::send_moderation_notification",
         "insight_core/services/abos.py::bestaetigung_senden",
+        "insight_core/services/vorgang_abo.py::bestaetigung_senden",
         "insight_core/services/decision_tracking.py::_send",
         "insight_core/services/kontakt.py::senden",
     ):

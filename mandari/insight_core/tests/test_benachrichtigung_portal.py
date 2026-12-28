@@ -44,9 +44,11 @@ from insight_core.models import (
     OParlBody,
     OParlMembership,
     OParlOrganization,
+    OParlPaper,
     OParlPerson,
     OParlSource,
     PublicQuestion,
+    VorgangAbo,
 )
 from insight_core.services import (
     abos,
@@ -55,6 +57,7 @@ from insight_core.services import (
     decision_tracking,
     kontakt,
     question_service,
+    vorgang_abo,
 )
 
 pytestmark = pytest.mark.django_db
@@ -354,6 +357,30 @@ def test_abo_bestaetigung_wird_ereignis_und_erst_das_abonnement_versendet(
     assert _zustellen(spec) == 1
     (bitte,) = _an("abo@example.org")
     assert f"/insight/abo/bestaetigen/{abonnent.token}/" in _text(bitte)
+
+
+def test_vorgangs_abo_bestaetigung_wird_ereignis_und_erst_das_abonnement_versendet(
+    settings: Any, leeres_register: dict[str, Subscriber], welt: dict[str, Any]
+) -> None:
+    """E-Mail bei Neuem zu einem Vorgang (#2025); wer inzwischen bestätigt hat, bekommt keine zweite Bitte."""
+    settings.INSIGHT_VORGANG_MAILS_ENABLED = True
+    spec = _abonnement(settings)
+    vorgang = OParlPaper.objects.create(external_id="vorgang-abo", body=welt["body"], name="Radweg", reference="V/7")
+    abo, _ = vorgang_abo.eintragen(vorgang, "abo@example.org")
+    mail.outbox.clear()
+
+    vorgang_abo.bestaetigung_anfordern(abo, vorgang)
+    assert mail.outbox == []
+    ereignis = _ereignis(benachrichtigung.VORGANG_ABO_BESTAETIGUNG)
+    assert ereignis.payload == {"paper_subscription": str(abo.pk)}
+    _ohne_buergerdaten(ereignis)
+
+    assert _zustellen(spec) == 1
+    (bitte,) = _an("abo@example.org")
+    assert f"/insight/vorgaenge/abo/bestaetigen/{abo.token}/" in _text(bitte)
+
+    VorgangAbo.objects.filter(pk=abo.pk).update(confirmed=True)
+    assert vorgang_abo.bestaetigung_laden({"paper_subscription": str(abo.pk)}, "") is None
 
 
 @pytest.fixture

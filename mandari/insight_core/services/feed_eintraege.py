@@ -311,6 +311,26 @@ def bericht_eintraege(paper: OParlPaper, staende: Iterable[Any], adressen: Adres
     return eintraege
 
 
+def neues_zum_vorgang(paper: OParlPaper, adressen: Adressen, *, body_slug: str = "") -> list[Eintrag]:
+    """
+    Alles, was zu einem Vorgang nach der Vorlage selbst geschah: angesetzte Beratungen, Ergebnisse, Dokumente und
+    Berichte der Verwaltung. Gemeinsame Quelle für den Feed und die E-Mail bei Neuem (``vorgang_abo``).
+    """
+    from . import file_reconcile
+
+    dateien = [
+        datei
+        for datei in paper.files.defer("text_content", "raw_json")
+        if not datei.withdrawn_by_publisher and not file_reconcile.is_blocked(datei)
+    ]
+    beratungen = beratungen_aus_verlauf(ris_selectors.consultation_history(paper))
+    return [
+        *beratung_eintraege(paper, beratungen, adressen, timezone.now(), body_slug=body_slug, mit_terminen=True),
+        *dokument_eintraege(paper, dateien, adressen),
+        *bericht_eintraege(paper, bearbeitungsstand.staende(paper), adressen),
+    ]
+
+
 def vorgaenge_eintraege(papers: Sequence[OParlPaper], adressen: Adressen, *, body_slug: str = "") -> list[Eintrag]:
     """
     Listen und Suche: je Vorgang die Vorlage und die Beratungen mit Ergebnis.

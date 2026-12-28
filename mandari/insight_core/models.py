@@ -7,7 +7,7 @@ Migriert von SQLAlchemy zu Django ORM.
 
 import re
 import uuid
-from typing import Any
+from typing import Any, ClassVar
 
 from django.core.exceptions import ValidationError
 from django.core.validators import (
@@ -3314,35 +3314,62 @@ class SubscriptionAlert(models.Model):
 ABO_EMAIL_INDEX_ZWECK = "insight-beschluss-abo-email"
 
 
-def abo_email_index(email: str | None) -> str | None:
-    """Blind-Index der Adresse eines Beschluss-Abos: klein geschrieben, ohne Rand; leer bleibt leer."""
+def abo_email_index(email: str | None, zweck: str = ABO_EMAIL_INDEX_ZWECK) -> str | None:
+    """Blind-Index der Adresse eines Abos (Standard: Beschluss-Abo): klein geschrieben, ohne Rand; leer bleibt leer."""
     wert = str(email or "").strip().lower()
-    return blind_index_plattform(wert, zweck=ABO_EMAIL_INDEX_ZWECK) if wert else None
+    return blind_index_plattform(wert, zweck=zweck) if wert else None
 
 
-class DecisionSubscription(models.Model):
+class AdressAbo(models.Model):
     """
-    Abo eines einzelnen Beschlusses im öffentlichen Beschluss-Tracking (Issue #48).
-    Double-Opt-In wie beim Insight-Digest; keine Anmeldung nötig.
+    Abo per E-Mail-Adresse ohne Konto (Double-Opt-in): die Adresse verschlüsselt mit einem Schlüssel je Abo im Tresor
+    (Issue #1696), gefunden über ``email_index``. Der Zweck des Index ist je Art verschieden: Aus den Tabellen lässt
+    sich nicht ablesen, dass dieselbe Person Beschlüsse und Vorgänge abonniert hat.
     """
+
+    EMAIL_INDEX_ZWECK: ClassVar[str]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    # Bürgerdaten (Issue #1696): verschlüsselt mit einem Schlüssel je Abo im Tresor, gefunden über ``email_index``
     email = VerschluesseltesTextfeld(max_length=254, einzeilig=True, validators=[validate_email], person=SELBST)
-    #: Blind-Index der klein geschriebenen Adresse (``abo_email_index``); eindeutig je Tagesordnungspunkt
+    #: Blind-Index der klein geschriebenen Adresse (``abo_email_index``); eindeutig je abonniertem Objekt
     email_index = models.CharField(max_length=64, null=True, blank=True, editable=False)
-    agenda_item = models.ForeignKey(
-        "session.SessionAgendaItem", on_delete=models.CASCADE, related_name="insight_subscriptions"
-    )
     token = models.UUIDField(unique=True, default=uuid.uuid4)
     confirmed = models.BooleanField(default=False)
     confirmed_at = models.DateTimeField(null=True, blank=True)
-    unsubscribed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     #: Schlüssel dieses Abos im Tresor; mit dem Abo gelöscht, wird er vernichtet
     personenschluessel = PersonenschluesselFeld(
         null=True, blank=True, unique=True, editable=False, verbose_name="Personenschlüssel (Kennung)"
     )
+
+    class Meta:
+        abstract = True
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        """Index der Adresse immer mitschreiben, auch am Dienst vorbei (Admin, Shell)."""
+        if "email" in self.get_deferred_fields() or isinstance(self.email, Unlesbar):
+            # Adresse nicht geladen oder ihr Schlüssel gerade nicht zu haben: Index bleibt wie gespeichert
+            super().save(*args, **kwargs)
+            return
+        self.email_index = abo_email_index(self.email, self.EMAIL_INDEX_ZWECK)
+        update_fields = kwargs.get("update_fields")
+        if update_fields is not None and "email" in update_fields and "email_index" not in update_fields:
+            kwargs["update_fields"] = [*update_fields, "email_index"]
+        super().save(*args, **kwargs)
+
+
+class DecisionSubscription(AdressAbo):
+    """
+    Abo eines einzelnen Beschlusses im öffentlichen Beschluss-Tracking (Issue #48).
+    Double-Opt-In wie beim Insight-Digest; keine Anmeldung nötig.
+    """
+
+    EMAIL_INDEX_ZWECK = ABO_EMAIL_INDEX_ZWECK
+
+    agenda_item = models.ForeignKey(
+        "session.SessionAgendaItem", on_delete=models.CASCADE, related_name="insight_subscriptions"
+    )
+    unsubscribed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         db_table = "insight_decision_subscriptions"
@@ -3352,24 +3379,39 @@ class DecisionSubscription(models.Model):
             models.UniqueConstraint(fields=["agenda_item", "email_index"], name="uniq_decision_subscription_index")
         ]
 
-    def save(self, *args: Any, **kwargs: Any) -> None:
-        """Index der Adresse immer mitschreiben, auch am Dienst vorbei (Admin, Shell)."""
-        if "email" in self.get_deferred_fields() or isinstance(self.email, Unlesbar):
-            # Adresse nicht geladen oder ihr Schlüssel gerade nicht zu haben: Index bleibt wie gespeichert
-            super().save(*args, **kwargs)
-            return
-        self.email_index = abo_email_index(self.email)
-        update_fields = kwargs.get("update_fields")
-        if update_fields is not None and "email" in update_fields and "email_index" not in update_fields:
-            kwargs["update_fields"] = [*update_fields, "email_index"]
-        super().save(*args, **kwargs)
-
     def __str__(self):
         return f"{self.email} → {self.agenda_item_id}"
 
     @property
     def is_active(self):
         return self.confirmed and self.unsubscribed_at is None
+
+
+class VorgangAbo(AdressAbo):
+    """
+    E-Mail bei Neuem zu einem Vorgang (Issue #2025, ``services/vorgang_abo.py``). Abmelden löscht die Zeile.
+
+    ``gemeldet`` sind die Kennungen der Ereignisse, die die Person schon kennt (``services/feed_eintraege.py``): Alles
+    andere steht in der nächsten Mail. ``zuletzt_am`` ist der Tag der letzten Mail, je Adresse geht höchstens eine am
+    Tag raus. Vorgang als Kennung wie bei ``VorgangUrheber``.
+    """
+
+    EMAIL_INDEX_ZWECK = "insight-vorgang-abo-email"
+
+    paper_id = models.UUIDField("Vorgang", db_index=True)
+    gemeldet = models.JSONField("Schon gemeldet", default=list, blank=True)
+    zuletzt_am = models.DateField("Letzte Mail am", null=True, blank=True)
+
+    class Meta:
+        db_table = "insight_vorgang_abo"
+        verbose_name = "Vorgangs-Abo"
+        verbose_name_plural = "Vorgangs-Abos"
+        constraints = [
+            models.UniqueConstraint(fields=["paper_id", "email_index"], name="uniq_vorgang_abo_index"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Vorgangs-Abo {self.pk} ({'bestätigt' if self.confirmed else 'unbestätigt'})"
 
 
 class DigestLog(models.Model):

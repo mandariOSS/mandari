@@ -2586,7 +2586,8 @@ Ausgabe steht im Protokoll des Workers (`docker compose logs worker`).
 | `befehl:einreichung_aufraeumen` | stündlich :25 | nicht eingereichte Anlagen des Profils Einreichung nach ihrem Ablauf löschen (Issue #1228) |
 | `befehl:build_meeting_packages` | jede Minute | Sitzungsmappen (Issue #218): `--limit 5 --max-seconds 240` |
 
-Dazu die Zeitpläne aus dem Abschnitt „Worker“ (Fraktionssitzungen, Verortung, Aufräumen).
+Dazu die Zeitpläne aus dem Abschnitt „Worker“ (Fraktionssitzungen, Verortung, Aufräumen) und täglich um 07:15 die
+E-Mails bei Neuem zu einem Vorgang (nur mit `INSIGHT_VORGANG_MAILS_ENABLED`, `docs/INSIGHT.md`, Abschnitt 7).
 `python manage.py events_scheduler --list` zeigt alle mit dem zuletzt geplanten Termin; von Hand
 läuft ein Befehl weiter mit `docker compose exec worker python manage.py <befehl> --trotz-zeitplan`.
 Aufrufe, die nur lesen oder berichten, laufen immer: `--dry-run`, `check_source_health --report`, `datenabgleich --report`,

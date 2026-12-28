@@ -1305,6 +1305,13 @@ INSIGHT_SUBSCRIPTIONS_ENABLED = os.environ.get("INSIGHT_SUBSCRIPTIONS_ENABLED", 
     "1",
     "yes",
 )
+# E-Mail bei Neuem zu einem Vorgang (Issue #2025): Formular auf der Vorgangsseite, Mail morgens über den Zeitplan
+# vorgang_abos_versenden. Standard aus; Abmelden bleibt immer möglich.
+INSIGHT_VORGANG_MAILS_ENABLED = os.environ.get("INSIGHT_VORGANG_MAILS_ENABLED", "false").lower() in (
+    "true",
+    "1",
+    "yes",
+)
 # Ratsfragen im Bürgerportal (/insight/fragen/, send_question_reminders, Issue #734). Standard aus
 # (pausiert, bis die Funktion neu aufgebaut ist): Bisherige Fragen bleiben lesbar, es lassen sich
 # keine neuen stellen, keine Mails, keine Erinnerungen, keine Antwortquoten.

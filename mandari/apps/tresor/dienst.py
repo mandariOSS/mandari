@@ -51,6 +51,7 @@ INHABER: dict[str, str] = {
     # Bürgerdaten in Insight: Schlüssel je Anfrage bzw. Abo (Issue #1696)
     "insight_core.ContactRequest": Vernichtung.Anlass.BUERGERDATEN_GELOESCHT,
     "insight_core.DecisionSubscription": Vernichtung.Anlass.BUERGERDATEN_GELOESCHT,
+    "insight_core.VorgangAbo": Vernichtung.Anlass.BUERGERDATEN_GELOESCHT,
 }
 INHABER_MODELLE: tuple[str, ...] = tuple(INHABER)
 

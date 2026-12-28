@@ -35,7 +35,7 @@
     </p>
     <div class="mt-6 flex flex-wrap items-center gap-2">
         {% include "components/bookmark_star.html" with entity_type="paper" entity_id=paper.id size="lg" %}
-        {% if abo_feed %}<c-insight.kopf-aktion href="{{ abo_feed.hilfe }}" icon="rss" kurz="Abonnieren" rel="nofollow" data-testid="vorgang-abonnieren">Neues zu diesem Vorgang abonnieren</c-insight.kopf-aktion>{% endif %}
+        {% if mail_abo %}<c-insight.kopf-aktion href="#mail-abo" icon="mail" data-testid="vorgang-mail-abo">E-Mail bei Neuem</c-insight.kopf-aktion>{% elif abo_feed %}<c-insight.kopf-aktion href="{{ abo_feed.hilfe }}" icon="rss" kurz="Abonnieren" rel="nofollow" data-testid="vorgang-abonnieren">Neues zu diesem Vorgang abonnieren</c-insight.kopf-aktion>{% endif %}
         {% if not paper.summary and files %}
         <div id="summary-action">
             <button type="button" hx-post="{% url 'insight_core:insight:paper_summary' paper.id %}"
@@ -73,6 +73,8 @@
             <p class="mt-3 text-gray-700 dark:text-gray-300">Zu diesem Vorgang sind keine Dokumente veröffentlicht.</p>
             {% endif %}
         </section>
+
+        {% if mail_abo %}{% include "pages/papers/_mail_abo.html" %}{% endif %}
 
         {% if aehnliche_vorgaenge or aehnliche_punkte %}{% include "pages/papers/_aehnliche.html" %}{% endif %}
 

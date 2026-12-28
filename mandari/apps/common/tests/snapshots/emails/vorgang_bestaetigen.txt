@@ -1,0 +1,14 @@
+# Bitte bestätigen
+
+Sie möchten eine E-Mail bekommen, wenn es Neues zu diesem Vorgang gibt:
+
+Radweg an der Uferstraße
+Stadt Musterstadt
+
+[Ja, E-Mails schicken](https://mandari.example/insight/vorgaenge/abo/bestaetigen/00000000-0000-0000-0000-000000000331/)
+
+Sie haben das nicht angefordert? Dann müssen Sie nichts tun: Ohne Bestätigung löschen wir Ihre Adresse nach 14 Tagen.
+
+[Vorgang ansehen](https://mandari.example/insight/vorgaenge/00000000-0000-0000-0000-000000000332/)
+
+mandari — Open Source unter AGPL-3.0-or-later, © Sven Konopka · [Datenschutz](https://mandari.de/datenschutz/) · [Impressum](https://mandari.de/impressum/)

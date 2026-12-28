@@ -345,6 +345,7 @@ ENCRYPTED_FIELDS += (
         "user_agent",
     ),
     *_person("insight_core.DecisionSubscription", "email"),
+    *_person("insight_core.VorgangAbo", "email"),
 )
 
 

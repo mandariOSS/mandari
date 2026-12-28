@@ -194,6 +194,39 @@ def insight_confirm(org: Any, make_member: Any) -> dict[str, Any]:
     }
 
 
+def vorgang_bestaetigen(org: Any, make_member: Any) -> dict[str, Any]:
+    return {
+        "betreff": "Radweg an der Uferstraße",
+        "kommune": "Stadt Musterstadt",
+        "confirm_url": f"{SITE_URL}/insight/vorgaenge/abo/bestaetigen/{_uuid(0x331)}/",
+        "vorgang_url": f"{SITE_URL}/insight/vorgaenge/{_uuid(0x332)}/",
+        "tage": 14,
+    }
+
+
+def vorgang_neues(org: Any, make_member: Any) -> dict[str, Any]:
+    """Sammelmail zu zwei Vorgängen, einer davon mit mehr Neuem, als in die Mail passt."""
+
+    def block(n: int, betreff: str, weitere: int, *ereignisse: str) -> dict[str, Any]:
+        return {
+            "betreff": betreff,
+            "kommune": "Stadt Musterstadt",
+            "adresse": f"{SITE_URL}/insight/vorgaenge/{_uuid(0x340 + n)}/",
+            "ereignisse": [{"titel": text, "zusammenfassung": text} for text in ereignisse],
+            "weitere": weitere,
+            "abmelden": f"{SITE_URL}/insight/vorgaenge/abo/abmelden/{_uuid(0x350 + n)}/",
+        }
+
+    return {
+        "betreff": "Neues zu 2 Vorgängen",
+        "bloecke": [
+            block(1, "Radweg an der Uferstraße", 0, "Der Rat hat am 11.03.2027 einstimmig beschlossen."),
+            block(2, "Mehr Trinkbrunnen", 3, "Neues Dokument zum Vorgang: Stellungnahme der Verwaltung"),
+        ],
+        "alle_abmelden": f"{SITE_URL}/insight/vorgaenge/abo/abmelden/alle/kennung/",
+    }
+
+
 def insight_digest(org: Any, make_member: Any) -> dict[str, Any]:
     from insight_core.models import SubscriptionAlert
 
@@ -771,6 +804,8 @@ CASES = [
     MailCase("contact_notification", "emails/contact/notification.html", contact_notification),
     MailCase("decisions_confirm", "emails/decisions/confirm.html", decisions_confirm),
     MailCase("decisions_status", "emails/decisions/status.html", decisions_status),
+    MailCase("vorgang_bestaetigen", "emails/vorgang/bestaetigen.html", vorgang_bestaetigen),
+    MailCase("vorgang_neues", "emails/vorgang/neues.html", vorgang_neues),
     MailCase("insight_confirm", "emails/insight_confirm.html", insight_confirm),
     MailCase("insight_digest", "emails/insight_digest.html", insight_digest),
     MailCase("monitoring_source_health", "emails/monitoring/source_health.html", monitoring_source_health),

@@ -5,7 +5,7 @@ Abonnement ``insight.benachrichtigung`` (Issue #529): Mails des Bürgerportals a
 Die Regeln (``REGELN``) lesen den Stand beim Versand: Eine Ratsfrage, die inzwischen in einem anderen Stand ist (etwa
 schon freigeschaltet, als die Bitte um Bestätigung rausgehen soll), ein bestätigtes Abo oder ein Beschluss, der nicht
 mehr öffentlich ist, lösen nichts mehr aus; pausierte Ratsfragen (``INSIGHT_QUESTIONS_ENABLED``) auch nicht. Was die
-Mails enthalten, bestimmen dieselben Funktionen wie ohne Abonnement (``question_service``, ``abos``,
+Mails enthalten, bestimmen dieselben Funktionen wie ohne Abonnement (``question_service``, ``abos``, ``vorgang_abo``,
 ``decision_tracking``). Ablauf, Schatten und Idempotenz: ``apps.common.mail.ereignisse``; Schalter und Ereignisse:
 ``benachrichtigung``.
 """
@@ -21,7 +21,7 @@ from django.tasks import task
 from apps.common.mail import ereignisse
 from apps.common.mail.ereignisse import Regel
 
-from . import abos, benachrichtigung, decision_tracking, question_service
+from . import abos, benachrichtigung, decision_tracking, question_service, vorgang_abo
 
 if TYPE_CHECKING:
     from apps.events.models import Event
@@ -124,6 +124,14 @@ def abo_senden(subscriber: Any, nutzlast: Mapping[str, Any], schluessel: str) ->
     abos.bestaetigung_senden(subscriber, idempotency_key=schluessel)
 
 
+# --- E-Mail bei Neuem zu einem Vorgang -----------------------------------------------------------------------------
+
+
+def vorgang_abo_senden(bezug: Any, nutzlast: Mapping[str, Any], schluessel: str) -> None:
+    abo, paper = bezug
+    vorgang_abo.bestaetigung_senden(abo, paper, idempotency_key=schluessel)
+
+
 # --- Beschluss-Tracking (Laden und Versenden in ``decision_tracking``: nur dort sind Session-Beschlüsse lesbar) -----
 
 
@@ -146,6 +154,7 @@ REGELN: Final[Mapping[str, Regel]] = {
     "portal.question.answer_published": Regel(antwort_freigeschaltet_laden, antwort_freigeschaltet_senden),
     "portal.question.reminder_requested": Regel(erinnerung_laden, erinnerung_senden),
     "portal.subscriber.confirmation_requested": Regel(abo_laden, abo_senden),
+    "portal.paper_subscription.confirmation_requested": Regel(vorgang_abo.bestaetigung_laden, vorgang_abo_senden),
     "portal.decision_subscription.confirmation_requested": Regel(
         decision_tracking.bestaetigung_laden, beschluss_abo_senden
     ),
