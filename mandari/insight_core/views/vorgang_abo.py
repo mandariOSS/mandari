@@ -61,13 +61,13 @@ def vorgang_abo_eintragen(request: HttpRequest, pk: uuid.UUID) -> HttpResponse:
         return _nicht_eingetragen(request, text, paper, status=429)
     abo, aktiv = vorgang_abo.eintragen(paper, email)
     if not aktiv and not throttle.mail_address_exceeded(email):
-        vorgang_abo.bestaetigung_senden(abo, paper)
+        vorgang_abo.bestaetigung_anfordern(abo, paper)
     return _status(
         request,
         "Bitte noch bestätigen",
-        "Ist die Adresse für diesen Vorgang noch nicht eingetragen, haben wir Ihnen gerade eine E-Mail mit einem Link "
-        "geschickt. Erst nach dem Klick darauf schreiben wir Ihnen. Nichts angekommen? Dann hilft ein Blick in den "
-        "Spam-Ordner.",
+        "Ist die Adresse für diesen Vorgang noch nicht eingetragen, bekommen Sie gleich eine E-Mail mit einem Link. Erst "
+        "nach dem Klick darauf schreiben wir Ihnen. Nichts angekommen? Dann sehen Sie bitte im Spam-Ordner nach oder "
+        "tragen Sie sich später noch einmal ein.",
         paper,
     )
 
@@ -101,24 +101,35 @@ def vorgang_abo_bestaetigen(request: HttpRequest, token: uuid.UUID) -> HttpRespo
     )
 
 
-# Ohne CSRF-Prüfung: Mailprogramme melden mit einem Klick ab (RFC 8058), ohne Cookies. Das Token steht nur in der Mail
-# und erlaubt nichts anderes.
+def _abmelden_fragen(request: HttpRequest, frage: str) -> HttpResponse:
+    return link_confirmation(request, title="E-Mails abbestellen", message=frage, button="Abbestellen", icon="bell-off")
+
+
+# Ohne CSRF-Prüfung: Mailprogramme melden mit einem Klick ab (RFC 8058), ohne Cookies. Token und Kennung stehen
+# nur in der Mail und erlauben nichts anderes.
 @csrf_exempt
 @require_http_methods(["GET", "POST"])
 def vorgang_abo_abmelden(request: HttpRequest, token: uuid.UUID) -> HttpResponse:
-    """GET fragt nach, POST beendet das Abo; mit ``?alle=1`` jedes dieser Adresse. Geht auch ohne den Schalter."""
+    """GET fragt nach, POST beendet das Abo. Geht auch ohne den Schalter."""
     abo, paper = _abo(token)
     if abo is None:
         return _status(request, "Schon abgemeldet", "Diese Benachrichtigung gibt es nicht mehr.")
-    alle = request.GET.get("alle") == "1"
     if request.method == "GET":
-        frage = (
-            "Möchten Sie zu keinem Vorgang mehr E-Mails bekommen?"
-            if alle or paper is None
-            else f"Möchten Sie zum Vorgang „{betreff(paper)}“ keine E-Mails mehr bekommen?"
-        )
-        return link_confirmation(
-            request, title="E-Mails abbestellen", message=frage, button="Abbestellen", icon="bell-off"
-        )
-    vorgang_abo.beenden(abo, alle=alle or paper is None)
-    return _status(request, "Abbestellt", "Sie bekommen keine E-Mails mehr. Ihre Adresse haben wir gelöscht.", paper)
+        vorgang = f"zum Vorgang „{betreff(paper)}“" if paper is not None else "zu diesem Vorgang"
+        return _abmelden_fragen(request, f"Möchten Sie {vorgang} keine E-Mails mehr bekommen?")
+    vorgang_abo.beenden(abo)
+    text = "Zu diesem Vorgang bekommen Sie keine E-Mails mehr. Ihre Adresse haben wir hier gelöscht."
+    return _status(request, "Abbestellt", text, paper)
+
+
+@csrf_exempt
+@require_http_methods(["GET", "POST"])
+def vorgang_abo_alle_abmelden(request: HttpRequest, kennung: str) -> HttpResponse:
+    """Wie :func:`vorgang_abo_abmelden`, für jedes Abo der Adresse; ``kennung`` ist signiert und steht nur in der Mail."""
+    abos = vorgang_abo.alle_der_adresse(kennung)
+    if not abos.exists():
+        return _status(request, "Schon abgemeldet", "Zu dieser Adresse gibt es keine Benachrichtigungen mehr.")
+    if request.method == "GET":
+        return _abmelden_fragen(request, "Möchten Sie zu keinem Vorgang mehr E-Mails bekommen?")
+    vorgang_abo.alle_beenden(abos)
+    return _status(request, "Abbestellt", "Sie bekommen keine E-Mails mehr. Ihre Adresse haben wir gelöscht.")

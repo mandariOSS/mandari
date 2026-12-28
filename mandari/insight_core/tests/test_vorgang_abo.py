@@ -20,6 +20,9 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.common import mail as mailversand
+from apps.common.mail.outbox import VERWORFEN_VOR_VERSAND
+from apps.common.models import MailOutbox
+from apps.events.task_runner import run_pending
 from insight_core import schedules
 from insight_core.models import (
     OParlAgendaItem,
@@ -254,6 +257,35 @@ class TestVersand:
         assert vorgang_abo.versenden() == 1
         assert {m.to[0] for m in mail.outbox} == {ADRESSE, "max@example.org"}
 
+    def test_tagesgrenze_gilt_nach_einer_abmeldung_weiter(self, brunnen: OParlPaper, radweg: OParlPaper) -> None:
+        abo = _abo(brunnen)
+        _abo(radweg)
+        _dokument(brunnen, "Stellungnahme", timezone.localdate())
+        assert vorgang_abo.versenden() == 1
+        vorgang_abo.beenden(abo)
+        _dokument(radweg, "Gutachten", timezone.localdate())
+        assert vorgang_abo.versenden() == 0
+        assert vorgang_abo.versenden(timezone.now() + timedelta(days=1)) == 1
+
+    def test_postausgang_verwirft_mails_an_abgemeldete(
+        self, settings: Any, brunnen: OParlPaper, radweg: OParlPaper
+    ) -> None:
+        settings.TASKS = {
+            **settings.TASKS,
+            "default": {**settings.TASKS["default"], "BACKEND": "apps.events.tasks_backend.JournalBackend"},
+        }
+        settings.MAIL_QUEUE = [vorgang_abo.KIND]
+        _abo(brunnen)
+        _abo(radweg)
+        bleibt = _abo(brunnen, "max@example.org")
+        for paper in (brunnen, radweg):
+            _dokument(paper, "Stellungnahme", timezone.localdate())
+        assert vorgang_abo.versenden() == 2 and not mail.outbox
+        VorgangAbo.objects.exclude(pk=bleibt.pk).delete()
+        run_pending()
+        assert [m.to for m in mail.outbox] == [["max@example.org"]]
+        assert MailOutbox.objects.filter(error_code=VERWORFEN_VOR_VERSAND).count() == 1
+
     def test_viele_ereignisse_werden_begrenzt(self, brunnen: OParlPaper) -> None:
         _abo(brunnen)
         for n in range(vorgang_abo.JE_VORGANG + 2):
@@ -276,12 +308,23 @@ class TestAbmelden:
     def test_ein_klick_im_mailprogramm_beendet_alle_dieser_adresse(
         self, brunnen: OParlPaper, radweg: OParlPaper
     ) -> None:
+        """Auch wenn das Abo, um das es in der Mail geht, schon einzeln beendet ist."""
         abo = _abo(brunnen)
         _abo(radweg)
         fremd = _abo(radweg, "max@example.org")
+        _dokument(brunnen, "Stellungnahme", timezone.localdate())
+        vorgang_abo.versenden()
+        alle = mail.outbox[0].extra_headers["List-Unsubscribe"].strip("<>")
+        assert alle in mail.outbox[0].body
+
+        Client().post(_link("vorgang_abo_abmelden", abo))
+        assert VorgangAbo.objects.count() == 2
         streng = Client(enforce_csrf_checks=True)
-        antwort = streng.post(_link("vorgang_abo_abmelden", abo) + "?alle=1", {"List-Unsubscribe": "One-Click"})
-        assert antwort.status_code == 200
+        assert "zu keinem Vorgang mehr" in streng.get(alle).content.decode()
+        assert streng.post(alle, {"List-Unsubscribe": "One-Click"}).status_code == 200
+        assert list(VorgangAbo.objects.all()) == [fremd]
+        for link in (alle, alle.replace("/alle/", "/alle/x")):
+            assert "Schon abgemeldet" in streng.post(link).content.decode()
         assert list(VorgangAbo.objects.all()) == [fremd]
 
     def test_zeitplan_loescht_unbestaetigte(self, settings: Any, brunnen: OParlPaper, radweg: OParlPaper) -> None:

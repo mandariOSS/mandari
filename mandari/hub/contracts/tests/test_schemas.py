@@ -83,6 +83,7 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "portal.question.answer_published": (EVENT, "apps.portal", frozenset({INTERN})),
     "portal.question.reminder_requested": (EVENT, "apps.portal", frozenset({INTERN})),
     "portal.subscriber.confirmation_requested": (EVENT, "apps.portal", frozenset({INTERN})),
+    "portal.paper_subscription.confirmation_requested": (EVENT, "apps.portal", frozenset({INTERN})),
     "portal.decision_subscription.confirmation_requested": (EVENT, "apps.portal", frozenset({INTERN})),
     "portal.decision.implementation_changed": (EVENT, "apps.portal", frozenset({INTERN})),
     "work.document.status_changed": (EVENT, "apps.work", frozenset({INTERN})),

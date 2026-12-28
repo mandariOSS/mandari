@@ -25,6 +25,7 @@ die diese Person nennen, im Journal geleert.
 | `invitation.acknowledge` | Befehl | 1 | `apps.session` | personenbezogen | Empfang einer Ladung bestätigen |
 | `portal.decision.implementation_changed` | Ereignis | 1 | `apps.portal` | intern | Umsetzungsstand eines Beschlusses geändert |
 | `portal.decision_subscription.confirmation_requested` | Ereignis | 1 | `apps.portal` | intern | Bestätigung eines Beschluss-Abos angefordert |
+| `portal.paper_subscription.confirmation_requested` | Ereignis | 1 | `apps.portal` | intern | Bestätigung eines Vorgangs-Abos angefordert |
 | `portal.question.answer_published` | Ereignis | 1 | `apps.portal` | intern | Antwort auf Ratsfrage freigeschaltet |
 | `portal.question.answered` | Ereignis | 1 | `apps.portal` | intern | Ratsfrage beantwortet |
 | `portal.question.published` | Ereignis | 1 | `apps.portal` | intern | Ratsfrage freigeschaltet |
@@ -786,6 +787,28 @@ Beispiel 1:
 ```json
 {
   "decision_subscription": "5b1d7a3e-2c4f-4e8a-9b6d-0f1e2d3c4b5a"
+}
+```
+
+### portal.paper_subscription.confirmation_requested v1
+
+**Bestätigung eines Vorgangs-Abos angefordert.** Eine E-Mail bei Neuem zu einem Vorgang wurde im Bürgerportal angefragt und wartet auf die Bestätigung aus dem Postfach (Double-Opt-in). Aggregat: VorgangAbo. Nur Kennungen, nie Adressen; die Mail liest sie beim Versand (Abonnement insight.benachrichtigung, Issue #2025).
+
+- Art: Ereignis
+- Eigentümer: `apps.portal`
+- Sichtbarkeit: intern
+- Schema: [`portal.paper_subscription.confirmation_requested/v1.json`](../mandari/hub/contracts/schemas/portal.paper_subscription.confirmation_requested/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `paper_subscription` | ja | Zeichenkette (uuid) | Kennung des Abos (VorgangAbo). |
+| `sent_in_request` | nein | Konstante `true` | Nur im Schattenbetrieb: Die Anfrage hat die Mail selbst versendet; das Abonnement vergleicht nur und versendet nichts. |
+
+Beispiel 1:
+
+```json
+{
+  "paper_subscription": "5b1d7a3e-2c4f-4e8a-9b6d-0f1e2d3c4b5a"
 }
 ```
 

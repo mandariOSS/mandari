@@ -9,10 +9,12 @@ sich, welche die Person kennt. Mit der Bestätigung gilt alles bis dahin als bek
 **Versand:** Der Zeitplan ``vorgang_abos_versenden`` läuft morgens. Je Adresse geht höchstens eine Mail am Tag raus
 (``zuletzt_am``), auch bei mehreren Vorgängen. Ereignisse, die mehr als ``NEU_TAGE`` zurückliegen, meldet er nicht: Holt der Abruf einen
 alten Bestand nach, ist das keine Neuigkeit. Zurückgenommene Vorgänge und Kommunen, die pausiert, zurückgenommen oder
-im Archiv sind, bleiben still.
+im Archiv sind, bleiben still. Liegt die Mail im Postausgang, prüft :func:`noch_zustellen` vor dem Versand, ob es das
+Abo noch gibt.
 
 **Daten:** Adresse verschlüsselt mit eigenem Schlüssel je Abo (``models.AdressAbo``). Abmelden löscht das Abo samt
-Schlüssel sofort, ein unbestätigtes löscht :func:`aufraeumen` nach ``UNBESTAETIGT_TAGE``.
+Schlüssel sofort, ein unbestätigtes löscht :func:`aufraeumen` nach ``UNBESTAETIGT_TAGE``. Der Link „Alle abbestellen“
+trägt den signierten Index der Adresse statt des Tokens eines Abos: Er gilt auch, wenn dieses Abo schon beendet ist.
 
 Schalter ``INSIGHT_VORGANG_MAILS_ENABLED`` (Standard aus): Ohne ihn gibt es weder Formular noch Mails; Abmelden geht
 immer.
@@ -22,25 +24,28 @@ from __future__ import annotations
 
 import logging
 import uuid
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from itertools import groupby
 from typing import Any, Final
 
 from django.conf import settings
+from django.core import signing
 from django.db import transaction
+from django.db.models import QuerySet
 from django.urls import reverse
 from django.utils import timezone
 
 from apps.common import mail
 from apps.common.email import render_email
 from apps.common.feldverschluesselung import Unlesbar
+from apps.common.mail import ereignisse as mailereignisse
 from hub.ris import selectors as ris_selectors
 
 from .. import publication
 from ..models import OParlPaper, VorgangAbo, abo_email_index
-from . import feed_eintraege
+from . import benachrichtigung, feed_eintraege
 from .feeds import Eintrag, text
 
 logger = logging.getLogger(__name__)
@@ -53,6 +58,10 @@ UNBESTAETIGT_TAGE: Final = 14
 #: So viele Ereignisse je Vorgang stehen in einer Mail; der Rest steht auf der Seite
 JE_VORGANG: Final = 10
 _BETREFF_ZEICHEN: Final = 90
+#: Abos im Bezug einer Mail (``noch_zustellen``): je 33 Zeichen, die Spalte fasst 255
+_ABOS_IM_BEZUG: Final = 7
+_NEUES: Final = "neues"
+_ALLE_SALT: Final = "insight.vorgang.alle-abmelden"
 
 
 @dataclass(frozen=True)
@@ -87,6 +96,11 @@ def _link(name: str, token: uuid.UUID) -> str:
     return _basis() + reverse(f"insight_core:insight:{name}", kwargs={"token": token})
 
 
+def _alle_link(email_index: str) -> str:
+    kennung = signing.dumps(email_index, salt=_ALLE_SALT)
+    return _basis() + reverse("insight_core:insight:vorgang_abo_alle_abmelden", kwargs={"kennung": kennung})
+
+
 def _ereignisse(paper: OParlPaper) -> list[Eintrag]:
     return feed_eintraege.neues_zum_vorgang(
         paper, feed_eintraege.Adressen(_basis()), body_slug=(paper.body.slug or "") if paper.body else ""
@@ -106,8 +120,28 @@ def eintragen(paper: OParlPaper, email: str) -> tuple[VorgangAbo, bool]:
     return abo, abo.confirmed
 
 
-def bestaetigung_senden(abo: VorgangAbo, paper: OParlPaper) -> bool:
-    """Mail mit dem Bestätigungslink; ``False``, wenn sie nicht rausging (dann lässt sie sich neu anfordern)."""
+def bestaetigung_anfordern(abo: VorgangAbo, paper: OParlPaper) -> None:
+    """Um Bestätigung bitten: als Ereignis für das Abonnement ``insight.benachrichtigung`` oder gleich per Mail."""
+    if benachrichtigung.vorgang_abo(benachrichtigung.VORGANG_ABO_BESTAETIGUNG, abo, paper.body_id):
+        return
+    bestaetigung_senden(abo, paper)
+
+
+def bestaetigung_laden(nutzlast: Mapping[str, Any], ausloeser: str) -> tuple[VorgangAbo, OParlPaper] | None:
+    """Abonnement: das Abo, solange es auf die Bestätigung wartet und zum Vorgang noch Mails möglich sind."""
+    abo = VorgangAbo.objects.filter(pk=str(nutzlast.get("paper_subscription") or ""), confirmed=False).first()
+    paper = ris_selectors.paper_by_id(abo.paper_id) if abo is not None else None
+    if abo is None or paper is None or not eingeschaltet() or not abonnierbar(paper):
+        return None
+    mailereignisse.lesbar(abo.email)
+    return abo, paper
+
+
+def bestaetigung_senden(abo: VorgangAbo, paper: OParlPaper, *, idempotency_key: str | None = None) -> bool:
+    """
+    Mail mit dem Bestätigungslink; ``False``, wenn sie nicht rausging (dann lässt sie sich neu anfordern). Aus dem
+    Abonnement (``idempotency_key``) geht ein Fehler an den Auftrag, der dann wiederholt wird.
+    """
     kontext = {
         "betreff": feed_eintraege.betreff(paper),
         "kommune": paper.body.get_display_name() if paper.body else "",
@@ -123,7 +157,8 @@ def bestaetigung_senden(abo: VorgangAbo, paper: OParlPaper) -> bool:
         html_body=html,
         from_email=getattr(settings, "INSIGHT_DIGEST_FROM_EMAIL", "") or None,
         to=[abo.email],
-        fail_silently=True,
+        idempotency_key=f"{idempotency_key}:bestaetigung" if idempotency_key else None,
+        fail_silently=idempotency_key is None,
     )
 
 
@@ -135,13 +170,23 @@ def bestaetigen(abo: VorgangAbo, paper: OParlPaper) -> None:
     abo.save(update_fields=["confirmed", "confirmed_at", "gemeldet"])
 
 
-def beenden(abo: VorgangAbo, *, alle: bool = False) -> int:
-    """Abo löschen (``alle``: jedes dieser Adresse), samt Schlüssel der Adresse; Zahl der beendeten Abos."""
-    if alle and abo.email_index:
-        _, je_art = VorgangAbo.objects.filter(email_index=abo.email_index).delete()
-    else:
-        _, je_art = abo.delete()
-    return je_art.get(VorgangAbo._meta.label, 0)
+def beenden(abo: VorgangAbo) -> None:
+    """Abo löschen, samt Schlüssel der Adresse."""
+    abo.delete()
+
+
+def alle_der_adresse(kennung: str) -> QuerySet[VorgangAbo]:
+    """Abos zum Link „Alle abbestellen“; leer, wenn es keine mehr gibt oder die Signatur nicht stimmt."""
+    try:
+        email_index = signing.loads(kennung, salt=_ALLE_SALT)
+    except signing.BadSignature:
+        return VorgangAbo.objects.none()
+    return VorgangAbo.objects.filter(email_index=email_index)
+
+
+def alle_beenden(abos: QuerySet[VorgangAbo]) -> None:
+    """Abos aus :func:`alle_der_adresse` löschen, samt Schlüsseln der Adresse."""
+    abos.delete()
 
 
 # --- Versand --------------------------------------------------------------------------------------------------------
@@ -171,14 +216,30 @@ def _neues(abo: VorgangAbo, paper: OParlPaper, ereignisse: Sequence[Eintrag], se
     )
 
 
-def _senden(adresse: str, bloecke: Sequence[Neuigkeiten]) -> None:
+def noch_zustellen(bezug: str) -> bool:
+    """
+    Prüfung des Postausgangs vor jedem Versuch (``mail.vor_dem_versand``): Wer sich inzwischen abgemeldet hat, bekommt
+    keine Mail mehr. Eine Sammelmail geht raus, solange eines ihrer Abos besteht. Bestätigungen gehen immer raus.
+    """
+    if not bezug.startswith(f"{_NEUES}:"):
+        return True
+    _, _, *abos = bezug.split(":")
+    return eingeschaltet() and VorgangAbo.objects.filter(pk__in=abos).exists()
+
+
+def _bezug(bloecke: Sequence[Neuigkeiten], tag: date) -> str:
+    """Idempotenzschlüssel der Mail: Tag und Abos, so viele in die Spalte passen (255 Zeichen)."""
+    return ":".join([_NEUES, tag.isoformat(), *(block.abo.pk.hex for block in bloecke[:_ABOS_IM_BEZUG])])
+
+
+def _senden(adresse: str, bloecke: Sequence[Neuigkeiten], tag: date) -> None:
     erster = bloecke[0]
     betreff = (
         f"Neues zu „{text(erster.betreff, _BETREFF_ZEICHEN)}“"
         if len(bloecke) == 1
         else f"Neues zu {len(bloecke)} Vorgängen"
     )
-    alle = f"{erster.abmelden}?alle=1"
+    alle = _alle_link(str(erster.abo.email_index))
     html, klartext = render_email(
         "emails/vorgang/neues.html", {"betreff": betreff, "bloecke": bloecke, "alle_abmelden": alle}
     )
@@ -189,6 +250,7 @@ def _senden(adresse: str, bloecke: Sequence[Neuigkeiten]) -> None:
         html_body=html,
         from_email=getattr(settings, "INSIGHT_DIGEST_FROM_EMAIL", "") or None,
         to=[adresse],
+        idempotency_key=_bezug(bloecke, tag),
         headers={"List-Unsubscribe": f"<{alle}>", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"},
     )
 
@@ -225,9 +287,10 @@ def versenden(jetzt: datetime | None = None) -> int:
                     # Bekanntes bleibt bekannt: Ein Dokument, das zwischendurch fehlte, ist danach nicht wieder neu
                     alle = {e.kennung for e in ereignisse[block.abo.paper_id]}
                     block.abo.gemeldet = sorted(alle.union(block.abo.gemeldet))
-                    block.abo.zuletzt_am = heute
-                    block.abo.save(update_fields=["gemeldet", "zuletzt_am"])
-                _senden(adresse, bloecke)
+                    block.abo.save(update_fields=["gemeldet"])
+                # An allen Abos der Adresse: Die Tagesgrenze gilt auch, wenn das gemeldete Abo heute noch endet
+                VorgangAbo.objects.filter(email_index=bloecke[0].abo.email_index).update(zuletzt_am=heute)
+                _senden(adresse, bloecke, heute)
         except Exception as exc:  # noqa: BLE001 – ein Postfach hält die übrigen nicht auf; ohne Adresse im Log
             logger.warning("Mail zu Vorgängen fehlgeschlagen", extra={"fehler": type(exc).__name__})
             continue

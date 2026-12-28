@@ -116,6 +116,9 @@ insight_patterns = [
     path("vorgaenge/<uuid:pk>/abo/", ohne_index(views.vorgang_abo_eintragen), name="vorgang_abo_eintragen"),
     path("vorgaenge/abo/bestaetigen/<uuid:token>/", views.vorgang_abo_bestaetigen, name="vorgang_abo_bestaetigen"),
     path("vorgaenge/abo/abmelden/<uuid:token>/", views.vorgang_abo_abmelden, name="vorgang_abo_abmelden"),
+    path(
+        "vorgaenge/abo/abmelden/alle/<str:kennung>/", views.vorgang_abo_alle_abmelden, name="vorgang_abo_alle_abmelden"
+    ),
     path("vorgaenge/<uuid:pk>/zusammenfassung/", ohne_index(views.paper_summary), name="paper_summary"),
     path(
         "vorgaenge/<uuid:pk>/zusammenfassung/bewertung/",

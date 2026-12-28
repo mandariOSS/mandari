@@ -361,8 +361,9 @@ als 180 Tage zurückliegen (nachgeholter Bestand). Scheitert eine Mail, kommt de
 Zurückgenommene Vorgänge und Kommunen, die pausiert, zurückgenommen oder im Archiv sind, bleiben still.
 
 **Abmelden:** über den Link in jeder Mail, für einen Vorgang oder für alle; der Abmeldeknopf vieler Mailprogramme
-(RFC 8058) beendet alle. Die Zeile wird dabei gelöscht. Der Aufruf eines Links allein ändert nichts, erst der Klick auf
-der Seite dahinter, damit Mail-Scanner niemanden an- oder abmelden.
+(RFC 8058) beendet alle, auch wenn der Vorgang der Mail schon einzeln abbestellt ist. Die Zeile wird dabei gelöscht;
+was für sie noch im Postausgang liegt, verschickt mandari nicht mehr. Der Aufruf eines Links allein ändert nichts, erst
+der Klick auf der Seite dahinter, damit Mail-Scanner niemanden an- oder abmelden.
 
 **Schutz vor Missbrauch:** Drosselung je IP-Adresse und je Empfängeradresse wie bei den übrigen Formularen
 (`insight_core/throttle.py`). Die Antwort ist dieselbe, ob eine Adresse schon eingetragen ist oder nicht.
