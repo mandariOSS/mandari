@@ -621,7 +621,9 @@ class TestVorbereitungNeu:
         page.get_by_role("tab", name="Rede").click()
         text = page.locator("#feld-rede .vb-rede-text")
         letzter = text.locator("p", has_text="Absatz 30:")
-        expect(letzter).to_be_attached(timeout=10000)
+        # Sichtbar, nicht nur vorhanden: Der Editor ist schon vor dem Klick gefüllt, der Reiter erscheint erst kurz danach.
+        # Bis dahin misst das Feld 0 Pixel
+        expect(letzter).to_be_visible(timeout=10000)
         # Keine Seitenlücken des Dokumenteditors und keine Mindesthöhe am Feld: Es ist kleiner als sein Inhalt und scrollt
         assert text.evaluate("(el) => el.style.minHeight") == ""
         expect(text.locator(".page-gap")).to_have_count(0)
