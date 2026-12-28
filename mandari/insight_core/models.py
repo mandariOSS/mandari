@@ -3820,3 +3820,49 @@ class VorgangUrheberStand(models.Model):
 
     def __str__(self) -> str:
         return f"{self.paper_id} v{self.version}"
+
+
+class Bearbeitungsstand(models.Model):
+    """Was ein Bericht der Verwaltung zum Stand eines Antrags sagt (Issue #2024, ``services/bearbeitungsstand.py``).
+
+    Eine Zeile je Antrag und Bericht; ältere Berichte bleiben, damit ein verschobener Zeitpunkt sichtbar ist. Der
+    Wortlaut stammt aus dem Bericht, Datei und Seite nennen die Fundstelle. Abgeleitete Daten mit Kennungen statt
+    Fremdschlüsseln wie ``VorgangUrheber``: Sie entstehen jederzeit neu aus dem Text des Berichts.
+    """
+
+    class Stand(models.TextChoices):
+        OFFEN = "offen", "Nicht erledigt"
+        ERLEDIGT = "erledigt", "Erledigt"
+        ERLEDIGT_VERWALTUNG = "erledigt_verwaltung", "Aus Sicht der Verwaltung erledigt"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    paper_id = models.UUIDField("Antrag", db_index=True)
+    body_id = models.UUIDField("Kommune")
+    bericht_id = models.UUIDField("Bericht (Vorgang)", db_index=True)
+    datei_id = models.UUIDField("Bericht (Datei)")
+    berichtet_am = models.DateField("Datum des Berichts")
+    seite = models.PositiveSmallIntegerField("Seite")
+    stand = models.CharField("Stand", max_length=20, choices=Stand.choices)
+    begruendung = models.TextField("Begründung", blank=True, default="")
+    zeitpunkt = models.TextField("Voraussichtlich abgearbeitet", blank=True, default="")
+    vorlage = models.CharField("Erledigt mit Vorlage", max_length=40, blank=True, default="")
+    gremium = models.CharField("Gremium", max_length=80, blank=True, default="")
+    sitzung = models.DateField("Sitzung", blank=True, null=True)
+    ergebnis = models.CharField("Ergebnis", max_length=200, blank=True, default="")
+    angelegt = models.DateTimeField("Eingelesen", auto_now_add=True)
+
+    #: Vorlagen zu ``bericht_id`` und ``vorlage`` (keine Felder), eingetragen von ``bearbeitungsstand.staende``
+    bericht: "OParlPaper"
+    erledigt_mit: "OParlPaper | None"
+
+    class Meta:
+        db_table = "insight_bearbeitungsstand"
+        verbose_name = "Bearbeitungsstand"
+        verbose_name_plural = "Bearbeitungsstände"
+        ordering = ["berichtet_am"]
+        constraints = [
+            models.UniqueConstraint(fields=["paper_id", "bericht_id"], name="bearbeitungsstand_je_bericht"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.get_stand_display()} ({self.berichtet_am:%d.%m.%Y})"

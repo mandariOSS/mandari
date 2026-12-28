@@ -39,6 +39,7 @@ DOPPELZUSTELLUNG = {
     "insight.indexnow": "insight_core/tests/test_indexnow.py::test_doppelte_zustellung_meldet_dieselben_adressen",
     "insight.verortung": "insight_core/tests/test_verortung_abonnement.py::test_doppelte_zustellung_reiht_einmal_ein",
     "insight.urheber": "insight_core/tests/test_vorgang_urheber.py::test_doppelte_zustellung_ermittelt_einmal",
+    "insight.bearbeitungsstand": "insight_core/tests/test_bearbeitungsstand.py::test_doppelte_zustellung_liest_einmal_ein",
     "insight.zusammenfassung": "insight_ai/tests/test_zusammenfassung_abonnement.py::test_doppelte_zustellung_verwirft_einmal",
     "ris.session_projektor": (
         "apps/session/tests/test_ris_projektor.py::test_doppelte_zustellung_aendert_die_schatten_quelle_nicht"

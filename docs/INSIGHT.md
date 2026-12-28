@@ -1,4 +1,4 @@
-# Bürgerportal: Kommunenwechsel, Fraktionen, Ratsfragen, Personenfotos, Suche
+# Bürgerportal: Kommunenwechsel, Fraktionen, Ratsfragen, Personenfotos, Suche, Stand der Anträge
 
 Kleinere Funktionen des Bürgerportals (mandari Insight). Verortung und Karten stehen in [INSIGHT_GEO.md](INSIGHT_GEO.md),
 der KI-Assistent in [KI.md](KI.md), Live-Übertragungen in [LIVE_UEBERTRAGUNG.md](LIVE_UEBERTRAGUNG.md).
@@ -309,3 +309,33 @@ in der Fläche nach vorn. Die Straße hat Vorrang; ohne Schalter oder mit der Ab
 **Messen:** Bewertungssatz `insight_search/bewertung/anfragen.json` (je Kommune fünf Anfragen zu Komposita), lokal
 mit `manage.py suchqualitaet messen`, ohne Betrieb mit dem Workflow „Suchqualität messen“ (dev gegen Zweig auf
 einer öffentlichen Stichprobe, `scripts/suchqualitaet_messung/`).
+
+## 6. „Was wurde daraus?“: Stand der Anträge
+
+Issue #2024 · Code: `insight_core/services/bearbeitungsstand*.py`, `vorgang_weg.py`
+
+Verweist der Rat einen Antrag, endet der Beratungsverlauf oft dort. Wie es weitergeht, steht in einem eigenen Bericht
+der Verwaltung. Die Stadt Münster legt ihn halbjährlich vor („Bearbeitungsstand der Ratsanträge“). mandari hängt jeden
+Eintrag daraus an seinen Antrag.
+
+Auf der Vorgangsseite steht:
+
+- **im Kopf** der Stand nach dem letzten Bericht. Ist der Antrag verwiesen, steht dabei, dass noch nichts entschieden
+  ist. Nach einer neueren Beratung gilt wieder deren Ergebnis.
+- **in der Zeitleiste** je Bericht ein Eintrag mit Verweis auf Datei und Seite, beim letzten mit dem Wortlaut der
+  Verwaltung.
+- **„Als Nächstes“** der von der Verwaltung genannte Zeitpunkt, solange die Sache offen und keine Beratung angesetzt
+  ist. Ist er verstrichen, heißt es „Angekündigt war“. Nennt die Verwaltung keinen, steht das da. mandari schätzt nie.
+  Diesen Eintrag gibt es in allen Kommunen, auch ohne Bericht.
+
+Der Feed „Neues zu diesem Vorgang“ enthält je Bericht einen Eintrag.
+
+**Leseregel** (`bearbeitungsstand_lesen.py`): feste Regeln für den Aufbau des Berichts, kein Sprachmodell. Ein Eintrag
+zählt nur, wenn die Antragsnummer in derselben Kommune genau einmal vorkommt und der Titel passt. Widersprüche im
+Bericht und nicht sicher lesbare Angaben bleiben weg. Eine Vorlage mit anderem Aufbau ergibt keine Einträge; eine
+weitere Kommune braucht eine eigene Regel.
+
+**Daten:** Tabelle `insight_bearbeitungsstand`, eine Zeile je Antrag und Bericht. Sie entsteht jederzeit neu aus dem Text
+der Berichte. Ist der Bericht oder seine Datei gelöscht oder zurückgenommen, zeigt mandari auch die Einträge nicht mehr.
+Neue Berichte liest das Abonnement `insight.bearbeitungsstand`, vorhandene `manage.py bearbeitungsstand_einlesen`
+([DEPLOYMENT.md](../DEPLOYMENT.md)).

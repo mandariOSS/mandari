@@ -358,8 +358,8 @@ def search_feed(request: HttpRequest) -> HttpResponse:
 
 @require_safe
 def paper_feed(request: HttpRequest, pk: uuid.UUID) -> HttpResponse:
-    """„Neues zu diesem Vorgang“: Vorlage, Dokumente, angesetzte Beratungen und Ergebnisse."""
-    from ..services import file_reconcile
+    """„Neues zu diesem Vorgang“: Vorlage, Dokumente, angesetzte Beratungen, Ergebnisse und Berichte der Verwaltung."""
+    from ..services import bearbeitungsstand, file_reconcile
     from ..services.vorgang_urheber import urheber_je_vorgang
 
     paper = ris_selectors.paper_by_id(pk)
@@ -388,8 +388,8 @@ def paper_feed(request: HttpRequest, pk: uuid.UUID) -> HttpResponse:
             _adresse("paper_feed", pk=paper.pk),
             feeds.kennung("feed", "vorgang", paper.pk),
             f"{zeichen}: {ereignisse.betreff(paper)}" if ereignisse.betreff(paper) else zeichen,
-            f"Neues zu diesem Vorgang in {paper.body.get_display_name()}: Dokumente, angesetzte Beratungen und "
-            "Ergebnisse.",
+            f"Neues zu diesem Vorgang in {paper.body.get_display_name()}: Dokumente, angesetzte Beratungen, "
+            "Ergebnisse und Berichte der Verwaltung.",
             adressen.vorgang(paper.pk),
             [
                 vorlage,
@@ -397,6 +397,7 @@ def paper_feed(request: HttpRequest, pk: uuid.UUID) -> HttpResponse:
                     paper, beratungen, adressen, timezone.now(), body_slug=slug, mit_terminen=True
                 ),
                 *ereignisse.dokument_eintraege(paper, dateien, adressen),
+                *ereignisse.bericht_eintraege(paper, bearbeitungsstand.staende(paper), adressen),
             ],
             paper.body,
         )

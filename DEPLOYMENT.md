@@ -1905,6 +1905,20 @@ Kommunen ohne Fraktionsmitgliedschaften in OParl bekommen eine gepflegte Liste (
 `manage.py fraktionszugehoerigkeiten_import <csv>`; Startdaten Münster unter `mandari/insight_core/fraktionslisten/`). Danach die
 Kommune neu ermitteln: `vorgang_urheber_ermitteln --kommune <slug> --alle`.
 
+### Bearbeitungsstand der Ratsanträge (Issue #2024)
+
+Das Abonnement `insight.bearbeitungsstand` liest den Bericht der Verwaltung zum Bearbeitungsstand der Ratsanträge,
+sobald sein Text erkannt ist, und schreibt nur die eigene Tabelle `insight_bearbeitungsstand`. Einen Schalter gibt es
+nicht; ohne solche Berichte bleibt es ohne Wirkung. Berichte, die vor dem Update vorlagen, liest einmalig:
+
+```bash
+docker compose exec -T mandari python manage.py bearbeitungsstand_einlesen --probe   # nur zählen
+docker compose exec -T mandari python manage.py bearbeitungsstand_einlesen
+```
+
+Der Lauf dauert Sekunden und lässt sich wiederholen, etwa nach einer Änderung der Leseregel. Was der Bericht liefert
+und welche Kommunen lesbar sind, steht in [docs/INSIGHT.md](docs/INSIGHT.md), Abschnitt 6.
+
 ### Work-Daten nach Neuveröffentlichung im RIS
 
 Veröffentlicht ein RIS eine Tagesordnung oder Vorlage neu (Löschmarkierung und Neuanlage, neue Adressen,

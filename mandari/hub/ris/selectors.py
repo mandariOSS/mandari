@@ -1693,6 +1693,40 @@ def public_papers_by_reference(bodies: Bodies, reference: str) -> QuerySet[OParl
     return public_papers(bodies).filter(reference__iexact=reference).order_by("-date", "-oparl_created")
 
 
+def public_papers_by_references(bodies: Bodies, references: Iterable[str]) -> dict[str, OParlPaper]:
+    """
+    Nicht gelöschte Vorlagen je Drucksachennummer (genaue Schreibweise). Unbekannte und mehrfach vergebene Nummern
+    fehlen: Welche Vorlage gemeint ist, stünde dann nicht fest.
+    """
+    wanted = {reference for reference in references if reference}
+    if not wanted:
+        return {}
+    found: dict[str, list[OParlPaper]] = {}
+    rows = public_papers(bodies).filter(reference__in=wanted)
+    for paper in rows.defer("summary", "summary_einfach", "locations", "raw_json"):
+        found.setdefault(paper.reference or "", []).append(paper)
+    return {reference: papers_[0] for reference, papers_ in found.items() if len(papers_) == 1}
+
+
+def visible_files_of_papers_named(text: str, *, file_ids: Iterable[object] | None = None) -> QuerySet[OParlFile]:
+    """
+    Sichtbare Dateien mit erkanntem Text, deren Vorlage ``text`` im Titel trägt, samt Vorlage und ohne Volltext;
+    ``file_ids`` grenzt auf bestimmte Dateien ein (etwa die eines Ereignisses). Älteste Vorlage zuerst.
+    """
+    rows = OParlFile.objects.filter(
+        paper__name__icontains=text,
+        paper__deleted=False,
+        deleted=False,
+        source_missing_since__isnull=True,
+        text_extraction_status="completed",
+    )
+    if file_ids is not None:
+        rows = rows.filter(pk__in=[pk for pk in (_uuid(value) for value in file_ids) if pk is not None])
+    return (
+        rows.select_related("paper").defer("text_content", "raw_json", "paper__raw_json").order_by("paper__date", "pk")
+    )
+
+
 def search_public_papers(
     bodies: Bodies,
     text: str,

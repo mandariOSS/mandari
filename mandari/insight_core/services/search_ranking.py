@@ -441,18 +441,17 @@ def text_query(query: str, index_name: str, *, name_part_is_rare: bool = False) 
             }
         }
     ]
-    if parsed.optional_suffixes and _fields(index_name, "german"):
-        should.append(
-            {
-                "multi_match": {
-                    "query": " ".join(parsed.optional_suffixes),
-                    "fields": _fields(index_name, "german"),
-                    "analyzer": "german_custom",
-                    "boost": SUFFIX_BOOST,
-                }
-            }
-        )
+    should += _bonus(parsed.optional_suffixes, index_name)
     return {"bool": {"must": [{"dis_max": {"queries": main}}], "should": should}}
+
+
+def _bonus(woerter: list[str], index_name: str) -> list[dict[str, Any]]:
+    """Wörter ohne Pflicht: Treffer mit ihnen stehen weiter oben."""
+    felder = _fields(index_name, "german")
+    if not woerter or not felder:
+        return []
+    abfrage = {"query": " ".join(woerter), "fields": felder, "analyzer": "german_custom", "boost": SUFFIX_BOOST}
+    return [{"multi_match": abfrage}]
 
 
 def fuzzy_query(query: str, index_name: str) -> dict[str, Any]:
@@ -473,7 +472,9 @@ def fuzzy_query(query: str, index_name: str) -> dict[str, Any]:
         )
     if _fields(index_name, "standard"):
         queries.append({"multi_match": {**common, "fields": _fields(index_name, "standard")}})
-    return {"dis_max": {"queries": queries}}
+    pflicht: dict[str, Any] = {"dis_max": {"queries": queries}}
+    bonus = _bonus([normalize(wort) for wort in frage.dazu], index_name) if frage else []
+    return {"bool": {"must": [pflicht], "should": bonus}} if bonus else pflicht
 
 
 def with_recency(query: dict[str, Any], index_name: str, weight: float) -> dict[str, Any]:

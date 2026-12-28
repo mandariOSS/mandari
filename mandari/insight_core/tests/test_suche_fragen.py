@@ -121,6 +121,17 @@ def test_unscharfe_suche_ohne_fragewoerter() -> None:
     assert "kommt" not in abfrage
 
 
+def test_unscharfe_suche_nach_dem_stand_behaelt_den_bonus() -> None:
+    """„Beschlossen“ ist auch bei Tippfehlern keine Pflicht, hebt aber die passenden Treffer (wie in der genauen Suche)."""
+    frage = "Wurde die Verpackungsteuer beschlossen?"
+    genau = search_ranking.text_query(frage, "papers")["bool"]["should"]
+    unscharf = search_ranking.fuzzy_query(frage, "papers")["bool"]
+
+    pflicht = unscharf["must"][0]["dis_max"]["queries"][0]["multi_match"]
+    assert pflicht["query"] == "verpackungsteuer"
+    assert unscharf["should"] == [genau[-1]] and genau[-1]["multi_match"]["query"] == "beschlossen"
+
+
 def test_gremium_allein_in_einer_frage_bleibt_wortsuche() -> None:
     absicht = erkennen(
         "Was macht der Bauausschuss?", heute=date(2026, 12, 28), gremien=[("Bauausschuss", "")], stadtteile=[]

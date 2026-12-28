@@ -2146,7 +2146,7 @@ class PersonFraktionAdmin(ModelAdmin):
 # Antragstellende Fraktionen (Issue #1138)
 # =============================================================================
 
-from .models import FraktionsBezeichnung, FraktionsZugehoerigkeit, VorgangUrheber  # noqa: E402
+from .models import Bearbeitungsstand, FraktionsBezeichnung, FraktionsZugehoerigkeit, VorgangUrheber  # noqa: E402
 
 
 @admin.register(FraktionsZugehoerigkeit)
@@ -2176,6 +2176,21 @@ class FraktionsBezeichnungAdmin(ModelAdmin):
     list_select_related = ["body"]
     search_fields = ["fraktion", "bezeichnung", "kurzform"]
     readonly_fields = ["angelegt", "geaendert"]
+
+
+@admin.register(Bearbeitungsstand)
+class BearbeitungsstandAdmin(ModelAdmin):
+    """Stände aus Berichten der Verwaltung (nur lesen; sie entstehen beim Einlesen eines Berichts neu)."""
+
+    list_display = ["paper_id", "stand", "zeitpunkt", "berichtet_am", "seite", "angelegt"]
+    list_filter = ["stand", "berichtet_am"]
+    search_fields = ["=paper_id", "=bericht_id"]
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        return False
+
+    def has_change_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return False
 
 
 @admin.register(VorgangUrheber)
