@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
 Zusammenfassung in Einfacher Sprache (Issue #1220): Claude schreibt sie in derselben Anfrage (JSON nach Schema),
-beim Klick wie im Tagesbatch; andere Anbieter liefern weiter nur Text. Sie verfällt mit der Zusammenfassung.
+beim Klick wie im Tagesbatch. Beim Klick liefern sie auch andere Anbieter, deren Modelle nach Schema antworten (Issue
+#2028), die übrigen nur Text. Sie verfällt mit der Zusammenfassung.
 """
 
 from __future__ import annotations
@@ -11,13 +12,15 @@ from datetime import date
 from types import SimpleNamespace
 from typing import Any
 
+import httpx
 import pytest
 from django.test import Client
 from django.urls import reverse
 
-from apps.common.ki_anbieter import claude_fuer_zusammenfassung
+from apps.common.ki_anbieter import KiEndpunkt, claude_fuer_zusammenfassung
 from insight_ai.models import TagesbatchKommune
 from insight_ai.providers.claude import ClaudeZusammenfassung
+from insight_ai.providers.openai_kompatibel import OpenAIKompatiblerProvider
 from insight_ai.services import zusammenfassung_batch
 from insight_ai.services.prompts import ZUSAMMENFASSUNG_SCHEMA
 from insight_ai.services.summarizer import SummaryService, zerlegen
@@ -74,6 +77,34 @@ def test_klick_mit_claude(body: OParlBody, monkeypatch: Any) -> None:
     assert anfrage["output_config"]["format"] == {"type": "json_schema", "schema": ZUSAMMENFASSUNG_SCHEMA}
     assert "EINFACHE SPRACHE" in anfrage["system"][0]["text"]
     assert anfrage["messages"][0]["content"].endswith("Fasse diesen Vorgang zusammen, auch in Einfacher Sprache.")
+
+
+@pytest.mark.parametrize("strukturiert", [True, False])
+def test_klick_mit_openai_kompatiblem_anbieter(body: OParlBody, strukturiert: bool) -> None:
+    gesendet: list[dict[str, Any]] = []
+
+    def antwort(request: httpx.Request) -> httpx.Response:
+        gesendet.append(json.loads(request.content))
+        inhalt = json.dumps(ANTWORT) if strukturiert else ANTWORT["zusammenfassung"]
+        return httpx.Response(200, json={"choices": [{"message": {"content": inhalt}}]})
+
+    endpunkt = KiEndpunkt(
+        anbieter="hetzner",
+        anzeigename="Anbieter",
+        verarbeitungsort="EU",
+        base_url="https://ki.example.org/v1",
+        api_key="nur-fuer-tests",
+        modell="modell",
+        strukturiert=strukturiert,
+    )
+    vorgang = _vorgang(body)
+    anbieter = OpenAIKompatiblerProvider(endpunkt, transport=httpx.MockTransport(antwort))
+    assert SummaryService(provider=anbieter).generate_summary(vorgang) == ANTWORT["zusammenfassung"]
+    vorgang.refresh_from_db()
+    assert vorgang.summary_einfach == (ANTWORT["einfache_sprache"] if strukturiert else None)
+    (anfrage,) = gesendet
+    assert ("response_format" in anfrage) is strukturiert
+    assert ("EINFACHE SPRACHE" in anfrage["messages"][0]["content"]) is strukturiert
 
 
 def test_tagesbatch_speichert_einfache_sprache(body: OParlBody) -> None:
