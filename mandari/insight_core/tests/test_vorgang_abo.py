@@ -7,6 +7,7 @@ Mail am Tag mit allem Neuen, Abmelden mit Löschen der Adresse, alles hinter ``I
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import patch
 
@@ -18,6 +19,7 @@ from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common import mail as mailversand
 from insight_core import schedules
 from insight_core.models import (
     OParlAgendaItem,
@@ -238,15 +240,15 @@ class TestVersand:
         _abo(brunnen)
         _abo(brunnen, "max@example.org")
         _dokument(brunnen, "Stellungnahme", timezone.localdate())
-        echt, aufrufe = vorgang_abo.mail.send, []
+        aufrufe: list[Any] = []
 
         def senden(**angaben: Any) -> bool:
             aufrufe.append(angaben["to"])
             if len(aufrufe) == 1:
                 raise OSError("Mailserver weg")
-            return echt(**angaben)
+            return mailversand.send(**angaben)
 
-        with patch.object(vorgang_abo.mail, "send", senden):
+        with patch("insight_core.services.vorgang_abo.mail", SimpleNamespace(send=senden)):
             assert vorgang_abo.versenden() == 1
         # Die gescheiterte kommt beim nächsten Lauf
         assert vorgang_abo.versenden() == 1
