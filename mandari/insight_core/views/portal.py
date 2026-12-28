@@ -10,7 +10,8 @@ nur auf geprüfte, relative Pfade und ohne Parameter.
 Die Listen der Sitzungen, Vorgänge, Beschlüsse (Issue #1270), Gremien und Personen haben je Kommune eine eigene Adresse
 (``/insight/k/<slug>/vorgaenge/``, Issue #939, ``portal_list``): Sie antworten ohne Sitzung direkt mit der Liste
 statt mit einer Weiterleitung, damit Suchmaschinen über ihre Seiten die Detailseiten finden. Sie schreiben nichts
-in die Sitzung (``portal.betrachten``).
+in die Sitzung (``portal.betrachten``). Dasselbe gilt für die Suche (``/insight/k/<slug>/suche/?q=…``, Issue #2022):
+Ihr Link trägt Kommune und Suchbegriff und lässt sich weitergeben.
 """
 
 from __future__ import annotations
@@ -28,14 +29,16 @@ from .meetings import MeetingListView
 from .organizations import OrganizationListView
 from .papers import PaperListView
 from .persons import PersonListView
+from .search import SearchView
 
-#: Listen mit eigener Adresse je Kommune (``navigation.KOMMUNEN_LISTEN``): URL-Name der Liste → ihr View
+#: Seiten mit eigener Adresse je Kommune (``navigation.KOMMUNEN_SEITEN``): URL-Name der Seite → ihr View
 LISTEN_VIEWS = {
     "meeting_list": MeetingListView.as_view(),
     "paper_list": PaperListView.as_view(),
     "decision_list": DecisionListView.as_view(),
     "organization_list": OrganizationListView.as_view(),
     "person_list": PersonListView.as_view(),
+    "search": SearchView.as_view(),
 }
 
 

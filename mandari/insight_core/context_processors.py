@@ -16,7 +16,7 @@ from apps.common import module
 from hub.ris import selectors as ris_selectors
 
 from .models import OParlBody
-from .navigation import KOMMUNEN_LISTEN, breadcrumb_area, more_area_listed, nav_area
+from .navigation import KOMMUNEN_SEITEN, breadcrumb_area, more_area_listed, nav_area
 from .publication import DETAIL_PAGES, PORTAL_NAMESPACE, body_id_of
 from .services.neuigkeiten import mandari_version
 
@@ -233,7 +233,7 @@ def active_body(request: HttpRequest) -> dict[str, Any]:
         and (
             match.url_name in BODY_PAGES
             or match.url_name == "portal_entry"
-            or match.url_name in KOMMUNEN_LISTEN.values()
+            or match.url_name in KOMMUNEN_SEITEN.values()
         )
     )
 

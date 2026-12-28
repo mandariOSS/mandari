@@ -74,6 +74,8 @@ insight_patterns = [
         {"liste": "decision_list"},
         name="portal_decision_list",
     ),
+    # Suche je Kommune (Issue #2022): Adresse mit Kommune und Suchbegriff zum Weitergeben, nie im Index
+    path("k/<slug:slug>/suche/", suchseite(views.portal_list), {"liste": "search"}, name="portal_search"),
     path("k/<slug:slug>/<path:rest>", views.portal_entry, name="portal_entry_path"),
     # Gremien (Organizations)
     path("gremien/", listenseite(views.OrganizationListView.as_view()), name="organization_list"),

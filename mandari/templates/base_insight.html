@@ -1,4 +1,4 @@
-{% load static insight_titel webmcp %}
+{% load static insight_listen insight_titel webmcp %}
 <!DOCTYPE html>
 <html lang="de" class="scroll-smooth" data-portal="insight"
       data-authenticated="{{ request.user.is_authenticated|yesno:"true,false" }}"
@@ -230,7 +230,7 @@
                     </ol>
                 </nav>
                 {% if insight_area != "uebersicht" and insight_area != "suche" %}
-                <form action="{% url 'insight_core:insight:search' %}" method="get" role="search" {% webmcp_werkzeug "ratsinfo_suchen" %} class="hidden xl:block shrink-0 w-80">
+                <form action="{% insight_url 'search' %}" method="get" role="search" {% webmcp_werkzeug "ratsinfo_suchen" %} class="hidden xl:block shrink-0 w-80">
                     <label for="kopf-suche" class="sr-only">Ratsinformationen durchsuchen</label>
                     <span class="relative block">
                         <i data-lucide="search" class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" aria-hidden="true"></i>
@@ -240,7 +240,7 @@
                 </form>
                 {% endif %}
                 {% if insight_area != "suche" %}
-                <a href="{% url 'insight_core:insight:search' %}" class="xl:hidden inline-flex items-center justify-center w-11 h-11 lg:w-8 lg:h-8 rounded-md text-foreground hover:bg-accent" aria-label="Suche">
+                <a href="{% insight_url 'search' %}" class="xl:hidden inline-flex items-center justify-center w-11 h-11 lg:w-8 lg:h-8 rounded-md text-foreground hover:bg-accent" aria-label="Suche">
                     <i data-lucide="search" class="w-5 h-5 lg:w-4 lg:h-4" aria-hidden="true"></i>
                 </a>
                 {% endif %}

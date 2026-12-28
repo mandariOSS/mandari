@@ -8,6 +8,7 @@ Server-Side Rendering mit Django Templates + HTMX.
 from django.db.models import Q
 from django.http import HttpResponse
 from django.shortcuts import render
+from django.urls import reverse
 from django.utils.cache import patch_vary_headers
 from django.utils.http import urlencode
 from django.views.decorators.http import require_GET
@@ -83,6 +84,8 @@ class SearchView(TemplateView):
         ).to_dict()
         if len(params.query) < 2:
             return context
+        # Link zum Weitergeben (Issue #2022): mit der Kommune in der Adresse, sonst sucht der Empfänger überall
+        context["suche_link"] = _link_zur_suche(self.request, params, body)
         # Feed dieser Suche (Issue #1274): Kopf der Seite und „Als RSS abonnieren“ unter den Treffern
         from .feeds import abo_suche
 
@@ -106,6 +109,18 @@ class SearchView(TemplateView):
         fraktionskuerzel.treffer_anreichern(context.get("groups") or [])
         context["page"] = context.get("page", 1)
         return context
+
+
+def _link_zur_suche(request, params, body):
+    """Volle Adresse dieser Suche samt Filtern, für eine gelistete Kommune unter ``/insight/k/<slug>/suche/``."""
+    from ..portal import get_portal
+    from ..services.indexierung import stadtseite_url
+
+    pfad = reverse("insight_core:insight:search")
+    portal = get_portal(request)
+    if body is not None and stadtseite_url(body) and not (portal is not None and portal.via_host):
+        pfad = reverse("insight_core:insight:portal_search", kwargs={"slug": body.slug})
+    return request.build_absolute_uri(pfad + params.url())
 
 
 def _fallback_context(params, body):
