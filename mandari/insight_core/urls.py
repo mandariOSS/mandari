@@ -112,6 +112,10 @@ insight_patterns = [
     path("vorgaenge/feed.atom", ohne_index(views.paper_list_feed), name="paper_list_feed"),
     path("vorgaenge/<uuid:pk>/", views.PaperDetailView.as_view(), name="paper_detail"),
     path("vorgaenge/<uuid:pk>/feed.atom", ohne_index(views.paper_feed), name="paper_feed"),
+    # E-Mail bei Neuem zu einem Vorgang (Issue #2025)
+    path("vorgaenge/<uuid:pk>/abo/", ohne_index(views.vorgang_abo_eintragen), name="vorgang_abo_eintragen"),
+    path("vorgaenge/abo/bestaetigen/<uuid:token>/", views.vorgang_abo_bestaetigen, name="vorgang_abo_bestaetigen"),
+    path("vorgaenge/abo/abmelden/<uuid:token>/", views.vorgang_abo_abmelden, name="vorgang_abo_abmelden"),
     path("vorgaenge/<uuid:pk>/zusammenfassung/", ohne_index(views.paper_summary), name="paper_summary"),
     path(
         "vorgaenge/<uuid:pk>/zusammenfassung/bewertung/",

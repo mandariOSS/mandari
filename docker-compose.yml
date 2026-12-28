@@ -116,6 +116,8 @@ x-app-environment: &app-environment
   INSIGHT_FETCH_ALLOW_PRIVATE_NETWORKS: ${INSIGHT_FETCH_ALLOW_PRIVATE_NETWORKS:-false}
   # Abos zu Themen und Orten im Bürgerportal (siehe .env.example), Standard aus
   INSIGHT_SUBSCRIPTIONS_ENABLED: ${INSIGHT_SUBSCRIPTIONS_ENABLED:-false}
+  # E-Mail bei Neuem zu einem Vorgang im Bürgerportal (siehe .env.example), Standard aus
+  INSIGHT_VORGANG_MAILS_ENABLED: ${INSIGHT_VORGANG_MAILS_ENABLED:-false}
   # Ratsfragen im Bürgerportal (siehe .env.example), Standard aus (pausiert)
   INSIGHT_QUESTIONS_ENABLED: ${INSIGHT_QUESTIONS_ENABLED:-false}
   # KI-Assistent im Bürgerportal (siehe .env.example), Standard an; Zusammenfassungen und Verortung bleiben davon unberührt

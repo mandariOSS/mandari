@@ -1,4 +1,4 @@
-# Bürgerportal: Kommunenwechsel, Fraktionen, Ratsfragen, Personenfotos, Suche, Stand der Anträge
+# Bürgerportal: Kommunenwechsel, Fraktionen, Ratsfragen, Personenfotos, Suche, Stand der Anträge, E-Mail bei Neuem
 
 Kleinere Funktionen des Bürgerportals (mandari Insight). Verortung und Karten stehen in [INSIGHT_GEO.md](INSIGHT_GEO.md),
 der KI-Assistent in [KI.md](KI.md), Live-Übertragungen in [LIVE_UEBERTRAGUNG.md](LIVE_UEBERTRAGUNG.md).
@@ -339,3 +339,30 @@ weitere Kommune braucht eine eigene Regel.
 der Berichte. Ist der Bericht oder seine Datei gelöscht oder zurückgenommen, zeigt mandari auch die Einträge nicht mehr.
 Neue Berichte liest das Abonnement `insight.bearbeitungsstand`, vorhandene `manage.py bearbeitungsstand_einlesen`
 ([DEPLOYMENT.md](../DEPLOYMENT.md)).
+
+## 7. E-Mail bei Neuem zu einem Vorgang
+
+Issue #2025 · Code: `insight_core/services/vorgang_abo.py`, `views/vorgang_abo.py`
+
+Auf der Vorgangsseite trägt man seine E-Mail-Adresse ein, bestätigt sie über einen Link aus dem Postfach und bekommt eine
+Mail, wenn eine Beratung angesetzt ist, ein Ergebnis vorliegt, ein Dokument dazukommt oder die Verwaltung über den Antrag
+berichtet. Ein Konto braucht es nicht. Was als neu gilt, sagen dieselben Ereignisse wie im Feed „Neues zu diesem Vorgang“.
+
+**Einschalten:** `INSIGHT_VORGANG_MAILS_ENABLED=true` in der `.env` (Standard aus). Vorher:
+
+1. Mailversand einrichten; Absender ist `INSIGHT_DIGEST_FROM_EMAIL`, sonst der Absender der Plattform.
+2. Datenschutzerklärung ergänzen ([DATENSCHUTZ.md](DATENSCHUTZ.md), Abschnitt 3.9).
+
+Ohne den Schalter gibt es weder Formular noch Mails. Abmelden geht immer.
+
+**Versand:** täglich um 07:15 Uhr im Worker (`vorgang_abos_versenden`). Je Adresse geht höchstens eine Mail am Tag raus,
+auch bei mehreren Vorgängen. Was bei der Bestätigung schon bekannt war, meldet mandari nicht, ebenso Ereignisse, die mehr
+als 180 Tage zurückliegen (nachgeholter Bestand). Scheitert eine Mail, kommt der Inhalt mit dem nächsten Lauf.
+Zurückgenommene Vorgänge und Kommunen, die pausiert, zurückgenommen oder im Archiv sind, bleiben still.
+
+**Abmelden:** über den Link in jeder Mail, für einen Vorgang oder für alle; der Abmeldeknopf vieler Mailprogramme
+(RFC 8058) beendet alle. Die Zeile wird dabei gelöscht. Der Aufruf eines Links allein ändert nichts, erst der Klick auf
+der Seite dahinter, damit Mail-Scanner niemanden an- oder abmelden.
+
+**Schutz vor Missbrauch:** Drosselung je IP-Adresse und je Empfängeradresse wie bei den übrigen Formularen
+(`insight_core/throttle.py`). Die Antwort ist dieselbe, ob eine Adresse schon eingetragen ist oder nicht.

@@ -377,8 +377,8 @@ im Browser können es als Werkzeug aufrufen. Browser ohne WebMCP übergehen die 
   (`sitzungen_suchen`, `gremien_suchen`, `personen_suchen`, `mandatstraeger_suchen`, `vorgaenge_filtern`,
   `beschluesse_filtern`, `umsetzung_filtern`, `protokolle_suchen`, `fragen_filtern`).
 - **Schreibende Formulare** füllt der Agent nur aus, absenden muss die Person (`schreibt`, ohne
-  `toolautosubmit`): `benachrichtigung_einrichten`, `beschluss_abonnieren`, `frage_stellen`, `seite_bewerten`,
-  `rueckmeldung_ergaenzen` und `fehler_melden`. Eine Einwilligung (`data-einwilligung` am Kontrollkästchen)
+  `toolautosubmit`): `benachrichtigung_einrichten`, `beschluss_abonnieren`, `vorgang_abonnieren`, `frage_stellen`,
+  `seite_bewerten`, `rueckmeldung_ergaenzen` und `fehler_melden`. Eine Einwilligung (`data-einwilligung` am Kontrollkästchen)
   setzt `frontend/js/webmcp.ts` beim Ereignis `toolactivated` zurück: Sie muss von der Person kommen, nicht
   vom Agenten.
 - **Ohne Werkzeug** bleiben nur Formulare, die eine Person über einen Link aus einer Mail erreicht (Abo

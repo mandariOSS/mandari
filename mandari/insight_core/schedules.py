@@ -31,6 +31,8 @@ Zeitpläne des Bürgerportals (``apps.events.schedule``, Issue #515).
 - ``snapshots_pflegen``: stündlich abgelaufene Snapshot-Dateien der offenen Schnittstelle entfernen und liegen
   gebliebene Anforderungen wieder einreihen (Issue #2007, ``hub.api.snapshot_ablage``). Gebaut wird nur auf Abruf, vom
   Befehl ``oparl_snapshots_bauen`` in einem eigenen Prozess.
+- ``vorgang_abos_versenden``: täglich um 07:15 Uhr die E-Mails bei Neuem zu einem Vorgang (Issue #2025,
+  ``services.vorgang_abo``), nur mit ``INSIGHT_VORGANG_MAILS_ENABLED``; unbestätigte Anmeldungen löscht er immer.
 """
 
 from __future__ import annotations
@@ -40,6 +42,7 @@ from django.tasks import task
 
 from apps.events.schedule import Catchup, cron, every
 
+from .services import vorgang_abo
 from .services.georef_runner import run_auto_georef_pass
 from .services.kommunenverzeichnis_import import aus_koerperschaften
 from .services.page_feedback import purge_expired
@@ -59,6 +62,14 @@ def verortung_automatisch() -> None:
 def rueckmeldungen_aufraeumen() -> int:
     """Löscht Rückmeldungen nach der Aufbewahrungsfrist; liefert ihre Anzahl."""
     return purge_expired()
+
+
+@cron("15 7 * * *")
+@task
+def vorgang_abos_versenden() -> int:
+    """E-Mails bei Neuem zu einem Vorgang, je Adresse höchstens eine am Tag; Rückgabe: Zahl der Mails."""
+    vorgang_abo.aufraeumen()
+    return vorgang_abo.versenden()
 
 
 @every(hours=1)

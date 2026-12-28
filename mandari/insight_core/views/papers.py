@@ -22,7 +22,7 @@ from hub.ris import selectors as ris_selectors
 from hub.ris.original import seite_im_ris
 
 from ..models import OParlBody, OParlPaper, VorgangUrheber
-from ..services import file_reconcile, fraktionskuerzel, kurzfassung
+from ..services import file_reconcile, fraktionskuerzel, kurzfassung, vorgang_abo
 from ..services.vorgang_dokumente import dokumente_anhaengen
 from ..services.vorgang_urheber import (
     FraktionsAuswahl,
@@ -241,6 +241,8 @@ class PaperDetailView(DetailView):
         context["abo_feed"] = abo(
             "paper_feed", f"Neues zu {paper.reference or 'diesem Vorgang'}", kwargs={"pk": paper.pk}
         )
+        # „E-Mail bei Neuem“ (Issue #2025)
+        context["mail_abo"] = vorgang_abo.eingeschaltet() and vorgang_abo.abonnierbar(paper)
 
         # Ortsbezüge (offizielle OParl-Locations + extrahierte) für Karte/Liste
         locations = paper.locations if isinstance(paper.locations, list) else []

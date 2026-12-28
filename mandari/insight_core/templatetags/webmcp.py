@@ -142,6 +142,14 @@ WERKZEUGE: dict[str, dict[str, object]] = {
         "felder": {},
         "schreibt": True,
     },
+    "vorgang_abonnieren": {
+        "beschreibung": (
+            "Füllt die Anmeldung für E-Mails bei Neuem zu diesem Vorgang aus. Einwilligung und Absenden übernimmt die "
+            "Person selbst."
+        ),
+        "felder": {},
+        "schreibt": True,
+    },
     "frage_stellen": {
         "beschreibung": (
             "Füllt eine öffentliche Frage an diese Mandatsträgerin oder diesen Mandatsträger aus. Einwilligung und "

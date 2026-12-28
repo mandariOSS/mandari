@@ -380,3 +380,15 @@ Microsoft (Edge). Diese Unternehmen haben ihren Sitz in den USA.
 - **Auskunft:** Der Datenexport nennt Gerätename, Dienst, Wahl und Zeitpunkte.
 - **Pflicht des Betreibers:** Die Datenschutzerklärung der Installation muss die Dienste nennen. Wer Push nicht anbieten
   will, setzt `WEB_PUSH=false`.
+
+### 3.9 E-Mail bei Neuem zu einem Vorgang (Insight)
+
+Aus, bis der Betreiber `INSIGHT_VORGANG_MAILS_ENABLED` setzt (Issue #2025, [INSIGHT.md](INSIGHT.md), Abschnitt 7). Vor dem
+Einschalten nennt die Datenschutzerklärung Zweck, Speicherdauer und Abmeldung.
+
+- **Gespeichert** werden E-Mail-Adresse, Vorgang, Zeitpunkt der Anmeldung und der Bestätigung, der Tag der letzten Mail
+  und Kennungen der schon gemeldeten Ereignisse. Kein Name, keine IP-Adresse, kein Konto.
+- **Grundlage** ist die Einwilligung im Formular, bestätigt über einen Link aus dem Postfach.
+- **Verschlüsselung:** die Adresse mit einem eigenen Schlüssel je Anmeldung im Schlüsseltresor; gefunden wird sie über
+  einen Prüfwert (HMAC).
+- **Löschung:** mit dem Abmelden sofort, samt Schlüssel; ohne Bestätigung nach 14 Tagen.

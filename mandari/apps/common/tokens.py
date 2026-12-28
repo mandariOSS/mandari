@@ -155,6 +155,10 @@ PLAINTEXT_TOKEN_FIELDS: dict[str, str] = {
         "Jede Benachrichtigung enthält den Abmeldelink, der Server braucht das Token also bei jedem Versand. "
         "Es erlaubt nur, dieses Abo zu beenden."
     ),
+    "insight_core.VorgangAbo.token": (
+        "Jede Mail zu einem Vorgang enthält den Abmeldelink, der Server braucht das Token also bei jedem Versand. "
+        "Es erlaubt nur, die Abos dieser Adresse zu beenden."
+    ),
     "work.FactionPublicApiAccess.token": (
         "Öffentlich gedacht: Das Token steht im Einbindungs-Snippet auf der Website der Fraktion (CORS) "
         "und liefert nur öffentliche Termine und Tagesordnungen."
