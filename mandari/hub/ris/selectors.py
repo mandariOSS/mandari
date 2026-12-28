@@ -1800,8 +1800,9 @@ class ConsultationStep:
 
 def public_consultation_history(paper_ids: Iterable[object]) -> dict[uuid.UUID, list[ConsultationStep]]:
     """
-    Beratungsverlauf je Vorlage (ohne zurückgenommene Beratungen, ohne gelöschte Sitzungen und Punkte),
-    chronologisch, Beratungen ohne Termin zuletzt. Eine Abfrage für alle Vorlagen.
+    Beratungsverlauf je Vorlage (ohne zurückgenommene und in der Quelle gelöschte Beratungen wie
+    ``consultation_history``, ohne gelöschte Sitzungen und Punkte), chronologisch, Beratungen ohne Termin zuletzt.
+    Eine Abfrage für alle Vorlagen.
     """
     ids = [pk for pk in (_uuid(value) for value in paper_ids) if pk is not None]
     if not ids:
@@ -1817,8 +1818,7 @@ def public_consultation_history(paper_ids: Iterable[object]) -> dict[uuid.UUID, 
         meeting__deleted=False,
     )
     rows = (
-        OParlConsultation.objects.filter(paper_id__in=ids)
-        .exclude(withdrawn_q())
+        OParlConsultation.objects.filter(paper_id__in=ids, deleted=False)
         .annotate(
             sitzung_id=Subquery(sitzungen.values("id")[:1]),
             sitzung_beginn=Subquery(sitzungen.values("start")[:1]),

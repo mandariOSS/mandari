@@ -350,12 +350,15 @@ def nachziehen(
     kommunen: Mapping[Any, date | None] | None = None,
     ab: date | None = None,
     hoechstens_usd: Decimal | None = None,
+    ueberholt: bool = False,
     ausfuehren: bool = False,
     provider: Any = None,
 ) -> Nachzug:
     """
     Veraltete Zusammenfassungen im Bestand neu erzeugen (Issue #1257, ``manage.py zusammenfassungen_nachziehen``):
-    ein Message Batch je Lauf mit höchstens ``limit`` (und ``MAX_JE_BATCH``) Vorgängen, neueste zuerst.
+    ein Message Batch je Lauf mit höchstens ``limit`` (und ``MAX_JE_BATCH``) Vorgängen, neueste zuerst. Mit
+    ``ueberholt`` stattdessen solche, die eine vergangene Beratung noch als offen beschreiben
+    (``summary_store.ueberholte``, Issue #2028); der Tagesbatch erzeugt sie nicht von selbst neu.
 
     Gedrosselt wie der Tagesbatch: nur mit eingerichtetem und eingeschaltetem Batch, nie neben einem offenen Batch
     (der nächste Lauf erst nach dessen Übernahme), höchstens so viel, wie das Monatsbudget und ``hoechstens_usd``
@@ -380,9 +383,8 @@ def nachziehen(
             return Nachzug(grund="Budget ausgeschöpft.")
         provider = provider or ClaudeZusammenfassung(endpunkt)
         beginn = timezone.now()
-        kandidaten = summary_store.veraltete(
-            kommunen, limit=obergrenze, ab=ab, ohne=zusammenfassung_pruefung.verworfene_vorgaenge()
-        )
+        auswahl = summary_store.ueberholte if ueberholt else summary_store.veraltete
+        kandidaten = auswahl(kommunen, limit=obergrenze, ab=ab, ohne=zusammenfassung_pruefung.verworfene_vorgaenge())
         plan = _planen(endpunkt, provider, kandidaten, rest=rest, mit_verortung=set(), hoechstens=obergrenze)
         ergebnis = Nachzug(
             gefunden=len(kandidaten),

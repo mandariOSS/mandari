@@ -285,6 +285,12 @@ class TestVorlagen:
         assert ki_anbieter.denkaufwand("inference.hetzner.com") == "low"
         assert ki_anbieter.denkaufwand(STACKIT_HOST) == "" and ki_anbieter.denkaufwand("") == ""
 
+    def test_strukturierte_antworten_nur_wo_geprueft(self) -> None:
+        """JSON nach Schema verlangt die Zusammenfassung nur von Hosts, deren Modelle es können (Issue #2028)."""
+        assert {anbieter for anbieter, vorlage in ANBIETER_VORLAGEN.items() if vorlage.strukturiert} == {"hetzner"}
+        assert ki_anbieter.strukturiert("inference.hetzner.com") is True
+        assert ki_anbieter.strukturiert(STACKIT_HOST) is False and ki_anbieter.strukturiert("") is False
+
     def test_denkaufwand_je_modell_nur_kolibri_bei_hetzner(self) -> None:
         """Kolibri 1 denkt auf „low“ zu lang, GLM kennt „none“ nicht (Issue #1757): Abweichung nur je Modell."""
         mit = {a: v.denkaufwand_je_modell for a, v in ANBIETER_VORLAGEN.items() if v.denkaufwand_je_modell}

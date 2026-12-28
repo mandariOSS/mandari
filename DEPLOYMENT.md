@@ -2182,10 +2182,22 @@ Verarbeitungsort. Die Datenschutzerklärung des Betreibers sollte Anthropic als 
 
    `--kommune` (mehrfach) und `--ab JJJJ-MM-TT` grenzen ein, höchstens 500 Vorgänge je Lauf. Zusammenfassungen von
    vor #1257 kennen keinen Stand und gelten als veraltet, sobald der Vorgang ein Ergebnis hat.
+
+   **Überholte Aussagen (#2028):** Bis Prompt-Fassung 2 nannte ein Text auch angesetzte Beratungen („am 15.12.2026
+   angesetzt“). Seit Fassung 3 steht nichts Offenes mehr im Text, denn der Stand steht auf der Seite darüber. Ältere
+   Texte mit einer solchen Aussage erkennt mandari, sobald der Termin vorbei ist, und zeigt den Hinweis „Neu
+   zusammenfassen“. Der Tagesbatch erzeugt sie nicht von selbst neu, weil das für den ganzen Bestand Kosten
+   verursacht. Zählen, schätzen und mit `--ausfuehren` nachziehen:
+
+   ```bash
+   docker exec mandari python manage.py zusammenfassungen_nachziehen --ueberholt --limit 500
+   ```
 5. Mechanische Prüfung und Prompt-Fassung (#1271): Jede neue Zusammenfassung (Klick und Batch) wird vor dem Speichern
    gegen das Material ihres Prompts geprüft; Verworfene stehen im Admin unter „Verworfene KI-Zusammenfassungen“ und
    gehen mit derselben Prompt-Fassung nicht erneut in den Tagesbatch. Bestehende Zusammenfassungen bleiben stehen,
-   nichts wird deswegen neu erzeugt. Vor einer neuen Prompt-Fassung (`PROMPT_FASSUNG` in
+   nichts wird deswegen neu erzeugt. Beim Klick auf „Zusammenfassen“ bekommt das Modell nach einem verworfenen Text
+   einen zweiten Versuch mit dem Grund (#2028), wenn der erste höchstens 60 Sekunden gebraucht hat; beide Versuche zählen
+   als Verbrauch. Der Tagesbatch versucht es nicht erneut. Vor einer neuen Prompt-Fassung (`PROMPT_FASSUNG` in
    `insight_ai/services/prompts.py`) einen Prüfbogen ziehen; ohne `--ausfuehren` mit den vorhandenen
    Zusammenfassungen und ohne KI-Aufruf, mit `--ausfuehren` 30 Einzelaufrufe zum vollen Preis (nur nach Freigabe):
 

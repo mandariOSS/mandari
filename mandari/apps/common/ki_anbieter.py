@@ -128,7 +128,8 @@ class AnbieterVorlage:
     für ``reasoning_effort`` in jeder Anfrage; leer schickt das Feld nicht. ``denkaufwand_je_modell``: Paare aus
     Anfang des Modellnamens (klein geschrieben) und eigenem Wert, die für passende Modelle vor ``denkaufwand``
     gelten. ``stufen``: Modelle und Listenpreise für die Modellstufen in Work, die ``ki_anbieter einrichten
-    --stufen-der-vorlage`` übernimmt.
+    --stufen-der-vorlage`` übernimmt. ``strukturiert``: Die Chat-Schnittstelle antwortet auf Wunsch als JSON nach
+    Schema (``response_format`` mit ``json_schema``), geprüft mit den Modellen der Vorlage.
     """
 
     anzeigename: str
@@ -139,6 +140,7 @@ class AnbieterVorlage:
     denkaufwand: str = ""
     denkaufwand_je_modell: tuple[tuple[str, str], ...] = ()
     stufen: tuple[StufenModell, ...] = ()
+    strukturiert: bool = False
 
 
 #: Vorlagen für die Auswahl im Admin. Nutzbar ist eine Vorlage nur, wenn ihr Host ausdrücklich in der
@@ -166,6 +168,8 @@ ANBIETER_VORLAGEN: dict[str, AnbieterVorlage] = {
             StufenModell(Stufe.MITTEL, "zai-org/GLM-5.3-Flash", Preis(Decimal("0.10"), Decimal("0.40"))),
             StufenModell(Stufe.NIEDRIG, "Aleph-Alpha/Kolibri-1", Preis(Decimal("0.07"), Decimal("0.28"))),
         ),
+        # GLM-5.3 und GLM-5.3-Flash mit ``strict`` geprüft (28.12.2026, Issue #2028)
+        strukturiert=True,
     ),
     # Nicht als Standard vorgesehen; wirkt nur nach ausdrücklicher Freigabe des Hosts
     "stackit": AnbieterVorlage(
@@ -337,6 +341,14 @@ def denkaufwand_je_modell(host: str) -> tuple[tuple[str, str], ...]:
     return ()
 
 
+def strukturiert(host: str) -> bool:
+    """Antwortet der Host auf Wunsch als JSON nach Schema (``AnbieterVorlage.strukturiert``)?"""
+    return any(
+        vorlage.strukturiert and vorlage.basis_url and gepruefter_host(vorlage.basis_url) == host
+        for vorlage in ANBIETER_VORLAGEN.values()
+    )
+
+
 def wirksamer_host(anbieter: str, url: str) -> str | None:
     """Host, an den die Aufrufe gingen: eingetragene Basis-URL, sonst die der Vorlage; ohne Vorlage ``None``."""
     if (anbieter or "") not in ANBIETER_VORLAGEN:
@@ -449,6 +461,8 @@ class KiEndpunkt:
     denkaufwand: str = ""
     #: Abweichungen je Modell, siehe ``AnbieterVorlage.denkaufwand_je_modell``
     denkaufwand_je_modell: tuple[tuple[str, str], ...] = ()
+    #: Antwortet auf Wunsch als JSON nach Schema, siehe ``AnbieterVorlage.strukturiert``
+    strukturiert: bool = False
     #: Modellstufe der Aufgabe in Work (leer außerhalb von Work)
     stufe: str = ""
     #: Preis der Stufe für die KI-Credits; ``None``: nicht über Credits abgerechnet (eigener Schlüssel der
@@ -542,6 +556,7 @@ def _endpunkt_oder_grund(
         auch_max_completion_tokens=auch_max_completion_tokens(gepruefter_host(geprueft) or ""),
         denkaufwand=denkaufwand(gepruefter_host(geprueft) or ""),
         denkaufwand_je_modell=denkaufwand_je_modell(gepruefter_host(geprueft) or ""),
+        strukturiert=strukturiert(gepruefter_host(geprueft) or ""),
     )
 
 

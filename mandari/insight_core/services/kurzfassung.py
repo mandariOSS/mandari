@@ -7,7 +7,7 @@ Sätze, die für sich verständlich sind. Ältere Zusammenfassungen ohne Absätz
 Vorgangsseite zeigt den ersten Absatz oben unter „Worum es geht“, den Rest nach „Weiterlesen“; Vorgangsliste und
 Suchtreffer zeigen ihn als Vorschauzeile statt Dateigröße und Textausschnitt.
 
-Eine veraltete Zusammenfassung (``summary_store.veraltet``: sie kennt den aktuellen Beratungsstand nicht, Issue #1257)
+Eine veraltete Zusammenfassung (``summary_store.nicht_aktuell``: sie passt nicht zum Beratungsstand, Issue #1257)
 erscheint in Listen nicht: Dort fehlt der Hinweis, den die Vorgangsseite darüber setzt, und die Zeile könnte dem
 Ergebnis-Etikett daneben widersprechen.
 """
@@ -69,14 +69,14 @@ def vorschauen(vorgaenge: Iterable[Any], *, now: datetime | None = None) -> dict
     """
     from . import summary_store
 
-    mit_text = {str(v.pk): v for v in vorgaenge if (getattr(v, "summary", None) or "").strip()}
+    mit_text = [v for v in vorgaenge if (getattr(v, "summary", None) or "").strip()]
     if not mit_text:
         return {}
-    staende = {str(k): stand for k, stand in summary_store.beratungsstaende(list(mit_text), now=now).items()}
+    nicht_aktuell = summary_store.nicht_aktuell(mit_text, now=now)
     return {
-        kennung: _ohne_hausnummer(vorgang, kurz)
-        for kennung, vorgang in mit_text.items()
-        if (vorgang.summary_stand or "") == staende.get(kennung, "") and (kurz := kurzfassung(vorgang.summary))
+        str(vorgang.pk): _ohne_hausnummer(vorgang, kurz)
+        for vorgang in mit_text
+        if vorgang.pk not in nicht_aktuell and (kurz := kurzfassung(vorgang.summary))
     }
 
 

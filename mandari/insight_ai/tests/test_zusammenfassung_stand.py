@@ -10,6 +10,8 @@ Befund: Die Zusammenfassung entstand beim Eingang der Vorlage („Vorschlag, noc
 - Die Vorgangsseite sagt das (Hinweis, „Neu zusammenfassen“), die Description zeigt sie dann nicht.
 - Der Tagesbatch erzeugt veraltete Zusammenfassungen seiner Kommunen neu und ersetzt sie bei der Übernahme, außer sie
   wurde inzwischen schon neu erstellt.
+- Beschreibt eine Zusammenfassung vor Prompt-Fassung 3 eine vergangene Beratung noch als offen, zeigt die Seite
+  denselben Hinweis; neu erstellt wird sie nur auf Klick oder mit ``--ueberholt`` (Issue #2028).
 - ``manage.py zusammenfassungen_nachziehen`` zieht den übrigen Bestand gedrosselt nach: ohne ``--ausfuehren`` nur
   geplant, sonst ein Batch je Lauf mit Obergrenze, nie neben einem offenen, im Budget.
 
@@ -35,7 +37,7 @@ from apps.common.ki_anbieter import claude_fuer_zusammenfassung
 from insight_ai.models import TagesbatchKommune, ZusammenfassungsBatch
 from insight_ai.providers.claude import ClaudeZusammenfassung
 from insight_ai.services import zusammenfassung_batch
-from insight_ai.services.prompts import beratungsverlauf_block, build_paper_summary_user_prompt
+from insight_ai.services.prompts import PROMPT_FASSUNG, beratungsverlauf_block, build_paper_summary_user_prompt
 from insight_ai.services.summarizer import SummaryService
 from insight_ai.tests.test_zusammenfassung_claude import (  # noqa: F401 (_sauber: Fixture)
     _als_json,
@@ -48,6 +50,7 @@ from insight_ai.tests.test_zusammenfassung_claude import (  # noqa: F401 (_saube
 )
 from insight_core.models import OParlAgendaItem, OParlBody, OParlConsultation, OParlMeeting, OParlPaper, OParlSource
 from insight_core.services import summary_store
+from insight_core.services.kurzfassung import vorschauen
 
 pytestmark = pytest.mark.django_db
 
@@ -218,6 +221,13 @@ class TestPrompt:
         assert "Sitzung abgesagt" in block
         assert "Bezirksvertretung Mitte (entscheidend): angesetzt, noch nicht beraten" in block
 
+    def test_verlauf_ohne_leere_beratungen(self) -> None:
+        """Beratungen ohne Termin und Gremium sagen nichts und verdrängen die mit Termin nicht (#2028)."""
+        leer = _schritt(None, None, organization_name=None, role=None, authoritative=False)
+        block = beratungsverlauf_block([_schritt(3, "vertagt"), *[leer] * 20], "Vertagt.", now=timezone.now())
+        assert "Ergebnis: vertagt" in block and "ausgelassen" not in block and "Gremium unbekannt" not in block
+        assert "Keine Beratung bekannt." in beratungsverlauf_block([leer], "", now=timezone.now())
+
     def test_verlauf_steht_zwischen_metadaten_und_dokumenten(self) -> None:
         prompt = build_paper_summary_user_prompt(
             paper_name="Kreisverkehr",
@@ -237,6 +247,11 @@ class TestPrompt:
         assert "nie, es gebe noch keinen Beschluss" in PAPER_SUMMARY_SYSTEM_PROMPT
         assert "nie als gefassten Beschluss" in PAPER_SUMMARY_SYSTEM_PROMPT
         assert "ein gefasster Beschluss ist kein Vorschlag mehr" in EINFACH_SYSTEM_ZUSATZ
+        # Fassung 3: nichts über künftige Beratungen, das überholt sich (#2028)
+        assert "Schreibe nichts über den offenen Stand" in PAPER_SUMMARY_SYSTEM_PROMPT
+        assert "Eine angesetzte Beratung nennst du" not in PAPER_SUMMARY_SYSTEM_PROMPT
+        assert "Nichts über künftige Beratungen" in EINFACH_SYSTEM_ZUSATZ
+        assert PROMPT_FASSUNG >= summary_store.OHNE_OFFENEN_STAND_AB_FASSUNG
 
 
 # --- Zusammenfassung vor dem Beschluss erzeugt, danach Ergebnis eingegangen -----------------------------------------
@@ -428,3 +443,96 @@ class TestNachziehen:
         ausgabe = StringIO()
         call_command("zusammenfassungen_nachziehen", "--limit", "5", "--ausfuehren", stdout=ausgabe)
         assert "Eingereicht: 1 Anfragen" in ausgabe.getvalue() and len(sdk.batches.eingereicht) == 1
+
+
+# --- Überholt: eine vergangene Beratung noch als offen beschrieben (Issue #2028) ------------------------------------
+
+
+def _tag(tage: int) -> str:
+    """Datum vor ``tage`` Tagen, wie es in einer Zusammenfassung steht."""
+    return (timezone.localtime() - timedelta(days=tage)).strftime("%d.%m.%Y")
+
+
+class TestUeberholt:
+    @pytest.mark.parametrize(
+        "satz",
+        [
+            f"Der Antrag ist noch nicht beraten; die erste Beratung ist am {_tag(3)} im Schulausschuss angesetzt.",
+            "Eine Beratung ist angesetzt, ein Termin steht noch nicht fest.",
+            "Ein Termin für die Wahl im Rat ist noch nicht bekannt.",
+            "Die Wahlen durch den Rat stehen noch aus.",
+            f"Der Rat entscheidet am {_tag(3)}.",
+            f"Der Antrag soll in der Sitzung am {_tag(3)} behandelt werden.",
+            f"Die Vorberatung ist für den {_tag(5)} angesetzt.",
+            "Ein Beratungstermin ist noch nicht bekannt.",
+            f"Der Ausschuss hat am {_tag(30)} beraten; ein Ergebnis ist noch nicht veröffentlicht.",
+        ],
+    )
+    def test_satz_zum_offenen_stand(self, satz: str) -> None:
+        vorgang = OParlPaper(summary=f"Die Stadt will bauen. {satz} Das kostet Geld.", summary_prompt_fassung=2)
+        assert summary_store.ueberholt(vorgang, [_schritt(30), _schritt(3)])
+        # Ohne vergangene Beratung stimmt der Satz; eine abgesagte zählt nicht
+        assert not summary_store.ueberholt(vorgang, [_schritt(-3), _schritt(2, cancelled=True), _schritt(None)])
+        # Ab Fassung 3 steht so etwas nicht mehr im Text
+        vorgang.summary_prompt_fassung = summary_store.OHNE_OFFENEN_STAND_AB_FASSUNG
+        assert not summary_store.ueberholt(vorgang, [_schritt(30), _schritt(3)])
+
+    @pytest.mark.parametrize(
+        "satz",
+        [
+            f"Der Rat hat am {_tag(3)} beraten; ein Ergebnis ist noch nicht veröffentlicht.",
+            "Für die Wartung sind 20.000 Euro angesetzt.",
+            "Betroffen sind Personen, die noch keine zehn Jahre tot sind.",
+            f"Die Satzung soll am {_tag(-40)} in Kraft treten.",
+            "Der Rat hat den Antrag an den Schulausschuss verwiesen.",
+            "Die Finanzierung der im Rat beschlossenen Sanierung steht noch aus.",
+            f"Die Verwaltung soll den Beschluss vom {_tag(3)} umsetzen.",
+            f"Der Ausschuss hat am {_tag(3)} beschlossen und empfiehlt dem Rat, ebenso zu entscheiden.",
+            f"Die Beratung im Rat ist am {_tag(-10)} angesetzt.",
+            f"Der Ausschuss hat am {_tag(3)} beraten, die Beratung im Rat ist am {_tag(-10)} angesetzt.",
+        ],
+    )
+    def test_satz_bleibt_richtig(self, satz: str) -> None:
+        vorgang = OParlPaper(summary=f"Die Stadt will bauen. {satz}", summary_prompt_fassung=2)
+        assert not summary_store.ueberholt(vorgang, [_schritt(30), _schritt(3)])
+
+    def test_seite_weist_darauf_hin_listen_zeigen_sie_nicht(self, body: OParlBody, client: Client) -> None:
+        vorgang = _vorgang(body, tage=20, summary="Der Rat soll bauen. Die Beratung ist noch nicht angesetzt.")
+        _beratung(vorgang, tage=3)
+        vorgang.refresh_from_db()
+        assert vorgang.summary_stand == _stand(vorgang) == "" and summary_store.veraltet(vorgang)
+        html = client.get(reverse("insight_core:insight:paper_detail", args=[vorgang.pk])).content.decode()
+        assert 'data-testid="zusammenfassung-veraltet"' in html
+        assert vorschauen([vorgang]) == {}
+
+    def test_tagesbatch_erzeugt_sie_nicht_von_selbst(self, body: OParlBody) -> None:
+        vorgang = _vorgang(body, tage=20, summary="Eine Beratung ist angesetzt.")
+        _beratung(vorgang, tage=3)
+        anbieter, sdk = _anbieter()
+        assert zusammenfassung_batch.einreichen(provider=anbieter) == 0 and sdk.batches.eingereicht == []
+
+    def test_befehl_zieht_sie_gezielt_nach(self, andere: OParlBody, monkeypatch: Any) -> None:
+        vorgang = _vorgang(andere, tage=20, summary="Eine Beratung ist angesetzt.")
+        _beratung(vorgang, tage=3)
+        passend = _vorgang(andere, tage=19, summary="Die Stadt will bauen.")
+        _beratung(passend, tage=3)
+        neu = _vorgang(andere, tage=18, summary="Eine Beratung ist angesetzt.", summary_prompt_fassung=3)
+        _beratung(neu, tage=3)
+        anbieter, sdk = _anbieter("Die Stadt will einen Kreisverkehr bauen.")
+        monkeypatch.setattr(zusammenfassung_batch, "ClaudeZusammenfassung", lambda _endpunkt: anbieter)
+
+        ausgabe = StringIO()
+        call_command("zusammenfassungen_nachziehen", stdout=ausgabe)
+        assert "0 gefunden" in ausgabe.getvalue()
+        ausgabe = StringIO()
+        call_command("zusammenfassungen_nachziehen", "--ueberholt", "--ausfuehren", stdout=ausgabe)
+        assert "Überholte Zusammenfassungen" in ausgabe.getvalue() and "1 gefunden" in ausgabe.getvalue()
+        ((anfrage,),) = sdk.batches.eingereicht
+        assert anfrage["custom_id"] == str(vorgang.pk)
+
+        sdk.batches.stand = "ended"
+        sdk.batches.ergebnisse = [_ergebnis(vorgang, "Die Stadt will einen Kreisverkehr bauen.")]
+        assert zusammenfassung_batch.abholen(provider=anbieter) == 1
+        vorgang.refresh_from_db()
+        assert vorgang.summary == "Die Stadt will einen Kreisverkehr bauen." and not summary_store.veraltet(vorgang)
+        assert summary_store.ueberholte(limit=10) == []

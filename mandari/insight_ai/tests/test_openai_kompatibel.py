@@ -113,6 +113,23 @@ def test_ausweichmodell_am_selben_endpunkt(status: int) -> None:
     assert {r.headers["Authorization"] for r in gesendet} == {f"Bearer {SCHLUESSEL}"}
 
 
+def test_schema_als_response_format_auch_fuer_das_ausweichmodell() -> None:
+    """Mit Schema verlangt die Anfrage JSON danach (Issue #2028), ohne bleibt das Feld weg."""
+
+    def antwort(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(503) if json.loads(request.content)["model"] == "modell-haupt" else _ok("{}")
+
+    anbieter, gesendet = _anbieter(antwort, strukturiert=True)
+    assert anbieter.strukturiert and not _anbieter(antwort)[0].strukturiert
+    schema = {"type": "object", "properties": {"zusammenfassung": {"type": "string"}}}
+    anbieter.chat_completion(FRAGE, schema=schema)
+    formate = [json.loads(r.content)["response_format"] for r in gesendet]
+    erwartet = {"type": "json_schema", "json_schema": {"name": "antwort", "schema": schema, "strict": True}}
+    assert formate == [erwartet, erwartet]
+    anbieter.chat_completion(FRAGE)
+    assert "response_format" not in json.loads(gesendet[-1].content)
+
+
 def test_denkaufwand_je_modell_auch_fuer_das_ausweichmodell() -> None:
     """Kolibri 1 braucht „none“, GLM „low“ (Issue #1757): Jede Anfrage trägt den Wert ihres Modells."""
 
