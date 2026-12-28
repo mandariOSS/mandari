@@ -73,8 +73,8 @@ man nach dem Filtern tief unten am Ende der neuen Liste. Der Anker hat erst ab 2
     </p>
     {% endif %}
     {% if fallback %}
-    <div hx-get="{% url 'insight_core:insight:search_results' %}?q={{ query|urlencode }}" hx-trigger="load" hx-swap="outerHTML" class="py-6">
-        <p class="text-gray-700 dark:text-gray-300">Die Volltextsuche ist gerade nicht erreichbar. <c-suche.textlink href="{% url 'insight_core:insight:search_results' %}?q={{ query|urlencode }}">Treffer in Titeln und Aktenzeichen anzeigen</c-suche.textlink></p>
+    <div hx-get="{% insight_url 'search_results' %}?q={{ query|urlencode }}" hx-trigger="load" hx-swap="outerHTML" class="py-6">
+        <p class="text-gray-700 dark:text-gray-300">Die Volltextsuche ist gerade nicht erreichbar. <c-suche.textlink href="{% insight_url 'search_results' %}?q={{ query|urlencode }}">Treffer in Titeln und Aktenzeichen anzeigen</c-suche.textlink></p>
     </div>
     {% elif groups %}
     {% if mit_kurzfassung %}<c-insight.ki-hinweis klasse="mt-4" />{% endif %}

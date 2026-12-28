@@ -6,7 +6,7 @@ Server-Side Rendering mit Django Templates + HTMX.
 """
 
 from django.db.models import Q
-from django.http import HttpResponse
+from django.http import HttpRequest, HttpResponse
 from django.shortcuts import render
 from django.urls import reverse
 from django.utils.cache import patch_vary_headers
@@ -16,8 +16,9 @@ from django.views.generic import TemplateView
 
 from hub.ris import selectors as ris_selectors
 
+from ..models import OParlBody
 from ..services import fraktionskuerzel, personen_sichtbarkeit
-from ..services.search_filters import MAX_QUERY_LENGTH
+from ..services.search_filters import MAX_QUERY_LENGTH, SearchQuery
 from ._helpers import get_active_body, is_all_bodies_mode, page_number
 
 # =============================================================================
@@ -66,7 +67,6 @@ class SearchView(TemplateView):
         from django.utils import timezone
 
         from ..seo import get_page_seo
-        from ..services.search_filters import SearchQuery
         from ..services.search_page import build_context
 
         # Gremium und Stand nur mit den Facetten der Suche Stufe 2 (Issue #940)
@@ -111,15 +111,22 @@ class SearchView(TemplateView):
         return context
 
 
-def _link_zur_suche(request, params, body):
-    """Volle Adresse dieser Suche samt Filtern, für eine gelistete Kommune unter ``/insight/k/<slug>/suche/``."""
+def _link_zur_suche(request: HttpRequest, params: SearchQuery, body: OParlBody | None) -> str:
+    """Volle Adresse dieser Suche samt Filtern zum Weitergeben, unter der Adresse der Kommune.
+
+    Leer, wenn die Adresse den Bereich nicht festlegt (alle Kommunen, Kommune ohne Stadtseite): Dann entschiede die
+    Auswahl des Empfängers, und er sähe andere Treffer.
+    """
     from ..portal import get_portal
     from ..services.indexierung import stadtseite_url
 
-    pfad = reverse("insight_core:insight:search")
     portal = get_portal(request)
-    if body is not None and stadtseite_url(body) and not (portal is not None and portal.via_host):
+    if portal is not None:  # auch Einstiege über den Slug eines Mandanten und eigene Hosts
+        pfad = portal.url("search")
+    elif body is not None and stadtseite_url(body):
         pfad = reverse("insight_core:insight:portal_search", kwargs={"slug": body.slug})
+    else:
+        return ""
     return request.build_absolute_uri(pfad + params.url())
 
 
@@ -129,7 +136,7 @@ def _fallback_context(params, body):
 
 
 @require_GET
-def search_results(request):
+def search_results(request: HttpRequest) -> HttpResponse:
     """
     HTMX Endpoint für Suchergebnisse.
 
@@ -327,8 +334,11 @@ _OTHER_TYPES = (("persons", "person", "Person", "Personen"), ("organizations", "
 
 def _grouped_results(request, search_service, query, body, body_id, body_ids, index_names, search_type, page):
     """Ganze Suchseite: Treffer nach Vorgang gruppiert, mit Kontextzeile, Stand-Satz und ehrlicher Zahl."""
+    from ..portal import get_portal
     from ..services.search_presentation import count_sentence, present_groups
 
+    portal = get_portal(request)
+    suchadresse = portal.url("search") if portal is not None else reverse("insight_core:insight:search")
     grouped = search_service.search_grouped(
         query, body_id=body_id, body_ids=body_ids, page=page, page_size=20, index_names=index_names
     )
@@ -352,7 +362,7 @@ def _grouped_results(request, search_service, query, body, body_id, body_ids, in
             "page": grouped["page"],
             "pages": grouped["pages"],
             "has_more": grouped["has_more"],
-            "next_url": f"/insight/suche/?{urlencode({'q': query, 'type': search_type, 'page': grouped['page'] + 1})}",
+            "next_url": f"{suchadresse}?{urlencode({'q': query, 'type': search_type, 'page': grouped['page'] + 1})}",
             "count_sentence": count_sentence(grouped["counts"]),
             "other_types": other_types,
             "similar_spelling": grouped["similar_spelling"],

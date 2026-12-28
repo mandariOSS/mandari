@@ -29,7 +29,7 @@ from .meetings import MeetingListView
 from .organizations import OrganizationListView
 from .papers import PaperListView
 from .persons import PersonListView
-from .search import SearchView
+from .search import SearchView, search_results
 
 #: Seiten mit eigener Adresse je Kommune (``navigation.KOMMUNEN_SEITEN``): URL-Name der Seite → ihr View
 LISTEN_VIEWS = {
@@ -39,6 +39,7 @@ LISTEN_VIEWS = {
     "organization_list": OrganizationListView.as_view(),
     "person_list": PersonListView.as_view(),
     "search": SearchView.as_view(),
+    "search_results": search_results,
 }
 
 

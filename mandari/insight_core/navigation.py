@@ -20,9 +20,13 @@ KOMMUNEN_LISTEN: dict[str, str] = {
     "organization_list": "portal_organization_list",
     "person_list": "portal_person_list",
 }
-#: Alle Seiten mit eigener Adresse je Kommune: die Listen und die Suche (Issue #2022). Die Suche ist nie im Index und
-#: steht deshalb nicht in ``KOMMUNEN_LISTEN`` (Sitemap, kanonische Adressen).
-KOMMUNEN_SEITEN: dict[str, str] = {**KOMMUNEN_LISTEN, "search": "portal_search"}
+#: Alle Seiten mit eigener Adresse je Kommune: die Listen und die Suche mit ihrer Ersatzsuche ohne Elasticsearch
+#: (Issue #2022). Die Suche ist nie im Index und steht deshalb nicht in ``KOMMUNEN_LISTEN`` (Sitemap, kanonische Adressen).
+KOMMUNEN_SEITEN: dict[str, str] = {
+    **KOMMUNEN_LISTEN,
+    "search": "portal_search",
+    "search_results": "portal_search_results",
+}
 
 #: URL-Name (Namespace ``insight_core:insight``) → Bereich der Navigation
 NAV_AREAS: dict[str, str] = {

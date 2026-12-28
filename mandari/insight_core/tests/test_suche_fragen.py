@@ -18,13 +18,16 @@ from unittest.mock import patch
 import pytest
 from django.contrib.sessions.models import Session
 from django.http import HttpResponse
-from django.test import Client
+from django.test import Client, RequestFactory
 from django.urls import reverse
 
-from insight_core.models import OParlBody, OParlSource
+from insight_core import portal
+from insight_core.models import OParlBody, OParlPaper, OParlSource
 from insight_core.services import search_frage, search_ranking
 from insight_core.services.search_absicht import erkennen
+from insight_core.services.search_filters import SearchQuery
 from insight_core.services.search_page import ohne_leere_zaehler
+from insight_core.views import search as suchseite
 
 # --- Zerlegen ---------------------------------------------------------------------------------------
 
@@ -37,6 +40,8 @@ from insight_core.services.search_page import ohne_leere_zaehler
         ("Was passiert mit dem Preußenstadion", "Preußenstadion", ()),
         ("Wird die Grundschule Gievenbeck erweitert", "Grundschule Gievenbeck", ("erweitert",)),
         ("Verpackungssteuer?!", None, ()),
+        ("Radweg wird gebaut?!", "Radweg", ("gebaut",)),
+        ("„Radweg wird gebaut?“", "Radweg", ("gebaut",)),
         ("Kommt die Verpackungssteuer?", "Verpackungssteuer", ()),
         ("Welche Spielplätze gibt es in Hiltrup?", "Spielplätze Hiltrup", ()),
     ],
@@ -76,6 +81,23 @@ def test_rangfolge_verlangt_nur_die_suchwoerter() -> None:
     assert frage.optional_suffixes == [*stichwort.optional_suffixes, "gebaut"]
 
 
+@pytest.mark.parametrize(
+    ("eingabe", "rest", "erwartet"),
+    [
+        ("Anträge werden zum Radweg beschlossen", "werden zum Radweg beschlossen", "zum Radweg beschlossen werden"),
+        ("Anträge Radweg", "Radweg", "Radweg"),
+        ("Welche Anträge gibt es zum Radweg?", "Welche gibt es zum Radweg?", "Welche gibt es zum Radweg?"),
+        ("Radweg Hiltrup gebaut im letzten Jahr?", "Radweg Hiltrup gebaut", "Radweg Hiltrup gebaut ?"),
+    ],
+)
+def test_erkannte_filter_aendern_nicht_ob_es_eine_frage_ist(eingabe: str, rest: str, erwartet: str) -> None:
+    wirksam = search_frage.rest_wie_eingabe(rest, eingabe)
+
+    assert wirksam == erwartet
+    if len(rest.split()) > 1:
+        assert (search_frage.zerlegen(wirksam) is None) == (search_frage.zerlegen(eingabe) is None)
+
+
 def test_unscharfe_suche_ohne_fragewoerter() -> None:
     abfrage = json.dumps(search_ranking.fuzzy_query("Kommt die Verpackungssteuer?", "papers"), ensure_ascii=False)
 
@@ -92,7 +114,7 @@ def test_gremium_allein_in_einer_frage_bleibt_wortsuche() -> None:
 
 
 @pytest.mark.parametrize(
-    ("zaehler", "vorgaenge", "erwartet"),
+    ("zaehler", "treffer", "erwartet"),
     [
         ({"12m": 0, "older": 0}, 18, {}),
         ({"12m": 0, "older": 3}, 18, {"12m": 0, "older": 3}),
@@ -100,9 +122,9 @@ def test_gremium_allein_in_einer_frage_bleibt_wortsuche() -> None:
     ],
 )
 def test_keine_nullen_wenn_nur_dokumente_treffen(
-    zaehler: dict[str, int], vorgaenge: int, erwartet: dict[str, int]
+    zaehler: dict[str, int], treffer: int, erwartet: dict[str, int]
 ) -> None:
-    assert ohne_leere_zaehler(zaehler, vorgaenge) == erwartet
+    assert ohne_leere_zaehler(zaehler, treffer) == erwartet
 
 
 # --- Adresse je Kommune -------------------------------------------------------------------------------
@@ -181,3 +203,34 @@ def test_unbekannte_kommune_404(nord: OParlBody) -> None:
 
 def test_suche_steht_nicht_in_der_sitemap(nord: OParlBody) -> None:
     assert "/suche/" not in Client().get("/sitemap-insight-nord.xml").content.decode()
+
+
+def test_ersatzsuche_ohne_elasticsearch_bleibt_in_der_kommune(nord: OParlBody) -> None:
+    sued = OParlBody.objects.get(slug="sued")
+    for body in (nord, sued):
+        OParlPaper.objects.create(external_id=f"{body.external_id}/paper/1", body=body, name=f"Radweg {body.slug}")
+    client = Client()
+    client.get(reverse("insight_core:insight:set_body", args=[sued.pk]))  # andere Kommune in der Sitzung
+    with patch("insight_core.services.search_service.get_search_service", side_effect=ConnectionError):
+        seite = client.get("/insight/k/nord/suche/?q=Radweg").content.decode()
+        ersatz = "/insight/k/nord/suche/partials/results/?q=Radweg"
+        treffer = client.get(ersatz).content.decode()
+
+    assert f'hx-get="{ersatz}"' in seite
+    assert "Radweg nord" in treffer
+    assert "Radweg sued" not in treffer
+
+
+def test_link_nur_wenn_die_adresse_den_bereich_festlegt(nord: OParlBody) -> None:
+    alle, _dienst = _suche(Client(), "/insight/suche/?q=Radweg")
+    assert "Link zu dieser Suche kopieren" not in alle.content.decode(), (
+        "alle Kommunen: hängt an der Auswahl des Lesers"
+    )
+
+    # Einstieg über den Slug eines Session-Mandanten, die Kommune selbst hat keinen
+    nord.slug = None
+    anfrage = RequestFactory().get("/insight/k/ost/suche/?q=Radweg")
+    portal.betrachten(anfrage, nord, "ost")
+    assert suchseite._link_zur_suche(anfrage, SearchQuery(query="Radweg"), nord).endswith(
+        "/insight/k/ost/suche/?q=Radweg"
+    )

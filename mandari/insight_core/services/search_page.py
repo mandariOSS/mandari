@@ -286,7 +286,7 @@ def build_context(
         "art_options": art_options(params, arten),
         "period_options": period_options(
             params,
-            ohne_leere_zaehler(zeitraum_zaehler(facets, suche, slug, file_arten), tab_counts["papers"]),
+            ohne_leere_zaehler(zeitraum_zaehler(facets, suche, slug, file_arten), tab_counts[""]),
             custom=custom_period,
         ),
         "sort_options": [{"value": v, "label": label, "checked": v == params.sort} for v, label in SORTS],
@@ -532,13 +532,13 @@ def zeitraum_zaehler(facets: Mapping[str, Any], params: SearchQuery, slug: str, 
     return zaehler
 
 
-def ohne_leere_zaehler(zaehler: dict[str, int], vorgaenge: int) -> dict[str, int]:
-    """Keine Zahlen, wenn alle 0 wären, obwohl Vorgänge unter den Treffern stehen (Issue #2022).
+def ohne_leere_zaehler(zaehler: dict[str, int], treffer: int) -> dict[str, int]:
+    """Keine Zahlen, wenn alle 0 wären, obwohl die Liste Vorgänge, Unterlagen oder Sitzungen zeigt (Issue #2022).
 
     Gezählt werden Treffer im Vorgang selbst. Steht der Begriff nur in den Dokumenten, wären alle Zeiträume 0; der
     Filter fände aber etwas.
     """
-    return {} if vorgaenge and not any(zaehler.values()) else zaehler
+    return {} if treffer and not any(zaehler.values()) else zaehler
 
 
 def _mit_gewichtung(boost: Any, gewichtung: Any) -> Any:

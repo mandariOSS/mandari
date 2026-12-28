@@ -682,7 +682,7 @@ def anwenden(params: SearchQuery, body: OParlBody, heute: date, *, ausser: Colle
     )
     if not absicht.erkannt:
         return None
-    wirksam = replace(params, query=absicht.text())
+    wirksam = replace(params, query=search_frage.rest_wie_eingabe(absicht.text(), params.query))
     hinweise: list[dict[str, str]] = []
     gremium, art = absicht.get("gremium"), absicht.get("art")
     jahr, ort = absicht.get("jahr"), absicht.get("stadtteil")

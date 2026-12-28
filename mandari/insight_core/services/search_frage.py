@@ -21,7 +21,7 @@ from typing import Final
 
 from insight_search.komposita import falte
 
-__all__ = ["Frage", "ist_nebenwort", "zerlegen"]
+__all__ = ["Frage", "ist_nebenwort", "rest_wie_eingabe", "zerlegen"]
 
 
 def _liste(woerter: str) -> frozenset[str]:
@@ -70,7 +70,9 @@ def ist_nebenwort(gefaltet: str) -> bool:
 
 
 def _ist_frage(woerter: list[str], eingabe: str) -> bool:
-    if eingabe.rstrip().endswith("?"):
+    # Auch „…?!“ und „…?“ in Anführungszeichen
+    text = eingabe.rstrip()
+    if "?" in text[len(text.rstrip(_SATZZEICHEN)) :]:
         return True
     erstes = falte(woerter[0])
     return erstes in _FRAGEWOERTER or (erstes in _VERBEN and len(woerter) >= 3)
@@ -91,3 +93,20 @@ def zerlegen(eingabe: str) -> Frage | None:
     if not kern:
         return None
     return Frage(" ".join(kern), tuple(dazu))
+
+
+def rest_wie_eingabe(rest: str, eingabe: str) -> str:
+    """Rest der Eingabe nach Abzug erkannter Filter, der genau dann als Frage gilt, wenn die Eingabe eine war.
+
+    „Anträge werden zum Radweg beschlossen“ ist keine Frage. Ohne „Anträge“ (Filter „Art“) begänne der Rest mit einem
+    Verb und gälte als eine; „beschlossen“ wäre dann keine Pflicht mehr. Das Verb wandert deshalb ans Ende: Die
+    Pflichtwörter bleiben dieselben. Umgekehrt behält eine Frage ihr Fragezeichen, wenn es am entfernten Wort stand.
+    """
+    if zerlegen(eingabe) is not None:
+        return rest if zerlegen(rest) is not None or "?" in rest else f"{rest} ?"
+    woerter = rest.split()
+    for _ in woerter:
+        if zerlegen(" ".join(woerter)) is None:
+            break
+        woerter = [*woerter[1:], woerter[0]]
+    return " ".join(woerter)
