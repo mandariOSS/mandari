@@ -14,7 +14,7 @@ Antworten aus ``httpx.MockTransport``, keine Abrufe fremder Server.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import quote
 
@@ -33,7 +33,14 @@ from src.client.oparl_client import (
     ListMissingError,
     encode_filter_offset,
 )
+from tests.test_aenderungsfenster import (  # noqa: F401 - _ohne_nebenlaeufe: autouse-Fixture
+    Quelle,
+    Speicher,
+    _kommune,
+    _ohne_nebenlaeufe,
+)
 from tests.test_quellenanlage import BASE, _client, _ohne_pause  # noqa: F401 - autouse-Fixture
+from tests.test_sdnet_leere_liste import _lauf, _mitgliedschaften
 
 LISTE = f"{BASE}/body/1/locations"
 SEIT = datetime(2026, 12, 25, 3, tzinfo=UTC)
@@ -119,7 +126,7 @@ async def test_ohne_treffer_ist_eine_leere_liste(leer: int, vermerk: str) -> Non
 
     assert len(quelle.anfragen) == 2
     assert f"modified_since={FILTER_CONTROL_SINCE:%Y-%m-%d}" in quelle.anfragen[1]
-    assert LISTE in client.filtered_empty_lists
+    assert LISTE not in client.filtered_empty_lists  # Die Gegenprobe hat die Liste nachgewiesen
     assert notes.lists == {}
     assert client.list_counts == {}
 
@@ -143,6 +150,39 @@ async def test_absage_auch_in_der_gegenprobe_ist_ein_abgelehnter_filter(leer: in
 
     assert client.filter_notes.lists[LISTE].reason == vermerk
     assert LISTE not in client.filtered_empty_lists
+
+
+class SessionNetKommune(Quelle):
+    """Kommune mit allen Listen; eine gefilterte Liste ohne Treffer beantwortet sie mit ``leer``."""
+
+    leer = 401
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        antwort = super().__call__(request)
+        if antwort.status_code == 200 and "modified_since" in request.url.params and antwort.json().get("data") == []:
+            return httpx.Response(self.leer, json={"title": "Not Found", "status": self.leer})
+        return antwort
+
+
+@pytest.mark.parametrize("leer", [401, 404])
+async def test_vermerk_liste_fehlt_endet_nach_der_gegenprobe(leer: int) -> None:
+    """
+    Eine als fehlend vermerkte Liste ist wieder da, hat aber keine aktuellen Änderungen: Die Gegenprobe weist sie nach,
+    der Vermerk endet. Bei SD.NET RIM bleibt er (``test_vermerkte_liste_bleibt_bei_keinen_treffern_vermerkt``).
+    """
+    mitgliedschaften = f"{BASE}/body/1/membership"
+    alt = datetime.now(UTC) - timedelta(days=30)
+    quelle = SessionNetKommune(geaendert=alt)
+    quelle.leer = leer
+    quelle.listen["/oparl/body/1/membership"] = _mitgliedschaften(alt)
+    speicher = Speicher()
+    speicher.begonnen[f"{BASE}/body/1"] = datetime.now(UTC) - timedelta(hours=1)
+    speicher.fehlend[mitgliedschaften] = datetime.now(UTC) - timedelta(days=1, minutes=5)
+
+    stats, _ = await _lauf(quelle, speicher, kommune=_kommune(membership=mitgliedschaften))
+
+    assert stats["incomplete"] == [] and stats["errors"] == []
+    assert speicher.fehlend == {}
 
 
 async def test_404_ohne_problem_details_kostet_keine_gegenprobe() -> None:

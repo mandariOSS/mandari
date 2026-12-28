@@ -503,7 +503,8 @@ class OParlClient:
         # Sperr- und Störungsbefund je Host (Issue #123), lebt so lange wie der Client
         self.host_health: dict[str, HostHealth] = {}
         # Listen (Adresse wie an fetch_list übergeben), deren gefilterte erste Seite SD.NET RIM mit „keine Treffer“
-        # beantwortet hat (HTTP 404, Code 802, Issue #1034); ob es die Liste gibt, sagt das nicht
+        # beantwortet hat (HTTP 404, Code 802, Issue #1034); ob es die Liste gibt, sagt das nicht. Leere Listen von
+        # SessionNet stehen nicht hier: Ihre Gegenprobe (``_filter_accepted``) weist die Liste nach
         self.filtered_empty_lists: set[str] = set()
         # Listen (Adresse wie an fetch_list übergeben), die an ``max_pages`` endeten, obwohl die Quelle eine weitere
         # Seite nannte; Wert ist die nicht mehr angefragte Folgeseite (Issue #869). Ohne Eintrag war die Liste ganz.
@@ -1201,8 +1202,9 @@ class OParlClient:
                 ``ListFetchError``, nie eine leere Scheibe.
 
         Beantwortet SD.NET RIM die gefilterte erste Seite mit HTTP 404 und Code 802, ist die Liste leer und
-        vollständig (Issue #1034, ``filtered_empty_lists``). Dasselbe gilt für HTTP 401 und 404 von SessionNet auf den
-        Filter, wenn eine Gegenprobe mit einem alten Zeitpunkt Einträge liefert (``_filter_accepted``).
+        vollständig (Issue #1034, ``filtered_empty_lists``). Leer und vollständig ist sie auch bei HTTP 401 und 404 von
+        SessionNet auf den Filter, wenn eine Gegenprobe mit einem alten Zeitpunkt Einträge liefert
+        (``_filter_accepted``); die Liste gibt es dann nachweislich.
 
         Eine ganz und ohne Filter gelesene Liste steht mit ihrer Zählung in ``list_counts``.
 
@@ -1283,9 +1285,9 @@ class OParlClient:
                 and result.error_kind != ERROR_KIND_UA_BLOCKED  # Sperre, kein Capability-Problem
             ):
                 if self._maybe_no_hits(result) and await self._filter_accepted(url):
-                    # SessionNet (Köln, Münster): HTTP 401 heißt „keine Treffer“. Leere, vollständige Liste
+                    # SessionNet (Köln, Münster): HTTP 401 heißt „keine Treffer“. Leere, vollständige Liste. Die
+                    # Gegenprobe hat Einträge geliefert, es gibt sie also: kein Eintrag in ``filtered_empty_lists``
                     console.print(f"[dim]{url}: keine Treffer für den Filter (SessionNet: HTTP 401)[/dim]")
-                    self.filtered_empty_lists.add(requested_url)
                     if notes.clear_list(requested_url):
                         console.print(f"[green]{url}: Liste filtert mit modified_since, Vermerk gelöscht[/green]")
                     break
@@ -1330,7 +1332,6 @@ class OParlClient:
                 if self._maybe_no_hits(result) and await self._filter_accepted(url):
                     # Andere Fassung von SessionNet (ITK Rheinland): HTTP 404 heißt „keine Treffer“, wie sonst 401
                     console.print(f"[dim]{url}: keine Treffer für den Filter (SessionNet: HTTP 404)[/dim]")
-                    self.filtered_empty_lists.add(requested_url)
                     if notes.clear_list(requested_url):
                         console.print(f"[green]{url}: Liste filtert mit modified_since, Vermerk gelöscht[/green]")
                     break
