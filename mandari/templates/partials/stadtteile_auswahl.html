@@ -1,0 +1,10 @@
+{% comment %}
+Auswahl von Stadtteilen mit eigener Seite (Issue #2030) auf Startseite und Nachbarschaft: höchstens zwölf und der Weg zu
+allen. Parameter: stadtteile (stadtteilseiten.einstiege), kommune, klasse.
+{% endcomment %}
+<ul class="{{ klasse }} flex flex-wrap gap-x-5 gap-y-1 text-[0.95rem]">
+    {% for eintrag in stadtteile %}
+    <li><a href="{% url 'insight_core:insight:portal_district' slug=kommune.slug stadtteil=eintrag.slug %}" class="inline-flex items-center min-h-8 pointer-coarse:min-h-11 font-medium text-gray-900 dark:text-white underline underline-offset-4 decoration-gray-400 hover:decoration-primary-600">{{ eintrag.name }}</a></li>
+    {% endfor %}
+    <li><a href="{% url 'insight_core:insight:portal_district_list' slug=kommune.slug %}" class="inline-flex items-center min-h-8 pointer-coarse:min-h-11 font-medium text-primary-700 dark:text-primary-300 underline underline-offset-4">Alle Stadtteile</a></li>
+</ul>

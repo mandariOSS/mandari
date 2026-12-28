@@ -1,0 +1,31 @@
+{% extends "base_insight.html" %}
+
+{% block title %}{{ seo.title }}{% endblock %}
+{% block title_suffix %}{% include "partials/titel_marke.html" %}{% endblock %}
+
+{% block brotkrumen_aktuell %}<c-insight.brotkrume>Stadtteile</c-insight.brotkrume>{% endblock %}
+
+{% block content %}
+{% comment %}
+Übersicht der Stadtteile einer Kommune (Issue #2030): je Stadtbezirk eine Karte mit Links auf die Seiten der Stadtteile.
+Stadtteile ohne Vorgänge fehlen; Kommunen ohne Stadtbezirke haben eine einzige Karte.
+{% endcomment %}
+<header>
+    <c-insight.zurueck href="{% url 'insight_core:insight:portal_entry' slug=kommune.slug %}">{{ kommune.get_display_name }}</c-insight.zurueck>
+    <h1 class="max-w-4xl text-[1.75rem] sm:text-[2.25rem] leading-tight font-semibold tracking-tight text-foreground wrap-break-word">Stadtteile in {{ kommune.get_display_name }}</h1>
+    <p class="mt-3 max-w-2xl text-[0.95rem] leading-relaxed text-gray-700 dark:text-gray-300">Je Stadtteil: was demnächst beraten wird, was zuletzt beschlossen wurde und wo es liegt.</p>
+</header>
+
+<div class="mt-6 grid gap-4{% if bezirke|length > 1 %} md:grid-cols-2 xl:grid-cols-3{% endif %}">
+    {% for bezirk in bezirke %}
+    <section aria-labelledby="bezirk-{{ forloop.counter }}" class="abschnitt">
+        <h2 id="bezirk-{{ forloop.counter }}" class="abschnitt-titel">{% if bezirk.name %}{{ bezirk.name }}{% elif bezirke|length > 1 %}Weitere Stadtteile{% else %}Alle Stadtteile{% endif %}</h2>
+        <ul class="grid grid-cols-2 gap-x-6{% if bezirke|length == 1 %} sm:grid-cols-3 xl:grid-cols-4{% endif %} text-[0.95rem]">
+            {% for eintrag in bezirk.stadtteile %}
+            <li class="min-w-0"><a href="{% url 'insight_core:insight:portal_district' slug=kommune.slug stadtteil=eintrag.slug %}" class="flex items-center min-h-9 pointer-coarse:min-h-11 font-medium text-gray-900 dark:text-gray-100 hover:text-primary-700 dark:hover:text-primary-300 hover:underline underline-offset-4"><span class="min-w-0 wrap-break-word">{{ eintrag.name }}</span></a></li>
+            {% endfor %}
+        </ul>
+    </section>
+    {% endfor %}
+</div>
+{% endblock %}

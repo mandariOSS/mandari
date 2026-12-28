@@ -38,6 +38,7 @@ und der Link führt zur Kartenseite. Feste Höhe der Karte: kein Layoutsprung.
                 {% if insight_subscriptions_enabled and band.abo_url %}
                 <a href="{{ band.abo_url }}" class="inline-flex items-center min-h-11 px-4 rounded-lg border border-primary-700 dark:border-primary-300 font-medium text-primary-800 dark:text-primary-200 hover:bg-primary-100 dark:hover:bg-primary-900/50">Bei Neuem in der Nähe benachrichtigen</a>
                 {% endif %}
+                {% if band.seite_url %}<c-suche.textlink href="{{ band.seite_url }}">Alles aus {{ band.name }}</c-suche.textlink>{% endif %}
                 {% if band.art == "stadtteil" %}
                 <c-suche.textlink href="{{ band.map_url }}">Umgebung auf der Karte</c-suche.textlink>
                 {% else %}

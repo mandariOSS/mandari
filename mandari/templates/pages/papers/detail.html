@@ -121,6 +121,10 @@
             <dt class="text-gray-600 dark:text-gray-400">Datum</dt>
             <dd class="text-gray-900 dark:text-gray-100 tabular-nums">{{ paper.date|date:"d.m.Y" }}</dd>
             {% endif %}
+            {% if stadtteile %}
+            <dt class="text-gray-600 dark:text-gray-400">Stadtteil</dt>
+            <dd class="text-gray-900 dark:text-gray-100 wrap-break-word" data-testid="vorgang-stadtteil">{% for eintrag in stadtteile %}<a href="{% url 'insight_core:insight:portal_district' slug=paper.body.slug stadtteil=eintrag.slug %}" class="text-primary-700 dark:text-primary-300 hover:underline underline-offset-4">{{ eintrag.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</dd>
+            {% endif %}
             <dt class="text-gray-600 dark:text-gray-400">Kommune</dt>
             <dd class="text-gray-900 dark:text-gray-100 wrap-break-word">{{ paper.body.get_display_name }}</dd>
         </dl>

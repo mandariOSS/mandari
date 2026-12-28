@@ -10,6 +10,7 @@ from django.shortcuts import render
 from django.views.decorators.http import require_GET
 from django.views.generic import TemplateView
 
+from ..services import stadtteilseiten
 from ._helpers import ActiveBodyRequiredMixin, get_active_body
 
 # =============================================================================
@@ -42,16 +43,8 @@ class NeighborhoodView(ActiveBodyRequiredMixin, TemplateView):
                     "west": float(body.bbox_west),
                 }
 
-            # Stadtteile laden
-            import json as json_mod
-            import os
-
-            data_path = os.path.join(os.path.dirname(__file__), "data", "stadtteile.json")
-            if os.path.exists(data_path):
-                with open(data_path, encoding="utf-8") as f:
-                    all_districts = json_mod.load(f)
-                slug = body.slug or ""
-                context["districts"] = all_districts.get(slug, [])
+            # Einstieg in die Seiten je Stadtteil (Issue #2030)
+            context["stadtteile"] = stadtteilseiten.einstiege(body)
 
         from ..seo import get_page_seo
 

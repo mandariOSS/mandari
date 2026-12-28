@@ -33,6 +33,8 @@ Zeitpläne des Bürgerportals (``apps.events.schedule``, Issue #515).
   Befehl ``oparl_snapshots_bauen`` in einem eigenen Prozess.
 - ``vorgang_abos_versenden``: täglich um 07:15 Uhr die E-Mails bei Neuem zu einem Vorgang (Issue #2025,
   ``services.vorgang_abo``), nur mit ``INSIGHT_VORGANG_MAILS_ENABLED``; unbestätigte Anmeldungen löscht er immer.
+- ``stadtteile_zuordnen``: stündlich die Vorgänge der letzten 24 Monate den Stadtteilen zuordnen (Issue #2030,
+  ``services.stadtteilseiten``), je gelistete Kommune mit Flächen. Seiten, Feeds und Einstiege lesen diesen Stand.
 """
 
 from __future__ import annotations
@@ -42,7 +44,7 @@ from django.tasks import task
 
 from apps.events.schedule import Catchup, cron, every
 
-from .services import vorgang_abo
+from .services import stadtteilseiten, vorgang_abo
 from .services.georef_runner import run_auto_georef_pass
 from .services.kommunenverzeichnis_import import aus_koerperschaften
 from .services.page_feedback import purge_expired
@@ -77,6 +79,13 @@ def vorgang_abos_versenden() -> int:
 def kommunenverzeichnis_abgleichen() -> int:
     """Gelistete Kommunen ohne Verzeichniseintrag übernehmen (idempotent); Rückgabe: Zahl der neuen Einträge."""
     return aus_koerperschaften().neu
+
+
+@every(hours=1)
+@task
+def stadtteile_zuordnen() -> int:
+    """Vorgänge je Stadtteil neu zuordnen (Issue #2030); Rückgabe: Zahl der Kommunen mit Stadtteilen."""
+    return stadtteilseiten.vorberechnen()
 
 
 @every(minutes=30)

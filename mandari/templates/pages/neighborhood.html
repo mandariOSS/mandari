@@ -27,7 +27,7 @@
         </h1>
         <p class="text-[15px] text-gray-500 dark:text-gray-400 max-w-2xl leading-relaxed">
             {% if active_body %}
-            Was passiert in Ihrer N&auml;he? Geben Sie eine Adresse ein oder w&auml;hlen Sie einen Stadtteil &ndash; wir zeigen Ihnen alle Vorg&auml;nge im gew&auml;hlten Umkreis, z.&thinsp;B. Bauvorhaben, Verkehrsplanungen oder Spielplatz-Sanierungen.
+            Was passiert in Ihrer N&auml;he? Geben Sie eine Adresse ein &ndash; wir zeigen Ihnen alle Vorg&auml;nge im gew&auml;hlten Umkreis, z.&thinsp;B. Bauvorhaben, Verkehrsplanungen oder Spielplatz-Sanierungen.
             {% else %}
             Bitte w&auml;hlen Sie zuerst eine Kommune aus.
             {% endif %}
@@ -83,26 +83,11 @@
                 </div>
             </div>
 
-            {% if districts %}
-            <!-- Stadtteile -->
-            <div class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4">
-                <div class="flex items-center justify-between mb-3">
-                    <label class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">Stadtteile</label>
-                    <span class="text-[11px] text-gray-400 dark:text-gray-500">{{ districts|length }} verf&uuml;gbar</span>
-                </div>
-                <div class="flex flex-wrap gap-1.5">
-                    {% for d in districts %}
-                    <button type="button" data-name="{{ d.name }}" data-lat="{{ d.lat|unlocalize }}" data-lon="{{ d.lon|unlocalize }}"
-                            @click="selectDistrict($el)"
-                            :class="selectedName === $el.dataset.name
-                                ? 'bg-primary text-primary-foreground border-primary-600 shadow-xs'
-                                : 'bg-gray-50 dark:bg-gray-700 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-600 hover:border-primary-300 dark:hover:border-primary-500 hover:text-primary-700 dark:hover:text-primary-300'"
-                            class="px-2.5 py-1.5 text-xs font-medium border rounded-lg transition-all">
-                        {{ d.name }}
-                    </button>
-                    {% endfor %}
-                </div>
-            </div>
+            {% if stadtteile %}
+            <section aria-labelledby="naehe-stadtteile" class="abschnitt">
+                <h2 id="naehe-stadtteile" class="text-base font-semibold text-foreground">Stadtteile</h2>
+                {% include "partials/stadtteile_auswahl.html" with kommune=active_body %}
+            </section>
             {% endif %}
 
             <!-- Subscribe CTA -->
@@ -154,7 +139,7 @@
                     </div>
                     <h3 class="text-base font-semibold text-gray-700 dark:text-gray-300 mb-1.5">Wo m&ouml;chten Sie suchen?</h3>
                     <p class="text-sm text-gray-400 dark:text-gray-500 max-w-sm mx-auto leading-relaxed">
-                        Geben Sie oben eine Adresse ein oder w&auml;hlen Sie einen Stadtteil &ndash; dann zeigen wir Ihnen alle Vorg&auml;nge in der N&auml;he.
+                        Geben Sie eine Adresse ein &ndash; dann zeigen wir Ihnen alle Vorg&auml;nge in der N&auml;he.
                     </p>
                 </div>
                 <!-- Loading State -->

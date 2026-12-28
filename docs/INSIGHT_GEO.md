@@ -151,6 +151,7 @@ python manage.py import_stadtteile --all                       # alle Kommunen m
   Kommune Flächen hat (und `ris.paper.located` entsteht), fragt `hat_flaechen` bei leerem Speicher in der Datenbank
   nach. Die Felder `orte` des Bestands kommen mit dem nächsten Aufbau (`suchindex_umbau aufbauen`) oder
   `reindex_elasticsearch` der Kommune in den Index, frühestens zehn Minuten nach dem Import.
+- Aus denselben Flächen entstehen die Seiten je Stadtteil ([INSIGHT.md](INSIGHT.md), Abschnitt 8).
 
 ## Amtliche Umringe von Bebauungsplänen (`services/plan_boundaries.py`, #598)
 

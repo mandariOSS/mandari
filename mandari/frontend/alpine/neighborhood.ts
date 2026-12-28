@@ -3,8 +3,7 @@
  *
  * Markup: `<div x-data="neighborhoodApp" data-center-lat data-center-lon data-tile-url
  * data-autocomplete-url data-results-url>` mit `#neighborhood-map` und `#results-container`.
- * Stadtteile übergeben Name und Koordinaten als Datenattribute (`data-name`, `data-lat`, `data-lon`),
- * nie als Quelltext. Titel aus den Ergebnissen gelangen nur als Text in die Popups.
+ * Titel aus den Ergebnissen gelangen nur als Text in die Popups. Stadtteile haben eigene Seiten (Issue #2030).
  *
  * Die URLs liest `init()` einmal von der Wurzel: In Ereignis-Handlern (`@input`, `@click`) ist
  * `$el` das auslösende Element, nicht die Wurzel mit den Datenattributen.
@@ -147,14 +146,6 @@ export const neighborhoodApp = defineComponent(() => ({
 
   selectSuggestion(suggestion: PlaceSuggestion) {
     this.choose(suggestion.name, suggestion.lat, suggestion.lon)
-  },
-
-  /** Stadtteil-Knopf: Name und Koordinaten aus den Datenattributen */
-  selectDistrict(button: HTMLElement) {
-    const lat = number(button.dataset.lat)
-    const lon = number(button.dataset.lon)
-    if (lat === null || lon === null) return
-    this.choose(button.dataset.name ?? '', lat, lon)
   },
 
   setRadius(radius: number) {

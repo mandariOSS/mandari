@@ -3,8 +3,10 @@
  *
  * Liest `#suche-ort-daten` (json_script: Mittelpunkt der erkannten Straße, Umkreis in Metern, Orte der
  * gezeigten Vorgänge) und zeichnet Umkreis, Straße und Vorgänge. Für einen erkannten Stadtteil (Ortsband über
- * Flächen, Issue #940) kommt statt des Umkreises die Fläche (`area`, GeoJSON) mit den Orten darin. Leaflet kommt als Vendor-Skript
- * (`static/vendor/leaflet/`). Nach jedem Austausch der Ergebnisse (HTMX) wird die neue Karte gezeichnet.
+ * Flächen, Issue #940) kommt statt des Umkreises die Fläche (`area`, GeoJSON) mit den Orten darin. Die Seite eines
+ * Stadtteils (templates/pages/districts/detail.html, Issue #2030) nennt zu jedem Ort die Vorgänge (`places`): Sie stehen
+ * als Links im Popup. Leaflet kommt als Vendor-Skript (`static/vendor/leaflet/`). Nach jedem Austausch der Ergebnisse
+ * (HTMX) wird die neue Karte gezeichnet.
  * Ohne JavaScript bleibt die Liste daneben vollständig, der Link führt zur Kartenseite.
  */
 
@@ -26,7 +28,19 @@ interface SearchPlaceData {
   name: string
   points: LatLng[]
   area?: { type: string; coordinates: unknown[] }
+  places?: PlaceWithPapers[]
 }
+
+interface PlaceWithPapers {
+  at: LatLng
+  papers: { title: string; url: string }[]
+}
+
+/** So viele Vorgänge nennt das Popup eines Orts */
+const POPUP_MAX = 5
+
+/** Links Platz für die Zoomknöpfe, damit sie den Anfang der Titel nicht verdecken */
+const POPUP_OPTIONS = { maxWidth: 240, autoPanPaddingTopLeft: [52, 8], autoPanPaddingBottomRight: [8, 8] }
 
 type LeafletWithCircle = LeafletStatic & {
   circle(latlng: LatLng, options: Record<string, unknown>): LeafletLayer
@@ -99,6 +113,35 @@ function drawArea(
   for (const punkt of data.points) {
     leaflet.circleMarker(punkt, { ...placeStyle(), radius: 5, weight: 2 }).addTo(map)
   }
+  for (const ort of data.places ?? []) {
+    const punkt = leaflet.circleMarker(ort.at, { ...placeStyle(), radius: 6, weight: 2 })
+    punkt.bindPopup(papersPopup(ort.papers), POPUP_OPTIONS)
+    punkt.addTo(map)
+  }
+}
+
+/** Vorgänge eines Orts als Links; Titel nur als Text, Ziele nur im Bürgerportal */
+function papersPopup(papers: PlaceWithPapers['papers']): HTMLElement {
+  const liste = document.createElement('ul')
+  liste.className = 'space-y-2'
+  for (const paper of papers.slice(0, POPUP_MAX)) {
+    const zeile = document.createElement('li')
+    if (paper.url.startsWith('/insight/')) {
+      const link = document.createElement('a')
+      link.href = paper.url
+      link.textContent = paper.title
+      zeile.append(link)
+    } else {
+      zeile.textContent = paper.title
+    }
+    liste.append(zeile)
+  }
+  if (papers.length > POPUP_MAX) {
+    const rest = document.createElement('li')
+    rest.textContent = `und ${papers.length - POPUP_MAX} weitere`
+    liste.append(rest)
+  }
+  return liste
 }
 
 document.addEventListener('htmx:afterSettle', () => {

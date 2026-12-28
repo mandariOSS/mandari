@@ -20,7 +20,7 @@ from hub.ris import selectors as ris_selectors
 
 from .. import publication
 from ..navigation import KOMMUNEN_LISTEN
-from ..services import sitemaps
+from ..services import sitemaps, stadtteilseiten
 
 # =============================================================================
 # SEO: robots.txt und Sitemaps
@@ -56,6 +56,7 @@ def robots_txt(request):
         "Disallow: /insight/abonnieren/",
         "Disallow: /insight/vorgaenge/*/feed.atom",
         "Disallow: /insight/gremien/*/feed.atom",
+        "Disallow: /insight/k/*/stadtteile/*/feed.atom",
         "Disallow: /insight/termine/*/kalender.ics",
         "Disallow: /insight/kommunen/?",
         "Disallow: /insight/?body=",
@@ -212,7 +213,7 @@ class _Urlset:
 def body_sitemap(request, body_slug):
     """
     Grund-Sitemap einer Kommune: Stadtseite, ihre Listen (Sitzungen, Vorgänge, Gremien, Personen; Issue #939),
-    Gremien, Personen mit laufender Mitgliedschaft und Ratsfragen.
+    Stadtteile (Issue #2030), Gremien, Personen mit laufender Mitgliedschaft und Ratsfragen.
 
     Vorgänge und Sitzungen stehen in eigenen, nummerierten Dateien (``body_sitemap_seite``, Issue #914).
     """
@@ -232,6 +233,14 @@ def body_sitemap(request, body_slug):
         # Listen je Kommune (Issue #939), erste Seite: Über ihre Seitenlinks erreichen Suchmaschinen die Detailseiten
         for liste in KOMMUNEN_LISTEN.values():
             urlset.add(reverse(f"insight_core:insight:{liste}", kwargs={"slug": body.slug}), None, "daily", "0.8")
+        # Seiten je Stadtteil (Issue #2030); dünne Seiten tragen noindex und fehlen hier
+        gebiete = [v for v in stadtteilseiten.verweise(body) if v.anzahl >= stadtteilseiten.MIN_FUER_INDEX]
+        if gebiete:
+            adresse = {"slug": body.slug}
+            urlset.add(reverse("insight_core:insight:portal_district_list", kwargs=adresse), None, "weekly", "0.6")
+        for gebiet in gebiete:
+            seite = reverse("insight_core:insight:portal_district", kwargs={**adresse, "stadtteil": gebiet.slug})
+            urlset.add(seite, None, "daily", "0.7")
     for org_id, lastmod in sitemaps.gremien(body.pk):
         urlset.add(f"/insight/gremien/{org_id}/", lastmod, "monthly", "0.5")
     # Nur Personen mit laufender Mitgliedschaft; die übrigen Personenseiten tragen noindex

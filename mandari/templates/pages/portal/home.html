@@ -1,5 +1,5 @@
 {% extends "base_insight.html" %}
-{% load l10n insight_listen webmcp %}
+{% load insight_listen webmcp %}
 
 {% block title %}{% if active_body %}{{ seo.title }}{% else %}mandari Insight{% endif %}{% endblock %}
 {# Stadtseite mit kurzem Zusatz „ | mandari“, wo er passt (Issue #1309); ohne Kommune heißt der Titel schon „mandari Insight“ #}
@@ -102,16 +102,10 @@ die Nachbarschaft. Jede Liste ist eine Karte (.abschnitt, Issue #1967), keine Z�
             <button type="submit" class="h-11 px-5 rounded-md bg-primary hover:bg-primary/90 text-primary-foreground text-sm font-medium shadow-xs">Zeigen</button>
         </form>
     </div>
-    {% if home_districts %}
-    <div>
-        <p class="mt-5 text-[0.9rem] text-gray-700 dark:text-gray-300">Oder ein Stadtteil:</p>
-        <ul class="mt-2 flex flex-wrap gap-x-4 gap-y-2 text-[0.95rem]">
-            {% for d in home_districts|slice:":12" %}
-            {% localize off %}
-            <li><a href="{% url 'insight_core:insight:neighborhood' %}?lat={{ d.lat }}&amp;lon={{ d.lon }}&amp;name={{ d.name|urlencode }}&amp;radius=500" class="font-medium text-gray-900 dark:text-white underline underline-offset-4 decoration-gray-400 hover:decoration-primary-600">{{ d.name }}</a></li>
-            {% endlocalize %}
-            {% endfor %}
-        </ul>
+    {% if stadtteile %}
+    <div class="mt-5">
+        <p class="text-[0.9rem] text-gray-700 dark:text-gray-300">Oder wählen Sie einen Stadtteil:</p>
+        {% include "partials/stadtteile_auswahl.html" with kommune=active_body klasse="mt-2" %}
     </div>
     {% endif %}
 </c-insight.band>

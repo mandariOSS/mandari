@@ -14,6 +14,8 @@ Adresse                                Name                         Inhalt
 ``/insight/abonnieren/?feed=…``         ``feed_hilfe``               Anleitung mit Feed-Adresse
 =====================================  ===========================  ==========================================
 
+Dazu der Feed eines Stadtteils (``portal_district_feed``, Issue #2030) unter der Adresse seiner Seite, ``views/districts.py``.
+
 Feed-Reader schicken kein Sitzungs-Cookie. Die Kommune steht deshalb in der Adresse (``?kommune=<uuid>``, wie beim
 Kalender-Abo); ohne sie gilt der Portal-Host bzw. die Kommune der Sitzung im Browser. Die Feeds schreiben nichts in
 die Sitzung. Eine abgeschaltete oder zurückgenommene Kommune sperrt die Middleware wie ihre Seiten
@@ -69,7 +71,9 @@ _FILTER_MAX: Final = 200
 #: Filter der Vorgangsliste, die auch für ihren Feed gelten (``papers.vorgaenge_der_auswahl``)
 VORGANGSFILTER: Final = ("type", "fraktion", "q")
 #: Adressen, die die Anleitung „Abonnieren“ als Feed annimmt
-FEED_NAMEN: Final = frozenset({"paper_list_feed", "search_feed", "paper_feed", "organization_feed", "decision_feed"})
+FEED_NAMEN: Final = frozenset(
+    {"paper_list_feed", "search_feed", "paper_feed", "organization_feed", "decision_feed", "portal_district_feed"}
+)
 _NAMESPACE: Final = "insight_core:insight"
 
 
@@ -574,6 +578,8 @@ def _titel_und_seite(name: str, kwargs: Mapping[str, Any], paare: list[tuple[str
         return f"Neues aus „{gremium.name or 'Gremium'}“", reverse(
             f"{_NAMESPACE}:organization_detail", kwargs={"pk": gremium.pk}
         )
+    if name == "portal_district_feed":
+        return _stadtteil_titel_und_seite(kwargs)
     if not _veroeffentlicht(dict(paare).get("kommune")):
         return "", ""
     ohne_kommune = [(k, v) for k, v in paare if k != "kommune"]
@@ -583,6 +589,20 @@ def _titel_und_seite(name: str, kwargs: Mapping[str, Any], paare: list[tuple[str
         return "Neue Beschlüsse", reverse(f"{_NAMESPACE}:decision_list")
     abfrage = _abfrage(vorgangsfilter(dict(ohne_kommune)))
     return "Neue Vorgänge dieser Auswahl", reverse(f"{_NAMESPACE}:paper_list") + (f"?{abfrage}" if abfrage else "")
+
+
+def _stadtteil_titel_und_seite(kwargs: Mapping[str, Any]) -> tuple[str, str]:
+    """Name und Seite des Stadtteils zu seinem Feed; leer ohne diesen Stadtteil oder ohne seine Kommune."""
+    from .. import portal
+    from ..services import stadtteilseiten
+
+    body = portal.resolve_body(kwargs["slug"])
+    if body is None or not _veroeffentlicht(body.pk):
+        return "", ""
+    verweis = next((v for v in stadtteilseiten.verweise(body) if v.slug == kwargs["stadtteil"]), None)
+    if verweis is None:
+        return "", ""
+    return f"Neues aus {verweis.name}", reverse(f"{_NAMESPACE}:portal_district", kwargs=dict(kwargs))
 
 
 @require_safe

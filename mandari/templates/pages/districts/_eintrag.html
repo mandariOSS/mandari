@@ -1,0 +1,13 @@
+{% load insight_listen %}
+{% comment %}
+Ein Vorgang auf der Seite eines Stadtteils (Issue #2030). Parameter: eintrag (stadtteilseiten.Eintrag), uhrzeit
+(angesetzte Beratung: Termin mit Wochentag und Uhrzeit). Ohne Beratung steht vorn das Datum der Vorlage.
+{% endcomment %}
+{% with paper=eintrag.vorgang %}
+{% url 'insight_core:insight:paper_detail' paper.pk as ziel %}
+<c-rahmen.eintrag :href="ziel" :kopf_titel="eintrag.gremium">
+    <c-slot name="kopf">{% if eintrag.zeitpunkt %}<time datetime="{{ eintrag.zeitpunkt|date:'c' }}">{% if uhrzeit %}{{ eintrag.zeitpunkt|date:"D, d.m." }} · {{ eintrag.zeitpunkt|date:"H:i" }} Uhr{% else %}{{ eintrag.zeitpunkt|date:"d.m.Y" }}{% endif %}</time>{% if eintrag.gremium %} · {{ eintrag.gremium }}{% endif %}{% elif paper.date %}<time datetime="{{ paper.date|date:'Y-m-d' }}">{{ paper.date|date:"d.m.Y" }}</time>{% if paper.reference %} · {{ paper.reference }}{% endif %}{% else %}{{ paper.reference|default:"" }}{% endif %}</c-slot>
+    <c-slot name="titel">{% firstof paper.absender.titel paper.titel_oeffentlich paper.reference "Vorgang" %}</c-slot>
+    <c-slot name="zeile">{% if paper.vorschau %}<c-insight.ki-vorschau :text="paper.vorschau" klasse="mb-1.5" />{% endif %}<span class="flex flex-wrap items-center gap-x-3 gap-y-1">{% if eintrag.ergebnis %}<c-insight.ergebnis :ergebnis="eintrag.ergebnis" />{% endif %}{% if paper.paper_type %}<span>{{ paper.paper_type }}</span>{% endif %}{% if paper.absender.neben_art %}<c-insight.absender :absender="paper.absender" hinweis="eingebracht von" neben_art />{% endif %}{% if eintrag.gleiche > 1 %}<span>{{ eintrag.gleiche }} gleichlautende Vorgänge</span>{% endif %}</span></c-slot>
+</c-rahmen.eintrag>
+{% endwith %}

@@ -22,7 +22,7 @@ from hub.ris import selectors as ris_selectors
 from hub.ris.original import seite_im_ris
 
 from ..models import OParlBody, OParlPaper, VorgangUrheber
-from ..services import file_reconcile, fraktionskuerzel, kurzfassung, vorgang_abo
+from ..services import file_reconcile, fraktionskuerzel, kurzfassung, stadtteilseiten, vorgang_abo
 from ..services.vorgang_dokumente import dokumente_anhaengen
 from ..services.vorgang_urheber import (
     FraktionsAuswahl,
@@ -255,6 +255,7 @@ class PaperDetailView(DetailView):
         from ..services.orte_anzeige import kartenorte, ortsangaben
 
         context["ortsangaben"] = ortsangaben(paper, context["paper_locations"], consultations, paper._ortsschutz)
+        context["stadtteile"] = stadtteilseiten.des_vorgangs(paper)
         # Amtliche Umringe von Bebauungsplänen mit Planseite und Quellenangabe (#598)
         from ..services.plan_boundaries import paper_map_data, paper_plan_context
 

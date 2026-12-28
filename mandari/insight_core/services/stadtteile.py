@@ -55,6 +55,8 @@ class Flaeche:
     polygons: list[geo.Polygon]
     box: tuple[float, float, float, float]  # Süd, Nord, West, Ost
     mitte: tuple[float, float]  # Breite, Länge
+    #: Verwaltungsebene in OpenStreetMap: 9 meist Stadtbezirk, 10 Stadtteil; ohne Angabe ein Wohnplatz
+    ebene: int | None = None
 
     def enthaelt(self, lat: float, lon: float) -> bool:
         sued, nord, west, ost = self.box
@@ -192,6 +194,7 @@ def flaechen_der_kommune(body_id: Any) -> list[Flaeche]:
                 polygons=polygone,
                 box=(zeile.min_lat, zeile.max_lat, zeile.min_lon, zeile.max_lon),
                 mitte=(zeile.center_lat, zeile.center_lon),
+                ebene=zeile.admin_level,
             )
         )
     _cache[schluessel] = (jetzt, flaechen)

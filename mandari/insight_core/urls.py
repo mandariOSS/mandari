@@ -83,6 +83,14 @@ insight_patterns = [
         {"liste": "search_results"},
         name="portal_search_results",
     ),
+    # Seiten je Stadtteil (Issue #2030), nur für Kommunen mit Flächen und genug zugeordneten Vorgängen
+    path("k/<slug:slug>/stadtteile/", views.portal_district_list, name="portal_district_list"),
+    path("k/<slug:slug>/stadtteile/<slug:stadtteil>/", views.portal_district, name="portal_district"),
+    path(
+        "k/<slug:slug>/stadtteile/<slug:stadtteil>/feed.atom",
+        ohne_index(views.portal_district_feed),
+        name="portal_district_feed",
+    ),
     path("k/<slug:slug>/<path:rest>", views.portal_entry, name="portal_entry_path"),
     # Gremien (Organizations)
     path("gremien/", listenseite(views.OrganizationListView.as_view()), name="organization_list"),
