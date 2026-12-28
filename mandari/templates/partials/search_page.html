@@ -8,8 +8,10 @@ suche_adresse ist das Ziel der Filter, dazu Gremium, Kommune und eigener Zeitrau
 einer Arbeitsplattform (dicht). Ohne Suchdienst zeigt Work die Datenbanksuche direkt (datenbanksuche) mit Links auf
 die vollständigen Listen (alle_anzeigen), das Bürgerportal lädt sie nach (fallback). Vorgänge mit der gesuchten
 Vorlagennummer stehen oben (nummer_passt), fehlt sie, sagt der Leerzustand das (nummer_gesucht, Issue #1102).
-Was die Suche aus der Eingabe erkannt hat (Gremium, Art, Jahr, Stadtteil), steht über der Liste (erkannt, Issue #940).
+Was die Suche aus der Eingabe erkannt hat (Gremium, Art, Jahr, Stadtteil), steht über der Liste (erkannt, Issue #940),
+bei einer Frage auch die Wörter, nach denen gesucht wurde (gesucht_nach, Issue #2022).
 {% endcomment %}
+{% load insight_listen %}
 {% if request.htmx %}
 <span hx-swap-oob="innerHTML:#suche-titel">{% if query %}„{{ query }}“{% if active_body and not suche_work %} in {{ active_body.get_display_name }}{% endif %}{% elif suche_work %}Recherche{% else %}Suche{% endif %}</span>
 <span hx-swap-oob="innerHTML:#suche-zahl">{{ count_sentence }}</span>
@@ -38,7 +40,8 @@ man nach dem Filtern tief unten am Ende der neuen Liste. Der Anker hat erst ab 2
         <c-suche.filterleiste adresse="{{ suche_adresse }}" :zeitraum="period_options" :art="art_options" :stand="stand_options" :sortierung="sort_options"
             :gremien="gremium_options" :kommunen="kommune_options" :frei="zeitraum_frei" dicht />
         {% elif not fallback %}
-        <c-suche.filterleiste :zeitraum="period_options" :art="art_options" :stand="stand_options" :gremium_facette="gremium_facette" :sortierung="sort_options" />
+        {% insight_url 'search' as suche_ziel %}
+        <c-suche.filterleiste adresse="{{ suche_ziel }}" :zeitraum="period_options" :art="art_options" :stand="stand_options" :gremium_facette="gremium_facette" :sortierung="sort_options" />
         {% endif %}
         {% if active_filters or place_url %}
         <p class="mt-4 text-sm text-gray-700 dark:text-gray-300">
@@ -60,6 +63,9 @@ man nach dem Filtern tief unten am Ende der neuen Liste. Der Anker hat erst ab 2
     {% if similar_spelling %}
     <p class="mt-4 text-[0.95rem] text-gray-800 dark:text-gray-200">Keine genauen Treffer für „{{ query }}“. Ergebnisse für ähnliche Schreibweisen:</p>
     {% endif %}
+    {% if gesucht_nach %}
+    <p class="mt-4 text-sm text-foreground" data-testid="suche-frage">Gesucht nach „{{ gesucht_nach }}“</p>
+    {% endif %}
     {% comment %}Aus der Eingabe erkannt (Issue #940): Gremium und Art filtern, Jahr und Stadtteil ordnen nur; jede Angabe einzeln abwählbar{% endcomment %}
     {% if erkannt %}
     <p class="mt-4 text-sm text-gray-700 dark:text-gray-300" data-testid="suche-erkannt">Aus Ihrer Eingabe erkannt:
@@ -67,8 +73,8 @@ man nach dem Filtern tief unten am Ende der neuen Liste. Der Anker hat erst ab 2
     </p>
     {% endif %}
     {% if fallback %}
-    <div hx-get="{% url 'insight_core:insight:search_results' %}?q={{ query|urlencode }}" hx-trigger="load" hx-swap="outerHTML" class="py-6">
-        <p class="text-gray-700 dark:text-gray-300">Die Volltextsuche ist gerade nicht erreichbar. <c-suche.textlink href="{% url 'insight_core:insight:search_results' %}?q={{ query|urlencode }}">Treffer in Titeln und Aktenzeichen anzeigen</c-suche.textlink></p>
+    <div hx-get="{% insight_url 'search_results' %}?q={{ query|urlencode }}" hx-trigger="load" hx-swap="outerHTML" class="py-6">
+        <p class="text-gray-700 dark:text-gray-300">Die Volltextsuche ist gerade nicht erreichbar. <c-suche.textlink href="{% insight_url 'search_results' %}?q={{ query|urlencode }}">Treffer in Titeln und Aktenzeichen anzeigen</c-suche.textlink></p>
     </div>
     {% elif groups %}
     {% if mit_kurzfassung %}<c-insight.ki-hinweis klasse="mt-4" />{% endif %}
@@ -96,11 +102,13 @@ man nach dem Filtern tief unten am Ende der neuen Liste. Der Anker hat erst ab 2
     </div>
     {% endif %}
     {% comment %}Abonnieren (E-Mail, Issue #1274 als Feed ohne Konto); der Feed folgt Suchbegriff, Zeitraum und Art{% endcomment %}
-    {% if not suche_work %}{% if insight_subscriptions_enabled or abo_feed %}
+    {% if not suche_work %}{% if insight_subscriptions_enabled or abo_feed or suche_link %}
     <p class="mt-8 flex flex-wrap gap-x-6 gap-y-2">
         {% if insight_subscriptions_enabled %}<c-suche.textlink href="{% url 'insight_core:insight:notifications' %}?keyword={{ query|urlencode }}">Bei neuen Treffern zu „{{ query }}“ benachrichtigen</c-suche.textlink>{% endif %}
         {% if abo_feed %}<c-suche.textlink href="{{ abo_feed.hilfe }}" rel="nofollow" data-testid="suche-abonnieren">Als RSS abonnieren</c-suche.textlink>{% endif %}
+        {% if suche_link %}<c-suche.textlink href="{{ suche_link }}" rel="nofollow" data-action="copy-link" data-target="#suche-link-meldung" data-copied="Link kopiert. Wer ihn öffnet, sieht dieselbe Suche.">Link zu dieser Suche kopieren</c-suche.textlink>{% endif %}
     </p>
+    <p id="suche-link-meldung" role="status" class="mt-2 text-sm text-foreground"></p>
     {% endif %}{% endif %}
     </div>
     </div>

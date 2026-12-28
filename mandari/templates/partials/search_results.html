@@ -1,3 +1,4 @@
+{% load insight_listen %}
 {% if results %}
 
 {% if is_dropdown %}
@@ -64,7 +65,7 @@
 
     {% if total > 3 %}
     <div class="border-t border-gray-100 dark:border-gray-700 mt-1 px-4 py-2.5">
-        <a href="{% url 'insight_core:insight:search' %}?q={{ query|urlencode }}"
+        <a href="{% insight_url 'search' %}?q={{ query|urlencode }}"
            class="flex items-center justify-center gap-2 w-full py-2 text-sm font-medium text-primary-600 dark:text-primary-400 hover:text-primary-700 dark:hover:text-primary-300 hover:bg-primary-50 dark:hover:bg-primary-900/20 rounded-lg transition-colors">
             <i data-lucide="arrow-right" class="w-4 h-4"></i>
             Alle {{ total }} Ergebnisse anzeigen

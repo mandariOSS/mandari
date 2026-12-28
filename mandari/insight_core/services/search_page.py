@@ -25,6 +25,7 @@ from django.utils.text import slugify
 
 from hub.ris.vorlagennummer import RANG_GENAU, nummer_in_text, sieht_wie_nummer_aus
 
+from . import search_frage
 from .search_absicht import hat_artwort
 from .search_arten import klasse_der_art, klassen
 from .search_filters import PERIOD_CUSTOM, PERIODS, SORTS, STAENDE, SearchQuery
@@ -254,14 +255,17 @@ def build_context(
 
     band = None
     ort_name = ""
+    # Von einer Frage nur die Suchwörter (Issue #2022): Mit ihnen sucht der Suchdienst, sie nennen auch den Ort
+    frage = search_frage.zerlegen(suche.query)
+    ortstext = frage.kern if frage else params.query
     if params.page == 1 and params.ort and body is not None and params.query and not params.has_filters:
-        place = detect_place(body, params.query)
+        place = detect_place(body, ortstext)
         if place is not None:
             band = place_band(body, place, params.query)
             ort_name = place.name
         elif areas_enabled() and abbildung_neu(service):
             # Ortsband über Flächen (Issue #940): nur mit dem Feld ``orte`` der Abbildung 3
-            gebiet = detect_area(body, params.query)
+            gebiet = detect_area(body, ortstext)
             if gebiet is not None:
                 band = area_band(body, gebiet, service)
                 ort_name = gebiet.name if band is not None else ""
@@ -269,6 +273,7 @@ def build_context(
     context: dict[str, Any] = {
         "params": params,
         "query": params.query,
+        "gesucht_nach": frage.kern if frage else "",
         # Leerzustand: „Die Vorlage … liegt uns noch nicht vor.“ (Issue #1102)
         "nummer_gesucht": nummer_im_leerzustand(params),
         "groups": groups,
@@ -280,7 +285,9 @@ def build_context(
         "tabs": tabs,
         "art_options": art_options(params, arten),
         "period_options": period_options(
-            params, zeitraum_zaehler(facets, suche, slug, file_arten), custom=custom_period
+            params,
+            ohne_leere_zaehler(zeitraum_zaehler(facets, suche, slug, file_arten), tab_counts[""]),
+            custom=custom_period,
         ),
         "sort_options": [{"value": v, "label": label, "checked": v == params.sort} for v, label in SORTS],
         "active_filters": active_filters(params, ohne_art=erkennen is not None and hat_artwort(params.query)),
@@ -523,6 +530,15 @@ def zeitraum_zaehler(facets: Mapping[str, Any], params: SearchQuery, slug: str, 
     for zeitraum, arten in (facets.get("perioden_ohne_vorgang") or {}).items():
         zaehler[zeitraum] = zaehler.get(zeitraum, 0) + sum(n for art, n in arten.items() if art in file_arten)
     return zaehler
+
+
+def ohne_leere_zaehler(zaehler: dict[str, int], treffer: int) -> dict[str, int]:
+    """Keine Zahlen, wenn alle 0 wären, obwohl die Liste Vorgänge, Unterlagen oder Sitzungen zeigt (Issue #2022).
+
+    Gezählt werden Treffer im Vorgang selbst. Steht der Begriff nur in den Dokumenten, wären alle Zeiträume 0; der
+    Filter fände aber etwas.
+    """
+    return {} if treffer and not any(zaehler.values()) else zaehler
 
 
 def _mit_gewichtung(boost: Any, gewichtung: Any) -> Any:

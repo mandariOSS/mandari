@@ -44,7 +44,7 @@ from django.urls import Resolver404, resolve, reverse
 from django.utils.html import format_html
 
 from insight_core.farbskala import skala
-from insight_core.navigation import KOMMUNEN_LISTEN
+from insight_core.navigation import KOMMUNEN_SEITEN
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -114,7 +114,7 @@ class PortalContext:
         """
         Ziel der Portalseite ``name`` (URL-Name ohne Namensraum) in diesem Kontext.
 
-        Listen mit eigener Adresse je Kommune führen dorthin (``/insight/k/<slug>/vorgaenge/``, Issue #939). Hält
+        Listen und Suche mit eigener Adresse je Kommune führen dorthin (``/insight/k/<slug>/vorgaenge/``, Issue #939). Hält
         die Sitzung den Kontext nicht (``nur_anfrage``), führen die übrigen Seiten über den Einstieg mit Pfad
         (``/insight/k/<slug>/karte/``), der ihn beim Klick festhält – sonst landete der Klick ohne Sitzung bei der
         Kommunenauswahl. Auf einem Portal-Host bleibt alles bei den gewohnten Adressen.
@@ -122,9 +122,9 @@ class PortalContext:
         ziel = reverse(f"insight_core:insight:{name}")
         if self.via_host or not self.slug:
             return ziel
-        liste = KOMMUNEN_LISTEN.get(name)
-        if liste is not None:
-            return reverse(f"insight_core:insight:{liste}", kwargs={"slug": self.slug})
+        seite = KOMMUNEN_SEITEN.get(name)
+        if seite is not None:
+            return reverse(f"insight_core:insight:{seite}", kwargs={"slug": self.slug})
         if self.ueber_einstieg(name):
             rest = ziel.removeprefix(reverse("insight_core:insight:portal_home"))
             return reverse("insight_core:insight:portal_entry_path", kwargs={"slug": self.slug, "rest": rest})
@@ -141,7 +141,7 @@ class PortalContext:
             self.nur_anfrage
             and not self.via_host
             and bool(self.slug)
-            and name not in KOMMUNEN_LISTEN
+            and name not in KOMMUNEN_SEITEN
             and name in DEEP_LINK_NAMES
             and name != "portal_home"
         )

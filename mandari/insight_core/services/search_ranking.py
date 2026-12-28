@@ -22,6 +22,7 @@ Such-Analyzers):
   Eingegebenes findet auch das Kompositum („Rad weg“ → „Radweg“), ein Kompositum auch Wörter, die mit ihm beginnen
   („Radwegenetz“), Titel mit beiden Teilen („Schutz vor Lärm“ für „Lärmschutz“) und Gleichbedeutungen („Fahrradweg“).
   Jede dieser Lesarten zählt weniger als die Eingabe selbst; Index und Analyzer bleiben unverändert (#527).
+* **Fragen** (Issue #2022): „Wann wird der Radweg gebaut?“ sucht nach „Radweg“; „gebaut“ ordnet nur (``search_frage``).
 """
 
 from __future__ import annotations
@@ -31,6 +32,8 @@ from dataclasses import dataclass, field
 from typing import Any, Final
 
 from insight_search import komposita
+
+from . import search_frage
 
 #: Grundwörter von Straßennamen; als eigenes Wort nach einem Namensteil optional
 STREET_SUFFIXES: Final = (
@@ -143,7 +146,8 @@ class Alternative:
 
 @dataclass
 class ParsedQuery:
-    """Zerlegte Anfrage: Lesarten der Hauptklausel, optionale Grundwörter und Namensteile für die Prüfung."""
+    """Zerlegte Anfrage: Lesarten der Hauptklausel, optionale Wörter (freistehende Grundwörter, Wörter zum Stand aus
+    einer Frage) und Namensteile für die Prüfung."""
 
     original: str
     alternatives: list[Alternative] = field(default_factory=list)
@@ -185,8 +189,10 @@ MAX_ALTERNATIVES: Final = 16
 
 
 def parse(query: str) -> ParsedQuery:
-    """Zerlegt die Anfrage in Lesarten für die Hauptklausel (Straßen, Gleichbedeutungen)."""
-    text = " ".join(normalize(query)[:MAX_PARSE_LENGTH].split()[:MAX_PARSE_TOKENS])
+    """Zerlegt die Anfrage in Lesarten für die Hauptklausel (Straßen, Gleichbedeutungen); von einer Frage die Suchwörter."""
+    frage = search_frage.zerlegen(query[:MAX_PARSE_LENGTH])
+    eingabe = frage.kern if frage else search_frage.ohne_satzende(query)
+    text = " ".join(normalize(eingabe)[:MAX_PARSE_LENGTH].split()[:MAX_PARSE_TOKENS])
     parsed = ParsedQuery(original=text)
     core: list[str] = []
     compound: tuple[int, str, str] | None = None
@@ -205,6 +211,8 @@ def parse(query: str) -> ParsedQuery:
             core.append(token)
     if not core:  # nur ein Grundwort („Straße“): wörtlich suchen
         core, parsed.optional_suffixes = text.split(), []
+    if frage:
+        parsed.optional_suffixes += [normalize(wort) for wort in frage.dazu]
 
     base = " ".join(core)
     parsed.alternatives.append(Alternative(base))
@@ -449,8 +457,9 @@ def text_query(query: str, index_name: str, *, name_part_is_rare: bool = False) 
 
 def fuzzy_query(query: str, index_name: str) -> dict[str, Any]:
     """Rückfall bei (fast) keinen genauen Treffern: alle Wörter Pflicht, je Wort kleine Schreibfehler erlaubt."""
+    frage = search_frage.zerlegen(query[:MAX_PARSE_LENGTH])
     common = {
-        "query": normalize(query),
+        "query": normalize(frage.kern if frage else search_frage.ohne_satzende(query)),
         "type": "best_fields",
         "operator": "and",
         "fuzziness": "AUTO:6,10",

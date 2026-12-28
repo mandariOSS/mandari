@@ -74,6 +74,15 @@ insight_patterns = [
         {"liste": "decision_list"},
         name="portal_decision_list",
     ),
+    # Suche je Kommune (Issue #2022): Adresse mit Kommune und Suchbegriff zum Weitergeben, nie im Index
+    path("k/<slug:slug>/suche/", suchseite(views.portal_list), {"liste": "search"}, name="portal_search"),
+    # Ersatzsuche ohne Elasticsearch: dieselbe Kommune wie die Seite, die sie nachlädt
+    path(
+        "k/<slug:slug>/suche/partials/results/",
+        ohne_index(views.portal_list),
+        {"liste": "search_results"},
+        name="portal_search_results",
+    ),
     path("k/<slug:slug>/<path:rest>", views.portal_entry, name="portal_entry_path"),
     # Gremien (Organizations)
     path("gremien/", listenseite(views.OrganizationListView.as_view()), name="organization_list"),

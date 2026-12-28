@@ -21,7 +21,7 @@ die Nachbarschaft. Jede Liste ist eine Karte (.abschnitt, Issue #1967), keine Z�
             <p class="mt-3 max-w-2xl text-base leading-relaxed text-gray-800 dark:text-gray-200">
                 {% if active_body.description %}{{ active_body.description }}{% else %}Alle öffentlichen Ratsinformationen Ihrer Kommune: Sitzungen, Vorgänge, Gremien und die Menschen, die entscheiden.{% endif %}
             </p>
-            <form action="{% url 'insight_core:insight:search' %}" method="get" role="search" {% webmcp_werkzeug "ratsinfo_suchen" %} class="mt-6 flex flex-col sm:flex-row gap-2 max-w-2xl">
+            <form action="{% insight_url 'search' %}" method="get" role="search" {% webmcp_werkzeug "ratsinfo_suchen" %} class="mt-6 flex flex-col sm:flex-row gap-2 max-w-2xl">
                 <label for="uebersicht-suche" class="sr-only">Ratsinformationen durchsuchen</label>
                 <span class="relative block w-full sm:w-auto sm:flex-1 min-w-0">
                     <i data-lucide="search" class="absolute left-3.5 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground pointer-events-none" aria-hidden="true"></i>

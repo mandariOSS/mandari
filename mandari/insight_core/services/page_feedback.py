@@ -93,6 +93,8 @@ def page_context(request: HttpRequest, *, obj: Any = None, active_body: Any = No
     """
     match = getattr(request, "resolver_match", None)
     url_name = getattr(match, "url_name", None)
+    if url_name == "portal_search":  # Suche unter der Adresse der Kommune (Issue #2022)
+        url_name = "search"
     if url_name not in PAGE_TYPES:
         return None
     body_id = getattr(obj, "body_id", None) or getattr(active_body, "pk", None)
