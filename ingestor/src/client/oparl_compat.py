@@ -180,6 +180,18 @@ def sdnet_empty_list(data: Any) -> bool:
     )
 
 
+def problem_not_found(data: Any) -> bool:
+    """
+    Antwort im Format „Problem Details“ (RFC 9457) mit Titel „Not Found“, dem Körper zu HTTP 404 bei SessionNet-OParl.
+
+    Beobachtet bei ITK Rheinland (Neuss, Düsseldorf und weitere): ``bodies/0013/meetings`` mit ``modified_since`` und
+    ohne Treffer liefert ``{"type": "https://tools.ietf.org/html/rfc9110#section-15.5.5", "title": "Not Found",
+    "status": 404, …}``, eine unbekannte Adresse nur Text. Beweisen kann der Körper eine leere Liste nicht, auch andere
+    Server nutzen das Format: Der Aufrufer macht die Gegenprobe (``OParlClient._filter_accepted``).
+    """
+    return isinstance(data, dict) and data.get("title") == "Not Found" and data.get("status") in (404, "404")
+
+
 def oparl_10_fallback_urls(url: str) -> list[str]:
     """
     Kandidaten-URLs für den Rückfall auf OParl 1.0, wenn ein 1.1-Pfad
