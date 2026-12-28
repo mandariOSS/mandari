@@ -14,6 +14,7 @@ Features:
 import asyncio
 import contextlib
 import json
+import re
 import time
 from collections import deque
 from collections.abc import AsyncIterator, Mapping
@@ -32,7 +33,13 @@ from src.client import redirects
 from src.client.filter_notes import FilterNotes
 from src.client.host_pacing import host_pacer
 from src.client.list_tally import ListCount, ListTally
-from src.client.oparl_compat import is_oparl_error, modified_since_dropped, oparl_error_message, sdnet_empty_list
+from src.client.oparl_compat import (
+    is_oparl_error,
+    modified_since_dropped,
+    oparl_error_message,
+    problem_not_found,
+    sdnet_empty_list,
+)
 from src.client.robots import robots_gate
 from src.config import settings
 from src.metrics import metrics
@@ -108,6 +115,8 @@ FORBIDDEN_LIST_REASON = "nicht freigegeben: HTTP 403, auch für neutralen Client
 _ERROR_BODY_MAX_BYTES = 16 * 1024
 #: Filter einer OParl-Liste (OParl 1.1, Abschnitt 2.5.5)
 _LIST_FILTERS = frozenset({"created_since", "created_until", "modified_since", "modified_until"})
+#: Rohes ``+`` vor der Zeitzone am Ende eines Zeitfilters (``encode_filter_offset``)
+_RAW_OFFSET = re.compile(r"[+](?=[0-9]{2}(?::|%3A)?[0-9]{2}$)", re.IGNORECASE)
 
 
 def _error_body(content: bytes) -> Any:
@@ -123,6 +132,23 @@ def _error_body(content: bytes) -> Any:
 def _has_list_filter(url: str) -> bool:
     """Trägt die Adresse einen Filter der Liste (``modified_since`` und Verwandte)?"""
     return not _LIST_FILTERS.isdisjoint(parse_qs(urlparse(url).query))
+
+
+def encode_filter_offset(url: str) -> str:
+    """
+    Das ``+`` der Zeitzone in den Zeitfiltern einer Folgeseite als ``%2B``, alles andere unverändert.
+
+    Einzelne Fassungen von SessionNet (ITK Rheinland) nennen in ``links.next`` ``modified_since=…+00:00`` mit rohem
+    ``+``. Im Query-Teil heißt das Leerzeichen: Wörtlich angefragt kann der Server den Zeitpunkt nicht lesen, lässt den
+    Filter weg und liefert ab der nächsten Seite die ganze Liste.
+    """
+    head, mark, query = url.partition("?")
+    if "+" not in query:
+        return url
+    parts = [
+        _RAW_OFFSET.sub("%2B", part) if part.partition("=")[0] in _LIST_FILTERS else part for part in query.split("&")
+    ]
+    return head + mark + "&".join(parts)
 
 
 def _is_list_page(data: Any) -> bool:
@@ -477,7 +503,8 @@ class OParlClient:
         # Sperr- und Störungsbefund je Host (Issue #123), lebt so lange wie der Client
         self.host_health: dict[str, HostHealth] = {}
         # Listen (Adresse wie an fetch_list übergeben), deren gefilterte erste Seite SD.NET RIM mit „keine Treffer“
-        # beantwortet hat (HTTP 404, Code 802, Issue #1034); ob es die Liste gibt, sagt das nicht
+        # beantwortet hat (HTTP 404, Code 802, Issue #1034); ob es die Liste gibt, sagt das nicht. Leere Listen von
+        # SessionNet stehen nicht hier: Ihre Gegenprobe (``_filter_accepted``) weist die Liste nach
         self.filtered_empty_lists: set[str] = set()
         # Listen (Adresse wie an fetch_list übergeben), die an ``max_pages`` endeten, obwohl die Quelle eine weitere
         # Seite nannte; Wert ist die nicht mehr angefragte Folgeseite (Issue #869). Ohne Eintrag war die Liste ganz.
@@ -1175,8 +1202,9 @@ class OParlClient:
                 ``ListFetchError``, nie eine leere Scheibe.
 
         Beantwortet SD.NET RIM die gefilterte erste Seite mit HTTP 404 und Code 802, ist die Liste leer und
-        vollständig (Issue #1034, ``filtered_empty_lists``). Dasselbe gilt für HTTP 401 von SessionNet auf den Filter,
-        wenn eine Gegenprobe mit einem alten Zeitpunkt Einträge liefert (``_filter_accepted``).
+        vollständig (Issue #1034, ``filtered_empty_lists``). Leer und vollständig ist sie auch bei HTTP 401 und 404 von
+        SessionNet auf den Filter, wenn eine Gegenprobe mit einem alten Zeitpunkt Einträge liefert
+        (``_filter_accepted``); die Liste gibt es dann nachweislich.
 
         Eine ganz und ohne Filter gelesene Liste steht mit ihrer Zählung in ``list_counts``.
 
@@ -1215,6 +1243,7 @@ class OParlClient:
         notes = self.filter_notes
         if next_page is not None:
             # Erste Seite liegt schon vor (Issue #869): weiter mit ihrer Folgeseite, wie die Quelle sie nennt
+            next_page = encode_filter_offset(next_page)
             current_url = next_page
             pages_fetched = 1
             read_pages.update({requested_url, url})
@@ -1255,10 +1284,10 @@ class OParlClient:
                 and result.status_code in (400, 401, 403)
                 and result.error_kind != ERROR_KIND_UA_BLOCKED  # Sperre, kein Capability-Problem
             ):
-                if result.status_code == 401 and await self._filter_accepted(url):
-                    # SessionNet (Köln, Münster): HTTP 401 heißt „keine Treffer“. Leere, vollständige Liste
+                if self._maybe_no_hits(result) and await self._filter_accepted(url):
+                    # SessionNet (Köln, Münster): HTTP 401 heißt „keine Treffer“. Leere, vollständige Liste. Die
+                    # Gegenprobe hat Einträge geliefert, es gibt sie also: kein Eintrag in ``filtered_empty_lists``
                     console.print(f"[dim]{url}: keine Treffer für den Filter (SessionNet: HTTP 401)[/dim]")
-                    self.filtered_empty_lists.add(requested_url)
                     if notes.clear_list(requested_url):
                         console.print(f"[green]{url}: Liste filtert mit modified_since, Vermerk gelöscht[/green]")
                     break
@@ -1300,6 +1329,15 @@ class OParlClient:
                 result.status_code == 404 or (not result.error and is_oparl_error(result.data))
             )
             if first_page_missing and tried_modified_since and not strict_filter:
+                if self._maybe_no_hits(result) and await self._filter_accepted(url):
+                    # Andere Fassung von SessionNet (ITK Rheinland): HTTP 404 heißt „keine Treffer“, wie sonst 401
+                    console.print(f"[dim]{url}: keine Treffer für den Filter (SessionNet: HTTP 404)[/dim]")
+                    if notes.clear_list(requested_url):
+                        console.print(f"[green]{url}: Liste filtert mit modified_since, Vermerk gelöscht[/green]")
+                    break
+                if self.deadline_passed():
+                    # Fenster während der Gegenprobe abgelaufen: kein Befund über den Filter
+                    raise FetchWindowClosedError(url, current_url, last_page_url, last_page_ids)
                 answer = "HTTP 404" if result.status_code == 404 else "Fehlerobjekt"
                 console.print(f"[yellow]{url}: Antwort auf modified_since ({answer}) — Liste ohne Filter[/yellow]")
                 notes.note_list(requested_url, f"{answer} nur mit Filter")
@@ -1414,9 +1452,11 @@ class OParlClient:
             if isinstance(result.data, dict):
                 links = result.data.get("links", {})
                 current_url = links.get("next") if isinstance(links, dict) else None
+                if current_url:
+                    current_url = encode_filter_offset(str(current_url))
                 if current_url and strict_filter:
                     # Zeitscheibe: Folgeseiten nie ohne Filter, fehlende Filter wieder anhängen (Issue #1033)
-                    current_url = self._append_filters(str(current_url), modified_since, modified_until, keep=True)
+                    current_url = self._append_filters(current_url, modified_since, modified_until, keep=True)
                 # Quelle filtert, verliert den Filter aber in links.next: wieder anhängen (ALLRIS)
                 elif (
                     current_url
@@ -1493,12 +1533,22 @@ class OParlClient:
         now = datetime.now(UTC)
         return now - self.tombstone_delay < modified < now + timedelta(days=1)
 
+    @staticmethod
+    def _maybe_no_hits(result: FetchResult) -> bool:
+        """
+        Kann diese Antwort auf eine gefilterte Liste „keine Treffer“ heißen (SessionNet: HTTP 401, oder HTTP 404 mit
+        Problem Details)? Ob sie es heißt, klärt ``_filter_accepted``. Andere 404 bleiben ohne Gegenprobe, sonst
+        kostete jede fehlende Liste eine Anfrage mehr.
+        """
+        return result.status_code == 401 or (result.status_code == 404 and problem_not_found(result.error_data))
+
     async def _filter_accepted(self, url: str) -> bool:
         """
-        Gegenprobe zu HTTP 401 auf ``modified_since``: Liefert dieselbe Liste mit einem Zeitpunkt vor allen Objekten
-        Einträge, wertet die Quelle den Filter aus, und die 401 hieß „keine Treffer“.
+        Gegenprobe zu HTTP 401 oder 404 auf ``modified_since``: Liefert dieselbe Liste mit einem Zeitpunkt vor allen
+        Objekten Einträge, wertet die Quelle den Filter aus, und die Antwort hieß „keine Treffer“.
 
-        SessionNet-OParl (Köln, Münster) beantwortet jede leere Trefferliste mit HTTP 401 („Unauthorized“). Als
+        SessionNet-OParl (Köln, Münster) beantwortet jede leere Trefferliste mit HTTP 401 („Unauthorized“), eine andere
+        Fassung (ITK Rheinland: Neuss, Düsseldorf, Mönchengladbach, Grevenbroich, Rhein-Kreis Neuss) mit HTTP 404. Als
         abgelehnter Filter gewertet läse jeder Lauf ohne Änderungen die ganze Liste: in Köln fast jede Nacht 43.650
         Vorlagen, sodass das Abruffenster für den Vollabgleich nie reichte. Eine Anfrage je leerer Liste.
         """
@@ -1542,10 +1592,10 @@ class OParlClient:
             return MODIFIED_SINCE_INCONCLUSIVE  # Sperre oder Störung, kein Befund zum Filter
         if result.status_code == 404 and sdnet_empty_list(result.error_data):
             return MODIFIED_SINCE_SUPPORTED  # leere Liste nach dem Filter: Die Quelle wertet ihn aus
-        if result.status_code == 401 and await self._filter_accepted(
+        if self._maybe_no_hits(result) and await self._filter_accepted(
             self._with_list_params(list_url, self.list_params)
         ):
-            return MODIFIED_SINCE_SUPPORTED  # SessionNet: HTTP 401 heißt „keine Treffer“
+            return MODIFIED_SINCE_SUPPORTED  # SessionNet: HTTP 401 oder 404 heißt „keine Treffer“
         if result.status_code in (400, 401, 403):
             return MODIFIED_SINCE_UNSUPPORTED
         data = result.data

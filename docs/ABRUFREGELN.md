@@ -613,10 +613,15 @@ Der Vermerk „filtert nicht“ gilt je Liste und nur für die Quelle, bei der e
   16.10.2026: Bei der Stadt Hamm und der Bezirksregierung Köln lehnt nur `body/1/location` den Filter ab (HTTP 400),
   bei der Stadt Münster nur `organization` und `agendaitem` (HTTP 401). Dasselbe gilt, wenn eine Liste nur auf die
   gefilterte Anfrage mit HTTP 404 oder einem OParl-Fehlerobjekt antwortet und ohne Filter lesbar ist.
-- **HTTP 401 ohne Treffer:** SessionNet (Köln, Münster, Neuss) beantwortet eine gefilterte Liste ohne Treffer mit HTTP
-  401, dieselbe Liste mit Treffern normal. Auf ein 401 folgt deshalb eine Gegenprobe mit `modified_since` 1990: Liefert
-  sie eine Liste, ist der Filter in Ordnung und das Ergebnis leer; die Liste bekommt keinen Vermerk
-  (`_filter_accepted`). Bis dahin las jeder Lauf solche Listen ohne Filter.
+- **HTTP 401 oder 404 ohne Treffer:** SessionNet beantwortet eine gefilterte Liste ohne Treffer mit HTTP 401 (Köln,
+  Münster) oder 404 (ITK Rheinland: Neuss, Düsseldorf, Mönchengladbach, Grevenbroich, Rhein-Kreis Neuss), dieselbe Liste
+  mit Treffern normal. Darauf folgt deshalb eine Gegenprobe mit `modified_since` 1990: Liefert sie eine Liste, ist der
+  Filter in Ordnung und das Ergebnis leer; die Liste bekommt keinen Vermerk (`_filter_accepted`). Bis dahin las jeder
+  Lauf solche Listen ohne Filter. Bei HTTP 404 gibt es die Gegenprobe nur, wenn der Körper `"title": "Not Found"` und
+  `"status": 404` nennt (`problem_not_found`); jede andere 404 heißt wie bisher „nur mit Filter nicht gefunden“.
+- **Folgeseiten mit rohem `+`:** ITK Rheinland nennt in `links.next` die Zeitzone des Filters unkodiert (`+00:00`). Der
+  Ingestor fragt die Folgeseite mit `%2B` an (`encode_filter_offset`); wörtlich übernommen verlöre die Liste ab der
+  nächsten Seite ihren Filter.
 - **Vermerk:** Die Liste steht mit Grund und Zeitpunkt der letzten Prüfung in `sync_config["unfiltered_lists"]` der
   Quelle. Folgeläufe fragen sie gleich ohne Filter an, ohne die abgelehnte Anfrage. Der inkrementelle Lauf vergleicht
   selbst und bricht wie oben nach fünf Seiten ohne Änderung ab.
