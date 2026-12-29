@@ -362,6 +362,13 @@ class FullSyncSlices:
         return entity_type in SLICE_LIST_TYPES and (self.lists is None or entity_type in self.lists)
 
 
+def fetch_via_of(sync_config: Any) -> str | None:
+    """Eigener Abholweg der Quelle (``fetch_via``), ``None``: Der Ingestor fragt die Kommune selbst."""
+    if not isinstance(sync_config, Mapping):
+        return None
+    return str(sync_config.get(FETCH_VIA_KEY) or "").strip() or None
+
+
 @dataclass(frozen=True)
 class SourceFetchOptions:
     """Abrufoptionen einer Quelle (siehe Moduldokumentation)."""
@@ -391,7 +398,7 @@ class SourceFetchOptions:
             return cls()
         sync_window = FullSyncWindow.parse(sync_config.get(SYNC_WINDOW_KEY))
         full_sync_window = FullSyncWindow.parse(sync_config.get(FULL_SYNC_WINDOW_KEY))
-        fetch_via = str(sync_config.get(FETCH_VIA_KEY) or "").strip() or None
+        fetch_via = fetch_via_of(sync_config)
         if sync_window is not None and fetch_via is None:
             # Der Vollabgleich bleibt im Abruffenster: eigenes Fenster nur, soweit es darin liegt, sonst das
             # Abruffenster selbst, nie das Standardfenster des Daemons

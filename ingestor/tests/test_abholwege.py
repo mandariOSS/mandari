@@ -9,6 +9,7 @@ from __future__ import annotations
 import sys
 from collections.abc import Iterator
 from datetime import UTC, datetime
+from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from typing import Any
 
@@ -113,6 +114,39 @@ async def test_abbruch_im_weg_zaehlt_an_der_quelle(fehlversuche: list) -> None:
 
     assert not result.success
     assert fehlversuche == [(ADRESSE, "Abholweg „dienst“: ConnectionError: Dienst antwortet nicht")]
+
+
+async def test_gemeldeter_fehlschlag_zaehlt_einmal_an_der_quelle(fehlversuche: list) -> None:
+    class Gescheitert(_Weg):
+        async def run(self, full: bool = False) -> SyncResult:
+            return SyncResult(source_url=ADRESSE, source_name="Musterstadt", success=False, errors=["Zugang abgelehnt"])
+
+    abholwege.register("dienst", Gescheitert)
+    result = await _orchestrator(_quelle(fetch_via="dienst")).sync_body_url(ADRESSE)
+
+    assert not result.success
+    assert fehlversuche == [(ADRESSE, "Zugang abgelehnt")]
+
+
+async def test_halb_geladenes_modul_meldet_nichts_an(
+    fehlversuche: list, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    kopf = "from src.sync.abholwege import register\n"
+    (tmp_path / "weg_ganz.py").write_text(kopf + "register('ganz', lambda o, s: None)\n", encoding="utf-8")
+    (tmp_path / "weg_halb.py").write_text(kopf + "register('halb', lambda o, s: None)\n1 / 0\n", encoding="utf-8")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    monkeypatch.setattr(settings, "ingestor_modules", "weg_ganz,weg_halb")
+
+    result = await _orchestrator(_quelle(fetch_via="halb")).sync_body_url(ADRESSE)
+
+    assert "weg_halb: ZeroDivisionError" in result.errors[0]
+    assert set(abholwege._wege) == {"ganz"}
+
+
+def test_leerer_abholweg_ist_keiner() -> None:
+    quelle = _quelle(fetch_via="  ")
+    assert SourceFetchOptions.from_sync_config(quelle.sync_config).fetch_via is None
+    assert not datenabgleich.eigener_abholweg(quelle.sync_config)
 
 
 async def test_module_der_installation_melden_ihren_weg_an(fehlversuche: list, monkeypatch: pytest.MonkeyPatch) -> None:

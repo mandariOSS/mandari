@@ -41,7 +41,7 @@ from sqlalchemy import text
 
 from src.client.list_tally import LIST_COUNTS_KEY, ListCount
 from src.client.oparl_client import OParlClient
-from src.client.source_options import FETCH_VIA_KEY, SourceFetchOptions
+from src.client.source_options import SourceFetchOptions, fetch_via_of
 
 logger = logging.getLogger(__name__)
 
@@ -120,7 +120,7 @@ def ist_scraper(sync_config: Any) -> bool:
 
 def eigener_abholweg(sync_config: Any) -> bool:
     """Holt ein Dienst der Installation die Quelle ab (``fetch_via``)? Dann fragt der Ingestor die Kommune nicht."""
-    return isinstance(sync_config, Mapping) and bool(sync_config.get(FETCH_VIA_KEY))
+    return fetch_via_of(sync_config) is not None
 
 
 def faellig(source: Any, now: datetime | None = None) -> bool:

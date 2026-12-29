@@ -866,8 +866,8 @@ class SyncOrchestrator:
     async def _sync_via(self, name: str, source_row: Any, full: bool, body_filter: str | None) -> SyncResult:
         """
         Lauf über einen eigenen Abholweg der Quelle (``sync_config["fetch_via"]``, ``src/sync/abholwege.py``). Fehlt
-        der Weg oder bricht er ab, schlägt der Lauf fehl und zählt an der Quelle; der Ingestor fragt die Kommune nicht
-        ersatzweise selbst.
+        der Weg, bricht er ab oder meldet er einen gescheiterten Lauf, zählt das als Fehlversuch der Quelle; der
+        Ingestor fragt die Kommune nicht ersatzweise selbst.
         """
         if body_filter:
             console.print(
@@ -875,7 +875,7 @@ class SyncOrchestrator:
                 "ganze Quelle.[/yellow]"
             )
         try:
-            return await abholweg(name, self, source_row).run(full=full)
+            result = await abholweg(name, self, source_row).run(full=full)
         except Exception as e:
             message = str(e) if isinstance(e, AbholwegFehltError) else f"Abholweg „{name}“: {type(e).__name__}: {e}"
             console.print(f"[red]{source_row.name}: {message}[/red]")
@@ -883,6 +883,9 @@ class SyncOrchestrator:
             return SyncResult(
                 source_url=source_row.url, source_name=source_row.name, success=False, errors=[message], full=full
             )
+        if not result.success:
+            await self._record_source_failure(source_row.url, "; ".join(result.errors) or f"Abholweg „{name}“")
+        return result
 
     def _register_id_base(self, url: str, source_row: Any) -> None:
         """

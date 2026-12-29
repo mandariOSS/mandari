@@ -42,7 +42,11 @@ logger = logging.getLogger(__name__)
 
 
 class Abholweg(Protocol):
-    """Ein Lauf für eine Quelle: Objekte holen, über den Speicher des Orchestrators ablegen, Ergebnis melden."""
+    """
+    Ein Lauf für eine Quelle: Objekte holen, über den Speicher des Orchestrators ablegen, Ergebnis melden.
+
+    Den Fehlversuch an der Quelle bucht der Orchestrator, bei einer Ausnahme und bei ``success=False``, nie der Weg.
+    """
 
     async def run(self, full: bool = False) -> SyncResult: ...
 
@@ -76,10 +80,14 @@ def _module_laden() -> tuple[str, ...]:
     for name in (teil.strip() for teil in settings.ingestor_modules.split(",")):
         if not name:
             continue
+        vorher = dict(_wege)
         try:
             importlib.import_module(name)
         except Exception as e:  # noqa: BLE001 - fremder Code; ein Fehler darin betrifft nur seine Quellen
             logger.exception("Modul %s (INGESTOR_MODULES) nicht geladen", name)
+            # Was ein halb geladenes Modul schon angemeldet hat, zählt nicht
+            _wege.clear()
+            _wege.update(vorher)
             fehler.append(f"{name}: {type(e).__name__}")
     return tuple(fehler)
 
