@@ -1,5 +1,5 @@
 /**
- * Tags einer Aufgabe beim Anlegen (templates/work/tasks/create.html, templates/work/tasks/neu/neu.html). Vorher
+ * Tags einer Aufgabe beim Anlegen (templates/work/tasks/neu/neu.html). Vorher
  * Inline-Objekt mit `JSON.parse(document.getElementById(…))`; der CSP-Build von Alpine kennt keine globalen Namen
  * und keine Anweisungsfolgen (Issue #172).
  *

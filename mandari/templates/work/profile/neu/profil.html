@@ -1,14 +1,13 @@
 {% extends "work/base_work.html" %}
 {% load befehle %}
 {% comment %}
-Mein Profil › Angaben im neuen Erscheinungsbild (Issue #951, Teilpaket 4): sechs Reiter statt neun, Abschnitte statt
+Mein Profil › Angaben (Issue #951, Teilpaket 4): sechs Reiter statt neun, Abschnitte statt
 Kästen. Profilbild (profilBild: Vorschau, dann absenden; Felder wie bisher im Formular #avatar-form), persönliche Daten,
 Mitgliedschaft und Konto als Begriff und Wert, der Sicherheitsstand als Punkt mit Text und der Kalender-Feed. Rollen
-als Text statt farbiger Pillen. Kontext: ProfileView; die bisherige Seite bleibt work/profile/index.html.
+als Text statt farbiger Pillen. Kontext: ProfileView.
 {% endcomment %}
 
 {% block page_title %}Profil{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Mein Profil" dicht data-testid="profil-kopf" />

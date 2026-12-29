@@ -133,8 +133,9 @@ class Fall:
     befehl: str
     #: Vorbereitung; liefert den Inhalt des Befehls
     inhalt: Callable[[Welt], dict[str, Any]]
-    #: Aktion der Oberfläche: (Ort, Formular); Ort ``sitzung``, ``panel`` oder ``felder``
-    oberflaeche: Callable[[Welt, dict[str, Any]], tuple[str, dict[str, Any]]]
+    #: Aktion der Oberfläche: (Ort, Formular); Ort ``sitzung``, ``panel`` oder ``felder``. ``None``: nur Schnittstelle,
+    #: die Oberfläche nutzt einen anderen Befehl (Anwesenheit: ``laufende_sitzung.ANWESENHEIT``)
+    oberflaeche: Callable[[Welt, dict[str, Any]], tuple[str, dict[str, Any]]] | None
     #: Wirkung nach dem Befehl
     wirkung: Callable[[Welt, dict[str, Any]], bool]
     #: Status der Schnittstelle, wenn der Befehl fachlich abgelehnt wird (ohne Wirkung)
@@ -332,19 +333,19 @@ FAELLE: list[Fall] = [
     Fall(
         fs.EINCHECKEN,
         lambda w: {**_laufend(w), "attendance": str(_teilnahme(w).pk)},
-        _sitzung_mit("check_in", attendance_id="{attendance}"),
+        None,
         lambda w, i: _teilnahme(w).status == "present",
     ),
     Fall(
         fs.AUSCHECKEN,
         lambda w: {**_laufend(w), "attendance": str(_teilnahme(w).pk)},
-        _sitzung_mit("check_out", attendance_id="{attendance}"),
+        None,
         lambda w, i: _teilnahme(w).checked_out_at is not None,
     ),
     Fall(
         fs.TEILNAHMEART,
         lambda w: {**_laufend(w), "attendance": str(_teilnahme(w).pk), "participation_type": "online"},
-        _sitzung_mit("set_participation", attendance_id="{attendance}", participation_type="online"),
+        None,
         lambda w, i: _teilnahme(w).participation_type == "online",
     ),
     Fall(
@@ -511,6 +512,7 @@ _IDS = [fall.befehl for fall in FAELLE]
 
 
 def _oberflaeche(w: Welt, fall: Fall, inhalt: dict[str, Any]) -> Any:
+    assert fall.oberflaeche is not None
     ort, formular = fall.oberflaeche(w, inhalt)
     org_slug, meeting_id = w.org.slug, w.meeting.pk
     if ort == "liste":
@@ -541,7 +543,7 @@ def test_jeder_befehl_hat_einen_fall() -> None:
     assert namen == set(_IDS)
 
 
-@pytest.mark.parametrize("fall", FAELLE, ids=_IDS)
+@pytest.mark.parametrize("fall", [f for f in FAELLE if f.oberflaeche], ids=lambda f: f.befehl)
 def test_oberflaeche(welt: Welt, fall: Fall) -> None:
     inhalt = fall.inhalt(welt)
     response = _oberflaeche(welt, fall, inhalt)

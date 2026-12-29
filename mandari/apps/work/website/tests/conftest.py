@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
 Gemeinsames der Tests der Website-Verwaltung (Issue #1961): eine nachgebaute Website statt Netz (``fake.FakeWebsite``),
-Adressprüfung ohne DNS (``intern.example`` gilt als internes Netz), leerer Zwischenspeicher und eine Organisation im
-neuen Erscheinungsbild mit verbundener Website.
+Adressprüfung ohne DNS (``intern.example`` gilt als internes Netz), leerer Zwischenspeicher und eine Organisation
+mit verbundener Website.
 """
 
 from __future__ import annotations
@@ -45,13 +45,6 @@ def seite(monkeypatch: pytest.MonkeyPatch) -> fake.FakeWebsite:
     website = fake.FakeWebsite()
     monkeypatch.setattr(verbindung, "transport", website.fabrik())
     return website
-
-
-@pytest.fixture
-def org(org: Any) -> Any:
-    org.work_new_design = True
-    org.save(update_fields=["work_new_design"])
-    return org
 
 
 @pytest.fixture

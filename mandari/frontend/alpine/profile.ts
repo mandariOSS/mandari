@@ -2,14 +2,13 @@
  * Mein Profil (Alpine-Komponenten, #172): Änderungsanträge und DSGVO-Datenexport.
  * Vorher Inline-Skripte der Templates.
  *
- * - `changeRequestForm`: Art des Antrags. Markup: `templates/work/profile/change_requests.html`.
+ * - `changeRequestForm`: Art des Antrags. Markup: `templates/work/profile/neu/antraege.html`.
  * - `dataExport`: Exporte aus `{{ exports_data|json_script:"data-exports" }}`; URL-Vorlagen als
  *   `data-status-url` und `data-delete-url` mit der Platzhalter-UUID; `data-active="true"`, wenn
  *   gerade ein Export entsteht. Den Stand fragt die Komponente nach dem Echtzeit-Hinweis `ich.datenexport` ab
  *   (`data-echtzeit` am Element, Issue #1821), ohne Echtzeit-Verbindung alle drei Sekunden.
- *   Markup: `templates/work/profile/data_privacy.html`.
- * - `profilBild`: Vorschau des gewählten Profilbilds, danach sendet das Formular ab (Issue #951; vorher Inline-Ausdruck
- *   in `templates/work/profile/index.html`). Markup: `templates/work/profile/neu/profil.html`.
+ *   Markup: `templates/work/profile/neu/daten.html`.
+ * - `profilBild`: Vorschau des gewählten Profilbilds, danach sendet das Formular ab (Issue #951). Markup: `templates/work/profile/neu/profil.html`.
  */
 
 import { defineComponent } from '../js/alpine/component'

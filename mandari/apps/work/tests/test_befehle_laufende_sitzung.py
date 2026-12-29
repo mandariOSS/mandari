@@ -87,9 +87,7 @@ class Welt:
 
 @pytest.fixture
 def welt(org: Any, make_member: Any) -> Welt:
-    """Organisation im neuen Erscheinungsbild: vereidigter Vorsitz (alle Rechte), ein Mitglied, laufende Sitzung."""
-    org.work_new_design = True
-    org.save(update_fields=["work_new_design"])
+    """Organisation: vereidigter Vorsitz (alle Rechte), ein Mitglied, laufende Sitzung."""
     vorsitz = make_member(org, is_admin=True, email="vorsitz@example.org")
     vorsitz.is_sworn_in = True
     vorsitz.save(update_fields=["is_sworn_in"])

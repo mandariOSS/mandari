@@ -18,7 +18,6 @@ from django.views import View
 from django.views.generic import TemplateView
 
 from apps.common.mixins import WorkViewMixin
-from apps.work.rahmen import neues_design
 from insight_core.services.search_filters import SearchQuery
 
 from .. import fragen, suche, wissensbasis
@@ -47,11 +46,7 @@ class RISFrageView(RISBodiesMixin, WorkViewMixin, TemplateView):
 
     def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
         ansicht: Any = self
-        if not neues_design(ansicht.organization):
-            # Das Fragefeld gibt es nur im neuen Rahmen; im bisherigen führt die Adresse zur Suche zurück
-            return redirect("work:ris_search", org_slug=ansicht.organization.slug)
         context = ansicht.get_context_data(**kwargs)
-        context["active_nav"] = "ris"
         eingabe = fragen.eingabe(request.POST)
         bodies = ansicht.setup_body_context(context)
         body = fragen.kommune(bodies, eingabe.kommune) if bodies is not None else None

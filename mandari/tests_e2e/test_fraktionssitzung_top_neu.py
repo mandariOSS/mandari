@@ -18,7 +18,6 @@ from django.utils import timezone
 
 from apps.common.feldverschluesselung import pks_wo
 from apps.work.faction.models import FactionAgendaItem, FactionAttendance, FactionMeeting
-from apps.work.faction.tests.test_sitzungsansicht import schalter_an
 from tests_e2e.conftest import wait_for_bundle
 
 playwright_sync = pytest.importorskip("playwright.sync_api")
@@ -42,7 +41,6 @@ NOTIZ = "#fs-notiz .ProseMirror"
 
 @pytest.fixture
 def sitzung(db: Any, org: Any, make_member: Any) -> tuple[Any, FactionMeeting, list[FactionAgendaItem]]:
-    schalter_an(org)
     vorsitz = make_member(org, VORSITZ, email="vorsitz-top@example.org")
     vorsitz.is_sworn_in = True
     vorsitz.save(update_fields=["is_sworn_in"])

@@ -9,8 +9,8 @@ Erstellt eine vollständige, klar als Demo erkennbare Musterumgebung:
    Beratungen und kleinen PDF-Dateien (synthetisch, ohne OCR).
 2. Work:     Organisation "Musterfraktion (Demo)" mit Standard-Rollen,
    fünf Demo-Nutzern (Vorsitz, Mitglied, Sachkundige, nicht vereidigtes Mitglied,
-   Gast mit Ordner-Freigabe), Dokumenten, Sitzungsvorbereitung und Aufgaben, das neue Design von Work
-   an (#852). Fraktionssitzungen, Sitzungsreihe, Positionen mit Beratungsverlauf und Kommentare
+   Gast mit Ordner-Freigabe), Dokumenten, Sitzungsvorbereitung und Aufgaben.
+   Fraktionssitzungen, Sitzungsreihe, Positionen mit Beratungsverlauf und Kommentare
    ergänzt der Work-Befehl setup_demo_work (Issue #884).
 3. Session:  SessionTenant "Stadtverwaltung Musterstadt (Demo)" mit Gremien,
    Personen (verschlüsselte Kontaktdaten), Sitzungen, Vorlagen, Anträgen
@@ -198,7 +198,7 @@ class Command(BaseCommand):
                 "party_group": party,
                 "is_active": True,
                 "plan": "community",
-                # Neues Erscheinungsbild von Work zuerst in der Demo (Issue #852)
+                # Ohne Wirkung seit 0.16, nur für einen Rückweg auf 0.15 (Issue #1773)
                 "work_new_design": True,
             },
         )

@@ -1,11 +1,11 @@
-/* Sitzungsvorbereitung im neuen Design (#856): templates/work/meetings/vorbereitung/, Alpine-Komponente `vorbereitung`.
+/* Sitzungsvorbereitung (#856): templates/work/meetings/vorbereitung/, Alpine-Komponente `vorbereitung`.
    Aufbau wie die freigegebene Sitzungsansicht der Fraktionssitzung: Tagesordnung | Unterlagen groß | Arbeit der Fraktion,
    Kopf oben, Leiste unten fest. Maße nach „Gestalten ohne KI-Slop“ (Arbeitsplattform): Bedienschrift 13–14 px, Kopf 44 px,
    Leiste 48 px, Bedienelemente 28–32 px, Radius 4–6 px, Linien nur zum Trennen der Bereiche, keine Kästen in Kästen.
    Farben, Knöpfe, Eingaben, Menüs, Reiter, Tagesordnungszeilen, „Im Beratungsverlauf“, Aufgaben, Werkzeugleiste, Leiste
    unten und Dialoge teilt sie mit der Sitzungsansicht (work-flaeche.css, Präfix wf-); hier stehen Aufbau und Breiten.
    Die Breiten richten sich nach dem Platz der Fläche (Container-Abfragen), nicht nach dem Fenster: Die Seitenleiste von Work
-   ist ein- oder ausgeklappt, und der neue Rahmen (#852) bringt eine eigene. Ab 66rem (Notebook mit offener Seitenleiste)
+   ist ein- oder ausgeklappt. Ab 66rem (Notebook mit offener Seitenleiste)
    stehen die drei Bereiche nebeneinander: Tagesordnung mit Titeln, Unterlagen, Arbeit. Ab 60rem ist die Tagesordnung eine
    schmale Leiste aus Nummern und Stand (ausklappbar), darunter ein TOP je Bildschirm mit Blättern für Tagesordnung,
    Unterlagen und Position. */

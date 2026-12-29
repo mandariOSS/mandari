@@ -70,7 +70,6 @@ from .revisions import (
 from .settings import (
     LetterheadCreateView,
     LetterheadDeleteView,
-    LetterheadEditorPreviewView,
     LetterheadEditView,
     LetterheadFileView,
     LetterheadListView,
@@ -117,7 +116,6 @@ __all__ = [
     "LetterheadCreateView",
     "LetterheadDeleteView",
     "LetterheadEditView",
-    "LetterheadEditorPreviewView",
     "LetterheadFileView",
     "LetterheadListView",
     "LetterheadPreviewView",

@@ -1238,7 +1238,7 @@ class FactionAgendaItem(EncryptionMixin, models.Model):
         """
         Notizen der Sitzungsansicht (Issue #874) als bereinigtes HTML nach der Positivliste des Editors, sonst leer.
 
-        Für alle lesenden Stellen (Sitzungsansicht, bisherige Ansicht, Niederschrift).
+        Für alle lesenden Stellen (Sitzungsansicht, Protokoll, Niederschrift).
         """
         from apps.work.sanitize import safe_editor_html
 

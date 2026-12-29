@@ -1,5 +1,5 @@
 {% comment %}
-Spalte des Aufgabenboards im neuen Erscheinungsbild (Issue #951): Überschrift mit Zahl (count-<status>, die Antworten
+Spalte des Aufgabenboards (Issue #951): Überschrift mit Zahl (count-<status>, die Antworten
 der Board-API setzen sie per OOB neu), Karten auf einer ruhigen Fläche ohne Farbrahmen (column-<status> mit data-status
 für SortableJS und kanbanBoard, Platzhalter .empty-placeholder) und die Schnellanlage (data-quick-add, HTMX wie
 bisher). Aufruf: {% include "work/tasks/neu/_spalte.html" with status="todo" title="Zu erledigen" tasks=todo_tasks empty_text="Keine Aufgaben" quick_add=True %}

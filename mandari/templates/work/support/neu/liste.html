@@ -1,15 +1,13 @@
 {% extends "work/base_work.html" %}
 {% load hilfe_tags %}
 {% comment %}
-Hilfe und Support im neuen Erscheinungsbild (Issue #951, Teilpaket 4): Kopfband mit „Neues Ticket“ als Hauptaktion und
+Hilfe und Support (Issue #951, Teilpaket 4): Kopfband mit „Neues Ticket“ als Hauptaktion und
 der Dokumentation als Textlink. Darunter „Meine Tickets“ (Stand als Zahl im Satz, Statusfilter, Liste mit Linien, Status
 als Punkt mit Text) und die Hilfethemen als Liste von Links – keine Kacheln. Der Statusfilter ist ein GET-Formular mit
-demselben Parameter ``status`` wie bisher (dort data-filter-param). Kontext: SupportListView; die bisherige Seite bleibt
-work/support/list.html.
+demselben Parameter ``status`` wie bisher (dort data-filter-param). Kontext: SupportListView.
 {% endcomment %}
 
 {% block page_title %}Support{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Hilfe und Support" dicht data-testid="hilfe-kopf">

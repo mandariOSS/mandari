@@ -4,7 +4,7 @@ Dokumente und Ordner mit anderen Organisationen teilen (Issue #582, ADR 2026-12-
 
 Fraktion A (Partei X, Landesverband) teilt mit Fraktion B (Partei X, Bundespartei). Fraktion C gehört zu Partei Y.
 Geprüft werden die Zugriffsregel (``access_level`` und ``shared_with`` stimmen überein), das Verzeichnis (nur dieselbe
-Partei, nie eine Liste), die Befehle mit Prüfprotokoll und Benachrichtigung, die Seiten in beiden Erscheinungsbildern
+Partei, nie eine Liste), die Befehle mit Prüfprotokoll und Benachrichtigung, die Seiten
 und der Schlüssel (Inhalte bleiben unter dem Schlüssel von A).
 """
 
@@ -183,10 +183,8 @@ def _haken(seite: str) -> str:
     )
 
 
-@pytest.mark.parametrize("neu", [False, True], ids=["bisher", "neu"])
-def test_aus_der_parteisuche_austragen(welt: Welt, neu: bool) -> None:
+def test_aus_der_parteisuche_austragen(welt: Welt) -> None:
     """Entscheidung 03.12.2026: Eine Organisation kann sich aus der Suche ihrer Partei austragen (Befehl, Protokoll)."""
-    welt.b.work_new_design = neu
     welt.b.settings = {"andere": {"bleibt": 1}}
     welt.b.save()
     verwaltung_b = _mitglied(welt.b, "organization.view", "organization.edit")
@@ -218,9 +216,7 @@ def test_aus_der_parteisuche_austragen(welt: Welt, neu: bool) -> None:
     assert dienst.verzeichnis(welt.a, "Fraktion") == [welt.b]
 
 
-@pytest.mark.parametrize("neu", [False, True], ids=["bisher", "neu"])
-def test_austragen_nur_mit_bearbeitungsrecht(welt: Welt, neu: bool) -> None:
-    welt.b.work_new_design = neu
+def test_austragen_nur_mit_bearbeitungsrecht(welt: Welt) -> None:
     welt.b.save()
     nur_sehen = _mitglied(welt.b, "organization.view")
     antwort = _api(nur_sehen, "work.organization.update_discoverability", {"discoverable": False})
@@ -522,9 +518,7 @@ def test_privat_beendet_freigaben(welt: Welt) -> None:
 # =============================================================================
 
 
-@pytest.mark.parametrize("neu", [False, True], ids=["bisher", "neu"])
-def test_seiten_der_empfaengerin(welt: Welt, neu: bool) -> None:
-    welt.b.work_new_design = neu
+def test_seiten_der_empfaengerin(welt: Welt) -> None:
     welt.b.save()
     _geteilt(welt)
     client = Client()
@@ -603,9 +597,7 @@ def test_anhang_und_export(welt: Welt, tmp_path: Any) -> None:
         assert client.get(export + "?format=md").status_code == 403
 
 
-@pytest.mark.parametrize("neu", [False, True], ids=["bisher", "neu"])
-def test_seite_teilen_der_eigentuemerin(welt: Welt, neu: bool) -> None:
-    welt.a.work_new_design = neu
+def test_seite_teilen_der_eigentuemerin(welt: Welt) -> None:
     welt.a.save()
     client = Client()
     client.force_login(welt.autor.user)

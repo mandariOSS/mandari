@@ -204,9 +204,8 @@ Begründung in `DELEGIERT` ein; die Liste darf nur schrumpfen.
   (`pages/chat.html`), in den beiden Kalendern (FullCalendar), im Teleprompter, beim Umsortieren der
   Tagesordnung in Session (`session/meetings/detail.html`) und beim Nachrichten-Polling im Support.
   Inline-Styles stehen in Layout-nahen Blöcken (`accounts/base_auth.html`, `errors/base_error.html`,
-  `admin/_monitor_styles.html`), Kalender, Sitzungsvorbereitung, Teleprompter, den Editor-Styles
-  (`work/motions/partials/_editor_styles.html`) sowie PDF- und Exportvorlagen (bleiben). Alle per HTTP
-  ausgelieferten tragen den Nonce.
+  `admin/_monitor_styles.html`), Kalender, Sitzungsvorbereitung, Teleprompter sowie PDF- und Exportvorlagen
+  (bleiben). Alle per HTTP ausgelieferten tragen den Nonce.
 
 ## 5. Frontend (Templates, CSS, JavaScript)
 
@@ -302,9 +301,9 @@ Begründung in `DELEGIERT` ein; die Liste darf nur schrumpfen.
   `data-*`-Attribute mit delegierten Listenern: `frontend/js/form-behaviors.ts`; Bestätigen und Absenden
   per `data-action="confirm-submit"` (`frontend/js/actions.ts`).
 - **Styles:** Tailwind-Klassen oder `static/css/input.css`. `:style` nur als Objekt binden
-  (`:style="swatchStyle"` mit `{ backgroundColor: … }`): Alpine setzt Objekte über das CSSOM, Strings
+  (`:style="{ '--fs-av-farbe': p.color }"`): Alpine setzt Objekte über das CSSOM, Strings
   dagegen per `setAttribute('style', …)`, und das fällt unter `style-src-attr`. Zustände wie „ausgewählt“
-  wenn möglich rein per CSS (`has-[:checked]:…`, `peer-checked:…`, siehe `work/profile/visibility.html`).
+  wenn möglich rein per CSS (`has-[:checked]:…`, `peer-checked:…`, siehe `cotton/form/field.html`).
 - **Keine Inline-Skripte in HTMX-Fragmenten:** Die Fragment-Antwort hat einen anderen Nonce als die Seite;
   unter einer erzwungenen Policy liefe das Skript nicht.
 - **Start-Reihenfolge:** `main.ts` startet Alpine erst bei `DOMContentLoaded`; `work.ts` und das

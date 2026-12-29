@@ -122,12 +122,6 @@ WEBSOCKET_OHNE_VERBINDUNG = """
 """
 
 
-@pytest.fixture(autouse=True)
-def neues_design(db: Any, org: Any) -> None:
-    org.work_new_design = True
-    org.save(update_fields=["work_new_design"])
-
-
 def _mitglied(make_member: Any, org: Any, email: str, permissions: list[str]) -> Any:
     membership = make_member(org, permissions, email=email)
     membership.user.set_password(PASSWORD)

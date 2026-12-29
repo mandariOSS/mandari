@@ -1,15 +1,14 @@
 {% extends "work/base_work.html" %}
 {% load befehle %}
 {% comment %}
-Einstellungen › Mitglieder › Rollen im neuen Erscheinungsbild (Issue #951): Rollen als Liste mit Linien, je Rolle
+Einstellungen › Mitglieder › Rollen (Issue #951): Rollen als Liste mit Linien, je Rolle
 Rechte und Mitglieder als Text, „Auf Standard zurücksetzen“ mit Rückfrage. Hauptaktion „Neue Rolle“, „Standard-Rollen
-wiederherstellen“ als zweiter Weg. Formulare und Rückfragen wie bisher (work/organization/roles.html).
+wiederherstellen“ als zweiter Weg. Formulare und Rückfragen wie bisher.
 Kontext: RoleListView. Echtzeit (Issue #1821): Kopfband und Liste laden über die Seite nach, sobald sich eine Rolle,
 ihre Rechte oder ihre Mitglieder ändern (mitglieder.<organisation>).
 {% endcomment %}
 
 {% block page_title %}Rollen{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Rollen" dicht id="rollen-kopf" data-echtzeit="mitglieder.{{ organization.pk }}" data-echtzeit-seite="1">

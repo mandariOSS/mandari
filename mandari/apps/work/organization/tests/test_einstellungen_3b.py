@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Einstellungen im neuen Erscheinungsbild, Teil 3b (Issue #951): Mitglieder, Mitglied, Mitglied einladen, Gast
+Einstellungen, Teil 3b (Issue #951): Mitglieder, Mitglied, Mitglied einladen, Gast
 einladen, Rollen, Rolle anlegen und bearbeiten, Einladung annehmen.
 
-Gleichstand je Seite und Rolle (gleichstand.py) mit allen Aktionen der Mitgliedsseite – Rollen, Rechte, Vereidigung,
-Gremien, Fachgebiete, Gast-Freigaben, deaktivieren, reaktivieren, entfernen, Eigentum übertragen –, Rückfragen und
-Sperren; dieselben Antwortcodes je Rolle in beiden Vorlagen.
+Geprüft werden die Aktionen der Mitgliedsseite – Rollen, Rechte, Vereidigung, Fachgebiete, deaktivieren,
+reaktivieren, entfernen, Eigentum übertragen –, die Sperren ohne Recht und die Antwortcodes je Rolle.
 """
 
 from __future__ import annotations
 
+import re
 from datetime import timedelta
 from typing import Any, cast
 
@@ -21,16 +21,7 @@ from apps.common.tests.factories import MembershipFactory, UserFactory
 from apps.tenants.models import Role, Topic, UserInvitation
 from apps.work.motions.models import DocumentFolder, FolderGuestShare, Motion, MotionShare
 
-from .einstellungen_hilfen import (
-    fixtures_uebernehmen,
-    html,
-    rechte_wie_bisher,
-    unterpunkte_anderer_reiter,
-    url,
-    vergleich,
-    vorlagen,
-)
-from .gleichstand import fehlend, funktionen
+from .einstellungen_hilfen import codes_je_rolle, fixtures_uebernehmen, html, url, vorlagen
 
 pytestmark = pytest.mark.django_db
 fixtures_uebernehmen(globals())
@@ -41,14 +32,6 @@ SEITEN = {
     "guest_invite": "work/organization/neu/gast_einladen.html",
     "roles": "work/organization/neu/rollen.html",
     "role_create": "work/organization/neu/rolle.html",
-}
-#: Unterpunkt der Einstellungen je Seite (für die Reiter-Ausnahmen, siehe unterpunkte_anderer_reiter)
-UNTERPUNKT = {
-    "members": "mitglieder",
-    "member_invite": "mitglieder",
-    "guest_invite": "mitglieder",
-    "roles": "rollen",
-    "role_create": "rollen",
 }
 
 
@@ -88,19 +71,8 @@ def bestand(org: Any, admin: Any, make_member: Any) -> dict[str, Any]:
 
 
 @pytest.mark.parametrize(("name", "vorlage"), SEITEN.items())
-def test_schalter_waehlt_die_neue_vorlage(org: Any, admin: Any, client_for: Any, name: str, vorlage: str) -> None:
-    client = client_for(admin.user)
-    assert vorlage in vorlagen(client.get(url(name, org)))
-    assert vorlage not in vorlagen(client.get(url(name, org) + "?ansicht=bisher"))
-    org.work_new_design = False
-    org.save(update_fields=["work_new_design"])
-    assert vorlage not in vorlagen(client.get(url(name, org)))
-
-
-@pytest.mark.parametrize("name", SEITEN)
-def test_gleichstand(org: Any, admin: Any, client_for: Any, bestand: dict[str, Any], name: str) -> None:
-    alt, neu = vergleich(client_for(admin.user), url(name, org))
-    assert fehlend(alt, neu, unterpunkte_anderer_reiter(org, UNTERPUNKT[name])) == []
+def test_seite_mit_ihrer_vorlage(org: Any, admin: Any, client_for: Any, name: str, vorlage: str, bestand: Any) -> None:
+    assert vorlage in vorlagen(client_for(admin.user).get(url(name, org)))
 
 
 def test_mitglieder_nennt_die_zahl(org: Any, admin: Any, client_for: Any, bestand: dict[str, Any]) -> None:
@@ -111,61 +83,51 @@ def test_mitglieder_nennt_die_zahl(org: Any, admin: Any, client_for: Any, bestan
     assert anzahl > 1 and f"{anzahl} aktive Mitglieder" in html
 
 
-@pytest.mark.parametrize("wer", ["mitglied", "gast", "weg", "admin"])
-def test_gleichstand_mitglied(org: Any, admin: Any, client_for: Any, bestand: dict[str, Any], wer: str) -> None:
-    """Alle Aktionen der Mitgliedsseite für ein Mitglied, einen Gast, ein deaktiviertes Mitglied und sich selbst; die
-    Eigentümerin sieht zusätzlich „Eigentum übertragen“."""
+#: Aktionen der Mitgliedsseite für die Eigentümerin je Person: Mitglied, Gast, deaktiviertes Mitglied, sie selbst
+_IMMER = {"update_sworn_in", "update_expertise"}
+_RECHTE = {"update_roles", "update_permissions"}
+AKTIONEN: dict[str, set[str]] = {
+    "mitglied": _IMMER | _RECHTE | {"deactivate", "schedule_deletion", "remove", "transfer_ownership"},
+    "gast": _IMMER | {"deactivate", "remove", "transfer_ownership"},
+    "weg": _IMMER | _RECHTE | {"reactivate", "schedule_deletion", "remove"},
+    "admin": _IMMER | _RECHTE,
+}
+
+
+@pytest.mark.parametrize("wer", AKTIONEN)
+def test_aktionen_der_mitgliedsseite(org: Any, admin: Any, client_for: Any, bestand: dict[str, Any], wer: str) -> None:
     org.owner = admin.user
     org.save(update_fields=["owner"])
     ziel = admin if wer == "admin" else bestand[wer]
     client = client_for(admin.user)
-    pfad = url("member_detail", org, member_id=ziel.id)
-    assert "work/organization/neu/mitglied.html" in vorlagen(client.get(pfad))
-    alt, neu = vergleich(client, pfad)
-    assert fehlend(alt, neu, unterpunkte_anderer_reiter(org, "mitglieder")) == []
-    if wer == "mitglied":
-        for aktion in (
-            "update_roles",
-            "update_permissions",
-            "update_sworn_in",
-            "update_expertise",
-            "deactivate",
-            "remove",
-            "transfer_ownership",
-        ):
-            assert any(f"action={aktion}" in k for k in neu if k.startswith("formular:")), aktion
+    antwort = client.get(url("member_detail", org, member_id=ziel.id))
+    assert "work/organization/neu/mitglied.html" in vorlagen(antwort)
+    assert set(re.findall(r'name="action" value="([a-z_]+)"', html(antwort))) == AKTIONEN[wer]
 
 
-def test_gleichstand_mitglied_nur_lesend(org: Any, leser: Any, client_for: Any, bestand: dict[str, Any]) -> None:
-    client = client_for(leser.user)
-    pfad = url("member_detail", org, member_id=bestand["mitglied"].id)
-    alt, neu = vergleich(client, pfad)
-    assert fehlend(alt, neu, unterpunkte_anderer_reiter(org, "mitglieder")) == []
-    seite = html(client.get(pfad))
+def test_mitglied_nur_lesend(org: Any, leser: Any, client_for: Any, bestand: dict[str, Any]) -> None:
+    seite = html(client_for(leser.user).get(url("member_detail", org, member_id=bestand["mitglied"].id)))
     assert 'value="update_roles"' not in seite
     assert 'value="remove"' not in seite
     # Ohne Bearbeitungsrecht bleiben die Rechte-Checkboxen gesperrt
-    assert any(k.startswith("gesperrt:") and "individual_permissions" in k for k in neu)
+    rechte = re.findall(r'<input[^>]*name="individual_permissions"[^>]*>', seite)
+    assert rechte and all(" disabled" in feld for feld in rechte)
 
 
-def test_gleichstand_rollen_bearbeiten(org: Any, admin: Any, client_for: Any) -> None:
+def test_rollen_bearbeiten(org: Any, admin: Any, client_for: Any) -> None:
     client = client_for(admin.user)
     for rolle in Role.objects.filter(organization=org):
-        pfad = url("role_edit", org, role_id=rolle.id)
-        assert "work/organization/neu/rolle.html" in vorlagen(client.get(pfad))
-        alt, neu = vergleich(client, pfad)
-        assert fehlend(alt, neu, unterpunkte_anderer_reiter(org, "rollen")) == [], rolle.name
+        antwort = client.get(url("role_edit", org, role_id=rolle.id))
+        assert "work/organization/neu/rolle.html" in vorlagen(antwort), rolle.name
 
 
-def test_gleichstand_gast_einladen_am_limit(org: Any, admin: Any, client_for: Any, bestand: dict[str, Any]) -> None:
+def test_gast_einladen_am_limit_gesperrt(org: Any, admin: Any, client_for: Any, bestand: dict[str, Any]) -> None:
     org.guest_limit = 1
     org.save(update_fields=["guest_limit"])
-    alt, neu = vergleich(client_for(admin.user), url("guest_invite", org))
-    assert any(k.startswith("gesperrt:") for k in alt)
-    assert fehlend(alt, neu, unterpunkte_anderer_reiter(org, "mitglieder")) == []
+    assert re.search(r"<button[^>]* disabled", html(client_for(admin.user).get(url("guest_invite", org))))
 
 
-#: Antwortcodes je Rolle (einstellungen_hilfen.ROLLEN): unverändert gegenüber der bisherigen Vorlage
+#: Antwortcodes je Rolle (einstellungen_hilfen.ROLLEN)
 CODES = {
     "members": {"admin": 200, "leser": 200, "mitgliederverwaltung": 200, "mitglied": 403},
     "member_invite": {"admin": 200, "leser": 403, "mitgliederverwaltung": 200, "rollenverwaltung": 403},
@@ -178,22 +140,18 @@ CODES = {
 
 
 @pytest.mark.parametrize("name", CODES)
-def test_rechte_und_gleichstand_je_rolle(
-    org: Any, rollen: dict[str, Any], client_for: Any, bestand: dict[str, Any], name: str
-) -> None:
-    """Je Rolle derselbe Antwortcode und, wo die Seite sich öffnet, alle Funktionen der bisherigen Vorlage."""
+def test_rechte_je_rolle(org: Any, rollen: dict[str, Any], client_for: Any, bestand: dict[str, Any], name: str) -> None:
     kwargs: dict[str, Any] = {}
     if name == "member_detail":
         kwargs = {"member_id": bestand["mitglied"].id}
     elif name == "role_edit":
         kwargs = {"role_id": bestand["rolle"].id}
-    unterpunkt = "rollen" if name.startswith("role") else "mitglieder"
-    codes = rechte_wie_bisher(client_for, rollen, url(name, org, **kwargs), unterpunkte_anderer_reiter(org, unterpunkt))
+    codes = codes_je_rolle(client_for, rollen, url(name, org, **kwargs))
     assert {rolle: codes[rolle] for rolle in CODES[name]} == CODES[name]
 
 
 def test_einladung_annehmen(org: Any, admin: Any) -> None:
-    """Öffentliche Annahmeseite im Layout der Anmeldung; der Schalter der einladenden Organisation entscheidet."""
+    """Öffentliche Annahmeseite im Layout der Anmeldung."""
     from django.test import Client
 
     einladung = UserInvitation(
@@ -211,8 +169,3 @@ def test_einladung_annehmen(org: Any, admin: Any) -> None:
     antwort = client.get(pfad)
     assert "work/organization/neu/einladung_annehmen.html" in vorlagen(antwort)
     assert "Willkommen in der Fraktion" in html(antwort)
-    alt = funktionen(html(client.get(pfad + "?ansicht=bisher")), pfad)
-    assert fehlend(alt, funktionen(html(antwort), pfad)) == []
-    org.work_new_design = False
-    org.save(update_fields=["work_new_design"])
-    assert "work/organization/accept_invitation.html" in vorlagen(client.get(pfad))

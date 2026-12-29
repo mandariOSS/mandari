@@ -16,7 +16,6 @@ from django.urls import reverse
 
 from apps.common.feldverschluesselung import pks_wo
 from apps.common.tests import factories
-from apps.tenants.models import Organization
 from apps.work.notifications import ankuendigung
 from apps.work.notifications.models import Notification, NotificationPreference, NotificationType
 from apps.work.notifications.services import NotificationHub
@@ -214,23 +213,9 @@ class TestBefehl:
         ).exists()
 
 
-def rahmen_einstellen(organisation: Any, rahmen: str) -> None:
-    """Bisheriger oder neuer Rahmen von Work (Schalter je Organisation aus #852); ohne Schalter nur der bisherige."""
-    if rahmen == "bisher":
-        return
-    if "work_new_design" not in {feld.name for feld in Organization._meta.get_fields()}:
-        pytest.skip("Schalter für den neuen Rahmen (#852) ist auf diesem Stand noch nicht vorhanden")
-    organisation.work_new_design = True
-    organisation.save(update_fields=["work_new_design"])
-
-
 @pytest.mark.django_db
 class TestMeldungAufStart:
-    @pytest.mark.parametrize("rahmen", ["bisher", "neu"])
-    def test_start_zeigt_die_ungelesene_ankuendigung(
-        self, zwei_orgs: dict[str, Any], client_for: Any, rahmen: str
-    ) -> None:
-        rahmen_einstellen(zwei_orgs["a"], rahmen)
+    def test_start_zeigt_die_ungelesene_ankuendigung(self, zwei_orgs: dict[str, Any], client_for: Any) -> None:
         ankuendigen("--rueckmeldung")
 
         response = start(client_for(zwei_orgs["nur_a"].user), zwei_orgs["a"])
@@ -265,10 +250,7 @@ class TestMeldungAufStart:
         assert meldung is not None
         assert [aktion["text"] for aktion in meldung["aktionen"]] == ["Was ist neu"]
 
-    @pytest.mark.parametrize("rahmen", ["bisher", "neu"])
-    def test_ohne_ankuendigung_keine_meldung(self, zwei_orgs: dict[str, Any], client_for: Any, rahmen: str) -> None:
-        rahmen_einstellen(zwei_orgs["a"], rahmen)
-
+    def test_ohne_ankuendigung_keine_meldung(self, zwei_orgs: dict[str, Any], client_for: Any) -> None:
         response = start(client_for(zwei_orgs["nur_a"].user), zwei_orgs["a"])
 
         assert meldung_in(response.content.decode()) is None

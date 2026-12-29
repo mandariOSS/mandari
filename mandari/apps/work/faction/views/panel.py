@@ -77,13 +77,8 @@ def in_protokollphase(meeting) -> bool:
 
 
 def darf_protokollieren(meeting, membership) -> bool:
-    """Einträge und Abstimmung im Panel bearbeiten: Ersteller der Sitzung, ``faction.manage`` oder Protokollrecht."""
-    return in_protokollphase(meeting) and (
-        meeting.created_by == membership
-        or membership.has_permission("faction.manage")
-        or membership.has_permission("protocols.create")
-        or membership.has_permission("protocols.edit")
-    )
+    """Einträge und Abstimmung im Panel bearbeiten: wer protokollieren darf, auch die Schriftführung der Sitzung."""
+    return sitzung.darf_protokollieren(membership, meeting)
 
 
 def darf_im_panel_bearbeiten(meeting, membership) -> bool:

@@ -1,14 +1,12 @@
 {% extends "work/base_work.html" %}
 {% load member_tags %}
 {% comment %}
-Team im neuen Erscheinungsbild (Issue #951, Teilpaket 4): Kopfband mit der Zahl im Satz, Suche (GET q) und eine Tabelle
+Team (Issue #951, Teilpaket 4): Kopfband mit der Zahl im Satz, Suche (GET q) und eine Tabelle
 mit Linien – Name mit Eigentum und Vereidigung als Text, Rollen als Text statt farbiger Pillen, Verfügbarkeit als Punkt
-mit Text. Jede Zeile führt wie bisher zum Mitgliedsprofil (data-href). Kontext: TeamDirectoryView; die bisherige Seite
-bleibt work/team/directory.html.
+mit Text. Jede Zeile führt wie bisher zum Mitgliedsprofil (data-href). Kontext: TeamDirectoryView.
 {% endcomment %}
 
 {% block page_title %}Team{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Team" dicht data-testid="team-kopf"

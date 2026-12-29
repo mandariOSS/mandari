@@ -26,8 +26,7 @@ def body(org: Any) -> OParlBody:
     quelle = OParlSource.objects.create(name="RIS", url=f"{RIS}/system")
     body = OParlBody.objects.create(external_id=f"{RIS}/body/1", source=quelle, name="Nummernstadt")
     org.body = body
-    org.work_new_design = True
-    org.save(update_fields=["body", "work_new_design"])
+    org.save(update_fields=["body"])
     return body
 
 

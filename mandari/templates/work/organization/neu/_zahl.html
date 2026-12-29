@@ -1,5 +1,5 @@
 {% comment %}
-Zahlenfeld der Einstellungen im neuen Erscheinungsbild (Issue #951) mit Grenzen wie bisher: c-form.field kennt min,
+Zahlenfeld der Einstellungen (Issue #951) mit Grenzen wie bisher: c-form.field kennt min,
 max und step nicht (weitere Attribute landen dort am Rahmen). Maße wie c-form.field dicht (36 px, 14 px).
   {% include "work/organization/neu/_zahl.html" with name="api_past_days" id="api_past_days" label="Vergangenheit (Tage)" value=api_access.past_days min=0 max=3650 hilfe="…" %}
 ``readonly`` sperrt das Feld (Priorität einer Systemrolle), ``eng`` lässt die Beschriftung kleiner (Ränder in mm).

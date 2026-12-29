@@ -8,7 +8,7 @@ sich annehmen (der Editor ersetzt die Stelle, wenn ihr Text noch der markierte i
 erledigt den Kommentar und hält die Entscheidung fest (``vorschlag_angenommen``). Ein volles „Änderungen
 nachverfolgen“ jeder Eingabe ist das nicht (bleibt nach #856 außen vor).
 
-Der Kommentartext beschreibt den Vorschlag, wenn die Person nichts dazuschreibt: So lesen bisherige Ansicht,
+Der Kommentartext beschreibt den Vorschlag, wenn die Person nichts dazuschreibt: So lesen
 Kommentarliste und Benachrichtigungen den Vorschlag ohne eigene Darstellung.
 """
 

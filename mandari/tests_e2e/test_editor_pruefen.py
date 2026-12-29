@@ -29,12 +29,6 @@ ZWEITE = "b2e1d3c5-2222-4c1e-9d55-2b7c1a0e9f12"
 DESKTOP = {"width": 1440, "height": 900}
 
 
-@pytest.fixture(autouse=True)
-def neues_design(db: Any, org: Any) -> None:
-    org.work_new_design = True
-    org.save(update_fields=["work_new_design"])
-
-
 @pytest.fixture
 def autorin(db: Any, org: Any, make_member: Any) -> Any:
     membership = make_member(org, PERMISSIONS, email="pruefen@example.org")

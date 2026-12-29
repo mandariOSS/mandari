@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Recherche-Suche in Work im neuen Erscheinungsbild (Issue #853): die Bausteine der Insight-Suche mit dem Bezug der
+Recherche-Suche in Work (Issue #853): die Bausteine der Insight-Suche mit dem Bezug der
 Fraktion.
 
 * **Treffer nach Vorgang gruppiert** mit Kontextzeile (Art, Aktenzeichen, Gremium, Datum), Stand-Satz aus dem
@@ -65,7 +65,7 @@ WORK_ADRESSEN: Final = {
     "person": ("work:ris_person_detail", "person_id"),
     "gremium": ("work:ris_organization_detail", "org_id"),
 }
-#: Datenbanksuche ohne Suchdienst: je Art die vollständige Liste in Work (wie „Alle anzeigen“ der bisherigen Seite)
+#: Datenbanksuche ohne Suchdienst: je Art die vollständige Liste in Work („Alle anzeigen“)
 WORK_LISTEN: Final = (
     ("papers", "work:ris_papers", "Vorgänge"),
     ("meetings", "work:ris_meetings", "Sitzungen"),
@@ -328,7 +328,7 @@ def _datenbank(
     """Ohne Suchdienst: Titel und Aktenzeichen aus der Datenbank, im selben Trefferformat (ohne Ausschnitt).
 
     ``selectors.orm_search`` liefert je Art höchstens zehn Einträge; ``alle_anzeigen`` führt für jede Art mit Treffern
-    auf die vollständige Liste in Work mit dem Suchbegriff (``q``), wie die bisherige Seite. Gewählte Arten gelten
+    auf die vollständige Liste in Work mit dem Suchbegriff (``q``). Gewählte Arten gelten
     wie im Suchdienst (zusammengefasst, Mehrfachauswahl, ``raw_types``).
     """
     date_from, date_to = params.date_range(today)

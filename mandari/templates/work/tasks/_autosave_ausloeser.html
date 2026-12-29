@@ -1,6 +1,5 @@
 {% comment %}
-Attribute des Formulars task-update-form im bisherigen und neuen Aufgaben-Panel (partials/_panel_edit.html,
-neu/_panel_bearbeiten.html): automatisches Speichern je Feld. „from:find“ hört nur auf das erste passende Element;
+Attribute des Formulars task-update-form im Aufgaben-Panel (neu/_panel_bearbeiten.html): automatisches Speichern je Feld. „from:find“ hört nur auf das erste passende Element;
 mehrere Felder einer Art (Auswahlfelder, Sichtbarkeit, weitere Zuständige) brauchen deshalb je einen Eintrag bzw. eine
 Hülle mit data-autosave-feld, an der ihr change ankommt. autosave-erneut: erneutes Senden nach einem Fehler
 (frontend/js/htmx-setup.ts). Kontext: organization, task.

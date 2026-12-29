@@ -5,14 +5,11 @@ Fraktionssitzung nach der Sitzung nach dem Muster (Issue #1071, Schritt 3; Muste
 abgeschlossen, alt): Kopf mit Ablaufleiste, Infoleiste mit der einen Hauptaktion (Anwesenheit bestätigen, direkt
 genehmigen, Nachtrag), Gliederung (ab 1600 px), Protokoll als Dokument, Nebenspalte mit den Schritten bzw. „Ihre
 Teilnahme“. Auch für abgesagte Sitzungen (Grund, geplante Tagesordnung, Löschen und Historie wie bisher).
-Geschrieben wird über die bisherigen Aktionen (work:faction_action, Panel, Notizen der Sitzungsansicht);
-hx-headers X-Work-Gestaltung sorgt dafür, dass ihre Antworten das neue Dokument liefern. Panel, Abstimmungsdialog,
-Teilnehmer- und Löschdialoge sind die der bisherigen Seite (Komponente factionDetail).
-Die bisherige Seite bleibt unter ?ansicht=bisher (work/faction/detail.html). Kontext: views/protokoll.py.
+Geschrieben wird über work:faction_action, das Panel und die Notizen der Sitzungsansicht. Panel, Abstimmungs-,
+Teilnehmer- und Löschdialoge: Komponente factionDetail (partials/_detail_*). Kontext: views/protokoll.py.
 {% endcomment %}
 
 {% block page_title %}{{ meeting.title }}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block brotkrumen_aktuell %}<c-insight.brotkrume>{{ meeting.title }}</c-insight.brotkrume>{% endblock %}
 
@@ -23,7 +20,7 @@ Die bisherige Seite bleibt unter ?ansicht=bisher (work/faction/detail.html). Kon
 {% block work_content %}
 {{ detail_config|json_script:"faction-detail-config" }}
 {% if notizen_editierbar %}{{ sitzung_urls|json_script:"fs-sitzung-config" }}{% endif %}
-<div class="fs-seite fs-vb fs-pr wf" x-data="factionDetail" hx-headers='{"X-Work-Gestaltung": "neu"}' data-testid="fs-protokoll" data-zustand="{{ meeting.status }}"
+<div class="fs-seite fs-vb fs-pr wf" x-data="factionDetail" data-testid="fs-protokoll" data-zustand="{{ meeting.status }}"
      @open-add-attendee.window="showAddAttendeeModal = true"
      @open-delete-meeting.window="openDeleteMeeting()"
      @open-decision.window="openDecision($event.detail)"

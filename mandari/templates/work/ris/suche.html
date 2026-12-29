@@ -1,6 +1,6 @@
 {% extends "work/base_work.html" %}
 {% comment %}
-Recherche im neuen Rahmen (Issues #853, #1823): Startseite des Bereichs. Kopf mit dem Suchfeld (sichtbare Beschriftung,
+Recherche (Issues #853, #1823): Startseite des Bereichs. Kopf mit dem Suchfeld (sichtbare Beschriftung,
 Hauptaktion „Suchen“), dem zweiten Weg „Mit KI recherchieren“ (nur wenn die Organisation KI zulässt) und rechts der
 Aktion „Anfrage beantworten“. Darunter der
 Ergebnisbereich #suchergebnis: ohne Suchbegriff der Leerzustand (Filter und Übersicht, partials/suche_start.html), sonst
@@ -14,7 +14,6 @@ Recherche als Formular an (POST mit CSRF-Schutz). Daten: apps/work/ris/suche.py,
 {% endcomment %}
 
 {% block page_title %}{% if query %}„{{ query }}“ – Recherche{% else %}Recherche{% endif %}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
 {# Kopfband wie auf den übrigen Seiten der Recherche; Titel und Satz aktualisiert HTMX out of band (suche-titel, suche-zahl) #}

@@ -52,17 +52,13 @@ def test_editor_page_provides_json_config_and_no_inline_script(
     assert config["motionId"] == str(motion.id)
     assert config["title"] == "Antrag Spielplatz"
     assert config["accessLevel"] == "admin"
-    assert config["letterhead"] is None
-    assert config["letterheads"] == []
     assert config["inlineComments"] == []
     assert config["urls"]["comment"] == f"/work/{org.slug}/documents/{motion.id}/comment/"
     assert config["urls"]["revisions"] == f"/work/{org.slug}/documents/{motion.id}/revisions/"
     assert config["urls"]["checklist"] == f"/work/{org.slug}/documents/{motion.id}/checklist/"
     assert config["urls"]["documents"] == f"/work/{org.slug}/documents/"
 
-    # Kein Inline-JS aus dem früheren Partial mehr
-    used_templates = {t.name for t in response.templates if t.name}
-    assert "work/motions/partials/_editor_js.html" not in used_templates
+    # Kein Inline-JS
     assert "function documentEditor" not in html
     assert "mandariMotionMeta = function" not in html
     assert 'id="editor-initial-content"' in html

@@ -5,7 +5,7 @@ Abschnitt 8).
 
 Fraktion A teilt ein Dokument nur mit einer Person von Fraktion B oder mit einer Koalition, der A, B und später C
 angehören. Geprüft werden Zugriff (eine Regel: ``Motion.access_level``), Befehle mit Prüfprotokoll in allen beteiligten
-Organisationen, Benachrichtigungen, die Seiten in beiden Erscheinungsbildern, Ein- und Austritt samt Übergabe der
+Organisationen, Benachrichtigungen, die Seiten, Ein- und Austritt samt Übergabe der
 Pflege und die Live-Bearbeitung, die mit dem Austritt sofort endet.
 """
 
@@ -104,9 +104,8 @@ def _protokoll_ids(org: Any) -> set[Any]:
     return set(FactionAuditLog.objects.filter(organization=org).values_list("pk", flat=True))
 
 
-def _gestaltung(neu: bool, *organisationen: Any) -> None:
+def _gestaltung(*organisationen: Any) -> None:
     for org in organisationen:
-        org.work_new_design = neu
         org.save()
 
 
@@ -211,9 +210,8 @@ def test_person_protokoll_und_benachrichtigung(welt: Welt) -> None:
     assert empfaenger == {welt.bearbeiter_b.pk}
 
 
-@pytest.mark.parametrize("neu", [False, True])
-def test_mit_uns_geteilt_zeigt_persoenliche_nur_der_person(welt: Welt, neu: bool) -> None:
-    _gestaltung(neu, welt.b)
+def test_mit_uns_geteilt_zeigt_persoenliche_nur_der_person(welt: Welt) -> None:
+    _gestaltung()
     assert _ok(_person_teilen(welt, welt.bearbeiter_b))
     adresse = reverse("work:organisationsfreigaben", kwargs={"org_slug": welt.b.slug})
     for person, sieht in ((welt.bearbeiter_b, True), (welt.alles_b, False), (welt.leser_b, False)):
@@ -253,9 +251,8 @@ def test_person_ausgetreten(welt: Welt) -> None:
     assert not OrganizationShare.objects.exists()
 
 
-@pytest.mark.parametrize("neu", [False, True])
-def test_teilen_seite_person_und_stufe_aendern(welt: Welt, neu: bool) -> None:
-    _gestaltung(neu, welt.a)
+def test_teilen_seite_person_und_stufe_aendern(welt: Welt) -> None:
+    _gestaltung()
     client = _client(welt.autor)
     adresse = reverse("work:document_organisationen", kwargs={"org_slug": welt.a.slug, "motion_id": welt.dokument.pk})
     assert 'name="person"' in client.get(adresse).content.decode()
@@ -489,12 +486,11 @@ def test_umbenennen_jedes_mitglied(welt: Welt) -> None:
     assert _protokolliert(welt.a, "update", von=welt.b.name, feld="name")
 
 
-@pytest.mark.parametrize("neu", [False, True])
-def test_reiter_koalitionen(welt: Welt, neu: bool) -> None:
-    """Gründen, einladen, beitreten und austreten über die Seite (beide Erscheinungsbilder)."""
+def test_reiter_koalitionen(welt: Welt) -> None:
+    """Gründen, einladen, beitreten und austreten über die Seite."""
     adresse_a = reverse("work:organisationsfreigaben", kwargs={"org_slug": welt.a.slug})
     adresse_b = reverse("work:organisationsfreigaben", kwargs={"org_slug": welt.b.slug})
-    _gestaltung(neu, welt.a, welt.b)
+    _gestaltung()
     client_a, client_b = _client(welt.vorsitz_a), _client(welt.alles_b)
     seite = client_a.get(adresse_a + "?reiter=koalitionen").content.decode()
     assert 'data-testid="koalitionen-leer"' in seite

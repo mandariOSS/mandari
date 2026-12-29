@@ -36,13 +36,6 @@ def settings_url(org: Any) -> str:
 
 
 @pytest.fixture
-def org(org: Any) -> Any:
-    org.work_new_design = True
-    org.save(update_fields=["work_new_design"])
-    return org
-
-
-@pytest.fixture
 def vorsitz(org: Any, make_member: Any) -> Any:
     return make_member(org, ["faction.manage", "faction.view_public", "protocols.publish"], email="vorsitz@example.org")
 
@@ -362,13 +355,6 @@ def test_mitglied_sieht_die_einstellungen_nur_zur_information(
     assert ">Interne Sitzungen<" in seite
 
 
-def test_mitglied_bisherige_vorlage_bleibt_gesperrt(org: Any, mitglied: Any, client_for: Any) -> None:
-    assert client_for(mitglied.user).get(settings_url(org) + "?ansicht=bisher").status_code == 403
-    org.work_new_design = False
-    org.save(update_fields=["work_new_design"])
-    assert client_for(mitglied.user).get(settings_url(org)).status_code == 403
-
-
 @pytest.mark.parametrize(
     "daten,htmx",
     [
@@ -439,7 +425,7 @@ def test_wer_tops_einbringt_aus_den_rollen(org: Any, vorsitz: Any, client_for: A
 
 def test_mandantentrennung(org: Any, vorsitz: Any, reihe: Any, client_for: Any) -> None:
     andere: Any = OrganizationFactory(  # type: ignore[no-untyped-call]
-        name="Andere Fraktion", slug="andere-fraktion", work_new_design=True
+        name="Andere Fraktion", slug="andere-fraktion"
     )
     fremde = FactionMeetingSchedule.objects.create(organization=andere, name="Fremd", weekday=2, time=time(19, 0))
     client = client_for(vorsitz.user)

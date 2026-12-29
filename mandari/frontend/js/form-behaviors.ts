@@ -5,7 +5,7 @@
  * in Fragmenten, die HTMX nachlädt, und brauchen weder `unsafe-inline` noch `unsafe-eval`.
  *
  * - `data-slug-target="<id>"` am Namensfeld: füllt das Feld `<id>` mit einem URL-Kürzel,
- *   solange dort niemand selbst getippt hat (`templates/work/motions/settings/type_form.html`).
+ *   solange dort niemand selbst getippt hat (`templates/work/motions/settings/neu/typ.html`).
  * - `data-filter-options="<Selektor>"` und `data-filter-attr="org"` an einer Auswahl: blendet
  *   im Ziel-Select alle Optionen aus, deren `data-org` den gewählten Wert nicht enthält – mehrere
  *   Werte durch Leerzeichen getrennt, z. B. alle Gremien einer gemeinsamen Sitzung

@@ -1,17 +1,15 @@
 {% extends "work/base_work.html" %}
 {% load befehle %}
 {% comment %}
-Mein Profil › Benachrichtigungen im neuen Erscheinungsbild (Issues #951, #1987). Drei Fragen, eine je Karte: Kommt etwas
+Mein Profil › Benachrichtigungen (Issues #951, #1987). Drei Fragen, eine je Karte: Kommt etwas
 auf dieses Gerät? Wann kommen E-Mails? Worüber? Die Arten stehen in sieben Bereichen; einzelne öffnen sich darunter.
 Gesperrte Kästchen (E-Mail und Push ohne „In mandari“, E-Mail bei „Keine E-Mails“, Push, solange es ganz aus ist) schickt
 der Browser nicht mit, der Server behält ihren Stand (services._notification_preferences_from_matrix). email_enabled
 liest nur ein älterer Stand der Anwendung, etwa nach einem Rückfall: Ohne das Feld schaltete er dort alle E-Mails ab. Komponente benachrichtigungsWege
-(frontend/alpine/benachrichtigungs-wege.ts), Kontext ProfileNotificationsView; die bisherige Seite bleibt
-work/profile/notifications.html.
+(frontend/alpine/benachrichtigungs-wege.ts), Kontext ProfileNotificationsView.
 {% endcomment %}
 
 {% block page_title %}Benachrichtigungen{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Mein Profil" dicht data-testid="profil-kopf" />

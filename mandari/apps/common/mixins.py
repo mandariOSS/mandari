@@ -105,11 +105,16 @@ class OrganizationMixin(LoginRequiredMixin):
         if not org_slug:
             raise Http404("Keine Organisation angegeben")
 
-        # Get organization
-        try:
-            self.organization = Organization.objects.get(slug=org_slug, is_active=True)
-        except Organization.DoesNotExist:
-            self._nicht_erreichbar(request, org_slug)
+        # Die OrganizationMiddleware hat Organisation, Mitgliedschaft, Rollen und Rechte für diese Adresse schon
+        # geladen. Nur ohne sie (RequestFactory, Organisation gesperrt) wird hier abgefragt.
+        geladen = getattr(request, "organization", None)
+        if geladen is not None and geladen.slug == org_slug:
+            self.organization = geladen
+        else:
+            try:
+                self.organization = Organization.objects.get(slug=org_slug, is_active=True)
+            except Organization.DoesNotExist:
+                self._nicht_erreichbar(request, org_slug)
         # Demo-Organisation (Issue #1406): Ende erreicht, der Zeitplan sperrt erst zur nächsten vollen Stunde
         from apps.tenants import demo
 
@@ -117,6 +122,15 @@ class OrganizationMixin(LoginRequiredMixin):
             self._nicht_erreichbar(request, org_slug)
 
         # Get membership for current user
+        mitglied = getattr(request, "membership", None)
+        if (
+            mitglied is not None
+            and mitglied.is_active
+            and mitglied.organization_id == self.organization.pk
+            and mitglied.user_id == request.user.pk
+        ):
+            self.membership = mitglied
+            return True
         try:
             self.membership = (
                 Membership.objects.select_related("organization")

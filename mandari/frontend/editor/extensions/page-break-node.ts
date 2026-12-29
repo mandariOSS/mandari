@@ -2,7 +2,7 @@
  * Manueller Seitenumbruch — atomarer Block-Node.
  *
  * Rendert als <div data-page-break class="page-break"> und wird von der
- * PageBreaks-Pagination als erzwungene Seitengrenze behandelt. Im
+ * Satz-Kette (frontend/satz/) als erzwungene Seitengrenze behandelt. Im
  * PDF-Export (xhtml2pdf) erzeugt die Klasse "page-break" einen echten
  * Umbruch (page-break-after), im DOCX-Export einen add_page_break().
  */

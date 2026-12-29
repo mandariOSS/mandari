@@ -1,10 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-RIS-Seiten von Work im neuen Erscheinungsbild (Issues #852, #853): zusätzlicher Kontext je Seite.
+RIS-Seiten von Work (Issues #852, #853): zusätzlicher Kontext je Seite.
 
-Die Views bleiben dieselben (Filter, Seiten, Rechte); im neuen Erscheinungsbild (Schalter je Organisation,
-``apps.work.rahmen.neues_design``) wählen sie eine Vorlage aus ``work/ris/neu/`` und ergänzen hier, was die
-Bausteine von Insight brauchen – Stand-Satz und Zeitstrahl aus dem Beratungsverlauf
+Die Views (Filter, Seiten, Rechte) ergänzen hier, was die Vorlagen unter ``work/ris/neu/`` für die Bausteine von
+Insight brauchen – Stand-Satz und Zeitstrahl aus dem Beratungsverlauf
 (``insight_core.services.paper_status``), Dokumentzeilen – und die Spalte bzw. Zeile „Für die Fraktion“
 (``apps.work.ris.fraktion``). RIS-Daten nur über die Lese-Fassade ``hub.ris.selectors``; nichts hier schreibt.
 """
@@ -38,11 +37,6 @@ def _vorbereitungsstand(organization: Any, sitzungen: Sequence[Any]) -> dict[uui
     from apps.work.dashboard.selectors import vorbereitungsstand
 
     return vorbereitungsstand(organization, _ids(sitzungen))
-
-
-def bisher_angefragt(request: Any) -> bool:
-    """``?ansicht=bisher``: die bisherige Vorlage trotz Schalter (Rückweg wie ``apps.work.rahmen.NeueVorlageMixin``)."""
-    return request is not None and request.GET.get("ansicht") == "bisher"
 
 
 def rechte(membership: Any) -> dict[str, bool]:
@@ -395,7 +389,7 @@ _BESCHLUSS_STAND = (
 
 def beschluesse(context: dict[str, Any]) -> dict[str, Any]:
     """
-    Beschlüsse: die vier Zählerkacheln der bisherigen Seite (offen, in Umsetzung, überfällig, erledigt) als Filter im
+    Beschlüsse: die vier Zustände (offen, in Umsetzung, überfällig, erledigt) als Filter im
     Satz des Kopfbands, mit denselben Zielen (``?status=…``, ``?overdue=1``); der gewählte trägt ``aktiv``.
     """
     stats = context.get("tracking_stats") or {}

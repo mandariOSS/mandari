@@ -8,7 +8,7 @@ Alles wird aus vorhandenen Daten abgeleitet; geschrieben wird nur über die bish
 (``FactionItemPanelActionView``: Einträge, Aufgaben, Anhänge) und Notizen je TOP (``FactionSessionActionView``,
 Aktion ``notizen`` mit Konflikterkennung). Die Views rufen nur hier hinein.
 
-Grenzen wie in der bisherigen Seite (``detail.html``) und im PDF der Niederschrift:
+Grenzen wie im PDF der Niederschrift:
 
 - Nichtöffentliche TOPs (auch als Unterpunkt), ihre Notizen, Einträge, Beschlüsse und Aufgaben sehen nur Vereidigte
   (:mod:`apps.work.faction.visibility`). Für alle anderen enthält der Kontext keine nichtöffentlichen Objekte, nur die
@@ -25,7 +25,6 @@ from typing import TYPE_CHECKING, Any, cast
 from django.utils import timezone
 
 from apps.common.formatting import count_label
-from apps.work.rahmen import neues_design
 
 from . import sitzung
 from .liste import _tag
@@ -37,7 +36,7 @@ if TYPE_CHECKING:
 
     from .models import FactionAgendaItem, FactionMeeting
 
-#: Zustände nach der Sitzung, die die neue Seite zeigt
+#: Zustände nach der Sitzung
 NACH_DER_SITZUNG = ("completed", "cancelled")
 
 SEITE = "work/faction/neu/protokoll.html"
@@ -60,11 +59,6 @@ EINTRAG_ART = {
     "vote": "Abstimmung",
     "addendum": "Nachtrag",
 }
-
-
-def zeigt_protokoll(meeting: FactionMeeting, ansicht: str | None) -> bool:
-    """Neue Seite nach der Sitzung? Nur mit dem Schalter der Organisation; ``?ansicht=bisher`` führt zurück."""
-    return meeting.status in NACH_DER_SITZUNG and ansicht != "bisher" and neues_design(meeting.organization)
 
 
 # =============================================================================
@@ -224,6 +218,12 @@ def dokument(meeting: FactionMeeting, membership: Membership) -> Dokument:
     eintraege: dict[Any, list[Eintrag]] = {pk: [] for pk in ids}
     allgemein: list[Eintrag] = []
     zahlen = {"alle": 0, "speech": 0, "note": 0, "action": 0, "decision": 0}
+
+    def zaehlen(entry: Any) -> None:
+        zahlen["alle"] += 1
+        if entry.entry_type in zahlen:
+            zahlen[entry.entry_type] += 1
+
     darf_intern = can_view_internal(membership)
     # Einträge nach den Rechten am Protokoll, wie das PDF derselben Niederschrift (``protocols.view_*``)
     lesen = {teil: sitzung.darf_eintraege_lesen(membership, meeting, intern=teil) for teil in (False, True)}
@@ -235,6 +235,7 @@ def dokument(meeting: FactionMeeting, membership: Membership) -> Dokument:
         if entry.agenda_item_id is None:
             if darf_intern and lesen[True]:
                 allgemein.append(_eintrag(entry))
+                zaehlen(entry)
             continue
         if entry.agenda_item_id not in eintraege:
             # TOP nicht sichtbar (nichtöffentlich) oder kein angenommener TOP
@@ -242,9 +243,7 @@ def dokument(meeting: FactionMeeting, membership: Membership) -> Dokument:
         if not lesen[bool(intern_von[entry.agenda_item_id])]:
             continue
         eintraege[entry.agenda_item_id].append(_eintrag(entry))
-        zahlen["alle"] += 1
-        if entry.entry_type in zahlen:
-            zahlen[entry.entry_type] += 1
+        zaehlen(entry)
 
     def top(z: sitzung.TopZeile) -> ProtTop:
         item = z.item

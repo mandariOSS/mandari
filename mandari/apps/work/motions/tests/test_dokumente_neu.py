@@ -1,30 +1,19 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Dokumente im neuen Erscheinungsbild (Issue #951, Teilpaket 1).
+Dokumente (Issue #951, Teilpaket 1): Liste, Neues Dokument, Import, Papierkorb, Freigaben und Einreichen aus
+work/motions/neu/. Geprüft wird hier:
 
-Mit eingeschaltetem Schalter (Organization.work_new_design) rendern Liste, Neues Dokument, Import, Papierkorb,
-Freigaben und Einreichen eigene Vorlagen aus work/motions/neu/; ausgeschaltet bleibt alles wie bisher, und
-``?ansicht=bisher`` öffnet die bisherige Vorlage auch bei eingeschaltetem Schalter. Geprüft wird hier:
-
-- Gleichstand der Funktionen: Jedes Formular (Methode, Ziel, Feldnamen), jeder Work-Link (Pfad und Parameter),
-  jede Aktion (data-post, data-href), jeder Aufruf, jedes Modell (x-model) und jeder Ref der Alpine-Komponenten und
-  jedes Pflichtfeld der bisherigen Vorlage steht auch in der neuen. Ausnahmen stehen begründet in AUSNAHMEN.
-- Rechte: dieselben Antwortcodes je Rolle in beiden Vorlagen.
+- Aktionen und Formulare der Seiten samt Pflichtangaben.
+- Rechte: Antwortcode je Rolle.
 - Bausteine statt Hand-Markup: keine Kartenrahmen, keine eigene Überlagerung, Felder über c-form.
-
-Dieselben fachlichen Prüfungen wie bisher (Sichtbarkeit, Einreichen, Freigaben …) laufen mit eingeschaltetem
-Schalter in den Modulen test_schalter_an_*.py (apps/work/tests/schalter_an.py).
 """
 
 from __future__ import annotations
 
-import re
 from datetime import timedelta
-from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 from unittest import mock
-from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from django.conf import settings
@@ -51,14 +40,6 @@ EINREICHEN = [*RECHTE, "motions.submit_to_ris", "motions.approve"]
 NEU = "work/motions/neu/"
 VORLAGEN = Path(settings.BASE_DIR) / "templates" / "work" / "motions" / "neu"
 INHALT = "<h2>Beschlussvorschlag</h2><p>Die Verwaltung plant einen Radweg.</p><h2>Begründung</h2><p>Sicherheit.</p>"
-
-
-@pytest.fixture
-def org(org: Any) -> Any:
-    """Organisation mit eingeschaltetem neuen Erscheinungsbild (wie in Produktion seit 06.10.2026)."""
-    org.work_new_design = True
-    org.save(update_fields=["work_new_design"])
-    return org
 
 
 @pytest.fixture(autouse=True)
@@ -132,188 +113,66 @@ def _vorlagen(antwort: Any) -> set[str]:
     return {t.name for t in antwort.templates if t.name}
 
 
+def _html(client: Any, adresse: str) -> str:
+    antwort = client.get(adresse)
+    assert antwort.status_code == 200, adresse
+    assert any(n.startswith(NEU) for n in _vorlagen(antwort)), adresse
+    return str(antwort.content.decode())
+
+
 # ---------------------------------------------------------------------------
-# Gleichstand der Funktionen
+# Aktionen und Formulare
 # ---------------------------------------------------------------------------
 
-#: Aufrufe in Alpine-Ausdrücken, die keine Funktion der Seite sind
-_KEINE_AKTION = {"if", "confirm", "submit", "trim", "includes", "toLowerCase", "toString", "preventDefault"}
-_AUFRUF = re.compile(r"([A-Za-z_$][\w$]*)\s*\(")
-#: Menüpunkte rufen Methoden der Seite über das Menü auf (``dann('methode', …)``, csp-helfer ``menue``)
-_MENUE_AUFRUF = re.compile(r"\b(?:dann|umschaltenUnd)\(\s*'([A-Za-z_$][\w$]*)'")
 
-
-class _Funktionen(HTMLParser):
-    """Sammelt, was eine Seite tun kann: Formulare, Felder, Links, Aktionen und Alpine-Aufrufe."""
-
-    def __init__(self, pfad: str) -> None:
-        super().__init__(convert_charrefs=True)
-        self.pfad = pfad
-        self.formulare: list[tuple[str, str, set[str]]] = []
-        self._offen: list[tuple[str, str, set[str]]] = []
-        self.links: set[str] = set()
-        self.aktionen: set[str] = set()
-        self.aufrufe: set[str] = set()
-        self.komponenten: set[str] = set()
-        self.json_skripte: set[str] = set()
-        self.modelle: set[str] = set()
-        self.refs: set[str] = set()
-        self.pflicht: set[str] = set()
-
-    def _ziel(self, href: str) -> str | None:
-        if not href or href.startswith(("#", "javascript:", "mailto:", "http")):
-            return None
-        teile = urlsplit(href)
-        pfad = teile.path or self.pfad
-        if not pfad.startswith("/work/"):
-            return None
-        # ``ansicht`` trägt nur den Rückweg in die bisherige Vorlage weiter (Filter-Links behalten die Anfrage)
-        parameter = ",".join(sorted(k for k in parse_qs(teile.query, keep_blank_values=True) if k != "ansicht"))
-        return f"{pfad}?{parameter}" if parameter else pfad
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        a = {k: (v or "") for k, v in attrs}
-        for name, wert in a.items():
-            if name.startswith(("@", "x-on:")) or name in ("x-init",):
-                self.aufrufe |= {f for f in _AUFRUF.findall(wert) if f not in _KEINE_AKTION}
-                self.aufrufe |= set(_MENUE_AUFRUF.findall(wert))
-        if "x-data" in a and re.fullmatch(r"[A-Za-z_]\w*", a["x-data"].strip()):
-            self.komponenten.add(a["x-data"].strip())
-        if tag == "script" and a.get("type") == "application/json" and a.get("id"):
-            self.json_skripte.add(a["id"])
-        # Alpine-Komponenten hängen an Modellen und Refs (documentManager, createMotion, documentImport)
-        self.modelle |= {wert.strip() for name, wert in a.items() if name.split(".")[0] == "x-model" and wert.strip()}
-        if a.get("x-ref"):
-            self.refs.add(a["x-ref"])
-        for daten in ("data-post", "data-href"):
-            if a.get(daten):
-                self.aktionen.add(f"{daten}:{self._ziel(a[daten]) or a[daten]}")
-        if tag == "form":
-            ziel = a.get("action") if "action" in a else self.pfad
-            if ":action" in a:
-                ziel = f"alpine:{a[':action']}"
-            self._offen.append((a.get("method", "get").lower(), self._ziel(ziel or self.pfad) or ziel or "", set()))
-        elif tag in ("input", "select", "textarea", "button") and a.get("name") and self._offen:
-            name = a["name"]
-            if a.get("type") == "hidden" and name in ("channel", "action", "section"):
-                name = f"{name}={a.get('value', '')}"
-            self._offen[-1][2].add(name)
-            if "required" in a:
-                self.pflicht.add(f"{self._offen[-1][0]}:{self._offen[-1][1]}:{name}")
-        elif tag == "a" and a.get("href"):
-            ziel = self._ziel(a["href"])
-            if ziel:
-                self.links.add(ziel)
-
-    def handle_endtag(self, tag: str) -> None:
-        if tag == "form" and self._offen:
-            self.formulare.append(self._offen.pop())
-
-
-def _funktionen(html: str, pfad: str) -> _Funktionen:
-    parser = _Funktionen(pfad)
-    parser.feed(html)
-    return parser
-
-
-#: Was die neue Vorlage bewusst nicht übernimmt (Begründung im Kommentar)
-AUSNAHMEN: dict[str, set[str]] = {
-    # Der Teilen-Dialog der bisherigen Liste hatte keinen Auslöser (openShareModal ruft keine Vorlage auf); geteilt
-    # wird im Editor, die Endpunkte bleiben. Die Komponente freigabeHerunterladen und die Modelle gehören zu diesem
-    # Dialog. $gehe öffnet in der bisherigen Raster- und Tabellenansicht den Editor per Klick auf die Zeile; die neue
-    # Liste verlinkt den Titel (CSP-Build, #172).
-    "documents": {
-        "closeShareModal",
-        "$gehe",
-        "komponente:freigabeHerunterladen",
-        "modell:addUserEmail",
-        "modell:herunterladen",
-        "modell:shareVisibility",
-        "form:post:alpine:'/work/fraktion-test/documents/' + shareMotionId + '/share/update/'",
-        # Verschieben läuft über den Dialog „Verschieben nach“ und Ziehen auf einen Ordner (Issue #1820):
-        # documentManager.verschiebenAusfuehren bzw. das Ablegen rufen moveDocuments selbst auf, die Auswahlliste der
-        # Leiste (bulkTargetFolder) ersetzt der Dialog.
-        "moveDocuments",
-        "modell:bulkTargetFolder",
-    },
-}
-
-
-def _gleichstand(client: Any, url: str, schluessel: str) -> tuple[_Funktionen, _Funktionen]:
-    bisher = client.get(url, {"ansicht": "bisher"} if "?" not in url else None)
-    if "?" in url:
-        bisher = client.get(f"{url}&ansicht=bisher")
-    neu = client.get(url)
-    assert bisher.status_code == neu.status_code == 200, (url, bisher.status_code, neu.status_code)
-    assert not any(n.startswith(NEU) for n in _vorlagen(bisher)), url
-    assert any(n.startswith(NEU) for n in _vorlagen(neu)), url
-    pfad = urlsplit(url).path
-    alt, jetzt = _funktionen(bisher.content.decode(), pfad), _funktionen(neu.content.decode(), pfad)
-    ausnahmen = AUSNAHMEN.get(schluessel, set())
-
-    fehlt = []
-    jetzt_formulare = [(m, z, f) for m, z, f in jetzt.formulare]
-    for methode, ziel, felder in alt.formulare:
-        if f"form:{methode}:{ziel}" in ausnahmen:
-            continue
-        passend = [f for m, z, f in jetzt_formulare if m == methode and z == ziel]
-        if not any(felder <= f for f in passend):
-            fehlt.append(f"Formular {methode.upper()} {ziel} mit {sorted(felder)}")
-    fehlt += [f"Link {link}" for link in sorted(alt.links - jetzt.links) if link not in ausnahmen]
-    fehlt += [f"Aktion {aktion}" for aktion in sorted(alt.aktionen - jetzt.aktionen) if aktion not in ausnahmen]
-    fehlt += [f"Aufruf {aufruf}()" for aufruf in sorted(alt.aufrufe - jetzt.aufrufe) if aufruf not in ausnahmen]
-    fehlt += [
-        f"Komponente {k}" for k in sorted(alt.komponenten - jetzt.komponenten) if f"komponente:{k}" not in ausnahmen
-    ]
-    fehlt += [f"JSON {j}" for j in sorted(alt.json_skripte - jetzt.json_skripte)]
-    fehlt += [f"Modell {m}" for m in sorted(alt.modelle - jetzt.modelle) if f"modell:{m}" not in ausnahmen]
-    fehlt += [f"Ref {r}" for r in sorted(alt.refs - jetzt.refs)]
-    fehlt += [f"Pflichtfeld {p}" for p in sorted(alt.pflicht - jetzt.pflicht) if f"pflicht:{p}" not in ausnahmen]
-    assert not fehlt, f"{url}: in der neuen Vorlage fehlt\n" + "\n".join(fehlt)
-    return alt, jetzt
-
-
-def test_gleichstand_liste(
+def test_liste_mit_allen_aktionen(
     org: Any, autorin: Any, bestand: dict[str, Any], ordner: DocumentFolder, client_for: Any
 ) -> None:
     client = client_for(autorin.user)
-    alt, neu = _gleichstand(client, _url("documents", org), "documents")
-    assert {"openFolderCreate", "openFolderEdit", "setViewMode", "toggleFolderPanel"} <= neu.aufrufe
+    html = _html(client, _url("documents", org))
     # Wie in einem Cloud-Speicher (Issue #1820): Verschieben, Papierkorb und Teilen aus Menü und Auswahl
-    assert {"verschiebenOeffnen", "verschiebenAusfuehren", "inDenPapierkorb"} <= neu.aufrufe
-    _gleichstand(client, f"{_url('documents', org)}?ordner={ordner.id}&status=internal_review&q=Spiel", "documents")
+    for aufruf in (
+        "openFolderCreate",
+        "openFolderEdit",
+        "setViewMode",
+        "toggleFolderPanel",
+        "verschiebenOeffnen",
+        "verschiebenAusfuehren",
+        "inDenPapierkorb",
+    ):
+        assert aufruf in html, aufruf
+    _html(client, f"{_url('documents', org)}?ordner={ordner.id}&status=internal_review&q=Spiel")
 
 
-def test_gleichstand_neues_dokument_auch_als_aenderungsantrag(
+def test_neues_dokument_auch_als_aenderungsantrag(
     org: Any, autorin: Any, bestand: dict[str, Any], ordner: DocumentFolder, client_for: Any
 ) -> None:
     client = client_for(autorin.user)
-    _gleichstand(client, _url("document_create", org), "document_create")
-    _, neu = _gleichstand(
-        client, f"{_url('document_create', org)}?ordner={ordner.id}&bezug={bestand['antrag'].id}", "document_create"
-    )
-    felder = {f for _, _, fs in neu.formulare for f in fs}
-    assert {"title", "summary", "template", "folder", "parent_motion"} <= felder
+    _html(client, _url("document_create", org))
+    html = _html(client, f"{_url('document_create', org)}?ordner={ordner.id}&bezug={bestand['antrag'].id}")
+    for feld in ("title", "summary", "template", "folder", "parent_motion"):
+        assert f'name="{feld}"' in html, feld
 
 
-def test_gleichstand_import_papierkorb_und_freigaben(
+def test_import_papierkorb_und_freigaben(
     org: Any, autorin: Any, gast: Any, bestand: dict[str, Any], ordner: DocumentFolder, client_for: Any
 ) -> None:
     client = client_for(autorin.user)
-    _gleichstand(client, _url("document_import", org), "document_import")
-    _, neu = _gleichstand(client, _url("document_trash", org), "document_trash")
+    assert 'type="file"' in _html(client, _url("document_import", org))
+    papierkorb = _html(client, _url("document_trash", org))
     geloescht = bestand["geloescht"].id
-    assert f"data-post:{_url('document_restore', org, motion_id=geloescht)}" in neu.aktionen
-    assert f"data-post:{_url('document_permanent_delete', org, motion_id=geloescht)}" in neu.aktionen
-    assert f"data-post:{_url('document_empty_trash', org)}" in neu.aktionen
+    assert f'data-post="{_url("document_restore", org, motion_id=geloescht)}"' in papierkorb
+    assert f'data-post="{_url("document_permanent_delete", org, motion_id=geloescht)}"' in papierkorb
+    assert f'data-post="{_url("document_empty_trash", org)}"' in papierkorb
 
     FolderGuestShare.objects.create(folder=ordner, user=gast.user, level="comment", created_by=autorin.user)
     MotionShare.objects.create(
         motion=bestand["aenderung"], scope="user", user=gast.user, level="view", created_by=autorin.user
     )
     gast_client = client_for(gast.user)
-    _gleichstand(gast_client, _url("guest_documents", org), "guest_documents")
-    _gleichstand(gast_client, f"{_url('guest_documents', org)}?ordner={ordner.id}&sort=name", "guest_documents")
+    freigaben = _html(gast_client, _url("guest_documents", org))
+    assert "Haushalt" in freigaben and "Änderung zum Spielplatz" in freigaben
+    assert "Antrag Spielplatz" in _html(gast_client, f"{_url('guest_documents', org)}?ordner={ordner.id}&sort=name")
 
 
 @pytest.fixture
@@ -333,16 +192,18 @@ def antrag(org: Any, autorin: Any) -> Motion:
     return motion
 
 
-def test_gleichstand_einreichen_session_und_email(org: Any, autorin: Any, antrag: Motion, client_for: Any) -> None:
+def test_einreichen_session_und_email(org: Any, autorin: Any, antrag: Motion, client_for: Any) -> None:
     client = client_for(autorin.user)
     url = _url("document_submit_ris", org, motion_id=antrag.id)
-    _, neu = _gleichstand(client, url, "document_submit_ris")  # ohne Verbindung: Formular für mandari Session
-    felder = {f for _, _, fs in neu.formulare for f in fs}
-    assert {"title", "application_type", "resolution_proposal", "justification", "confirm", "is_urgent"} <= felder
+    html = _html(client, url)  # ohne Verbindung: Formular für mandari Session
+    for feld in ("title", "application_type", "resolution_proposal", "justification", "confirm", "is_urgent"):
+        assert f'name="{feld}"' in html, feld
 
     AdministrationContact.objects.create(organization=org, label="Ratsbüro", email="ratsbuero@stadt.example", order=0)
-    _, neu = _gleichstand(client, url, "document_submit_ris")  # mit Kontakten: Einreichung per E-Mail
-    assert any("channel=email" in f and {"contacts", "subject", "message", "confirm"} <= f for _, _, f in neu.formulare)
+    html = _html(client, url)  # mit Kontakten: Einreichung per E-Mail
+    assert 'name="channel" value="email"' in html
+    for feld in ("contacts", "subject", "message", "confirm"):
+        assert f'name="{feld}"' in html, feld
 
     with mock.patch("apps.work.motions.export_service.motion_export_service.export_to_pdf", return_value=b"%PDF-1.4"):
         antwort = client.post(
@@ -356,42 +217,33 @@ def test_gleichstand_einreichen_session_und_email(org: Any, autorin: Any, antrag
             },
         )
     assert antwort.status_code == 302
-    _gleichstand(client, url, "document_submit_ris")  # Stand der Einreichung per E-Mail
+    assert "Ratsbüro" in _html(client, url)  # Stand der Einreichung per E-Mail
 
 
 # ---------------------------------------------------------------------------
-# Schalter, Rückweg und Rechte
+# Rechte
 # ---------------------------------------------------------------------------
 
+#: Antwortcode je Seite für Autorin, Leserin und Gast
+CODES = {
+    "documents": (200, 200, 302),
+    "document_create": (200, 403, 302),
+    "document_import": (200, 403, 302),
+    "document_trash": (200, 200, 302),
+    "guest_documents": (200, 200, 200),
+    "document_submit_ris": (200, 403, 302),
+}
 SEITEN = ("documents", "document_create", "document_import", "document_trash", "guest_documents")
 
 
-@pytest.mark.parametrize("seite", SEITEN)
-def test_schalter_aus_und_rueckweg_zeigen_die_bisherige_vorlage(
-    org: Any, autorin: Any, seite: str, client_for: Any
-) -> None:
-    client = client_for(autorin.user)
-    neu = client.get(_url(seite, org))
-    assert any(n.startswith(NEU) for n in _vorlagen(neu)) and 'data-gestaltung="neu"' in neu.content.decode()
-    assert not any(n.startswith(NEU) for n in _vorlagen(client.get(_url(seite, org), {"ansicht": "bisher"})))
-
-    org.work_new_design = False
-    org.save(update_fields=["work_new_design"])
-    bisher = client.get(_url(seite, org))
-    assert not any(n.startswith(NEU) for n in _vorlagen(bisher))
-    assert 'data-rahmen="neu"' not in bisher.content.decode()
-
-
-@pytest.mark.parametrize("seite", [*SEITEN, "document_submit_ris"])
-def test_rechte_wie_bisher(
+@pytest.mark.parametrize("seite", CODES)
+def test_rechte_je_rolle(
     org: Any, autorin: Any, leserin: Any, gast: Any, antrag: Motion, seite: str, client_for: Any
 ) -> None:
     kwargs = {"motion_id": antrag.id} if seite == "document_submit_ris" else {}
     url = _url(seite, org, **kwargs)
-    for person in (autorin, leserin, gast):
-        client = client_for(person.user)
-        neu, bisher = client.get(url), client.get(url, {"ansicht": "bisher"})
-        assert neu.status_code == bisher.status_code, (seite, person.user.email, neu.status_code, bisher.status_code)
+    codes = tuple(client_for(person.user).get(url).status_code for person in (autorin, leserin, gast))
+    assert codes == CODES[seite]
 
 
 def test_leserin_sieht_keine_anlegen_aktionen(org: Any, leserin: Any, bestand: dict[str, Any], client_for: Any) -> None:
@@ -503,7 +355,6 @@ def test_seiten_nutzen_die_gemeinsamen_bausteine() -> None:
     for seite in ("liste.html", "neu.html", "import.html", "papierkorb.html", "freigaben.html", "einreichen.html"):
         text = _quelle(seite)
         assert "<c-rahmen.kopfband" in text and "dicht" in text, seite
-        assert "{% block gestaltung %}neu{% endblock %}" in text, seite
     assert "<c-ui.alpine-modal" in _quelle("_ordner_dialog.html")
     assert "<c-liste.seiten" in _quelle("liste.html") and "<c-liste.seiten" in _quelle("papierkorb.html")
     # Ablagefläche über den gemeinsamen Baustein, gesteuert von documentImport (Ziehen, Ref, Dateiliste)

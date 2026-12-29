@@ -222,7 +222,6 @@ def test_partei_ohne_spiegel_und_ohne_mitteilung(welt: Welt) -> None:
 
 
 def test_teilen_seite_bietet_die_partei(welt: Welt) -> None:
-    welt.a.work_new_design = True
     welt.a.save()
     adresse = reverse("work:document_organisationen", kwargs={"org_slug": welt.a.slug, "motion_id": welt.dokument.pk})
     seite = _client(welt.vorsitz_a).get(adresse).content.decode()
@@ -240,7 +239,6 @@ def test_teilen_seite_bietet_die_partei(welt: Welt) -> None:
     assert antwort.status_code == 302
     assert OrganizationShare.objects.get(motion=welt.dokument).partei_id == welt.a.party_group_id
 
-    welt.b.work_new_design = True
     welt.b.save()
     eingang = _client(welt.leser_b).get(reverse("work:organisationsfreigaben", kwargs={"org_slug": welt.b.slug}))
     assert "an die ganze Partei „Partei X“" in eingang.content.decode()
@@ -412,7 +410,6 @@ def test_ungueltige_frist_im_formular_ohne_serverfehler(welt: Welt) -> None:
 
 
 def test_einstellungen_und_papierkorb_zeigen_die_frist(welt: Welt) -> None:
-    welt.a.work_new_design = True
     welt.a.save()
     admin = _mitglied(welt.a, "organization.view", "organization.edit", *TEILEN)
     adresse = reverse("work:organization_documents", kwargs={"org_slug": welt.a.slug})

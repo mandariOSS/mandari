@@ -25,23 +25,20 @@ from apps.work.faction import deletion, reihe
 from apps.work.faction.models import FactionMeetingSchedule
 from apps.work.faction.visibility import can_view_internal
 from apps.work.motions import organisationsfreigaben
-from apps.work.rahmen import NeueVorlageMixin
 from hub.commands import Ergebnis
 
 from .. import einstellungen, fraktion_einstellungen, selectors, services
 from ..services import ServiceError
 
 
-class TeamDirectoryView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class TeamDirectoryView(WorkViewMixin, TemplateView):
     """Internal team directory — visible to all active members."""
 
-    template_name = "work/team/directory.html"
-    neue_vorlage = "work/team/neu/verzeichnis.html"
+    template_name = "work/team/neu/verzeichnis.html"
     permission_required = "dashboard.view"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "team"
 
         search_query = self.request.GET.get("q", "").strip()
         members = selectors.team_members(self.organization, search_query)
@@ -58,16 +55,14 @@ class TeamDirectoryView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         return context
 
 
-class TeamMemberProfileView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class TeamMemberProfileView(WorkViewMixin, TemplateView):
     """Read-only member profile in team directory."""
 
-    template_name = "work/team/profile.html"
-    neue_vorlage = "work/team/neu/profil.html"
+    template_name = "work/team/neu/profil.html"
     permission_required = "dashboard.view"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "team"
 
         member = selectors.get_team_member_or_404(self.organization, kwargs.get("member_id"))
         context["member"] = member
@@ -86,16 +81,14 @@ class TeamMemberProfileView(NeueVorlageMixin, WorkViewMixin, TemplateView):
 _ALLGEMEIN_FELDER = ("name", "description", "primary_color", "secondary_color")
 
 
-class OrganizationSettingsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class OrganizationSettingsView(WorkViewMixin, TemplateView):
     """Organization settings page."""
 
-    template_name = "work/organization/settings.html"
-    neue_vorlage = "work/organization/neu/allgemein.html"
+    template_name = "work/organization/neu/allgemein.html"
     permission_required = "organization.view"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "organization"
         context["active_tab"] = "general"
 
         checker = selectors.permission_checker(self.membership)
@@ -137,12 +130,12 @@ class OrganizationSettingsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
                 return redirect("work:organization", org_slug=self.organization.slug)
             else:
                 messages.error(request, ergebnis.meldung)
-        # Die Anmeldesicherheit im neuen Erscheinungsbild bleibt nach dem Speichern offen (Issue #951)
+        # Die Anmeldesicherheit bleibt nach dem Speichern offen (Issue #951)
         return redirect(einstellungen.ziel_nach_speichern(request, self.organization))
 
     @staticmethod
     def _update_general(request) -> tuple[str, dict[str, Any], str, dict[str, Any]]:
-        # Zweitfarbe seit Issue #1230; die bisherige Vorlage schickt sie nicht mit, dann bleibt sie unverändert
+        # Zweitfarbe seit Issue #1230; fehlt sie im Formular, bleibt sie unverändert
         inhalt: dict[str, Any] = {feld: request.POST.get(feld, "").strip() for feld in _ALLGEMEIN_FELDER}
         inhalt["remove_logo"] = request.POST.get("remove_logo") == "1"
         anlagen: dict[str, Any] = {}
@@ -188,23 +181,21 @@ _STANDARD_AGENDA_SCOPE = (
 )
 
 
-class OrganizationFactionSettingsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class OrganizationFactionSettingsView(WorkViewMixin, TemplateView):
     """
-    Einstellungen › Fraktionssitzungen. Ändern nur mit ``faction.manage``; im neuen Erscheinungsbild sehen Mitglieder
-    mit ``faction.view_public`` die Seite zur Information (Nur-Lesen, Issue #1071, Muster einstellungen_mitglied).
-    Die bisherige Vorlage (``?ansicht=bisher``) bleibt wie bisher der Verwaltung vorbehalten.
+    Einstellungen › Fraktionssitzungen. Ändern nur mit ``faction.manage``; Mitglieder mit ``faction.view_public``
+    sehen die Seite zur Information (Nur-Lesen, Issue #1071, Muster einstellungen_mitglied).
 
-    Die neue Seite speichert jede Änderung sofort (htmx, ``data-autosave``): ``section=save_settings`` mit
+    Die Seite speichert jede Änderung sofort (htmx, ``data-autosave``): ``section=save_settings`` mit
     ``felder=…`` und die Automatik je Reihe (``section=update_schedule_automation``) antworten auf htmx-Anfragen mit
     204 bzw. 400 und dem Grund als Text. Ohne JavaScript speichert das Formular wie bisher als Ganzes.
     """
 
-    template_name = "work/organization/faction_settings.html"
-    neue_vorlage = "work/organization/neu/fraktion.html"
+    template_name = "work/organization/neu/fraktion.html"
     permission_required = ["faction.manage", "faction.view_public"]
     permission_require_all = False
 
-    #: Abschnitte, die die neue Seite per htmx sofort speichert
+    #: Abschnitte, die die Seite per htmx sofort speichert
     SOFORT = ("save_settings", "update_schedule_automation")
 
     def darf_verwalten(self) -> bool:
@@ -212,11 +203,7 @@ class OrganizationFactionSettingsView(NeueVorlageMixin, WorkViewMixin, TemplateV
 
     def get_context_data(self, **kwargs):
         darf_verwalten = self.darf_verwalten()
-        # Nur-Lesen gibt es nur in der neuen Vorlage; die bisherige zeigt Formulare
-        if not darf_verwalten and not self.neue_ansicht():
-            raise PermissionDenied("Fehlende Berechtigung")
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "organization"
         context["active_tab"] = "faction"
         context["can_manage_faction"] = darf_verwalten
         context["nur_lesen"] = not darf_verwalten
@@ -303,7 +290,7 @@ class OrganizationFactionSettingsView(NeueVorlageMixin, WorkViewMixin, TemplateV
                 return redirect("work:faction", org_slug=self.organization.slug)
             return redirect("work:organization_faction_settings", org_slug=self.organization.slug)
 
-        # Ohne JavaScript (bisherige Vorlage): das ganze Formular wie bisher
+        # Ohne Abschnitt: das ganze Formular
         if self._befehl(request, befehle.EINSTELLEN, fraktion_einstellungen.einstellungen_inhalt(request.POST)):
             messages.success(request, "Einstellungen gespeichert.")
         return redirect("work:organization_faction_settings", org_slug=self.organization.slug)
@@ -498,20 +485,18 @@ class OrganizationFactionSettingsView(NeueVorlageMixin, WorkViewMixin, TemplateV
 PAPIERKORB_WAHL = (("30", "30 Tagen"), ("90", "3 Monaten"), ("", "Nie (nur von Hand)"))
 
 
-class OrganizationDocumentsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class OrganizationDocumentsView(WorkViewMixin, TemplateView):
     """
-    Einstellungen › Dokumente › Übersicht. Im neuen Erscheinungsbild die einzige Übersicht der Dokumente; die
+    Einstellungen › Dokumente › Übersicht. Die einzige Übersicht der Dokumente; die
     Dokumenteinstellungen (``document_settings``) leiten seit Issue #1230 hierher weiter. Dazu die Frist des
     Papierkorbs (Issue #1820, Befehl ``work.organization.update_trash_retention``).
     """
 
-    template_name = "work/organization/documents.html"
-    neue_vorlage = "work/organization/neu/dokumente.html"
+    template_name = "work/organization/neu/dokumente.html"
     permission_required = "organization.view"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "organization"
         context["active_tab"] = "documents"
         context["can_manage_faction"] = selectors.permission_checker(self.membership).has_permission("faction.manage")
         context.update(selectors.document_settings_context(self.organization))

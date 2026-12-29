@@ -2,15 +2,13 @@
 {% load befehle %}
 {% load hilfe_tags %}
 {% comment %}
-Neues Ticket im neuen Erscheinungsbild (Issue #951, Teilpaket 4): Kopfband mit den häufigen Fragen als Textlink,
+Neues Ticket (Issue #951, Teilpaket 4): Kopfband mit den häufigen Fragen als Textlink,
 ein Formular ohne Kasten (Felder c-form.* dicht). Anhänge über das gemeinsame Dateifeld c-form.datei, gesteuert von
 ticketForm (frontend/alpine/support.ts: höchstens fünf Dateien, je 10 MB, entfernen einzeln). Die Tipps des bisherigen
-Hinweiskastens stehen als ein Satz im Kopfband. Kontext: SupportCreateView; die bisherige Seite bleibt
-work/support/create.html.
+Hinweiskastens stehen als ein Satz im Kopfband. Kontext: SupportCreateView.
 {% endcomment %}
 
 {% block page_title %}Neues Ticket{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Neues Ticket" dicht data-testid="ticket-neu-kopf"

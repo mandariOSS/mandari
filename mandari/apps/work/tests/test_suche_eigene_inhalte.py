@@ -352,10 +352,7 @@ def _client(membership: Any) -> Client:
     return client
 
 
-@pytest.mark.parametrize("neu", [False, True])
-def test_seite_in_beiden_erscheinungsbildern(org: Any, make_member: Any, neu: bool) -> None:
-    org.work_new_design = neu
-    org.save(update_fields=["work_new_design"])
+def test_seite_in_beiden_erscheinungsbildern(org: Any, make_member: Any) -> None:
     person = make_member(org, ["tasks.view"])
     Task.objects.create(organization=org, title="Spielplatz am Hafen", created_by=person, visibility="organization")
     ablage.aufbauen(org)
@@ -366,11 +363,7 @@ def test_seite_in_beiden_erscheinungsbildern(org: Any, make_member: Any, neu: bo
     html = antwort.content.decode()
     assert "Aufgaben" in html and "Spielplatz" in html and "am Hafen" in html
     assert 'id="suchergebnis"' in html
-    if neu:
-        # Suchfeld im Kopf (Strg K, „/“) führt hierher
-        assert f'<form action="{adresse}" method="get" role="search"' in html
-    else:
-        assert f'href="{adresse}"' in html  # Eintrag „Suche“ in der Seitenleiste
+    assert f'<form action="{adresse}" method="get" role="search"' in html
 
     teil = _client(person).get(adresse, {"q": "Spielplatz"}, HTTP_HX_REQUEST="true")
     assert teil.status_code == 200

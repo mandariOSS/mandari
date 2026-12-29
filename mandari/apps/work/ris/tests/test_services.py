@@ -4,7 +4,7 @@ Unit-Tests für Selectors und Services der RIS-Datenansicht (Issue #160, Service
 
 Prüft die Bindung an die Kommunen der Organisation (Mandanten-Isolation),
 Listenfilter, Detail-Anreicherungen (Dateien aus raw_json, Beratungsfolge),
-Karte (Ausschnitt, Zeitraum, Grenze) sowie die Suche mit ORM-Fallback.
+Karte (Ausschnitt, Zeitraum, Grenze) sowie die Datenbanksuche.
 """
 
 from __future__ import annotations
@@ -412,60 +412,27 @@ def test_search_query_index_names() -> None:
 
 
 @pytest.mark.django_db
-def test_search_falls_back_to_orm_when_elasticsearch_fails(
-    monkeypatch: Any, bodies: Any, body: OParlBody, foreign_body: OParlBody
-) -> None:
-    class BrokenService:
-        def __init__(self) -> None:
-            raise ConnectionError("kein Elasticsearch")
-
-    from insight_core.services import search_service
-
-    monkeypatch.setattr(search_service, "ElasticsearchService", BrokenService)
+def test_orm_search_filters_by_body_and_committee(body: OParlBody, foreign_body: OParlBody) -> None:
+    """Datenbanksuche ohne Suchdienst (``apps.work.ris.suche``): nur eigene Kommune, Gremium wirkt auf Sitzungen."""
     now = timezone.now()
     rat = make_org(body, "rat", name="Rat")
     make_paper(body, "1", name="Radweg Nord", date=now.date())
+    make_paper(foreign_body, "2", name="Radweg Fremd", date=now.date())
     meeting = make_meeting(body, "1", name="Radweg-Sitzung", start=now)
     meeting.organizations.add(rat)
+    make_meeting(body, "2", name="Radweg-Begehung", start=now)
     im_amt(OParlPerson.objects.create(external_id="https://ris.example.org/person/r", body=body, name="Rad Fahrer"))
 
-    result = services.search(services.SearchQuery(query="Radweg"), [str(body.id)])
+    funde = selectors.orm_search([str(body.id)], query="Radweg")
 
-    assert result.backend == "orm" and result.total == 2
-    assert [p.name for p in result.orm_results["papers"]] == ["Radweg Nord"]
-    assert [m.name for m in result.orm_results["meetings"]] == ["Radweg-Sitzung"]
-    assert list(result.orm_results["persons"]) == []
+    assert funde["total"] == 3
+    assert [p.name for p in funde["papers"]] == ["Radweg Nord"]
+    assert {m.name for m in funde["meetings"]} == {"Radweg-Sitzung", "Radweg-Begehung"}
+    assert list(funde["persons"]) == []
 
-    filtered = services.search(services.SearchQuery(query="Rad", committee="Rat"), [str(body.id)])
-    assert filtered.backend == "orm" and [m.name for m in filtered.orm_results["meetings"]] == ["Radweg-Sitzung"]
-    assert [p.name for p in filtered.orm_results["persons"]] == ["Rad Fahrer"]
-
-
-@pytest.mark.django_db
-def test_search_uses_elasticsearch_result(monkeypatch: Any, body: OParlBody) -> None:
-    calls: list[dict[str, Any]] = []
-
-    class FakeService:
-        def search_all(self, **kwargs: Any) -> dict[str, Any]:
-            calls.append(kwargs)
-            return {
-                "results": [{"name": "Treffer", "_formatted": {"name": "<em>Treffer</em>", "title": "x"}}],
-                "total": 1,
-                "page": 2,
-                "pages": 3,
-            }
-
-    from insight_core.services import search_service
-
-    monkeypatch.setattr(search_service, "ElasticsearchService", FakeService)
-
-    result = services.search(services.SearchQuery(query="x", paper_type="Antrag", page=2), [str(body.id)])
-
-    assert result.backend == "elasticsearch" and (result.total, result.page, result.pages) == (1, 2, 3)
-    # Nur die angezeigten Felder, maskiert (die Such-Markierung selbst bleibt, siehe test_suche_hervorhebung)
-    assert result.es_results[0]["formatted"] == {"name": "&lt;em&gt;Treffer&lt;/em&gt;"}
-    assert calls[0]["body_ids"] == [str(body.id)] and calls[0]["index_names"] == ["papers"]
-    assert calls[0]["page_size"] == services.SEARCH_PAGE_SIZE
+    gefiltert = selectors.orm_search([str(body.id)], query="Rad", committee="Rat")
+    assert [m.name for m in gefiltert["meetings"]] == ["Radweg-Sitzung"]
+    assert [p.name for p in gefiltert["persons"]] == ["Rad Fahrer"]
 
 
 # ---------------------------------------------------------------------------

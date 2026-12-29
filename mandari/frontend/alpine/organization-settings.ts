@@ -6,12 +6,11 @@
  * im Attribut (ein Wert mit Anführungszeichen könnte sonst aus dem String ausbrechen):
  *
  * - `colorPicker`: `data-color` (Startfarbe), `data-fallback-color` (wenn leer).
- *   Markup: `work/organization/settings.html`, `work/organization/role_form.html`,
- *   `cotton/form/farbe.html` (c-form.farbe).
- * - `logoPreview`: `work/organization/settings.html`.
+ *   Markup: `cotton/form/farbe.html` (c-form.farbe).
+ * - `logoPreview`: `work/organization/neu/_organisation.html`.
  * - `permissionsManager`: `data-is-admin="true|false"`; Kategorien über `data-category`
- *   an den Rechte-Checkboxen. Markup: `work/organization/role_form.html`.
- * - `partyManager`: `work/organization/parties.html`.
+ *   an den Rechte-Checkboxen. Markup: `work/organization/neu/rolle.html`.
+ * - `partyManager`: `work/organization/neu/ratsfraktionen.html`.
  */
 
 import { defineComponent } from '../js/alpine/component'
@@ -38,11 +37,6 @@ export const colorPicker = defineComponent(() => ({
     this.$watch('color', (value: string) => {
       this.hex = value.replace('#', '')
     })
-  },
-
-  /** Farbfeld als Objekt: Alpine setzt es per CSSOM (kein style-Attribut, CSP-tauglich). */
-  get swatchStyle(): Record<string, string> {
-    return { backgroundColor: this.color }
   },
 
   onHexInput() {
@@ -77,11 +71,6 @@ export const logoPreview = defineComponent(() => ({
     this.previewUrl = ''
     const feld = this.$refs.logoInput as HTMLInputElement | undefined
     if (feld) feld.value = ''
-  },
-
-  /** Klick auf die Vorschau öffnet die Dateiauswahl, solange das Logo nicht zum Entfernen vorgemerkt ist. */
-  dateiWaehlen() {
-    if (!this.removeLogo) (this.$refs.logoInput as HTMLInputElement | undefined)?.click()
   },
 }))
 

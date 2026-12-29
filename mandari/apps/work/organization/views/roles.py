@@ -17,7 +17,6 @@ from django.views.generic import TemplateView
 from apps.common.mixins import WorkViewMixin
 from apps.common.permissions import get_permissions_by_category
 from apps.work.befehle import ausfuehren, rollen
-from apps.work.rahmen import NeueVorlageMixin
 
 from .. import selectors
 
@@ -40,32 +39,28 @@ def _rollen_inhalt(request) -> dict[str, Any]:
     return inhalt
 
 
-class RoleListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class RoleListView(WorkViewMixin, TemplateView):
     """List and manage roles."""
 
-    template_name = "work/organization/roles.html"
-    neue_vorlage = "work/organization/neu/rollen.html"
+    template_name = "work/organization/neu/rollen.html"
     permission_required = "organization.manage_roles"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "organization"
         context["active_tab"] = "roles"
         context["can_manage_faction"] = selectors.permission_checker(self.membership).has_permission("faction.manage")
         context["roles"] = selectors.roles_with_member_count(self.organization)
         return context
 
 
-class RoleCreateView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class RoleCreateView(WorkViewMixin, TemplateView):
     """Create a new role."""
 
-    template_name = "work/organization/role_form.html"
-    neue_vorlage = "work/organization/neu/rolle.html"
+    template_name = "work/organization/neu/rolle.html"
     permission_required = "organization.manage_roles"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "organization"
         context["is_edit"] = False
         context["role"] = None
         context["role_permissions"] = set()
@@ -82,16 +77,14 @@ class RoleCreateView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         return redirect("work:roles", org_slug=self.organization.slug)
 
 
-class RoleEditView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class RoleEditView(WorkViewMixin, TemplateView):
     """Edit an existing role."""
 
-    template_name = "work/organization/role_form.html"
-    neue_vorlage = "work/organization/neu/rolle.html"
+    template_name = "work/organization/neu/rolle.html"
     permission_required = "organization.manage_roles"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "organization"
         context["is_edit"] = True
         role = selectors.get_role_or_404(self.organization, kwargs["role_id"])
         context["role"] = role

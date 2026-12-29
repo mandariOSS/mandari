@@ -41,8 +41,6 @@ def vorsitz(org: Any, make_member: Any) -> Any:
 
 @pytest.fixture
 def sitzung_geplant(org: Any, vorsitz: Any) -> FactionMeeting:
-    org.work_new_design = True
-    org.save(update_fields=["work_new_design"])
     return FactionMeeting.objects.create(
         organization=org,
         title="Fraktionssitzung",
@@ -203,8 +201,6 @@ def test_vorschlag_lehnt_zu_lang_ab(
 
 
 def test_laufende_sitzung_top_neu_lehnt_zu_lang_ab(org: Any, vorsitz: Any, client_for: Any) -> None:
-    org.work_new_design = True
-    org.save(update_fields=["work_new_design"])
     meeting = FactionMeeting.objects.create(
         organization=org,
         title="Fraktionssitzung",

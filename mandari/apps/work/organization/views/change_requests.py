@@ -15,21 +15,18 @@ from django.views.generic import TemplateView
 from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import aenderungsantraege as antraege
 from apps.work.befehle import ausfuehren
-from apps.work.rahmen import NeueVorlageMixin
 
 from .. import selectors
 
 
-class ProfileChangeRequestsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class ProfileChangeRequestsView(WorkViewMixin, TemplateView):
     """Change requests within profile tabs."""
 
-    template_name = "work/profile/change_requests.html"
-    neue_vorlage = "work/profile/neu/antraege.html"
+    template_name = "work/profile/neu/antraege.html"
     permission_required = "dashboard.view"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = None
         context["active_tab"] = "requests"
 
         can_review = selectors.can_review_change_requests(self.membership)

@@ -6,7 +6,7 @@ Vorsitz: Notizen formatiert schreiben, automatisch speichern, neu laden; TOP wec
 Beschluss in der Leiste unten erfassen; Aufgabe für eine Personengruppe anlegen; Anwesenheit online setzen.
 Zwei Personen schreiben gleichzeitig Notizen zum selben TOP: Keine Eingabe geht verloren.
 Dazu axe-core (auch am Handy und mit offenem Anhängen-Dialog) und Bildschirmfotos (390, 1280, 1440, 1920, 2560)
-für die Sichtprüfung, mit Vorlage aus dem RIS, „Im Beratungsverlauf“ und einem bisherigen Wortbeitrag.
+für die Sichtprüfung, mit Vorlage aus dem RIS, „Im Beratungsverlauf“ und einem älteren Wortbeitrag.
 Kopf und Leiste unten überlappen bei keiner üblichen Breite (Issue #1166, Prüfung über die Lage der Elemente).
 """
 
@@ -22,7 +22,6 @@ from django.utils import timezone
 
 from apps.common.feldverschluesselung import pks_wo
 from apps.work.faction.models import FactionAgendaItem, FactionAttendance, FactionDecision, FactionMeeting
-from apps.work.faction.tests.test_sitzungsansicht import schalter_an
 from apps.work.tasks.models import Task
 from tests_e2e.conftest import login_via_form, wait_for_bundle
 
@@ -62,7 +61,7 @@ VORLAGE_TEXT = (
 def ris_unterlagen(org: Any, item: FactionAgendaItem, mitglied: Any, vorsitz: Any) -> None:
     """
     Vorlage aus dem RIS mit Hauptdatei (Text) und Anlage, Position der Fraktion aus der Vorberatung im Ausschuss
-    („Im Beratungsverlauf“) und ein bisheriger Wortbeitrag, der in der neuen Ansicht lesbar bleibt.
+    („Im Beratungsverlauf“) und ein älterer Wortbeitrag, der lesbar bleibt.
     """
     from apps.work.faction.models import FactionProtocolEntry
     from apps.work.meetings.models import AgendaItemPosition
@@ -137,7 +136,6 @@ def ris_unterlagen(org: Any, item: FactionAgendaItem, mitglied: Any, vorsitz: An
 
 @pytest.fixture
 def sitzung(db: Any, org: Any, make_member: Any) -> tuple[Any, FactionMeeting, list[FactionAgendaItem]]:
-    schalter_an(org)
     vorsitz = make_member(org, VORSITZ, email="vorsitz-e2e@example.org")
     vorsitz.is_sworn_in = True
     vorsitz.save(update_fields=["is_sworn_in"])
@@ -531,14 +529,9 @@ def test_nichtoeffentlicher_teil_erst_nach_dem_einblenden_lesbar(
     expect(zeile).to_have_css("filter", "none")
     expect(knopf).to_have_attribute("aria-pressed", "true")
 
-    # Andere Seite: Die bisherige Ansicht kommt vom Server schon eingeblendet; der Knopf verdeckt dort und hier
-    tab.goto(f"{live_server.url}/work/{org.slug}/faction/{meeting.pk}/?ansicht=bisher")
-    wait_for_bundle(tab)
-    expect(tab.locator("body")).not_to_have_class(re.compile(r"noe-verdeckt"))
-    titel_bisher = tab.locator("#agenda-container .fs-noe", has_text=titel).first
-    expect(titel_bisher).to_have_css("filter", "none")
+    # Und wieder verdecken: Der erste Tab folgt
     tab.locator('[data-testid="noe-knopf"]').click()
-    expect(titel_bisher).to_have_css("filter", blur)
+    expect(tab_zeile).to_have_css("filter", blur)
     expect(zeile).to_have_css("filter", blur)
     expect(schalter).to_have_attribute("aria-pressed", "false")
     tab.close()

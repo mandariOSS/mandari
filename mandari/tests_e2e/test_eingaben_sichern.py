@@ -20,7 +20,6 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any, cast
 
-import pytest
 from django.utils import timezone
 from playwright.sync_api import expect
 
@@ -34,13 +33,6 @@ from tests_e2e.test_vorbereitung_neu import _sitzung, _warte_auf_top
 
 SICHERUNGEN = "() => Object.keys(localStorage).filter((k) => k.startsWith('mandari.eingaben.'))"
 ZWEITER_FAKTOR = {"error": "two_factor_setup_required", "redirect": "/accounts/2fa/setup/"}
-
-
-@pytest.fixture
-def schalter_an(admin: Any) -> None:
-    """Neues Erscheinungsbild der Vorbereitung für die Organisation (Schalter aus #852)."""
-    admin.organization.work_new_design = True
-    admin.organization.save(update_fields=["work_new_design"])
 
 
 def _vorbereitung_oeffnen(page: Any, goto: Any, login: Any, admin: Any, tmp_path: Path) -> tuple[Any, Any]:
@@ -65,7 +57,7 @@ def _sicherung_mit(page: Any, text: str) -> None:
 
 class TestSitzungsvorbereitung:
     def test_ohne_netz_gesetzt_wird_nach_rueckkehr_genau_einmal_gespeichert(
-        self, page: Any, goto: Any, login: Any, admin: Any, problems: BrowserProblems, schalter_an: None, tmp_path: Path
+        self, page: Any, goto: Any, login: Any, admin: Any, problems: BrowserProblems, tmp_path: Path
     ) -> None:
         meeting, top = _vorbereitung_oeffnen(page, goto, login, admin, tmp_path)
 
@@ -101,7 +93,6 @@ class TestSitzungsvorbereitung:
         admin: Any,
         problems: BrowserProblems,
         screenshot: Any,
-        schalter_an: None,
         tmp_path: Path,
     ) -> None:
         _meeting, top = _vorbereitung_oeffnen(page, goto, login, admin, tmp_path)
@@ -144,7 +135,7 @@ class TestSitzungsvorbereitung:
         problems.assert_clean("Vorbereitung nach Neuladen")
 
     def test_inzwischen_anderweitig_gespeichert_wird_als_konflikt_genannt(
-        self, page: Any, goto: Any, login: Any, admin: Any, schalter_an: None, tmp_path: Path
+        self, page: Any, goto: Any, login: Any, admin: Any, tmp_path: Path
     ) -> None:
         _meeting, top = _vorbereitung_oeffnen(page, goto, login, admin, tmp_path)
 
@@ -178,7 +169,7 @@ class TestSitzungsvorbereitung:
         assert page.evaluate(SICHERUNGEN) == []
 
     def test_auf_der_seite_neu_bearbeitet_wird_nicht_mehr_angeboten(
-        self, page: Any, goto: Any, login: Any, admin: Any, schalter_an: None, tmp_path: Path
+        self, page: Any, goto: Any, login: Any, admin: Any, tmp_path: Path
     ) -> None:
         _meeting, top = _vorbereitung_oeffnen(page, goto, login, admin, tmp_path)
         ziel = f"**/private-note/{top.id}/"
@@ -204,7 +195,7 @@ class TestSitzungsvorbereitung:
         assert page.evaluate(SICHERUNGEN) == []
 
     def test_abgelaufene_anmeldung_eingabe_bleibt_und_wird_nachgeholt(
-        self, page: Any, goto: Any, login: Any, admin: Any, live_server: Any, schalter_an: None, tmp_path: Path
+        self, page: Any, goto: Any, login: Any, admin: Any, live_server: Any, tmp_path: Path
     ) -> None:
         _meeting, top = _vorbereitung_oeffnen(page, goto, login, admin, tmp_path)
 
@@ -230,7 +221,7 @@ class TestSitzungsvorbereitung:
         assert page.evaluate(SICHERUNGEN) == []
 
     def test_zweiter_faktor_fehlt_hinweis_eingabe_bleibt(
-        self, page: Any, goto: Any, login: Any, admin: Any, schalter_an: None, tmp_path: Path
+        self, page: Any, goto: Any, login: Any, admin: Any, tmp_path: Path
     ) -> None:
         _meeting, top = _vorbereitung_oeffnen(page, goto, login, admin, tmp_path)
 
@@ -252,7 +243,7 @@ class TestSitzungsvorbereitung:
         assert page.evaluate(SICHERUNGEN) == []
 
     def test_abmelden_loescht_die_sicherung(
-        self, page: Any, goto: Any, login: Any, admin: Any, live_server: Any, schalter_an: None, tmp_path: Path
+        self, page: Any, goto: Any, login: Any, admin: Any, live_server: Any, tmp_path: Path
     ) -> None:
         _meeting, top = _vorbereitung_oeffnen(page, goto, login, admin, tmp_path)
         page.route(f"**/private-note/{top.id}/", lambda route: route.abort("connectionrefused"))
@@ -457,7 +448,7 @@ class TestHtmxAutosave:
         titel = panel.get_by_placeholder("Aufgabentitel")
         titel.fill("")
         titel.blur()
-        hinweis = page.locator('[x-data="autosaveAnzeige"]').get_by_role("alert")
+        hinweis = page.locator('[x-data="autosaveAnzeige"] [role="alert"][x-show="saveFehler"]')
         expect(hinweis).to_contain_text("Nicht gespeichert: Eine Pflichtangabe fehlt oder ist ungültig.")
 
         # Nur Leerzeichen: der Server lehnt ab (422) und zeichnet das Panel mit markiertem Feld neu

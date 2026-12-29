@@ -1,9 +1,9 @@
 /**
- * Sitzungsvorbereitung im neuen Design (Alpine-Komponente `vorbereitung`, #856).
+ * Sitzungsvorbereitung (Alpine-Komponente `vorbereitung`, #856).
  *
  * Baut auf `preparationApp` auf (frontend/alpine/prepare-meeting.ts): Speichern, Position, Notizen,
  * Diskussion mit Echtzeit, Redebeitrag, Anlagen und Anmerkungen sind dieselben Methoden und Endpunkte
- * (#854 ersetzt die Speicherlogik später an einer Stelle für beide Ansichten). Hier kommt nur hinzu, was
+ * (#854 ersetzt die Speicherlogik später an einer Stelle). Hier kommt nur hinzu, was
  * die neue Anordnung braucht:
  *
  * - Unterlagen des TOPs als Reiter (Vorlage, Anlagen, eigene Anlagen; Überlauf „n weitere“) mit
@@ -337,7 +337,6 @@ export function vorbereitung() {
     sitzungsnotizenOffen: false,
     anlageOffen: false,
     sichtbareReiter: 3,
-    andereCodes: ANDERE_POSITIONEN,
 
     // ---------- Berechnet ----------
     get unterlagen(): Unterlage[] {
@@ -591,10 +590,6 @@ export function vorbereitung() {
       this.zoomStufe = stufe
       merken(SPEICHER_ZOOM, String(stufe))
       blatt?.zoom(ZOOM[stufe])
-    },
-
-    zoomZurueck(): void {
-      this.zoomen(ZOOM_NORMAL - this.zoomStufe)
     },
 
     // Seitensprung der Anmerkungen: in der Blattansicht scrollen statt die Vorschau neu zu laden

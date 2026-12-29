@@ -30,8 +30,6 @@ MERKEN = """
 @pytest.fixture
 def seite(browser: Any, live_server: Any, admin: Any) -> Iterator[Callable[[str], Any]]:
     """Öffnet Start in Work in einem Browser mit der gewünschten Einstellung für Bewegung."""
-    admin.organization.work_new_design = True
-    admin.organization.save(update_fields=["work_new_design"])
     kontexte = []
 
     def oeffnen(bewegung: str) -> Any:

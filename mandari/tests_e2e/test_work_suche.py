@@ -129,8 +129,7 @@ def suche(admin: Any, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
         related_paper=papiere[0],
     )
     organisation.body = body
-    organisation.work_new_design = True
-    organisation.save(update_fields=["body", "work_new_design"])
+    organisation.save(update_fields=["body"])
     dienst = _Suchdienst(papiere)
     monkeypatch.setattr(search_service, "get_search_service", lambda: dienst)
     return {"admin": admin, "dienst": dienst, "slug": organisation.slug}

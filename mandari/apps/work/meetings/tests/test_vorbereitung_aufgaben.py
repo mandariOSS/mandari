@@ -127,8 +127,6 @@ def test_fremde_sitzung_bleibt_unerreichbar(org: Any, sitzung: OParlMeeting, mak
 def test_seite_liefert_aufgaben_konfiguration(
     org: Any, sitzung: OParlMeeting, make_member: Any, client_for: Any
 ) -> None:
-    org.work_new_design = True
-    org.save(update_fields=["work_new_design"])
     ich = make_member(org, RECHTE, email="ich@example.org")
     gast = make_member(org, ["meetings.prepare"], email="gast@example.org")
     gast.is_guest = True
@@ -157,15 +155,6 @@ def test_seite_liefert_aufgaben_konfiguration(
     namen = [m["name"] for m in config["mitglieder"]]
     assert namen == sorted(namen, key=str.casefold)
     assert namen.index("Anton Abel") < namen.index("Zora Zett")
-
-
-def test_bisherige_ansicht_ohne_aufgaben_reiter(
-    org: Any, sitzung: OParlMeeting, make_member: Any, client_for: Any
-) -> None:
-    ich = make_member(org, RECHTE, email="ich@example.org")
-    html = client_for(ich.user).get(f"/work/{org.slug}/meetings/{sitzung.id}/prepare/").content.decode()
-
-    assert 'id="vorbereitung-aufgaben"' not in html
 
 
 def test_gast_und_ungueltige_angaben_werden_abgelehnt(

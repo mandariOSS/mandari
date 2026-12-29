@@ -49,13 +49,6 @@ def _horizont(settings: Any) -> None:
 
 
 @pytest.fixture
-def org(org: Any) -> Any:
-    org.work_new_design = True
-    org.save(update_fields=["work_new_design"])
-    return org
-
-
-@pytest.fixture
 def vorsitz(org: Any, make_member: Any) -> Any:
     return make_member(org, ["faction.manage", "faction.view_public", "faction.view"], email="vorsitz@example.org")
 

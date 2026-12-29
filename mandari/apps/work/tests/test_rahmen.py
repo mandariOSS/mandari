@@ -1,12 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Neues Erscheinungsbild von Work je Organisation (Issue #852).
+Rahmen von Work (Issue #852), seit 0.16 der einzige (Issue #1773).
 
-Geprüft: Der Schalter steht am Modell auf „aus“ (Bereitstellung und Admin setzen ihn für neue Organisationen, #1773),
-dann bleibt der bisherige Rahmen
-unverändert; eingeschaltet trägt jede Seite den neuen Rahmen (sieben Bereiche, Brotkrumen, Suche, Leiste unten,
-Raum-Dialog). Rechte wie bisher: Gast sieht nur Freigegebenes, Mitglied ohne ``organization.view`` keine
-Einstellungen. Alle bisherigen Adressen bleiben gültig und landen im passenden Bereich bzw. Reiter.
+Geprüft: Jede Seite trägt Bereiche, Brotkrumen, Suche, Leiste unten und Raum-Dialog. Ein Gast sieht nur Freigegebenes,
+ein Mitglied ohne ``organization.view`` keine Einstellungen. Jede Adresse landet im passenden Bereich bzw. Reiter.
 """
 
 from __future__ import annotations
@@ -25,7 +22,6 @@ from apps.tenants.models import Membership, Organization
 from apps.work import rahmen
 
 NEU = 'data-rahmen="neu"'
-ALT = 'class="work-sidebar"'
 
 
 def _url(name: str, org: Organization, **kwargs: Any) -> str:
@@ -60,58 +56,23 @@ def _aktiver_eintrag(html: str) -> list[str]:
 
 
 @pytest.fixture
-def neu(org: Organization) -> Organization:
-    org.work_new_design = True
-    org.save(update_fields=["work_new_design"])
-    return org
-
-
-@pytest.fixture
 def admin(org: Organization, make_member: Any) -> Any:
     return make_member(org, [], email="vorsitz@example.org", is_admin=True)
 
 
-# ---- Schalter ------------------------------------------------------------------------------------------------
+# ---- Rahmen --------------------------------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
-def test_schalter_steht_standardmaessig_aus() -> None:
-    org = _org(name="Neue Fraktion")
-    org.refresh_from_db()
-    assert org.work_new_design is False
-    assert rahmen.neues_design(org) is False
-    assert rahmen.neues_design(None) is False
-
-
-@pytest.mark.django_db
-def test_admin_legt_neue_organisationen_im_neuen_erscheinungsbild_an(rf: Any) -> None:
-    """Das Formular „Organisation hinzufügen“ hat den Schalter vorausgewählt (#1773); abwählen geht im Formular."""
-    from django.contrib.admin.sites import site
-
-    from apps.tenants.admin import OrganizationAdmin
-
-    anfrage = rf.get("/admin/tenants/organization/add/")
-    assert OrganizationAdmin(Organization, site).get_changeform_initial_data(anfrage)["work_new_design"] is True
-
-
-@pytest.mark.django_db
-def test_ohne_schalter_bleibt_der_bisherige_rahmen(org: Organization, admin: Any, client_for: Any) -> None:
+def test_seite_traegt_den_rahmen(org: Organization, admin: Any, client_for: Any) -> None:
     html = _html(client_for(admin.user).get(_url("dashboard", org)))
-    assert ALT in html
-    assert NEU not in html
-
-
-@pytest.mark.django_db
-def test_mit_schalter_traegt_die_seite_den_neuen_rahmen(neu: Organization, admin: Any, client_for: Any) -> None:
-    html = _html(client_for(admin.user).get(_url("dashboard", neu)))
     assert NEU in html
-    assert ALT not in html
     # sieben Bereiche in der Seitenleiste (Fraktionssitzungen eigener Eintrag, Entscheidung vom 06.10.2026)
     for label in ("Start", "Sitzungen", "Interne Sitzungen", "Dokumente", "Aufgaben", "Team", "Recherche"):
         assert f">{label}</span>" in html
     assert 'aria-label="Brotkrumen"' in html
     # Suche in der Kopfzeile führt in die Recherche, Strg+K als Tastenkürzel angekündigt
-    assert f'action="{_url("ris_search", neu)}"' in html
+    assert f'action="{_url("ris_search", org)}"' in html
     assert 'aria-keyshortcuts="Control+K"' in html
     # Leiste unten am Handy mit „Mehr“ und Raum-Dialog
     assert 'aria-label="Hauptbereiche"' in html
@@ -121,44 +82,33 @@ def test_mit_schalter_traegt_die_seite_den_neuen_rahmen(neu: Organization, admin
     assert "<title>" in html and "| Fraktion Test</title>" in html
 
 
-@pytest.mark.django_db
-def test_schalter_wirkt_nur_fuer_die_eigene_organisation(neu: Organization, client_for: Any) -> None:
-    andere = _org(name="Andere Fraktion")
-    person = _mitglied(neu, "beide@example.org", admin=True).user
-    _mitglied(andere, "beide@example.org", admin=True)
-    client = client_for(person)
-    assert NEU in _html(client.get(_url("dashboard", neu)))
-    html_andere = _html(client.get(_url("dashboard", andere)))
-    assert NEU not in html_andere and ALT in html_andere
-
-
 # ---- Rechte wie bisher ---------------------------------------------------------------------------------------
 
 
 @pytest.mark.django_db
-def test_einstellungen_nur_mit_recht(neu: Organization, make_member: Any, client_for: Any) -> None:
-    mitglied = make_member(neu, ["dashboard.view"], email="mitglied@example.org")
-    html = _html(client_for(mitglied.user).get(_url("dashboard", neu)))
-    assert f'href="{_url("organization", neu)}"' not in html
-    assert f'href="{_url("support", neu)}"' in html
+def test_einstellungen_nur_mit_recht(org: Organization, make_member: Any, client_for: Any) -> None:
+    mitglied = make_member(org, ["dashboard.view"], email="mitglied@example.org")
+    html = _html(client_for(mitglied.user).get(_url("dashboard", org)))
+    assert f'href="{_url("organization", org)}"' not in html
+    assert f'href="{_url("support", org)}"' in html
 
-    leitung = make_member(neu, ["dashboard.view", "organization.view"], email="leitung@example.org")
-    html = _html(client_for(leitung.user).get(_url("dashboard", neu)))
-    assert f'href="{_url("organization", neu)}"' in html
+    leitung = make_member(org, ["dashboard.view", "organization.view"], email="leitung@example.org")
+    html = _html(client_for(leitung.user).get(_url("dashboard", org)))
+    assert f'href="{_url("organization", org)}"' in html
 
 
 @pytest.mark.django_db
-def test_gast_sieht_nur_freigaben(neu: Organization, client_for: Any) -> None:
-    gast = _mitglied(neu, "gast@example.org", is_guest=True)
+def test_gast_sieht_nur_freigaben(org: Organization, client_for: Any) -> None:
+    gast = _mitglied(org, "gast@example.org", is_guest=True)
     client = client_for(gast.user)
     # Gäste landen weiter auf ihrer Übersicht
-    antwort = client.get(_url("dashboard", neu))
-    assert antwort.status_code == 302 and antwort["Location"] == _url("guest_documents", neu)
-    html = _html(client.get(_url("guest_documents", neu)))
+    antwort = client.get(_url("dashboard", org))
+    assert antwort.status_code == 302 and antwort["Location"] == _url("guest_documents", org)
+    html = _html(client.get(_url("guest_documents", org)))
     assert NEU in html
     assert ">Freigegebene Dokumente</span>" in html
     for verboten in ("ris_search", "ris_overview", "tasks", "team", "meetings", "organization"):
-        assert f'href="{_url(verboten, neu)}"' not in html, verboten
+        assert f'href="{_url(verboten, org)}"' not in html, verboten
     assert 'id="kopf-suche"' not in html
 
 
@@ -181,9 +131,9 @@ def test_gast_sieht_nur_freigaben(neu: Organization, client_for: Any) -> None:
     ],
 )
 def test_bisherige_adressen_bleiben_und_zeigen_bereich_und_reiter(
-    neu: Organization, admin: Any, client_for: Any, name: str, bereich: str, reiter: str
+    org: Organization, admin: Any, client_for: Any, name: str, bereich: str, reiter: str
 ) -> None:
-    html = _html(client_for(admin.user).get(_url(name, neu)))
+    html = _html(client_for(admin.user).get(_url(name, org)))
     aktiv = _aktiver_eintrag(html)
     assert bereich in aktiv, aktiv
     assert reiter in aktiv, aktiv
@@ -202,35 +152,34 @@ def test_bisherige_adressen_bleiben_und_zeigen_bereich_und_reiter(
         ("organization", "Einstellungen"),
     ],
 )
-def test_bereiche_der_seitenleiste(neu: Organization, admin: Any, client_for: Any, name: str, bereich: str) -> None:
-    html = _html(client_for(admin.user).get(_url(name, neu)))
+def test_bereiche_der_seitenleiste(org: Organization, admin: Any, client_for: Any, name: str, bereich: str) -> None:
+    html = _html(client_for(admin.user).get(_url(name, org)))
     assert bereich in _aktiver_eintrag(html)
 
 
 @pytest.mark.django_db
-def test_brotkrumen_raum_bereich_reiter(neu: Organization, admin: Any, client_for: Any) -> None:
-    html = _html(client_for(admin.user).get(_url("ris_papers", neu)))
+def test_brotkrumen_raum_bereich_reiter(org: Organization, admin: Any, client_for: Any) -> None:
+    html = _html(client_for(admin.user).get(_url("ris_papers", org)))
     krumen = html.split('aria-label="Brotkrumen"', 1)[1].split("</nav>", 1)[0]
-    assert f'href="{_url("dashboard", neu)}"' in krumen and "Fraktion Test" in krumen
+    assert f'href="{_url("dashboard", org)}"' in krumen and "Fraktion Test" in krumen
     # Die Recherche beginnt mit ihrer Suche (Issue #1823)
-    assert f'href="{_url("ris_search", neu)}"' in krumen
+    assert f'href="{_url("ris_search", org)}"' in krumen
     assert re.search(r'aria-current="page"[^>]*>Vorgänge<', krumen)
 
 
 @pytest.mark.django_db
-def test_uebersicht_der_recherche_fuehrt_zur_suche(neu: Organization, admin: Any, client_for: Any) -> None:
-    """Die Übersicht ist der Leerzustand der Suche (Issue #1823); ``?ansicht=bisher`` zeigt die bisherige Seite."""
+def test_uebersicht_der_recherche_fuehrt_zur_suche(org: Organization, admin: Any, client_for: Any) -> None:
+    """Die Übersicht ist der Leerzustand der Suche (Issue #1823)."""
     client = client_for(admin.user)
-    antwort = client.get(_url("ris_overview", neu))
-    assert antwort.status_code == 302 and antwort["Location"] == _url("ris_search", neu)
-    assert client.get(_url("ris_overview", neu), {"ansicht": "bisher"}).status_code == 200
+    antwort = client.get(_url("ris_overview", org))
+    assert antwort.status_code == 302 and antwort["Location"] == _url("ris_search", org)
 
 
 @pytest.mark.django_db
-def test_raum_dialog_listet_alle_organisationen(neu: Organization, admin: Any, client_for: Any) -> None:
+def test_raum_dialog_listet_alle_organisationen(org: Organization, admin: Any, client_for: Any) -> None:
     zweite = _org(name="Kreistagsfraktion Muster")
     _mitglied(zweite, admin.user.email, is_guest=True)
-    html = _html(client_for(admin.user).get(_url("dashboard", neu)))
+    html = _html(client_for(admin.user).get(_url("dashboard", org)))
     dialog = html.split('id="raum-dialog"', 1)[1]
     assert f'href="{_url("dashboard", zweite)}"' in dialog
     assert "Kreistagsfraktion Muster" in dialog and "Gastzugang" in dialog

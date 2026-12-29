@@ -47,8 +47,6 @@ def mitglied(org: Any, make_member: Any) -> Any:
 
 @pytest.fixture
 def sitzung_laeuft(org: Any, vorsitz: Any, mitglied: Any) -> FactionMeeting:
-    org.work_new_design = True
-    org.save(update_fields=["work_new_design"])
     meeting = FactionMeeting.objects.create(
         organization=org,
         title="Fraktionssitzung Nr. 25",

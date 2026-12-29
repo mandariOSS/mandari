@@ -39,12 +39,7 @@ def offen(org: Any, make_member: Any) -> None:
     )
 
 
-@pytest.mark.parametrize("neues_design", [False, True])
-def test_offene_einladungen_nur_mit_einladerecht(
-    org: Any, make_member: Any, client_for: Any, offen: None, neues_design: bool
-) -> None:
-    org.work_new_design = neues_design
-    org.save(update_fields=["work_new_design"])
+def test_offene_einladungen_nur_mit_einladerecht(org: Any, make_member: Any, client_for: Any, offen: None) -> None:
     leser = make_member(org, ["members.view"], email="leser@example.org")
     einladend = make_member(org, ["members.view", "members.invite"], email="verwaltung@example.org")
     url = reverse("work:members", kwargs={"org_slug": org.slug})

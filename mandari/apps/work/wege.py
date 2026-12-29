@@ -2,7 +2,7 @@
 """
 Wege ohne Recht ausblenden (Issue #951, Entscheidung Sven vom 07.12.2026).
 
-Im neuen Erscheinungsbild von Work zeigen Knöpfe und Links nur Wege, die die Person auch gehen darf. Statt jede Stelle
+In Work zeigen Knöpfe und Links nur Wege, die die Person auch gehen darf. Statt jede Stelle
 mit einer eigenen Bedingung zu versehen, lesen die Bausteine (``c-ui.button``, ``c-ui.symbolknopf``,
 ``c-ui.textlink``, ``c-rahmen.menue-eintrag``, ``c-rahmen.reiter-link``, ``c-rahmen.blatt-link``) ihr Ziel und fragen
 :func:`ziel_erlaubt`. Die Funktion löst die Adresse auf und prüft die Rechte der Ziel-View, genau die, mit denen
@@ -11,11 +11,7 @@ mit einer eigenen Bedingung zu versehen, lesen die Bausteine (``c-ui.button``, `
 Adresse, unbekannte View, Rechte erst am Objekt) bleibt er stehen.
 
 Das Ausblenden ist nur Oberfläche: Jede View und jeder Befehl prüft die Rechte weiter selbst. Wer das Recht hat, sieht
-alles wie bisher. Das bisherige Erscheinungsbild (``?ansicht=bisher``) bleibt unverändert: Die Prüfung greift nur in
-Seiten mit ``data-gestaltung="neu"`` (der Rahmen merkt sich den Block ``gestaltung`` als ``work_gestaltung``) und in
-Fragmenten, die eine neue Seite anfordert (``X-Work-Gestaltung: neu``). Der neue Rahmen selbst (Seitenleiste, „Mehr“,
-Reiter, Brotkrumen) filtert über :func:`pfad_erlaubt`, wo immer er gezeichnet wird, also bei eingeschaltetem
-Schalter auch um Seiten mit bisherigem Inhalt.
+alles. Der Rahmen selbst (Seitenleiste, „Mehr“, Reiter, Brotkrumen) filtert über :func:`pfad_erlaubt`.
 """
 
 from __future__ import annotations
@@ -23,24 +19,12 @@ from __future__ import annotations
 from typing import Any
 from urllib.parse import urlsplit
 
-from django.http import HttpRequest
 from django.urls import Resolver404, resolve
 
 from apps.common.mixins import PermissionRequiredMixin
-from apps.work.rahmen import fragment_neu
 
-#: Name, unter dem ``work/base_work_neu.html`` den Block ``gestaltung`` im Kontext ablegt (``{% merken %}``)
-GESTALTUNG = "work_gestaltung"
 #: Zwischenspeicher je Anfrage: Adresse → erlaubt (eine Seite nennt dieselbe Adresse oft mehrfach)
 _SPEICHER = "_work_wege"
-
-
-def neue_gestaltung(context: Any) -> bool:
-    """True, wenn der Baustein in einer Seite oder einem Fragment im neuen Erscheinungsbild steht."""
-    if str(context.get(GESTALTUNG, "")).strip() == "neu":
-        return True
-    request = context.get("request")
-    return isinstance(request, HttpRequest) and fragment_neu(request)
 
 
 def _view_klasse(pfad: str) -> tuple[type | None, dict[str, Any]]:
@@ -76,7 +60,7 @@ def ziel_erlaubt(request: Any, adresse: Any) -> bool:
 
 def pfad_erlaubt(pfad: str, membership: Any, organization: Any) -> bool:
     """
-    Wie :func:`ziel_erlaubt`, aber für einen fertigen Pfad und ohne Anfrage: Der neue Rahmen
+    Wie :func:`ziel_erlaubt`, aber für einen fertigen Pfad und ohne Anfrage: Der Rahmen
     (:func:`apps.work.rahmen.navigation`) zeigt Bereiche, Unterpunkte und Reiter nur, wenn die Person sie öffnen darf.
     """
     if not pfad or membership is None or organization is None:

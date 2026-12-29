@@ -12,8 +12,7 @@ Geprüft wird jede Vorlage mit ``{% extends "…" %}``: Jeder Block auf oberster
 einem anderen Block geschachtelt) muss in einer Vorfahrin definiert sein. Blöcke, die in einem
 anderen Block stehen, definieren selbst neue Blöcke und sind immer gültig.
 
-Wählt eine Vorlage ihre Elternvorlage zur Laufzeit aus festen Namen (``work/base_work.html``:
-``{% extends work_neues_design|yesno:"work/base_work_neu.html,work/base_work_alt.html" %}``, Issue #852),
+Wählt eine Vorlage ihre Elternvorlage zur Laufzeit aus festen Namen (``session/base_session.html``, Issue #944),
 muss ein Block in jeder dieser Ketten stehen – sonst ginge er in einem der beiden Rahmen verloren.
 
 Aufruf (aus dem Repo-Wurzelverzeichnis): ``python scripts/check_template_blocks.py`` – Exitcode 1 bei Befunden.

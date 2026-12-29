@@ -12,8 +12,7 @@
  * DocumentShareDialogView bzw. FolderShareDialogView). Welche Ziele gehen, prüft `zielPruefen` nur zur Anzeige; die
  * Befehle entscheiden und die Liste meldet nach dem Neuladen erledigte und abgelehnte Dokumente.
  *
- * Markup: `templates/work/motions/list.html` und die Partials unter `work/motions/partials/`; im neuen
- * Erscheinungsbild `work/motions/neu/liste.html` mit `neu/_liste_*.html`, `neu/_ordner_*.html`,
+ * Markup: `templates/work/motions/neu/liste.html` mit `neu/_liste_*.html`, `neu/_ordner_*.html`,
  * `neu/_dokument_menue.html`, `neu/_verschieben_dialog.html` und `neu/_teilen_dialog.html` (#951, #1820).
  * Der Papierkorb (`neu/papierkorb.html`) nutzt `papierkorbAuswahl`.
  *
@@ -267,17 +266,9 @@ export const documentManager = defineComponent(() => {
   return {
     viewMode: 'list' as ViewMode,
 
-    // Teilen-Modal (work/motions/partials/_share_modal.html)
-    showShareModal: false,
-    shareMotionId: null as string | null,
-    shareMotionTitle: '',
-    shareVisibility: 'private',
-    addUserEmail: '',
-
     // Ordner-Ablage
     folderPanelOpen: true,
     selectedIds: [] as string[],
-    bulkTargetFolder: '',
     folderModal: closedFolderModal(),
 
     // Cloud-Speicher (#1820)
@@ -310,7 +301,6 @@ export const documentManager = defineComponent(() => {
         this.verschieben.offen ||
         this.teilen.offen ||
         this.folderModal.open ||
-        this.showShareModal ||
         this.fragt ||
         this.zieht
       return laeuft ? '1' : null
@@ -661,20 +651,6 @@ export const documentManager = defineComponent(() => {
       this.teilen.offen = false
       if (this.teilen.geaendert) window.location.reload()
     },
-
-    openShareModal(motionId: string, title: string, visibility: string): void {
-      this.shareMotionId = motionId
-      this.shareMotionTitle = title
-      this.shareVisibility = visibility
-      this.showShareModal = true
-    },
-
-    closeShareModal(): void {
-      this.showShareModal = false
-      this.shareMotionId = null
-      this.shareMotionTitle = ''
-      this.addUserEmail = ''
-    },
   }
 })
 
@@ -743,11 +719,6 @@ export const papierkorbAuswahl = defineComponent(() => ({
 }))
 
 /**
- * Schalter „Herunterladen erlauben“ im Dialog „Freigeben“ (templates/work/motions/partials/_share_modal.html,
- * Issue #582): Das Feld geht nur mit, wenn jemand den Schalter bedient hat; beim Öffnen des Dialogs steht er wieder
- * auf „an“ und unberührt. Vorher Inline-Objekt mit Pfeilfunktion im `x-init` (CSP-Build, #172).
- */
-/**
  * „Gäste dürfen herunterladen“ im Dialog „Teilen“ (Issue #1820): Das versteckte Feld geht nur mit, wenn jemand den
  * Schalter bedient hat (``freigaben.download_update``). Wer eine Person nur mit neuer Stufe erneut einträgt, schaltet
  * ein abgeschaltetes Herunterladen so nicht wieder an. ``data-wert`` und ``data-geaendert`` übernehmen die Wahl, wenn
@@ -769,6 +740,11 @@ export const teilenHerunterladen = defineComponent(() => ({
   },
 }))
 
+/**
+ * Schalter „Herunterladen erlauben“ im Dialog „Freigeben“ (templates/work/motions/partials/_share_modal.html,
+ * Issue #582): Das Feld geht nur mit, wenn jemand den Schalter bedient hat; beim Öffnen des Dialogs steht er wieder
+ * auf „an“ und unberührt. Vorher Inline-Objekt mit Pfeilfunktion im `x-init` (CSP-Build, #172).
+ */
 export const freigabeHerunterladen = defineComponent(() => ({
   herunterladen: true,
   herunterladenGeaendert: false,

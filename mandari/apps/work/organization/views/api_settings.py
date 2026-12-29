@@ -25,21 +25,18 @@ from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import _dienste, ausfuehren, schnittstelle
 from apps.work.faction.fraktions_api import ABKUENDIGUNG_V1, ADRESSE
 from apps.work.faction.models import FactionPublicApiAccess
-from apps.work.rahmen import NeueVorlageMixin
 
 from .. import selectors
 
 
-class OrganizationApiSettingsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class OrganizationApiSettingsView(WorkViewMixin, TemplateView):
     """API-Reiter in den Organisationseinstellungen."""
 
-    template_name = "work/organization/api_settings.html"
-    neue_vorlage = "work/organization/neu/api.html"
+    template_name = "work/organization/neu/api.html"
     permission_required = "faction.manage"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "organization"
         context["active_tab"] = "api"
         context["can_manage_faction"] = selectors.permission_checker(self.membership).has_permission("faction.manage")
 

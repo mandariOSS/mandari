@@ -1,14 +1,12 @@
 {% extends "work/base_work.html" %}
 {% comment %}
-Gremium im neuen Erscheinungsbild (Issues #852, #853): Mitglieder (ehemalige aufklappbar, Fraktion wie in Insight über
+Gremium (Issues #852, #853): Mitglieder (ehemalige aufklappbar, Fraktion wie in Insight über
 c-insight.fraktion) und Sitzungen (gemeinsame Liste c-liste.sitzungen, vergangene aufklappbar) nebeneinander statt in
 Reitern, dazu „Für die Fraktion“ – eigenes Gremium, Mitglieder der Organisation im Gremium, nächste Sitzung mit
-Vorbereitungsstand – und die Angaben. Kontext: apps/work/ris/neu.gremium; die bisherige Seite bleibt
-work/ris/organization_detail.html.
+Vorbereitungsstand – und die Angaben. Kontext: apps/work/ris/neu.gremium.
 {% endcomment %}
 
 {% block page_title %}{% if org %}{{ org.short_name|default:org.name }}{% else %}Gremium{% endif %}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 {% block brotkrumen_aktuell %}{% if org %}<c-insight.brotkrume>{{ org.name|default:org.short_name|truncatechars:60 }}</c-insight.brotkrume>{% endif %}{% endblock %}
 
 {% block work_header %}

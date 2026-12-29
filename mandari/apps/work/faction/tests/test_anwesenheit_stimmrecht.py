@@ -36,11 +36,6 @@ VORSITZ = ["faction.view_public", "faction.view_non_public", "faction.manage", "
 MITGLIED = ["faction.view_public", STIMMRECHT]
 
 
-def schalter_an(org: Any) -> None:
-    org.work_new_design = True
-    org.save(update_fields=["work_new_design"])
-
-
 def person(org: Any, make_member: Any, vorname: str, nachname: str, rechte: list[str], **kwargs: Any) -> Any:
     m = make_member(org, rechte, email=f"{vorname.lower()}@example.org", **kwargs)
     m.user.first_name, m.user.last_name = vorname, nachname
@@ -170,7 +165,6 @@ def test_leere_gruppen_fehlen(org: Any, make_member: Any) -> None:
 def test_seite_zeigt_gruppen_mit_zahl_in_dieser_reihenfolge(
     org: Any, meeting: FactionMeeting, fraktion: Any, client_for: Any
 ) -> None:
-    schalter_an(org)
     sitzung.gast_hinzufuegen(meeting, "Gina Gast")
     html = client_for(fraktion["vorsitz"].user).get(seite(org, meeting)).content.decode()
     # Ab der ersten Gruppe (davor nennen die Auswahlfelder Sitzungsleitung und Schriftführung dieselben Namen)
@@ -202,7 +196,6 @@ def _gedrueckt(html: str, name: str) -> list[str]:
 def test_ein_klick_setzt_status_und_teilnahmeart(
     org: Any, meeting: FactionMeeting, fraktion: Any, client_for: Any
 ) -> None:
-    schalter_an(org)
     client = client_for(fraktion["vorsitz"].user)
     url = aktion_url(org, meeting)
     berta = teilnahme(meeting, fraktion["berta"])
@@ -239,7 +232,6 @@ def test_ein_klick_setzt_status_und_teilnahmeart(
 
 def test_absage_gilt_als_entschuldigt(org: Any, meeting: FactionMeeting, fraktion: Any, client_for: Any) -> None:
     """Wie in der Niederschrift: Wer abgesagt hat, steht als entschuldigt."""
-    schalter_an(org)
     setzen(meeting, fraktion["carl"], "declined")
     html = client_for(fraktion["vorsitz"].user).get(seite(org, meeting)).content.decode()
     assert _gedrueckt(html, "Carl Clemens") == ["entschuldigt"]
@@ -249,7 +241,6 @@ def test_absage_gilt_als_entschuldigt(org: Any, meeting: FactionMeeting, fraktio
 def test_ohne_pflegerecht_lesbar_ohne_bedienelemente(
     org: Any, meeting: FactionMeeting, fraktion: Any, client_for: Any
 ) -> None:
-    schalter_an(org)
     meeting.attendances.filter(membership=fraktion["vorsitz"]).update(status="present", participation_type="online")
     setzen(meeting, fraktion["carl"], "excused")
     antwort = client_for(fraktion["berta"].user).get(seite(org, meeting))
@@ -302,7 +293,6 @@ def test_reihenfolge_nach_angezeigtem_namen_ohne_gross_klein_und_umlaute(org: An
 def test_mitglieder_ohne_einladung_stehen_in_eigener_gruppe(
     org: Any, meeting: FactionMeeting, fraktion: Any, make_member: Any, client_for: Any
 ) -> None:
-    schalter_an(org)
     neu = person(org, make_member, "Nora", "Neu", MITGLIED)
     gast = gastzugang(org, make_member)
     inaktiv = person(org, make_member, "Ingo", "Inaktiv", MITGLIED)
@@ -328,7 +318,6 @@ def test_mitglieder_ohne_einladung_stehen_in_eigener_gruppe(
 def test_ein_klick_traegt_ein_mitglied_ohne_einladung_ein(
     org: Any, meeting: FactionMeeting, fraktion: Any, make_member: Any, client_for: Any
 ) -> None:
-    schalter_an(org)
     neu = person(org, make_member, "Nora", "Neu", MITGLIED)
     client = client_for(fraktion["vorsitz"].user)
     url = aktion_url(org, meeting)
@@ -368,7 +357,6 @@ def test_ein_klick_traegt_ein_mitglied_ohne_einladung_ein(
 def test_nachtragen_nur_mit_recht_und_nur_aktive_mitglieder_der_organisation(
     org: Any, meeting: FactionMeeting, fraktion: Any, make_member: Any, client_for: Any
 ) -> None:
-    schalter_an(org)
     neu = person(org, make_member, "Nora", "Neu", MITGLIED)
     andere = cast(Any, OrganizationFactory)(name="Andere Fraktion", slug="andere-fraktion")
     fremd = person(andere, make_member, "Frieda", "Fremd", MITGLIED)
@@ -392,7 +380,6 @@ def test_nachtragen_nur_mit_recht_und_nur_aktive_mitglieder_der_organisation(
 
 
 def test_lesende_sehen_wer_anwesend_ist(org: Any, meeting: FactionMeeting, fraktion: Any, client_for: Any) -> None:
-    schalter_an(org)
     meeting.attendances.filter(membership=fraktion["vorsitz"]).update(status="present", participation_type="onsite")
     meeting.attendances.filter(membership=fraktion["carl"]).update(status="present", participation_type="online")
     meeting.attendances.filter(membership=fraktion["anna"]).update(status="excused")

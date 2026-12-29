@@ -1,26 +1,20 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Rahmen von Work: Schalter für das neue Erscheinungsbild und die Navigation des neuen Rahmens (Issue #852).
+Rahmen von Work (``work/base_work.html``): die Navigation und ihr Kontextprozessor :func:`rahmen_kontext` (Issue #852).
 
-Schalter: ``neues_design(organization)`` sagt, ob eine Organisation den neuen Rahmen nutzt (Feld
-``Organization.work_new_design``, Standard aus, die Demo an). Seiten mit eigener neuer Ansicht wählen damit ihre
-Vorlage. Der Kontextprozessor ``rahmen_kontext`` gibt den Wert als ``work_neues_design`` an alle Vorlagen;
-``work/base_work.html`` erweitert damit entweder den neuen (``work/base_work_neu.html``) oder den bisherigen Rahmen
-(``work/base_work_alt.html``). Der bisherige Rahmen bleibt unverändert, bis Sven den neuen freigibt.
-
-Navigation des neuen Rahmens: kompakte Seitenleiste mit Start, Kalender, Sitzungen, Interne Sitzungen, Dokumente,
+Navigation: kompakte Seitenleiste mit Start, Kalender, Sitzungen, Interne Sitzungen, Dokumente,
 Aufgaben, Team und Recherche, darunter Einstellungen, Hilfe und die Person (Entscheidung im Issue vom 06.10.2026: kompakt, aber
 „Fraktionssitzungen“ als eigener Eintrag, im Kern die bisherige Gliederung; der Kalender ist seit Issue #1548 ein eigener
 Bereich, keine Unterseite der Sitzungen, mit seinen Terminen und Terminumfragen). Welcher Bereich aktiv ist, folgt aus dem
 Namen der aufgerufenen Adresse; die rund 70 Seiten brauchen dafür keine eigene Angabe. Sitzungen und Recherche haben
 Reiter über die vorhandenen Listen, beide ohne Unterpunkte in der Seitenleiste (Issue #1823 nach dem KERN UX-Standard:
 ein Weg je Ebene, Konsistenz; bis dahin standen die Seiten der Recherche zusätzlich in der Seitenleiste). Die Recherche
-beginnt mit der Suche; die bisherige Übersicht ist ihr Leerzustand. Die Sitzungen der Gremien stehen nur unter
-„Sitzungen › Alle Gremien“. Jede bisherige Seite bleibt unter ihrer Adresse erreichbar, das Ratsinformationssystem
+beginnt mit der Suche; die frühere Übersicht ist ihr Leerzustand. Die Sitzungen der Gremien stehen nur unter
+„Sitzungen › Alle Gremien“. Jede Seite bleibt unter ihrer Adresse erreichbar, das Ratsinformationssystem
 bleibt vollständig in Work (Entscheidung Sven vom 06.10.2026: keine RIS-Seite fällt weg).
 
 Brotkrumen: Raum › Bereich › Reiter › Seite. Kennt der Rahmen die Seite nicht selbst (Detail- und Formularseiten),
-ergänzt ``work/base_work_neu.html`` ihren Titel als letzte Krume (``seite_titel_krume``).
+ergänzt ``work/base_work.html`` ihren Titel als letzte Krume (``seite_titel_krume``).
 
 ``aria-current``: ``page`` nur am Eintrag, der genau auf die geöffnete Seite zeigt; ``true`` am Bereich (bzw.
 Unterpunkt), in dem die Seite liegt, z. B. „Recherche“ auf einem Vorgang.
@@ -51,49 +45,6 @@ def suche_eigene() -> bool:
     return str(getattr(settings, "WORK_SUCHE", "aus")) == "aktiv"
 
 
-def neues_design(organization: Any) -> bool:
-    """True, wenn die Organisation das neue Erscheinungsbild von Work eingeschaltet hat (Issue #852)."""
-    return bool(organization is not None and getattr(organization, "work_new_design", False))
-
-
-class NeueVorlageMixin:
-    """
-    Seite mit eigener Vorlage im neuen Erscheinungsbild (Issue #951): Ist der Schalter der Organisation an, rendert die
-    View ``neue_vorlage``, sonst ihre bisherige Vorlage. Die bisherige Vorlage bleibt unverändert, Kontext und Rechte
-    sind in beiden Fällen dieselben. ``?ansicht=bisher`` öffnet die bisherige Vorlage auch bei eingeschaltetem Schalter
-    (Rückweg wie beim Antragseditor, falls auf der neuen Seite etwas fehlt). Vor ``WorkViewMixin`` in die Basisklassen
-    setzen.
-    """
-
-    #: Vorlage im neuen Erscheinungsbild; leer = dieselbe Vorlage wie bisher
-    neue_vorlage = ""
-
-    def neue_ansicht(self) -> bool:
-        """True, wenn die Seite in ihrer neuen Vorlage erscheint."""
-        request = getattr(self, "request", None)
-        bisher = request is not None and request.GET.get("ansicht") == "bisher"
-        return bool(self.neue_vorlage) and not bisher and neues_design(getattr(self, "organization", None))
-
-    def get_template_names(self) -> list[str]:
-        if self.neue_ansicht():
-            return [self.neue_vorlage]
-        namen: list[str] = super().get_template_names()  # type: ignore[misc]
-        return namen
-
-
-#: Kopfzeile, mit der eine Seite im neuen Erscheinungsbild ihre HTMX-Fragmente anfordert (``hx-headers``, Issue #951)
-KOPF_GESTALTUNG = "X-Work-Gestaltung"
-
-
-def fragment_neu(request: HttpRequest) -> bool:
-    """
-    True, wenn die anfragende Seite im neuen Erscheinungsbild steht: Sie setzt ``hx-headers`` mit
-    ``X-Work-Gestaltung: neu`` an ihren Fragmenten (Aufgabenkarten, Nachrichten eines Tickets). Ohne die Kopfzeile
-    bekommt die bisherige Seite ihre bisherigen Fragmente – auch bei eingeschaltetem Schalter (``?ansicht=bisher``).
-    """
-    return request.headers.get(KOPF_GESTALTUNG) == "neu"
-
-
 @dataclass(frozen=True)
 class Ziel:
     """Eintrag der Navigation: Schlüssel, Beschriftung, Adressname (``work:…``), Symbol (Lucide), Kurzform."""
@@ -122,7 +73,7 @@ BEREICHE: tuple[Ziel, ...] = (
 LEISTE_UNTEN: tuple[str, ...] = ("start", "sitzungen", "fraktionssitzungen", "recherche")
 #: Adressen, die dieselbe Seite wie der Bereich zeigen
 GLEICHE_SEITE: dict[str, str] = {"dashboard_explicit": "dashboard"}
-#: Gäste sehen nur, was ihnen freigegeben ist (wie im bisherigen Rahmen)
+#: Gäste sehen nur, was ihnen freigegeben ist
 GAST_BEREICHE: tuple[Ziel, ...] = (Ziel("dokumente", "Freigegebene Dokumente", "work:guest_documents", "file-lock"),)
 EINSTELLUNGEN = Ziel("einstellungen", "Einstellungen", "work:organization", "settings")
 HILFE = Ziel("hilfe", "Hilfe und Support", "work:support", "circle-help")
@@ -160,7 +111,7 @@ def kuerzel(bereiche: int, *, neu: bool, suche: bool) -> list[dict[str, Any]]:
 #: Bereiche mit einer Zahl an der Navigation: offene Arbeit der Person (``dashboard.selectors.zaehler``)
 ZAEHLER: frozenset[str] = frozenset({"aufgaben", "dokumente"})
 
-#: Listen des Ratsinformationssystems in der Reihenfolge der bisherigen Seitenleiste. „Anfrage beantworten“ ist eine
+#: Listen des Ratsinformationssystems in fester Reihenfolge. „Anfrage beantworten“ ist eine
 #: Aktion und kein Reiter (KERN: keine Aktionen über Navigationseinträge, Issue #1823); sie steht im Menü „Neu“ und als
 #: Link auf der Suche.
 _RIS_SEITEN: tuple[Ziel, ...] = (
@@ -207,7 +158,7 @@ SEITEN: dict[str, tuple[str, str | None, str | None]] = {
     "organisationsfreigaben": ("dokumente", None, "Mit uns geteilt"),
     "geteiltes_dokument": ("dokumente", None, None),
     "folder_organisationen": ("dokumente", None, None),
-    # Die bisherige Übersicht führt im neuen Rahmen auf die Suche (Issue #1823)
+    # Die frühere Übersicht führt auf die Suche (Issue #1823)
     "ris_overview": ("recherche", "suche", None),
     "ris_search": ("recherche", "suche", None),
     "ris_anfrage": ("recherche", None, "Anfrage beantworten"),
@@ -361,8 +312,8 @@ def raeume(user: Any, organization: Any) -> list[dict[str, Any]]:
 
 def navigation(organization: Any, membership: Any, url_name: str) -> dict[str, Any]:
     """
-    Alles, was der neue Rahmen zum Zeichnen braucht: Bereiche der Seitenleiste und der Leiste unten, Reiter,
-    Brotkrumen, Raumzeichen. Rechte wie im bisherigen Rahmen: Gäste sehen nur ihre Freigaben, Einstellungen nur
+    Alles, was der Rahmen zum Zeichnen braucht: Bereiche der Seitenleiste und der Leiste unten, Reiter,
+    Brotkrumen, Raumzeichen. Rechte: Gäste sehen nur ihre Freigaben, Einstellungen nur
     mit ``organization.view``. Bereiche, Unterpunkte und Reiter, deren Seite die Person nicht öffnen darf, fehlen
     (Issue #951, :func:`apps.work.wege.pfad_erlaubt`).
     """
@@ -455,7 +406,7 @@ def brotkrumen(
 ) -> list[dict[str, Any]]:
     """
     Raum › Bereich › Reiter › Seite; der letzte Eintrag ist die aktuelle Seite, sofern der Rahmen sie kennt. Sonst
-    (Detail- und Formularseiten) ergänzt ``work/base_work_neu.html`` den Seitentitel als letzte Krume.
+    (Detail- und Formularseiten) ergänzt ``work/base_work.html`` den Seitentitel als letzte Krume.
     """
     slug = organization.slug
     alle = {z.key: z for z in (*hauptbereiche, EINSTELLUNGEN, HILFE, PERSON, BENACHRICHTIGUNGEN)}
@@ -480,26 +431,20 @@ def brotkrumen(
 
 def rahmen_kontext(request: HttpRequest) -> dict[str, Any]:
     """
-    Kontextprozessor: ``work_neues_design`` für alle Work-Seiten und, wenn eingeschaltet, ``work_rahmen`` mit der
-    Navigation. Dazu in beiden Erscheinungsbildern ``work_neuigkeiten_neu``: Gibt es unter „Was ist neu?“ etwas, das
-    die Person noch nicht gesehen hat (Punkt neben der Version in der Seitenleiste, Issue #1463; ohne Abfrage)?
-    Außerhalb von Work (keine Organisation an der Anfrage) liefert er nichts.
+    Kontextprozessor: ``work_rahmen`` mit der Navigation, ``work_push`` (Hinweis unter der Glocke, Issue #1987) und
+    ``work_neuigkeiten_neu``: Gibt es unter „Was ist neu?“ etwas, das die Person noch nicht gesehen hat (Punkt neben der
+    Version in der Seitenleiste, Issue #1463; ohne Abfrage)? Außerhalb von Work (keine Organisation an der Anfrage)
+    liefert er nichts.
     """
     organization = getattr(request, "organization", None)
     if organization is None:
         return {}
-    aktiv = neues_design(organization)
-    kontext: dict[str, Any] = {
-        "work_neues_design": aktiv,
+    match = getattr(request, "resolver_match", None)
+    url_name = match.url_name if match is not None and match.namespace == "work" else ""
+    rahmen = navigation(organization, getattr(request, "membership", None), url_name or "")
+    rahmen["raeume"] = raeume(getattr(request, "user", None), organization)
+    return {
+        "work_rahmen": rahmen,
+        "work_push": push.aktiv(),
         "work_neuigkeiten_neu": neuigkeiten.ungesehen(getattr(request, "user", None)),
-        # Eintrag „Suche“ im bisherigen Rahmen (Issue #1698); der neue Rahmen nimmt suche_url
-        "work_suche_eigene": suche_eigene(),
     }
-    if aktiv:
-        match = getattr(request, "resolver_match", None)
-        url_name = match.url_name if match is not None and match.namespace == "work" else ""
-        rahmen = navigation(organization, getattr(request, "membership", None), url_name or "")
-        rahmen["raeume"] = raeume(getattr(request, "user", None), organization)
-        kontext["work_rahmen"] = rahmen
-        kontext["work_push"] = push.aktiv()  # Hinweis unter der Glocke (Issue #1987)
-    return kontext

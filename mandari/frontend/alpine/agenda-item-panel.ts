@@ -46,7 +46,6 @@ export const agendaItemPanel = defineComponent(() => ({
   showLinkForm: false,
   showMotionSearch: false,
   showPaperSearch: false,
-  editingEntry: null as string | null,
 
   // Vorlagensuche
   paperSearchQuery: '',

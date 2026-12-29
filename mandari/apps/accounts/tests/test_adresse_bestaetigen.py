@@ -484,12 +484,9 @@ class TestEinstiege:
         assert f'href="{SEITE}?next=' in seite
         assert "Passwort vergessen" not in seite
 
-    @pytest.mark.parametrize("neues_design", [False, True])
     def test_work_sicherheit_bietet_die_bestaetigung_nur_solange_sie_fehlt(
-        self, org: Any, make_member: Any, client_for: Any, neues_design: bool
+        self, org: Any, make_member: Any, client_for: Any
     ) -> None:
-        org.work_new_design = neues_design
-        org.save(update_fields=["work_new_design"])
         mitglied = make_member(org, ["dashboard.view"], email="mitglied@example.org")
         User.objects.filter(pk=mitglied.user.pk).update(email_verified=False)
         adresse = reverse("work:security", kwargs={"org_slug": org.slug})

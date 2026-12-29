@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Prüfskript für das neue Design in Work (Issue #884): alle Bereiche, alle Rollen, alle Breiten, Schalter an und aus.
+Prüfskript für die Oberfläche von Work (Issue #884): alle Bereiche, alle Rollen, alle Breiten.
 
 Meldet sich je Rolle an, erkundet die Work-Seiten der Organisation über die Links, die diese Rolle sieht (nur
 GET-Aufrufe von Seiten unter ``/work/<org>/``, keine Aktionen, Downloads oder Schnittstellen), und prüft jede
@@ -12,13 +12,8 @@ gefundene Seite in jeder Breite:
 - Überlauf: Die Seite läuft seitlich über (breiter als das Fenster)
 - Leerfläche (Regel #841, für Work 1.280 bis 2.560 px): Ab 1.280 px bleibt rechts neben dem Inhalt höchstens ein
   Viertel der Breite frei (Text, Bedienelemente und Flächen mit Rahmen, Hintergrund oder Schatten zählen als Inhalt).
-  Gilt als Fehler nur im neuen Design (Schalter an bzw. Seite mit ``data-rahmen="neu"``); im bisherigen ein Hinweis.
-- Design passt nicht zum Schalter: Die Seite trägt ``data-rahmen="neu"``, obwohl der Schalter aus ist (Fehler). Mit
-  eingeschaltetem Schalter ist eine Seite ohne diese Kennzeichnung ein Hinweis (Seite außerhalb des Rahmens).
-- Seiten ohne neue Gestaltung: Im neuen Rahmen kennzeichnet eine Seite mit ``data-gestaltung="neu"`` (Block
-  ``gestaltung`` in ``work/base_work_neu.html``), dass ihr Inhalt schon im neuen Erscheinungsbild steht. Das Skript
-  zählt die übrigen je Adressmuster über alle Rollen (Ziel aus Issue #951: 0). Mit ``--gestaltung-pflicht`` ist jede
-  davon ein Fehler, sonst ein Hinweis in der Zusammenfassung.
+  Auf Seiten außerhalb des Rahmens (ohne ``data-rahmen``) ein Hinweis.
+- Ohne Rahmen: Die Seite trägt den Rahmen von Work nicht (eigene Vorlage ohne ``work/base_work.html``; Hinweis)
 
 Am Ende stehen je Rolle die erreichbaren Seiten und alle Befunde; mit ``--bericht`` zusätzlich als JSON.
 Exit-Code 1, sobald es einen Fehler gibt (Hinweise zählen nicht).
@@ -27,12 +22,7 @@ Aufruf (aus dem Repo-Root; Playwright mit Chromium: ``pip install playwright && 
 
     # lokal gegen runserver, Demo-Daten aus setup_demo_environment (mit DEMO_INSTANCE=true und DEMO_PASSWORD)
     MANDARI_PRUEF_PASSWORT=… python scripts/pruefe_work_design.py --basis http://localhost:8000
-    # lokal mit Schalter an und aus (schaltet per Verwaltungsbefehl work_neues_design und stellt danach zurück)
-    MANDARI_PRUEF_PASSWORT=… python scripts/pruefe_work_design.py --basis http://localhost:8000 --schalter beide
-    # wie viele Seiten stehen noch nicht im neuen Erscheinungsbild? (Abnahme von #951: Exit-Code 0)
-    MANDARI_PRUEF_PASSWORT=… python scripts/pruefe_work_design.py --basis http://localhost:8000 --schalter an \\
-        --gestaltung-pflicht
-    # gegen die öffentliche Demo (Schalter wie eingestellt; die Demo-Datenbank ändert nur der nächtliche Neuaufbau)
+    # gegen die öffentliche Demo (deren Datenbank ändert nur der nächtliche Neuaufbau)
     MANDARI_PRUEF_PASSWORT=… python scripts/pruefe_work_design.py --basis https://demo.mandari.de --bericht demo.json
     # gegen Staging mit eigenen Konten je Rolle
     MANDARI_PRUEF_VORSITZ_EMAIL=… MANDARI_PRUEF_VORSITZ_PASSWORT=… python scripts/pruefe_work_design.py \\
@@ -42,12 +32,9 @@ Zugänge kommen nur aus der Umgebung: ``MANDARI_PRUEF_PASSWORT`` für alle Demo-
 ``MANDARI_PRUEF_<ROLLE>_EMAIL`` und ``MANDARI_PRUEF_<ROLLE>_PASSWORT`` (Rollen: vorsitz, mitglied, sachkundig,
 unvereidigt, gast). Ohne Zugang wird die Rolle übersprungen.
 
-Gegen eine entfernte Instanz schaltet das Skript den Schalter nie selbst um. ``--schalter an|aus|beide`` geht dort
-nur mit ``--schalt-befehl`` (etwa ein ``docker exec``-Aufruf, Platzhalter ``{aktion}`` und ``{org}``) – das ist eine
-bewusste Entscheidung der Person, die prüft. Außerdem ruft das Skript dort nur Seiten der Erlaubnisliste
-``ERLAUBT_ENTFERNT`` auf (auch mit ``--nur``); andere sichtbare Links nennt der Bericht als „nicht geprüft“. Gedacht
-ist es für lokale Instanzen, die CI, die Demo und Staging, nicht für Produktion. Ablauf beim Ausrollen:
-docs/WORK.md#3-neues-design-in-work-ausrollen.
+Gegen eine entfernte Instanz ruft das Skript nur Seiten der Erlaubnisliste ``ERLAUBT_ENTFERNT`` auf (auch mit
+``--nur``); andere sichtbare Links nennt der Bericht als „nicht geprüft“. Gedacht ist es für lokale Instanzen, die CI,
+die Demo und Staging, nicht für Produktion. Mehr dazu: docs/WORK.md#3-oberfläche-von-work-prüfen.
 """
 
 from __future__ import annotations
@@ -56,8 +43,6 @@ import argparse
 import json
 import os
 import re
-import shlex
-import subprocess
 import sys
 import time
 from collections import Counter, deque
@@ -66,9 +51,6 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 from urllib.parse import urldefrag, urljoin, urlsplit
-
-ROOT = Path(__file__).resolve().parent.parent
-MANAGE = ROOT / "mandari" / "manage.py"
 
 ROLLEN = ("vorsitz", "mitglied", "sachkundig", "unvereidigt", "gast")
 #: Konten der Demo-Umgebung (apps/common/demo_daten.py, DEMO_USERS)
@@ -287,14 +269,12 @@ MESSUNG = """() => {
       ueber = best.tagName.toLowerCase() + (best.id ? '#' + best.id : '') + klassen;
     }
   }
-  const gestaltet = document.querySelector('main[data-gestaltung]');
   return {
     breite: window.innerWidth,
     scroll: document.documentElement.scrollWidth,
     ueber,
     rechts: Math.round(rechts),
     rahmen: document.documentElement.dataset.rahmen || null,
-    gestaltung: gestaltet ? gestaltet.dataset.gestaltung : null,
     titel: document.title,
     text,
   };
@@ -309,7 +289,6 @@ MESSUNG = """() => {
 @dataclass
 class Befund:
     rolle: str
-    schalter: str
     pfad: str
     art: str
     detail: str
@@ -320,13 +299,9 @@ class Befund:
 @dataclass
 class Lauf:
     rolle: str
-    schalter: str
     erreichbar: list[str] = field(default_factory=list)
     nicht_erreichbar: dict[str, int] = field(default_factory=dict)
     befunde: list[Befund] = field(default_factory=list)
-    #: Seiten im neuen Rahmen, deren Inhalt neu gestaltet ist (``data-gestaltung="neu"``) bzw. noch nicht
-    neu_gestaltet: list[str] = field(default_factory=list)
-    ohne_neue_gestaltung: list[str] = field(default_factory=list)
     #: Gegen entfernte Instanzen: Adressmuster sichtbarer Links, die nicht auf der Erlaubnisliste stehen (nicht
     #: aufgerufen)
     nicht_geprueft: list[str] = field(default_factory=list)
@@ -397,12 +372,12 @@ def erlaubt_entfernt(pfad: str, org: str) -> bool:
     return bool(ERLAUBT_MUSTER.match(rest))
 
 
-def bewerten(messung: dict[str, Any], *, rolle: str, schalter: str, pfad: str, breite: int) -> list[Befund]:
-    """Befunde aus einer Messung (Überlauf, Leerfläche, Fehlerseite, Rahmen passt nicht zum Schalter)."""
+def bewerten(messung: dict[str, Any], *, rolle: str, pfad: str, breite: int) -> list[Befund]:
+    """Befunde aus einer Messung (Überlauf, Leerfläche, Fehlerseite, Seite ohne Rahmen)."""
     befunde = []
 
     def melden(art: str, detail: str, schwere: str = "Fehler") -> None:
-        befunde.append(Befund(rolle, schalter, pfad, art, detail, breite, schwere))
+        befunde.append(Befund(rolle, pfad, art, detail, breite, schwere))
 
     text = f"{messung.get('titel', '')}\n{messung.get('text', '')}"
     if any(marke in text for marke in FEHLERSEITE):
@@ -412,40 +387,18 @@ def bewerten(messung: dict[str, Any], *, rolle: str, schalter: str, pfad: str, b
         ursache = f", ragt hinaus: {messung['ueber']}" if messung.get("ueber") else ""
         melden("Überlauf", f"Seite {messung['scroll']} px breit bei {fenster} px Fenster{ursache}")
     rechts = int(messung["rechts"])
-    rahmen = messung.get("rahmen")
-    # Neues Design: Schalter an, oder (Lauf ohne Umschalten, etwa gegen die Demo) die Seite trägt den neuen Rahmen
-    neues_design = schalter == "an" or (schalter == "aktuell" and rahmen == "neu")
+    im_rahmen = bool(messung.get("rahmen"))
     if fenster >= LEERFLAECHE_AB and rechts > 0:
         frei = (fenster - rechts) / fenster
         if frei > LEERFLAECHE_ANTEIL:
             melden(
                 "Leerfläche",
                 f"rechts {frei:.0%} frei (Inhalt endet bei {rechts} px)",
-                "Fehler" if neues_design else "Hinweis",
+                "Fehler" if im_rahmen else "Hinweis",
             )
-    if schalter == "aus" and rahmen == "neu":
-        melden("Design passt nicht zum Schalter", 'data-rahmen="neu", Schalter aus')
-    elif schalter == "an" and rahmen != "neu":
-        if rahmen:
-            melden("Design passt nicht zum Schalter", f'data-rahmen="{rahmen}", Schalter an')
-        else:
-            melden("Ohne neuen Rahmen", 'Seite trägt kein data-rahmen="neu" (eigene Vorlage ohne Rahmen?)', "Hinweis")
+    if not im_rahmen:
+        melden("Ohne Rahmen", "Seite trägt kein data-rahmen (eigene Vorlage ohne work/base_work.html?)", "Hinweis")
     return befunde
-
-
-def gestaltung(messung: dict[str, Any]) -> str | None:
-    """
-    ``neu`` (Seite im neuen Rahmen, Inhalt neu gestaltet), ``bisher`` (neuer Rahmen, Inhalt noch im bisherigen
-    Erscheinungsbild) oder ``None`` (Seite nicht im neuen Rahmen, etwa mit ausgeschaltetem Schalter).
-    """
-    if messung.get("rahmen") != "neu":
-        return None
-    return "neu" if messung.get("gestaltung") == "neu" else "bisher"
-
-
-def ohne_neue_gestaltung(laeufe: Iterable[Lauf]) -> list[str]:
-    """Adressmuster aller Rollen, die im neuen Rahmen noch nicht neu gestaltet sind (sortiert, ohne Doppelte)."""
-    return sorted({muster(pfad) for lauf in laeufe for pfad in lauf.ohne_neue_gestaltung})
 
 
 def konsole_einordnen(text: str, quelle: str, basis: str) -> tuple[str, str] | None:
@@ -465,32 +418,15 @@ def konsole_einordnen(text: str, quelle: str, basis: str) -> tuple[str, str] | N
     return "Konsole", erste
 
 
-def zusammenfassen(laeufe: list[Lauf], *, gestaltung_pflicht: bool = False) -> tuple[str, int]:
-    """
-    Lesbarer Bericht und Zahl der Fehler. Mit ``gestaltung_pflicht`` zählt jedes Adressmuster im neuen Rahmen ohne
-    neue Gestaltung als Fehler (Abnahme von #951), sonst steht die Zahl nur im Bericht.
-    """
+def zusammenfassen(laeufe: list[Lauf]) -> tuple[str, int]:
+    """Lesbarer Bericht und Zahl der Fehler."""
     zeilen = []
     fehler = 0
     for lauf in laeufe:
         arten = Counter(f"{b.art} ({b.schwere})" for b in lauf.befunde)
         fehler += sum(1 for b in lauf.befunde if b.schwere == "Fehler")
-        kopf = f"{lauf.rolle:12} Schalter {lauf.schalter:8} {len(lauf.erreichbar):3} Seiten erreichbar"
-        im_rahmen = len(lauf.neu_gestaltet) + len(lauf.ohne_neue_gestaltung)
-        if im_rahmen:
-            kopf += f", {len(lauf.ohne_neue_gestaltung)} von {im_rahmen} im neuen Rahmen ohne neue Gestaltung"
+        kopf = f"{lauf.rolle:12} {len(lauf.erreichbar):3} Seiten erreichbar"
         zeilen.append(kopf + (f" – {dict(arten)}" if arten else " – ohne Befund"))
-    if any(lauf.neu_gestaltet or lauf.ohne_neue_gestaltung for lauf in laeufe):
-        offen = ohne_neue_gestaltung(laeufe)
-        neu = sorted({muster(p) for lauf in laeufe for p in lauf.neu_gestaltet} - set(offen))
-        schwere = "Fehler" if gestaltung_pflicht else "Hinweis"
-        zeilen.append("")
-        zeilen.append(
-            f"Seiten ohne neue Gestaltung (Adressmuster, alle Rollen): {len(offen)} – neu gestaltet: {len(neu)}"
-        )
-        zeilen.extend(f"  [{schwere}] {m}" for m in offen)
-        if gestaltung_pflicht:
-            fehler += len(offen)
     ausgelassen = sorted({m for lauf in laeufe for m in lauf.nicht_geprueft})
     if ausgelassen:
         zeilen.append("")
@@ -501,8 +437,8 @@ def zusammenfassen(laeufe: list[Lauf], *, gestaltung_pflicht: bool = False) -> t
         zeilen.append("")
         zeilen.append("Befunde:")
         for b in sorted(details, key=lambda b: (b.schwere != "Fehler", b.art, b.pfad, b.rolle, b.breite or 0)):
-            breite = f" {b.breite} px" if b.breite else ""
-            zeilen.append(f"  [{b.schwere}] {b.art}: {b.pfad} ({b.rolle}, Schalter {b.schalter}{breite}) – {b.detail}")
+            breite = f", {b.breite} px" if b.breite else ""
+            zeilen.append(f"  [{b.schwere}] {b.art}: {b.pfad} ({b.rolle}{breite}) – {b.detail}")
     return "\n".join(zeilen), fehler
 
 
@@ -512,7 +448,7 @@ def zusammenfassen(laeufe: list[Lauf], *, gestaltung_pflicht: bool = False) -> t
 
 
 class Pruefer:
-    """Prüft eine Rolle in einem Schalterzustand: anmelden, Seiten erkunden, je Breite messen."""
+    """Prüft eine Rolle: anmelden, Seiten erkunden, je Breite messen."""
 
     def __init__(
         self,
@@ -542,12 +478,12 @@ class Pruefer:
         self.nur = [self._pfad(p) for p in nur]
         self.bilder = bilder
         self.zeitlimit_ms = zeitlimit_ms
-        #: Seiten je Adressmuster; für die Gestaltungspflicht reicht eine (die Kennzeichnung hängt an der Vorlage)
+        #: Höchstens so viele Seiten je Adressmuster
         self.je_muster = je_muster
         self.protokoll = protokoll
 
-    def pruefen(self, zugang: Zugang, schalter: str) -> Lauf:
-        lauf = Lauf(zugang.rolle, schalter)
+    def pruefen(self, zugang: Zugang) -> Lauf:
+        lauf = Lauf(zugang.rolle)
         kontext = self.browser.new_context(viewport={"width": 1280, "height": HOEHE}, locale="de-DE")
         seite = kontext.new_page()
         seite.set_default_timeout(self.zeitlimit_ms)
@@ -598,7 +534,6 @@ class Pruefer:
             lauf.befunde.append(
                 Befund(
                     lauf.rolle,
-                    lauf.schalter,
                     "/accounts/login/",
                     "Anmeldung",
                     f"Anmeldeseite nicht nutzbar (HTTP {status}) – Adresse und zugelassene Hosts prüfen",
@@ -614,9 +549,7 @@ class Pruefer:
             pass
         if "/accounts/login" in urlsplit(seite.url).path or "zwei" in urlsplit(seite.url).path.lower():
             lauf.befunde.append(
-                Befund(
-                    lauf.rolle, lauf.schalter, "/accounts/login/", "Anmeldung", "Anmeldung gescheitert (Zugang prüfen)"
-                )
+                Befund(lauf.rolle, "/accounts/login/", "Anmeldung", "Anmeldung gescheitert (Zugang prüfen)")
             )
             return False
         return True
@@ -635,14 +568,14 @@ class Pruefer:
             meldungen.clear()
             status = self._laden(seite, pfad)
             if status >= 500:
-                lauf.befunde.append(Befund(lauf.rolle, lauf.schalter, pfad, "Serverfehler", f"HTTP {status}"))
+                lauf.befunde.append(Befund(lauf.rolle, pfad, "Serverfehler", f"HTTP {status}"))
                 continue
             gelandet = urlsplit(seite.url).path
             if status in (401, 403, 404) or not gelandet.startswith(f"/work/{self.org}"):
                 lauf.nicht_erreichbar[pfad] = status
                 if herkunft != "Start":
                     lauf.befunde.append(
-                        Befund(lauf.rolle, lauf.schalter, pfad, "Toter Link", f"HTTP {status}, verlinkt auf {herkunft}")
+                        Befund(lauf.rolle, pfad, "Toter Link", f"HTTP {status}, verlinkt auf {herkunft}")
                     )
                 continue
             lauf.erreichbar.append(pfad)
@@ -667,7 +600,7 @@ class Pruefer:
             self._messen(seite, pfad, lauf, meldungen, breit, geladen=True)
             if schmal:
                 self._messen(seite, pfad, lauf, meldungen, schmal, geladen=False)
-        self.protokoll(f"  {lauf.rolle}, Schalter {lauf.schalter}: {len(lauf.erreichbar)} Seiten geprüft")
+        self.protokoll(f"  {lauf.rolle}: {len(lauf.erreichbar)} Seiten geprüft")
 
     def _messen(
         self,
@@ -685,32 +618,24 @@ class Pruefer:
             if (nummer == 0 and not geladen) or self.neu_laden:
                 status = self._laden(seite, pfad)
                 if status >= 500:
-                    lauf.befunde.append(
-                        Befund(lauf.rolle, lauf.schalter, pfad, "Serverfehler", f"HTTP {status}", breite)
-                    )
+                    lauf.befunde.append(Befund(lauf.rolle, pfad, "Serverfehler", f"HTTP {status}", breite))
                     return
             else:
                 time.sleep(0.15)
             messung = seite.evaluate(MESSUNG)
-            lauf.befunde.extend(bewerten(messung, rolle=lauf.rolle, schalter=lauf.schalter, pfad=pfad, breite=breite))
-            if nummer == 0 and geladen:
-                art = gestaltung(messung)
-                if art == "neu":
-                    lauf.neu_gestaltet.append(pfad)
-                elif art == "bisher":
-                    lauf.ohne_neue_gestaltung.append(pfad)
+            lauf.befunde.extend(bewerten(messung, rolle=lauf.rolle, pfad=pfad, breite=breite))
             for art, text in dict.fromkeys(meldungen):
                 schwere = "Hinweis" if art in HINWEIS_ARTEN else "Fehler"
-                lauf.befunde.append(Befund(lauf.rolle, lauf.schalter, pfad, art, text, breite, schwere))
+                lauf.befunde.append(Befund(lauf.rolle, pfad, art, text, breite, schwere))
             meldungen.clear()
             if self.bilder:
-                name = f"{lauf.schalter}-{lauf.rolle}-{breite}-{muster(pfad).strip('/').replace('/', '_') or 'start'}"
+                name = f"{lauf.rolle}-{breite}-{muster(pfad).strip('/').replace('/', '_') or 'start'}"
                 self.bilder.mkdir(parents=True, exist_ok=True)
                 seite.screenshot(path=str(self.bilder / f"{name}.png"), full_page=True)
 
 
 # =============================================================================
-# Schalter
+# Ablauf
 # =============================================================================
 
 
@@ -718,38 +643,11 @@ def ist_lokal(basis: str) -> bool:
     return (urlsplit(basis).hostname or "") in ("localhost", "127.0.0.1", "::1", "testserver")
 
 
-def schalt_befehl(vorlage: str | None) -> Callable[[str, str], str]:
-    """Führt den Verwaltungsbefehl ``work_neues_design`` aus (Standard: lokales manage.py) und liefert die Ausgabe."""
-
-    def ausfuehren(aktion: str, org: str) -> str:
-        if vorlage:
-            befehl = shlex.split(vorlage.format(aktion=aktion, org=org))
-        else:
-            befehl = [sys.executable, str(MANAGE), "work_neues_design", aktion, "--org", org]
-        if aktion == "status":
-            befehl.append("--json")
-        umgebung = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}
-        ergebnis = subprocess.run(
-            befehl, capture_output=True, text=True, encoding="utf-8", errors="replace", env=umgebung, check=False
-        )
-        if ergebnis.returncode != 0:
-            raise RuntimeError(f"Schalten fehlgeschlagen ({' '.join(befehl[:4])} …): {ergebnis.stderr.strip()[-400:]}")
-        return ergebnis.stdout
-
-    return ausfuehren
-
-
-def zustaende(schalter: str) -> list[str]:
-    return {"aktuell": ["aktuell"], "an": ["an"], "aus": ["aus"], "beide": ["an", "aus"]}[schalter]
-
-
 def pruefen(
     basis: str,
     org: str,
     zugaenge_: list[Zugang],
     *,
-    schalter: str = "aktuell",
-    schalten: Callable[[str, str], str] | None = None,
     breiten: Iterable[int] = BREITEN,
     max_seiten: int = 80,
     neu_laden: bool = False,
@@ -762,18 +660,13 @@ def pruefen(
     protokoll: Callable[[str], None] = print,
 ) -> list[Lauf]:
     """
-    Alle Rollen in allen gewünschten Schalterzuständen prüfen; stellt den Schalter danach wieder her.
+    Alle Rollen prüfen; je Rolle ein Lauf.
 
     ``browser``: vorhandener Playwright-Browser (E2E-Tests); sonst startet das Skript Chromium selbst.
-    ``je_muster``: höchstens so viele Seiten je Adressmuster (Standard ``JE_MUSTER``; 1 genügt für die Gestaltungspflicht).
+    ``je_muster``: höchstens so viele Seiten je Adressmuster (Standard ``JE_MUSTER``).
     ``nur_erlaubte``: nur Seiten der Erlaubnisliste aufrufen (``ERLAUBT_ENTFERNT``; gegen entfernte Instanzen immer).
     """
     laeufe: list[Lauf] = []
-    vorher: bool | None = None
-    if schalter != "aktuell":
-        if schalten is None:
-            raise RuntimeError("Zum Umschalten fehlt der Schaltbefehl.")
-        vorher = bool(json.loads(schalten("status", org).strip().splitlines()[-1]).get(org))
 
     def durchlaufen(offen: Any) -> None:
         pruefer = Pruefer(
@@ -789,39 +682,29 @@ def pruefen(
             je_muster=je_muster,
             protokoll=protokoll,
         )
-        for zustand in zustaende(schalter):
-            if zustand != "aktuell" and schalten is not None:
-                schalten(zustand, org)
-            protokoll(f"Schalter {zustand}:")
-            for zugang in zugaenge_:
-                laeufe.append(pruefer.pruefen(zugang, zustand))
+        for zugang in zugaenge_:
+            laeufe.append(pruefer.pruefen(zugang))
 
-    try:
-        if browser is not None:
-            durchlaufen(browser)
-        else:
-            from playwright.sync_api import sync_playwright
+    if browser is not None:
+        durchlaufen(browser)
+        return laeufe
+    from playwright.sync_api import sync_playwright
 
-            with sync_playwright() as p:
-                eigener = p.chromium.launch(headless=not sichtbar)
-                try:
-                    durchlaufen(eigener)
-                finally:
-                    eigener.close()
-    finally:
-        if vorher is not None and schalten is not None:
-            schalten("an" if vorher else "aus", org)
+    with sync_playwright() as p:
+        eigener = p.chromium.launch(headless=not sichtbar)
+        try:
+            durchlaufen(eigener)
+        finally:
+            eigener.close()
     return laeufe
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Prüft Work mit neuem und bisherigem Design (Issue #884).")
+    parser = argparse.ArgumentParser(description="Prüft die Oberfläche von Work je Rolle und Breite (Issue #884).")
     parser.add_argument("--basis", default="http://localhost:8000", help="Adresse der Instanz (ohne / am Ende)")
     parser.add_argument("--org", default=DEMO_ORG, help="Kurzname der Organisation")
     parser.add_argument("--rollen", default=",".join(ROLLEN), help="Rollen, kommagetrennt")
     parser.add_argument("--breiten", default=",".join(map(str, BREITEN)), help="Breiten in px, kommagetrennt")
-    parser.add_argument("--schalter", choices=["aktuell", "an", "aus", "beide"], default="aktuell")
-    parser.add_argument("--schalt-befehl", help="Befehl zum Umschalten, Platzhalter {aktion} und {org}")
     parser.add_argument("--max-seiten", type=int, default=80, help="höchstens so viele Seiten je Rolle")
     parser.add_argument("--neu-laden", action="store_true", help="je Breite neu laden (genauer, dauert länger)")
     parser.add_argument("--bilder", type=Path, help="Bildschirmfotos in dieses Verzeichnis")
@@ -834,11 +717,6 @@ def main(argv: list[str] | None = None) -> int:
         "--nur-erlaubte",
         action="store_true",
         help="nur Seiten der Erlaubnisliste aufrufen (gegen entfernte Instanzen immer, lokal zum Nachstellen)",
-    )
-    parser.add_argument(
-        "--gestaltung-pflicht",
-        action="store_true",
-        help="Seiten im neuen Rahmen ohne neue Gestaltung als Fehler zählen (Abnahme von #951)",
     )
     args = parser.parse_args(argv)
 
@@ -858,18 +736,11 @@ def main(argv: list[str] | None = None) -> int:
         verboten = [p for p in args.nur if not erlaubt_entfernt(work_pfad(args.org, p), args.org)]
         if verboten:
             parser.error(f"nicht auf der Erlaubnisliste für entfernte Instanzen: {', '.join(verboten)}")
-    schalten = None
-    if args.schalter != "aktuell":
-        if not ist_lokal(args.basis) and not args.schalt_befehl:
-            parser.error("Gegen entfernte Instanzen schaltet das Skript nur mit --schalt-befehl (bewusst, siehe Doku).")
-        schalten = schalt_befehl(args.schalt_befehl)
 
     laeufe = pruefen(
         args.basis.rstrip("/"),
         args.org,
         gefunden,
-        schalter=args.schalter,
-        schalten=schalten,
         breiten=[int(b) for b in args.breiten.split(",") if b.strip()],
         max_seiten=args.max_seiten,
         neu_laden=args.neu_laden,
@@ -878,7 +749,7 @@ def main(argv: list[str] | None = None) -> int:
         nur_erlaubte=nur_erlaubte,
         sichtbar=args.sichtbar,
     )
-    text, fehler = zusammenfassen(laeufe, gestaltung_pflicht=args.gestaltung_pflicht)
+    text, fehler = zusammenfassen(laeufe)
     print(text)
     if args.bericht:
         args.bericht.write_text(

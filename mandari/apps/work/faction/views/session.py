@@ -2,7 +2,7 @@
 """
 Sitzungsansicht der laufenden Fraktionssitzung (Issue #874).
 
-Seite (über :class:`FactionMeetingDetailView`, wenn der Schalter der Organisation an ist), TOP-Wechsel und
+Seite (über :class:`FactionMeetingDetailView`), TOP-Wechsel und
 Unterlagen als HTMX-Teile sowie ein Aktions-Endpunkt für Notizen, Beschluss, Aufgaben, Unterlagen,
 Anwesenheit und neue TOPs (Issue #1166). Fachlogik und Datenzugriffe in :mod:`apps.work.faction.sitzung`; jede
 Änderung ist ein Befehl (:mod:`apps.work.befehle.laufende_sitzung` und die Befehle der Tagesordnung, Issue #1590).
@@ -29,7 +29,6 @@ from apps.common.uploads import is_embeddable
 from apps.work.befehle import ausfuehren, formulare, laufende_sitzung
 from apps.work.befehle import fraktionssitzungen as befehle_sitzungen
 from apps.work.befehle import tagesordnung as befehle_tagesordnung
-from apps.work.rahmen import neues_design
 from apps.work.sanitize import safe_editor_html
 from hub.commands import Ergebnis
 from hub.commands.problems import VALIDATION_KIND
@@ -318,7 +317,7 @@ def unterlage_kontext(unterlage: sitzung.Unterlage, membership: Any, request: An
 def _sitzung_oder_404(view: Any, meeting_id: Any) -> FactionMeeting:
     meeting = sitzung.sitzung_laden(view.organization, meeting_id)
     # Sitzungsarten (Issue #1239): unsichtbare Sitzungen wie unbekannte
-    if meeting is None or not neues_design(meeting.organization) or not darf_sehen(view.membership, meeting):
+    if meeting is None or not darf_sehen(view.membership, meeting):
         raise Http404
     return meeting
 
@@ -377,7 +376,7 @@ class FactionSessionPartView(_SitzungsView):
         teil = kwargs["teil"]
         if teil not in ("anwesenheit", "tagesordnung"):
             raise Http404
-        if not sitzung.zeigt_sitzungsansicht(meeting, None):
+        if not sitzung.laeuft(meeting):
             return HttpResponse(status=204, headers={"HX-Trigger": VERALTET})
         kontext = _basis(self, meeting)
         ordnung = sitzung.tagesordnung(meeting, self.mitglied)
@@ -542,7 +541,7 @@ class FactionSessionActionView(_SitzungsView):
             return HttpResponse("Ungültige Stimmzahlen.", status=400)
         inhalt = self._am_top(meeting, item) | stimmen
         inhalt |= {"result": _wert(request, "result") or "accepted", "decision_text": _wert(request, "decision_text")}
-        # Ohne Anmerkungen: vorhandene aus der bisherigen Ansicht bleiben
+        # Ohne Anmerkungen: vorhandene (aus dem Panel des TOPs) bleiben
         ergebnis = ausfuehren(request, befehle_tagesordnung.ABSTIMMUNG_ERFASSEN, inhalt)
         if not ergebnis.ok:
             return _abgelehnt(ergebnis, {"result": UNGUELTIG})

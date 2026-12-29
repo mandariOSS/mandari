@@ -2,8 +2,8 @@
 """
 Knöpfe ohne Recht ausblenden (Issue #951, Entscheidung 07.12.2026): ``apps.work.wege`` und ``{% weg_frei %}``.
 
-Im neuen Erscheinungsbild fehlen Knöpfe und Links der Bausteine, deren Ziel-View die Person abweist; mit Recht sind
-sie da. Das bisherige Erscheinungsbild bleibt unverändert, die Views prüfen die Rechte weiter selbst.
+Knöpfe und Links der Bausteine, deren Ziel-View die Person abweist, fehlen; mit Recht sind sie da. Die Views prüfen
+die Rechte weiter selbst.
 """
 
 from __future__ import annotations
@@ -20,13 +20,6 @@ from apps.common.tests.factories import MembershipFactory, OrganizationFactory, 
 from apps.work.wege import ziel_erlaubt
 
 pytestmark = pytest.mark.django_db
-
-
-@pytest.fixture
-def org(org: Any) -> Any:
-    org.work_new_design = True
-    org.save(update_fields=["work_new_design"])
-    return org
 
 
 def _url(name: str, org: Any, **kwargs: Any) -> str:
@@ -93,31 +86,16 @@ def _zeichne(text: str, membership: Any, org: Any, **kontext: Any) -> str:
     return Template("{% load work_wege %}" + text).render(Context({"request": anfrage, **kontext}))
 
 
-def test_tag_nur_im_neuen_erscheinungsbild(org: Any, make_member: Any) -> None:
+def test_tag_prueft_alle_ziele(org: Any, make_member: Any) -> None:
     lesen = make_member(org, ["tasks.view"], email="lesen@example.org")
     ziel = _url("task_create", org)
     vorlage = "{% weg_frei ziel as frei %}{{ frei }}"
-    assert _zeichne(vorlage, lesen, org, ziel=ziel, work_gestaltung="neu") == "False"
-    assert _zeichne(vorlage, lesen, org, ziel=ziel, work_gestaltung="bisher") == "True"
-    assert _zeichne(vorlage, lesen, org, ziel=ziel) == "True"
-    assert (
-        _zeichne("{% weg_frei ziel immer=1 as frei %}{{ frei }}", lesen, org, ziel=ziel, work_gestaltung="neu")
-        == "True"
-    )
+    assert _zeichne(vorlage, lesen, org, ziel=ziel) == "False"
+    assert _zeichne("{% weg_frei ziel immer=1 as frei %}{{ frei }}", lesen, org, ziel=ziel) == "True"
     # Mehrere Ziele: alle müssen erlaubt sein
     zwei = "{% weg_frei a b as frei %}{{ frei }}"
-    assert _zeichne(zwei, lesen, org, a=_url("tasks", org), b=ziel, work_gestaltung="neu") == "False"
-    assert _zeichne(zwei, lesen, org, a=_url("tasks", org), b="", work_gestaltung="neu") == "True"
-
-
-def test_fragment_des_neuen_boards(org: Any, make_member: Any) -> None:
-    lesen = make_member(org, ["tasks.view"], email="lesen@example.org")
-    anfrage = RequestFactory().get("/", HTTP_X_WORK_GESTALTUNG="neu", HTTP_HX_REQUEST="true")
-    anfrage.membership, anfrage.organization = lesen, org  # type: ignore[attr-defined]
-    text = Template("{% load work_wege %}{% weg_frei ziel as frei %}{{ frei }}").render(
-        Context({"request": anfrage, "ziel": _url("task_create", org)})
-    )
-    assert text == "False"
+    assert _zeichne(zwei, lesen, org, a=_url("tasks", org), b=ziel) == "False"
+    assert _zeichne(zwei, lesen, org, a=_url("tasks", org), b="") == "True"
 
 
 def test_seite_ohne_recht_kein_knopf_mit_recht_knopf(org: Any, make_member: Any, client_for: Any) -> None:
@@ -126,11 +104,8 @@ def test_seite_ohne_recht_kein_knopf_mit_recht_knopf(org: Any, make_member: Any,
     ziel = f'href="{_url("task_create", org)}"'
     ohne = client_for(lesen.user).get(_url("tasks", org)).content.decode()
     mit = client_for(anlegen.user).get(_url("tasks", org)).content.decode()
-    assert 'data-gestaltung="neu"' in ohne and ziel not in ohne
+    assert 'data-rahmen="neu"' in ohne and ziel not in ohne
     assert ziel in mit
-    # Das bisherige Erscheinungsbild bleibt, wie es war: Dort steht der Knopf für alle
-    bisher = client_for(lesen.user).get(_url("tasks", org), {"ansicht": "bisher"}).content.decode()
-    assert 'data-gestaltung="neu"' not in bisher and ziel in bisher
 
 
 def test_knopf_mit_bestaetigtem_post(org: Any, make_member: Any, client_for: Any) -> None:

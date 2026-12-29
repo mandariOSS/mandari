@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-„Für die Fraktion“ auf den RIS-Seiten im neuen Erscheinungsbild (Issue #853).
+„Für die Fraktion“ auf den RIS-Seiten (Issue #853).
 
 Was die eigene Organisation zu einem Objekt des Ratsinformationssystems erarbeitet hat: Positionen samt Begründung
 und Ergebnis (die Übergabe-Infos aus dem Beratungsverlauf), Notizen und Kommentare, Dokumente. Gelesen wird nur, was

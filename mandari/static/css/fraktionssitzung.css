@@ -17,7 +17,7 @@
   font-size: var(--text-sm);
   line-height: 1.45;
 }
-/* Die Seite füllt den Platz unter der Kopfzeile des Rahmens (bisheriger und neuer Rahmen, #852), ohne dessen
+/* Die Seite füllt den Platz unter der Kopfzeile des Rahmens (#852), ohne dessen
    Innenabstand und ohne die Höchstbreite des Inhalts (keine Leerflächen auf breiten Bildschirmen) */
 .work-main .work-page-content:has(> .fs-sitzung) {
   padding: 0;

@@ -588,8 +588,6 @@ def test_ruhezeit_ohne_worker_bleibt_still(org: Any, mitglied: Any, dienst: Push
 
 
 def test_einstellungen_nennen_weitere_geraete_und_entfernen_sie(org: Any, mitglied: Any) -> None:
-    org.work_new_design = True
-    org.save(update_fields=["work_new_design"])
     hier, dort = _client(mitglied.user), _client(mitglied.user)
     _einrichten(hier, org, Browser(f"{ZIEL}hier"))
     geraet = _einrichten(dort, org, Browser(f"{ZIEL}dort"))

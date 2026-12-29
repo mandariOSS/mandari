@@ -31,8 +31,6 @@ RECHTS = """() => {
 @pytest.fixture
 def start(admin: Any) -> Any:
     organisation = admin.organization
-    organisation.work_new_design = True
-    organisation.save(update_fields=["work_new_design"])
     Task.objects.create(
         organization=organisation, title="Pressemitteilung abstimmen", assigned_to=admin, priority="high"
     )

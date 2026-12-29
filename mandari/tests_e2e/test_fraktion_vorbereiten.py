@@ -24,8 +24,6 @@ SICHERUNGEN = "() => Object.keys(localStorage).filter((k) => k.startsWith('manda
 
 def _sitzung(admin: Any) -> FactionMeeting:
     organisation = admin.organization
-    organisation.work_new_design = True
-    organisation.save(update_fields=["work_new_design"])
     meeting = FactionMeeting.objects.create(
         organization=organisation,
         title="Fraktionssitzung E2E",

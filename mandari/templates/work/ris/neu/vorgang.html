@@ -1,15 +1,13 @@
 {% extends "work/base_work.html" %}
 {% comment %}
-Vorgang im neuen Erscheinungsbild (Issues #852, #853) mit den Bausteinen von Insight: Kopf mit Stand-Satz
+Vorgang (Issues #852, #853) mit den Bausteinen von Insight: Kopf mit Stand-Satz
 (insight_core.services.paper_status), Zusammenfassung (partials/paper_summary.html), Dokumentzeilen
 (c-insight.document-row), Beratungsverlauf als Zeitstrahl (c-insight.timeline) – dazu die Spalte „Für die Fraktion“
 (work/ris/neu/_vorgang_fraktion.html). Ab 1.600 px stehen Dokumente, Verlauf und Spalte nebeneinander, darunter
-Dokumente und Verlauf übereinander, am Handy alles untereinander. Kontext: apps/work/ris/neu.vorgang; die bisherige
-Seite bleibt work/ris/paper_detail.html.
+Dokumente und Verlauf übereinander, am Handy alles untereinander. Kontext: apps/work/ris/neu.vorgang.
 {% endcomment %}
 
 {% block page_title %}{% if paper %}{{ paper.reference|default:paper.name|truncatechars:50 }}{% else %}Vorgang{% endif %}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 {% block brotkrumen_aktuell %}{% if paper %}<c-insight.brotkrume>{{ paper.reference|default:paper.name|truncatechars:50 }}</c-insight.brotkrume>{% endif %}{% endblock %}
 
 {% block work_header %}

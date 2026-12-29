@@ -19,7 +19,6 @@ from apps.common.mixins import WorkViewMixin
 from apps.common.params import int_param
 from apps.work.befehle import ausfuehren
 from apps.work.befehle.persoenlich import ALLE_GELESEN, GELESEN
-from apps.work.rahmen import NeueVorlageMixin
 
 from .models import Notification, NotificationType
 from .services import NotificationHub
@@ -46,19 +45,17 @@ def zeitgruppen(notifications: Iterable[Notification], jetzt: datetime | None = 
     return [{"titel": titel, "eintraege": eintraege} for titel, eintraege in gruppen if eintraege]
 
 
-class NotificationCenterView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class NotificationCenterView(WorkViewMixin, TemplateView):
     """Full notification center page."""
 
     # Nur eigene Benachrichtigungen (recipient=self.membership) – auch Gäste pollen die Glocke
     guest_allowed = True
 
-    template_name = "work/notifications/center.html"
-    neue_vorlage = "work/notifications/neu/liste.html"
+    template_name = "work/notifications/neu/liste.html"
     permission_required = None  # All members can view their notifications
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "notifications"
 
         # Get notifications with pagination
         page = int_param(self.request.GET.get("page"), 1, minimum=1)

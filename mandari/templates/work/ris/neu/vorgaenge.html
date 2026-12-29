@@ -1,17 +1,16 @@
 {% extends "work/base_work.html" %}
 {% comment %}
-Vorgänge im neuen Erscheinungsbild (Issues #852, #853; Recherche › Vorgänge): Suche über Titel und Nummer, Art und
+Vorgänge (Issues #852, #853; Recherche › Vorgänge): Suche über Titel und Nummer, Art und
 Jahr wie bisher (Parameter q, type, year, page). Die Liste ist der gemeinsame Baustein von Insight
 (c-liste.vorgaenge, mit Stand-Satz aus dem Beratungsverlauf) mit der Spalte „Für die Fraktion“: zuletzt gesetzte
 Position und Dokumente der Organisation; ohne einen Wert auf der Seite entfällt sie (fraktion_spalte), unterhalb von
-2xl steht sie wie der Stand unter dem Titel (zusatz_ab), damit die Titel nicht umbrechen. Kontext: apps/work/ris/neu.vorgaenge; die bisherige Seite bleibt work/ris/papers.html.
+2xl steht sie wie der Stand unter dem Titel (zusatz_ab), damit die Titel nicht umbrechen. Kontext: apps/work/ris/neu.vorgaenge.
 Vorlagennummern findet die Suche in jeder Schreibweise, die passende Nummer steht vorn (Issue #1102). „Suchen“ bzw. die
 Eingabetaste schickt direkt=1 mit: Bei genau einem passenden Treffer öffnet sich der Vorgang (die Auswahlfelder senden
 ohne den Button und leiten nie weiter). Fehlt die Nummer bei uns, sagt die Seite das (nummer_gesucht).
 {% endcomment %}
 
 {% block page_title %}Vorgänge{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Vorgänge" dicht

@@ -41,8 +41,7 @@ def _koerperschaft(org: Any, kennung: str) -> OParlBody:
     quelle = OParlSource.objects.create(name=f"RIS {kennung}", url=f"{RIS}/{kennung}/system")
     body = OParlBody.objects.create(external_id=f"{RIS}/{kennung}/body", source=quelle, name=f"Stadt {kennung}")
     org.body = body
-    org.work_new_design = True
-    org.save(update_fields=["body", "work_new_design"])
+    org.save(update_fields=["body"])
     return body
 
 

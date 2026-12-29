@@ -2,13 +2,11 @@
 """Liste (mit Anlage per POST) und Detail-/Protokollseite der Fraktionssitzungen."""
 
 import logging
-import uuid
 
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db.models import Count, Q
 from django.shortcuts import redirect
-from django.urls import reverse
 from django.utils import timezone
 from django.views.generic import TemplateView
 
@@ -16,7 +14,6 @@ from apps.common import local_time
 from apps.common.feldverschluesselung import treffer_im_speicher
 from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import ausfuehren, fraktionssitzungen
-from apps.work.rahmen import NeueVorlageMixin
 from apps.work.stats_text import faction_meetings_sentence
 from hub.commands import Ergebnis
 from hub.commands.problems import VALIDATION_KIND
@@ -29,10 +26,6 @@ logger = logging.getLogger(__name__)
 from ..agenda import standard_agenda_preview
 from ..sitzungsarten import sichtbar_fuer, sitzung_oder_404
 from ..visibility import can_view_internal
-from ._helpers import _get_meeting_context
-
-# Platzhalter in der Panel-URL (identisch mit PANEL_ITEM_PLACEHOLDER in frontend/alpine/faction-detail.ts)
-PANEL_ITEM_PLACEHOLDER = uuid.UUID(int=0)
 
 
 def _wants_standard_agenda(form) -> bool:
@@ -43,16 +36,14 @@ def _wants_standard_agenda(form) -> bool:
     return not form.get("standard_agenda_offered") or form.get("standard_agenda") == "on"
 
 
-class FactionMeetingListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
-    """List of faction meetings. POST creates a new meeting (from modal). Neues Erscheinungsbild: Issue #951."""
+class FactionMeetingListView(WorkViewMixin, TemplateView):
+    """List of faction meetings. POST creates a new meeting (from modal)."""
 
-    template_name = "work/faction/list.html"
-    neue_vorlage = "work/faction/neu/sitzungen.html"
+    template_name = "work/faction/neu/sitzungen.html"
     permission_required = "faction.view_public"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "faction"
 
         # Sitzungsarten (Issue #1239): nur Sitzungen, die das Mitglied sehen darf
         sichtbar = sichtbar_fuer(self.membership, FactionMeeting.objects.filter(organization=self.organization))
@@ -93,11 +84,10 @@ class FactionMeetingListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
                 "attendances", filter=Q(attendances__status__in=["confirmed", "present"]), distinct=True
             )
         )
-        if self.neue_ansicht():
-            from ..liste import mit_zahlen
+        from ..liste import mit_zahlen
 
-            # TOPs je Sitzung für die Liste nach dem Muster (Issue #1071)
-            meetings = mit_zahlen(meetings)
+        # TOPs je Sitzung für die Liste nach dem Muster (Issue #1071)
+        meetings = mit_zahlen(meetings)
 
         # Pagination
         paginator = Paginator(meetings, 15)
@@ -115,12 +105,11 @@ class FactionMeetingListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         context["stats_sentence"] = faction_meetings_sentence(context["stats"])
 
         context["status_choices"] = FactionMeeting.STATUS_CHOICES
-        if self.neue_ansicht():
-            from apps.work.meetings.neu import ZEITRAEUME
+        from apps.work.meetings.neu import ZEITRAEUME
 
-            # Zeitraum als drei Textlinks (Issue #951), dieselben Werte wie bisher
-            context["zeitraeume"] = ZEITRAEUME
-            context.update(self._muster_kontext(context, time_filter, today_start))
+        # Zeitraum als drei Textlinks (Issue #951), dieselben Werte wie bisher
+        context["zeitraeume"] = ZEITRAEUME
+        context.update(self._muster_kontext(context, time_filter, today_start))
 
         # Teilnahmenachweis (Issue #68): Standard-Zeitraum + Sammel-Export-Recht
         from datetime import date as _date
@@ -228,64 +217,31 @@ def _anlegen_meldung(ergebnis: Ergebnis) -> str:
 
 
 class FactionMeetingDetailView(WorkViewMixin, TemplateView):
-    """Combined detail + protocol page."""
+    """Seite einer Sitzung, je Zustand mit eigener Vorlage (``get_context_data``)."""
 
-    template_name = "work/faction/detail.html"
     permission_required = "faction.view_public"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "faction"
 
         meeting = sitzung_oder_404(self.membership, self.organization, kwargs.get("meeting_id"))
 
-        # Neue Sitzungsansicht der laufenden Sitzung (Issue #874) hinter dem Schalter der Organisation;
-        # ``?ansicht=bisher`` öffnet weiterhin die bisherige Seite mit allen Funktionen
+        # Je Zustand eine Seite: laufend (Issue #874), nach der Sitzung (abgeschlossen, abgesagt), sonst die
+        # Vorbereitung (Entwurf, geplant, eingeladen; Issue #1071)
+        from .. import protokoll as protokoll_logik
         from .. import sitzung
-        from . import session
+        from .. import vorbereiten as vorbereiten_logik
+        from . import protokoll, session, vorbereiten
 
-        if sitzung.zeigt_sitzungsansicht(meeting, self.request.GET.get("ansicht")):
+        if sitzung.laeuft(meeting):
             self.template_name = session.SEITE
             context.update(session.seiten_kontext(self, meeting, self.request.GET.get("top")))
-            return context
-
-        # Vor der Sitzung (Entwurf, geplant, eingeladen) die Seite nach dem Muster (Issue #1071, Schritt 2)
-        from .. import vorbereiten as vorbereiten_logik
-        from . import vorbereiten
-
-        if vorbereiten_logik.zeigt_vorbereitung(meeting, self.request.GET.get("ansicht")):
-            self.template_name = vorbereiten_logik.SEITE
-            context.update(vorbereiten.seiten_kontext(self, meeting, self.request))
-            return context
-
-        # Nach der Sitzung (abgeschlossen, abgesagt) die Seite nach dem Muster (Issue #1071, Schritt 3)
-        from .. import protokoll as protokoll_logik
-        from . import protokoll
-
-        if protokoll_logik.zeigt_protokoll(meeting, self.request.GET.get("ansicht")):
+        elif protokoll.ist_nach_der_sitzung(meeting):
             self.template_name = protokoll_logik.SEITE
             context.update(protokoll.seiten_kontext(self, meeting, self.request))
-            return context
-
-        context.update(_get_meeting_context(self, meeting))
-        # Versandergebnis und Hinweis auf die Testmail wie auf der neuen Seite (Issue #855)
-        context.update(vorbereiten_logik.bisherige_ansicht(meeting, self.membership))
-        # Konfiguration der Alpine-Komponente `factionDetail` (frontend/alpine/faction-detail.ts):
-        # Panel-URL mit Platzhalter-UUID, die clientseitig durch die TOP-ID ersetzt wird; Aktions-URL für die
-        # Löschdialoge, die ihre Folgen beim Öffnen laden (Issue #897)
-        context["detail_config"] = {
-            "actionUrl": reverse(
-                "work:faction_action", kwargs={"org_slug": self.organization.slug, "meeting_id": meeting.id}
-            ),
-            "panelUrlTemplate": reverse(
-                "work:faction_item_panel",
-                kwargs={
-                    "org_slug": self.organization.slug,
-                    "meeting_id": meeting.id,
-                    "item_id": PANEL_ITEM_PLACEHOLDER,
-                },
-            ),
-        }
+        else:
+            self.template_name = vorbereiten_logik.SEITE
+            context.update(vorbereiten.seiten_kontext(self, meeting, self.request))
         return context
 
 

@@ -2,15 +2,13 @@
  * Support (Alpine-Komponente, #172): neues Ticket mit Dateianhängen. Vorher Inline-Skript des Templates.
  *
  * - `ticketForm`: Dateiauswahl (höchstens MAX_FILES, je Datei höchstens MAX_FILE_BYTES).
- *   Markup: `templates/work/support/create.html`. Die frühere Artikelsuche der Wissensdatenbank
- *   entfällt; die Seite verweist auf die Anwenderdokumentation (#589). Im neuen Erscheinungsbild
- *   (`templates/work/support/neu/neu.html`, #951) steuert `ziehen` die Ablagefläche von c-form.datei.
+ *   Markup: `templates/work/support/neu/neu.html`; `ziehen` steuert die Ablagefläche von c-form.datei. Die Seite
+ *   verweist auf die Anwenderdokumentation (#589).
  * - `ticketVerlauf`: Nachrichten eines Tickets, nachgeladen nach dem Echtzeit-Hinweis `support.<ticket>`
- *   (`hx-trigger="echtzeit"` im neuen Erscheinungsbild, Issue #1821; die bisherige Seite alle fünf Sekunden). Ohne
- *   Echtzeit-Verbindung (Proxy ohne WebSocket, Ausfall) lädt auch das neue Erscheinungsbild alle fünf Sekunden. Nach einer
+ *   (`hx-trigger="echtzeit"`, Issue #1821). Ohne Echtzeit-Verbindung (Proxy ohne WebSocket, Ausfall) lädt die Seite
+ *   den Verlauf alle fünf Sekunden. Nach einer
  *   Antwort mit `X-Message-Count` setzt die Komponente `count` in `hx-get` neu, damit der Server bei unverändertem
- *   Stand 204 antwortet. Vorher Inline-Skript in `templates/work/support/detail.html`; Markup dort und in
- *   `templates/work/support/neu/ticket.html` (#951).
+ *   Stand 204 antwortet. Markup: `templates/work/support/neu/ticket.html`.
  */
 
 import { defineComponent } from '../js/alpine/component'
@@ -18,7 +16,7 @@ import { EREIGNIS, echtzeitVerbunden } from '../js/echtzeit'
 
 export const MAX_FILES = 5
 export const MAX_FILE_BYTES = 10 * 1024 * 1024
-/** Nachladen des Verlaufs ohne Echtzeit-Verbindung (wie die bisherige Seite) */
+/** Nachladen des Verlaufs ohne Echtzeit-Verbindung */
 export const OHNE_VERBINDUNG_MS = 5000
 
 /** Dateigröße lesbar: B, KB, MB. */

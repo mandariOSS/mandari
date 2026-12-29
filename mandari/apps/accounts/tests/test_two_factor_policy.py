@@ -517,7 +517,9 @@ class TestSettingsToggles:
         assert response.status_code == 302
         organization.refresh_from_db()
         assert organization.require_2fa
-        page = client.get(reverse("work:organization", kwargs={"org_slug": organization.slug}))
+        page = client.get(
+            reverse("work:organization", kwargs={"org_slug": organization.slug}), {"bereich": "sicherheit"}
+        )
         assert page.status_code == 200
         assert 'name="require_2fa"' in page.content.decode()
 

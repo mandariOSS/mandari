@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Einstellungen der Benachrichtigungen im neuen Erscheinungsbild (Issue #1987): eine Auswahl für E-Mails, je Art drei Wege.
+Einstellungen der Benachrichtigungen (Issue #1987): eine Auswahl für E-Mails, je Art drei Wege.
 
 Gesperrte Kästchen schickt der Browser nicht mit. Was gerade nicht wählbar ist, darf Speichern deshalb nicht abwählen.
 """
@@ -27,8 +27,6 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture
 def mitglied(org: Any, make_member: Any) -> Any:
-    org.work_new_design = True
-    org.save(update_fields=["work_new_design"])
     return make_member(org, ["dashboard.view", "faction.view"], email="mitglied@example.org")
 
 

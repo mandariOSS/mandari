@@ -1,14 +1,13 @@
 {% extends "work/base_work.html" %}
 {% load befehle %}
 {% comment %}
-Mein Profil › Abwesenheit und Stellvertretung im neuen Erscheinungsbild (Issue #951, Teilpaket 4): Stand als Punkt mit
+Mein Profil › Abwesenheit und Stellvertretung (Issue #951, Teilpaket 4): Stand als Punkt mit
 Text, Formular „Abwesenheit eintragen“ (action=create_absence) ohne Kasten, geplante und vergangene Abwesenheiten sowie
 eigene Stellvertretungen als Listen mit Linien – keine Farbkästen und Pillen. Stornieren wie bisher
-(action=cancel_absence, absence_id). Kontext: ProfileAbsenceView; die bisherige Seite bleibt work/profile/absence.html.
+(action=cancel_absence, absence_id). Kontext: ProfileAbsenceView.
 {% endcomment %}
 
 {% block page_title %}Abwesenheit{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Mein Profil" dicht data-testid="profil-kopf"

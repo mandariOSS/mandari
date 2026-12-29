@@ -3,7 +3,7 @@
 „Was ist neu?“ in Work und der Hinweis auf die Version in der Seitenleiste (Issue #1463).
 
 Geprüft wird die Datei ``apps/work/neuigkeiten.toml`` (Pflichtfelder, Bereich, Längen, Anrede, ein Tag je Version und
-derselbe Tag wie in der CHANGELOG.md), die Gliederung je Version und Bereich, die Seite in beiden Erscheinungsbildern, die Zeile mit der Version und der Punkt daneben:
+derselbe Tag wie in der CHANGELOG.md), die Gliederung je Version und Bereich, die Seite, die Zeile mit der Version und der Punkt daneben:
 Er steht, bis die Person das Neueste gesehen hat, und kommt mit einem neuen Eintrag wieder.
 """
 
@@ -32,13 +32,6 @@ VERSION = portal.mandari_version()
 def person(org: Any, make_member: Any) -> Any:
     """Mitglied ohne besondere Rechte: Die Seite braucht keines."""
     return make_member(org, ["dashboard.view"], email="nora@example.org")
-
-
-@pytest.fixture(params=[False, True], ids=["bisher", "neu"])
-def erscheinungsbild(request: pytest.FixtureRequest, org: Any) -> bool:
-    org.work_new_design = request.param
-    org.save(update_fields=["work_new_design"])
-    return bool(request.param)
 
 
 def _seite(org: Any) -> str:
@@ -159,13 +152,12 @@ def test_falscher_aufbau_ist_ein_fehler_der_datei(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_seite_nennt_version_und_neuerungen(org: Any, person: Any, client_for: Any, erscheinungsbild: bool) -> None:
+def test_seite_nennt_version_und_neuerungen(org: Any, person: Any, client_for: Any) -> None:
     antwort = client_for(person.user).get(_seite(org))
 
     assert antwort.status_code == 200
     html = antwort.content.decode()
-    vorlage = "work/neuigkeiten/neu/seite.html" if erscheinungsbild else "work/neuigkeiten/seite.html"
-    assert vorlage in [t.name for t in antwort.templates]
+    assert "work/neuigkeiten/neu/seite.html" in [t.name for t in antwort.templates]
     assert "Was ist neu?" in html and f"Sie arbeiten mit Version {VERSION}." in html
     # Je Version ein Abschnitt, darin die Bereiche in der Reihenfolge der Datei und darin genau ihre Einträge
     versionen = neuigkeiten.versionen()
@@ -220,9 +212,7 @@ def test_kaputte_datei_bricht_keine_seite(
 # ---------------------------------------------------------------------------
 
 
-def test_seitenleiste_nennt_die_version_mit_link(
-    org: Any, person: Any, client_for: Any, erscheinungsbild: bool
-) -> None:
+def test_seitenleiste_nennt_die_version_mit_link(org: Any, person: Any, client_for: Any) -> None:
     html = client_for(person.user).get(_start(org)).content.decode()
 
     treffer = re.search(
@@ -231,13 +221,11 @@ def test_seitenleiste_nennt_die_version_mit_link(
     assert treffer, "Zeile mit der Version"
     assert treffer.group(1) == _seite(org)
     assert treffer.group(2) == f"Version {VERSION}: Was ist neu?"
-    # Am Handy steht derselbe Weg im Blatt „Mehr“ (nur im neuen Erscheinungsbild; im bisherigen ist es die Seitenleiste)
-    assert ('data-testid="work-version-mobil"' in html) == erscheinungsbild
+    # Am Handy steht derselbe Weg im Blatt „Mehr“
+    assert 'data-testid="work-version-mobil"' in html
 
 
-def test_punkt_steht_bis_die_seite_geoeffnet_wurde(
-    org: Any, person: Any, client_for: Any, erscheinungsbild: bool
-) -> None:
+def test_punkt_steht_bis_die_seite_geoeffnet_wurde(org: Any, person: Any, client_for: Any) -> None:
     person.user.settings = {"anderes": {"bleibt": True}}
     person.user.save(update_fields=["settings"])
     kunde = client_for(person.user)
@@ -276,7 +264,7 @@ def test_seite_schreibt_nur_wenn_sich_der_stand_aendert(
         assert not neuigkeiten.ungesehen(person.user)
 
 
-def test_gaeste_sehen_keine_zeile_mit_der_version(org: Any, client_for: Any, erscheinungsbild: bool) -> None:
+def test_gaeste_sehen_keine_zeile_mit_der_version(org: Any, client_for: Any) -> None:
     gast = cast(Any, factories.MembershipFactory)(organization=org, is_guest=True, roles=[])
 
     html = client_for(gast.user).get(reverse("work:guest_documents", kwargs={"org_slug": org.slug})).content.decode()

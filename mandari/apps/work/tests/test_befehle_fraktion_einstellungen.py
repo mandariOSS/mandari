@@ -675,10 +675,7 @@ def test_doppelt_gesendetes_formular_wirkt_einmal(org: Any, vorsitz: Any, reihe:
     assert FactionAuditLog.objects.filter(model_name="FactionMeetingException", action="create").count() == 1
 
 
-@pytest.mark.parametrize("vorlage", ["neu", "bisher"])
-def test_formulare_tragen_den_idempotenzschluessel(org: Any, vorsitz: Any, reihe: Any, vorlage: str) -> None:
-    org.work_new_design = vorlage == "neu"
-    org.save(update_fields=["work_new_design"])
+def test_formulare_tragen_den_idempotenzschluessel(org: Any, vorsitz: Any, reihe: Any) -> None:
     client = Client()
     client.force_login(vorsitz.user)
 

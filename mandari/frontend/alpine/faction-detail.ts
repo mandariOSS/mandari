@@ -8,8 +8,8 @@
  * `<dialog>`, Issue #897) laden ihre Folgen beim Öffnen frisch vom Server.
  * Die Konfiguration kommt aus dem View per `{{ detail_config|json_script:"faction-detail-config" }}`.
  *
- * Markup: `templates/work/faction/detail.html`, die `partials/_detail_*`-Partials und für die laufende Sitzung
- * `sitzung/_verwalten.html` (Issue #1773).
+ * Markup: `templates/work/faction/neu/` (vor und nach der Sitzung) und für die laufende Sitzung
+ * `templates/work/faction/sitzung/_verwalten.html` (Issue #1773).
  */
 
 import { defineComponent } from '../js/alpine/component'
@@ -51,7 +51,7 @@ function errorMessage(xhr: XMLHttpRequest | undefined): string {
 }
 
 /**
- * Fehlermeldung als Hinweis (Toast-Container beider Rahmen). Nicht beim automatischen Speichern: Das TOP-Panel erklärt
+ * Fehlermeldung als Hinweis (Toast-Container). Nicht beim automatischen Speichern: Das TOP-Panel erklärt
  * den Fehler selbst (frontend/alpine/autosave-anzeige.ts, #854), ein Toast daneben wäre dieselbe Meldung noch einmal.
  */
 function showHtmxError(event: Event): void {
@@ -81,13 +81,32 @@ function openDeleteDialog(dialogId: string, bodyId: string, url: string, values:
 
 /** Woher das Panel geöffnet wurde: Dorthin geht der Fokus beim Schließen zurück */
 let fokusVorPanel: Element | null = null
+/** Kennung der TOP-Zeile, in der der Auslöser stand (Tagesordnung vor der Sitzung) */
+let zeileVorPanel = ''
 
+function fokusMerken(): void {
+  fokusVorPanel = document.activeElement
+  zeileVorPanel = fokusVorPanel?.closest('[data-testid="fs-top"]')?.id ?? ''
+}
+
+/**
+ * Fokus zurück auf den Auslöser. Hat ein Neuaufbau ihn ersetzt oder war er ein Menüpunkt, der jetzt verborgen ist,
+ * dann auf den Menüknopf derselben TOP-Zeile bzw. auf „Bearbeiten“ im Kopf des TOPs der laufenden Sitzung.
+ */
 function fokusZurueck(): void {
-  const vorher = fokusVorPanel
+  const zeile = zeileVorPanel ? document.getElementById(zeileVorPanel) : null
+  const ziele = [
+    fokusVorPanel?.isConnected ? fokusVorPanel : null,
+    zeile?.querySelector('[aria-haspopup="menu"]') ?? null,
+    document.querySelector('[data-testid="fs-top-bearbeiten"]'),
+  ]
   fokusVorPanel = null
-  // Hat ein Neuaufbau (TOP der laufenden Sitzung) den Knopf ersetzt, steht derselbe Knopf neu im Kopf des TOPs
-  const ziel = vorher?.isConnected ? vorher : document.querySelector('[data-testid="fs-top-bearbeiten"]')
-  if (ziel instanceof HTMLElement) ziel.focus({ preventScroll: true })
+  zeileVorPanel = ''
+  for (const ziel of ziele) {
+    if (!(ziel instanceof HTMLElement) || ziel === document.body) continue
+    ziel.focus({ preventScroll: true })
+    if (document.activeElement === ziel) return
+  }
 }
 
 export const factionDetail = defineComponent(() => ({
@@ -127,7 +146,7 @@ export const factionDetail = defineComponent(() => ({
 
   openItemPanel(itemId: string) {
     // Unterpunkte öffnen sich im selben Panel: Der Fokus geht danach trotzdem dorthin zurück, wo es zuerst aufging
-    if (!this.openPanel) fokusVorPanel = document.activeElement
+    if (!this.openPanel) fokusMerken()
     this.panelItemId = itemId
     this.openPanel = true
     this.$nextTick(() => this.$refs.panel?.focus({ preventScroll: true }))

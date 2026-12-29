@@ -399,8 +399,6 @@ def test_gleicher_text_mit_veraltetem_stand_ist_kein_konflikt(vorsitz: Any, top:
 def test_speichern_ohne_verbindung_laesst_neu_aufbauen(
     vorsitz: Any, org: Any, meeting: Any, top: Any, client_for: Any
 ) -> None:
-    org.work_new_design = True
-    org.save(update_fields=["work_new_design"])
     client = client_for(vorsitz.user)
     aktion = reverse("work:faction_session_action", kwargs={"org_slug": org.slug, "meeting_id": meeting.pk})
 
@@ -544,8 +542,6 @@ def test_live_speichern_mit_veraltetem_stand_ueberschreibt_nichts(vorsitz: Any, 
 def test_seite_der_laufenden_sitzung_schaltet_live_ein(
     org: Any, vorsitz: Any, mitglied: Any, meeting: Any, top: Any, client_for: Any
 ) -> None:
-    org.work_new_design = True
-    org.save(update_fields=["work_new_design"])
     seite = reverse("work:faction_detail", kwargs={"org_slug": org.slug, "meeting_id": meeting.pk})
 
     html = client_for(vorsitz.user).get(f"{seite}?top={top.pk}").content.decode()

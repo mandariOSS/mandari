@@ -20,7 +20,6 @@ from apps.common.feldverschluesselung import sortiert
 from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import ausfuehren
 from apps.work.befehle.aufgaben import ANLEGEN, ERLEDIGEN, STATUS_AENDERN, VERSCHIEBEN
-from apps.work.rahmen import NeueVorlageMixin, fragment_neu
 from hub.commands import Ergebnis
 
 from .. import anfrage, selectors
@@ -33,16 +32,14 @@ logger = logging.getLogger(__name__)
 TASK_URL_PLACEHOLDER = "00000000-0000-0000-0000-000000000000"
 
 
-class TaskListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class TaskListView(WorkViewMixin, TemplateView):
     """Kanban board view for tasks."""
 
-    template_name = "work/tasks/list.html"
-    neue_vorlage = "work/tasks/neu/board.html"
+    template_name = "work/tasks/neu/board.html"
     permission_required = "tasks.view"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "tasks"
 
         params = self.request.GET
         view_mode = params.get("view", "my")
@@ -191,9 +188,7 @@ class TaskBoardAPIView(WorkViewMixin, View):
 
         if self.is_htmx:
             context = {"task": task, "organization": self.organization}
-            # Das Board im neuen Erscheinungsbild fordert seine Karten an (hx-headers, Issue #951)
-            karte = "work/tasks/neu/_karte.html" if fragment_neu(request) else "work/tasks/_card.html"
-            card_html = render_to_string(karte, context, request=request)
+            card_html = render_to_string("work/tasks/neu/_karte.html", context, request=request)
             counts = selectors.column_counts(self.organization)
             counts_html = render_to_string("work/tasks/_column_counts_oob.html", counts, request=request)
             response = HttpResponse(card_html + counts_html)

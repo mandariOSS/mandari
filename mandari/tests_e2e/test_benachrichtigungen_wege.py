@@ -27,24 +27,17 @@ pytestmark = pytest.mark.django_db(transaction=True)
 
 
 @pytest.fixture
-def vorsitz(admin: Any) -> Any:
-    admin.organization.work_new_design = True
-    admin.organization.save(update_fields=["work_new_design"])
-    return admin
-
-
-@pytest.fixture
-def basis(page: Any, live_server: Any, vorsitz: Any) -> Iterator[str]:
+def basis(page: Any, live_server: Any, admin: Any) -> Iterator[str]:
     page.goto(f"{live_server.url}/accounts/login/")
     wait_for_bundle(page)
-    page.fill("input[name=email]", vorsitz.user.email)
+    page.fill("input[name=email]", admin.user.email)
     page.fill("input[name=password]", ADMIN_PASSWORD)
     page.click("button[type=submit]")
     page.wait_for_load_state("networkidle")
-    yield f"{live_server.url}/work/{vorsitz.organization.slug}"
+    yield f"{live_server.url}/work/{admin.organization.slug}"
 
 
-def test_wege_einstellen(page: Any, basis: str, vorsitz: Any, axe: Any, problems: BrowserProblems) -> None:
+def test_wege_einstellen(page: Any, basis: str, admin: Any, axe: Any, problems: BrowserProblems) -> None:
     page.goto(f"{basis}/profile/notifications/")
     wait_for_bundle(page)
     wait_for_component(page, "benachrichtigungsWege")
@@ -81,7 +74,7 @@ def test_wege_einstellen(page: Any, basis: str, vorsitz: Any, axe: Any, problems
     page.get_by_label("Von", exact=True).fill("21:30")
     with page.expect_navigation():
         page.get_by_role("button", name="Speichern").click()
-    prefs = NotificationPreference.objects.get(membership=vorsitz)
+    prefs = NotificationPreference.objects.get(membership=admin)
     assert (prefs.email_enabled, prefs.email_digest) == (True, "daily")
     assert prefs.quiet_hours_enabled and f"{prefs.quiet_hours_start:%H:%M}" == "21:30"
     assert prefs.gewaehlt("task_assigned", "email") is False and prefs.gewaehlt("task_comment", "email") is True
@@ -93,9 +86,9 @@ def test_wege_einstellen(page: Any, basis: str, vorsitz: Any, axe: Any, problems
 
 
 def test_push_ausgeschaltet_und_eigener_mailweg(
-    page: Any, basis: str, vorsitz: Any, axe: Any, problems: BrowserProblems
+    page: Any, basis: str, admin: Any, axe: Any, problems: BrowserProblems
 ) -> None:
-    NotificationPreference.objects.update_or_create(membership=vorsitz, defaults={"push_enabled": False})
+    NotificationPreference.objects.update_or_create(membership=admin, defaults={"push_enabled": False})
     page.goto(f"{basis}/profile/notifications/")
     wait_for_bundle(page)
     wait_for_component(page, "benachrichtigungsWege")
@@ -113,22 +106,22 @@ def test_push_ausgeschaltet_und_eigener_mailweg(
     freigabe.uncheck()
     with page.expect_navigation():
         page.get_by_role("button", name="Speichern").click()
-    prefs = NotificationPreference.objects.get(membership=vorsitz)
+    prefs = NotificationPreference.objects.get(membership=admin)
     assert prefs.push_enabled is True and prefs.gewaehlt("faction_inv_release", "email") is False
     expect(page.get_by_role("checkbox", name="Push für")).to_have_count(0)
     problems.assert_clean("Push einschalten")
 
 
-def test_glocke_meldet_als_gelesen(page: Any, basis: str, vorsitz: Any, axe: Any, problems: BrowserProblems) -> None:
-    ziel = f"/work/{vorsitz.organization.slug}/team/"
+def test_glocke_meldet_als_gelesen(page: Any, basis: str, admin: Any, axe: Any, problems: BrowserProblems) -> None:
+    ziel = f"/work/{admin.organization.slug}/team/"
     mit_ziel = Notification.objects.create(
-        recipient=vorsitz, notification_type="member_joined", title="Neues Mitglied", message="Mira", link=ziel
+        recipient=admin, notification_type="member_joined", title="Neues Mitglied", message="Mira", link=ziel
     )
     ohne_ziel = Notification.objects.create(
-        recipient=vorsitz, notification_type="system_message", title="Wartung am Sonntag", message="Ab 6 Uhr."
+        recipient=admin, notification_type="system_message", title="Wartung am Sonntag", message="Ab 6 Uhr."
     )
     # Die Seite nach der Anmeldung hat die Zahl schon abgerufen (30 Sekunden im Cache); NotificationHub.send verwürfe sie
-    NotificationHub.invalidate_count_cache(vorsitz)  # type: ignore[no-untyped-call]
+    NotificationHub.invalidate_count_cache(admin)  # type: ignore[no-untyped-call]
     page.goto(f"{basis}/tasks/")
     wait_for_bundle(page)
     glocke = page.get_by_role("button", name="Benachrichtigungen, 2 ungelesen")

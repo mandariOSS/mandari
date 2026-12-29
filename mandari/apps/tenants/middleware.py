@@ -67,11 +67,12 @@ class OrganizationMiddleware:
             # Get membership if user is authenticated
             if request.user.is_authenticated:
                 try:
-                    membership = (
-                        Membership.objects.select_related("organization")
-                        .prefetch_related("roles__permissions", "individual_permissions", "denied_permissions")
-                        .get(user=request.user, organization=organization, is_active=True)
-                    )
+                    membership = Membership.objects.prefetch_related(
+                        "roles__permissions", "individual_permissions", "denied_permissions"
+                    ).get(user=request.user, organization=organization, is_active=True)
+                    # Beide liegen schon vor: Namen, Kommune und Partei brauchen so keine weitere Abfrage
+                    membership.organization = organization
+                    membership.user = request.user
                     request.membership = membership
                 except Membership.DoesNotExist:
                     # User is not a member of this organization

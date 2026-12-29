@@ -176,7 +176,7 @@ Ein Bereich trägt seine Themen und sagt, wie er sich auffrischt:
 - Wiederverbinden nach 1, 2, 5, 10, 30 und 60 Sekunden, jeweils ±50 % gestreut. Ohne Anmeldung (4401) und bei zu
   vielen Nachrichten (4429, mehr als 30 je Minute) kein neuer Versuch; nach dem Ende der Sitzung (4440) einer.
 - Die Glocke fragt ihren Zähler nur noch alle 30 Sekunden ab, solange keine Echtzeit-Verbindung besteht, der Stand des
-  Datenexports ebenso alle 3 Sekunden und der Support-Verlauf alle 5 Sekunden (die bisherige Seite des Supports immer).
+  Datenexports ebenso alle 3 Sekunden und der Support-Verlauf alle 5 Sekunden.
 - Der Zugriff auf nichtöffentliche Dokumente wird beim Nachladen höchstens alle 10 Minuten je Person und Dokument
   protokolliert (wie die Live-Kollaboration), sonst bei jedem Abruf.
 - Die Rolle `web-public` (Bürgerportal) hat keine WebSocket-Routen. Dort fragt die Sitzungsseite eine
@@ -187,7 +187,7 @@ Ein Bereich trägt seine Themen und sagt, wie er sich auffrischt:
 Unter dem Titel einer Seite steht „Gerade hier: Anna Muster und Bert Beispiel“, solange andere aus derselben
 Organisation bzw. demselben Mandanten die Seite offen haben. Hat jemand dort ungespeicherte Eingaben in einem Formular,
 das man selbst auch gerade offen hat, steht über dem Formular „Anna Muster bearbeitet das gerade auch.“ Die Zeile
-gibt es auf der Fraktionssitzung (vor, während und nach der Sitzung, beide Erscheinungsbilder), dem Termin und in
+gibt es auf der Fraktionssitzung (vor, während und nach der Sitzung), dem Termin und in
 Session auf Sitzung und Vorlage (beide Erscheinungsbilder). Listen haben keine Anwesenheit; der Dokument-Editor zeigt
 seine eigene aus der Live-Kollaboration.
 
@@ -201,7 +201,7 @@ seine eigene aus der Live-Kollaboration.
   den verborgenen Feldern ohne CSRF, Idempotenzschlüssel und `geladen_*`), 16 Zeichen. Formulare mit demselben Ziel
   (die Fraktionssitzung schickt fast alles an `faction_action`) unterscheiden sich so über ihre verborgenen Felder;
   wo das nicht reicht, bekommen sie einen festen `data-echtzeit-formular` (TOP hinzufügen öffentlich/nichtöffentlich,
-  im bisherigen Erscheinungsbild mit demselben Schlüssel am Dialog „TOP hinzufügen“, erneut terminieren in der
+  erneut terminieren in der
   Beratungsfolge, Termin bearbeiten). Die Zeile zeigt eine Liste nur für den Raum, in dem die Seite gerade ist (`raum`
   der Nachricht): Nach einem Wechsel erscheinen die Namen des alten Raums nicht mehr.
 - **Server:** Der Consumer prüft, ob das Thema abonniert ist (dieselben Rechte wie für Hinweise, nach 60 Sekunden neu,
@@ -257,9 +257,8 @@ seine eigene aus der Live-Kollaboration.
 | Datenschutz und Auslauf | Stand des Datenexports | `ich.datenexport` |
 | Dokumentenliste und Papierkorb | Kopfband, Ablage (Auswahl, offene Dialoge und Ziehen halten an) | `dokumente.<organisation>`, `ich.dokumente` |
 | Mitglieder, Seite eines Mitglieds, Rollen | Kopfband, Inhalt | `mitglieder.<organisation>` |
-| „Mit uns geteilt“ | ganze Seite (beide Erscheinungsbilder; keine Themen für Gäste) | `geteilt.<organisation>`, `geteilt_partei.<partei>` (nur bestätigte Partei), `ich.geteilt` |
-| Start (neues Erscheinungsbild) | Kopf und „Nächste Sitzungen“ (mit Sitzungen aus dem RIS und Vorbereitungsstand); „Neu in Ihren Gremien“; „Für Sie“ | `fraktionssitzungen.<organisation>`, `vorbereitung.<organisation>`, `ris_sitzungen.<kommune>`; `ich.start`, `ich.aufgaben`, `ich.dokumente` |
-| Start (bisheriges Erscheinungsbild) | Sitzungen, Aufgaben und Dokumente | `fraktionssitzungen`, `aufgaben`, `dokumente` der Organisation, `ris_sitzungen.<kommune>`, `ich.aufgaben`, `ich.dokumente` |
+| „Mit uns geteilt“ | ganze Seite (keine Themen für Gäste) | `geteilt.<organisation>`, `geteilt_partei.<partei>` (nur bestätigte Partei), `ich.geteilt` |
+| Start | Kopf und „Nächste Sitzungen“ (mit Sitzungen aus dem RIS und Vorbereitungsstand); „Neu in Ihren Gremien“; „Für Sie“ | `fraktionssitzungen.<organisation>`, `vorbereitung.<organisation>`, `ris_sitzungen.<kommune>`; `ich.start`, `ich.aufgaben`, `ich.dokumente` |
 | Alle Work-Seiten | Glocke und Zähler | `ich.benachrichtigungen` |
 | Session: Sitzungscockpit | ganzes Cockpit (Alpine hört auf das Ereignis und holt seinen Stand) | `gremiensitzung.<uuid>` |
 | Session: Sitzung | Kopfband, Tagesordnung, Anwesenheit, Angaben, Niederschrift | `gremiensitzung.<uuid>` |

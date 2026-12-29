@@ -90,8 +90,6 @@ def _zustellen(page: Any, live_server: Any, daten: dict[str, Any]) -> None:
 
 def test_einschalten_und_mitteilung(page: Any, live_server: Any, admin: Any, dienst: Pushdienst) -> None:
     org = admin.organization
-    org.work_new_design = True
-    org.save(update_fields=["work_new_design"])
     geraet = Browser()
     page.add_init_script(f"({ABONNEMENT})({json.dumps(geraet.abo())})")
     page.goto(f"{live_server.url}/accounts/login/")

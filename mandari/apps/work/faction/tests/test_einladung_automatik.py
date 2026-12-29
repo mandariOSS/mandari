@@ -147,7 +147,7 @@ def test_sitzungsansicht_nennt_den_automatischen_versand(
 
     html = client_for(vorsitz.user).get(url).content.decode()
 
-    assert "Einladung geht automatisch am Fr, 23.10.2026 18:00 Uhr raus" in html
+    assert "Automatisch am" in html
     assert "Einladungsversand freigeben" not in html, "keine Freigabe nötig"
 
 
@@ -319,13 +319,13 @@ def test_zusage_nur_wenn_eingeschaltet(org: Any, make_member: Any, client_for: A
     url = reverse("work:faction_action", kwargs={"org_slug": org.slug, "meeting_id": meeting.id})
     detail = reverse("work:faction_detail", kwargs={"org_slug": org.slug, "meeting_id": meeting.id})
 
-    assert "Meine Teilnahme" not in client.get(detail).content.decode()
+    assert 'value="respond"' not in client.get(detail).content.decode()
     response = client.post(url, {"action": "respond", "status": "confirmed"})
     assert response.status_code == 403
     assert FactionAttendance.objects.get(meeting=meeting, membership=mitglied).status == "invited"
 
     FactionMeeting.objects.filter(pk=meeting.pk).update(rsvp_enabled=True)
-    assert "Meine Teilnahme" in client.get(detail).content.decode()
+    assert 'value="respond"' in client.get(detail).content.decode()
     client.post(url, {"action": "respond", "status": "confirmed"})
     assert FactionAttendance.objects.get(meeting=meeting, membership=mitglied).status == "confirmed"
 
@@ -360,14 +360,14 @@ def test_ausschalten_laesst_vorhandene_zu_und_absagen_unveraendert_und_sichtbar(
     assert meeting.rsvp_enabled is False
     assert _teilnahmen(meeting) == vorher
     html = leser.get(detail).content.decode()
-    assert "Meine Teilnahme" not in html
+    assert 'value="respond"' not in html
     assert "Zugesagt" in html and "Abgesagt" in html, "Rückmeldungen bleiben in der Teilnehmerliste sichtbar"
 
     vorsitz.post(action, {**felder, "rsvp_field": "1", "rsvp_enabled": "on"})
     meeting.refresh_from_db()
     assert meeting.rsvp_enabled is True
     assert _teilnahmen(meeting) == vorher
-    assert "Meine Teilnahme" in leser.get(detail).content.decode()
+    assert 'value="respond"' in leser.get(detail).content.decode()
 
 
 @pytest.mark.django_db

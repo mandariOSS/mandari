@@ -174,8 +174,8 @@ html {
 }
 
 
-/* ---- Neuer Rahmen von Work (Issue #852, templates/work/base_work_neu.html) ------------------------------------
-   Nur unter html[data-rahmen="neu"]; der bisherige Rahmen (work/base_work_alt.html) bringt seine Regeln selbst mit.
+/* ---- Rahmen von Work (Issue #852, templates/work/base_work.html) ----------------------------------------------
+   Nur unter html[data-rahmen="neu"] (Work und Sitzungsdienst).
    Kopfzeile, Kopfband, Reiter und Inhalt enden bei derselben Breite wie Insight (116rem samt Rand, #841): Der Rand
    wächst auf breiten Bildschirmen, damit Inhalt und Kopf mittig stehen und links bündig bleiben – auch auf Seiten,
    die ihren Kopf selbst setzen. */
@@ -220,7 +220,7 @@ html {
   color: color-mix(in srgb, var(--raum-farbe, #4f46e5) 30%, white);
 }
 
-/* Schmale Leiste (Seitenleiste einklappen, wie im bisherigen Rahmen): nur Symbole, Beschriftungen bleiben für
+/* Schmale Leiste (Seitenleiste einklappen): nur Symbole, Beschriftungen bleiben für
    Bildschirmleser. Zustand aus localStorage „sidebarCollapsed“ (frontend/alpine/work-rahmen.ts). */
 @media (min-width: 1024px) {
   [data-rahmen="neu"][data-leiste="schmal"] .rahmen-leiste {
@@ -288,7 +288,7 @@ html {
    Svens Wahl E1+E2 (05.10.2026): eine Kopfzeile (Titel, Stand, Menü, Ablaufleiste), eine Werkzeugleiste, darunter
    Gliederung | Text | Kommentare am Rand. Der Text nutzt die Breite (Lesespalte 46rem, ab 1.800 px 40em bei 17 px),
    der Rand wächst mit, damit auf breiten Bildschirmen keine großen Leerflächen bleiben (#841). Alles unter .ke-editor;
-   die Grundstile des Editors (Marken, Tabellen, Popups) kommen weiter aus _editor_styles.html. */
+   die Grundstile des Editors (Marken, Tabellen, Popups) stehen in work-editor.css. */
 .ke-editor {
   --ke-dok: 16px;
   --ke-linie: var(--border);
@@ -847,11 +847,6 @@ input.ke-titel:focus {
 .ke-editor:not(.ke-seiten) #editor-container .tiptap h3 {
   @apply text-base font-semibold mt-5 mb-1;
 }
-.ke-editor:not(.ke-seiten) .letterhead-canvas,
-.ke-editor:not(.ke-seiten) .letterhead-html-preview,
-.ke-editor:not(.ke-seiten) #editor-container .tiptap .page-gap {
-  display: none;
-}
 /* Seitenansicht mit echten Seiten (Satz-Kette, #1584): Spalte so breit wie eine A4-Seite, der Stapel steht mittig;
    kleinere Fenster zoomen auf Seitenbreite (documentEditor._zoomAnwenden) */
 .ke-editor.ke-seiten {
@@ -901,7 +896,7 @@ input.ke-titel:focus {
 .ke-editor .content-readonly li > p {
   margin-bottom: 0.25em;
 }
-/* Kommentarstellen ruhig gelb ohne Unterstrich. Die Grundstile (_editor_styles.html) setzen sie über
+/* Kommentarstellen ruhig gelb ohne Unterstrich. Die Grundstile (work-editor.css) setzen sie über
    #editor-container mit !important; deshalb hier mit derselben ID und einer Klasse mehr. */
 .ke-editor [data-ke-text] span[data-comment-id],
 .ke-editor #editor-container .tiptap span[data-comment-id] {
@@ -982,7 +977,7 @@ input.ke-titel:focus {
   }
 }
 
-/* Bereich rechts (bisherige Seitenleisten auf Abruf) */
+/* Bereich rechts auf Abruf (alle Kommentare, Details, Aufgaben, KI, Verlauf) */
 .ke-panel {
   @apply flex flex-col w-[24rem] flex-none min-h-0 overflow-hidden bg-white dark:bg-gray-900;
   border-left: 1px solid var(--ke-linie);
@@ -1106,7 +1101,7 @@ input.ke-titel:focus {
 /* ---- Regeln nach den Utilities ------------------------------------------------------------------------------
    Standen schon in Tailwind 3 außerhalb von @layer hinter den Utilities und gewinnen bei gleicher Spezifität. */
 
-/* Aufgaben-Kanban (templates/work/tasks/list.html): auf Mobil horizontales Scroll-Snapping
+/* Aufgaben-Kanban (templates/work/tasks/neu/board.html): auf Mobil horizontales Scroll-Snapping
    der Spalten, ab md greift das Tailwind-Grid des Markups. */
 @media (max-width: 767.98px) {
   .kanban-board {

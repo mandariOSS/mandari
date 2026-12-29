@@ -19,7 +19,7 @@ from apps.work.faction.models import FactionAgendaItem, FactionMeeting
 
 MANAGE_PERMISSIONS = ["faction.view_public", "faction.view_non_public", "faction.manage", "faction.start"]
 PLACEHOLDER = "00000000-0000-0000-0000-000000000000"
-INLINE_SCRIPT_RE = re.compile(r"<script\b(?![^>]*type=\"application/json\")", re.I)
+INLINE_SCRIPT_RE = re.compile(r"<script\b(?![^>]*(?:type=\"application/json\"|\ssrc=))", re.I)
 ON_HANDLER_RE = re.compile(r"\son[a-z]+=\"", re.I)
 
 
@@ -94,7 +94,7 @@ def test_detail_page_provides_json_config_and_no_inline_script(
         assert marker in html, marker
     used = {t.name for t in response.templates if t.name}
     for partial in (
-        "work/faction/partials/_detail_header_actions.html",
+        "work/faction/partials/_menue_absagen_loeschen.html",
         "work/faction/partials/_detail_panel.html",
         "work/faction/partials/_detail_item_modals.html",
         "work/faction/partials/_detail_meeting_modals.html",

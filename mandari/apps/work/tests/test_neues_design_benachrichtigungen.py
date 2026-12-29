@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Benachrichtigungen im neuen Erscheinungsbild (Issue #951, Teilpaket 4).
+Benachrichtigungen (Issue #951, Teilpaket 4).
 
 Mit eingeschaltetem Schalter rendert NotificationCenterView work/notifications/neu/liste.html. Geprüft werden
 Gleichstand (apps.work.tests.gleichstand), der Reiter „Ungelesen“ (filtert jetzt wirklich), Seitenwahl, Schalter und
@@ -24,7 +24,6 @@ from apps.common.tests.factories import MembershipFactory, UserFactory
 from apps.work.notifications.models import Notification
 from apps.work.notifications.services import NotificationHub
 from apps.work.notifications.views import zeitgruppen
-from apps.work.tests.gleichstand import vergleiche
 
 pytestmark = pytest.mark.django_db
 
@@ -32,15 +31,8 @@ VORLAGE = Path(settings.BASE_DIR) / "templates" / "work" / "notifications" / "ne
 
 
 @pytest.fixture
-def org(org: Any) -> Any:
-    org.work_new_design = True
-    org.save(update_fields=["work_new_design"])
-    return org
-
-
-@pytest.fixture
 def person(org: Any, make_member: Any) -> Any:
-    # Mit tasks.view: „Anzeigen“ führt in die Aufgaben; ohne das Recht fehlt der Link im neuen Erscheinungsbild (#951)
+    # Mit tasks.view: „Anzeigen“ führt in die Aufgaben; ohne das Recht fehlt der Link (#951)
     return make_member(org, ["dashboard.view", "tasks.view"], email="vera@example.org")
 
 
@@ -73,29 +65,25 @@ def _url(org: Any) -> str:
     return reverse("work:notifications", kwargs={"org_slug": org.slug})
 
 
-def test_gleichstand(org: Any, person: Any, bestand: list[Notification], client_for: Any) -> None:
+def test_liste(org: Any, person: Any, bestand: list[Notification], client_for: Any) -> None:
     client = client_for(person.user)
-    # Die neue Liste hängt „Als gelesen markieren“ an ein Datenattribut statt an die Abstandsklasse .p-4
-    ausnahmen = {"Aktion data-parent=.p-4"}
-    neu, antwort = vergleiche(client, _url(org), ausnahmen)
-    html = antwort.content.decode()
-    assert "Aktion data-parent=[data-benachrichtigung]" in {f"Aktion {a}" for a in neu.aktionen}
+    html = client.get(_url(org)).content.decode()
+    # „Als gelesen markieren“ hängt an einem Datenattribut statt an einer Abstandsklasse
+    assert 'data-parent="[data-benachrichtigung]"' in html
     assert "2 ungelesen von 3." in html and "Neue Aufgabe &amp; mehr" in html
     assert html.count("data-ungelesen-punkt") == 4  # Punkt und Hinweis für Bildschirmleser je ungelesener
     assert "Aufgabe zugewiesen" in html and "Von " in html
-    vergleiche(client, _url(org) + "?filter=unread", ausnahmen)
-    vergleiche(client, _url(org) + "?filter=all", ausnahmen)
+    assert client.get(_url(org) + "?filter=all").status_code == 200
 
 
 def test_reiter_ungelesen_zeigt_nur_ungelesene(
     org: Any, person: Any, bestand: list[Notification], client_for: Any
 ) -> None:
     client = client_for(person.user)
-    for ansicht in ({}, {"ansicht": "bisher"}):
-        antwort = client.get(_url(org), {"filter": "unread", **ansicht})
-        titel = {n.title for n in antwort.context["notifications"]}
-        assert titel == {"Neue Aufgabe & mehr", "Freigabe angefragt"}
-    html = client.get(_url(org), {"filter": "unread"}).content.decode()
+    antwort = client.get(_url(org), {"filter": "unread"})
+    titel = {n.title for n in antwort.context["notifications"]}
+    assert titel == {"Neue Aufgabe & mehr", "Freigabe angefragt"}
+    html = antwort.content.decode()
     assert 'aria-current="page"' in html and "Sitzung morgen" not in html
 
 
@@ -114,11 +102,9 @@ class _Links(HTMLParser):
 
 def test_anzeigen_folgt_dem_link(org: Any, person: Any, bestand: list[Notification], client_for: Any) -> None:
     # htmx 2 unterdrückt bei hx-post an einem Link das Folgen; data-after-request="follow-href" holt es nach
-    client = client_for(person.user)
-    for ansicht in ({}, {"ansicht": "bisher"}):
-        sammler = _Links()
-        sammler.feed(client.get(_url(org), ansicht).content.decode())
-        assert sammler.links == {f"/work/{org.slug}/tasks/": "follow-href", "/work/x/": "follow-href"}
+    sammler = _Links()
+    sammler.feed(client_for(person.user).get(_url(org)).content.decode())
+    assert sammler.links == {f"/work/{org.slug}/tasks/": "follow-href", "/work/x/": "follow-href"}
 
 
 def test_seitenwahl_und_leerzustand(org: Any, person: Any, client_for: Any) -> None:
@@ -144,28 +130,18 @@ def test_alle_gelesen_nur_mit_ungelesenen(org: Any, person: Any, client_for: Any
     assert "Alle als gelesen markieren" in client.get(_url(org)).content.decode()
 
 
-def test_schalter_rueckweg_und_rechte(org: Any, person: Any, bestand: list[Notification], client_for: Any) -> None:
+def test_auch_gaeste_sehen_ihre_benachrichtigungen(org: Any, person: Any, client_for: Any) -> None:
     konto = UserFactory(email="gast@example.org")  # type: ignore[no-untyped-call]
     gast: Any = MembershipFactory(user=konto, organization=org, is_guest=True)  # type: ignore[no-untyped-call]
     for mitglied in (person, gast):
-        client = client_for(mitglied.user)
-        neu, bisher = client.get(_url(org)), client.get(_url(org), {"ansicht": "bisher"})
-        assert neu.status_code == bisher.status_code == 200
-        assert 'data-gestaltung="neu"' in neu.content.decode()
-        assert 'data-gestaltung="neu"' not in bisher.content.decode()
-    org.work_new_design = False
-    org.save(update_fields=["work_new_design"])
-    aus = client_for(person.user).get(_url(org))
-    assert "work/notifications/center.html" in {t.name for t in aus.templates}
+        antwort = client_for(mitglied.user).get(_url(org))
+        assert antwort.status_code == 200
+        assert "work/notifications/neu/liste.html" in {t.name for t in antwort.templates}
 
 
 def test_vorlage_ohne_farbkreise_und_kaesten() -> None:
     text = VORLAGE.read_text(encoding="utf-8")
-    assert (
-        "<c-rahmen.kopfband" in text
-        and "<c-rahmen.reiter" in text
-        and "{% block gestaltung %}neu{% endblock %}" in text
-    )
+    assert "<c-rahmen.kopfband" in text and "<c-rahmen.reiter" in text
     assert "notification.color" not in text and "rounded-xl" not in text and ' style="' not in text
     assert 'data-parent="[data-benachrichtigung]"' in text and ".p-4" not in text
 

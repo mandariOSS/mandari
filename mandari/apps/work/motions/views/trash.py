@@ -17,7 +17,6 @@ logger = logging.getLogger("apps.work.motions")
 from apps.common.feldverschluesselung import treffer_im_speicher
 from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import antraege, ausfuehren
-from apps.work.rahmen import NeueVorlageMixin
 
 from .. import papierkorb
 from ..models import (
@@ -48,16 +47,14 @@ def _abgelehnt(ergebnis) -> None:
 # =============================================================================
 
 
-class MotionTrashView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class MotionTrashView(WorkViewMixin, TemplateView):
     """View deleted documents (Papierkorb)."""
 
-    template_name = "work/motions/trash.html"
-    neue_vorlage = "work/motions/neu/papierkorb.html"
+    template_name = "work/motions/neu/papierkorb.html"
     permission_required = "motions.view"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "documents"
 
         # Get only deleted motions
         deleted_motions = (

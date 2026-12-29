@@ -52,8 +52,8 @@ def _post(welt: dict[str, Any], client_for: Any, rolle: str, daten: dict[str, An
     return client_for(welt[rolle].user).post(_aktion(welt), daten, **kopf)
 
 
-def _neu() -> dict[str, str]:
-    return {"HTTP_HX_REQUEST": "true", "HTTP_X_WORK_GESTALTUNG": "neu"}
+#: Aufruf aus der Seite heraus (HTMX): Die Antwort ist die neu gezeichnete Tagesordnung
+HTMX = {"HTTP_HX_REQUEST": "true"}
 
 
 def _oben(meeting: FactionMeeting) -> list[str]:
@@ -82,7 +82,7 @@ def test_ziehen_setzt_top_an_die_stelle_und_nummeriert_neu(welt: dict[str, Any],
         client_for,
         "vorsitz",
         {"action": "move_item", "item_id": str(presse.pk), "direction": "to", "position": "0"},
-        **_neu(),
+        **HTMX,
     )
     assert antwort.status_code == 200
     assert _oben(meeting) == ["Presse", "Beschlüsse", "Termine"]
@@ -96,7 +96,7 @@ def _in_teil(
     welt: dict[str, Any], client_for: Any, rolle: str, item: FactionAgendaItem, teil: str, pos: str = "0"
 ) -> Any:
     daten = {"action": "move_item", "item_id": str(item.pk), "direction": "to", "position": pos, "teil": teil}
-    return _post(welt, client_for, rolle, daten, **_neu())
+    return _post(welt, client_for, rolle, daten, **HTMX)
 
 
 def test_ziehen_in_den_nichtoeffentlichen_teil_nummeriert_beide_teile(welt: dict[str, Any], client_for: Any) -> None:
@@ -260,7 +260,7 @@ def test_ziehen_ans_ende_und_ungueltige_stelle(welt: dict[str, Any], client_for:
             client_for,
             "vorsitz",
             {"action": "move_item", "item_id": str(haupt.pk), "direction": "to", "position": position},
-            **_neu(),
+            **HTMX,
         )
     assert _oben(meeting) == ["Termine", "Beschlüsse"]
 
@@ -299,7 +299,7 @@ def _ziehen(
         "parent_id": str(eltern.pk) if eltern is not None else "",
         **mehr,
     }
-    return _post(welt, client_for, rolle, daten, **_neu())
+    return _post(welt, client_for, rolle, daten, **HTMX)
 
 
 def _nummern(meeting: FactionMeeting) -> dict[str, str]:
@@ -308,7 +308,7 @@ def _nummern(meeting: FactionMeeting) -> dict[str, str]:
 
 def _richtung(welt: dict[str, Any], client_for: Any, item: FactionAgendaItem, richtung: str) -> Any:
     daten = {"action": "move_item", "item_id": str(item.pk), "direction": richtung}
-    return _post(welt, client_for, "vorsitz", daten, **_neu())
+    return _post(welt, client_for, "vorsitz", daten, **HTMX)
 
 
 def test_ziehen_macht_top_zum_unterpunkt(welt: dict[str, Any], client_for: Any) -> None:
@@ -711,18 +711,18 @@ def _uebernehmen(
     daten: dict[str, Any] = {"action": "ris_uebernehmen", "punkt": [str(p.pk) for p in punkte], **extra}
     if ris_meeting is not None:
         daten["ris_meeting_id"] = str(ris_meeting.pk)
-    return client_for(welt[rolle].user).post(_aktion(welt), daten, **_neu())
+    return client_for(welt[rolle].user).post(_aktion(welt), daten, **HTMX)
 
 
 def _importieren(welt: dict[str, Any], client_for: Any, rolle: str, **felder: list[Any]) -> Any:
     """Import wie aus dem Dialog: punkt, vorlage, intern, antrag als Listen von Objekten."""
     daten: dict[str, Any] = {"action": "ris_uebernehmen"}
     daten.update({name: [str(o.pk) for o in werte] for name, werte in felder.items()})
-    return client_for(welt[rolle].user).post(_aktion(welt), daten, **_neu())
+    return client_for(welt[rolle].user).post(_aktion(welt), daten, **HTMX)
 
 
 def _auswahl(welt: dict[str, Any], client_for: Any, rolle: str = "vorsitz", **filter_: str) -> Any:
-    return _post(welt, client_for, rolle, {"action": "ris_auswahl", **filter_}, **_neu())
+    return _post(welt, client_for, rolle, {"action": "ris_auswahl", **filter_}, **HTMX)
 
 
 def _toast(antwort: Any) -> str:
@@ -1144,7 +1144,7 @@ def test_testmail_mit_echtem_einladungstext_an_die_eigene_adresse(
 ) -> None:
     html = _html(_seite(welt, client_for, "vorsitz"))
     assert "Testmail an mich senden" in html and "Ihre erste Einladung über diesen Versandweg." in html
-    antwort = _post(welt, client_for, "vorsitz", {"action": "test_invitation"}, **_neu())
+    antwort = _post(welt, client_for, "vorsitz", {"action": "test_invitation"}, **HTMX)
     assert antwort.status_code == 200 and "Testmail an vera@example.org versendet" in _html(antwort)
     assert len(mailoutbox) == 1
     mail = mailoutbox[0]
@@ -1164,19 +1164,19 @@ def test_testmail_mit_echtem_einladungstext_an_die_eigene_adresse(
 def test_testmail_nicht_vereidigt_ohne_noe_und_nur_mit_recht(
     welt: dict[str, Any], client_for: Any, make_member: Any, mailoutbox: Any
 ) -> None:
-    assert _post(welt, client_for, "rat", {"action": "test_invitation"}, **_neu()).status_code == 403
+    assert _post(welt, client_for, "rat", {"action": "test_invitation"}, **HTMX).status_code == 403
     einlader = make_member(welt["org"], ["faction.view_public", "faction.invite"], email="ein@example.org")
     welt["einlader"] = einlader
-    antwort = _post(welt, client_for, "einlader", {"action": "test_invitation"}, **_neu())
+    antwort = _post(welt, client_for, "einlader", {"action": "test_invitation"}, **HTMX)
     assert antwort.status_code == 200
     assert "Grundstücksangelegenheit Flurstück 12" not in mailoutbox[0].body
 
 
 def test_testmail_mehrfachklick_und_fehler(welt: dict[str, Any], client_for: Any, mailoutbox: Any) -> None:
-    _post(welt, client_for, "vorsitz", {"action": "test_invitation"}, **_neu())
-    zweite = _post(welt, client_for, "vorsitz", {"action": "test_invitation"}, **_neu())
+    _post(welt, client_for, "vorsitz", {"action": "test_invitation"}, **HTMX)
+    zweite = _post(welt, client_for, "vorsitz", {"action": "test_invitation"}, **HTMX)
     assert "gerade unterwegs" in _html(zweite) and len(mailoutbox) == 1
     cache.clear()
     with mock.patch("apps.common.mail.send", side_effect=OSError("down")):
-        antwort = _post(welt, client_for, "vorsitz", {"action": "test_invitation"}, **_neu())
+        antwort = _post(welt, client_for, "vorsitz", {"action": "test_invitation"}, **HTMX)
     assert 'class="fehler"' in _html(antwort) and "nicht erreichbar" in _html(antwort)

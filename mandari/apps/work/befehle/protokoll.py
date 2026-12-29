@@ -7,8 +7,8 @@ Protokolleinträge einer Fraktionssitzung als Befehle (Issue #1590, Befehlsschic
 - ``.update`` und ``.delete``: wer protokollieren darf oder den eigenen Eintrag, solange nicht genehmigt.
 - ``.create_task``: aus einem Aufgaben-Eintrag eine Aufgabe anlegen (Recht „Aufgaben erstellen“), je Eintrag einmal.
 
-Protokollieren dürfen Ersteller:in der Sitzung und wer „vollständig verwalten“, „Protokolle erstellen“ oder „bearbeiten“
-hat. Einträge zu nichtöffentlichen TOPs nur Vereidigte (403); Personen nur aus der eigenen Organisation.
+Protokollieren dürfen Ersteller:in der Sitzung, wer „vollständig verwalten“, „Protokolle erstellen“ oder „bearbeiten“
+hat, und während und nach der Sitzung die eingetragene Schriftführung. Einträge zu nichtöffentlichen TOPs nur Vereidigte (403); Personen nur aus der eigenen Organisation.
 """
 
 from __future__ import annotations
@@ -45,8 +45,15 @@ def protokolliert(kontext: Kontext, meeting: Any) -> bool:
 
 
 def kann_protokollieren(kontext: Kontext, meeting: Any) -> bool:
-    """Protokolleinträge erfassen, solange das Protokoll nicht genehmigt ist."""
-    return not meeting.protocol_approved and protokolliert(kontext, meeting)
+    """
+    Protokolleinträge erfassen, solange das Protokoll nicht genehmigt ist; ab Beginn der Sitzung auch die
+    Schriftführung (wie Notizen und Abstimmungen, ``sitzung.darf_protokollieren``).
+    """
+    from apps.work.faction import sitzung as live
+
+    if meeting.protocol_approved:
+        return False
+    return protokolliert(kontext, meeting) or live.darf_protokollieren(kontext.membership, meeting)
 
 
 def _eintrag(kontext: Kontext, meeting: Any = None, *, sperren: bool = False) -> Any:

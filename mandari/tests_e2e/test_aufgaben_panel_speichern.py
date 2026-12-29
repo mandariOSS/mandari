@@ -8,18 +8,14 @@ Zwei Fehler, die nur der Browser zeigt:
   Element. Von den Auswahlfeldern speicherte deshalb nur der Status, von der Sichtbarkeit nur die erste Wahl, von den
   weiteren Zuständigen nur das erste Kästchen. Priorität, Zuweisung und die übrigen gingen erst mit der nächsten
   anderen Änderung oder dem Speichern-Knopf mit, die Anzeige „Gespeichert“ blieb aus.
-- Im bisherigen Erscheinungsbild trug eine Hülle mit derselben Kennung den Austausch der Karte; htmx 2 setzte sie mit
-  ein, die Karte stand danach verschachtelt in einem zweiten Element mit derselben Kennung und war kein direktes Kind
-  der Spalte mehr.
-
-Geprüft in beiden Erscheinungsbildern.
+- Trägt eine Hülle mit derselben Kennung den Austausch der Karte, setzt htmx 2 sie mit ein: Die Karte steht danach
+  verschachtelt in einem zweiten Element mit derselben Kennung und ist kein direktes Kind der Spalte mehr.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-import pytest
 from playwright.sync_api import expect
 
 from apps.work.tasks.models import Task
@@ -35,10 +31,8 @@ def _mitglied(admin: Any, make_member: Any, vorname: str) -> Any:
     return mitglied
 
 
-def _board(page: Any, goto: Any, login: Any, admin: Any, *, neu: bool) -> Task:
+def _board(page: Any, goto: Any, login: Any, admin: Any) -> Task:
     org = admin.organization
-    org.work_new_design = neu
-    org.save(update_fields=["work_new_design"])
     aufgabe = Task.objects.create(
         organization=org,
         created_by=admin,
@@ -63,12 +57,11 @@ def _speichert(page: Any, aktion: Any) -> None:
     assert antwort.value.status == 200
 
 
-@pytest.mark.parametrize("neu", [False, True], ids=["bisher", "neu"])
 def test_jedes_feld_des_panels_speichert_sofort(
-    page: Any, goto: Any, login: Any, admin: Any, make_member: Any, problems: BrowserProblems, neu: bool
+    page: Any, goto: Any, login: Any, admin: Any, make_member: Any, problems: BrowserProblems
 ) -> None:
     anna, ben = _mitglied(admin, make_member, "Anna"), _mitglied(admin, make_member, "Ben")
-    aufgabe = _board(page, goto, login, admin, neu=neu)
+    aufgabe = _board(page, goto, login, admin)
     page.locator(f'.task-card[data-id="{aufgabe.pk}"]').click()
     form = page.locator(PANEL)
     form.wait_for()
@@ -102,11 +95,10 @@ def test_jedes_feld_des_panels_speichert_sofort(
     problems.assert_clean("Aufgaben-Panel")
 
 
-@pytest.mark.parametrize("neu", [False, True], ids=["bisher", "neu"])
 def test_karte_steht_nach_dem_speichern_genau_einmal_im_board(
-    page: Any, goto: Any, login: Any, admin: Any, problems: BrowserProblems, neu: bool
+    page: Any, goto: Any, login: Any, admin: Any, problems: BrowserProblems
 ) -> None:
-    aufgabe = _board(page, goto, login, admin, neu=neu)
+    aufgabe = _board(page, goto, login, admin)
     karte = page.locator(f"#task-card-{aufgabe.pk}")
     kennung_der_spalte = karte.locator("xpath=..").get_attribute("id")
 

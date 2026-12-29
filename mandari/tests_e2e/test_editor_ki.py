@@ -26,7 +26,7 @@ import pytest
 from apps.work.motions.models import Motion, MotionComment
 from apps.work.motions.services import MotionAIService
 from tests_e2e.conftest import login_via_form, wait_for_bundle
-from tests_e2e.test_editor import ALPINE_EDITOR, PASSWORD, PERMISSIONS, PROSEMIRROR, SAVE_BUTTON, STATUSBAR
+from tests_e2e.test_editor import ALPINE_EDITOR, GESPEICHERT, PASSWORD, PERMISSIONS, PROSEMIRROR, SPEICHERANZEIGE
 from tests_e2e.test_editor_kollaboration import CONNECTED, editor_oeffnen
 
 playwright_sync = pytest.importorskip("playwright.sync_api")
@@ -47,7 +47,7 @@ INHALT = (
     f"<p>{ERSTER}</p><p>{ZWEITER}</p>"
     f'<p>{DRITTER_VOR}<span data-comment-id="{MARK_ID}">{KOMMENTARSTELLE}</span>{DRITTER_NACH}</p>'
 )
-#: Desktop-Breite mit Seitenleiste (unter 1.281 px blendet der bisherige Editor sie aus)
+#: Desktop-Breite mit Platz für den KI-Bereich neben dem Text
 VIEWPORT = {"width": 1440, "height": 900}
 
 
@@ -132,14 +132,14 @@ def am_absatzende_tippen(page: Any, absatz: str, text: str) -> None:
 
 def vorschlag_anfragen(page: Any, erwartete_markierung: str) -> None:
     """KI-Reiter öffnen, die Markierung prüfen und „Verbessern“ wählen."""
-    page.locator(".editor-sidebar .sidebar-tab", has_text="KI").click()
+    page.get_by_role("button", name="KI-Assistent öffnen").click()
     expect(page.get_by_test_id("ki-markierung")).to_contain_text(erwartete_markierung)
     page.locator(".quick-action-btn", has_text="Verbessern").click()
     expect(page.locator(".chat-message.ai", has_text=VORSCHLAG)).to_be_visible()
 
 
 def vorschlag_uebernehmen(page: Any) -> None:
-    page.locator(".chat-message.ai", has_text=VORSCHLAG).get_by_role("button", name="Übernehmen").click()
+    page.locator(".chat-message.ai", has_text=VORSCHLAG).get_by_role("button", name="Direkt übernehmen").click()
     dialog = page.get_by_role("dialog", name="KI-Vorschau")
     expect(dialog).to_be_visible()
     dialog.get_by_role("button", name="Übernehmen").click()
@@ -199,8 +199,8 @@ class TestKiVorschlagNurMarkierteStelle:
         expect(page.locator(f'{PROSEMIRROR} [data-comment-id="{MARK_ID}"]')).to_have_text(KOMMENTARSTELLE)
 
         # Gespeichert bleibt alles erhalten
-        page.click(SAVE_BUTTON)
-        expect(page.locator(STATUSBAR)).to_contain_text(re.compile(r"Gespeichert \d{2}:\d{2}"), use_inner_text=True)
+        page.click(SPEICHERANZEIGE)
+        expect(page.locator(SPEICHERANZEIGE)).to_have_text(GESPEICHERT, use_inner_text=True)
         inhalt = decrypted_content(motion)
         for teil in (ERSTER, VORSCHLAG, KOMMENTARSTELLE, MARK_ID):
             assert teil in inhalt
@@ -219,10 +219,10 @@ class TestKiVorschlagNurMarkierteStelle:
         page.wait_for_function(f"() => {ALPINE_EDITOR}.collabEnabled === false", timeout=15000)
 
         absatz_markieren(page, DRITTER_VOR)
-        page.locator(".editor-sidebar .sidebar-tab", has_text="KI").click()
+        page.get_by_role("button", name="KI-Assistent öffnen").click()
         page.locator(".quick-action-btn", has_text="Verbessern").click()
         nachricht = page.locator(".chat-message.ai", has_text="Dritter Absatz, gekürzt.")
-        nachricht.get_by_role("button", name="Übernehmen").click()
+        nachricht.get_by_role("button", name="Direkt übernehmen").click()
         dialog = page.get_by_role("dialog", name="KI-Vorschau")
         dialog.get_by_role("button", name="Übernehmen").click()
 
@@ -265,13 +265,13 @@ class TestKiVorschlagNurMarkierteStelle:
         page.wait_for_selector(PROSEMIRROR, timeout=15000)
         page.wait_for_function(f"() => {ALPINE_EDITOR}.collabEnabled === false", timeout=15000)
 
-        page.locator(".editor-sidebar .sidebar-tab", has_text="KI").click()
+        page.get_by_role("button", name="KI-Assistent öffnen").click()
         expect(page.get_by_test_id("ki-markierung")).to_contain_text("Markieren Sie eine Stelle")
         page.locator(".quick-action-btn", has_text="Verbessern").click()
         nachricht = page.locator(".chat-message.ai", has_text=VORSCHLAG)
         expect(nachricht).to_contain_text("Zum Übernehmen markieren Sie die Stelle")
-        expect(nachricht.get_by_role("button", name="Übernehmen")).to_have_count(0)
-        # Ohne Markierung liest die KI wie bisher den ganzen Text
+        expect(nachricht.get_by_role("button", name="Direkt übernehmen")).to_have_count(0)
+        # Ohne Markierung liest die KI den ganzen Text
         assert ERSTER in ki.anfragen[-1]["text"][0]
         assert editor_text(page) == f"{ERSTER} {ZWEITER} {DRITTER_VOR}{KOMMENTARSTELLE}{DRITTER_NACH}"
 
@@ -375,7 +375,7 @@ class TestKiRechercheInDenRatsdaten:
         # Schreibmarke ans Ende des ersten Absatzes: dort landet die Antwort
         page.locator(f"{PROSEMIRROR} p", has_text=ERSTER).click()
         page.keyboard.press("End")
-        page.locator(".editor-sidebar .sidebar-tab", has_text="KI").click()
+        page.get_by_role("button", name="KI-Assistent öffnen").click()
         page.get_by_test_id("ki-ratsdaten-schalter").locator("input").check()
         eingabe = page.get_by_placeholder("Was möchten Sie aus den Ratsdaten wissen?")
         eingabe.fill(RECHERCHE_FRAGE)
@@ -389,9 +389,8 @@ class TestKiRechercheInDenRatsdaten:
         assert gesendet["action"] == ["ratsdaten"] and gesendet["instruction"] == [RECHERCHE_FRAGE]
         assert gesendet["text"] == [""] and gesendet["selected_text"] == [""] and gesendet["history"] == ["[]"]
 
-        # Bisheriger Editor: ohne Vorschläge am Rand, „Übernehmen“ fügt an der Schreibmarke ein
-        expect(antwort.get_by_role("button", name="Als Vorschlag")).to_be_hidden()
-        antwort.get_by_role("button", name="Übernehmen", exact=True).click()
+        # „Direkt übernehmen“ fügt an der Schreibmarke ein (als Vorschlag am Rand: test_editor_ki_vorschlag.py)
+        antwort.get_by_role("button", name="Direkt übernehmen").click()
         expect(page.locator(PROSEMIRROR)).to_contain_text("[1] Radweg an der Musterstraße")
         expect(page.locator(PROSEMIRROR)).to_contain_text(ERSTER)
         problems.assert_clean("Recherche in den Ratsdaten im Editor")

@@ -1,8 +1,8 @@
 {% comment %}
-Brotkrumen des neuen Rahmens (Issue #852): Raum › Bereich › Reiter › Seite aus work_rahmen.brotkrumen, gezeichnet mit
+Brotkrumen des Rahmens (Issue #852): Raum › Bereich › Reiter › Seite aus work_rahmen.brotkrumen, gezeichnet mit
 dem gemeinsamen Baustein c-rahmen.brotkrume. Nur die Krume, die die geöffnete Seite selbst ist, trägt
 aria-current="page"; eine Krume ohne Adresse ist nur Text. Kennt der Rahmen die Seite nicht selbst, ergänzt
-work/base_work_neu.html ihren Titel im Block brotkrumen_aktuell.
+work/base_work.html ihren Titel im Block brotkrumen_aktuell.
 {% endcomment %}
 {% for krume in work_rahmen.brotkrumen %}
 {% if krume.aktuell %}

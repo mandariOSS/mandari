@@ -1,13 +1,12 @@
 {% extends "work/base_work.html" %}
 {% load befehle %}
 {% comment %}
-Einstellungen › Dokumente › Dokumenttyp anlegen oder bearbeiten im neuen Erscheinungsbild (Issue #951). Felder wie
-bisher (work/motions/settings/type_form.html); Name füllt das Kürzel (data-slug-target am Feld, frontend/js/
+Einstellungen › Dokumente › Dokumenttyp anlegen oder bearbeiten (Issue #951). Felder wie
+bisher; Name füllt das Kürzel (data-slug-target am Feld, frontend/js/
 form-behaviors.ts), Symbol und Farbe ohne Emojis. Kontext: MotionTypeCreateView, MotionTypeEditView.
 {% endcomment %}
 
 {% block page_title %}{% if is_new %}Neuer Dokumenttyp{% else %}{{ motion_type.name }} bearbeiten{% endif %}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
 <c-rahmen.kopfband titel="{% if is_new %}Neuer Dokumenttyp{% else %}{{ motion_type.name }}{% endif %}" dicht>

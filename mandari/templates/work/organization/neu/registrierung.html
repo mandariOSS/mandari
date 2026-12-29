@@ -1,13 +1,12 @@
 {% extends "work/base_work.html" %}
 {% load befehle %}
 {% comment %}
-Einstellungen › Allgemein › Registrierung im neuen Erscheinungsbild (Issue #951, #237): Selbstregistrierung, erlaubte
-Domains, Freischaltung und Standardrolle in einem Formular wie bisher (work/organization/registration_settings.html).
+Einstellungen › Allgemein › Registrierung (Issue #951, #237): Selbstregistrierung, erlaubte
+Domains, Freischaltung und Standardrolle in einem Formular wie bisher.
 Die beiden Schalter sind jetzt Checkboxen mit demselben Namen und Wert. Kontext: RegistrationSettingsView.
 {% endcomment %}
 
 {% block page_title %}Registrierung{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Registrierung" dicht />

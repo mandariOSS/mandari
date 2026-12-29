@@ -22,7 +22,6 @@ from django.views.generic import TemplateView, View
 from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import ausfuehren, formulare
 from apps.work.befehle import termine as befehle
-from apps.work.rahmen import neues_design
 
 from . import termine
 
@@ -70,17 +69,10 @@ class TerminNeuView(WorkViewMixin, TemplateView):
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         ansicht: Any = super()
         context: dict[str, Any] = ansicht.get_context_data(**kwargs)
-        context["active_nav"] = "meetings"
         context["form"] = kwargs.get("form") or self._formular()
         context["darf_aendern"] = True
         context["einladung"] = termine.einladungsliste(context["form"], [])
         return context
-
-    def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
-        ansicht: Any = self
-        if not neues_design(ansicht.organization):
-            return _kalender(ansicht)
-        return self.render_to_response(self.get_context_data(**kwargs))
 
     def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
         ansicht: Any = self
@@ -111,7 +103,6 @@ class TerminView(WorkViewMixin, TemplateView):
         context: dict[str, Any] = ansicht.get_context_data(**kwargs)
         eigene: Any = self
         termin = kwargs.get("termin") or self._termin()
-        context["active_nav"] = "meetings"
         context["termin"] = termin
         context["darf_aendern"] = termine.darf_aendern(eigene.membership, termin)
         context["form"] = kwargs.get("form") or termine.TerminForm(

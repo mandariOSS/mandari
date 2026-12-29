@@ -33,10 +33,9 @@ def test_grenze() -> None:
 
 
 @pytest.mark.parametrize("name", ["member_invite", "guest_invite"])
-@pytest.mark.parametrize("ansicht", ["", "?ansicht=bisher"])
-def test_eingabefeld_kuendigt_die_grenze_an(org: Any, admin: Any, client_for: Any, name: str, ansicht: str) -> None:
-    """Neue und bisherige Vorlage begrenzen das Nachrichtenfeld schon im Browser auf die Grenze des Servers."""
-    seite = client_for(admin.user).get(reverse(f"work:{name}", kwargs={"org_slug": org.slug}) + ansicht)
+def test_eingabefeld_kuendigt_die_grenze_an(org: Any, admin: Any, client_for: Any, name: str) -> None:
+    """Die Vorlage begrenzt das Nachrichtenfeld schon im Browser auf die Grenze des Servers."""
+    seite = client_for(admin.user).get(reverse(f"work:{name}", kwargs={"org_slug": org.slug}))
 
     felder = re.findall(r'<textarea[^>]*name="message"[^>]*>', seite.content.decode())
     assert len(felder) == 1

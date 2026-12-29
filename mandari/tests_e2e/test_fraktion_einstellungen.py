@@ -32,8 +32,6 @@ def _fraktion(org: Any) -> dict[str, Any]:
 
 @pytest.fixture
 def einstellungen(db: Any, org: Any, make_member: Any) -> tuple[Any, Any]:
-    org.work_new_design = True
-    org.save(update_fields=["work_new_design"])
     vorsitz = make_member(
         org,
         ["dashboard.view", "faction.manage", "faction.view_public", "protocols.publish"],

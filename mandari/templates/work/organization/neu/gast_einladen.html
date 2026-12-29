@@ -1,13 +1,11 @@
 {% extends "work/base_work.html" %}
 {% load befehle %}
 {% comment %}
-Einstellungen › Mitglieder › Gast einladen im neuen Erscheinungsbild (Issue #951): E-Mail, Freigabestufe, Herunterladen,
-Dokumente und Ordner zum sofortigen Freigeben, Notiz. Felder, Ziel und die Sperre bei erreichtem Gast-Limit wie bisher
-(work/organization/guest_invite.html); Ordner eingerückt über Klassen statt Inline-Stil. Kontext: GuestInviteView.
+Einstellungen › Mitglieder › Gast einladen (Issue #951): E-Mail, Freigabestufe, Herunterladen,
+Dokumente und Ordner zum sofortigen Freigeben, Notiz. Felder, Ziel und die Sperre bei erreichtem Gast-Limit wie bisher; Ordner eingerückt über Klassen statt Inline-Stil. Kontext: GuestInviteView.
 {% endcomment %}
 
 {% block page_title %}Gast einladen{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Gast einladen" dicht

@@ -1,13 +1,12 @@
 {% extends "work/base_work.html" %}
 {% comment %}
-Freigegebene Dokumente im neuen Erscheinungsbild (Issue #951): die Seite der Gäste und die persönlichen Freigaben der
+Freigegebene Dokumente (Issue #951): die Seite der Gäste und die persönlichen Freigaben der
 Mitglieder. Freigegebene Ordner als navigierbarer Baum, darunter einzeln freigegebene Dokumente; Sofort-Suche
 (Alpine, nur in der Seite), Sortierung nach Datum oder Name, Hinweis „neu/geändert“ seit der letzten Anmeldung,
-Stufe der Freigabe als Text. Alles wie bisher (work/motions/guest_documents.html). Kontext: GuestSharedDocumentsView.
+Stufe der Freigabe als Text. Alles wie bisher. Kontext: GuestSharedDocumentsView.
 {% endcomment %}
 
 {% block page_title %}Freigegebene Dokumente{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
 <c-rahmen.kopfband titel="{% if current_folder %}{{ current_folder.name }}{% else %}Freigegebene Dokumente{% endif %}" dicht

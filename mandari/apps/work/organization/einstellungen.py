@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Reiter der Einstellungen im neuen Erscheinungsbild (Issue #951, neu geordnet in Issue #1230).
+Reiter der Einstellungen (Issue #951, neu geordnet in Issue #1230).
 
 Fünf Bereiche, freigegeben von Sven am 05.11.2026: Organisation (Profil, E-Mail-Versand, Themen und Labels,
 KI-Credits seit Issue #1641), Mitglieder und Rechte (Mitglieder, Rollen, Registrierung, Anmeldesicherheit,
@@ -179,11 +179,6 @@ def navigation(organization: Any, membership: Any, seite_key: str, aktuell: str 
         "reiter_label": reiter_aktiv.label,
         "seite_label": seite_aktiv.label,
     }
-
-
-def seite_sichtbar(seite_key: str, membership: Any) -> bool:
-    """True, wenn die Person die Seite ``seite_key`` öffnen darf und sie deshalb in der Navigation steht."""
-    return _sichtbar(_SEITEN[seite_key][1], membership)
 
 
 def ist_sicherheit(request: Any) -> bool:

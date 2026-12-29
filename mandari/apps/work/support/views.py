@@ -23,7 +23,6 @@ from apps.work.befehle import ausfuehren, formulare
 from apps.work.befehle import support as befehle
 from apps.work.befehle.persoenlich import NEUIGKEITEN_GESEHEN
 from apps.work.files import attachment_response
-from apps.work.rahmen import NeueVorlageMixin, fragment_neu
 
 from . import bereitstellung as helpdesk
 from .models import (
@@ -36,16 +35,14 @@ ANLAGEN_TICKET = 5
 ANLAGEN_NACHRICHT = 3
 
 
-class SupportListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class SupportListView(WorkViewMixin, TemplateView):
     """Eigene Support-Tickets und Themenübersicht der Anwenderdokumentation."""
 
-    template_name = "work/support/list.html"
-    neue_vorlage = "work/support/neu/liste.html"
+    template_name = "work/support/neu/liste.html"
     permission_required = "support.view"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "support"
 
         # Get user's tickets
         tickets = SupportTicket.objects.filter(organization=self.organization, created_by=self.membership).order_by(
@@ -78,7 +75,7 @@ class SupportListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         return context
 
 
-class NeuigkeitenView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class NeuigkeitenView(WorkViewMixin, TemplateView):
     """
     „Was ist neu?“: die Neuerungen in Work je Version (Issue #1463), für alle Mitglieder ohne besonderes Recht.
 
@@ -86,13 +83,11 @@ class NeuigkeitenView(NeueVorlageMixin, WorkViewMixin, TemplateView):
     dieser Seite (der Kontextprozessor liest den Stand erst beim Zeichnen).
     """
 
-    template_name = "work/neuigkeiten/seite.html"
-    neue_vorlage = "work/neuigkeiten/neu/seite.html"
+    template_name = "work/neuigkeiten/neu/seite.html"
     permission_required = None
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "neuigkeiten"
         context["versionen"] = neuigkeiten.versionen()
         if neuigkeiten.ungesehen(self.request.user):
             ausfuehren(self.request, NEUIGKEITEN_GESEHEN, {"until": timezone.localdate().isoformat()})
@@ -101,16 +96,14 @@ class NeuigkeitenView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         return context
 
 
-class SupportCreateView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class SupportCreateView(WorkViewMixin, TemplateView):
     """Create a new support ticket."""
 
-    template_name = "work/support/create.html"
-    neue_vorlage = "work/support/neu/neu.html"
+    template_name = "work/support/neu/neu.html"
     permission_required = "support.create"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "support"
         context["categories"] = SupportTicket.CATEGORY_CHOICES
         context["priorities"] = SupportTicket.PRIORITY_CHOICES
         # Antwort per E-Mail aus dem Ticketsystem des Betreibers (Issue #1952)
@@ -136,11 +129,10 @@ class SupportCreateView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         return redirect("work:support_detail", org_slug=self.organization.slug, ticket_id=ergebnis.quittung.reference)
 
 
-class SupportDetailView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class SupportDetailView(WorkViewMixin, TemplateView):
     """Detail view of a support ticket with message thread."""
 
-    template_name = "work/support/detail.html"
-    neue_vorlage = "work/support/neu/ticket.html"
+    template_name = "work/support/neu/ticket.html"
     permission_required = "support.view"
 
     def get(self, request, *args, **kwargs):
@@ -157,7 +149,6 @@ class SupportDetailView(NeueVorlageMixin, WorkViewMixin, TemplateView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "support"
 
         ticket = self.ticket
         context["ticket"] = ticket
@@ -171,11 +162,8 @@ class SupportDetailView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         if not self.request.user.is_staff:
             messages_qs = messages_qs.filter(is_internal=False)
 
+        # Nicht ``messages``: So heißen im Rahmen die Hinweise (Issue #951)
         context["ticket_messages"] = messages_qs
-        # Die bisherige Vorlage liest die Nachrichten als ``messages`` – derselbe Name wie die Hinweise des Rahmens,
-        # die deshalb dort die Nachrichten als Hinweise zeigen. Die neue Vorlage nutzt ``ticket_messages`` (Issue #951).
-        if not self.neue_ansicht():
-            context["messages"] = messages_qs
 
         # Get attachments
         context["attachments"] = ticket.attachments.filter(message__isnull=True)
@@ -278,16 +266,9 @@ class SupportTicketMessagesPartialView(WorkViewMixin, View):
             # Return 204 No Content - no update needed
             return HttpResponse(status=204)
 
-        # Die Seite im neuen Erscheinungsbild fordert ihre Fassung des Fragments an (hx-headers, Issue #951)
-        vorlage = (
-            "work/support/neu/_nachrichten.html"
-            if fragment_neu(request)
-            else "work/support/partials/message_thread.html"
-        )
         html = render_to_string(
-            vorlage,
+            "work/support/neu/_nachrichten.html",
             {
-                "messages": messages_qs,
                 "ticket_messages": messages_qs,
                 "ticket": ticket,
                 "organization": self.organization,

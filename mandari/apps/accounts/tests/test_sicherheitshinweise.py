@@ -164,12 +164,12 @@ class TestSicherheitsseite:
         erste = client_for(member.user).get(url).content.decode()
         assert "Sicherheitshinweise" in erste
         assert "Passwort geändert" in erste
-        assert ">Neu<" in _kompakt(erste)
+        assert ">neu<" in _kompakt(erste)
         assert SecurityNotification.objects.get(user=member.user).is_read
 
         zweite = client_for(member.user).get(url).content.decode()
         assert "Passwort geändert" in zweite
-        assert ">Neu<" not in _kompakt(zweite)
+        assert ">neu<" not in _kompakt(zweite)
 
 
 def _kompakt(html: str) -> str:

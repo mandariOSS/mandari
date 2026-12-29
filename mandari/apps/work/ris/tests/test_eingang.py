@@ -62,9 +62,8 @@ def neu(org: Any, settings: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
     monkeypatch.setattr(fragen, "endpunkt", lambda organization, stufe="mittel": endpunkt)
     monkeypatch.setattr("insight_core.services.search_service.get_search_service", lambda: FakeSuche())
     org.body = baue_musterstadt().body
-    org.work_new_design = True
     org.ai_enabled = True
-    org.save(update_fields=["body", "work_new_design", "ai_enabled"])
+    org.save(update_fields=["body", "ai_enabled"])
     return org
 
 

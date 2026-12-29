@@ -32,7 +32,6 @@ from apps.common.feldverschluesselung import sortiert
 from apps.common.mixins import WorkViewMixin
 from apps.work import echtzeit
 from apps.work.befehle import ausfuehren
-from apps.work.rahmen import NeueVorlageMixin
 
 from .. import organisationsfreigaben as dienst
 from ..models import DocumentFolder, Motion, MotionDocument, OrganizationShare, external_reader
@@ -110,11 +109,10 @@ def _meldung(request: Any, ergebnis: Any, erfolg: str) -> None:
 # =============================================================================
 
 
-class TeilenMitOrganisationenView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class TeilenMitOrganisationenView(WorkViewMixin, TemplateView):
     """Freigaben eines Dokuments oder Ordners an andere Organisationen ansehen, anlegen und entziehen."""
 
-    template_name = "work/motions/organisationen_teilen.html"
-    neue_vorlage = "work/motions/neu/organisationen_teilen.html"
+    template_name = "work/motions/neu/organisationen_teilen.html"
     permission_required = "motions.share"
 
     def _ziel(self) -> tuple[Motion | None, DocumentFolder | None]:
@@ -155,7 +153,6 @@ class TeilenMitOrganisationenView(NeueVorlageMixin, WorkViewMixin, TemplateView)
         context.setdefault("formular_gesendet", False)
         context.update(
             {
-                "active_nav": "documents",
                 "ziel_dokument": motion,
                 "ziel_ordner": folder,
                 "ziel_titel": motion.title if motion else (folder.name if folder else ""),
@@ -306,14 +303,13 @@ class TeilenMitOrganisationenView(NeueVorlageMixin, WorkViewMixin, TemplateView)
 # =============================================================================
 
 
-class MitUnsGeteiltView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class MitUnsGeteiltView(WorkViewMixin, TemplateView):
     """
     Was andere Organisationen mit dieser geteilt haben (zum Lesen) und, für die Verwaltung der Freigaben, was diese
     Organisation mit anderen geteilt hat. Freigegebene Ordner lassen sich innerhalb des Teilbaums durchblättern.
     """
 
-    template_name = "work/motions/mit_uns_geteilt.html"
-    neue_vorlage = "work/motions/neu/mit_uns_geteilt.html"
+    template_name = "work/motions/neu/mit_uns_geteilt.html"
     permission_required = "motions.view"
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
@@ -323,7 +319,7 @@ class MitUnsGeteiltView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         darf_verwalten = dienst.verwaltet(ansicht.membership)
         gewuenscht = self.request.GET.get("reiter")
         reiter = gewuenscht if gewuenscht in ("ausgang", "koalitionen") and darf_verwalten else "eingang"
-        context.update({"active_nav": "documents", "reiter": reiter, "darf_verwalten": darf_verwalten})
+        context.update({"reiter": reiter, "darf_verwalten": darf_verwalten})
         # Echtzeit (Issue #1821): Freigaben an die Organisation, ihre Parteien und persönliche Freigaben
         context["echtzeit_geteilt"] = echtzeit.themen_mit_uns_geteilt(ansicht.membership)
         if reiter == "ausgang":
@@ -461,14 +457,13 @@ class _GeteiltesDokumentMixin:
         )
 
 
-class GeteiltesDokumentView(_GeteiltesDokumentMixin, NeueVorlageMixin, WorkViewMixin, TemplateView):
+class GeteiltesDokumentView(_GeteiltesDokumentMixin, WorkViewMixin, TemplateView):
     """
     Ein Dokument einer anderen Organisation lesen: Inhalt, Anhänge, Export (wenn erlaubt). Mit der Stufe
     „Kommentieren“ oder „Bearbeiten“ öffnet es im Editor des eigenen Arbeitsbereichs (``DocumentEditorView``).
     """
 
-    template_name = "work/motions/geteiltes_dokument.html"
-    neue_vorlage = "work/motions/neu/geteiltes_dokument.html"
+    template_name = "work/motions/neu/geteiltes_dokument.html"
     permission_required = "motions.view"
 
     def get(self, request: Any, *args: Any, **kwargs: Any) -> HttpResponse:
@@ -494,7 +489,6 @@ class GeteiltesDokumentView(_GeteiltesDokumentMixin, NeueVorlageMixin, WorkViewM
             inhalt, zu_gross = "", True
         context.update(
             {
-                "active_nav": "documents",
                 "motion": motion,
                 "eigentuemerin": motion.organization,
                 "inhalt": inhalt,

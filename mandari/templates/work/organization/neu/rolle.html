@@ -1,15 +1,14 @@
 {% extends "work/base_work.html" %}
 {% load befehle %}
 {% comment %}
-Einstellungen › Mitglieder › Rolle anlegen oder bearbeiten im neuen Erscheinungsbild (Issue #951): Grundeinstellungen
+Einstellungen › Mitglieder › Rolle anlegen oder bearbeiten (Issue #951): Grundeinstellungen
 mit Farbe (colorPicker), Administrator-Rolle und Rechte je Kategorie mit „Alle“ (permissionsManager über data-category
 und isAdmin). Felder, Sperren bei Systemrollen (Priorität nur lesbar, Administrator gesperrt) und Löschen mit Rückfrage
-(confirm-submit auf das versteckte Formular) wie bisher (work/organization/role_form.html). Kontext: RoleCreateView,
+(confirm-submit auf das versteckte Formular) wie bisher. Kontext: RoleCreateView,
 RoleEditView.
 {% endcomment %}
 
 {% block page_title %}{% if is_edit %}{{ role.name }} bearbeiten{% else %}Neue Rolle{% endif %}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
 <c-rahmen.kopfband titel="{% if is_edit %}{{ role.name }}{% else %}Neue Rolle{% endif %}" dicht>

@@ -780,8 +780,6 @@ def test_kommentar_im_neuen_erscheinungsbild(
     live_server: Any, admin: Any, page: Any, problems: BrowserProblems, neu: bool
 ) -> None:
     org = admin.organization
-    org.work_new_design = neu
-    org.save(update_fields=["work_new_design"])
     dienste.setze_aktiv(org, True)
     aufgabe = Task.objects.create(organization=org, created_by=admin, title="Rede", visibility="organization")
     login_per_cookie(page, live_server.url, admin.user.email, ADMIN_PASSWORD)

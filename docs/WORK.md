@@ -1,4 +1,4 @@
-# Work: Registrierung, Einreichen bei der Verwaltung, neues Design, Suche, Benachrichtigungen
+# Work: Registrierung, Einreichen bei der Verwaltung, Oberfläche prüfen, Suche, Benachrichtigungen
 
 Implementierungsnotizen zu mandari Work (Arbeitsbereich für Fraktionen und Organisationen).
 
@@ -105,8 +105,7 @@ sehen ohne Rückfrage Eingangsnummer, Bearbeitungsstatus und Beratungstermine (I
    sofort geprüft; es entsteht eine `AdministrationConnection` (Organisation ↔ Verwaltung,
    Token-Hash, Präfix). Recht: `faction.manage`.
 3. **Einreichen**: Im Dokument-Editor erscheint für Mitglieder mit `motions.submit_to_ris`
-   die Aktion „Bei Verwaltung einreichen“ (Kopfzeile und Sidebar „Verwaltung“; im neuen Erscheinungsbild
-   Menü „Ablauf“ und Schritt „Einreichung“). Die Seite
+   die Aktion „Bei Verwaltung einreichen“ (Menü „Ablauf“ und Schritt „Einreichung“). Die Seite
    `documents/<id>/submit-ris/` zeigt die Dokumentvorschau und ein vorbelegtes Formular:
    Titel, Antragsart (aus Dokumenttyp/Titel geraten), Beschlussvorschlag, Begründung,
    finanzielle Auswirkungen (aus Überschriften wie „Beschlussvorschlag“, „Begründung“,
@@ -221,7 +220,7 @@ Größe und Virenprüfung; nicht Angenommenes meldet die Quittung als Stelle und
   (Rückmeldung), `apps/session/services/application_feedback.py` (öffentlich zulässiger Rückmeldestand)
 - Work-Views: `apps/work/motions/views/ris.py`, `apps/work/organization/views/ris_settings.py`
 - Session-Views: `apps/session/views/api_tokens.py`
-- Templates: `work/motions/submit_ris.html`, `work/organization/ris_settings.html`,
+- Templates: `work/motions/neu/einreichen.html`, `work/organization/neu/einreichung.html`,
   `session/settings/api_tokens.html`
 - Tests: `scripts/smoke_ris_submission.py` (Fraktion → Verwaltung → Rückmeldung, Rechte, Sperren),
   `apps/work/motions/tests/test_verwaltung_rueckmeldung.py` (Ende-zu-Ende, Ö/NÖ, Idempotenz, Admin,
@@ -289,78 +288,32 @@ Issue #1695); den Token braucht Work bei jedem Aufruf.
   `apps/work/motions/tests/test_verwaltung_entfernt.py` (getrennte Installationen über HTTP),
   `apps/session/tests/test_einreichung_verbund.py`.
 
-## 3. Neues Design in Work ausrollen
+## 3. Oberfläche von Work prüfen
 
-Das neue Erscheinungsbild von Work (Rahmen wie Insight, Startseite, Sitzungsansicht, Vorbereitung und Editor; Epic
-#850) steht hinter einem **Schalter je Organisation**. Organisationen aus der Bereitstellung (Provisioning-API v1 und
-v2) und aus dem Admin („Organisation hinzufügen“) starten mit eingeschaltetem Schalter (#1773); der Standard des
-Modellfelds bleibt „aus“ (etwa für Organisationen aus Skripten). In einer Installation legt der Betreiber fest, welche
-Organisationen es nutzen (Soll-Stand). Diese Anleitung beschreibt, wie ein Update diesen Stand bestätigt, wie neue
-Organisationen dazukommen und wie der Rückweg geht. Der Rückweg ist bis 0.16 derselbe Schalter; mit 0.16 entfällt
-der bisherige Rahmen (#1773).
+Work hat seit 0.16 nur noch ein Erscheinungsbild: Seitenleiste mit sechs Bereichen, Suche in der Kopfzeile, Leiste
+unten am Handy (`templates/work/base_work.html`, Aufbau in `apps/work/rahmen.py`; Vorlagen meist unter `work/*/neu/`).
+Der frühere Rahmen und seine Seiten sind entfernt (#1773), alle bisherigen Adressen gelten weiter.
+
+**Nach dem Update auf 0.16 ist nichts zu schalten.** Der Schalter `Organization.work_new_design` wirkt nicht mehr, der
+Verwaltungsbefehl `work_neues_design` und das Feld im Admin sind entfallen. Organisationen, bei denen er aus war,
+sehen Work ab dem Update in der heutigen Gestaltung; Inhalte, Einstellungen und Rechte bleiben unverändert. Die Spalte
+bleibt bis 0.17 in der Datenbank, damit ein Rückweg auf 0.15 (`deploy.sh rollback <tag>`) den früheren Stand zeigt.
 
 | Was | Wo |
 |---|---|
-| Schalter | Feld `Organization.work_new_design` (#852), für neue Organisationen aus Bereitstellung und Admin an (#1773); Darstellung: `apps/work/rahmen.py` |
-| Soll-Stand | vom Betreiber festgelegt; Abgleich mit `work_neues_design status --soll an` |
-| Schalten und Stand | Verwaltungsbefehl `work_neues_design` (`apps/work/management/commands/work_neues_design.py`) |
-| Prüfen | `scripts/pruefe_work_design.py` (Playwright): alle Bereiche, fünf Rollen, fünf Breiten, Schalter an und aus; zählt Seiten ohne neue Gestaltung |
-| Stand je Seite | `data-gestaltung` am Hauptbereich im neuen Rahmen: `neu` setzt die Seite selbst (Block `gestaltung`), sonst `bisher` |
-| Bausteine | `scripts/check_work_bausteine_ratchet.py` (CI): Knöpfe, Flächen, Hinweise, Felder und Überlagerungen von Hand in den Vorlagen des neuen Erscheinungsbilds dürfen nur weniger werden. Stand 06.12.2026: keine Knöpfe, Hinweise und Überlagerungen; bewusst stehen bleiben zwei Flächen (Ordnermenü „In Ordner verschieben“: kein Menü-Baustein, fest am Knopf positioniert; Papiervorschau des Briefkopfs: weiß auch im Dunkelmodus) und 21 Felder ohne passenden `c-form`-Baustein (Felder in Tabellen- und Listenzeilen ohne sichtbare Beschriftung, Farbfelder mit „#“, Nur-Lesen-Felder zum Kopieren, die Code-Eingabe der Zwei-Faktor-Anmeldung, Auswahl und Suche in Dialogen und Leisten mit Alpine-Bindung) |
+| Prüfen | `scripts/pruefe_work_design.py` (Playwright): alle Bereiche, fünf Rollen, fünf Breiten |
+| Bausteine | `scripts/check_work_bausteine_ratchet.py` (CI): Knöpfe, Flächen, Hinweise, Felder und Überlagerungen von Hand in den Vorlagen von Work dürfen nur weniger werden. Seit 0.16 zählt die Bremse jede Vorlage unter `templates/work`, auch Teilvorlagen und den Editor; vorher nur Seiten, die sich selbst als neu gestaltet auswiesen. Stand 29.12.2026: 36 Knöpfe, 3 Flächen, 5 Hinweise, 55 Felder, 3 Überlagerungen, vor allem im Editor und in der Fraktionssitzung. Bewusst stehen bleiben zwei Flächen (Ordnermenü „In Ordner verschieben“: kein Menü-Baustein, fest am Knopf positioniert; Papiervorschau des Briefkopfs: weiß auch im Dunkelmodus) und Felder ohne passenden `c-form`-Baustein (Felder in Tabellen- und Listenzeilen ohne sichtbare Beschriftung, Farbfelder mit „#“, Nur-Lesen-Felder zum Kopieren, die Code-Eingabe der Zwei-Faktor-Anmeldung, Auswahl und Suche in Dialogen und Leisten mit Alpine-Bindung) |
 | Demo-Inhalte | `setup_demo_environment` ruft `setup_demo_work` auf (nächtlicher Neuaufbau der Demo) |
 
-### Soll-Stand je Instanz
-
-| Instanz | Soll | Anmerkung |
-|---|---|---|
-| Eigener Betrieb | vom Betreiber festgelegt, etwa alle Organisationen an | eine Organisation aus Bereitstellung oder Admin steht von Anfang an auf „an“; nur eine anders angelegte wird nach „Organisation einschalten“ eingeschaltet |
-| Öffentliche Demo | Demo-Organisation an | setzt `setup_demo_environment` bei jedem Neuaufbau |
-| Staging, Selbstbetrieb, lokal | Stand der Datenbank, aus der die Instanz aufgebaut ist | ohne eigenen Beschluss: neue Organisationen aus Bereitstellung und Admin an, aus Skripten aus, die Demo-Organisation an |
-
-Der Soll-Stand ist eine Entscheidung des Betreibers. Bleibt eine Organisation bewusst beim bisherigen Rahmen,
-wird das festgehalten und beim Abgleich mit `--org <slug> --soll aus` geprüft.
-
-**Ein Abgleich schaltet nie um.** `work_neues_design status --soll an` nennt nur die Abweichungen und endet dann mit
-einem Fehler. Wer daraufhin pauschal umschaltet, dreht womöglich den beschlossenen Stand zurück; vor allem
-`aus --alle` ist ausschließlich der Notfall-Rückweg (Abschnitt „Rückweg“ unten).
-
-### Was der Schalter ändert – und was nicht
-
-- **Ändert:** nur die Darstellung von Work für die Mitglieder dieser Organisation (Rahmen, Navigation, neue
-  Ansichten). Alle bisherigen Adressen bleiben gültig, das Ratsinformationssystem bleibt in Work.
-- **Ändert nicht:** Inhalte, Einstellungen, Mitglieder, Rechte. Der Befehl schreibt ausschließlich diese eine
-  Spalte der Organisation (ohne `save()`, ohne Signale, ohne neues `updated_at`). Der Test
-  `apps/work/tests/test_neues_design_schalter.py` vergleicht dazu den **gesamten** Datenbestand vor und nach dem
-  Ein- und Ausschalten.
-- **Rechte:** Das neue Design zeigt nichts, was die Rolle vorher nicht sehen durfte. Das Prüfskript meldet jeden
-  Link, den eine Rolle sieht, der aber auf 403/404 führt; die Tests der Bereiche prüfen die Rechte je Rolle.
-- **Knöpfe ohne Recht** (Entscheidung 07.12.2026, #951): Im neuen Design fehlen sie, statt gesperrt dazustehen. Die
-  Bausteine mit Ziel (`c-ui.button`, `c-ui.symbolknopf`, `c-ui.textlink`, `c-rahmen.menue-eintrag`,
-  `c-rahmen.reiter-link`, `c-rahmen.blatt-link`) fragen `apps/work/wege.py`, ob die View hinter `href`, `hx-get`,
-  `hx-post`, `formaction` oder `data-post` die Person abweist (`permission_required`, bei Gästen `guest_allowed`).
-  Seitenleiste, Leiste unten, „Mehr“ und Reiter zeigen nur Bereiche, deren Seite die Person öffnen darf
-  (`rahmen.navigation` über `wege.pfad_erlaubt`; „Start“ bleibt immer). Rechte, die erst die Aktion prüft (etwa die
-  Schnellanlage im Aufgabenbrett), blendet die Vorlage mit derselben Bedingung aus.
-  Gesperrt bleibt ein Knopf nur, wenn er etwas mitteilt (Frist abgelaufen, Gastplätze belegt, Rechte eines Mitglieds
-  ohne Bearbeitungsrecht); `immer` am Baustein zeigt ihn trotzdem. Die Views prüfen weiter selbst.
-
-### Verwaltungsbefehl `work_neues_design`
-
-Im App-Container (`docker exec <app-container> python manage.py …`):
-
-```bash
-python manage.py work_neues_design status                        # Stand aller Organisationen
-python manage.py work_neues_design status --org <slug> --json    # maschinenlesbar
-python manage.py work_neues_design status --soll an              # Abgleich mit dem Soll-Stand, schaltet nichts um
-python manage.py work_neues_design an  --org <slug> --probelauf  # zeigt nur, was sich ändern würde
-python manage.py work_neues_design an  --org <slug>              # einschalten (mehrere: --org a --org b)
-python manage.py work_neues_design aus --org <slug>              # Rückweg für eine Organisation
-python manage.py work_neues_design aus --alle                    # Rückweg für alle Organisationen
-```
-
-Eingeschaltet wird bewusst nur je Organisation; `an --alle` gibt es nicht. Unbekannte Kurznamen brechen ab, ohne
-etwas zu ändern. `status --soll an|aus` (auch mit `--org`) nennt jede Organisation, die abweicht, und endet dann mit
-Exit-Code 1; stimmt alles, meldet er „Soll-Stand bestätigt (an)“ bzw. „(aus)“.
+**Knöpfe ohne Recht** (Entscheidung 07.12.2026, #951) fehlen, statt gesperrt dazustehen. Die
+Bausteine mit Ziel (`c-ui.button`, `c-ui.symbolknopf`, `c-ui.textlink`, `c-rahmen.menue-eintrag`,
+`c-rahmen.reiter-link`, `c-rahmen.blatt-link`) fragen `apps/work/wege.py`, ob die View hinter `href`, `hx-get`,
+`hx-post`, `formaction` oder `data-post` die Person abweist (`permission_required`, bei Gästen `guest_allowed`).
+Seitenleiste, Leiste unten, „Mehr“ und Reiter zeigen nur Bereiche, deren Seite die Person öffnen darf
+(`rahmen.navigation` über `wege.pfad_erlaubt`; „Start“ bleibt immer). Rechte, die erst die Aktion prüft (etwa die
+Schnellanlage im Aufgabenbrett), blendet die Vorlage mit derselben Bedingung aus.
+Gesperrt bleibt ein Knopf nur, wenn er etwas mitteilt (Frist abgelaufen, Gastplätze belegt, Rechte eines Mitglieds
+ohne Bearbeitungsrecht); `immer` am Baustein zeigt ihn trotzdem. Die Views prüfen weiter selbst.
 
 ### Prüfskript
 
@@ -385,10 +338,8 @@ mit GET ist und nicht auf der Sperrliste steht.
 | Konsole: JavaScript-Ausnahme, Fehler in der Konsole (Alpine, CSP), eigene Ressource mit Status ≥ 400 | Fehler |
 | Fremde Ressource lädt nicht (etwa Kartenkacheln bei gestörter Namensauflösung) | Hinweis |
 | Überlauf: Seite breiter als das Fenster | Fehler |
-| Leerfläche (Regel #841, für Work 1.280 bis 2.560 px): rechts mehr als ein Viertel frei; Text, Bedienelemente und Flächen mit Rahmen, Hintergrund oder Schatten zählen als Inhalt | Fehler im neuen Design (Schalter an bzw. Seite mit `data-rahmen="neu"`), sonst Hinweis |
-| Design passt nicht zum Schalter: `data-rahmen="neu"` bei ausgeschaltetem Schalter | Fehler |
-| Seite ohne neuen Rahmen bei eingeschaltetem Schalter (eigene Vorlage ohne `base_work.html`) | Hinweis |
-| Seite im neuen Rahmen ohne neue Gestaltung (`data-gestaltung` nicht `neu`), gezählt je Adressmuster über alle Rollen | Hinweis in der Zusammenfassung, mit `--gestaltung-pflicht` Fehler |
+| Leerfläche (Regel #841, für Work 1.280 bis 2.560 px): rechts mehr als ein Viertel frei; Text, Bedienelemente und Flächen mit Rahmen, Hintergrund oder Schatten zählen als Inhalt | Fehler, auf Seiten ohne den Rahmen von Work ein Hinweis |
+| Ohne Rahmen: Seite trägt kein `data-rahmen` (eigene Vorlage ohne `base_work.html`) | Hinweis, im CI Fehler |
 | Sichtbarer Link nicht auf der Erlaubnisliste (nur gegen entfernte Instanzen; nicht aufgerufen), je Adressmuster | Hinweis in der Zusammenfassung |
 
 Verbindungsversuche der Zusammenarbeit im Editor (WebSocket) zählen nicht. Exit-Code 1 bei mindestens einem Fehler.
@@ -399,10 +350,10 @@ Zugänge kommen nur aus der Umgebung: `MANDARI_PRUEF_PASSWORT` (alle Demo-Konten
 ```bash
 pip install playwright && playwright install chromium
 
-# Lokal (Demo mit DEMO_INSTANCE=true und DEMO_PASSWORD aufgebaut, runserver auf 8000), Schalter an und aus:
-MANDARI_PRUEF_PASSWORT=… python scripts/pruefe_work_design.py --basis http://localhost:8000 --schalter beide
+# Lokal (Demo mit DEMO_INSTANCE=true und DEMO_PASSWORD aufgebaut, runserver auf 8000):
+MANDARI_PRUEF_PASSWORT=… python scripts/pruefe_work_design.py --basis http://localhost:8000
 
-# Öffentliche Demo (Schalter wie eingestellt), Bericht als JSON und Bildschirmfotos:
+# Öffentliche Demo, Bericht als JSON und Bildschirmfotos:
 MANDARI_PRUEF_PASSWORT=… python scripts/pruefe_work_design.py --basis https://demo.mandari.de \
     --bericht demo.json --bilder demo-bilder/
 
@@ -411,34 +362,12 @@ MANDARI_PRUEF_VORSITZ_EMAIL=… MANDARI_PRUEF_VORSITZ_PASSWORT=… \
     python scripts/pruefe_work_design.py --basis https://<staging> --org <slug> --rollen vorsitz
 ```
 
-Gegen eine entfernte Instanz schaltet das Skript **nie von sich aus** um. `--schalter an|aus|beide` geht dort nur
-mit `--schalt-befehl '<befehl mit {aktion} und {org}>'`; das Skript liest vorher den Stand und stellt ihn am Ende
-wieder her. Die Datenbank der öffentlichen Demo ändert nur ihr nächtlicher Neuaufbau, nie das Prüfskript.
-
-#### Seiten ohne neue Gestaltung zählen
-
-Der neue Rahmen trägt jede Seite, aber nicht jede Seite ist schon inhaltlich umgestellt (Bestandsaufnahme in #951).
-Darum kennzeichnet der Hauptbereich im neuen Rahmen den Stand: `<main data-gestaltung="bisher">`, solange die Seite
-ihr bisheriges Markup zeigt. Eine Seite, die im neuen Erscheinungsbild steht (gemeinsame Bausteine, keine Kästen in
-Kästen, Breiten 390 und 1.280 bis 2.560 px geprüft), setzt in ihrer Vorlage
-
-```django
-{% block gestaltung %}neu{% endblock %}
-```
-
-Welche Seiten das schon tun, zeigt `git grep -l "block gestaltung %}neu" mandari/templates/work`.
-Das Prüfskript nennt am Ende die Zahl der Adressmuster ohne neue Gestaltung und listet sie auf, je Rolle steht
-„x von y im neuen Rahmen ohne neue Gestaltung“. Ziel von #951 ist 0; dann läuft das Skript mit
-`--gestaltung-pflicht` ohne Fehler. Im bisherigen Rahmen gibt es die Kennzeichnung nicht (Schalter aus zählt nicht).
-Seit dem 06.12.2026 ist jede Seite umgestellt: Die CI prüft das vor jedem Merge mit
-`tests_e2e/test_work_design_pruefung.py` (wie `--schalter an --gestaltung-pflicht`, Vorsitz und Gast, alle
-erreichbaren Seiten bei 1.280 px). Eine neue Seite im neuen Rahmen braucht deshalb `{% block gestaltung %}neu`.
-
-Weitere Schalter: `--rollen`, `--breiten`, `--max-seiten` (Standard 80 je Rolle), `--neu-laden` (je Breite neu
+Weitere Optionen: `--rollen`, `--breiten`, `--max-seiten` (Standard 80 je Rolle), `--neu-laden` (je Breite neu
 laden statt Fenster verbreitern; genauer, dauert länger), `--sichtbar` (Browser sichtbar), `--nur-erlaubte` (lokal
 wie gegen eine entfernte Instanz nur Seiten der Erlaubnisliste).
 
-Im CI läuft derselbe Ablauf verkleinert als E2E-Test (`tests_e2e/test_work_design_pruefung.py`).
+Im CI läuft derselbe Ablauf verkleinert als E2E-Test (`tests_e2e/test_work_design_pruefung.py`): alle Rollen bei 390
+und 1.440 px, danach Vorsitz und Gast über alle erreichbaren Seiten bei 1.280 px.
 
 ### Demo-Inhalte in Work
 
@@ -464,46 +393,10 @@ nach jedem nächtlichen Neuaufbau:
   **Änderungsanträge** (zum eigenen Antrag und zu einer Vorlage des RIS)
 - **Ankündigung** „Was ist neu in Work“ als Meldung auf Start (einmal je Browser) und in der Glocke (#857) für alle Mitglieder außer
   dem Gast
-- **Neues Design an** für die Demo-Organisation (setzt `setup_demo_environment` bei jedem Aufbau)
-
-### Ablauf bei einem Update
-
-Ein Update ändert den Schalter nicht: Es bringt neue Seiten und Bausteine, der Stand der Organisationen bleibt, wie
-er ist. Darum gilt bei jedem Update: bestätigen statt umschalten.
-
-1. Vorher den Stand sichern: `work_neues_design status --json > work-design-vorher.json`.
-2. Nach dem Update `work_neues_design status --soll an` (bzw. mit `--org <slug> --soll aus` für bewusste
-   Ausnahmen). Meldet der Abgleich eine Abweichung, **nichts pauschal umschalten**, auf keinen Fall `aus --alle`,
-   sondern mit dem gesicherten Stand vergleichen. Meist ist es eine neu angelegte Organisation (Feld „aus“).
-3. Das Prüfskript gegen eine Demo- oder Testinstanz laufen lassen, nie gegen Produktion.
-
-#### Organisation einschalten
-
-In Absprache mit der Organisation (Ankündigung im Produkt, #857):
-
-- `work_neues_design an --org <slug> --probelauf`, dann ohne `--probelauf`
-- `work_neues_design status --org <slug> --soll an` bestätigt den Stand
-- Sichtprüfung in Work durch die Administration der Organisation, Fehlerprotokoll der ersten Stunde ohne neue 5xx
-
-### Rückweg
-
-Jeder Rückweg weicht vom beschlossenen Stand ab und geschieht nur nach Entscheidung des Betreibers. Danach
-festhalten, welche Organisationen aus sind, damit der nächste Abgleich sie nicht als Fehler meldet
-und niemand sie unbeabsichtigt wieder einschaltet.
-
-| Fall | Vorgehen |
-|---|---|
-| Eine Organisation hat Probleme mit dem neuen Design | `work_neues_design aus --org <slug>` – wirkt beim nächsten Seitenaufruf, Daten bleiben unberührt; danach `status --org <slug> --soll aus` |
-| Das neue Design stört überall | Stand sichern (`status --json > work-design-vor-rueckweg.json`), dann `work_neues_design aus --alle`. Zurück zum beschlossenen Stand mit `an --org <slug>` je Organisation aus der Sicherung (`an --alle` gibt es bewusst nicht) |
-| Das Image muss zurück | `deploy.sh rollback <tag>`; das Feld und der Stand der Organisationen bleiben (additive Migration, ältere Abbilder ignorieren es) |
-| Ein Befund nur in einer Breite oder Rolle | Schalter an lassen, wenn die Arbeit nicht behindert ist; Issue mit Bild aus der Demo |
-
-Weil der Schalter keine Daten verändert, braucht der Rückweg keine Datensicherung und keine Migration.
 
 ## 4. Suche über die eigenen Inhalte
 
-Die Suche in Work (`/work/<org>/suche/`, im neuen Rahmen Strg K und „/“, im bisherigen der Eintrag „Suche“ in der
-Seitenleiste) findet die Inhalte der Organisation zusammen mit den Ratsdaten: Dokumente (Text im Editor), Dateien
+Die Suche in Work (`/work/<org>/suche/`, Strg K und „/“) findet die Inhalte der Organisation zusammen mit den Ratsdaten: Dokumente (Text im Editor), Dateien
 an Dokumenten mit dem Text der Texterkennung, Aufgaben samt Checkliste und Kommentaren, interne Sitzungen mit
 Tagesordnung, Protokolleinträgen und Beschlüssen, Notizen, private Notizen, Redebeiträge und Positionen der
 Sitzungsvorbereitung, Kommentare zu Dokumenten und Vorlagen, Termine und Terminumfragen (Issue #1698).

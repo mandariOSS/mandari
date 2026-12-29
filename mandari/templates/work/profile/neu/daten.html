@@ -1,14 +1,13 @@
 {% extends "work/base_work.html" %}
 {% load befehle %}
 {% comment %}
-Mein Profil › Daten und Privatsphäre im neuen Erscheinungsbild (Issue #951, Teilpaket 4): Datenexport nach DSGVO
+Mein Profil › Daten und Privatsphäre (Issue #951, Teilpaket 4): Datenexport nach DSGVO
 (dataExport wie bisher: Format, Start, Liste mit Stand, Herunterladen, Löschen, Nachfragen während der Erstellung),
 letzte Anmeldungen und die gespeicherten Daten als Begriff und Wert, „Mitgliedschaft beenden“ ohne roten Kasten.
-Kontext: ProfileDataPrivacyView; die bisherige Seite bleibt work/profile/data_privacy.html.
+Kontext: ProfileDataPrivacyView.
 {% endcomment %}
 
 {% block page_title %}Daten und Privatsphäre{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Mein Profil" dicht data-testid="profil-kopf" />

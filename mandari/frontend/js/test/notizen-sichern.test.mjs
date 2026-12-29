@@ -22,7 +22,9 @@ execSync(
 )
 
 const lauscher = []
+const meldungen = []
 globalThis.window = globalThis
+globalThis.dispatchEvent = (event) => meldungen.push(event.detail.message)
 globalThis.document = { body: { addEventListener: (art, fn) => lauscher.push([art, fn]) } }
 
 const require = createRequire(import.meta.url)
@@ -64,7 +66,7 @@ await pruefe('Ein Fehler eines Editors hält die anderen nicht auf', async () =>
   const gut = editor(5, protokoll, 'gut')
   notizenAnmelden(kaputt)
   notizenAnmelden(gut)
-  await notizenSichern()
+  assert.equal(await notizenSichern(), false)
   assert.deepEqual(protokoll, ['gut'])
   notizenAbmelden(kaputt)
   notizenAbmelden(gut)
@@ -93,6 +95,42 @@ await pruefe('Neuladen (data-sichern-vorher) startet erst nach dem Speichern all
   assert.deepEqual((await gesendet).sort(), ['a', 'b'])
   notizenAbmelden(a)
   notizenAbmelden(b)
+})
+
+await pruefe('Neuladen wartet, bis die Notizen wirklich gespeichert sind, und ersetzt den Editor nicht vorher', async () => {
+  const [, fn] = lauscher.find(([art]) => art === 'htmx:confirm')
+  let gespeichert = false
+  const offen = { sichern: async () => gespeichert }
+  notizenAnmelden(offen)
+  let gesendet = 0
+  const elt = { isConnected: true, closest: () => ({}) }
+  const anfrage = () => ({ preventDefault: () => {}, detail: { elt, issueRequest: () => (gesendet += 1) } })
+  fn(anfrage())
+  fn(anfrage())
+  await warte(50)
+  assert.equal(gesendet, 0)
+  assert.equal(meldungen.length, 1)
+  gespeichert = true
+  await warte(2100)
+  assert.equal(gesendet, 1)
+  notizenAbmelden(offen)
+})
+
+await pruefe('Der TOP-Wechsel geht auch nach einem Fehler weiter', async () => {
+  const [, fn] = lauscher.find(([art]) => art === 'htmx:confirm')
+  const offen = { sichern: async () => false }
+  notizenAnmelden(offen)
+  const gesendet = new Promise((resolve) => {
+    fn({
+      preventDefault: () => {},
+      detail: {
+        elt: { isConnected: true, closest: (s) => (s === '[data-sichern-vorher]' ? null : {}) },
+        issueRequest: () => resolve(true),
+      },
+    })
+  })
+  assert.equal(await gesendet, true)
+  notizenAbmelden(offen)
 })
 
 await pruefe('Andere Anfragen bleiben unberührt', async () => {

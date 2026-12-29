@@ -210,13 +210,11 @@ class TestParteienUndSicherheit:
         assert set(org.parties.all()) == {gruen}
         assert not [eintrag for eintrag in _eintraege(org) if eintrag.changes.get("bereich") == "parteien"]
 
-    @pytest.mark.parametrize("neu", [True, False])
-    def test_seite_zeigt_nur_die_eigenen_parteien(self, org: Any, verwaltung: Any, neu: bool) -> None:
+    def test_seite_zeigt_nur_die_eigenen_parteien(self, org: Any, verwaltung: Any) -> None:
         """Keine Auswahl, kein Namensfeld, keine anderen Parteien der Plattform; die eigenen nur lesend."""
         gruen = PartyGroup.objects.create(name="Grüne Vernetzung", slug="gruene-vernetzung")
         PartyGroup.objects.create(name="Fremde Partei", slug="fremde-partei", abbreviation="FREMD")
         org.parties.set([gruen])
-        Organization.objects.filter(pk=org.pk).update(work_new_design=neu)
 
         adresse = reverse("work:organization", kwargs={"org_slug": org.slug})
         inhalt = angemeldet(verwaltung.user).get(adresse).content.decode()

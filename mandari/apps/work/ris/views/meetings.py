@@ -35,14 +35,11 @@ VORBEREITUNG = "vorbereitung"
 class RISMeetingsView(RISBodiesMixin, WorkViewMixin, TemplateView):
     """RIS meetings list."""
 
-    template_name = "work/ris/meetings.html"
-    neue_vorlage = "work/ris/neu/sitzungen.html"
+    template_name = "work/ris/neu/sitzungen.html"
     permission_required = "ris.view"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "ris"
-        context["active_subnav"] = "ris_meetings"
 
         bodies = self.setup_body_context(context)
         if bodies is None:
@@ -72,22 +69,18 @@ class RISMeetingsView(RISBodiesMixin, WorkViewMixin, TemplateView):
         paginator = Paginator(meetings, 25)
         context["meetings"] = paginator.get_page(params.get("page", 1))
         context["paginator"] = paginator
-        if self.neu:
-            context |= neu.sitzungen(self.organization, self.membership, context["meetings"])
+        context |= neu.sitzungen(self.organization, self.membership, context["meetings"])
         return context
 
 
 class RISMeetingDetailView(RISBodiesMixin, WorkViewMixin, TemplateView):
     """RIS meeting detail view."""
 
-    template_name = "work/ris/meeting_detail.html"
-    neue_vorlage = "work/ris/neu/sitzung.html"
+    template_name = "work/ris/neu/sitzung.html"
     permission_required = "ris.view"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "ris"
-        context["active_subnav"] = "ris_meetings"
 
         bodies = self.setup_body_context(context)
         if bodies is None:
@@ -110,11 +103,8 @@ class RISMeetingDetailView(RISBodiesMixin, WorkViewMixin, TemplateView):
             and self.membership is not None
             and self.membership.has_permission("organization.edit")
         )
-        if self.neu:
-            # Tagesordnung mit allen Vorlagen in einer Abfrage und „Für die Fraktion“ (statt einer Abfrage je Punkt)
-            context |= neu.sitzung(self.organization, self.membership, meeting)
-            return context
-        context["agenda_items"] = selectors.agenda_items_with_papers(meeting)
+        # Tagesordnung mit allen Vorlagen in einer Abfrage und „Für die Fraktion“ (statt einer Abfrage je Punkt)
+        context |= neu.sitzung(self.organization, self.membership, meeting)
         return context
 
 

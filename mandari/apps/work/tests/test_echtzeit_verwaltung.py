@@ -58,7 +58,6 @@ def _ich(bereich: str, konto: Any) -> str:
 
 @pytest.fixture
 def neu(org: Organization) -> Organization:
-    Organization.objects.filter(pk=org.pk).update(work_new_design=True)
     org.refresh_from_db()
     return org
 

@@ -571,13 +571,8 @@ class TestPasskeySchuetztJedenWeg:
 
 
 class TestProfilSicherheit:
-    @pytest.mark.parametrize("neues_design", [False, True])
-    def test_passkey_ohne_app_zeigt_das_konto_als_geschuetzt(
-        self, org: Any, make_member: Any, client_for: Any, neues_design: bool
-    ) -> None:
+    def test_passkey_ohne_app_zeigt_das_konto_als_geschuetzt(self, org: Any, make_member: Any, client_for: Any) -> None:
         """Die Anmeldung verlangt den Schlüssel schon; „Nicht aktiv“ wäre falsch."""
-        org.work_new_design = neues_design
-        org.save(update_fields=["work_new_design"])
         mitglied = make_member(org, ["dashboard.view"], email="mitglied@example.org")
         adresse = reverse("work:security", kwargs={"org_slug": org.slug})
         browser = client_for(mitglied.user)

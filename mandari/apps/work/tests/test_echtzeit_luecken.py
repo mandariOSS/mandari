@@ -618,11 +618,7 @@ def test_zweiter_faktor_meldet_die_mitgliederverwaltung(
 # ---- Seiten ---------------------------------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("neues_design", [True, False])
-def test_startseite_traegt_kommunen_und_vorbereitung(
-    org: Organization, make_member: Any, client_for: Any, neues_design: bool
-) -> None:
-    Organization.objects.filter(pk=org.pk).update(work_new_design=neues_design)
+def test_startseite_traegt_kommunen_und_vorbereitung(org: Organization, make_member: Any, client_for: Any) -> None:
     org.refresh_from_db()
     kommune = _kommune(org)
     mitglied = make_member(org, ["dashboard.view", "faction.view_public"], email="m@example.org")
@@ -630,19 +626,12 @@ def test_startseite_traegt_kommunen_und_vorbereitung(
     html = client_for(mitglied.user).get(reverse("work:dashboard", kwargs={"org_slug": org.slug})).content.decode()
 
     kommunen = echtzeit.ris_sitzungen(kommune.pk)
-    if neues_design:
-        kopf = f'data-echtzeit="fraktionssitzungen.{org.pk} vorbereitung.{org.pk} {kommunen}" data-echtzeit-seite="1"'
-        assert html.count(kopf) == 2, "Kopf und nächste Sitzungen"
-        assert f'id="start-neu-in-gremien" data-echtzeit="{kommunen}" data-echtzeit-seite="1"' in html
-    else:
-        assert f'ich.aufgaben ich.dokumente {kommunen}"' in html
+    kopf = f'data-echtzeit="fraktionssitzungen.{org.pk} vorbereitung.{org.pk} {kommunen}" data-echtzeit-seite="1"'
+    assert html.count(kopf) == 2, "Kopf und nächste Sitzungen"
+    assert f'id="start-neu-in-gremien" data-echtzeit="{kommunen}" data-echtzeit-seite="1"' in html
 
 
-@pytest.mark.parametrize("neues_design", [True, False])
-def test_mit_uns_geteilt_traegt_ihre_themen(
-    org: Organization, make_member: Any, client_for: Any, neues_design: bool
-) -> None:
-    Organization.objects.filter(pk=org.pk).update(work_new_design=neues_design)
+def test_mit_uns_geteilt_traegt_ihre_themen(org: Organization, make_member: Any, client_for: Any) -> None:
     org.refresh_from_db()
     leser = make_member(org, ["motions.view"], email="leser@example.org")
 

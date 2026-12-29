@@ -873,11 +873,8 @@ def test_eigentuemer_wird_am_loeschtag_nicht_geloescht(
     assert _eintraege(org)[-1].pk == eintrag.pk
 
 
-@pytest.mark.parametrize("neues_design", [False, True])
-def test_eigentum_nur_an_aktive_mitglieder(
-    org: Any, admin: Any, mitglied: Any, client_for: Any, neues_design: bool
-) -> None:
-    Organization.objects.filter(pk=org.pk).update(owner=admin.user, work_new_design=neues_design)
+def test_eigentum_nur_an_aktive_mitglieder(org: Any, admin: Any, mitglied: Any, client_for: Any) -> None:
+    Organization.objects.filter(pk=org.pk).update(owner=admin.user)
     org.refresh_from_db()
     url = reverse("work:member_detail", kwargs={"org_slug": org.slug, "member_id": mitglied.id})
     assert 'value="transfer_ownership"' in client_for(admin.user).get(url).content.decode()
