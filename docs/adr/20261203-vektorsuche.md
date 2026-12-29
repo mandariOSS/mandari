@@ -233,3 +233,23 @@ nicht sagen, welcher Punkt gemeint war. Jetzt:
 
 Umkehrbar: Die Punkte wieder in die Abschnitte der Sitzung zu legen hieße `vektorindex aufbauen --index meetings`
 und die Abschnitte der Art `top` löschen.
+
+## Nachtrag 2026-12-29: Schalter und Index je Kommune
+
+Ein gebuchtes Kommunenportal (#2040) schaltet die Suche nach Bedeutung für seine Kommune ein oder aus, unabhängig von
+`SUCHE_HYBRID`. Das betrifft nur Suchen in genau dieser Kommune: Bürgerportal, „Ähnliche Vorgänge“,
+KI-Assistent und die Recherche von Fraktionen, die nur dieser Kommune zugeordnet sind.
+
+Der gemeinsame HNSW-Index kennt keine Kommunen. Bei einem mittleren Anteil liest PostgreSQL deshalb lieber alle Abschnitte
+der Kommune, was mit ihrem Bestand wächst. Ein Teilindex je Kommune (`vektorindex einrichten --kommune`) behebt das.
+Messung mit 40.000 erzeugten Vektoren (1.024 Dimensionen, 40 Anfragen, je 400 Kandidaten nach Vorzeichen-Bits, dann genaue
+Sortierung):
+
+| Anteil der Kommune | gemeinsamer Index | eigener Index | Recall@10 (vorher, nachher) |
+|---:|---:|---:|---|
+| 40 % | 20,1 ms | 12,9 ms | 0,78, 0,77 |
+| 10 % | 84,5 ms | 11,7 ms | 0,81, 0,82 |
+| 1 % | 10,5 ms | 8,5 ms | 1,00, 1,00 (alle Abschnitte gelesen) |
+
+Erzeugte Vektoren sind schwerer zu trennen als echte; die Recall-Werte vergleichen nur die beiden Wege miteinander. Für
+kleine Kommunen bringt der eigene Index nichts, deshalb entsteht er nur auf Befehl.

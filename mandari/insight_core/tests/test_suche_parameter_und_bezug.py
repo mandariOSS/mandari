@@ -205,6 +205,7 @@ def test_ohne_work_angaben_dieselben_aufrufe_wie_im_buergerportal() -> None:
         "kinds",
         "file_paper_filter",
         "file_arten",
+        "hybrid",
         "body_id",
         "body_ids",
     }

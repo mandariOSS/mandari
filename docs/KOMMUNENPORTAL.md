@@ -34,6 +34,7 @@ verwirft ihn).
 | Navigation | Bereiche ausblenden (Themen, Stadtteile, Mitreden, Beschlüsse, Gremien, Personen, Ratsfragen, Karte); Sitzungen und Vorgänge bleiben immer |
 | Startseite | Abschnitte ausblenden |
 | Links | Website, Impressum, Datenschutz, Barrierefreiheit, Kontakt, Leichte Sprache, Gebärdensprache, acht weitere |
+| KI-Assistent und Suche | KI-Assistent mit eigenem Tageskontingent, Suche nach Bedeutung (Abschnitt 5) |
 | Eigene CSS-Regeln | für Vorgaben, die sich sonst nicht abbilden lassen |
 
 **Kontraste** hält mandari selbst ein: Aus der Hauptfarbe entstehen die Stufen für Knöpfe und Links nach WCAG 2.2
@@ -104,7 +105,40 @@ Bürgerportal. **Mehrere Domains:** Die Hauptadresse bleibt, die übrigen leiten
 **Kündigung oder Wechsel:** Ohne „Freigeschaltet“ leitet jede Seite der Domain auf dieselbe Seite im gemeinsamen
 Bürgerportal, auch die Links in schon verschickten Mails, solange ihr DNS hierher zeigt. Danach den Eintrag löschen.
 
-## 5. Technik
+## 5. KI-Assistent und Suche
+
+### KI-Assistent
+
+Besucher:innen stellen Fragen an die Ratsunterlagen der Kommune und bekommen Antworten mit Links auf Vorlagen, Sitzungen
+und Dokumente ([KI.md](KI.md), Abschnitt 2). Der Schalter „KI-Assistent“ am Portal gilt unabhängig von
+`INSIGHT_KI_ASSISTENT`: Der Assistent kann im gemeinsamen Bürgerportal aus und bei der Kommune an sein oder umgekehrt. Ab
+Werk ist er aus.
+
+1. **Anbieter** in den KI-Einstellungen eintragen (`KI_ERLAUBTE_HOSTS`, „KI im Bürgerportal“). Der Admin nennt ihn am
+   Portal unter „KI-Anbieter“ mit dem Ort der Verarbeitung; ohne ihn bleibt der Assistent aus.
+2. **Datenschutz:** Die Kommune ist Verantwortliche. Anbieter und Ort gehören in ihre Datenschutzerklärung und in die
+   Vereinbarung zur Auftragsverarbeitung. Vor der ersten Frage nennt der Assistent beides, verweist auf die
+   Datenschutzerklärung der Kommune und fragt nach der Einwilligung.
+3. **Kontingent:** „Antworten am Tag“ (Vorgabe 200) gilt für alle Besucher:innen dieses Portals zusammen und zählt
+   getrennt vom gemeinsamen Bürgerportal. Ist es erreicht, meldet die Seite das bis zum nächsten Tag. Wer kein Konto hat,
+   kann im Portal der Kommune 20 Fragen am Tag und 60 in der Woche stellen.
+4. **Einschalten** und in der Vorschau ausprobieren.
+
+Die Suche verweist mit der Eingabe auf den Assistenten („Dazu den KI-Assistenten fragen“). Die Frage steht dann im
+Eingabefeld; gesendet wird sie erst von Hand.
+
+### Suche nach Bedeutung
+
+Die Suche findet Vorgänge, Sitzungen und Dokumente auch dann, wenn sie das Thema mit anderen Worten nennen, mischt diese
+Treffer unter die wörtlichen und zeigt an Vorgängen ähnliche Vorgänge. Der Schalter am Portal ist ab Werk an. Ab der
+Freischaltung entscheidet er für diese Kommune in beide Richtungen, unabhängig von `SUCHE_HYBRID` (auch in Work, wenn eine
+Fraktion nur dieser Kommune zugeordnet ist), vorher nur in der Vorschau. Suchen über mehrere Kommunen folgen
+`SUCHE_HYBRID`. Voraussetzung ist die Vektorsuche der Installation (`VEKTORSUCHE`,
+Einbettungsdienst; [DEPLOYMENT.md](../DEPLOYMENT.md), „Vektorsuche“); der Admin zeigt unter „Stand der Suche“, wie viele
+Abschnitte der Kommune bereit sind. Fehlt die Voraussetzung, sucht das Portal wie bisher nach Wörtern. Für eine Kommune
+mit großem Bestand lohnt sich ein eigener Index: `manage.py vektorindex einrichten --kommune <BODY-UUID>`.
+
+## 6. Technik
 
 - `kommunenportal.py`: Stand des Portals je Anfrage (`PortalContext.gestaltung`), Zwischenspeicher, Vorschau-Link.
 - `gestaltung.py`: Angaben werden CSS-Variablen im `<style nonce>` des Seitenkopfs; `static/css/portal-kommune.css` nutzt
@@ -116,5 +150,8 @@ Bürgerportal, auch die Links in schon verschickten Mails, solange ihr DNS hierh
   bevor es ein Zertifikat holt; von außen führt kein Weg dorthin (`handle /_intern/*` im `Caddyfile`).
 - `services/portaldomain_pruefung.py`: Prüfung von DNS und HTTPS, Zeitplan `portal_domains_pruefen`. Die Domain weist sich
   unter `/.well-known/mandari-portal` mit der Kennung ihres Eintrags aus.
+- `views/chat.py`: Schalter, Kontingent und Grenzen je Portal; `ChatUsage.kommunenportal` trennt den Verbrauch und geht
+  mit dem Portal.
+- `insight_search/vektor/suche.py`: `aktiv(kommunen)` entscheidet je Suche, ob die Bedeutung zählt.
 - Vorlagen: `components/portal_kopf.html`, `components/portal_fuss.html`, `partials/portal_logo.html`.
 - Dateien liegen unter `media/bodies/portale/`.
