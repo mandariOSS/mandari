@@ -1130,7 +1130,8 @@ if VEKTORSUCHE not in ("aus", "aktiv"):
 
     raise ImproperlyConfigured("VEKTORSUCHE muss aus oder aktiv sein.")
 # SUCHE_HYBRID: "aus" (Standard) sucht nur nach Wörtern. "aktiv" mischt im Bürgerportal und in der Recherche von Work
-# die Treffer nach Bedeutung dazu (Rangfusion) und zeigt „Ähnliche Vorgänge“. Ohne Einbettungen wie "aus".
+# die Treffer nach Bedeutung dazu (Rangfusion) und zeigt „Ähnliche Vorgänge“. Ohne Einbettungen wie "aus". Für die
+# Kommune eines gebuchten Portals entscheidet dessen Schalter (docs/KOMMUNENPORTAL.md, Abschnitt 5).
 SUCHE_HYBRID = os.environ.get("SUCHE_HYBRID", "aus").strip().lower() or "aus"
 if SUCHE_HYBRID not in ("aus", "aktiv"):
     from django.core.exceptions import ImproperlyConfigured
@@ -1203,7 +1204,7 @@ INSIGHT_CHAT_DAILY_MAX_TOKENS = int(os.environ.get("INSIGHT_CHAT_DAILY_MAX_TOKEN
 INSIGHT_CHAT_MAX_CONCURRENT = int(os.environ.get("INSIGHT_CHAT_MAX_CONCURRENT", "8"))
 # KI-Assistent im Bürgerportal ein oder aus (Issue #1767), unabhängig von Zusammenfassungen und KI-Verortung, die am
 # Schalter „KI im Bürgerportal aktiviert“ der KI-Einstellungen hängen. Aus: keine Antworten, die Seite meldet „nicht
-# verfügbar“, kein Eintrag in der Navigation.
+# verfügbar“, kein Eintrag in der Navigation. Gebuchte Kommunenportale haben einen eigenen Schalter (Epic #2040).
 INSIGHT_KI_ASSISTENT = os.environ.get("INSIGHT_KI_ASSISTENT", "true").lower() in ("true", "1", "yes")
 # Adresssuche der Nachbarschaftsseite ohne Straßenverzeichnis: Abrufe beim Geokodierdienst je Aufrufer und insgesamt
 # je Minute (Treffer aus dem Cache zählen nicht)

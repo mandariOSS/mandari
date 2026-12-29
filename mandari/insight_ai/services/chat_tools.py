@@ -118,7 +118,7 @@ class ToolContext:
         (``ZUSATZWERKZEUGE``, Issue #1488), etwa die Vorgänge der eigenen Fraktion. Die Werkzeuge der Suche nach
         Bedeutung nur, wenn sie eingeschaltet ist (``werkzeuge``, Issue #1694).
         """
-        return werkzeuge()
+        return werkzeuge(self.bodies)
 
     def zusatzwerkzeug(self, name: str) -> Callable[[ToolContext, Mapping[str, Any]], dict[str, Any]] | None:
         """Ausführung eines Werkzeugs, das nur dieser Kontext anbietet (``werkzeuge``); sonst ``None``."""
@@ -213,11 +213,14 @@ TOOL_NAMES = frozenset(tool["function"]["name"] for tool in TOOLS)
 BEDEUTUNG_WERKZEUGE = frozenset({"fundstellen_nach_bedeutung", "aehnliche_vorgaenge"})
 
 
-def werkzeuge() -> list[dict[str, Any]]:
-    """Die Werkzeuge, die gerade nutzbar sind: ohne Suche nach Bedeutung (``SUCHE_HYBRID``) ohne deren Werkzeuge."""
+def werkzeuge(bodies: list[uuid.UUID] | None = None) -> list[dict[str, Any]]:
+    """
+    Die Werkzeuge, die für diese Kommunen gerade nutzbar sind: ohne Suche nach Bedeutung (``SUCHE_HYBRID`` oder
+    gebuchtes Portal der Kommune) ohne deren Werkzeuge.
+    """
     from insight_search.vektor import suche as vektorsuche
 
-    if vektorsuche.aktiv():
+    if vektorsuche.aktiv(bodies):
         return TOOLS
     return [tool for tool in TOOLS if tool["function"]["name"] not in BEDEUTUNG_WERKZEUGE]
 
@@ -786,17 +789,17 @@ def dokumente_suchen(ctx: ToolContext, args: Mapping[str, Any]) -> dict[str, Any
     )
 
 
-def _bedeutung_aktiv() -> Any:
+def _bedeutung_aktiv(ctx: ToolContext) -> Any:
     from insight_search.vektor import suche as vektorsuche
 
-    if not vektorsuche.aktiv():
+    if not vektorsuche.aktiv(ctx.bodies):
         raise ToolError("Die Suche nach Bedeutung ist nicht eingeschaltet; nutzen Sie dokumente_suchen.")
     return vektorsuche
 
 
 def fundstellen_nach_bedeutung(ctx: ToolContext, args: Mapping[str, Any]) -> dict[str, Any]:
     """Abschnitte, die der Frage inhaltlich am nächsten sind (Issue #1694), je Vorgang bzw. Sitzung der beste."""
-    vektorsuche = _bedeutung_aktiv()
+    vektorsuche = _bedeutung_aktiv(ctx)
     text = _text_arg(args, "text", required=True)
     treffer = [t for t in vektorsuche.bedeutung(text, body_ids=[str(ctx.body_id)], arten=["datei"]) if t.datei_id][
         :MAX_DOCUMENTS
@@ -841,7 +844,7 @@ def fundstellen_nach_bedeutung(ctx: ToolContext, args: Mapping[str, Any]) -> dic
 
 def aehnliche_vorgaenge(ctx: ToolContext, args: Mapping[str, Any]) -> dict[str, Any]:
     """Inhaltlich ähnliche Vorgänge derselben Kommune (Issue #1694)."""
-    vektorsuche = _bedeutung_aktiv()
+    vektorsuche = _bedeutung_aktiv(ctx)
     paper = ris.public_paper(ctx.bodies, _id_arg(args))
     if paper is None:
         raise ToolError("Vorgang nicht gefunden.")

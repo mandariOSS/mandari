@@ -29,6 +29,15 @@ def erfassen(**felder: Any) -> ChatUsage:
     return ChatUsage.objects.create(message="", **felder)
 
 
+def antworten_heute(portal_id: Any) -> int:
+    """
+    Heutige Antworten eines gebuchten Portals (Epic #2040), die mindestens einen Modellaufruf gekostet haben: Daran
+    misst sich sein Tageskontingent (``Kommunenportal.ki_antworten_am_tag``).
+    """
+    beginn = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)
+    return ChatUsage.objects.filter(kommunenportal=portal_id, created_at__gte=beginn, rounds__gt=0).count()
+
+
 def aufraeumen(jetzt: datetime | None = None) -> tuple[int, int]:
     """
     Löscht Einträge älter als ``AUFBEWAHRUNG`` und leert Fragetexte aus der Zeit vor Issue #1767.

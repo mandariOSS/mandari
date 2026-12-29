@@ -35,7 +35,7 @@ def ctx(stadt: Musterstadt) -> ToolContext:
 
 @pytest.fixture
 def an(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(vektorsuche, "aktiv", lambda: True)
+    monkeypatch.setattr(vektorsuche, "aktiv", lambda *_: True)
 
 
 def rufe(ctx: ToolContext, werkzeug: str, /, **args: Any) -> dict[str, Any]:
@@ -48,7 +48,7 @@ def test_werkzeuge_der_bedeutung_nur_wenn_eingeschaltet(monkeypatch: pytest.Monk
     namen = {t["function"]["name"] for t in chat_tools.werkzeuge()}
     assert namen.isdisjoint(chat_tools.BEDEUTUNG_WERKZEUGE)
 
-    monkeypatch.setattr(vektorsuche, "aktiv", lambda: True)
+    monkeypatch.setattr(vektorsuche, "aktiv", lambda *_: True)
     assert {t["function"]["name"] for t in chat_tools.werkzeuge()} >= chat_tools.BEDEUTUNG_WERKZEUGE
 
 
@@ -164,7 +164,7 @@ def test_aehnliche_mit_tagesordnungspunkten_aus_einer_suche(monkeypatch: pytest.
             speicher.Fund(5, "datei", uuid.uuid4(), None, uuid.uuid4(), 0, 100, 0.5),
         ]
 
-    monkeypatch.setattr(vektorsuche, "aktiv", lambda: True)
+    monkeypatch.setattr(vektorsuche, "aktiv", lambda *_: True)
     monkeypatch.setattr(speicher, "schwerpunkt_des_vorgangs", lambda kennung: [1.0, 0.0])
     monkeypatch.setattr(speicher, "suche", suche)
     monkeypatch.setattr(vektorsuche, "cache", _Cache())

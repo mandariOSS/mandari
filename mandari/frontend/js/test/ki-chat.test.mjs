@@ -92,6 +92,13 @@ await test('liest Adresse, Einwilligung, Kennung und Anmeldung aus den Datenattr
   assert.equal(komponente().isRegistered, true)
 })
 
+await test('Frage aus der Suche steht im Feld und wird nicht gesendet', () => {
+  const k = komponente({ einwilligung: '1', frage: 'Wann kommt der Radweg?' })
+  assert.equal(k.input, 'Wann kommt der Radweg?')
+  assert.equal(anfragen.length, 0)
+  assert.equal(komponente().input, '')
+})
+
 // ---------- Einwilligung ----------
 
 await test('Einwilligung ohne Häkchen sendet nichts', async () => {
@@ -232,7 +239,7 @@ await test('Absenden: Eingabe gekürzt und geleert; leer oder während des Laden
   assert.equal(anfragen.length, 1)
   assert.equal(anfragen[0].nutzlast.message, 'Frage')
   assert.equal(k.input, '')
-  assert.equal(feld.style.height, '56px')
+  assert.equal(feld.style.height, '44px')
 
   k.input = '   '
   k.handleSubmit()
@@ -241,6 +248,31 @@ await test('Absenden: Eingabe gekürzt und geleert; leer oder während des Laden
   k.handleSubmit()
   assert.equal(anfragen.length, 1)
   assert.equal(k.input, 'Noch eine')
+})
+
+await test('Restzahl in Worten', () => {
+  const k = komponente()
+  const texte = [5, 1, 0].map((zahl) => {
+    k.remainingToday = zahl
+    return k.restHeute()
+  })
+  assert.deepEqual(texte, ['Noch 5 Fragen heute.', 'Noch 1 Frage heute.', 'Heute sind keine Fragen mehr möglich.'])
+})
+
+await test('Eingabetaste sendet; mit Umschalttaste oder während der Zeicheneingabe nicht', async () => {
+  const k = komponente({ einwilligung: '1' })
+  antworten = [{ response: 'Ok' }]
+  k.input = 'Frage'
+  let verhindert = 0
+  const taste = (zusatz) => ({ shiftKey: false, isComposing: false, preventDefault: () => verhindert++, ...zusatz })
+  k.eingabetaste(taste({ shiftKey: true }))
+  k.eingabetaste(taste({ isComposing: true }))
+  assert.equal(anfragen.length, 0)
+  assert.equal(verhindert, 0)
+  k.eingabetaste(taste())
+  await new Promise((fertig) => setImmediate(fertig))
+  assert.equal(anfragen.length, 1)
+  assert.equal(verhindert, 1)
 })
 
 console.log(`\n${passed} bestanden, ${failed} fehlgeschlagen`)

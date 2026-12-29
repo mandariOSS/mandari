@@ -13,8 +13,8 @@ Punkt als Ausschnitt und springt zu ihm (``tagesordnungspunkte``).
 
 ``aehnliche_vorgaenge`` sucht zur mittleren Richtung eines Vorgangs (Titel und erste Abschnitte) die nächsten
 anderen Vorgänge derselben Kommunen; ein Tagesordnungspunkt zählt für seine Vorlage, Punkte ohne Vorlage liefert
-``aehnliche`` getrennt. Beides ist aus, solange ``SUCHE_HYBRID`` nicht ``aktiv`` ist oder pgvector fehlt;
-dann bleibt alles bei Wörtern.
+``aehnliche`` getrennt. Beides gilt mit ``SUCHE_HYBRID=aktiv`` überall, sonst nur für Suchen in einer Kommune, deren
+eigenes Portal es gebucht hat (Epic #2040, ``aktiv``). Ohne pgvector bleibt alles bei Wörtern.
 """
 
 from __future__ import annotations
@@ -52,9 +52,22 @@ def verfuegbar() -> bool:
         return False
 
 
-def aktiv() -> bool:
-    """Hybride Suche eingeschaltet (``SUCHE_HYBRID``) und pgvector eingerichtet?"""
-    return settings.SUCHE_HYBRID == "aktiv" and verfuegbar()
+def aktiv(body_ids: Sequence[object] | None = None) -> bool:
+    """
+    Sucht eine Suche in diesen Kommunen auch nach Bedeutung (und ist pgvector eingerichtet)?
+
+    Mit ``SUCHE_HYBRID=aktiv`` jede. Sonst nur die in genau einer Kommune, deren freigeschaltetes Portal es gebucht
+    hat; über mehrere Kommunen hinweg fehlten sonst den übrigen die Treffer nach Bedeutung.
+    """
+    return (settings.SUCHE_HYBRID == "aktiv" or _gebucht(body_ids)) and verfuegbar()
+
+
+def _gebucht(body_ids: Sequence[object] | None) -> bool:
+    if body_ids is None or len(body_ids) != 1:
+        return False
+    from insight_core.kommunenportal import sucht_nach_bedeutung
+
+    return sucht_nach_bedeutung(body_ids[0])
 
 
 @dataclass(frozen=True)
@@ -209,7 +222,7 @@ def aehnliche(vorgang_id: uuid.UUID, body_ids: Sequence[str] | None, limit: int 
     ohne Vorlage (Berichte, Anfragen, Anregungen), einen Tag im Cache. Ein Punkt mit Vorlage zählt für die Vorlage.
     """
     leer = Aehnliche(vorgaenge=[], tagesordnungspunkte=[])
-    if not aktiv():
+    if not aktiv(body_ids):
         return leer
     kommunen = sorted(str(k) for k in body_ids) if body_ids is not None else None
     schluessel = f"vektor-aehnlich:2:{settings.VEKTOR_MODELL}:{vorgang_id}:{','.join(kommunen or ['*'])}:{limit}"

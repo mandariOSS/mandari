@@ -6,8 +6,11 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+from django.core.cache import cache
 from django.test import override_settings
 
+from insight_ai.services.chat_tools import werkzeuge
+from insight_core.models import Kommunenportal, OParlBody, OParlSource
 from insight_core.services import search_presentation
 from insight_core.tests.test_suche_treffer import _daten, _dienst
 from insight_search.vektor import suche as vektorsuche
@@ -140,6 +143,37 @@ def test_bedeutung_ohne_kommunen_ohne_anfrage(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr(einbettung, "anfrage_vektor", lambda text: pytest.fail("kein Vektor ohne Kommunen"))
 
     assert vektorsuche.bedeutung("Radwege", body_ids=[], arten=["vorgang"]) == []
+
+
+@pytest.mark.django_db
+def test_gebuchtes_portal_schaltet_die_bedeutung_nur_fuer_seine_kommune_ein(
+    bedeutung: list[dict[str, Any]], settings: Any
+) -> None:
+    """Ohne ``SUCHE_HYBRID`` zählt das freigeschaltete Portal der Kommune (Epic #2040)."""
+    settings.SUCHE_HYBRID = "aus"
+    quelle = OParlSource.objects.create(name="RIS", url="https://ris.example.org/system")
+    gebucht, andere = (
+        OParlBody.objects.create(external_id=f"https://ris.example.org/{n}", source=quelle, name=n, slug=n)
+        for n in ("beispielstadt", "nachbarstadt")
+    )
+    portal = Kommunenportal.objects.create(body=gebucht, aktiv=True)
+    cache.clear()
+    dienst, _client = _dienst(_mit_anlage_f9())
+
+    dienst.search_grouped("witzleben", ranking="v2", body_id=str(gebucht.pk))
+    dienst.search_grouped("witzleben", ranking="v2", body_id=str(andere.pk))
+    dienst.search_grouped("witzleben", ranking="v2", body_ids=[str(gebucht.pk), str(andere.pk)])
+    dienst.search_grouped("witzleben", ranking="v2")
+
+    assert [a["body_ids"] for a in bedeutung] == [[str(gebucht.pk)]]
+    # „Ähnliche Vorgänge“ und die Werkzeuge des KI-Assistenten folgen derselben Regel
+    assert vektorsuche.aktiv([gebucht.pk]) and not vektorsuche.aktiv([andere.pk]) and not vektorsuche.aktiv()
+    assert {w["function"]["name"] for w in werkzeuge([gebucht.pk])} > {w["function"]["name"] for w in werkzeuge()}
+
+    for angaben in ({"suche_bedeutung": False}, {"aktiv": False}):
+        Kommunenportal.objects.filter(pk=portal.pk).update(**{"aktiv": True, "suche_bedeutung": True, **angaben})
+        cache.clear()
+        assert not vektorsuche.aktiv([gebucht.pk]), angaben
 
 
 def test_arten_fuer_reiter() -> None:

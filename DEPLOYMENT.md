@@ -1644,7 +1644,7 @@ Wörtern (ein Tagesordnungspunkt zeigt seine Sitzung und springt zu ihm), an Vor
 |---|---|
 | `POSTGRES_IMAGE` | `ghcr.io/mandarioss/mandari-postgres:16-pgvector0.8.7`: dasselbe PostgreSQL 16 auf Alpine mit pgvector (`deploy/postgres`); Standard bleibt `postgres:16-alpine` |
 | `VEKTORSUCHE` | `aus` (Standard) oder `aktiv`: Abonnement `vektorindex` hält Abschnitte und Vektoren aktuell |
-| `SUCHE_HYBRID` | `aus` (Standard) oder `aktiv`: Suche nach Bedeutung in Bürgerportal, Work und KI-Assistent |
+| `SUCHE_HYBRID` | `aus` (Standard) oder `aktiv`: Suche nach Bedeutung in Bürgerportal, Work und KI-Assistent. In einem gebuchten Kommunenportal entscheidet dessen Schalter ([docs/KOMMUNENPORTAL.md](docs/KOMMUNENPORTAL.md), Abschnitt 5) |
 | `VEKTOR_LOKAL_URL` | eigener Einbettungsdienst, etwa `http://einbettung:80/v1` (Profil `vektor`); bettet die Suchanfragen ein |
 | `VEKTOR_DOKUMENTE` | `lokal` (Standard) oder `anbieter`: Dokumente über den KI-Anbieter des Bürgerportals (nur öffentliche Daten) |
 | `VEKTOR_ANBIETER_MODELL` | Kennung des Einbettungsmodells beim Anbieter wie auf Hugging Face, Standard `BAAI/bge-m3` (Hetzner lehnt `bge-m3` mit 401 ab) |
@@ -1693,6 +1693,12 @@ an der Stapelgröße `EINBETTUNG_MAX_BATCH_TOKENS` (Standard 2048): Mit 16384 ü
 5. Messen: `manage.py suchqualitaet bedeutung` (Pflichtfälle, nur Wörter gegen hybrid, unabhängig vom Schalter)
    und `manage.py suchqualitaet messen` (wörtlicher Satz). Erst wenn hybrid bei den Pflichtfällen deutlich vorn
    liegt und der wörtliche Satz nicht schlechter wird: `SUCHE_HYBRID=aktiv`, Anwendung neu starten.
+
+**Eigener Index für eine Kommune:** `manage.py vektorindex einrichten --kommune <BODY-UUID>` legt einen Teilindex nur über
+ihre Abschnitte an, im laufenden Betrieb (`CREATE INDEX CONCURRENTLY`). Er lohnt sich für Kommunen mit gebuchtem Portal,
+sobald sie einige tausend Abschnitte haben: Eine Suche in ihrem Bestand liest dann nicht mehr alle ihre Abschnitte und
+geht auch nicht durch die der anderen. PostgreSQL wählt ihn selbst; Platz rund 0,4 KB je Abschnitt. Der Befehl nennt den
+Namen, `DROP INDEX CONCURRENTLY <Name>` entfernt ihn.
 
 **Rückweg:** `SUCHE_HYBRID=aus` und Neustart (Suche wie vorher, sofort). Ganz zurück: `VEKTORSUCHE=aus`, Abonnement
 im Admin entfernen, `TRUNCATE suche_abschnitt` gibt den Platz frei; das Image kann bleiben (pgvector schadet nicht)

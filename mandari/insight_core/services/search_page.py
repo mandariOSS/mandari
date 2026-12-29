@@ -135,6 +135,7 @@ def build_context(
     custom_period: bool = False,
     absicht: bool = False,
     absicht_body: OParlBody | None = None,
+    hybrid: bool | None = None,
 ) -> dict[str, Any]:
     """
     Alles, was Seite und Austausch per HTMX brauchen: Liste, Zahl, Reiter, Filter, Ortsband.
@@ -148,6 +149,7 @@ def build_context(
             ``search_absicht``); sichtbar über der Liste, jede Erkennung einzeln abwählbar
         absicht_body: Kommune nur für die Erkennung, wenn ``body`` fehlt (Work sucht über ``body_ids``, Issue #1823);
             Bereich der Suche und Ortsband bleiben bei ``body``
+        hybrid: Treffer nach Bedeutung erzwingen (Vorschau eines Kommunenportals); ``None`` folgt den Schaltern
     """
     from .search_places import area_band, areas_enabled, detect_area, detect_place, place_band
 
@@ -213,6 +215,7 @@ def build_context(
         if by_type
         else None,
         file_arten=file_arten if by_type else None,
+        hybrid=hybrid,
         **scope,
         **filters,
     )

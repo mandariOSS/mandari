@@ -15,9 +15,11 @@ des Browsers merkt sich die Kommune, bis man die Vorschau beendet. Zu sehen sind
 from __future__ import annotations
 
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Final
 
+from django.conf import settings
 from django.core import signing
 from django.core.cache import cache
 from django.db import transaction
@@ -35,7 +37,7 @@ if TYPE_CHECKING:
 
 CACHE_SECONDS: Final = 300
 #: Erhöhen, wenn sich die Felder von ``Portalgestaltung`` oder das erzeugte CSS ändern (alte Stände im Cache)
-FASSUNG: Final = 2
+FASSUNG: Final = 3
 #: Im Cache für „diese Kommune hat kein eigenes Portal“ (``None`` heißt dort: nicht bekannt)
 _KEINS: Final = "kein"
 
@@ -48,6 +50,8 @@ _SALT: Final = "insight_core.kommunenportal.vorschau"
 class Portalgestaltung:
     """Stand eines gebuchten Portals, fertig für die Vorlagen (``insight_portal.gestaltung``)."""
 
+    #: Kennung des Portals (``Kommunenportal.pk``)
+    kennung: str
     aktiv: bool
     titel: str
     zeile: str
@@ -75,6 +79,9 @@ class Portalgestaltung:
     datenschutz_url: str = ""
     bereiche_aus: frozenset[str] = field(default_factory=frozenset)
     startseite_aus: frozenset[str] = field(default_factory=frozenset)
+    ki_recherche: bool = False
+    ki_antworten_am_tag: int = 0
+    suche_bedeutung: bool = False
 
     @property
     def html_attribute(self) -> SafeString:
@@ -95,20 +102,35 @@ class Portalgestaltung:
         return mark_safe(self.css_text)
 
 
+#: Kommunen, deren freigeschaltetes Portal nach Bedeutung sucht (``sucht_nach_bedeutung``)
+_BEDEUTUNG: Final = f"insight_kommunenportale_bedeutung:{FASSUNG}"
+
+
 def _schluessel(body_id: Any) -> str:
     return f"insight_kommunenportal:{FASSUNG}:{body_id}"
 
 
-def _fassung_schluessel(body_id: Any) -> str:
-    return f"insight_kommunenportal_fassung:{body_id}"
+def _fassung_schluessel(bereich: Any) -> str:
+    return f"insight_kommunenportal_fassung:{bereich}"
+
+
+def _gemerkt(schluessel: str, bereich: Any, lesen: Callable[[], Any]) -> Any:
+    """Wert aus dem Cache, sonst aus ``lesen``; abgelegt mit der Fassung des Bereichs, die vor dem Lesen galt."""
+    fassung_schluessel = _fassung_schluessel(bereich)
+    werte = cache.get_many([schluessel, fassung_schluessel])
+    fassung = werte.get(fassung_schluessel, "")
+    abgelegt, wert = werte.get(schluessel, (None, None))
+    if wert is None or abgelegt != fassung:
+        wert = lesen()
+        cache.set(schluessel, (fassung, wert), CACHE_SECONDS)
+    return wert
 
 
 def vergessen(body_id: Any) -> None:
     """Zwischengespeicherten Stand nach dem Commit verwerfen."""
+    neu = {_fassung_schluessel(bereich): uuid.uuid4().hex for bereich in (body_id, _BEDEUTUNG)}
     # Die Fassung muss jeden Stand überleben, der noch die vorige trägt
-    transaction.on_commit(
-        lambda: cache.set(_fassung_schluessel(body_id), uuid.uuid4().hex, 2 * CACHE_SECONDS),
-    )
+    transaction.on_commit(lambda: cache.set_many(neu, 2 * CACHE_SECONDS))
 
 
 def _adresse(datei: FieldFile) -> str:
@@ -125,6 +147,7 @@ def aus_portal(portal: Kommunenportal, body: OParlBody) -> Portalgestaltung:
     titel, zeile = portal.titel or name, portal.zeile or (name if portal.titel else "Bürgerportal")
     im_logo = bool(portal.logo_mit_namen and portal.logo)
     return Portalgestaltung(
+        kennung=str(portal.pk),
         aktiv=portal.aktiv,
         titel=titel,
         zeile=zeile,
@@ -157,19 +180,20 @@ def aus_portal(portal: Kommunenportal, body: OParlBody) -> Portalgestaltung:
         datenschutz_url=portal.datenschutz_url,
         bereiche_aus=frozenset(portal.bereiche_aus or ()),
         startseite_aus=frozenset(portal.startseite_aus or ()),
+        ki_recherche=portal.ki_recherche,
+        ki_antworten_am_tag=portal.ki_antworten_am_tag,
+        suche_bedeutung=portal.suche_bedeutung,
     )
 
 
 def laden(body: OParlBody) -> Portalgestaltung | None:
     """Portal der Kommune, auch ein noch nicht freigeschaltetes; ``None``, wenn sie keines gebucht hat."""
-    schluessel, fassung_schluessel = _schluessel(body.pk), _fassung_schluessel(body.pk)
-    werte = cache.get_many([schluessel, fassung_schluessel])
-    fassung = werte.get(fassung_schluessel, "")
-    abgelegt, stand = werte.get(schluessel, (None, None))
-    if stand is None or abgelegt != fassung:
+
+    def lesen() -> Portalgestaltung | str:
         portal = Kommunenportal.objects.filter(body_id=body.pk).first()
-        stand = aus_portal(portal, body) if portal is not None else _KEINS
-        cache.set(schluessel, (fassung, stand), CACHE_SECONDS)
+        return aus_portal(portal, body) if portal is not None else _KEINS
+
+    stand = _gemerkt(_schluessel(body.pk), body.pk, lesen)
     return stand if isinstance(stand, Portalgestaltung) else None
 
 
@@ -177,6 +201,30 @@ def fuer_anfrage(body: OParlBody, *, vorschau: bool) -> Portalgestaltung | None:
     """Portal, das diese Anfrage zeigen darf: freigeschaltet oder in der Vorschau."""
     portal = laden(body)
     return portal if portal is not None and (portal.aktiv or vorschau) else None
+
+
+# ---------------------------------------------------------------------------
+# KI-Assistent und Suche
+# ---------------------------------------------------------------------------
+
+
+def assistent_an(portal: Portalgestaltung | None) -> bool:
+    """
+    Bietet die Seite den KI-Assistenten an? Im gebuchten Portal entscheidet die Kommune (``ki_recherche``), im
+    gemeinsamen die Installation (``INSIGHT_KI_ASSISTENT``). Ob ein Anbieter eingerichtet ist, prüft die Chatseite.
+    """
+    return portal.ki_recherche if portal is not None else bool(getattr(settings, "INSIGHT_KI_ASSISTENT", True))
+
+
+def sucht_nach_bedeutung(body_id: Any) -> bool:
+    """Hat die Kommune ein freigeschaltetes Portal mit Suche nach Bedeutung? (``insight_search.vektor.suche.aktiv``)"""
+
+    def lesen() -> list[str]:
+        kennungen = Kommunenportal.objects.filter(aktiv=True, suche_bedeutung=True).values_list("body_id", flat=True)
+        return [str(kennung) for kennung in kennungen]
+
+    kommunen: list[str] = _gemerkt(_BEDEUTUNG, _BEDEUTUNG, lesen)
+    return str(body_id) in kommunen
 
 
 # ---------------------------------------------------------------------------

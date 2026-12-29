@@ -90,13 +90,22 @@ class SearchView(TemplateView):
         from .feeds import abo_suche
 
         context["abo_feed"] = abo_suche(params, body)
+        context["ki_frage_ziel"] = _ki_frage_ziel(self.request, params.query)
         try:
             from ..services.search_service import get_search_service
 
             body_ids = None if body else _searchable_body_ids()
             absicht = bool(getattr(settings, "INSIGHT_SEARCH_ABSICHT", True))
             context.update(
-                build_context(get_search_service(), params, body, body_ids, timezone.localdate(), absicht=absicht)
+                build_context(
+                    get_search_service(),
+                    params,
+                    body,
+                    body_ids,
+                    timezone.localdate(),
+                    absicht=absicht,
+                    hybrid=_hybrid(self.request),
+                )
             )
             # Kurzfassung „Worum es geht“ statt des Textausschnitts, nur im Bürgerportal (Issue #1271)
             context["mit_kurzfassung"] = _kurzfassungen(context.get("groups") or [])
@@ -109,6 +118,36 @@ class SearchView(TemplateView):
         fraktionskuerzel.treffer_anreichern(context.get("groups") or [])
         context["page"] = context.get("page", 1)
         return context
+
+
+def _hybrid(request: HttpRequest) -> bool | None:
+    """
+    In der Vorschau eines Portals, das die Suche nach Bedeutung gebucht hat, gilt sie schon vor der Freischaltung;
+    sonst entscheiden die Schalter (``insight_search.vektor.suche.aktiv``).
+    """
+    from ..portal import get_portal
+
+    portal = get_portal(request)
+    if portal is None or portal.gestaltung is None or not portal.vorschau:
+        return None
+    return portal.gestaltung.suche_bedeutung or None
+
+
+def _ki_frage_ziel(request: HttpRequest, query: str) -> str:
+    """
+    Seite des KI-Assistenten mit der Eingabe als vorausgefüllter Frage; leer, wenn es ihn hier nicht gibt oder die
+    Eingabe eine Vorlagennummer ist.
+    """
+    from hub.ris.vorlagennummer import sieht_wie_nummer_aus
+
+    from ..portal import get_portal
+    from .chat import assistent_verfuegbar
+
+    if sieht_wie_nummer_aus(query) or not assistent_verfuegbar(request):
+        return ""
+    portal = get_portal(request)
+    ziel = portal.url("chat") if portal is not None else reverse("insight_core:insight:chat")
+    return f"{ziel}?{urlencode({'frage': query})}"
 
 
 def _link_zur_suche(request: HttpRequest, params: SearchQuery, body: OParlBody | None) -> str:
