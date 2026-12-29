@@ -41,7 +41,6 @@ from ..models import (
     SessionPersonMonthlyRate,
 )
 from ..permissions import SessionViewMixin
-from ..rahmen import neues_design
 from ..services import allowance_service
 from .allowances import person_names, warn_nothing_to_export
 
@@ -100,12 +99,8 @@ def _month_body(period: date) -> dict[str, int]:
 class MonthlyAllowanceView(SessionViewMixin, TemplateView):
     """Übersicht: Pauschalen-Katalog, Zuordnungen und Monatsabrechnung."""
 
-    template_name = "session/allowances/monthly.html"
+    template_name = "session/neu/monatspauschalen.html"
     permission_required = "manage_allowances"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
-        return ["session/neu/monatspauschalen.html"] if neues_design(self.session_tenant) else [self.template_name]
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)

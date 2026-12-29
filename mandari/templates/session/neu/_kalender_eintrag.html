@@ -1,6 +1,6 @@
 {% comment %}
-Eine Sitzung im Kalender des neuen Rahmens (Issue #944): Uhrzeit und Gremium als Link mit einer Linie links in der
-Kennfarbe (nichtöffentlich grau mit Schloss, abgesagt durchgestrichen), der volle Titel im Tooltip. Kontext: meeting,
+Eine Sitzung im Kalender (Issue #944): Uhrzeit und Gremium als Link mit einer Linie links in der Kennfarbe
+(nichtöffentlich grau mit Schloss, abgesagt durchgestrichen), der volle Titel im Tooltip. Kontext: meeting,
 tenant_slug. Eingebunden aus session/neu/kalender.html (Raster und Liste).
 {% endcomment %}
 <a href="{% url 'session:meeting_detail' tenant_slug=tenant_slug meeting_id=meeting.id %}"

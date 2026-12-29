@@ -1,16 +1,14 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Vertretungen im neuen Rahmen (Issues #222, #944): Kopfband mit der Regel in einem Satz und dem Weg zurück zu den
-Benutzern. Links die aktiven, geplanten und beendeten Vertretungen als Listen (session/neu/_vertretungen_liste.html,
-„Aufheben“ ohne Füllfarbe), rechts das Eintragen als die eine Hauptaktion der Seite. Formular und Felder wie
-session/settings/delegations.html; Rechte und Kontext wie DelegationListView. Die bisherige Seite bleibt
-session/settings/delegations.html. Teil 2b: Reiter und Unterpunkte der Einstellungen (Benutzer und Rechte › Vertretungen).
+Vertretungen (Issues #222, #944): Kopfband mit der Regel in einem Satz und dem Weg zurück zu den Benutzern. Links die
+aktiven, geplanten und beendeten Vertretungen als Listen (session/neu/_vertretungen_liste.html, „Aufheben“ ohne
+Füllfarbe), rechts das Eintragen als die eine Hauptaktion der Seite. Rechte und Kontext wie DelegationListView. Teil
+2b: Reiter und Unterpunkte der Einstellungen (Benutzer und Rechte › Vertretungen).
 {% endcomment %}
 
 {% block page_title %}Vertretungen{% endblock %}
-{% block gestaltung %}neu{% endblock %}
-{# Weg zurück zu den Benutzern (wie die bisherige Seite) #}
+{# Weg zurück zu den Benutzern #}
 {% block brotkrumen_aktuell %}<c-rahmen.brotkrume href="{% url 'session:users' tenant_slug=tenant_slug %}">Benutzer</c-rahmen.brotkrume><c-rahmen.brotkrume>Vertretungen</c-rahmen.brotkrume>{% endblock %}
 
 {% block session_header %}

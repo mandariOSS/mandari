@@ -1,15 +1,14 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Hinweise im Sitzungsdienst (Issue #745), jeweils im bisherigen und im neuen Rahmen.
+Hinweise im Sitzungsdienst (Issue #745).
 
 - Die Audit-Seiten und ihre Meldungen nennen den Befehl für den Betrieb allen, die sie sehen dürfen, außer in der Demo.
 - ``session_privacy_purge`` sehen nur Administratoren, in der Demo niemand. Der Satz zu ``send_session_reminders``
   entfällt, weil der Lauf ein Zeitplan im Worker ist. Die Funktionen daneben bleiben.
 - Die Meldung nach dem Löschlauf sagt, dass der monatliche Lauf die Verkettung nachholt, und das stimmt auch.
 - Ohne Einstellungsrecht nennt das Sitzungsformular die zuständige Stelle für das Landesprofil, ohne Warnkasten.
-- Fristen bleiben auf dem Start, im bisherigen Rahmen in einer Karte statt in zwei Warnkästen.
-- Dauerhinweise des bisherigen Rahmens behalten ihren Text, verlieren aber den Kasten; die Aufgabe zum Jahreswechsel
-  bleibt außerhalb des zugeklappten Bereichs.
+- Fristen stehen auf dem Start.
+- Die Aufgabe zum Jahreswechsel steht außerhalb des zugeklappten Bereichs.
 """
 
 from __future__ import annotations
@@ -46,7 +45,6 @@ from apps.session.permissions import SessionPermissionChecker
 
 pytestmark = pytest.mark.django_db
 
-RAHMEN = pytest.mark.parametrize("neu", [False, True], ids=["bisher", "neu"])
 #: Nur das Kontrollrecht, wie die Standardrollen Revision und Datenschutz
 KONTROLLRECHT = ("view_audit_log", "export_audit_log")
 VERWALTUNG = ("manage_settings", "view_dashboard")
@@ -55,8 +53,8 @@ BEFEHL_ERINNERUNG = "send_session_reminders"
 BEFEHL_KETTE = "audit_chain_backfill"
 
 
-def _mandant(neu: bool, slug: str = "hinweisstadt") -> SessionTenant:
-    return SessionTenant.objects.create(name=f"Stadt {slug}", slug=slug, session_new_design=neu)
+def _mandant(slug: str = "hinweisstadt") -> SessionTenant:
+    return SessionTenant.objects.create(name=f"Stadt {slug}", slug=slug)
 
 
 def _nutzer(tenant: SessionTenant, name: str, *rechte: str, admin: bool = False) -> SessionUser:
@@ -101,7 +99,7 @@ def _meldungen(antwort: Any) -> str:
 
 
 def test_nur_administratoren_ausserhalb_der_demo_sehen_betriebshinweise() -> None:
-    tenant = _mandant(False)
+    tenant = _mandant()
     admin = _nutzer(tenant, "admin", admin=True)
     einstellungen = _nutzer(tenant, "einstellungen", *VERWALTUNG)
     assert SessionPermissionChecker(admin).sieht_betriebshinweise is True
@@ -111,9 +109,8 @@ def test_nur_administratoren_ausserhalb_der_demo_sehen_betriebshinweise() -> Non
         assert SessionPermissionChecker(admin).sieht_betriebshinweise is False
 
 
-@RAHMEN
-def test_nur_die_administration_sieht_den_befehl_beim_loeschlauf(neu: bool) -> None:
-    tenant = _mandant(neu)
+def test_nur_die_administration_sieht_den_befehl_beim_loeschlauf() -> None:
+    tenant = _mandant()
     admin = _client(_nutzer(tenant, "admin", *VERWALTUNG, admin=True))
     einstellungen = _client(_nutzer(tenant, "einstellungen", *VERWALTUNG))
     assert BEFEHL_DATENSCHUTZ in _seite(admin, tenant, "privacy_settings")
@@ -123,9 +120,8 @@ def test_nur_die_administration_sieht_den_befehl_beim_loeschlauf(neu: bool) -> N
     assert _adresse(tenant, "privacy_purge") in datenschutz and "Löschlauf ausführen" in datenschutz
 
 
-@RAHMEN
-def test_erinnerungslauf_ist_ein_zeitplan_und_kein_hinweis_mehr(neu: bool) -> None:
-    tenant = _mandant(neu)
+def test_erinnerungslauf_ist_ein_zeitplan_und_kein_hinweis_mehr() -> None:
+    tenant = _mandant()
     einstellungen = _seite(_client(_nutzer(tenant, "admin", *VERWALTUNG, admin=True)), tenant, "settings")
     assert BEFEHL_ERINNERUNG not in einstellungen and "ist im Betrieb eingerichtet" not in einstellungen
     # Der Grund für den Wegfall: Der Lauf ist als Zeitplan im Worker registriert, die Einstellungen bleiben
@@ -134,9 +130,8 @@ def test_erinnerungslauf_ist_ein_zeitplan_und_kein_hinweis_mehr(neu: bool) -> No
     assert _adresse(tenant, "settings_reminders") in einstellungen
 
 
-@RAHMEN
-def test_kontrollrecht_allein_sieht_den_betriebshinweis_auf_der_audit_seite(neu: bool) -> None:
-    tenant = _mandant(neu)
+def test_kontrollrecht_allein_sieht_den_betriebshinweis_auf_der_audit_seite() -> None:
+    tenant = _mandant()
     client = _client(_nutzer(tenant, "revision", *KONTROLLRECHT))
     _altbestand(tenant)
     audit = _seite(client, tenant, "audit_log")
@@ -146,10 +141,9 @@ def test_kontrollrecht_allein_sieht_den_betriebshinweis_auf_der_audit_seite(neu:
     assert _adresse(tenant, "audit_log_verify") in audit and _adresse(tenant, "audit_log_export") in audit
 
 
-@RAHMEN
 @override_settings(DEMO_INSTANCE=True)
-def test_demo_blendet_betriebshinweise_auch_fuer_administratoren_aus(neu: bool) -> None:
-    tenant = _mandant(neu)
+def test_demo_blendet_betriebshinweise_auch_fuer_administratoren_aus() -> None:
+    tenant = _mandant()
     client = _client(_nutzer(tenant, "admin", *VERWALTUNG, *KONTROLLRECHT, admin=True))
     _altbestand(tenant)
     einstellungen = _seite(client, tenant, "settings")
@@ -192,7 +186,7 @@ def test_ohne_betriebshinweis_entfernt_nur_den_befehl() -> None:
 
 
 def test_kettenpruefung_nennt_den_befehl_auch_dem_kontrollrecht_allein() -> None:
-    tenant = _mandant(False)
+    tenant = _mandant()
     client = _client(_nutzer(tenant, "revision", *KONTROLLRECHT))
     _altbestand(tenant)
     text = _meldungen(client.post(_adresse(tenant, "audit_log_verify")))
@@ -201,7 +195,7 @@ def test_kettenpruefung_nennt_den_befehl_auch_dem_kontrollrecht_allein() -> None
 
 @override_settings(DEMO_INSTANCE=True)
 def test_kettenpruefung_nennt_in_der_demo_keinen_befehl() -> None:
-    tenant = _mandant(False)
+    tenant = _mandant()
     client = _client(_nutzer(tenant, "revision", *KONTROLLRECHT, admin=True))
     _altbestand(tenant)
     text = _meldungen(client.post(_adresse(tenant, "audit_log_verify")))
@@ -212,7 +206,7 @@ def test_kettenpruefung_nennt_in_der_demo_keinen_befehl() -> None:
 def test_grosse_protokolle_nennen_den_befehl_ausser_in_der_demo(
     demo: bool, mit_befehl: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    tenant = _mandant(False)
+    tenant = _mandant()
     client = _client(_nutzer(tenant, "revision", *KONTROLLRECHT))
     monkeypatch.setattr("apps.session.views.audit.UI_VERIFY_MAX_ENTRIES", -1)
     with override_settings(DEMO_INSTANCE=demo, AUDIT_EXPORT_MAX_ROWS=-1):
@@ -230,7 +224,7 @@ def test_grosse_protokolle_nennen_den_befehl_ausser_in_der_demo(
     ids=["administration", "einstellungsrecht", "demo"],
 )
 def test_meldung_nach_dem_loeschlauf(admin: bool, demo: bool, mit_befehl: bool, mit_monatslauf: bool) -> None:
-    tenant = _mandant(False)
+    tenant = _mandant()
     client = _client(_nutzer(tenant, "datenschutz", *VERWALTUNG, admin=admin))
     _altbestand(tenant)
     SessionTenant.objects.filter(pk=tenant.pk).update(
@@ -245,7 +239,7 @@ def test_meldung_nach_dem_loeschlauf(admin: bool, demo: bool, mit_befehl: bool, 
 
 def test_der_monatliche_lauf_holt_die_verkettung_wirklich_nach() -> None:
     assert _zeitplan_registriert(BEFEHL_DATENSCHUTZ)
-    tenant = _mandant(False)
+    tenant = _mandant()
     _nutzer(tenant, "datenschutz", *VERWALTUNG)
     _altbestand(tenant)
     SessionTenant.objects.filter(pk=tenant.pk).update(
@@ -256,9 +250,8 @@ def test_der_monatliche_lauf_holt_die_verkettung_wirklich_nach() -> None:
     assert kopf.initialized is True
 
 
-@RAHMEN
-def test_landesprofil_ohne_einstellungsrecht_nennt_die_zustaendige_stelle(neu: bool) -> None:
-    tenant = _mandant(neu)
+def test_landesprofil_ohne_einstellungsrecht_nennt_die_zustaendige_stelle() -> None:
+    tenant = _mandant()
     client = _client(_nutzer(tenant, "dienst", "view_meetings", "create_meetings"))
     seite = _seite(client, tenant, "meeting_create")
     assert "Hybride und digitale Sitzungen sind erst möglich" in seite
@@ -269,9 +262,8 @@ def test_landesprofil_ohne_einstellungsrecht_nennt_die_zustaendige_stelle(neu: b
     assert 'role="status"' not in absatz and "bg-blue-50" not in absatz
 
 
-@RAHMEN
-def test_landesprofil_mit_einstellungsrecht_fuehrt_in_die_einstellungen(neu: bool) -> None:
-    tenant = _mandant(neu)
+def test_landesprofil_mit_einstellungsrecht_fuehrt_in_die_einstellungen() -> None:
+    tenant = _mandant()
     client = _client(_nutzer(tenant, "dienst", "view_meetings", "create_meetings", "manage_settings"))
     seite = _seite(client, tenant, "meeting_create")
     assert "Hybride und digitale Sitzungen sind erst möglich" in seite
@@ -301,40 +293,22 @@ def _fristen(tenant: SessionTenant) -> None:
     )
 
 
-def test_fristen_bleiben_im_bisherigen_rahmen_in_einer_karte() -> None:
-    tenant = _mandant(False)
-    client = _client(_nutzer(tenant, "dienst", "view_dashboard", "view_meetings"))
-    _fristen(tenant)
-    start = _seite(client, tenant, "dashboard")
-    assert start.count('data-testid="start-fristen"') == 1
-    for text in (
-        "Ladung muss bis",
-        "Ladungsfrist verstrichen",
-        "Überfällige Beschlüsse (1)",
-        "Zur Beschlusskontrolle",
-        "TOP 1: Spielplatz",
-        "verstrichen",
-    ):
-        assert text in start, text
-    assert f"{_adresse(tenant, 'resolutions')}?overdue=1" in start
-    # Keine farbigen Warnkästen mehr; verstrichene Fristen bleiben rot
-    assert "bg-amber-50" not in start and "bg-red-50" not in start
-    assert "text-red-700" in start
-
-
-def test_fristen_bleiben_im_neuen_rahmen() -> None:
-    tenant = _mandant(True)
+def test_fristen_stehen_auf_der_startseite() -> None:
+    tenant = _mandant()
     client = _client(_nutzer(tenant, "dienst", "view_dashboard", "view_meetings"))
     _fristen(tenant)
     start = _seite(client, tenant, "dashboard")
     assert 'data-testid="start-fristen"' in start
-    for text in ("Ladung bis", "Ladungsfrist am", "Umsetzungsfrist am", "1 überfällig"):
+    for text in ("Ladung bis", "Ladungsfrist am", "Umsetzungsfrist am", "1 überfällig", "Spielplatz", "verstrichen"):
         assert text in start, text
+    assert f"{_adresse(tenant, 'resolutions')}?overdue=1" in start
+    # Keine farbigen Warnkästen; verstrichene Fristen bleiben rot
+    assert "bg-amber-50" not in start and "bg-red-50" not in start
+    assert "text-red-700" in start
 
 
-@RAHMEN
-def test_aufgabe_zum_jahreswechsel_steht_ausserhalb_des_zugeklappten_bereichs(neu: bool) -> None:
-    tenant = _mandant(neu)
+def test_aufgabe_zum_jahreswechsel_steht_ausserhalb_des_zugeklappten_bereichs() -> None:
+    tenant = _mandant()
     pauschalen = _seite(_client(_nutzer(tenant, "dienst", "manage_allowances")), tenant, "allowances_monthly")
     assert "EntschVO NRW (Stand 2025)" in pauschalen and "<details" in pauschalen
     ausserhalb = re.sub(r"<details.*?</details>", "", pauschalen, flags=re.DOTALL)
@@ -346,17 +320,16 @@ def test_aufgabe_zum_jahreswechsel_steht_ausserhalb_des_zugeklappten_bereichs(ne
     assert "bg-blue-50" not in pauschalen
 
 
-@RAHMEN
-def test_muster_dokumente_verlinken_die_dokumentation(neu: bool) -> None:
-    tenant = _mandant(neu)
+def test_muster_dokumente_verlinken_die_dokumentation() -> None:
+    tenant = _mandant()
     datenschutz = _seite(_client(_nutzer(tenant, "dienst", *VERWALTUNG)), tenant, "privacy_settings")
     for schluessel in ("datenschutz_avv", "datenschutz_tom", "datenschutz_loeschkonzept"):
         assert hilfe.docs_url(schluessel) in datenschutz, schluessel
     assert "docs/DSGVO_" not in datenschutz and "im Repository" not in datenschutz
 
 
-def test_dauerhinweise_des_bisherigen_rahmens_behalten_den_text_ohne_kasten() -> None:
-    tenant = _mandant(False)
+def test_dauerhinweise_stehen_als_satz_ohne_kasten() -> None:
+    tenant = _mandant()
     nutzer = _nutzer(tenant, "dienst", "view_applications", "manage_settings", "view_papers", "edit_papers")
     client = _client(nutzer)
     vorlage = SessionPaper.objects.create(tenant=tenant, name="Vorlage", reference="V/1", created_by=nutzer)
@@ -365,8 +338,8 @@ def test_dauerhinweise_des_bisherigen_rahmens_behalten_den_text_ohne_kasten() ->
     assert "erscheinen hier automatisch zur Bearbeitung" in antraege and "bg-blue-50" not in antraege
 
     formate = _seite(client, tenant, "settings_meeting_formats")
-    assert "Keine Rechtsberatung." in formate and 'data-testid="keine-rechtsberatung"' in formate
+    assert "Keine Rechtsberatung: " in formate and 'data-testid="keine-rechtsberatung"' in formate
 
     fassungen = _seite(client, tenant, "paper_versions", paper_id=vorlage.pk)
-    assert "Ins Bürgerportal gelangt nie eine ältere Fassung" in fassungen
+    assert "Dort steht nie eine ältere Fassung" in fassungen
     assert 'role="status"' not in fassungen.split('data-testid="fassungen-liste"')[1].split("<form")[0]

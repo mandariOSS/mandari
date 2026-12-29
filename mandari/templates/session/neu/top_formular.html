@@ -1,15 +1,13 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Tagesordnungspunkt bearbeiten im neuen Rahmen (Issue #944): eine ruhige Formularspalte (Betreff, Vorlage, Unterpunkt,
-Art; darunter Öffentlichkeit und Geheimhaltung), Felder dicht. Nachtrag und genehmigte Niederschrift stehen als Satz im
-Kopfband statt als Hinweiskasten. Speichern ist die eine Hauptaktion am Formularende, „Abbrechen“ ein Textlink zurück
-zur Sitzung. Felder, Optionen (nur freigegebene Vorlagen, Haupt-TOPs der Sitzung) und Fehler wie
-session/meetings/agenda_form.html, die bisherige Seite bleibt. Kontext wie AgendaItemUpdateView.
+Tagesordnungspunkt bearbeiten (Issue #944): eine ruhige Formularspalte (Betreff, Vorlage, Unterpunkt, Art; darunter
+Öffentlichkeit und Geheimhaltung), Felder dicht. Nachtrag und genehmigte Niederschrift stehen als Satz im Kopfband
+statt als Hinweiskasten. Speichern ist die eine Hauptaktion am Formularende, „Abbrechen“ ein Textlink zurück zur
+Sitzung. Kontext wie AgendaItemUpdateView.
 {% endcomment %}
 
 {% block page_title %}TOP bearbeiten{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 {# Weg zurück zur Sitzung #}
 {% block brotkrumen_aktuell %}{% include "session/rahmen/_krume_sitzung.html" with meeting=object.meeting %}<c-rahmen.brotkrume>TOP {{ object.number }}</c-rahmen.brotkrume>{% endblock %}
 

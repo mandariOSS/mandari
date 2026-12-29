@@ -9,7 +9,6 @@ session.housetemplate.update; Kontext HouseTemplateEditView (apps/session/views/
 {% endcomment %}
 
 {% block page_title %}{{ modell.name }}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 {% block brotkrumen_aktuell %}<c-rahmen.brotkrume href="{% url 'session:settings_house_templates' tenant_slug=tenant_slug %}">Hausvorlagen</c-rahmen.brotkrume><c-rahmen.brotkrume>{{ modell.name }}</c-rahmen.brotkrume>{% endblock %}
 
 {% block session_header %}

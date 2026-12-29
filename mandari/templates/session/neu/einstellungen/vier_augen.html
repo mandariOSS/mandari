@@ -1,15 +1,14 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Einstellungen › Benutzer und Rechte › Vier-Augen-Prinzip im neuen Rahmen (Issues #222, #318, #944 Teil 2b), ersetzt
-session/settings/four_eyes.html. Je Vorgangsart eine Zeile der Liste (Ankreuzfeld bzw. Auswahl für Vorlagen, darunter
-was „selbst“ heißt), darunter der Genehmigungsweg der Niederschrift. Den bisherigen Knopf „Vertretungen“ trägt jetzt
-der Unterpunkt (sichtbar mit „Benutzer verwalten“ wie bisher). Formulare und Felder wie bisher (settings_four_eyes,
-settings_protocol_approval); Knöpfe ohne Füllfarbe. Kontext: FourEyesSettingsView.
+Einstellungen › Benutzer und Rechte › Vier-Augen-Prinzip (Issues #222, #318, #944 Teil 2b). Je Vorgangsart eine Zeile
+der Liste (Ankreuzfeld bzw. Auswahl für Vorlagen, darunter was „selbst“ heißt), darunter der Genehmigungsweg der
+Niederschrift. Zu den Vertretungen führt der Unterpunkt (sichtbar mit „Benutzer verwalten“ wie bisher). Formulare und
+Felder wie bisher (settings_four_eyes, settings_protocol_approval); Knöpfe ohne Füllfarbe. Kontext:
+FourEyesSettingsView.
 {% endcomment %}
 
 {% block page_title %}Vier-Augen-Prinzip{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
 <c-rahmen.kopfband titel="Vier-Augen-Prinzip" text="Wer einen Vorgang erstellt oder zuletzt inhaltlich bearbeitet hat, gibt ihn nicht selbst frei, auch nicht in Vertretung." dicht />

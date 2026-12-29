@@ -1,15 +1,13 @@
 {% extends "session/base_session.html" %}
 {% comment %}
-Einstellungen › Allgemein › Übersicht im neuen Rahmen (Issue #944, Teil 2b), ersetzt session/settings/index.html mit
-_buergerportal.html, _oparl_schnittstelle.html und _erinnerungen.html. Statt elf Kacheln stehen die Einstellungsseiten
-unter den Reitern (session/neu/einstellungen/_reiter.html, apps/session/einstellungen.py); die Übersicht selbst zeigt
-in Abschnitten links Bürgerportal und OParl-Schnittstelle sowie die Fristen-Erinnerungen, rechts Mandant und Kontakt,
+Einstellungen › Allgemein › Übersicht (Issue #944, Teil 2b). Statt elf Kacheln stehen die Einstellungsseiten unter den
+Reitern (session/neu/einstellungen/_reiter.html, apps/session/einstellungen.py); die Übersicht selbst zeigt in
+Abschnitten links Bürgerportal und OParl-Schnittstelle sowie die Fristen-Erinnerungen, rechts Mandant und Kontakt,
 Anmeldesicherheit und den Weg zur API-Dokumentation. Mit „Benutzer verwalten“ allein (ohne „Einstellungen verwalten“)
 nur Mandant, Kontakt und API wie bisher. Kontext: SettingsView.
 {% endcomment %}
 
 {% block page_title %}Einstellungen{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
 <c-rahmen.kopfband titel="Einstellungen" dicht

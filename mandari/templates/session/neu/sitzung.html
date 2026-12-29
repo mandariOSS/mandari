@@ -1,18 +1,16 @@
 {% extends "session/base_session.html" %}
 {% comment %}
-Sitzung im neuen Rahmen (Issue #944): Kopfband mit Gremium, Termin, Ort, Stand und der einen Hauptaktion (Cockpit bzw.
-Live-Ansicht), daneben Ladung und Bearbeiten. Im Mittelpunkt die Tagesordnung (öffentlicher und nichtöffentlicher Teil,
-Aktionen je Punkt als Knöpfe mit 32 px, am Handy unter dem Punkt; Umsortieren per Ziehen ohne Inline-Skript,
+Sitzung (Issue #944): Kopfband mit Gremium, Termin, Ort, Stand und der einen Hauptaktion (Cockpit bzw. Live-Ansicht),
+daneben Ladung und Bearbeiten. Im Mittelpunkt die Tagesordnung (öffentlicher und nichtöffentlicher Teil, Aktionen je
+Punkt als Knöpfe mit 32 px, am Handy unter dem Punkt; Umsortieren per Ziehen ohne Inline-Skript,
 frontend/js/tagesordnung-sortieren.ts), darunter die Anwesenheit. Rechts Angaben, Unterlagen, Niederschrift,
-Sitzungsmappe und Anlagen (session/neu/_sitzung_seite.html). Alle Aktionen der bisherigen Seite bleiben erreichbar;
-Rechte und Kontext wie MeetingDetailView. Die bisherige Seite bleibt session/meetings/detail.html.
-Echtzeit (Issue #1821): Kopfband, Tagesordnung, Anwesenheit sowie Angaben und Niederschrift in der Seitenspalte laden über
-die Seite nach, sobald sich die Sitzung ändert (gremiensitzung.<sitzung>, dieselben Signale wie das Cockpit). Ein
-offenes Formular „TOP hinzufügen“ und das Umsortieren per Ziehen halten die Tagesordnung an (data-echtzeit-halt).
+Sitzungsmappe und Anlagen (session/neu/_sitzung_seite.html). Rechte und Kontext wie MeetingDetailView. Echtzeit (Issue
+#1821): Kopfband, Tagesordnung, Anwesenheit sowie Angaben und Niederschrift in der Seitenspalte laden über die Seite
+nach, sobald sich die Sitzung ändert (gremiensitzung.<sitzung>, dieselben Signale wie das Cockpit). Ein offenes
+Formular „TOP hinzufügen“ und das Umsortieren per Ziehen halten die Tagesordnung an (data-echtzeit-halt).
 {% endcomment %}
 
 {% block page_title %}{{ meeting.name }}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 {% block brotkrumen_aktuell %}<c-rahmen.brotkrume>{{ meeting.name|truncatechars:60 }}, {{ meeting.start|date:"d.m.Y" }}</c-rahmen.brotkrume>{% endblock %}
 
 {% block session_header %}

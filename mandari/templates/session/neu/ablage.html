@@ -1,13 +1,12 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Ablage im neuen Rahmen (Issue #154), Bereich Verwaltung: Kopfband mit einem Satz zum Phasenmodell (wer führt), darunter
-die Akten als Liste mit Linien (Titel als Link zur Akte, Art und Aktenzeichen als Text) mit Filter nach Art und
-Seitenwahl; rechts „Ordner anlegen“ als ruhiges Formular, nur mit einem Bearbeitungsrecht. Kontext AblageView.
+Ablage (Issue #154), Bereich Verwaltung: Kopfband mit einem Satz zum Phasenmodell (wer führt), darunter die Akten als
+Liste mit Linien (Titel als Link zur Akte, Art und Aktenzeichen als Text) mit Filter nach Art und Seitenwahl; rechts
+„Ordner anlegen“ als ruhiges Formular, nur mit einem Bearbeitungsrecht. Kontext AblageView.
 {% endcomment %}
 
 {% block page_title %}Ablage{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
 <c-rahmen.kopfband titel="Ablage" text="Akten zu Vorlagen, Sitzungen und Gremien entstehen von selbst; freie Ordner nehmen Satzungen, Geschäftsordnung und Schriftverkehr auf." dicht>

@@ -1,18 +1,17 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Meine Mitzeichnungen im neuen Rahmen (Issues #81, #222, #756, #944; Bereich Vorlagen, Reiter „Meine Mitzeichnungen“):
-Kopfband mit der Zahl und den eigenen Ämtern im Satz, darunter die offenen Stationen als Liste mit Linien statt Karte.
-Je Station, die dran ist, „Mitzeichnen“ ohne Füllfarbe und „Zurückweisen“ als Textknopf, der das Feld für den Grund
-aufklappt (Pflicht, wie bisher); wartende Stationen tragen ihren Stand als Punkt mit Text. Vertretungen stehen als Satz
-statt Hinweiskasten, der Filter „Körperschaft“ erst ab der zweiten Körperschaft. Formulare und Felder wie
-session/papers/cosign_list.html, die bisherige Seite bleibt. session/neu/_mitzeichnung.html (Stationen einer Vorlage)
-passt hier nicht: Sie zeigt den Lauf einer Vorlage, diese Seite die offenen Stationen über alle Vorlagen.
-Kontext: MyCosignaturesView (cosignatures mit actionable und on_behalf_of, my_departments, my_delegations, body_choice).
+Meine Mitzeichnungen (Issues #81, #222, #756, #944; Bereich Vorlagen, Reiter „Meine Mitzeichnungen“): Kopfband mit der
+Zahl und den eigenen Ämtern im Satz, darunter die offenen Stationen als Liste mit Linien statt Karte. Je Station, die
+dran ist, „Mitzeichnen“ ohne Füllfarbe und „Zurückweisen“ als Textknopf, der das Feld für den Grund aufklappt
+(Pflicht, wie bisher); wartende Stationen tragen ihren Stand als Punkt mit Text. Vertretungen stehen als Satz statt
+Hinweiskasten, der Filter „Körperschaft“ erst ab der zweiten Körperschaft. session/neu/_mitzeichnung.html (Stationen
+einer Vorlage) passt hier nicht: Sie zeigt den Lauf einer Vorlage, diese Seite die offenen Stationen über alle
+Vorlagen. Kontext: MyCosignaturesView (cosignatures mit actionable und on_behalf_of, my_departments, my_delegations,
+body_choice).
 {% endcomment %}
 
 {% block page_title %}Meine Mitzeichnungen{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
 <c-rahmen.kopfband titel="Meine Mitzeichnungen" text="{% if cosignatures %}{{ cosignatures|length }} offene Mitzeichnungsstation{{ cosignatures|length|pluralize:'en' }}{% else %}Offene Mitzeichnungsstationen{% endif %}{% if my_departments %} Ihrer Ämter: {% for dep in my_departments %}{{ dep.name }}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}." dicht />

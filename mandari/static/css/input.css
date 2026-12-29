@@ -248,7 +248,7 @@ html {
   }
 }
 
-/* ---- Textrollen der Arbeitsflächen im neuen Rahmen (Issue #944) ---------------------------------------------------
+/* ---- Textrollen der Arbeitsflächen (Issue #944) ---------------------------------------------------------------------
    Wiederkehrende Klassenketten der Vorlagen unter templates/session/neu/ an einer Stelle statt in jeder Vorlage
    (Frontend-Ratchet): Name eines Eintrags in c-rahmen.liste und die Angaben darunter, Angaben unter dem Titel
    im Kopfband und eine Zeile aus Feldern und Knopf, unten bündig. Größe und Abstand ergänzt die Vorlage (etwa

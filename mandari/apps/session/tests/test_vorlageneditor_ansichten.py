@@ -35,12 +35,12 @@ def _cache() -> Iterator[None]:
 
 @pytest.fixture
 def tenant() -> SessionTenant:
-    return SessionTenant.objects.create(name="Stadt Musterstadt", slug="musterstadt", session_new_design=True)
+    return SessionTenant.objects.create(name="Stadt Musterstadt", slug="musterstadt")
 
 
 @pytest.fixture
 def fremd() -> SessionTenant:
-    return SessionTenant.objects.create(name="Stadt Fremdstadt", slug="fremdstadt", session_new_design=True)
+    return SessionTenant.objects.create(name="Stadt Fremdstadt", slug="fremdstadt")
 
 
 @pytest.fixture

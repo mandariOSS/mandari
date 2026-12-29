@@ -1,9 +1,7 @@
 {% comment %}
-Textbaustein-Auswahl im neuen Rahmen (Issues #85, #944), Verhalten unverändert aus frontend/js/form-behaviors.ts
-([data-textblock-picker] mit .tb-select und .tb-insert, Platzhalter {gremium}, {datum}, {sitzung}, {vorlage}). Wie
-session/partials/textblock_picker.html, aber in 14 px und als Inline-Element, damit sie neben einer Abschnittsüberschrift
-stehen kann. Kontext: text_blocks, optional tb_gremium, tb_sitzung, tb_target (ID der Ziel-Textarea, sonst die zuletzt
-benutzte).
+Textbaustein-Auswahl (Issues #85, #944), Verhalten unverändert aus frontend/js/form-behaviors.ts
+([data-textblock-picker] mit .tb-select und .tb-insert, Platzhalter {gremium}, {datum}, {sitzung}, {vorlage}).
+Kontext: text_blocks, optional tb_gremium, tb_sitzung, tb_target (ID der Ziel-Textarea, sonst die zuletzt benutzte).
 {% endcomment %}
 {% if text_blocks %}
 <span class="inline-flex flex-wrap items-center gap-2"

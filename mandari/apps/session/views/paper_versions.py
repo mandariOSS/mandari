@@ -29,7 +29,6 @@ from .. import audit
 from ..befehle import ausfuehren, vorlagen
 from ..models import SessionPaper, SessionPaperVersion, SessionPaperVersionFile, SessionTenant, SessionUser
 from ..permissions import SessionViewMixin
-from ..rahmen import neues_design
 from ..rechte.pruefung import Zugriff, als_zugriff
 from ..services import file_service, file_version_service, paper_version_diff, paper_version_service
 
@@ -66,10 +65,6 @@ class _PaperVersionView(SessionViewMixin, ContextMixin, View):
         if version is None or not paper_version_service.version_visible(self.permissions(), paper, version):
             raise Http404("Fassung nicht gefunden")
         return version
-
-    def vorlage(self, bisher: str, neu: str) -> str:
-        """Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert."""
-        return neu if neues_design(self.tenant) else bisher
 
     def base_context(self, paper: SessionPaper, **extra: Any) -> dict[str, Any]:
         """Seitenkontext inkl. Navigation (SessionMixin) plus die Rechte für die Aktionen."""
@@ -109,7 +104,7 @@ class PaperVersionListView(_PaperVersionView):
             default_a=versions[1].number if len(versions) > 1 else None,
             default_b=versions[0].number if versions else None,
         )
-        return render(request, self.vorlage("session/papers/versions/list.html", "session/neu/fassungen.html"), context)
+        return render(request, "session/neu/fassungen.html", context)
 
 
 class PaperVersionDetailView(_PaperVersionView):
@@ -146,7 +141,7 @@ class PaperVersionDetailView(_PaperVersionView):
             ),
             previous_number=older.order_by("-number").values_list("number", flat=True).first(),
         )
-        return render(request, self.vorlage("session/papers/versions/detail.html", "session/neu/fassung.html"), context)
+        return render(request, "session/neu/fassung.html", context)
 
 
 class PaperVersionCompareView(_PaperVersionView):
@@ -186,7 +181,7 @@ class PaperVersionCompareView(_PaperVersionView):
                 },
                 dedup_suffix=f"vergleich-{older.number}-{newer.number}",
             )
-        template = self.vorlage("session/papers/versions/compare.html", "session/neu/fassungen_vergleich.html")
+        template = "session/neu/fassungen_vergleich.html"
         return render(request, template, self.base_context(paper, comparison=comparison))
 
 

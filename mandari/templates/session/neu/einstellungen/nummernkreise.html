@@ -1,17 +1,15 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Einstellungen › Vorlagen › Nummernkreise im neuen Rahmen (Issues #150, #756, #944): Kopfband mit der Regel in einem
-Satz. Links die Kreise als Liste mit Linien statt Karten: Bezeichnung, Vorlagenarten, Körperschaft, Zählerbereich und
-Vergabe, rechts die nächste Nummer (gleich breite Ziffern). Der Stift klappt unter der Zeile das Formular des Kreises
-und das Setzen der nächsten laufenden Nummer auf; „Weiteren Nummernkreis anlegen“ klappt am Ende der Liste auf.
-Rechts die Bezeichnung der Nummer und die Vorlagen für verbreitete Praxis mit Rückfrage wie bisher. Formulare
-(settings_numbering_save mit action=label, range, next, preset) und Felder wie session/settings/numbering.html mit
-_numbering_fields.html (hier _nummernkreise_felder.html); Kontext NumberingSettingsView.
+Einstellungen › Vorlagen › Nummernkreise (Issues #150, #756, #944): Kopfband mit der Regel in einem Satz. Links die
+Kreise als Liste mit Linien statt Karten: Bezeichnung, Vorlagenarten, Körperschaft, Zählerbereich und Vergabe, rechts
+die nächste Nummer (gleich breite Ziffern). Der Stift klappt unter der Zeile das Formular des Kreises und das Setzen
+der nächsten laufenden Nummer auf; „Weiteren Nummernkreis anlegen“ klappt am Ende der Liste auf. Rechts die
+Bezeichnung der Nummer und die Vorlagen für verbreitete Praxis mit Rückfrage wie bisher. Kontext
+NumberingSettingsView.
 {% endcomment %}
 
 {% block page_title %}Nummernkreise{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
 <c-rahmen.kopfband titel="Nummernkreise" text="Jede Vorlage erhält ihre {{ session_tenant.reference_label }} automatisch aus einem Nummernkreis. Eine vergebene Nummer bleibt unverändert und wird nie ein zweites Mal vergeben." dicht />

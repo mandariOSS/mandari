@@ -1,15 +1,13 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Einstellungen › Sitzungen › Textbausteine und Standard-TOPs im neuen Rahmen (Issues #85, #944): zwei Abschnitte
-nebeneinander (schmal untereinander), je eine Liste mit Linien statt Karte, inaktive Einträge gedimmt, Kategorie als
-Text statt Etikett, „nichtöffentlich“ ausgeschrieben; Löschen als Symbolknopf mit Rückfrage wie bisher. „Hinzufügen“
-steht als ruhiges Formular am Ende des Abschnitts. Formulare und Felder wie session/settings/textblocks.html
-(standard_item_manage, textblock_manage); Kontext TextblockSettingsView.
+Einstellungen › Sitzungen › Textbausteine und Standard-TOPs (Issues #85, #944): zwei Abschnitte nebeneinander (schmal
+untereinander), je eine Liste mit Linien statt Karte, inaktive Einträge gedimmt, Kategorie als Text statt Etikett,
+„nichtöffentlich“ ausgeschrieben; Löschen als Symbolknopf mit Rückfrage wie bisher. „Hinzufügen“ steht als ruhiges
+Formular am Ende des Abschnitts. Kontext TextblockSettingsView.
 {% endcomment %}
 
 {% block page_title %}Textbausteine und Standard-TOPs{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
 <c-rahmen.kopfband titel="Textbausteine und Standard-TOPs" text="Standard-Tagesordnungspunkte übernimmt mandari beim Anlegen einer Sitzung automatisch; Textbausteine lassen sich in Vorlagen und Niederschriften per Klick einfügen." dicht />

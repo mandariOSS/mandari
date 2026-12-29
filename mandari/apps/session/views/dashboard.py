@@ -22,7 +22,7 @@ from ..models import (
     SessionPerson,
 )
 from ..permissions import SessionViewMixin
-from ..rahmen import OFFENE_ANTRAEGE, neues_design
+from ..rahmen import OFFENE_ANTRAEGE
 from ..services import audit_log_service, joint_meeting_service
 
 # =============================================================================
@@ -66,7 +66,7 @@ def _anzahl(zahl: int, einzahl: str, mehrzahl: str) -> str:
 
 def start_satz(stats: dict, review_count: int | None) -> str:
     """
-    Ein Satz zum Stand für das Kopfband des neuen Starts (Issue #944) statt Zählerkacheln: nur Zahlen, die die Person
+    Ein Satz zum Stand für das Kopfband des Starts (Issue #944) statt Zählerkacheln: nur Zahlen, die die Person
     auch in den Listen sähe (``stats`` aus der Ansicht, ``review_count`` nur mit dem Prüfrecht).
     """
     teile = []
@@ -88,14 +88,8 @@ def start_satz(stats: dict, review_count: int | None) -> str:
 class DashboardView(SessionViewMixin, TemplateView):
     """Main dashboard for Session RIS."""
 
-    template_name = "session/dashboard.html"
+    template_name = "session/neu/start.html"
     permission_required = "view_dashboard"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); der bisherige Start bleibt unverändert
-        if neues_design(self.session_tenant):
-            return ["session/neu/start.html"]
-        return [self.template_name]
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -205,9 +199,7 @@ class DashboardView(SessionViewMixin, TemplateView):
         if can_applications:
             stats["applications_pending"] = open_applications.count()
         context["stats"] = stats
-        if neues_design(tenant):
-            context["start_satz"] = start_satz(
-                stats, context.get("papers_review_count", 0) if "approve_papers" in permissions else None
-            )
-
+        context["start_satz"] = start_satz(
+            stats, context.get("papers_review_count", 0) if "approve_papers" in permissions else None
+        )
         return context

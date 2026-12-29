@@ -37,11 +37,12 @@ def test_wechsel_nur_bei_mehreren_mandanten() -> None:
     client = Client()
     client.force_login(leitstelle)
     seite = client.get("/session/nord/").content.decode()
-    assert "Mandant wechseln" in seite and "/session/sued/" in seite
+    assert 'data-testid="mandant-wechseln"' in seite and "/session/sued/" in seite
 
     client = Client()
     client.force_login(einzeln)
-    assert "Mandant wechseln" not in client.get("/session/nord/").content.decode()
+    seite = client.get("/session/nord/").content.decode()
+    assert "/session/sued/" not in seite and "Arbeiten Sie für weitere Mandanten" in seite
 
 
 def test_verwaltungsnutzer_landet_im_mandanten() -> None:

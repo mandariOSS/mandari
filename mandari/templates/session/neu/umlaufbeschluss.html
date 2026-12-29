@@ -1,16 +1,14 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Umlaufbeschluss im neuen Rahmen (Issues #41, #944): Kopfband mit Nummer, Gremium, Betreff, Stand als Punkt mit Text,
-Rückmeldefrist und Bezugsvorlage, die Auszählung als ein Satz statt fünf Zählerkacheln. Links der Beschlussvorschlag
-und die stimmberechtigte Besetzung als Liste je Person mit ihrer Stimme; im offenen Umlauf mit dem Recht zum
-Bearbeiten von Sitzungen je Zeile „Erfassen“ (Ziel circular_vote, Knopf ohne Füllfarbe). Rechts „Ergebnis feststellen“
-(Ziel circular_close; angenommen, abgelehnt, abbrechen mit Rückfrage wie bisher). Kontext wie CircularDetailView; die
-bisherige Seite bleibt session/voting/circular_detail.html.
+Umlaufbeschluss (Issues #41, #944): Kopfband mit Nummer, Gremium, Betreff, Stand als Punkt mit Text, Rückmeldefrist
+und Bezugsvorlage, die Auszählung als ein Satz statt fünf Zählerkacheln. Links der Beschlussvorschlag und die
+stimmberechtigte Besetzung als Liste je Person mit ihrer Stimme; im offenen Umlauf mit dem Recht zum Bearbeiten von
+Sitzungen je Zeile „Erfassen“ (Ziel circular_vote, Knopf ohne Füllfarbe). Rechts „Ergebnis feststellen“ (Ziel
+circular_close; angenommen, abgelehnt, abbrechen mit Rückfrage wie bisher). Kontext wie CircularDetailView.
 {% endcomment %}
 
 {% block page_title %}{{ circular.reference|default:"Umlaufbeschluss" }}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
 <c-rahmen.kopfband titel="{{ circular.title }}" dicht>

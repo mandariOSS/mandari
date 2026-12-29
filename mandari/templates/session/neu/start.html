@@ -1,15 +1,13 @@
 {% extends "session/base_session.html" %}
 {% comment %}
-Start des Sitzungsdienstes im neuen Rahmen (Issue #944): Kopfband mit Datum und einem Satz zum Stand statt
-Zählerkacheln, darunter Fristen (Ladung, Umsetzung von Beschlüssen), nächste Sitzungen, offene Anträge, zu prüfende
-und neue Vorlagen; für Kontrollrollen Protokoll und Wegweiser. Jeder Abschnitt nur mit seinem Fachrecht
-(Funktionstrennung, Issue #221). Zwei gleich breite Spalten, alle Einträge gleich aufgebaut (c-rahmen.eintrag,
-Issue #1967). Bausteine c-rahmen.kopfband, c-rahmen.abschnitt, c-ui.textlink wie Work.
-Daten: apps/session/views/dashboard.py; der bisherige Start bleibt session/dashboard.html.
+Start des Sitzungsdienstes (Issue #944): Kopfband mit Datum und einem Satz zum Stand statt Zählerkacheln, darunter
+Fristen (Ladung, Umsetzung von Beschlüssen), nächste Sitzungen, offene Anträge, zu prüfende und neue Vorlagen; für
+Kontrollrollen Protokoll und Wegweiser. Jeder Abschnitt nur mit seinem Fachrecht (Funktionstrennung, Issue #221). Zwei
+gleich breite Spalten, alle Einträge gleich aufgebaut (c-rahmen.eintrag, Issue #1967). Bausteine c-rahmen.kopfband,
+c-rahmen.abschnitt, c-ui.textlink wie Work. Daten: apps/session/views/dashboard.py.
 {% endcomment %}
 
 {% block page_title %}Start{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
 <c-rahmen.kopfband titel="Start" text="{{ start_satz }}" dicht>
@@ -90,7 +88,8 @@ Daten: apps/session/views/dashboard.py; der bisherige Start bleibt session/dashb
             {% if review_papers %}
             <ul class="liste">
                 {% for paper in review_papers %}
-                {% url 'session:paper_detail' tenant_slug=tenant_slug paper_id=paper.id as ziel %}
+                {# Wer nur (auch vertretungsweise) freigibt, darf die Vorlage selbst nicht öffnen: dann ohne Link #}
+                {% if can_view_papers %}{% url 'session:paper_detail' tenant_slug=tenant_slug paper_id=paper.id as ziel %}{% endif %}
                 <c-rahmen.eintrag :kopf="paper.reference" :titel="paper.name" :href="ziel" :zeile="paper.main_organization.name" />
                 {% endfor %}
             </ul>

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Ablage des Sitzungsdienstes im Browser (Issue #154), neuer Rahmen mit den Demo-Daten.
+Ablage des Sitzungsdienstes im Browser (Issue #154), mit den Demo-Daten.
 
 Die Verwaltung legt einen Ordner an, legt darin ein Dokument ab und sieht es in der Akte; Ablage, Akte, Vorgangsakte,
 Aktenplan und DMS-Anbindung laufen bei 320, 390 und 1920 px nicht seitlich über, ohne Fehler im Browser und ohne
@@ -29,15 +29,13 @@ UEBERLAUF = "() => ({scroll: document.documentElement.scrollWidth, breite: windo
 
 @pytest.fixture
 def ablage(settings: Any, tmp_path: Path) -> dict[str, str]:
-    """Demo mit neuem Rahmen, Aktenplan mit zwei Regeln und Abholen als Zielsystem; liefert die Seiten."""
+    """Demo mit Aktenplan mit zwei Regeln und Abholen als Zielsystem; liefert die Seiten."""
     from apps.session.ablage import einstellungen
     from apps.session.models import SessionAkte, SessionAktenplanEintrag, SessionAktenplanRegel, SessionTenant
 
     settings.MEDIA_ROOT = str(tmp_path / "media")
     call_command("setup_demo_environment", stdout=StringIO())
     tenant = SessionTenant.objects.get(slug=MANDANT)
-    tenant.session_new_design = True
-    tenant.save(update_fields=["session_new_design"])
     nutzer = User.objects.mit_email(DEMO_USERS["verwaltung"]["email"]).get()
     nutzer.set_password(PASSWORT)
     nutzer.save(update_fields=["password"])
@@ -129,4 +127,4 @@ def test_ordner_anlegen_und_ablegen_am_handy_und_breit(
     wait_for_bundle(page)
     leiste = page.locator("#session-navigation")
     expect(leiste.get_by_role("link", name="Ablage")).to_have_attribute("aria-current", "page")
-    problems.assert_clean("Ablage im neuen Rahmen")
+    problems.assert_clean("Ablage")

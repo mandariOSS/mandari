@@ -1,18 +1,15 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Fassungen einer Vorlage im neuen Rahmen (Issues #226, #944): Kopfband mit Nummer und Betreff der Vorlage, dem Weg
-zurück und in einem Satz, wann mandari Fassungen sichert. Darunter der Vergleich als eine Zeile mit zwei Auswahlfeldern
-und die Fassungen als nummerierte Liste mit Linien (Nummer, Anlass, Zeitpunkt, Person, Stand der Vorlage; beschlossene
-und nichtöffentliche Fassungen als Text, „Mit Fassung n vergleichen“ als Textlink). Rechts „Fassung sichern“ als ruhiges
-Formular und ein Satz zum Bürgerportal. Formulare, Felder und Links wie session/papers/versions/list.html (die
-Optionsfelder a und b sind jetzt Auswahlfelder mit denselben Werten); Rechte und Kontext wie PaperVersionListView. Die
-bisherige Seite bleibt session/papers/versions/list.html.
+Fassungen einer Vorlage (Issues #226, #944): Kopfband mit Nummer und Betreff der Vorlage, dem Weg zurück und in einem
+Satz, wann mandari Fassungen sichert. Darunter der Vergleich als eine Zeile mit zwei Auswahlfeldern und die Fassungen
+als nummerierte Liste mit Linien (Nummer, Anlass, Zeitpunkt, Person, Stand der Vorlage; beschlossene und
+nichtöffentliche Fassungen als Text, „Mit Fassung n vergleichen“ als Textlink). Rechts „Fassung sichern“ als ruhiges
+Formular und ein Satz zum Bürgerportal. Rechte und Kontext wie PaperVersionListView.
 {% endcomment %}
 
 {% block page_title %}Fassungen – {{ paper.name }}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
-{# Weg zurück zur Vorlage (wie die bisherige Seite) #}
+{# Weg zurück zur Vorlage #}
 {% block brotkrumen_aktuell %}<c-rahmen.brotkrume href="{% url 'session:paper_detail' tenant_slug=tenant_slug paper_id=paper.id %}">{{ paper.display_reference|default:paper.name|truncatechars:60 }}</c-rahmen.brotkrume><c-rahmen.brotkrume>Fassungen</c-rahmen.brotkrume>{% endblock %}
 
 {% block session_header %}

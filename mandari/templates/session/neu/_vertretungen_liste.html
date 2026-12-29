@@ -1,8 +1,7 @@
 {% load befehle %}
 {% comment %}
-Vertretungen als Liste im neuen Rahmen (Issues #222, #944): vertretene Person → Vertretung, Zeitraum, Umfang und, falls
-aufgehoben, wann und von wem; „Aufheben“ nur bei ``revocable``. Formular wie session/settings/_delegation_rows.html.
-Kontext: rows, revocable, empty_text, tenant_slug.
+Vertretungen als Liste (Issues #222, #944): vertretene Person → Vertretung, Zeitraum, Umfang und, falls aufgehoben,
+wann und von wem; „Aufheben“ nur bei ``revocable``. Kontext: rows, revocable, empty_text, tenant_slug.
 {% endcomment %}
 {% if rows %}
 <c-rahmen.liste class="mt-2">

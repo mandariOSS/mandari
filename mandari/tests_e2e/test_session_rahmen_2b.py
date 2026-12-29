@@ -1,20 +1,18 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Teil 2b des neuen Erscheinungsbilds im Sitzungsdienst im Browser (Issue #944).
+Seiten des Sitzungsdienstes, Teil 2b, im Browser (Issue #944).
 
-Mit den Demo-Daten (setup_demo_environment), eingeschaltetem Schalter und einem Bestand für Seiten, die die Demo nicht
-füllt (Niederschrift im Entwurf, Umlauf, Fassungen und Dateiversionen, Endgeräte, Leitstelle), stehen die übrigen
-Seiten des Sitzungsdienstes im neuen Erscheinungsbild und laufen am Handy (390 px) und am Tablet (768 px) nicht
-seitlich über, ohne Fehler im Browser:
+Mit den Demo-Daten (setup_demo_environment) und einem Bestand für Seiten, die die Demo nicht füllt (Niederschrift im
+Entwurf, Umlauf, Fassungen und Dateiversionen, Endgeräte, Leitstelle), laufen die übrigen Seiten am Handy (390 px) und
+am Tablet (768 px) nicht seitlich über, ohne Fehler im Browser:
 
 - Abläufe: Niederschrift (Ansicht, Bearbeiten, Berichtigen), Beschlussregister, Umlaufbeschlüsse, Anträge (Eingang,
   Bearbeiten, Umwandeln), Ladung und Rückmeldungen
-- Werkzeuge: Cockpit (neuer Rahmen, Stand wie bisher) und Abstimmung erfassen, Fassungen, Dateiversionen, Endgeräte und
-  die Leitstelle einer Mandantengruppe
+- Werkzeuge: Cockpit und Abstimmung erfassen, Fassungen, Dateiversionen, Endgeräte und die Leitstelle einer
+  Mandantengruppe
 - Formulare zum Anlegen und Bearbeiten und alle Einstellungen; deren Reiter führen am Handy zu ihren Seiten
 
-Die Live-Funktion des Cockpits (TOP aufrufen, Abstimmung, Polling) prüft tests_e2e/test_sitzungscockpit.py in beiden
-Erscheinungsbildern.
+Die Live-Funktion des Cockpits (TOP aufrufen, Abstimmung, Polling) prüft tests_e2e/test_sitzungscockpit.py.
 """
 
 from __future__ import annotations
@@ -103,7 +101,6 @@ def _durchlaufen(page: Any, server: Any, seiten: dict[str, str], screenshot: Any
             antwort = page.goto(f"{server.url}{pfad}")
             assert antwort is not None and antwort.ok, f"{name}: {antwort.status if antwort else 'keine Antwort'}"
             wait_for_bundle(page)
-            expect(page.locator("main#inhalt")).to_have_attribute("data-gestaltung", "neu")
             masse = page.evaluate(UEBERLAUF)
             assert masse["scroll"] <= masse["breite"] + 1, f"{name} bei {breite} px läuft seitlich über: {masse}"
             if breite == 390:
@@ -115,7 +112,7 @@ def test_ablaeufe_am_handy_und_tablet(
 ) -> None:
     login_via_form(page, live_server.url, DEMO_USERS["verwaltung"]["email"], PASSWORT)
     _durchlaufen(page, live_server, ablaeufe, screenshot)
-    problems.assert_clean("Abläufe aus Teil 2b im neuen Rahmen")
+    problems.assert_clean("Abläufe aus Teil 2b")
 
     # Niederschrift bearbeiten am Handy: Die Speichern-Leiste liegt über der festen Leiste unten (#1018)
     page.set_viewport_size({"width": 390, "height": 700})
@@ -183,7 +180,7 @@ def werkzeuge(bestand: dict[str, Any]) -> dict[str, str]:
         issued_to=person,
         issued_at=timezone.now(),
     )
-    # Leitstelle einer Gruppe nur mit dem Demo-Mandanten: Sie folgt dessen Schalter
+    # Leitstelle einer Gruppe nur mit dem Demo-Mandanten
     gruppe = SessionTenantGroup.objects.create(name="Demo-Kreis", slug="demo-kreis")
     SessionTenantGroupTenant.objects.create(group=gruppe, tenant=tenant)
     SessionTenantGroupMembership.objects.create(
@@ -208,7 +205,7 @@ def test_werkzeuge_am_handy_und_tablet(
 ) -> None:
     login_via_form(page, live_server.url, DEMO_USERS["verwaltung"]["email"], PASSWORT)
     _durchlaufen(page, live_server, werkzeuge, screenshot)
-    problems.assert_clean("Cockpit, Fassungen, Endgeräte und Leitstelle aus Teil 2b im neuen Rahmen")
+    problems.assert_clean("Cockpit, Fassungen, Endgeräte und Leitstelle aus Teil 2b")
 
 
 @pytest.fixture
@@ -263,7 +260,7 @@ def test_formulare_und_einstellungen_am_handy_und_tablet(
 ) -> None:
     login_via_form(page, live_server.url, DEMO_USERS["verwaltung"]["email"], PASSWORT)
     _durchlaufen(page, live_server, formulare_und_einstellungen, screenshot)
-    problems.assert_clean("Formulare und Einstellungen aus Teil 2b im neuen Rahmen")
+    problems.assert_clean("Formulare und Einstellungen aus Teil 2b")
 
 
 def test_reiter_der_einstellungen_am_handy(

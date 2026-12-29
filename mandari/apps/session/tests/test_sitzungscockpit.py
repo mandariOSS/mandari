@@ -886,9 +886,6 @@ def _echtzeit_bereiche(html: str, thema: str) -> set[str]:
 
 
 def test_sitzungsseite_ladung_und_rueckmeldungen_tragen_das_thema(s: Sitzung) -> None:
-    from apps.session import rahmen
-
-    rahmen.setzen(s.tenant, True)
     thema = session_echtzeit.gremiensitzung(s.meeting.pk)
     dienst = client(nutzer(s.tenant, "dienst", *LEITUNG_RECHTE, "edit_meetings"))
     basis = f"/session/{s.tenant.slug}/meetings/{s.meeting.pk}/"

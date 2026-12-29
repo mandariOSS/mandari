@@ -307,24 +307,23 @@ def test_zugeschaltete_in_praesenzsitzung_zaehlen_und_lassen_sich_korrigieren() 
 
     verwaltung = _verwaltung(w)
     seite = _seite(w, verwaltung)
-    assert ">Teilnahme</th>" in seite and 'name="participation_mode"' in seite
+    assert 'name="participation_mode"' in seite
     assert "In dieser Präsenzsitzung sind Personen als zugeschaltet erfasst" in seite
 
-    # Die Zeile nach dem Speichern hat so viele Spalten wie die Kopfzeile (7 mit „Teilnahme“)
+    # Nach dem Speichern behält die Zeile die Auswahl der Teilnahmeart, auch für weitere Korrekturen
     url = f"{base(w)}/attendance/{zeile.pk}/update/"
     daten = {"status": "present", "arrival_time": "", "departure_time": "", "notes": ""}
     antwort = verwaltung.post(url, {**daten, "mode_column": "1"}, HTTP_HX_REQUEST="true")
-    assert antwort.content.decode().count("<td") == 7
+    assert 'name="participation_mode"' in antwort.content.decode()
     wechsel = {**daten, "mode_column": "1", "participation_mode": "in_person"}
     antwort = verwaltung.post(url, wechsel, HTTP_HX_REQUEST="true")
-    assert antwort.content.decode().count("<td") == 7
+    assert 'name="participation_mode"' in antwort.content.decode()
     zeile.refresh_from_db()
     assert not zeile.is_remote
 
-    # Ohne Zugeschaltete keine Spalte – weder in der Tabelle noch in der Zeile
-    seite = _seite(w, verwaltung)
-    assert ">Teilnahme</th>" not in seite
-    assert verwaltung.post(url, daten, HTTP_HX_REQUEST="true").content.decode().count("<td") == 6
+    # Ohne Zugeschaltete keine Auswahl – weder in der Liste noch in der nachgeladenen Zeile
+    assert 'name="participation_mode"' not in _seite(w, verwaltung)
+    assert 'name="participation_mode"' not in verwaltung.post(url, daten, HTTP_HX_REQUEST="true").content.decode()
 
 
 def test_schnellerfassung_ohne_teilnahmeart_laesst_sie_unveraendert() -> None:

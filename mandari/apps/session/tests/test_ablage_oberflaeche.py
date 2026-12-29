@@ -45,9 +45,7 @@ def _umgebung(settings: Any, tmp_path: Path) -> Iterator[None]:
 class Welt:
     def __init__(self) -> None:
         # Die Ablage gibt es nur im neuen Rahmen (alle Produktionsmandanten, Issue #1773)
-        self.tenant = SessionTenant.objects.create(
-            name="Stadt Musterstadt", slug="musterstadt", session_new_design=True
-        )
+        self.tenant = SessionTenant.objects.create(name="Stadt Musterstadt", slug="musterstadt")
         self.gremium = SessionOrganization.objects.create(tenant=self.tenant, name="Bauausschuss")
         self.vorlage = SessionPaper.objects.create(
             tenant=self.tenant, name="Radweg Hauptstraße", reference="V/2026/001", status="approved"

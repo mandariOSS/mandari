@@ -1,8 +1,8 @@
 {% comment %}
-Vorlagennummer im Vorlagenformular des neuen Rahmens (Issues #150, #944), wie session/papers/_reference_field.html:
-Das Feld erscheint nur, solange noch keine Nummer vergeben ist und der Nutzer Einstellungsrechte hat (Altbestand von
-Hand); sonst die vergebene Nummer bzw. der Hinweis auf den Nummernkreis als Text. Kontext: form, object,
-reference_label, numbering_hint. Das Feld behält die ID id_reference (Platzhalter {vorlage} der Textbausteine).
+Vorlagennummer im Vorlagenformular (Issues #150, #944). Das Feld erscheint nur, solange noch keine Nummer vergeben ist
+und der Nutzer Einstellungsrechte hat (Altbestand von Hand); sonst die vergebene Nummer bzw. der Hinweis auf den
+Nummernkreis als Text. Kontext: form, object, reference_label, numbering_hint. Das Feld behält die ID id_reference
+(Platzhalter {vorlage} der Textbausteine).
 {% endcomment %}
 <div data-testid="vorlagennummer">
     {% if form.reference %}

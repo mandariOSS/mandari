@@ -411,7 +411,7 @@ verfügbar“ (410).
 
 - Service `insight_core/services/decision_tracking.py`, Views `insight_core/views/decisions.py`
 - Templates `pages/decisions/{list,detail,subscription_status}.html`, `emails/decisions/{confirm,status}.html`
-- Session: `views/settings.py` (`ImplementationPublishView`), `views/resolutions.py`, `resolutions/register.html`
+- Session: `views/settings.py` (`ImplementationPublishView`), `views/resolutions.py`, `session/neu/beschlussregister.html`
 - Migrationen `session/0024_beschluss_tracking_veroeffentlichung`, `insight_core/0026_decision_subscription`
 - Test `scripts/smoke_insight_decisions.py`
 
@@ -457,7 +457,7 @@ Vorlage ist ein Dokument wie in Word: eine Seite im Hauslayout mit Briefkopf und
 
 ### Editor
 
-- Adresse `<tenant>/papers/<id>/dokument/` (Lesen mit `view_papers`, Schreiben mit `edit_papers`), im neuen Rahmen
+- Adresse `<tenant>/papers/<id>/dokument/` (Lesen mit `view_papers`, Schreiben mit `edit_papers`)
   (`templates/session/neu/vorlage_editor.html`, Alpine-Komponente `vorlagenEditor` in
   `frontend/alpine/vorlagen-editor.ts`).
 - Seiten wie im Druck über die Satz-Kette (`frontend/satz/`), dieselbe Seitenaufteilung wie im PDF. Unter 900 px Breite

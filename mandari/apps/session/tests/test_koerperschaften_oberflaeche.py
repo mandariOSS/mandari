@@ -480,11 +480,11 @@ class TestNummernkreise:
 class TestVerwaltung:
     def test_kachel_erst_ab_der_zweiten(self) -> None:
         welt = _welt()
-        assert "settings/koerperschaften/" in welt.seite("/settings/")
+        assert "settings/koerperschaften/" in welt.seite("/settings/meeting-formats/")
 
     def test_kachel_bleibt_mit_deaktivierter_zweiter_zum_reaktivieren(self) -> None:
         welt = _welt(zweite=False)
-        assert "settings/koerperschaften/" in welt.seite("/settings/")
+        assert "settings/koerperschaften/" in welt.seite("/settings/meeting-formats/")
         antwort = welt.client.post(
             welt.url(f"/settings/koerperschaften/{welt.mitglied.pk}/"),
             {"name": "Gemeinde Musterdorf", "short_name": "MD", "slug": "musterdorf", "is_active": "on"},

@@ -43,7 +43,6 @@ from ..models import (
     SessionProtocol,
 )
 from ..permissions import SessionViewMixin
-from ..rahmen import neues_design
 from ..services import (
     agenda_template_service,
     body_service,
@@ -213,14 +212,10 @@ class MeetingListView(BodyFilterMixin, SessionViewMixin, ListView):
     """List of meetings."""
 
     model = SessionMeeting
-    template_name = "session/meetings/list.html"
+    template_name = "session/neu/sitzungen.html"
     context_object_name = "meetings"
     paginate_by = 20
     permission_required = "view_meetings"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
-        return ["session/neu/sitzungen.html"] if neues_design(self.session_tenant) else [self.template_name]
 
     def get_queryset(self):
         qs = super().get_queryset()
@@ -310,14 +305,10 @@ class MeetingDetailView(SessionViewMixin, DetailView):
     """Meeting detail view."""
 
     model = SessionMeeting
-    template_name = "session/meetings/detail.html"
+    template_name = "session/neu/sitzung.html"
     context_object_name = "meeting"
     pk_url_kwarg = "meeting_id"
     permission_required = "view_meetings"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
-        return ["session/neu/sitzung.html"] if neues_design(self.session_tenant) else [self.template_name]
 
     def get_queryset(self):
         qs = super().get_queryset()
@@ -450,13 +441,9 @@ class MeetingCreateView(MeetingFormMixin, SessionViewMixin, CreateView):
     """Create a new meeting."""
 
     model = SessionMeeting
-    template_name = "session/meetings/form.html"
+    template_name = "session/neu/sitzung_formular.html"
     form_class = MeetingForm
     permission_required = "create_meetings"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
-        return ["session/neu/sitzung_formular.html"] if neues_design(self.session_tenant) else [self.template_name]
 
     def get_initial(self):
         """Aus einem Gremium heraus angelegt (``?organization=``): Gremium und dessen Öffentlichkeit vorbelegen."""
@@ -508,14 +495,10 @@ class MeetingUpdateView(MeetingFormMixin, SessionViewMixin, UpdateView):
     """Update a meeting."""
 
     model = SessionMeeting
-    template_name = "session/meetings/form.html"
+    template_name = "session/neu/sitzung_formular.html"
     form_class = MeetingUpdateForm
     pk_url_kwarg = "meeting_id"
     permission_required = "edit_meetings"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
-        return ["session/neu/sitzung_formular.html"] if neues_design(self.session_tenant) else [self.template_name]
 
     def get_queryset(self):
         qs = super().get_queryset()

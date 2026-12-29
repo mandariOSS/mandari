@@ -1,15 +1,14 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Einstellungen › Ablage und DMS › Aktenplan im neuen Rahmen (Issue #154): links die Einträge als Liste mit Linien
-(Kennzeichen, Titel, Frist und Aussonderung als Text, inaktive gedimmt), darunter je Eintrag seine Zuordnungsregeln mit
-Löschen als Symbolknopf. „Bearbeiten“ und „Regel hinzufügen“ klappen je Eintrag auf (details, ohne Skript). Rechts
-„Eintrag anlegen“ als ruhiges Formular. Formulare an settings_aktenplan mit
+Einstellungen › Ablage und DMS › Aktenplan (Issue #154): links die Einträge als Liste mit Linien (Kennzeichen, Titel,
+Frist und Aussonderung als Text, inaktive gedimmt), darunter je Eintrag seine Zuordnungsregeln mit Löschen als
+Symbolknopf. „Bearbeiten“ und „Regel hinzufügen“ klappen je Eintrag auf (details, ohne Skript). Rechts „Eintrag
+anlegen“ als ruhiges Formular. Formulare an settings_aktenplan mit
 aktion=anlegen|aendern|loeschen|regel|regel_loeschen; Kontext AktenplanView.
 {% endcomment %}
 
 {% block page_title %}Aktenplan{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
 <c-rahmen.kopfband titel="Aktenplan" text="Kennzeichen und Aufbewahrungsfristen der Akten. Zuordnungsregeln setzen das Aktenzeichen nach Akte, Vorlagenart und Gremium; die genaueste Regel gilt." dicht />

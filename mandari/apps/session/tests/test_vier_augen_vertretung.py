@@ -588,7 +588,7 @@ class TestArbeitsvorrat:
 
         liste = _client(vertretung).get(f"/session/{tenant.slug}/cosignatures/")
         assert b"meine-vertretungen" in liste.content
-        assert "in Vertretung für kaemmerin@example.org".encode() in liste.content
+        assert "In Vertretung für kaemmerin@example.org".encode() in liste.content
 
         response = _client(vertretung).post(f"/session/{tenant.slug}/cosignatures/{station.id}/sign/")
         assert "in Vertretung für kaemmerin@example.org" in _meldungen(response)

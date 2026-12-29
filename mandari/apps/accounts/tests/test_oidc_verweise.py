@@ -66,7 +66,7 @@ class TestWork:
 
 
 def _session() -> tuple[Client, str]:
-    tenant = SessionTenant.objects.create(name="Stadt Verweis", slug="verweis", session_new_design=True)
+    tenant = SessionTenant.objects.create(name="Stadt Verweis", slug="verweis")
     SessionRole.create_default_roles(tenant)
     user = cast(Any, UserFactory)()
     session_user = SessionUser.objects.create(user=user, tenant=tenant)

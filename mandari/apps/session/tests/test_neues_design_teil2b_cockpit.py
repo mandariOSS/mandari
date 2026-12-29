@@ -1,21 +1,18 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Neues Erscheinungsbild des Sitzungsdienstes, Teil 2b: Cockpit, Abstimmung erfassen und Leitstelle (Issue #944).
+Seiten des Sitzungsdienstes, Teil 2b: Cockpit, Abstimmung erfassen und Leitstelle (Issues #944, #1773).
 
 Geprüft:
 
-- Cockpit und Abstimmung haben mit eingeschaltetem Schalter eigene neue Vorlagen, ohne Schalter die bisherigen. Beim
-  Cockpit ist nur der Rahmen neu: Der Stand (Polling, WebSocket-Hinweis, Aktionen) bleibt in beiden Erscheinungsbildern
-  das bisherige Fragment mit den Ids, data-testid und Formularschlüsseln (data-cockpit-form), an denen meetingCockpit
-  hängt. Die Live-Funktion prüft tests_e2e/test_sitzungscockpit.py in beiden Erscheinungsbildern.
-- Keine Funktion entfällt, keine kommt hinzu: Jede Aktion der bisherigen Seiten (Links, Formulare mit Feldern, festen
-  Werten und Optionen, htmx mit Ziel und Rückfrage) steht für jede Standardrolle auch auf der neuen – das Cockpit in
-  jedem Stand (vor Beginn, laufend mit offener Abstimmung als Summe bzw. mit Einzelstimmen, mit Ergebnis, geschlossen,
-  gesperrt, nichtöffentlicher TOP mit Abstimmung), die Abstimmung mit Summen, Einzelstimmen, Gesperrt, Beratenden und
-  früheren Stimmen ohne Stimmrecht.
-- Die Leitstelle folgt ihren Mandanten: im neuen Rahmen erst, wenn alle aktiven Mandanten der Gruppe ihn eingeschaltet
-  haben. Dann zeigt sie Übersicht und Suche mit allen Aktionen der bisherigen Seiten (Links in die Mandanten, weitere
-  Leitstellen, Suche) – für beide Gruppenrollen.
+- Der Stand des Cockpits (Polling, WebSocket-Hinweis, Aktionen) ist ein Fragment mit den Ids, data-testid und
+  Formularschlüsseln (data-cockpit-form), an denen meetingCockpit hängt. Die Live-Funktion prüft
+  tests_e2e/test_sitzungscockpit.py.
+- Jede Standardrolle bekommt nur erreichbare Links; alle Aktionen stehen da – das Cockpit in jedem Stand (vor Beginn,
+  laufend mit offener Abstimmung als Summe bzw. mit Einzelstimmen, mit Ergebnis, geschlossen, gesperrt,
+  nichtöffentlicher TOP mit Abstimmung), die Abstimmung mit Summen, Einzelstimmen, Gesperrt, Beratenden und früheren
+  Stimmen ohne Stimmrecht.
+- Die Leitstelle zeigt Übersicht und Suche mit Links in die Mandanten und zu weiteren Leitstellen, für beide
+  Gruppenrollen.
 """
 
 from __future__ import annotations
@@ -47,10 +44,9 @@ from apps.session.models import (
     SessionUser,
     SessionVote,
 )
-from apps.session.rahmen import neues_design_gruppe
 from apps.session.services import cockpit_service, meeting_format_service
-from apps.session.tests.gleichstand import aktionen, fehlende, gezeigt, neue, reiter_ausnahmen, vergleichen
-from apps.session.tests.test_neues_design import _client, _mandant, _vorlagen
+from apps.session.tests.angebot import _client, angebot_je_rolle, gezeigt
+from apps.session.tests.test_neues_design import _mandant, _vorlagen
 
 pytestmark = pytest.mark.django_db
 
@@ -207,21 +203,15 @@ def _welt_cockpit(tenant: SessionTenant, monkeypatch: pytest.MonkeyPatch) -> dic
 
 
 def test_cockpit_und_abstimmung_waehlen_ihre_vorlage(monkeypatch: pytest.MonkeyPatch) -> None:
-    tenant = _mandant("cockpit2b", neu=False)
+    tenant = _mandant("cockpit2b")
     welt = _welt_cockpit(tenant, monkeypatch)
     client = _client(tenant, "Administrator")
     for name, vorlage in (
         ("cockpit-summe", "session/neu/cockpit.html"),
         ("erfassen-einzeln", "session/neu/abstimmung.html"),
     ):
-        SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=False)
-        alt = client.get(welt["seiten"][name])
-        assert alt.status_code == 200 and "session/base_session_alt.html" in _vorlagen(alt), name
-        assert vorlage not in _vorlagen(alt), name
-        SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=True)
         neu = client.get(welt["seiten"][name])
-        assert neu.status_code == 200 and {vorlage, "session/base_session_neu.html"} <= _vorlagen(neu), name
-        assert 'data-gestaltung="neu"' in neu.content.decode(), name
+        assert neu.status_code == 200 and {vorlage, "session/base_session.html"} <= _vorlagen(neu), name
     html = client.get(welt["seiten"]["cockpit-summe"]).content.decode()
     assert "session/cockpit/_stand.html" in _vorlagen(client.get(welt["seiten"]["cockpit-summe"]))
     for kennung in ('x-data="meetingCockpit"', 'id="cockpit-stand"', 'hx-trigger="cockpit:refresh"',
@@ -229,9 +219,9 @@ def test_cockpit_und_abstimmung_waehlen_ihre_vorlage(monkeypatch: pytest.MonkeyP
         assert kennung in html, kennung
 
 
-def test_stand_bleibt_im_neuen_rahmen_der_bisherige(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Polling bzw. Hinweis über den WebSocket und jede Aktion liefern im neuen Rahmen den bisherigen Stand."""
-    tenant = _mandant("stand2b", neu=True)
+def test_stand_als_fragment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Polling bzw. Hinweis über den WebSocket und jede Aktion liefern nur das Fragment mit dem Stand."""
+    tenant = _mandant("stand2b")
     welt = _welt_cockpit(tenant, monkeypatch)
     meeting = welt["sitzungen"]["vorher"]
     client = _client(tenant, "Administrator")
@@ -249,10 +239,10 @@ def test_stand_bleibt_im_neuen_rahmen_der_bisherige(monkeypatch: pytest.MonkeyPa
 # =============================================================================
 
 
-def test_keine_funktion_des_cockpits_und_der_abstimmung_entfaellt(monkeypatch: pytest.MonkeyPatch) -> None:
-    tenant = _mandant("vergleich2b-cockpit", neu=False)
+def test_cockpit_und_abstimmung_bieten_je_rolle_nur_erreichbares(monkeypatch: pytest.MonkeyPatch) -> None:
+    tenant = _mandant("vergleich2b-cockpit")
     welt = _welt_cockpit(tenant, monkeypatch)
-    fehlt, gesehen = vergleichen(tenant, welt["seiten"], ausnahmen=reiter_ausnahmen(tenant))
+    fehlt, gesehen = angebot_je_rolle(tenant, welt["seiten"])
     assert not fehlt, "\n".join(fehlt)
     # Der Bestand zeigt wirklich, was er prüfen soll
     a = welt["aktion"]
@@ -272,7 +262,7 @@ def test_keine_funktion_des_cockpits_und_der_abstimmung_entfaellt(monkeypatch: p
 
 def test_abstimmung_hat_hoechstens_einen_gefuellten_knopf(monkeypatch: pytest.MonkeyPatch) -> None:
     """Abstimmung erfassen: Füllfarbe trägt höchstens „Abstimmung speichern“ (das Cockpit behält seinen Stand)."""
-    tenant = _mandant("knoepfe2b-cockpit", neu=True)
+    tenant = _mandant("knoepfe2b-cockpit")
     welt = _welt_cockpit(tenant, monkeypatch)
     client = _client(tenant, "Administrator")
     for name, adresse in welt["seiten"].items():
@@ -292,8 +282,8 @@ def test_abstimmung_hat_hoechstens_einen_gefuellten_knopf(monkeypatch: pytest.Mo
 
 def _welt_leitstelle() -> dict[str, Any]:
     """Gruppe mit zwei Mandanten, Konto mit Mitgliedschaft nur in Nord, eine zweite Leitstelle, Arbeitsvorräte."""
-    nord = _mandant("lnord", neu=False)
-    sued = _mandant("lsued", neu=False)
+    nord = _mandant("lnord")
+    sued = _mandant("lsued")
     gruppe = SessionTenantGroup.objects.create(name="Bezirke", slug="bezirke-2b")
     andere = SessionTenantGroup.objects.create(name="Kreis", slug="kreis-2b")
     for tenant in (nord, sued):
@@ -329,36 +319,18 @@ def _leitstellen_client(welt: dict[str, Any], rolle: str) -> Client:
     return client
 
 
-def test_leitstelle_folgt_ihren_mandanten() -> None:
+def test_leitstelle_im_rahmen() -> None:
     welt = _welt_leitstelle()
-    gruppe: SessionTenantGroup = welt["gruppe"]
-    assert neues_design_gruppe(gruppe) is False
-    SessionTenant.objects.filter(pk=welt["nord"].pk).update(session_new_design=True)
-    assert neues_design_gruppe(gruppe) is False, "erst wenn alle Mandanten der Gruppe umgeschaltet haben"
-    SessionTenant.objects.filter(pk=welt["sued"].pk).update(session_new_design=True)
-    assert neues_design_gruppe(gruppe) is True
-    SessionTenant.objects.filter(pk=welt["sued"].pk).update(is_active=False, session_new_design=False)
-    assert neues_design_gruppe(gruppe) is True, "inaktive Mandanten zählen nicht"
-    leer = SessionTenantGroup.objects.create(name="Leer", slug="leer-2b")
-    assert neues_design_gruppe(leer) is False and neues_design_gruppe(None) is False
-
     client = _leitstellen_client(welt, SessionTenantGroupMembership.ROLE_LEITSTELLE)
-    adresse = reverse("session:leitstelle", kwargs={"group_slug": gruppe.slug})
-    neu = client.get(adresse)
-    assert neu.status_code == 200 and {"session/neu/leitstelle.html", "session/base_session_neu.html"} <= _vorlagen(neu)
-    html = neu.content.decode()
-    assert 'data-rahmen="neu"' in html and "Leitstelle Bezirke" in html and 'data-gestaltung="neu"' in html
-    SessionTenant.objects.filter(pk=welt["nord"].pk).update(session_new_design=False)
-    alt = client.get(adresse)
-    assert {"session/leitstelle/overview.html", "session/base_session_alt.html"} <= _vorlagen(alt)
+    antwort = client.get(reverse("session:leitstelle", kwargs={"group_slug": welt["gruppe"].slug}))
+    assert antwort.status_code == 200
+    assert {"session/neu/leitstelle.html", "session/base_session.html"} <= _vorlagen(antwort)
+    html = antwort.content.decode()
+    assert 'data-rahmen="neu"' in html and "Leitstelle Bezirke" in html
 
 
-def _umschalten(welt: dict[str, Any], an: bool) -> None:
-    SessionTenant.objects.filter(pk__in=[welt["nord"].pk, welt["sued"].pk]).update(session_new_design=an)
-
-
-def test_keine_funktion_der_leitstelle_entfaellt() -> None:
-    """Übersicht und Suche für beide Gruppenrollen: alle Aktionen der bisherigen Seiten (inkl. Rahmen) stehen auch neu."""
+def test_leitstelle_bietet_je_rolle_nur_erreichbares() -> None:
+    """Übersicht und Suche für beide Gruppenrollen: Links in die Mandanten, zu weiteren Leitstellen und zur Suche."""
     welt = _welt_leitstelle()
     slug = welt["gruppe"].slug
     seiten = {
@@ -367,41 +339,23 @@ def test_keine_funktion_der_leitstelle_entfaellt() -> None:
         "suche-treffer": reverse("session:leitstelle_search", kwargs={"group_slug": slug}) + "?q=S-",
         "suche-kurz": reverse("session:leitstelle_search", kwargs={"group_slug": slug}) + "?q=x",
     }
-    fehlt: list[str] = []
-    gesehen: set[tuple[str, str]] = set()
-    for rolle in (SessionTenantGroupMembership.ROLE_LEITSTELLE, SessionTenantGroupMembership.ROLE_KENNZAHLEN):
-        client = _leitstellen_client(welt, rolle)
-        for name, adresse in seiten.items():
-            _umschalten(welt, False)
-            alt = client.get(adresse)
-            _umschalten(welt, True)
-            neu = client.get(adresse)
-            assert alt.status_code == neu.status_code, f"{rolle}/{name}"
-            if alt.status_code != 200:
-                continue
-            assert "session/base_session_neu.html" in _vorlagen(neu), f"{rolle}/{name}"
-            bisher, jetzt = aktionen(alt), aktionen(neu)
-            gesehen |= gezeigt(bisher)
-            fehlt.extend(f"{rolle}/{name}: {f}" for f in fehlende(bisher, jetzt))
-            # Kopfsuche des neuen Rahmens auf der Suchseite: dieselbe Suche wie das Suchfeld der Übersicht (nur mit
-            # Suchrecht, Gruppenrolle „Leitstelle“) – eine Änderung des Rahmens, keine neue Funktion
-            for methode, ziel, felder in neue(bisher, jetzt, [("GET", seiten["suche"], ("q",))]):
-                if methode == "GET" and not felder and client.get(ziel).status_code in (200, 302):
-                    continue  # Weg im neuen Rahmen (Mandant wechseln, Start), für die Person erreichbar
-                fehlt.append(f"{rolle}/{name}: neu {(methode, ziel, felder)}")
+    fehlt, gesehen = angebot_je_rolle(
+        welt["nord"],
+        seiten,
+        rollen_liste=(SessionTenantGroupMembership.ROLE_LEITSTELLE, SessionTenantGroupMembership.ROLE_KENNZAHLEN),
+        client_fuer=lambda _tenant, rolle: _leitstellen_client(welt, rolle),
+    )
     assert not fehlt, "\n".join(fehlt)
-    nord_start = reverse("session:dashboard", kwargs={"tenant_slug": welt["nord"].slug})
     erwartet = {
-        ("GET", nord_start),
+        ("GET", reverse("session:dashboard", kwargs={"tenant_slug": welt["nord"].slug})),
         ("GET", reverse("session:leitstelle", kwargs={"group_slug": welt["andere"].slug})),
         ("GET", reverse("session:leitstelle_search", kwargs={"group_slug": slug})),
     }
-    assert erwartet <= gesehen, sorted(erwartet - gesehen)
+    assert erwartet <= gezeigt(gesehen), sorted(erwartet - gezeigt(gesehen))
 
 
-def test_leitstelle_im_neuen_rahmen_ohne_suche_fuer_kennzahlen() -> None:
+def test_leitstelle_ohne_suche_fuer_kennzahlen() -> None:
     welt = _welt_leitstelle()
-    _umschalten(welt, True)
     slug = welt["gruppe"].slug
     suche = reverse("session:leitstelle_search", kwargs={"group_slug": slug})
     kennzahlen = _leitstellen_client(welt, SessionTenantGroupMembership.ROLE_KENNZAHLEN)

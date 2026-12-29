@@ -1,7 +1,6 @@
 /**
- * Tagesordnung einer Sitzung per Ziehen umsortieren (HTML5 Drag and Drop, je Teil), Sitzungsdienst in beiden Rahmen
- * (Issue #944): templates/session/neu/sitzung.html und die bisherige Seite templates/session/meetings/detail.html, die
- * dafür bis #172 ein eigenes Inline-Skript hatte.
+ * Tagesordnung einer Sitzung per Ziehen umsortieren (HTML5 Drag and Drop, je Teil), Sitzungsdienst:
+ * templates/session/neu/sitzung.html (Issue #944).
  *
  * Markup: ein Element mit `data-tagesordnung-reihenfolge="<URL>"` umschließt die Teile (`data-agenda-section`), deren
  * Zeilen `data-agenda-item="<id>"` tragen und ziehbar sind. Nach dem Ablegen geht die neue Reihenfolge aller Zeilen als

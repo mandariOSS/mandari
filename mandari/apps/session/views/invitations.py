@@ -22,7 +22,6 @@ from django.views.generic import TemplateView
 from ..befehle import ausfuehren, ladung
 from ..models import SessionInvitationDispatch, SessionMeeting
 from ..permissions import SessionViewMixin
-from ..rahmen import neues_design
 from ..services import invitation_service
 
 #: Versandarten des Formulars mit ihrem Namen in den Meldungen (wie ``get_dispatch_type_display``)
@@ -49,12 +48,8 @@ class MeetingInvitationView(SessionViewMixin, TemplateView):
     Nachtrags-Tagesordnung (dispatch_type=supplementary).
     """
 
-    template_name = "session/meetings/invitation.html"
+    template_name = "session/neu/ladung.html"
     permission_required = "edit_meetings"
-
-    def get_template_names(self) -> list[str]:
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
-        return ["session/neu/ladung.html"] if neues_design(self.session_tenant) else [self.template_name]
 
     def get_meeting(self) -> SessionMeeting:
         return _get_meeting(self, self.kwargs["meeting_id"])

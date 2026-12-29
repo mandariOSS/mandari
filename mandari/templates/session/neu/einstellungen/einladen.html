@@ -1,15 +1,13 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Einstellungen › Benutzer und Rechte › Benutzer › Einladen im neuen Rahmen (Issues #27, #944 Teil 2b), ersetzt
-session/settings/invite.html: E-Mail-Adresse und Rollen zum Ankreuzen, „Einladen“ und „Abbrechen“ unter dem Formular.
-Formular und Felder wie bisher (POST an dieselbe Seite: email, roles); Fehler meldet die View als Nachricht und lädt
-die Seite neu. Kontext: UserInviteView.
+Einstellungen › Benutzer und Rechte › Benutzer › Einladen (Issues #27, #944 Teil 2b): E-Mail-Adresse und Rollen zum
+Ankreuzen, „Einladen“ und „Abbrechen“ unter dem Formular. Formular und Felder wie bisher (POST an dieselbe Seite:
+email, roles); Fehler meldet die View als Nachricht und lädt die Seite neu. Kontext: UserInviteView.
 {% endcomment %}
 
 {% block page_title %}Benutzer einladen{% endblock %}
-{% block gestaltung %}neu{% endblock %}
-{# Weg zurück zu den Benutzern (wie die bisherige Seite) #}
+{# Weg zurück zu den Benutzern #}
 {% block brotkrumen_aktuell %}<c-rahmen.brotkrume href="{% url 'session:users' tenant_slug=tenant_slug %}">Benutzer</c-rahmen.brotkrume><c-rahmen.brotkrume>Einladen</c-rahmen.brotkrume>{% endblock %}
 
 {% block session_header %}

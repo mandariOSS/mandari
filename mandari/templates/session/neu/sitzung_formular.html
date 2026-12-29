@@ -1,15 +1,12 @@
 {% extends "session/base_session.html" %}
 {% load befehle verschluesselung %}
 {% comment %}
-Sitzung anlegen und bearbeiten im neuen Rahmen (Issue #944): eine ruhige Formularspalte mit Abschnitten statt Kasten
-(Sitzung, Termin und Ort, Öffentlichkeit, Sitzungsformat, beim Bearbeiten Stand und Absage, Einladung), Felder dicht.
-Speichern ist die eine Hauptaktion am Formularende, „Abbrechen“ ein Textlink. Felder, Optionen (Gremien mit Vorgabe der
-Öffentlichkeit, nach Körperschaft gruppiert), Kopplung an form-behaviors.ts (data-public-default) und Fehler wie
-session/meetings/form.html, die bisherige Seite bleibt. Kontext wie MeetingCreateView/MeetingUpdateView.
+Sitzung anlegen und bearbeiten (Issue #944): eine ruhige Formularspalte mit Abschnitten statt Kasten (Sitzung, Termin
+und Ort, Öffentlichkeit, Sitzungsformat, beim Bearbeiten Stand und Absage, Einladung), Felder dicht. Speichern ist die
+eine Hauptaktion am Formularende, „Abbrechen“ ein Textlink. Kontext wie MeetingCreateView/MeetingUpdateView.
 {% endcomment %}
 
 {% block page_title %}{% if object %}Sitzung bearbeiten{% else %}Neue Sitzung{% endif %}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 {# Beim Bearbeiten: Weg zurück zur Sitzung #}
 {% block brotkrumen_aktuell %}{% if object %}{% include "session/rahmen/_krume_sitzung.html" with meeting=object %}<c-rahmen.brotkrume>Bearbeiten</c-rahmen.brotkrume>{% else %}<c-rahmen.brotkrume>Neue Sitzung</c-rahmen.brotkrume>{% endif %}{% endblock %}
 

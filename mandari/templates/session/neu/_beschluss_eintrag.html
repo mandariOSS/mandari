@@ -1,10 +1,10 @@
 {% load befehle %}
 {% comment %}
-Ein Beschluss im Beschlussregister, neuer Rahmen (Issues #32, #37, #944): Nummer, TOP, Sitzung mit Gremium und Datum,
-Ergebnis als Punkt mit Text und Stimmen, bei angenommenen Beschlüssen der Umsetzungsstand (überfällig rot) mit
-Zuständigkeit, Frist und Vermerk, darunter die Übergaben. Rechts „Auszug (PDF)“; mit dem Recht zur Sitzungsbearbeitung
-klappt „Bearbeiten“ Erledigungsvermerk (nur angenommene Beschlüsse) und Übergabevermerk auf. Formulare und Felder wie
-session/resolutions/register.html. Kontext: item, can_manage, implementation_choices, session_tenant, request.
+Ein Beschluss im Beschlussregister (Issues #32, #37, #944): Nummer, TOP, Sitzung mit Gremium und Datum, Ergebnis als
+Punkt mit Text und Stimmen, bei angenommenen Beschlüssen der Umsetzungsstand (überfällig rot) mit Zuständigkeit, Frist
+und Vermerk, darunter die Übergaben. Rechts „Auszug (PDF)“; mit dem Recht zur Sitzungsbearbeitung klappt „Bearbeiten“
+Erledigungsvermerk (nur angenommene Beschlüsse) und Übergabevermerk auf. Kontext: item, can_manage,
+implementation_choices, session_tenant, request.
 {% endcomment %}
 <li class="py-3" {% if can_manage %}x-data="{ bearbeiten: false }"{% endif %} data-testid="beschluss">
     <div class="grid grid-cols-1 md:grid-cols-[9rem_minmax(0,1fr)_auto] gap-x-4 gap-y-1">

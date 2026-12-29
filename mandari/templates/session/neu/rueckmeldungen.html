@@ -1,20 +1,18 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Ladung und Rückmeldungen einer Sitzung im neuen Rahmen (Issues #225, #619, #944): Kopfband mit dem Stand als Satz statt
-fünf Zählerkacheln („12 von 15 haben geantwortet …“), daneben der Ladungsnachweis und, wenn jemand zu erinnern ist,
-„Jetzt erinnern“ als die eine Hauptaktion (Rückfrage wie bisher). Darunter die Briefe je Versand (Serienbrief, Daten,
-„Briefe versandt“) und der Status je Empfänger als Liste je Person: Versände, Empfang, Antwort mit Grund; „Rückmeldung
+Ladung und Rückmeldungen einer Sitzung (Issues #225, #619, #944): Kopfband mit dem Stand als Satz statt fünf
+Zählerkacheln („12 von 15 haben geantwortet …“), daneben der Ladungsnachweis und, wenn jemand zu erinnern ist, „Jetzt
+erinnern“ als die eine Hauptaktion (Rückfrage wie bisher). Darunter die Briefe je Versand (Serienbrief, Daten, „Briefe
+versandt“) und der Status je Empfänger als Liste je Person: Versände, Empfang, Antwort mit Grund; „Rückmeldung
 eintragen“ klappt Zusage, Absage und Empfang vermerken auf (Knöpfe ohne Füllfarbe). Absagegründe nur hier, wie bisher.
-Formulare und Links wie session/meetings/invitation_status.html (bleibt die bisherige Seite); Kontext wie
-MeetingInvitationStatusView. Echtzeit (Issue #1821): Kopfband und Inhalt laden über die Seite nach, sobald jemand
-zu- oder absagt, den Empfang bestätigt oder Briefe versandt sind (gremiensitzung.<sitzung>); ein aufgeklapptes
+Kontext wie MeetingInvitationStatusView. Echtzeit (Issue #1821): Kopfband und Inhalt laden über die Seite nach, sobald
+jemand zu- oder absagt, den Empfang bestätigt oder Briefe versandt sind (gremiensitzung.<sitzung>); ein aufgeklapptes
 „Rückmeldung eintragen“ hält den Austausch an (data-echtzeit-halt-offen).
 {% endcomment %}
 
 {% block page_title %}Rückmeldungen: {{ meeting.name }}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
-{# Weg zurück zur Sitzung und zur Ladung (wie die bisherige Seite) #}
+{# Weg zurück zur Sitzung und zur Ladung #}
 {% block brotkrumen_aktuell %}{% include "session/rahmen/_krume_sitzung.html" %}<c-rahmen.brotkrume href="{% url 'session:meeting_invitation' tenant_slug=tenant_slug meeting_id=meeting.id %}">Ladung</c-rahmen.brotkrume><c-rahmen.brotkrume>Rückmeldungen</c-rahmen.brotkrume>{% endblock %}
 
 {% block session_header %}
