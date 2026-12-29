@@ -464,7 +464,7 @@ class SyncScheduler:
             key = str(source.id)
             state = self._state_of(source)
             options = SourceFetchOptions.from_sync_config(source.sync_config)
-            window = options.sync_window
+            window = options.run_window
             until = source_backoff_until(source, now)
             self._publish_schedule(source, state, until, window)
             if until is not None:
@@ -707,7 +707,7 @@ class SyncScheduler:
         if state.run_started is None:
             return state  # das Ende des Laufs ist schon fortgeschrieben
         schedule = SyncSchedule.from_sync_config(source.sync_config, self.sync_interval)
-        window = SourceFetchOptions.from_sync_config(source.sync_config).sync_window
+        window = SourceFetchOptions.from_sync_config(source.sync_config).run_window
         return state.after_run(schedule, self._clock(), success=False, changes=0, full=False, window=window)
 
     async def _sync_and_record(
@@ -747,7 +747,7 @@ class SyncScheduler:
                 full=full,
             )
         finished = self._clock()
-        window = SourceFetchOptions.from_sync_config(source.sync_config).sync_window
+        window = SourceFetchOptions.from_sync_config(source.sync_config).run_window
         if result.outside_window and window is not None:
             # Das Abruffenster schloss zwischen Durchlauf und Beginn des Laufs: nichts abgerufen, kein Protokoll und
             # kein Lauf in den Metriken; fällig zu Beginn des nächsten Fensters (Issue #1186). Zeigt die Uhr des

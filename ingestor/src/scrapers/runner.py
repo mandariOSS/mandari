@@ -34,7 +34,7 @@ from mandari_oparl.abgleich import brake_engaged
 from mandari_oparl.robots import robots_override
 
 from src.client.oparl_client import ERROR_KIND_ROBOTS_BLOCKED, ERROR_KIND_SERVER_ERROR_SERIES
-from src.config import elasticsearch_writes_enabled, settings
+from src.config import settings
 from src.metrics import metrics
 from src.redaction import MaskingConsole
 from src.scrapers import get_adapter
@@ -52,6 +52,7 @@ from src.storage.database import (
     start_unresolved_references,
 )
 from src.storage.events import start_correlation
+from src.sync.nachlauf import nachlauf
 
 if TYPE_CHECKING:
     from src.storage.models import OParlSource
@@ -299,33 +300,18 @@ class ScraperSyncRunner:
             }
             await self.storage.update_scraper_state(self.source.url, state)
 
-        # Text-Extraktion für neue Dateien (bestehender Extractor)
-        if settings.text_extraction_enabled and body_ids:
-            try:
-                from src.extraction.extractor import TextExtractor
-
-                extractor = TextExtractor(self.storage)
-                for body_id in body_ids.values():
-                    extracted = await extractor.extract_pending_files(body_id)
-                    if extracted:
-                        console.print(f"[green]  {extracted} Dateien extrahiert[/green]")
-            except Exception as e:
-                result.errors.append(f"Text extraction: {e}")
-
-        # Elasticsearch-Indexierung (gleicher Pfad wie OParl-Sync), je Body;
-        # Löschungen aus dem Index nur einmal
+        # Texte neuer Dateien und Suchindex
         total_synced = sum(stats.values())
-        if elasticsearch_writes_enabled(settings) and (total_synced > 0 or es_deletions or full):
-            pending_deletions = es_deletions
-            from src.sync.orchestrator import index_since
-
-            for body_id in body_ids.values():
-                index_stats: dict[str, Any] = {"errors": []}
-                await self.orchestrator._index_body_elasticsearch(
-                    body_id, index_stats, pending_deletions, full, since=index_since(full, start_time)
-                )
-                result.errors.extend(index_stats["errors"])
-                pending_deletions = {}
+        result.errors.extend(
+            await nachlauf(
+                self.orchestrator,
+                list(body_ids.values()),
+                start_time=start_time,
+                full=full,
+                changed=total_synced > 0,
+                es_deletions=es_deletions,
+            )
+        )
 
         # Nur ein durchgelaufener Crawl ist ein Abgleich: Ein abgebrochener setzte sonst den Fehlerstatus
         # zurück, den er eben festgehalten hat, und die Quelle gälte als aktuell (Issue #556)

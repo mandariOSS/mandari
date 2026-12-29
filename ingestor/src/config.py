@@ -157,6 +157,11 @@ class Settings(BaseSettings):
         ge=0,
         validation_alias=AliasChoices("INGESTOR_SYNC_FULL_DEADLINE_MINUTES", "sync_full_deadline_minutes"),
     )
+    # Module der Installation, die einen eigenen Abholweg anmelden (Kommaliste, ``src/sync/abholwege.py``)
+    ingestor_modules: str = Field(
+        default="",
+        validation_alias=AliasChoices("INGESTOR_MODULES", "ingestor_modules"),
+    )
     # Datenabgleich mit der Schnittstelle der Kommune (Issue #1525, ``src/sync/datenabgleich.py``): nach einem
     # erfolgreichen Lauf höchstens einmal täglich je Quelle ``totalElements`` der Hauptlisten gegen den Bestand.
     # ``false`` schaltet ihn im Daemon ab (der Befehl ``datenabgleich`` bleibt)
