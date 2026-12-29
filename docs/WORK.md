@@ -1,4 +1,4 @@
-# Work: Registrierung, Einreichen bei der Verwaltung, Oberfläche prüfen, Suche, Benachrichtigungen
+# Work: Registrierung, Einreichen bei der Verwaltung, Oberfläche prüfen, Suche, Benachrichtigungen, Vorlagen in der Fraktionssitzung
 
 Implementierungsnotizen zu mandari Work (Arbeitsbereich für Fraktionen und Organisationen).
 
@@ -557,3 +557,46 @@ Lauf die Benachrichtigungen in eine neue Mail auf, höchstens bis einen Tag nach
 im Postausgang (`MAIL_QUEUE`), ist er allein zuständig: Er versucht es achtmal in rund zehn Stunden und gibt sie dann auf,
 bei einer endgültigen Ablehnung des Empfängers sofort. Eine neue Mail folgt darauf nicht, auch nicht für eine
 Zusammenfassung; in mandari stehen die Benachrichtigungen weiter. Aufgegebene Aufträge zählt `mandari_tasks_dead{queue="mail"}`.
+
+## 6. Vorlagen aus dem Ratsinformationssystem in der Fraktionssitzung
+
+Work bringt Vorlagen selbst in die Fraktionssitzung und ihr Ergebnis zurück in die Vorbereitung der Ratssitzung
+(#1826). „Vorlagen importieren …“ (#1819) bleibt für alles, was jemand gezielt sucht.
+
+### Vorschlagen
+
+1. **Auslöser:** Im RIS erscheint oder ändert sich eine Sitzung, eine Tagesordnung oder eine Beratung (Abonnement
+   `work.vorschlaege` auf `ris.meeting.scheduled`, `ris.meeting.changed`, `ris.agendaitem.changed` und
+   `ris.consultation.changed`). Auch eine neu angelegte Fraktionssitzung löst den Abgleich aus, dazu einmal je Stunde
+   der Erzeugungslauf der Sitzungsreihen.
+2. **Vorschlag:** Beratungen der nächsten 28 Tage in den eigenen Gremien werden offene Vorschläge der nächsten
+   geplanten Fraktionssitzung davor. Es zählen die Gremien, die den Mitgliedern zugeordnet sind oder in denen sie laut
+   RIS sitzen; ist keines bekannt, alle. Bereitet eine Sitzungsart nur ein Gremium vor, bekommt sie nur dessen
+   Vorlagen. Nichtöffentliche Tagesordnungspunkte werden nichtöffentliche Vorschläge.
+3. **Freigabe:** Wer Tagesordnungspunkte genehmigt (`agenda.approve`), bekommt je Sitzung einen Hinweis und nimmt auf
+   der Seite der Sitzung einzeln oder gesammelt auf oder lehnt ab. Erst dann entsteht der TOP. Der Import nimmt einen
+   offenen Vorschlag auf, statt die Vorlage doppelt anzulegen.
+
+Jede Vorlage kommt höchstens einmal, auch wenn sie abgelehnt wurde. Fällt die Sitzung aus, zieht der offene Vorschlag
+in die nächste um, solange die Beratung noch ansteht. Gibt es noch keine passende Fraktionssitzung, wartet die Vorlage.
+Steht sie erst später auf einer Tagesordnung, bekommt der vorhandene TOP den Ratspunkt nachgetragen.
+
+Abschalten: Einstellungen › Fraktionssitzungen, „Vorlagen automatisch vorschlagen“ (Standard an). Über die
+Schnittstelle entscheiden `work.factionmeeting.accept_proposals` und `work.factionmeeting.reject_proposals`. Code:
+`apps/work/faction/ris_vorschlaege.py`.
+
+### Beschluss zurück in die Vorbereitung
+
+Der Reiter „Beratungsverlauf“ der Sitzungsvorbereitung zeigt zwischen den Gremien auch die Fraktionssitzungen zur
+Vorlage: Datum, TOP, Beschluss, Beschlusstext und Notizen, mit dem Weg zum TOP. Zu sehen ist nur, was die Person in der
+Fraktionssitzung selbst sehen darf; nichtöffentliche TOPs fehlen für alle, die nicht vereidigt sind. „Position
+übernehmen“ setzt den Beschluss als Position des Tagesordnungspunkts:
+
+| Beschluss der Fraktion | Position |
+|---|---|
+| Angenommen | Zustimmung |
+| Abgelehnt | Ablehnung |
+| Vertagt | Vertagung |
+| Geändert angenommen | Mit Änderungsantrag |
+
+Von selbst ändert Work die Position nicht. Code: `apps/work/faction/rueckfluss.py`, `apps/work/meetings/verlauf.py`.

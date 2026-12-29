@@ -71,6 +71,8 @@ def standardwerte() -> dict[str, Any]:
         "first_agenda_title_with_previous": "Tagesordnung festlegen und letztes Protokoll genehmigen",
         "first_agenda_title_no_previous": "Tagesordnung festlegen",
         "first_agenda_description": "",
+        # Vorlagen aus dem RIS automatisch vorschlagen (Issue #1826), nur für die ganze Organisation
+        "ris_proposals": True,
         # Einladungslogik (Issue #62), TOP-Erinnerung (Issue #871), Erinnerung an die Sitzung (Issue #1071)
         **INVITATION_DEFAULTS,
         # Protokollversand (Issue #871)

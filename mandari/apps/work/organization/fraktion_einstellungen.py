@@ -42,6 +42,7 @@ ABSCHNITT_FELDER: dict[str, tuple[str, ...]] = {
         "first_agenda_description",
     ),
     "ablauf": ("link_previous_meeting", "quorum_rule"),
+    "vorschlaege": ("ris_proposals",),
 }
 
 
@@ -76,6 +77,7 @@ EINSTELLUNG_HAKEN = (
     "agenda_reminder_enabled",
     "meeting_reminder_enabled",
     "publish_protocols",
+    "ris_proposals",
 )
 EINSTELLUNG_STUNDEN = (
     "invitation_lead_hours",

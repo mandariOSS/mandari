@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.factionmeeting.reject_proposals:v1",
+  "title": "Mehrere Vorschläge ablehnen",
+  "description": "Lehnt die gewählten Vorschläge einer Fraktionssitzung ab. Abgelehnte Vorlagen aus dem Ratsinformationssystem schlägt Work nicht noch einmal vor. Recht in der Organisation: Tagesordnungspunkte genehmigen. Ein nichtöffentlicher Vorschlag unter ihnen braucht die Vereidigung (sonst 403). Die Quittung nennt die Zahl der entschiedenen Vorschläge (entschieden). Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "meeting",
+    "items"
+  ],
+  "properties": {
+    "meeting": {
+      "title": "Sitzung",
+      "description": "Kennung der Fraktionssitzung.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "items": {
+      "title": "Vorschläge",
+      "description": "Kennungen der offenen Vorschläge dieser Sitzung. Unbekannte und schon entschiedene bleiben außer Acht.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 500,
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
+    }
+  },
+  "examples": [
+    {
+      "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+      "items": [
+        "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d"
+      ]
+    }
+  ]
+}

@@ -53,6 +53,7 @@ import { beschreibungGrenze } from '../alpine/beschreibung-grenze'
 import { deleteConfirmation } from '../alpine/delete-confirmation'
 import { factionDetail } from '../alpine/faction-detail'
 import { factionTitlePreview } from '../alpine/faction-title-preview'
+import { fsRisVorschlaege } from '../alpine/fs-ris-vorschlaege'
 import { fsTagesordnung } from '../alpine/fs-tagesordnung'
 import { fsTopEntwurf } from '../alpine/fs-top-entwurf'
 import { fsVorlagenImport } from '../alpine/fs-vorlagen-import'
@@ -65,6 +66,8 @@ Alpine.data('factionDetail', factionDetail)
 Alpine.data('factionTitlePreview', factionTitlePreview)
 Alpine.data('fsTagesordnung', fsTagesordnung)
 Alpine.data('fsTopEntwurf', fsTopEntwurf)
+// Vorgeschlagene Vorlagen aus dem RIS gesammelt aufnehmen oder ablehnen (Issue #1826)
+Alpine.data('fsRisVorschlaege', fsRisVorschlaege)
 // Auswahl im Dialog „Vorlagen in die Tagesordnung importieren“ (Issue #1819)
 Alpine.data('fsVorlagenImport', fsVorlagenImport)
 // Zähler unter der TOP-Beschreibung, vorher Inline-Objekt mit Methode (#172)

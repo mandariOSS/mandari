@@ -11,7 +11,8 @@ Nichtöffentliche TOPs sind für Nicht-Vereidigte gesperrt (403, wie bisher in d
   ``.delete`` und ``.move`` (wer die Tagesordnung verwaltet), ``work.factionmeeting.import_ris_items`` (Vorlagen
   und Punkte von Ratssitzungen in die Tagesordnung importieren, auf Wunsch mit Änderungsantrag).
 - **Vorschläge:** ``.propose`` (Recht „vorschlagen“ oder „direkt erstellen“, vor Sitzungsbeginn), ``.accept`` und
-  ``.reject`` (Recht „Tagesordnungspunkte genehmigen“).
+  ``.reject`` (Recht „Tagesordnungspunkte genehmigen“); mehrere auf einmal ``work.factionmeeting.accept_proposals`` und
+  ``.reject_proposals`` (Issue #1826, Vorlagen aus dem RIS).
 - **Am TOP** (wer Sitzung und Tagesordnung jetzt bearbeiten darf): ``.link_motion``, ``.unlink_motion``,
   ``.link_paper``, ``.unlink_paper``, ``.add_link``, ``.remove_link``, ``.create_task``,
   ``work.factionagendaitemattachment.create`` und ``.delete``. Anhängen (Datei, RIS-Vorlage, Dokument) darf in der
@@ -37,6 +38,8 @@ RIS_UEBERNEHMEN: Final = "work.factionmeeting.import_ris_items"
 VORSCHLAGEN: Final = "work.factionagendaitem.propose"
 ANNEHMEN: Final = "work.factionagendaitem.accept"
 ABLEHNEN: Final = "work.factionagendaitem.reject"
+MEHRERE_ANNEHMEN: Final = "work.factionmeeting.accept_proposals"
+MEHRERE_ABLEHNEN: Final = "work.factionmeeting.reject_proposals"
 ANTRAG_VERKNUEPFEN: Final = "work.factionagendaitem.link_motion"
 ANTRAG_LOESEN: Final = "work.factionagendaitem.unlink_motion"
 VORLAGE_VERKNUEPFEN: Final = "work.factionagendaitem.link_paper"
@@ -58,6 +61,7 @@ VORSCHLAEGE_ZU: Final = "Für diese Sitzung können keine TOPs mehr vorgeschlage
 NOE_NUR_VEREIDIGTE: Final = "Nicht-öffentliche TOPs können nur vereidigte Mitglieder vorschlagen."
 VORSCHLAG_TITEL: Final = "Bitte einen Titel angeben."
 VORSCHLAG_UNBEKANNT: Final = "Der Vorschlag ist nicht bekannt."
+VORSCHLAEGE_ENTSCHIEDEN: Final = "Über diese Vorschläge ist schon entschieden."
 ANTRAG_UNBEKANNT: Final = "Das Dokument ist nicht bekannt."
 LINK_FEHLT: Final = "Label und URL sind erforderlich."
 LINK_UNGUELTIG: Final = "Bitte eine Adresse mit http:// oder https:// angeben."
@@ -459,6 +463,47 @@ def ablehnen(kontext: Kontext) -> HandlerResult:
     item = top(kontext, sperren=True, proposal_status="proposed")
     AgendaProposalService.reject_proposal(item, kontext.membership, str(kontext.inhalt.get("reason", "")).strip())
     return kontext.quittung(item)
+
+
+def _mehrere(kontext: Kontext, *, accepted: bool) -> HandlerResult:
+    """
+    Gewählte Vorschläge der Sitzung auf einmal entscheiden. Unbekannte und schon entschiedene bleiben außer Acht (zwei
+    Genehmigende zugleich); ist keiner mehr offen, 404. Ein nichtöffentlicher unter ihnen braucht die Vereidigung
+    (sonst 403, nichts geschieht).
+    """
+    from apps.work.faction.models import FactionAgendaItem
+    from apps.work.faction.regeln import PROTOKOLL_GENEHMIGT, ProtokollGenehmigtError
+    from apps.work.faction.services import AgendaProposalService
+    from apps.work.faction.visibility import can_view_item
+
+    meeting = sitzung(kontext)
+    gewaehlt = [str(kennung) for kennung in kontext.inhalt["items"]]
+    offene = {
+        str(item.pk): item
+        for item in FactionAgendaItem.objects.filter(meeting=meeting, proposal_status="proposed", pk__in=gewaehlt)
+    }
+    items = [offene[kennung] for kennung in dict.fromkeys(gewaehlt) if kennung in offene]
+    if not items:
+        raise CommandError.of(404, "nicht-gefunden", VORSCHLAEGE_ENTSCHIEDEN)
+    if any(not can_view_item(item, kontext.membership) for item in items):
+        raise verwehrt(GESPERRT)
+    try:
+        zahl = cast(Any, AgendaProposalService).decide_many(meeting, items, kontext.membership, accepted=accepted)
+    except ProtokollGenehmigtError:
+        raise CommandError.rule(PROTOKOLL_GENEHMIGT) from None
+    return kontext.quittung(meeting, entschieden=zahl)
+
+
+@befehl(MEHRERE_ANNEHMEN, recht="agenda.approve")
+def mehrere_annehmen(kontext: Kontext) -> HandlerResult:
+    """Mehrere Vorschläge in die Tagesordnung aufnehmen, jeder in seinen Teil (Issue #1826)."""
+    return _mehrere(kontext, accepted=True)
+
+
+@befehl(MEHRERE_ABLEHNEN, recht="agenda.approve")
+def mehrere_ablehnen(kontext: Kontext) -> HandlerResult:
+    """Mehrere Vorschläge ablehnen; Vorlagen aus dem RIS schlägt Work danach nicht noch einmal vor (Issue #1826)."""
+    return _mehrere(kontext, accepted=False)
 
 
 # =============================================================================

@@ -192,7 +192,7 @@ class SpeechDocumentAPIView(WorkViewMixin, View):
 class AgendaVerlaufAPIView(WorkViewMixin, View):
     """
     API: Weg der Vorlage eines TOPs für den Reiter „Beratungsverlauf“ (Issue #1855): Stand-Satz, Einbringung,
-    Stationen mit Ergebnis und Position der Organisation. Nur lesen; geladen erst beim Öffnen des Reiters.
+    Stationen mit Ergebnis und Position der Organisation, dazwischen die Fraktionssitzungen (Issue #1826). Nur lesen; geladen erst beim Öffnen des Reiters.
     """
 
     permission_required = "meetings.prepare"
@@ -205,7 +205,7 @@ class AgendaVerlaufAPIView(WorkViewMixin, View):
             return unauthorized()
         meeting = selectors.get_meeting_or_404(bodies, self.kwargs["meeting_id"])
         agenda_item = selectors.get_agenda_item_or_404(self.kwargs["item_id"], meeting)
-        return JsonResponse(verlauf.weg_der_vorlage(self.organization, agenda_item))
+        return JsonResponse(verlauf.weg_der_vorlage(self.organization, agenda_item, self.membership))
 
 
 class SpeechLinkableDocumentsAPIView(WorkViewMixin, View):

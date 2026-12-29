@@ -114,11 +114,13 @@ def einstellen(kontext: Kontext) -> HandlerResult:
     """Einstellungen der Fraktionssitzungen speichern: die genannten Felder oder das ganze Formular."""
     felder = kontext.inhalt.get("fields")
     organisation = kontext.organization
+    # Fehlt „Vorlagen automatisch vorschlagen“ im ganzen Formular, bleibt die Einstellung; ein ausdrückliches Aus gilt
+    aus = {"ris_proposals": ""} if kontext.inhalt.get("ris_proposals") is False else {}
     with dienstfehler():
         services.save_faction_settings(
             organisation,
             kontext.membership,
-            formular(kontext.inhalt),
+            formular(kontext.inhalt, **aus),
             fields=[str(feld) for feld in felder] if felder is not None else None,
         )
     gespeichert = (

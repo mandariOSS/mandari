@@ -52,6 +52,12 @@ nur_lesen.
     <p id="e-erin-h">Geht an alle Eingeladenen, die TOPs eintragen oder vorschlagen dürfen, mit der bisherigen Tagesordnung. Standard: aus.</p>
 </section>
 
+<section aria-labelledby="e-vors" id="einst-vorschlaege" {% include "work/organization/neu/_sofort.html" with felder=felder.vorschlaege %}>
+    <h2 id="e-vors">Vorlagen aus dem Ratsinformationssystem</h2>
+    <div class="fs-schalter-zeile">{% include "work/organization/neu/_schalter.html" with name="ris_proposals" id="id_ris_proposals" label="Vorlagen automatisch vorschlagen" an=faction_settings.ris_proposals hilfe="e-vors-h" %}</div>
+    <p id="e-vors-h">Kommt eine Vorlage in eines Ihrer Gremien, schlägt Work sie für die nächste Fraktionssitzung davor vor. Wer Tagesordnungspunkte genehmigt, nimmt sie auf oder lehnt sie ab. Es zählen die Gremien, die Sie den Mitgliedern zugeordnet haben oder in denen sie laut Ratsinformationssystem sitzen, sonst alle. Standard: an.</p>
+</section>
+
 <section aria-labelledby="e-prot" id="einst-protokoll" {% include "work/organization/neu/_sofort.html" with felder=felder.protokoll %}>
     <h2 id="e-prot">Protokoll versenden</h2>
     <div class="fs-einst-zeile zwei">

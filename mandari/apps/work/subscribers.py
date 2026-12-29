@@ -14,6 +14,10 @@ legt aber mit ``schatten`` nie Benachrichtigungen an. Ein neues Abonnement begin
 Tagesordnungen einer Kommune im Ratsinformationssystem geändert haben. Es schreibt nichts (keine Transaktion), liest
 keinen Bestand und beginnt am Ende des Journals: Verpasste Hinweise holt keine Seite nach, sie lädt beim nächsten
 Öffnen ohnehin neu.
+
+``work.vorschlaege`` (``apps.work.faction.ris_vorschlaege``, Issue #1826) gleicht bei neuen Sitzungen, Tagesordnungen
+und Beratungen einer Kommune die Vorschläge der Fraktionssitzungen ihrer Organisationen ab. Der Abgleich stellt jedes
+Mal denselben Sollzustand her; er beginnt am Ende des Journals, den Bestand holt der stündliche Lauf.
 """
 
 from __future__ import annotations
@@ -67,6 +71,19 @@ def register_echtzeit() -> None:
     )(echtzeit.ris_hinweise)
 
 
+def register_vorschlaege() -> None:
+    """Registriert ``work.vorschlaege`` (Issue #1826): Vorlagen aus dem RIS als Vorschläge in die Fraktionssitzung."""
+    from apps.work.faction import ris_vorschlaege
+
+    subscriber(
+        ris_vorschlaege.ABONNEMENT,
+        types=ris_vorschlaege.RIS_TYPEN,
+        batch=ris_vorschlaege.ABONNEMENT_BATCH,
+        transactional=False,
+    )(ris_vorschlaege.aus_dem_ris)
+
+
 register()
 register_suche()
 register_echtzeit()
+register_vorschlaege()

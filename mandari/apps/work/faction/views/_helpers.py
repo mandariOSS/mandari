@@ -10,6 +10,7 @@ from django.utils import timezone
 
 from apps.common.feldverschluesselung import sortiert
 
+from .. import ris_vorschlaege
 from ..models import (
     FactionMeeting,
 )
@@ -35,7 +36,7 @@ def _get_meeting_context(view, meeting):
     from apps.common.permissions import PermissionChecker
     from apps.tenants.models import Membership
 
-    from ..agenda import editable_by, open_for_members, open_for_proposals
+    from ..agenda import editable_by, offene_vorschlaege, open_for_members, open_for_proposals
     from ..deletion import can_delete
     from ..visibility import can_view_internal as _can_view_internal
 
@@ -89,6 +90,8 @@ def _get_meeting_context(view, meeting):
         ),
         "can_approve_proposals": checker.can_approve_agenda_items(),
         "pending_proposals": offene_vorschlaege(meeting, intern=can_view_internal),
+        # Vorlagen aus dem RIS (Issue #1826); gelesen erst, wenn die Vorlage sie zeigt
+        "ris_proposals": ris_vorschlaege.Vorschlagsliste(meeting, intern=can_view_internal),
         "my_proposals": my_proposals,
         "available_members": sortiert(available_members, "user__last_name", "user__first_name"),
         "organization": view.organization,
@@ -127,21 +130,6 @@ def _apply_approval_item_decision(agenda_item, decision, meeting, membership):
     from ..services import apply_approval_item_decision
 
     return apply_approval_item_decision(agenda_item, decision, meeting, membership)
-
-
-def offene_vorschlaege(meeting, *, intern: bool):
-    """
-    TOP-Vorschläge, die auf Genehmigung warten (vor der Sitzung, in der laufenden Sitzung und beim Protokoll, Issue
-    #1287). NÖ-Vorschläge nur für Vereidigte (``intern``). Organisation mitgeladen: Die Beschreibung wird je Vorschlag
-    mit ihrem Schlüssel entschlüsselt.
-    """
-    vorschlaege = (
-        meeting.agenda_items.filter(proposal_status="proposed")
-        .select_related("proposed_by__user", "meeting__organization")
-        .prefetch_related("proposed_by__roles")
-        .order_by("proposed_at", "created_at")
-    )
-    return vorschlaege if intern else vorschlaege.exclude(visibility="internal")
 
 
 def _renumber_items(meeting, visibility):

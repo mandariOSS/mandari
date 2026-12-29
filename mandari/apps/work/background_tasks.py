@@ -187,6 +187,16 @@ def fraktionssitzung_offene_erinnern_task(meeting_id: str, seit: str, schluessel
     return offene_erinnern_im_auftrag(meeting_id, seit=parse_datetime(seit), schluessel=schluessel)
 
 
+@task()
+def vorschlaege_aus_dem_ris_task(organization_id: str) -> int:
+    """Vorlagen aus dem RIS für die kommenden Fraktionssitzungen vorschlagen (Issue #1826); wiederholbar."""
+    from apps.tenants.models import Organization
+    from apps.work.faction.ris_vorschlaege import abgleichen
+
+    organization = Organization.objects.filter(pk=organization_id, is_active=True).first()
+    return len(abgleichen(organization).vorgeschlagen) if organization is not None else 0
+
+
 class ExportBusyError(Exception):
     """Ein anderer Versuch hat den Export gerade begonnen; der Runner versucht es später erneut."""
 

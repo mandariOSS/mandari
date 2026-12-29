@@ -10,7 +10,8 @@ idempotent und durch eine Cache-Sperre gegen parallele Läufe geschützt:
 - ``fraktionseinladungen_senden``: alle ``FACTION_INVITATION_INTERVAL_MINUTES`` (Standard 15) Minuten
   automatische Einladungen und Freigabe-Hinweise (Issue #62).
 - ``fraktionssitzungen_erzeugen``: alle ``FACTION_SCHEDULE_INTERVAL_MINUTES`` (Standard 60) Minuten
-  Sitzungen aus Sitzungsreihen (Issue #61).
+  Sitzungen aus Sitzungsreihen (Issue #61), danach Vorschläge aus dem RIS für kommende Sitzungen (Issue #1826):
+  was die Ereignisse der Datendrehscheibe nicht auslösen, etwa eine verschobene Fraktionssitzung.
 - ``ris_verknuepfungen_abgleichen``: alle ``WORK_RIS_RELINK_INTERVAL_MINUTES`` (Standard 15) Minuten Work-Daten
   nach einer Neuveröffentlichung im RIS an den Nachfolger des Tagesordnungspunkts bzw. der Vorlage hängen
   (Issue #547); tut nichts, solange ``WORK_RIS_RELINK`` auf ``aus`` (Standard) steht.
@@ -48,6 +49,7 @@ from apps.events.schedule import every
 from .faction.generation import run_faction_schedule_pass
 from .faction.invitations import run_faction_invitation_pass
 from .faction.protocol_dispatch import run_faction_protocol_pass
+from .faction.ris_vorschlaege import alle_abgleichen
 from .faction.services import run_faction_reminder_pass
 from .organization.auslauf import run_membership_expiry_pass
 from .ris.verknuepfungen import abgleichen
@@ -75,8 +77,9 @@ def fraktionseinladungen_senden() -> None:
 @every(minutes=_minuten("FACTION_SCHEDULE_INTERVAL_MINUTES", 60))
 @task
 def fraktionssitzungen_erzeugen() -> None:
-    """Erzeugt Fraktionssitzungen aus Sitzungsreihen."""
+    """Erzeugt Fraktionssitzungen aus Sitzungsreihen und schlägt ihnen Vorlagen aus dem RIS vor (Issue #1826)."""
     run_faction_schedule_pass()
+    alle_abgleichen()
 
 
 @every(minutes=_minuten("WORK_RIS_RELINK_INTERVAL_MINUTES", 15))

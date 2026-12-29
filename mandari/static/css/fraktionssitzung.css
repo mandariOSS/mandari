@@ -1527,6 +1527,20 @@ form.fs-beschluss {
 .fs-vorschlaege .vs-was b { display: block; font-size: var(--text-sm); font-weight: 500; }
 .fs-vorschlaege .vs-was small { display: block; font-size: 12px; color: var(--wf-text2); margin-top: 1px; }
 .fs-vorschlaege .vs-akt { display: flex; gap: 6px; }
+/* Vorlagen aus dem Ratsinformationssystem (Issue #1826): Auswahl, je Beratung eine Gruppe */
+.fs-vorschlaege form { margin: 0; }
+.fs-vorschlaege .vs-leiste { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0 4px; }
+.fs-vorschlaege .vs-leiste label { display: inline-flex; align-items: center; gap: 8px; min-height: 28px; margin-right: 8px; font-size: 13px; cursor: pointer; }
+.fs-vorschlaege input[type="checkbox"] { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--wf-work); }
+.fs-vorschlaege .vs-gruppe { border-top: 1px solid var(--wf-linie); }
+.fs-vorschlaege .vs-gruppe summary { padding: 8px 0; font-size: 13px; cursor: pointer; }
+.fs-vorschlaege .vs-gruppe summary b { font-weight: 600; }
+.fs-vorschlaege .vs-gruppe ul { margin: 0 0 6px; }
+.fs-vorschlaege .vs-gruppe li { grid-template-columns: minmax(0, 1fr) auto; padding: 4px 0; border-top: 0; }
+.fs-vorschlaege .vs-gruppe li label { display: flex; align-items: baseline; gap: 10px; min-width: 0; cursor: pointer; }
+.fs-vorschlaege .vs-gruppe li input { position: relative; top: 3px; }
+.fs-vorschlaege .vs-gruppe li .vs-was { min-width: 0; overflow-wrap: anywhere; }
+.fs-vorschlaege .vs-gruppe li .wf-textlink { font-size: 13px; }
 /* Schmale Spalten: laufende Sitzung unter der Tagesordnung, Nebenspalte des Protokolls (Issue #1287) */
 .fs-vorschlaege.eng { margin: 12px 0 8px; }
 .fs-vorschlaege.eng li { grid-template-columns: minmax(0, 1fr); }
