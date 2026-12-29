@@ -99,6 +99,7 @@ from src.sync import (
     luecken_nachladen,
     nicht_mehr_gelistet,
 )
+from src.sync.abholwege import AbholwegFehltError, abholweg
 from src.sync.datenabgleich import zaehlungen
 from src.sync.fortsetzung import CHANGES, FULL, RESUME, ResumeEntry, ResumeRun
 from src.sync.gremien_kalender import SCHLUESSEL as GREMIUM_WEB
@@ -862,6 +863,27 @@ class SyncOrchestrator:
 
         return ScraperSyncRunner(self, source_row)
 
+    async def _sync_via(self, name: str, source_row: Any, full: bool, body_filter: str | None) -> SyncResult:
+        """
+        Lauf über einen eigenen Abholweg der Quelle (``sync_config["fetch_via"]``, ``src/sync/abholwege.py``). Fehlt
+        der Weg oder bricht er ab, schlägt der Lauf fehl und zählt an der Quelle; der Ingestor fragt die Kommune nicht
+        ersatzweise selbst.
+        """
+        if body_filter:
+            console.print(
+                "[yellow]Der Filter nach Kommune gilt nicht für Quellen mit eigenem Abholweg; abgeglichen wird die "
+                "ganze Quelle.[/yellow]"
+            )
+        try:
+            return await abholweg(name, self, source_row).run(full=full)
+        except Exception as e:
+            message = str(e) if isinstance(e, AbholwegFehltError) else f"Abholweg „{name}“: {type(e).__name__}: {e}"
+            console.print(f"[red]{source_row.name}: {message}[/red]")
+            await self._record_source_failure(source_row.url, message)
+            return SyncResult(
+                source_url=source_row.url, source_name=source_row.name, success=False, errors=[message], full=full
+            )
+
     def _register_id_base(self, url: str, source_row: Any) -> None:
         """
         Festgeschriebene Basis der Kennungen einer Quelle übernehmen (``sync_config["id_base"]``, Issue #733).
@@ -1076,7 +1098,7 @@ class SyncOrchestrator:
 
         Einziger Einstieg für den Abgleich einer Quelle (Issue #554): Daemon, ``sync --source``, ``sync --body`` und
         ``sync --all`` kommen hierher. Scraper-Quellen (``sync_config["source_type"] = "scraper:<vendor>"``) gibt er
-        an den ``ScraperSyncRunner`` ab.
+        an den ``ScraperSyncRunner`` ab, Quellen mit eigenem Abholweg (``sync_config["fetch_via"]``) an diesen.
 
         Args:
             url: OParl URL (Body, Body-List, or System endpoint)
@@ -1102,12 +1124,14 @@ class SyncOrchestrator:
         source_row = await self.storage.get_source_by_url(url)
         self._register_id_base(url, source_row)
         options = SourceFetchOptions.from_sync_config(getattr(source_row, "sync_config", None))
-        if options.sync_window is not None and options.outside_sync_window(start_time):
+        if options.run_window is not None and options.outside_sync_window(start_time):
             result.source_name = str(getattr(source_row, "name", "") or url)
             result.outside_window = True
             # Die Meldung gibt der Aufrufer aus (Daemon, Kommandozeile)
-            result.errors.append(outside_window_note(result.source_name, options.sync_window, start_time))
+            result.errors.append(outside_window_note(result.source_name, options.run_window, start_time))
             return result
+        if source_row is not None and options.fetch_via:
+            return await self._sync_via(options.fetch_via, source_row, full, body_filter)
         runner = self._scraper_runner(source_row)
         if runner is not None:
             if body_filter:
@@ -4033,7 +4057,7 @@ class SyncOrchestrator:
         due = []
         for source in sources:
             until = source_backoff_until(source, now)
-            window = SourceFetchOptions.from_sync_config(getattr(source, "sync_config", None)).sync_window
+            window = SourceFetchOptions.from_sync_config(getattr(source, "sync_config", None)).run_window
             if until is None and window is not None and window.closes_at(now) is None:
                 console.print(f"[yellow]{outside_window_note(source.name, window, now)}[/yellow]")
             elif until is None:

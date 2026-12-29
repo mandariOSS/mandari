@@ -41,7 +41,7 @@ from sqlalchemy import text
 
 from src.client.list_tally import LIST_COUNTS_KEY, ListCount
 from src.client.oparl_client import OParlClient
-from src.client.source_options import SourceFetchOptions
+from src.client.source_options import FETCH_VIA_KEY, SourceFetchOptions
 
 logger = logging.getLogger(__name__)
 
@@ -118,10 +118,15 @@ def ist_scraper(sync_config: Any) -> bool:
     return isinstance(sync_config, Mapping) and str(sync_config.get("source_type") or "").startswith("scraper:")
 
 
+def eigener_abholweg(sync_config: Any) -> bool:
+    """Holt ein Dienst der Installation die Quelle ab (``fetch_via``)? Dann fragt der Ingestor die Kommune nicht."""
+    return isinstance(sync_config, Mapping) and bool(sync_config.get(FETCH_VIA_KEY))
+
+
 def faellig(source: Any, now: datetime | None = None) -> bool:
     """Ist der tägliche Abgleich der Quelle fällig (aktiv, OParl, letzter Abgleich älter als ``ABSTAND``)?"""
     sync_config = getattr(source, "sync_config", None)
-    if not getattr(source, "is_active", False) or ist_scraper(sync_config):
+    if not getattr(source, "is_active", False) or ist_scraper(sync_config) or eigener_abholweg(sync_config):
         return False
     letzter = letzter_abgleich(sync_config)
     return letzter is None or (now or datetime.now(UTC)) - letzter >= ABSTAND
@@ -242,6 +247,9 @@ async def gleiche_ab(
     sync_config = getattr(source, "sync_config", None)
     if ist_scraper(sync_config):
         ergebnis.hinweis = "Scraper-Quelle: keine OParl-Listen"
+        return ergebnis
+    if eigener_abholweg(sync_config):
+        ergebnis.hinweis = "Quelle mit eigenem Abholweg (fetch_via): kein Abruf bei der Kommune"
         return ergebnis
     options = SourceFetchOptions.from_sync_config(sync_config)
     if options.outside_sync_window(now):

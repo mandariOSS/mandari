@@ -313,7 +313,7 @@ class OParlSourceAdmin(ModelAdmin):
             color, label = "#0891b2", source_type
         else:
             color, label = "#16a34a", "oparl"
-        return status_text(color, label)
+        return status_text(color, f"{label} über {obj.fetch_via}" if obj.fetch_via else label)
 
     @admin.display(description="Verbindung")
     def verbindung_display(self, obj: OParlSource) -> str:

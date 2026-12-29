@@ -556,6 +556,22 @@ Abgleiche der Quelle, Änderungs- und Vollabgleiche, in Zeitscheiben und als Scr
   [`MONITORING.md`](MONITORING.md#metriken)). Wartet eine Quelle auf ihr Fenster, meldet der Daemon das einmal je
   Fenster in seinem Protokoll.
 
+### Eigener Abholweg
+
+Betreibt eine Installation einen eigenen Dienst, der Ratsinformationssysteme abholt, soll der Ingestor dieselben Server
+nicht noch einmal fragen. Dann nennt `sync_config["fetch_via"]` der Quelle den Weg, etwa `"mein-dienst"`, und ein
+Python-Modul aus `INGESTOR_MODULES` bringt ihn mit (`ingestor/src/sync/abholwege.py`, Protokoll `Abholweg`). Ohne beides
+ändert sich nichts.
+
+- Der Weg ersetzt nur das Abrufen. Speichern, Ereignisse, Löschmarken, Suchindex, Texterkennung, Rhythmus und Schonung
+  bleiben, `source_type` beschreibt weiter die Kommune.
+- Kein stiller Rückfall: Fehlt der Weg oder bricht er ab, zählt das als Fehlversuch der Quelle. Der Ingestor fragt die
+  Kommune nicht ersatzweise selbst, sonst riefen zwei Dienste denselben Server ab. Zurück zum eigenen Abruf geht es,
+  indem man `fetch_via` entfernt.
+- Kennung, Takt, robots.txt und Abruffenster der Kommune hält der abholende Dienst ein. `sync_window` begrenzt beim
+  Ingestor nur noch das Laden der Dateien, der tägliche Datenabgleich bei der Kommune entfällt.
+- Der Admin zeigt den Weg in der Spalte „Art“ („oparl über mein-dienst“).
+
 ### Änderungsfenster
 
 Inkrementelle Läufe fragen jede Liste mit `modified_since` ab (`ingestor/src/sync/orchestrator.py`):
@@ -1098,6 +1114,7 @@ es zu Beginn jedes Laufs der Quelle, die Texterkennung spätestens nach 5 Minute
 | `file_downloads` | `false`: keine Dateien dieser Quelle abrufen; nur ein ausdrückliches `false` schaltet ab. `"bei_bedarf"`: nichts vorab, die Vorschau holt und speichert ein Dokument, wenn eine Person es öffnet (erst setzen, wenn die Version mit #1582 läuft) | `false`, `"bei_bedarf"` |
 | `download_headers` | zusätzliche Header für Datei-Downloads (z. B. `Referer`, `Cookie`, `User-Agent`) | `{"Referer": "https://rat.example.de/bi/"}` |
 | `robots_override` | Ausnahme von der robots.txt, nur mit Freigabe und Vermerk | `{"scope": "files", "note": "Freigabe per E-Mail vom …"}` |
+| `fetch_via` | Eigener Abholweg: Ein Dienst der Installation holt die Quelle ab, der Ingestor liest sie dort und fragt die Kommune nicht selbst (siehe [Eigener Abholweg](#eigener-abholweg)) | `"mein-dienst"` |
 | `source_type`, `scraper` | Quelle ohne OParl-Schnittstelle, mit `scraper.rate_limit_seconds` (Standard 2, mindestens 1) | siehe [`SCRAPER_SOURCES.md`](SCRAPER_SOURCES.md) |
 | `sessionnet_kalender` | Adresse des öffentlichen SessionNet-Frontends: Für Sitzungen, deren Gremium die OParl-Schnittstelle nicht herausgibt (HTTP 401), liest der Abgleich den Namen aus dem Monatskalender `si0040` (eine Seite je Monat, höchstens sechs Monate je Lauf für alle Kommunen der Quelle zusammen, Takt und robots.txt wie beim OParl-Abruf; Sitzungen ohne Eintrag oder mit unlesbarer Seite erst nach einem Tag erneut; `ingestor/src/sync/gremien_kalender.py`). Mit `sessionnet_kalender_endung` `"asp"` für ältere Installationen | `"https://www.stadt-muenster.de/sessionnet/sessionnetbi/"` |
 | `beratungen_nachladen` | Abrufe je Lauf einer Kommune, mit denen der Abgleich Beratungen einzeln nachlädt, die Tagesordnungspunkte der Sitzungen von vor 14 bis in 60 Tagen nennen und die es nicht gibt, samt unbekannter Vorlage (Standard 60, `0` schaltet aus; Takt und robots.txt wie beim OParl-Abruf, nicht ladbare Beratungen erst nach einem Tag erneut; `ingestor/src/sync/beratungen_nachladen.py`, Issue #1523) | `0` |
@@ -1163,6 +1180,7 @@ Ingestor (`ingestor/src/config.py`; Groß- und Kleinschreibung egal):
 | `CIRCUIT_BREAKER_HALF_OPEN_WAIT` | `90` | so viele Sekunden wartet ein Abruf bei offenem Schutzschalter höchstens einmal auf „halb offen“; `0` = sofort abbrechen |
 | `INGESTOR_SYNC_POOL_SIZE` | `4` | Quellen gleichzeitig im Daemon, je Quelle ein Lauf; Vollabgleiche auf höchstens allen Plätzen bis auf einen |
 | `INGESTOR_SYNC_RUN_DEADLINE_MINUTES`, `INGESTOR_SYNC_FULL_DEADLINE_MINUTES` | `180`, `1440` | Gesamtfrist je Lauf im Daemon (Änderungsabgleich, Vollabgleich) in Minuten; danach endet der Lauf, zählt als Fehlversuch der Quelle und gibt seinen Platz frei. `0` schaltet ab |
+| `INGESTOR_MODULES` | leer | Module der Installation, die einen eigenen Abholweg anmelden (Kommaliste importierbarer Python-Module, siehe [Eigener Abholweg](#eigener-abholweg)) |
 | `INGESTOR_DATENABGLEICH` | `true` | Täglicher Datenabgleich je Quelle im Daemon (`totalElements` der Hauptlisten gegen den Bestand, Issue #1525); `false` schaltet ihn ab, der Befehl `datenabgleich` bleibt |
 | `SYNC_BODY_CONCURRENCY`, `SYNC_ENTITY_CONCURRENCY` | `2`, `2` | Kommunen je Quelle und Listen je Kommune gleichzeitig |
 | `SYNC_SOURCE_CONCURRENCY` | `2` | Quellen gleichzeitig bei `sync --all` (nicht im Daemon) |

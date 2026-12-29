@@ -55,6 +55,10 @@ mehr Schonung oder haben Eigenheiten, die sich nicht automatisch erkennen lassen
     Ingestors lädt außerhalb des Fensters keine Datei der Quelle. Mit ``sync_window`` gilt für den Vollabgleich
     nie das Standardfenster des Daemons, sondern das eigene ``full_sync_window``, begrenzt auf die Schnittmenge mit
     dem Abruffenster (``FullSyncWindow.within``), sonst das Abruffenster selbst.
+``fetch_via``
+    Name eines eigenen Abholwegs (``src/sync/abholwege.py``): Die Objekte der Quelle holt ein Dienst der Installation,
+    der Ingestor liest sie dort und ruft die Kommune nicht selbst ab. Ihr Abruffenster hält dann der Dienst ein; es
+    begrenzt hier nur noch, wann der Ingestor Dateien der Quelle lädt.
 ``full_sync_window``
     Zeitfenster für Vollabgleiche, z. B. ``{"start": "00:00", "end": "06:00"}`` (Ortszeit, Standard
     ``Europe/Berlin``, abweichend über ``"tz"``; über Mitternacht erlaubt). Ein Vollabgleich außerhalb des
@@ -115,6 +119,7 @@ FILE_DOWNLOADS_KEY = "file_downloads"
 #: Wert für ``file_downloads``: nur auf Anforderung einer Person (Vorschau in Django), nichts vorab
 FILE_DOWNLOADS_ON_DEMAND = "bei_bedarf"
 SYNC_WINDOW_KEY = "sync_window"
+FETCH_VIA_KEY = "fetch_via"
 FULL_SYNC_WINDOW_KEY = "full_sync_window"
 FULL_SYNC_EVERY_DAYS_KEY = "full_sync_every_days"
 MAX_FULL_SYNC_EVERY_DAYS = 365
@@ -377,6 +382,8 @@ class SourceFetchOptions:
     skip_lists: frozenset[str] = frozenset()
     #: Reifezeit für Löschmarken (``loeschmarken_reife_stunden``)
     tombstone_delay: timedelta | None = None
+    #: Eigener Abholweg statt des Abrufs bei der Kommune (``fetch_via``)
+    fetch_via: str | None = None
 
     @classmethod
     def from_sync_config(cls, sync_config: Any) -> SourceFetchOptions:
@@ -384,7 +391,8 @@ class SourceFetchOptions:
             return cls()
         sync_window = FullSyncWindow.parse(sync_config.get(SYNC_WINDOW_KEY))
         full_sync_window = FullSyncWindow.parse(sync_config.get(FULL_SYNC_WINDOW_KEY))
-        if sync_window is not None:
+        fetch_via = str(sync_config.get(FETCH_VIA_KEY) or "").strip() or None
+        if sync_window is not None and fetch_via is None:
             # Der Vollabgleich bleibt im Abruffenster: eigenes Fenster nur, soweit es darin liegt, sonst das
             # Abruffenster selbst, nie das Standardfenster des Daemons
             full_sync_window = (full_sync_window.within(sync_window) if full_sync_window else None) or sync_window
@@ -402,7 +410,16 @@ class SourceFetchOptions:
             full_sync_slices=FullSyncSlices.parse(sync_config.get(FULL_SYNC_SLICES_KEY)),
             skip_lists=_skip_lists(sync_config.get(SKIP_LISTS_KEY)),
             tombstone_delay=_tombstone_delay(sync_config.get(TOMBSTONE_DELAY_KEY)),
+            fetch_via=fetch_via,
         )
+
+    @property
+    def run_window(self) -> FullSyncWindow | None:
+        """
+        Abruffenster, das für einen Abgleich gilt. Mit eigenem Abholweg keines: Der Ingestor fragt dann nicht bei der
+        Kommune an. ``sync_window`` selbst gilt weiter für ihre Dateien.
+        """
+        return None if self.fetch_via else self.sync_window
 
     def outside_sync_window(self, now: datetime | None = None) -> bool:
         """Liegt ``now`` außerhalb des Abruffensters der Quelle (Issue #1186)? Ohne ``sync_window`` nie."""

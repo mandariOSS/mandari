@@ -384,6 +384,14 @@ class OParlSource(models.Model):
         return self.SOURCE_TYPE_OPARL
 
     @property
+    def fetch_via(self) -> str:
+        """
+        Eigener Abholweg (``sync_config["fetch_via"]``): Ein Dienst der Installation holt die Quelle ab, der Ingestor
+        liest sie dort. Leer: Der Ingestor fragt die Kommune selbst (``ingestor/src/sync/abholwege.py``).
+        """
+        return str(self.sync_config.get("fetch_via") or "") if isinstance(self.sync_config, dict) else ""
+
+    @property
     def is_scraper_source(self) -> bool:
         return self.source_type.startswith("scraper:")
 
