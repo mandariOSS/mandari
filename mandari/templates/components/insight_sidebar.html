@@ -10,14 +10,15 @@ ausgeschlossen.
 <aside id="insight-navigation" aria-label="Navigation"
     class="rahmen-leiste hidden lg:flex fixed inset-y-0 left-0 z-40 w-64 flex-col overflow-y-auto bg-sidebar">
 
-    <div class="h-12 mt-2 shrink-0 flex items-center gap-3 px-4">
+    <div class="{% if insight_portal.gestaltung %}portal-kopf min-h-14 py-2{% else %}h-12 mt-2{% endif %} shrink-0 flex items-center gap-3 px-4">
         {% if insight_portal %}
         {# Bürgerportal einer Körperschaft (Issue #317): eigener Name und eigenes Logo, Kommune fest #}
         <a href="{{ insight_portal.home_url }}" class="flex items-center gap-2.5 min-w-0">
-            {% if insight_portal.logo_url %}<img {{ insight_portal.logo_attrs }} alt="" class="w-8 h-8 rounded-md bg-white object-contain p-0.5 shrink-0">{% endif %}
+            {% if insight_portal.gestaltung %}{% include "partials/portal_logo.html" with klasse="h-9 max-w-24" %}
+            {% elif insight_portal.logo_url %}<img {{ insight_portal.logo_attrs }} alt="" class="w-8 h-8 rounded-md bg-white object-contain p-0.5 shrink-0">{% endif %}
             <span class="min-w-0">
-                <span class="block text-sm font-semibold leading-tight text-foreground truncate">{{ insight_portal.name }}</span>
-                <span class="block text-xs text-muted-foreground">Bürgerportal</span>
+                <span class="block text-sm font-semibold leading-tight text-foreground truncate">{{ insight_portal.kopf_titel }}</span>
+                {% if insight_portal.zeile %}<span class="block text-xs text-muted-foreground truncate">{{ insight_portal.zeile }}</span>{% endif %}
             </span>
         </a>
         {% else %}
@@ -51,22 +52,13 @@ ausgeschlossen.
 
     <nav class="mt-4 px-2" aria-label="Bereiche">
         <ul class="space-y-0.5">
-            <li><c-insight.nav-link href="{% if insight_portal %}{{ insight_portal.home_url }}{% else %}{% url 'insight_core:insight:portal_home' %}{% endif %}" icon="house" area="uebersicht">Übersicht</c-insight.nav-link></li>
-            {% for bereich, ziel in insight_entdecken.items %}
-            <li><c-insight.nav-link :href="ziel.href" :icon="ziel.icon" :area="bereich">{{ ziel.name }}</c-insight.nav-link></li>
+            <li><c-insight.nav-link :href="insight_menue.start.href" :icon="insight_menue.start.icon" area="uebersicht">{{ insight_menue.start.name }}</c-insight.nav-link></li>
+            {% for ziel in insight_menue.entdecken %}
+            <li><c-insight.nav-link :href="ziel.href" :icon="ziel.icon" :area="ziel.bereich">{{ ziel.name }}</c-insight.nav-link></li>
             {% endfor %}
-            <li{% if insight_entdecken %} class="border-t border-sidebar-border pt-2"{% endif %}><c-insight.nav-link href="{% insight_url 'meeting_list' %}" icon="calendar-days" area="sitzungen">Sitzungen</c-insight.nav-link></li>
-            <li><c-insight.nav-link href="{% insight_url 'decision_list' %}" icon="gavel" area="beschluesse">Beschlüsse</c-insight.nav-link></li>
-            <li><c-insight.nav-link href="{% insight_url 'paper_list' %}" icon="file-text" area="vorgaenge">Vorgänge</c-insight.nav-link></li>
-            <li><c-insight.nav-link href="{% insight_url 'organization_list' %}" icon="landmark" area="gremien">Gremien</c-insight.nav-link></li>
-            <li><c-insight.nav-link href="{% insight_url 'person_list' %}" icon="users" area="personen">Personen</c-insight.nav-link></li>
-            {% if insight_questions_enabled %}
-            <li><c-insight.nav-link href="{% insight_url 'question_portal' %}" rel="{% insight_rel 'question_portal' %}" icon="message-circle-question" area="ratsfragen">Ratsfragen</c-insight.nav-link></li>
-            {% endif %}
-            <li><c-insight.nav-link href="{% insight_url 'map' %}" rel="{% insight_rel 'map' %}" icon="map" area="karte">Karte</c-insight.nav-link></li>
-            {% if insight_ki_assistent %}
-            <li><c-insight.nav-link href="{% insight_url 'chat' %}" rel="{% insight_rel 'chat' %}" icon="sparkle" area="ki">KI-Assistent</c-insight.nav-link></li>
-            {% endif %}
+            {% for ziel in insight_menue.bereiche %}
+            <li{% if forloop.first and insight_menue.entdecken %} class="border-t border-sidebar-border pt-2"{% endif %}><c-insight.nav-link :href="ziel.href" :rel="ziel.rel" :icon="ziel.icon" :area="ziel.bereich">{{ ziel.name }}</c-insight.nav-link></li>
+            {% endfor %}
         </ul>
     </nav>
 

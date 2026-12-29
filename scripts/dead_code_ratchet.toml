@@ -54,6 +54,7 @@ dekoratoren = [
     "@register.*",          # Template-Tags und -Filter (template.Library)
     "@register",            # Systemprüfungen (django.core.checks)
     "@admin.*",             # Admin außerhalb von admin.py
+    "@action",              # django-unfold: Knöpfe im Admin außerhalb von admin.py
     "@*router.*",           # django-ninja: Endpunkte der Schnittstellen
     "@*api.*",              # django-ninja: Endpunkte direkt an der API
     "@app.command",         # Befehle des Ingestors (typer)

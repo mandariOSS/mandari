@@ -15,9 +15,9 @@ die Nachbarschaft. Jede Liste ist eine Karte (.abschnitt, Issue #1967), keine Z√
 {% block page %}
 {% if active_body %}
 <section class="bg-primary-100 dark:bg-primary-950">
-    <div class="max-w-insight mx-auto px-4 sm:px-8 pt-6 sm:pt-8 {% if insight_entdecken %}pb-3 sm:pb-5{% else %}pb-6 sm:pb-8{% endif %} grid gap-8{% if active_body.hero_image %} lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] 2xl:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]{% endif %} items-center">
+    <div class="max-w-insight mx-auto px-4 sm:px-8 pt-6 sm:pt-8 {% if insight_menue.entdecken %}pb-3 sm:pb-5{% else %}pb-6 sm:pb-8{% endif %} grid gap-8{% if active_body.hero_image %} lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] 2xl:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]{% endif %} items-center">
         <div class="min-w-0">
-            <h1 class="text-3xl sm:text-4xl font-semibold tracking-tight text-foreground wrap-break-word">{{ active_body.get_display_name }} transparent</h1>
+            <h1 class="text-3xl sm:text-4xl font-semibold tracking-tight text-foreground wrap-break-word">{% if insight_portal.gestaltung.startseite_titel %}{{ insight_portal.gestaltung.startseite_titel }}{% else %}{{ active_body.get_display_name }} transparent{% endif %}</h1>
             <p class="mt-2 max-w-2xl text-base leading-6 text-foreground">
                 {% if active_body.description %}{{ active_body.description }}{% else %}Was ist geplant? Was wurde entschieden?{% endif %}
             </p>
@@ -30,16 +30,16 @@ die Nachbarschaft. Jede Liste ist eine Karte (.abschnitt, Issue #1967), keine Z√
                 </span>
                 <c-ui.button type="submit" size="lg" class="min-h-11">Suchen</c-ui.button>
             </form>
-            {% if insight_entdecken %}
-            <nav aria-label="Kommune entdecken" class="mt-3 flex flex-wrap items-center gap-x-5 sm:gap-x-8 max-sm:justify-between lg:hidden">
-                {% for ziel in insight_entdecken.values %}
+            {% if insight_menue.entdecken %}
+            <nav aria-label="Kommune entdecken" class="mt-3 flex flex-wrap items-center gap-x-5 sm:gap-x-8 max-sm:justify-between{% if not insight_portal.kopf_oben %} lg:hidden{% endif %}">
+                {% for ziel in insight_menue.entdecken %}
                 <a href="{{ ziel.href }}" class="inline-flex min-h-11 items-center gap-1.5 text-sm sm:text-base font-semibold text-primary-800 dark:text-primary-200 underline underline-offset-4 decoration-current/40 hover:decoration-current">
                     <i data-lucide="{{ ziel.icon }}" class="hidden min-[23rem]:block size-4" aria-hidden="true"></i>{{ ziel.name }}
                 </a>
                 {% endfor %}
             </nav>
             {% endif %}
-            {% if themen %}
+            {% if themen and "themen" not in startseite_aus %}
             <nav aria-label="Themen entdecken" class="mt-3 hidden lg:flex flex-wrap items-center gap-x-5">
                 {% for thema in themen|slice:":3" %}
                 <c-ui.textlink href="{% url 'insight_core:insight:portal_topic' slug=active_body.slug thema=thema.slug %}" class="inline-flex min-h-9 items-center underline">{{ thema.name }}</c-ui.textlink>
@@ -61,7 +61,7 @@ die Nachbarschaft. Jede Liste ist eine Karte (.abschnitt, Issue #1967), keine Z√
 <c-insight.band>
     {# Gleich breite, gleich hohe Karten mit gleich aufgebauten Eintr√§gen (.karten-gleich, Issue #1967); bei wenig Platz stehen die Beschl√ºsse zweispaltig darunter (Issue #841) #}
     <div class="karten-huelle"><div class="karten-gleich">
-        <section aria-labelledby="naechste-sitzungen" class="abschnitt">
+        {% if "sitzungen" not in startseite_aus %}<section aria-labelledby="naechste-sitzungen" class="abschnitt">
             <div class="flex items-center justify-between gap-4">
                 <h2 id="naechste-sitzungen" class="abschnitt-titel">N√§chste Sitzungen</h2>
                 <span class="karte-aktion"><a href="{% insight_url 'meeting_list' %}">Alle Sitzungen</a></span>
@@ -75,9 +75,9 @@ die Nachbarschaft. Jede Liste ist eine Karte (.abschnitt, Issue #1967), keine Z√
             {% else %}
             <p class="text-gray-700 dark:text-gray-300">Zurzeit sind keine Sitzungen angesetzt.</p>
             {% endif %}
-        </section>
+        </section>{% endif %}
 
-        <section aria-labelledby="neue-vorgaenge" class="abschnitt">
+        {% if "vorgaenge" not in startseite_aus %}<section aria-labelledby="neue-vorgaenge" class="abschnitt">
             <div class="flex items-center justify-between gap-4">
                 <h2 id="neue-vorgaenge" class="abschnitt-titel">Neue Vorg√§nge</h2>
                 <span class="karte-aktion"><a href="{% insight_url 'paper_list' %}">Alle Vorg√§nge</a></span>
@@ -96,13 +96,13 @@ die Nachbarschaft. Jede Liste ist eine Karte (.abschnitt, Issue #1967), keine Z√
             {% else %}
             <p class="text-gray-700 dark:text-gray-300">Noch keine Vorg√§nge ver√∂ffentlicht.</p>
             {% endif %}
-        </section>
+        </section>{% endif %}
 
-        {% if recent_decisions %}{% include "partials/home_beschluesse.html" %}{% endif %}
+        {% if recent_decisions and "beschluesse" not in startseite_aus %}{% include "partials/home_beschluesse.html" %}{% endif %}
     </div></div>
 </c-insight.band>
 
-{% if themen %}
+{% if themen and "themen" not in startseite_aus %}
 <c-insight.band aria-labelledby="nach-thema">
     <h2 id="nach-thema" class="abschnitt-titel">Nach Thema</h2>
     <ul class="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-[0.95rem]">
@@ -113,7 +113,7 @@ die Nachbarschaft. Jede Liste ist eine Karte (.abschnitt, Issue #1967), keine Z√
 </c-insight.band>
 {% endif %}
 
-<c-insight.band ton="grau" aria-labelledby="in-ihrer-naehe">
+{% if "naehe" not in startseite_aus %}<c-insight.band ton="grau" aria-labelledby="in-ihrer-naehe">
     {# Ab lg Satz links, Adressfeld rechts: das Band nutzt die Breite statt einer leeren rechten H√§lfte (Issue #841) #}
     <div class="grid gap-x-12 gap-y-5 lg:grid-cols-2 lg:items-end">
         <div class="max-w-2xl">
@@ -133,7 +133,7 @@ die Nachbarschaft. Jede Liste ist eine Karte (.abschnitt, Issue #1967), keine Z√
         {% include "partials/stadtteile_auswahl.html" with kommune=active_body klasse="mt-2" %}
     </div>
     {% endif %}
-</c-insight.band>
+</c-insight.band>{% endif %}
 {% else %}
 {# Keine Kommune ermittelbar (z. B. Datenbestand entfernt); die Auswahl rendert pages/portal/select_body.html #}
 <c-insight.band>

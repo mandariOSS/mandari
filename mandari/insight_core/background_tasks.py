@@ -99,3 +99,17 @@ def kommune_loeschen(body_id: str) -> None:
         delete_body_data(body_id)
     finally:
         cache.delete(deletion_lock_key(body_id))
+
+
+@task
+def designvorschlag_erstellen(portal_id: str) -> None:
+    """
+    Vorschlag für das Erscheinungsbild eines Kommunenportals aus der Website der Kommune (Epic #2040), angestoßen im
+    Admin. Ein inzwischen gelöschtes Portal wird übersprungen; ein zweiter Lauf ersetzt den Vorschlag.
+    """
+    from .models import Kommunenportal
+    from .services import designvorschlag
+
+    portal = Kommunenportal.objects.select_related("body").filter(pk=portal_id).first()
+    if portal is not None:
+        designvorschlag.erstellen(portal)

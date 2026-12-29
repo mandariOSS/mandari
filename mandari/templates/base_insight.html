@@ -1,6 +1,7 @@
 {% load static insight_listen insight_titel webmcp %}
 <!DOCTYPE html>
 <html lang="de" class="scroll-smooth" data-portal="insight"
+      {% if insight_portal.gestaltung %}{{ insight_portal.gestaltung.html_attribute }}{% endif %}
       data-authenticated="{{ request.user.is_authenticated|yesno:"true,false" }}"
       data-active-body="{% if active_body %}{{ active_body.id }}{% endif %}"
       {% if page_body and not insight_portal %}data-kommune-name="{{ page_body.get_display_name }}" data-kommune-ort="{{ page_body_ort }}" data-kommune-url="{% url 'insight_core:insight:set_body' page_body.id %}"{% endif %}
@@ -17,7 +18,7 @@
     {% if seo.robots %}<meta name="robots" content="{{ seo.robots }}">{% endif %}
 
     {# Höchstens 70 Zeichen (Issue #939); Detail- und Stadtseiten nehmen den kurzen Zusatz „ | mandari“ (partials/titel_marke.html, #1309), der wegfällt, wenn er nicht passt #}
-    <title>{% filter seitentitel %}{% block title %}mandari{% endblock %}{% block title_suffix %} | {% if insight_portal %}{{ insight_portal.name }}{% else %}mandari Insight{% endif %}{% endblock %}{% endfilter %}</title>
+    <title>{% filter seitentitel %}{% block title %}mandari{% endblock %}{% block title_suffix %} | {% if insight_portal %}{{ insight_portal.titel }}{% else %}mandari Insight{% endif %}{% endblock %}{% endfilter %}</title>
 
     <!-- Canonical URL -->
     {# Nicht neben noindex: Beides zusammen widerspricht sich, und Google kann das noindex auf die kanonische Seite übertragen (Search Console „Alternative Seite mit richtigem kanonischen Tag“, 18.11.2026) #}
@@ -33,16 +34,16 @@
     <meta property="og:type" content="{% if seo.og_type %}{{ seo.og_type }}{% else %}website{% endif %}">
     <meta property="og:url" content="{% if seo.canonical_url %}{{ seo.canonical_url }}{% else %}{{ request.build_absolute_uri }}{% endif %}">
     {# Vorschaubild immer als absolute Adresse (Issue #1259); Maße nur für das Standardbild #}
-    <meta property="og:image" content="{% block og_image %}{% vorschaubild seo.og_image %}{% endblock %}">
+    <meta property="og:image" content="{% block og_image %}{% firstof seo.og_image insight_portal.gestaltung.vorschaubild_url as teilbild %}{% vorschaubild teilbild %}{% endblock %}">
     {% if not seo.og_image %}<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">{% endif %}
     <meta property="og:locale" content="de_DE">
-    <meta property="og:site_name" content="{% if insight_portal %}{{ insight_portal.name }}{% else %}mandari{% endif %}">
+    <meta property="og:site_name" content="{% if insight_portal %}{{ insight_portal.titel }}{% else %}mandari{% endif %}">
 
     <!-- Twitter Card -->
     <meta name="twitter:card" content="{% if seo.twitter_card %}{{ seo.twitter_card }}{% else %}summary{% endif %}">
     <meta name="twitter:title" content="{% firstof seo.og_title seo.title "mandari Insight" %}">
     <meta name="twitter:description" content="{% if seo.description %}{{ seo.description }}{% else %}Kommunalpolitische Transparenz{% endif %}">
-    <meta name="twitter:image" content="{% vorschaubild seo.og_image %}">
+    <meta name="twitter:image" content="{% firstof seo.og_image insight_portal.gestaltung.vorschaubild_url as teilbild %}{% vorschaubild teilbild %}">
 
     <!-- JSON-LD Structured Data -->
     {% if seo.json_ld %}
@@ -59,11 +60,15 @@
     {# WebMCP-Formulare während des Origin-Trials von Chrome (Issue #1309); ohne Token keine Anmeldung #}
     {% if webmcp_origin_trial %}<meta http-equiv="origin-trial" content="{{ webmcp_origin_trial }}">{% endif %}
 
+    {% if insight_portal.gestaltung.favicon_url %}
+    <link rel="icon" href="{{ insight_portal.gestaltung.favicon_url }}">
+    {% else %}
     <!-- Favicon (Brand "m." — Quelle: marketing-website/scripts/generate_logo.py) -->
     <link rel="icon" href="{% static 'brand/favicon.svg' %}" type="image/svg+xml">
     <link rel="icon" type="image/png" sizes="32x32" href="{% static 'brand/favicon-32.png' %}">
     <link rel="icon" type="image/png" sizes="192x192" href="{% static 'brand/favicon-192.png' %}">
     <link rel="apple-touch-icon" sizes="180x180" href="{% static 'brand/apple-touch-icon.png' %}">
+    {% endif %}
 
     <!-- Schrift Inter, selbst gehostet wie auf mandari.de (keine Anfrage an Dritte) -->
     <link rel="preload" href="{% static 'vendor/inter/inter-latin.woff2' %}" as="font" type="font/woff2" crossorigin>
@@ -167,6 +172,8 @@
         ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 10px; }
         ::-webkit-scrollbar-track { background: transparent; }
 
+        {# Farben, Schrift, Rundung und eigene Regeln eines gebuchten Kommunenportals (Epic #2040, insight_core/gestaltung.py) #}
+        {% if insight_portal.gestaltung %}{{ insight_portal.gestaltung.css }}{% endif %}
     </style>
 
     {# Ohne JavaScript füllt nichts diese Bereiche: ganz ausblenden statt Platz zu halten #}
@@ -183,18 +190,20 @@
     {# Kommune wechseln (im Portal einer Körperschaft ist die Kommune fest) #}
     {% if not insight_portal %}{% include "components/kommunen_dialog.html" %}{% endif %}
 
-    {% include "components/insight_sidebar.html" %}
+    {% if insight_portal.kopf_oben %}{% include "components/portal_kopf.html" %}{% else %}{% include "components/insight_sidebar.html" %}{% endif %}
 
     {# Seitliche Safe-Area (Querformat mit Aussparung) für Kopfzeile, Inhalt und Fuß; ab lg sind die Ränder 0 #}
-    <div class="pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] eingelassen lg:pl-64 min-h-screen flex flex-col pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0">
+    <div class="pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] {% if not insight_portal.kopf_oben %}eingelassen lg:pl-64 {% endif %}min-h-screen flex flex-col pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0">
+        {% if insight_portal.vorschau %}{% include "partials/portal_vorschau.html" %}{% endif %}
         {# Kopfzeile des Inhalts (Variante A, Issue #783): Brotkrumen mit Kommune, Suche, Dunkelmodus #}
-        <header class="sticky top-0 z-30 pt-[env(safe-area-inset-top)] bg-background/95 backdrop-blur-xs border-b">
+        {# Mit Kopfleiste der Kommune (portal_kopf.html) bleiben hier am Rechner nur die Brotkrumen #}
+        <header class="sticky top-0 z-30 pt-[env(safe-area-inset-top)] {% if insight_portal.gestaltung %}portal-kopf-handy {% endif %}bg-background/95 backdrop-blur-xs border-b{% if insight_portal.kopf_oben %} lg:static lg:border-0 lg:bg-transparent lg:backdrop-blur-none{% if insight_area == "uebersicht" %} lg:hidden{% endif %}{% endif %}">
             <div class="max-w-insight mx-auto h-14 lg:h-12 px-4 sm:px-8 flex items-center gap-2">
                 {# Am Handy: Wortmarke, Kommune (öffnet den Wechsel) und Suche; die Bereiche liegen in der Leiste unten #}
-                <a href="{% if insight_portal %}{{ insight_portal.home_url }}{% else %}{% url 'insight_core:insight:portal_home' %}{% endif %}" class="lg:hidden shrink-0 text-lg font-semibold tracking-tight leading-none text-foreground" aria-label="mandari Insight, Übersicht">mandari<span class="text-marke" aria-hidden="true">.</span></a>
+                <a href="{% if insight_portal %}{{ insight_portal.home_url }}{% else %}{% url 'insight_core:insight:portal_home' %}{% endif %}" class="lg:hidden shrink-0 text-lg font-semibold tracking-tight leading-none text-foreground" aria-label="{% if insight_portal.gestaltung %}{{ insight_portal.titel }}{% else %}mandari Insight{% endif %}, Übersicht">{% if insight_portal.gestaltung %}{% if insight_portal.logo_url %}{% include "partials/portal_logo.html" with klasse="h-9 max-w-24" %}{% else %}<i data-lucide="house" class="size-5" aria-hidden="true"></i>{% endif %}{% else %}mandari<span class="text-marke" aria-hidden="true">.</span>{% endif %}</a>
                 <div class="lg:hidden flex-1 min-w-0">
                     {% if insight_portal %}
-                    <span class="block font-semibold truncate">{{ insight_portal.name }}</span>
+                    <span class="block font-semibold truncate">{{ insight_portal.kopf_titel }}</span>
                     {% else %}
                     <button type="button" @click="openCityModal()" aria-haspopup="dialog" data-kommune-wechseln
                         class="inline-flex items-center gap-1.5 max-w-full h-11 px-1 font-medium text-foreground">
@@ -229,7 +238,7 @@
                         {% block brotkrumen_aktuell %}{% endblock %}
                     </ol>
                 </nav>
-                {% if insight_area != "uebersicht" and insight_area != "suche" %}
+                {% if insight_area != "uebersicht" and insight_area != "suche" and not insight_portal.kopf_oben %}
                 <form action="{% insight_url 'search' %}" method="get" role="search" {% webmcp_werkzeug "ratsinfo_suchen" %} class="hidden xl:block shrink-0 w-80">
                     <label for="kopf-suche" class="sr-only">Ratsinformationen durchsuchen</label>
                     <span class="relative block">
@@ -240,10 +249,11 @@
                 </form>
                 {% endif %}
                 {% if insight_area != "suche" %}
-                <a href="{% insight_url 'search' %}" class="xl:hidden inline-flex items-center justify-center w-11 h-11 lg:w-8 lg:h-8 rounded-md text-foreground hover:bg-accent" aria-label="Suche">
+                <a href="{% insight_url 'search' %}" class="{% if insight_portal.kopf_oben %}lg:hidden{% else %}xl:hidden{% endif %} inline-flex items-center justify-center w-11 h-11 lg:w-8 lg:h-8 rounded-md text-foreground hover:bg-accent" aria-label="Suche">
                     <i data-lucide="search" class="w-5 h-5 lg:w-4 lg:h-4" aria-hidden="true"></i>
                 </a>
                 {% endif %}
+                {% if not insight_portal.kopf_oben and not insight_portal.immer_hell %}
                 <button type="button" @click="darkMode=!darkMode"
                     class="hidden lg:inline-flex items-center justify-center w-8 h-8 rounded-md text-foreground hover:bg-accent"
                     :aria-label="darkMode ? 'Zum hellen Modus wechseln' : 'Zum dunklen Modus wechseln'"
@@ -251,6 +261,7 @@
                     <i x-show="!darkMode" data-lucide="moon" class="w-4 h-4" aria-hidden="true"></i>
                     <i x-show="darkMode" data-lucide="sun" class="w-4 h-4" aria-hidden="true" x-cloak></i>
                 </button>
+                {% endif %}
             </div>
         </header>
 
@@ -266,7 +277,7 @@
             {% endblock %}
         </main>
 
-        {% include "components/insight_footer.html" %}
+        {% if insight_portal.gestaltung %}{% include "components/portal_fuss.html" %}{% else %}{% include "components/insight_footer.html" %}{% endif %}
     </div>
 
     {# Am Handy: Leiste unten mit fünf Zielen und Blatt „Mehr“ (Variante C) #}

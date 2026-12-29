@@ -19,9 +19,10 @@ from __future__ import annotations
 from typing import cast
 
 from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect
+from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 
-from .. import portal, publication
+from .. import kommunenportal, portal, publication
 from ..models import OParlBody
 from .decisions import DecisionListView
 from .home import PortalHomeView
@@ -118,3 +119,27 @@ def portal_entry(request: HttpRequest, slug: str, rest: str = "") -> HttpRespons
     if antwort is not None:
         return antwort
     return PortalHomeView.as_view()(request)
+
+
+def portal_preview(request: HttpRequest, slug: str, zeichen: str) -> HttpResponse:
+    """
+    Vorschau-Link eines noch nicht freigeschalteten Kommunenportals (Epic #2040): merkt sich die Vorschau in der Sitzung
+    und zeigt die Startseite. Ein abgelaufener oder fremder Link antwortet mit 404.
+    """
+    body = _kommune_des_einstiegs(request, slug)
+    if isinstance(body, HttpResponse):
+        return body
+    if not kommunenportal.vorschau_gueltig(zeichen, body) or kommunenportal.laden(body) is None:
+        raise Http404("Dieser Vorschau-Link ist abgelaufen oder ungültig")
+    kommunenportal.vorschau_beginnen(request, body)
+    kontext = portal.enter(request, body, slug)
+    return HttpResponseRedirect(kontext.home_url)
+
+
+def portal_preview_end(request: HttpRequest) -> HttpResponse:
+    """Vorschau beenden: zurück zur Startseite der Kommune im gewohnten Erscheinungsbild."""
+    kommunenportal.vorschau_beenden(request)
+    kontext = portal.get_portal(request)
+    return HttpResponseRedirect(
+        kontext.home_url if kontext is not None else reverse("insight_core:insight:portal_home")
+    )

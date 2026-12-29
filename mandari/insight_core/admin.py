@@ -2206,3 +2206,7 @@ class VorgangUrheberAdmin(ModelAdmin):
 
     def has_change_permission(self, request: HttpRequest, obj: Any = None) -> bool:
         return False
+
+
+# Kommunenportale (Epic #2040): eigene Datei, registriert sich beim Import
+from . import admin_portal as admin_portal  # noqa: E402

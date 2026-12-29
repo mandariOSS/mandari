@@ -12,6 +12,8 @@
 @import "./tailwind-grundregeln.css";
 /* Ebenen (Seitenleiste, Grund, Karte, Menü) und ihre Bausteine nach shadcn/ui */
 @import "./gestaltung.css";
+/* Eigenes Bürgerportal einer Kommune: Kopf, Fuß und Schrift in ihren Farben (Epic #2040) */
+@import "./portal-kommune.css";
 /* Übergänge: Menüs, Dialoge, Seitenwechsel; immer hinter prefers-reduced-motion */
 @import "./bewegung.css";
 /* Kurzmeldungen (Toasts) als Stapel unten rechts */

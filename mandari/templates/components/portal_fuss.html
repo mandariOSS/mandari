@@ -1,0 +1,45 @@
+{% load insight_listen %}
+{% comment %}
+Fuß eines gebuchten Kommunenportals (Epic #2040): Anbieter ist die Kommune, deshalb zuerst ihre Pflichtlinks. mandari
+steht einmal als Technik dabei; der Link auf den Quellcode gehört zur Lizenz (AGPL-3.0, Abschnitt 13).
+{% endcomment %}
+{% with gestaltung=insight_portal.gestaltung %}
+<footer class="portal-fuss border-t">
+    <div class="max-w-insight mx-auto px-5 sm:px-8 py-10 grid gap-10 md:grid-cols-[minmax(0,1.4fr)_1fr_1fr]">
+        <div class="max-w-md text-sm leading-relaxed">
+            <p class="portal-titel text-base font-semibold">{{ gestaltung.titel }}</p>
+            <p>{{ gestaltung.zeile }}</p>
+            <p class="mt-3">Die Daten stammen aus dem Ratsinformationssystem von {{ insight_portal.name }}.{% if page_body.last_sync %} Letzter Abgleich: {{ page_body.last_sync|date:"d.m.Y, H:i" }} Uhr.{% endif %}</p>
+            <p class="mt-3">Dieses Bürgerportal läuft mit <a href="https://mandari.de/ratsinformationssystem/" class="underline underline-offset-4">mandari</a>, freier Software (<a href="https://github.com/mandariOSS/mandari" rel="noopener noreferrer" class="underline underline-offset-4">Quellcode</a>). <a href="{% url 'insight_core:insight:neuigkeiten' %}" class="underline underline-offset-4">Was ist neu?</a></p>
+        </div>
+        <nav aria-label="{{ insight_portal.name }}">
+            <p class="text-sm font-semibold">{{ insight_portal.name }}</p>
+            <ul class="mt-3 space-y-2 text-sm">
+                {% for verweis in gestaltung.pflichtlinks %}
+                <li><a href="{{ verweis.url }}" class="underline-offset-4 hover:underline">{{ verweis.titel }}</a></li>
+                {% endfor %}
+                {% for verweis in gestaltung.service_links %}
+                <li><a href="{{ verweis.url }}" class="underline-offset-4 hover:underline">{{ verweis.titel }}</a></li>
+                {% endfor %}
+                {% if gestaltung.website_url %}<li><a href="{{ gestaltung.website_url }}" class="underline-offset-4 hover:underline">Website {{ insight_portal.name }}</a></li>{% endif %}
+                {% for verweis in gestaltung.weitere_links %}
+                <li><a href="{{ verweis.url }}" class="underline-offset-4 hover:underline">{{ verweis.titel }}</a></li>
+                {% endfor %}
+            </ul>
+        </nav>
+        <nav aria-label="Bürgerportal">
+            <p class="text-sm font-semibold">Bürgerportal</p>
+            <ul class="mt-3 space-y-2 text-sm">
+                {% for ziel in insight_menue.entdecken %}
+                <li><a href="{{ ziel.href }}" class="underline-offset-4 hover:underline">{{ ziel.name }}</a></li>
+                {% endfor %}
+                <li><a href="{% insight_url 'saved' %}" rel="{% insight_rel 'saved' %}" class="underline-offset-4 hover:underline">Gespeichert</a></li>
+                {% if insight_subscriptions_enabled %}
+                <li><a href="{% insight_url 'notifications' %}" rel="{% insight_rel 'notifications' %}" class="underline-offset-4 hover:underline">Benachrichtigungen</a></li>
+                {% endif %}
+                <li><a href="{% if offene_daten_url %}{{ offene_daten_url }}{% else %}{% url 'insight_core:insight:offene_daten' %}{% endif %}" class="underline-offset-4 hover:underline">Offene Daten</a></li>
+            </ul>
+        </nav>
+    </div>
+</footer>
+{% endwith %}

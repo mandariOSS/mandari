@@ -1861,6 +1861,11 @@ UNFOLD = {
                         "link": reverse_lazy("admin:insight_core_oparlbody_changelist"),
                     },
                     {
+                        "title": _("Kommunenportale"),
+                        "icon": "palette",
+                        "link": reverse_lazy("admin:insight_core_kommunenportal_changelist"),
+                    },
+                    {
                         "title": _("Gremien"),
                         "icon": "groups",
                         "link": reverse_lazy("admin:insight_core_oparlorganization_changelist"),
