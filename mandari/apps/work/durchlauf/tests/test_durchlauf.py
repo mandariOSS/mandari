@@ -441,6 +441,20 @@ def test_alle_schalter_aus(welt: SimpleNamespace) -> None:
     assert not Task.objects.exists()
 
 
+def test_doppelte_zustellung_meldet_einmal(welt: SimpleNamespace) -> None:
+    weg = _im_rat(welt)
+    _setze(weg.vorher, result="beschlossen")
+    ereignis = SimpleNamespace(body_id=welt.ris.body.pk)
+    abgleich.aus_dem_ris([ereignis])
+    stand = _im_naechsten_gremium(welt, weg)
+    hinweise = Notification.objects.count()
+    assert stand is not None
+    abgleich.aus_dem_ris([ereignis, ereignis])
+    nochmal = _im_naechsten_gremium(welt, weg)
+    assert nochmal is not None and nochmal.pk == stand.pk and nochmal.updated_at == stand.updated_at
+    assert Notification.objects.count() == hinweise
+
+
 def test_andere_organisation_derselben_kommune_bleibt_unberuehrt(welt: SimpleNamespace, make_member: Any) -> None:
     andere = cast(Any, OrganizationFactory)(name="Andere", slug="andere", body=welt.ris.body)
     fremd = make_member(andere, RECHTE, email="fremd@example.org")

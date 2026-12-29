@@ -61,7 +61,8 @@ def test_jeder_zeitplan_ruft_seinen_lauf(monkeypatch: pytest.MonkeyPatch, aufgab
         return {}
 
     monkeypatch.setattr(ziel, lauf)
-    # Vorschläge aus dem RIS gehören zum Erzeugungslauf, haben hier aber keine Datenbank (Issue #1826)
+    # Durchlauf und Vorschläge aus dem RIS gehören zum Erzeugungslauf, haben hier aber keine Datenbank (#1826, #1839)
+    monkeypatch.setattr("apps.work.schedules.durchlauf_abgleichen", lambda: None)
     monkeypatch.setattr("apps.work.schedules.alle_abgleichen", lambda: 0)
     eintrag = registry.get(aufgabe)
     assert eintrag is not None
