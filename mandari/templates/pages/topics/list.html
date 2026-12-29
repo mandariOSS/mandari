@@ -1,0 +1,29 @@
+{% extends "base_insight.html" %}
+
+{% block title %}{{ seo.title }}{% endblock %}
+{% block title_suffix %}{% include "partials/titel_marke.html" %}{% endblock %}
+
+{% block brotkrumen_aktuell %}<c-insight.brotkrume>Themen</c-insight.brotkrume>{% endblock %}
+
+{% block content %}
+{% comment %}
+Übersicht der Themen einer Kommune (Issue #2032): je Thema eine Zeile mit dem, was dazugehört. Themen ohne genug Vorgänge
+fehlen.
+{% endcomment %}
+<header>
+    <c-insight.zurueck href="{% url 'insight_core:insight:portal_entry' slug=kommune.slug %}">{{ kommune.get_display_name }}</c-insight.zurueck>
+    <h1 class="max-w-4xl text-[1.75rem] sm:text-[2.25rem] leading-tight font-semibold tracking-tight text-foreground wrap-break-word">Themen in {{ kommune.get_display_name }}</h1>
+    <p class="mt-3 max-w-2xl text-[0.95rem] leading-relaxed text-gray-700 dark:text-gray-300">Je Thema: was demnächst beraten wird und was zuletzt beschlossen wurde.</p>
+</header>
+
+<section aria-label="Themen" class="mt-6 abschnitt">
+    <ul class="grid gap-x-10 gap-y-1 sm:grid-cols-2 xl:grid-cols-3">
+        {% for thema in themen %}
+        <li class="min-w-0 py-2">
+            <a href="{% url 'insight_core:insight:portal_topic' slug=kommune.slug thema=thema.slug %}" class="font-medium text-gray-900 dark:text-gray-100 hover:text-primary-700 dark:hover:text-primary-300 hover:underline underline-offset-4">{{ thema.name }}</a>
+            <p class="text-[0.875rem] text-gray-600 dark:text-gray-400">{{ thema.satz }}</p>
+        </li>
+        {% endfor %}
+    </ul>
+</section>
+{% endblock %}

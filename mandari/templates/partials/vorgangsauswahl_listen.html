@@ -1,0 +1,33 @@
+{% comment %}
+„Das steht an“ (nur mit angesetzten Beratungen) und „Zuletzt“ auf der Seite eines Stadtteils oder Themas (Issues #2030,
+#2032). Parameter: inhalt (vorgangsauswahl.Inhalt), zeitraum_monate, name (Vorsatz der Kennungen).
+{% endcomment %}
+{% if inhalt.mit_kurzfassung %}<c-insight.ki-hinweis />{% endif %}
+{% if inhalt.angesetzt %}
+<section aria-labelledby="{{ name }}-angesetzt" class="abschnitt" data-testid="{{ name }}-angesetzt">
+    <h2 id="{{ name }}-angesetzt" class="abschnitt-titel">Das steht an</h2>
+    <ul class="liste">
+        {% for eintrag in inhalt.angesetzt %}{% include "partials/vorgangsauswahl_eintrag.html" with uhrzeit=True %}{% endfor %}
+    </ul>
+    {% if inhalt.weitere %}
+    <details>
+        <summary class="inline-flex min-h-11 cursor-pointer items-center font-medium text-primary-700 dark:text-primary-300 underline-offset-4 hover:underline">{{ inhalt.weitere|length }} weitere anzeigen</summary>
+        <ul class="liste">
+            {% for eintrag in inhalt.weitere %}{% include "partials/vorgangsauswahl_eintrag.html" with uhrzeit=True %}{% endfor %}
+        </ul>
+    </details>
+    {% endif %}
+</section>
+{% endif %}
+
+<section aria-labelledby="{{ name }}-zuletzt" class="abschnitt" data-testid="{{ name }}-zuletzt">
+    <h2 id="{{ name }}-zuletzt" class="abschnitt-titel">Zuletzt</h2>
+    {% if inhalt.zuletzt %}
+    <ul class="liste">
+        {% for eintrag in inhalt.zuletzt %}{% include "partials/vorgangsauswahl_eintrag.html" %}{% endfor %}
+    </ul>
+    {% else %}
+    <p class="text-gray-700 dark:text-gray-300">In den letzten {{ zeitraum_monate }} Monaten wurde dazu nichts beraten.</p>
+    {% endif %}
+    <c-liste.seiten :seite="inhalt.seite" />
+</section>

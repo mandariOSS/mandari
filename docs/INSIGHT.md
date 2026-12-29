@@ -1,4 +1,4 @@
-# Bürgerportal: Kommunenwechsel, Fraktionen, Ratsfragen, Personenfotos, Suche, Stand der Anträge, E-Mail bei Neuem, Stadtteile
+# Bürgerportal: Kommunenwechsel, Fraktionen, Ratsfragen, Personenfotos, Suche, Stand der Anträge, E-Mail bei Neuem, Stadtteile, Themen
 
 Kleinere Funktionen des Bürgerportals (mandari Insight). Verortung und Karten stehen in [INSIGHT_GEO.md](INSIGHT_GEO.md),
 der KI-Assistent in [KI.md](KI.md), Live-Übertragungen in [LIVE_UEBERTRAGUNG.md](LIVE_UEBERTRAGUNG.md).
@@ -370,7 +370,8 @@ der Klick auf der Seite dahinter, damit Mail-Scanner niemanden an- oder abmelden
 
 ## 8. Seiten je Stadtteil
 
-Issue #2030 · Code: `insight_core/services/stadtteilseiten.py`, `views/districts.py`
+Issue #2030 · Code: `insight_core/services/stadtteilseiten.py`, `vorgangsauswahl.py` (gemeinsam mit den Themen),
+`views/districts.py`
 
 `/insight/k/<slug>/stadtteile/` nennt die Stadtteile einer Kommune nach Stadtbezirk, `/insight/k/<slug>/stadtteile/<name>/`
 zeigt einen davon: angesetzte Beratungen, die Vorgänge der letzten 24 Monate mit ihrem Ergebnis, eine Karte mit den Orten
@@ -397,3 +398,35 @@ ersten Laden der Flächen erscheinen die Verweise auf den anderen Seiten mit dem
 
 **Suchmaschinen:** In der Sitemap stehen Stadtteile ab drei Vorgängen, alle anderen Seiten und die Folgeseiten tragen
 `noindex`.
+
+## 9. Seiten je Thema
+
+Issue #2032 · Code: `insight_core/services/themen.py` (Regeln), `themenseiten.py`, `vorgangsauswahl.py`, `views/topics.py`
+
+`/insight/k/<slug>/themen/` nennt die Themen einer Kommune, `/insight/k/<slug>/themen/<thema>/` zeigt eines davon:
+angesetzte Beratungen und die Vorgänge der letzten 24 Monate mit ihrem Ergebnis. Unter `…/feed.atom` gibt es den Feed
+dazu. Dorthin führen die Startseite der Kommune und die Angaben am Vorgang.
+
+**Zuordnung:** feste Regeln am Titel, kein Sprachmodell. `finde(titel)` nennt höchstens drei der 16 Themen, die mit den
+meisten Nennungen zuerst, und die Wörter, die dafür sprechen. Diese stehen als Begründung am Vorgang („Im Titel: Radweg“).
+Nicht zählen:
+
+- Straßennamen („Schulstraße“, „Kanalstraße 12“)
+- Namen von Ausschüssen, Ämtern und Fraktionen („Schulausschuss“, „Amt für Umwelt“, „Tierschutzpartei“). Fachämter und
+  Beiräte zählen („KI im Jugendamt“, „Einrichtung eines Inklusionsbeirates“), dort geht es meist um die Sache selbst
+- Formalien („Umbesetzung im Schulausschuss“, Niederschriften, Tagesordnungen)
+
+Ein Vorgang ohne passendes Wort hat kein Thema; an 34.000 Titeln aus 16 Kommunen gemessen betrifft das rund vier von zehn,
+darunter Formalien, reine Ortsangaben und Titel ohne Sachwort. Er bleibt über Suche und Vorgangsliste erreichbar.
+
+**Regeln ändern:** Wortanfänge in `THEMEN` ergänzen (Schreibweise im Kopf von `themen.py`), den Titel als Fall in
+`test_themen_im_titel` aufnehmen und die Regel an echten Titeln mehrerer Kommunen prüfen. Kurze Wortanfänge treffen
+schnell Fremdes: „ring“ steckt in „Monitoring“, „nachhaltig“ sagt nichts über das Klima.
+
+**Seiten:** Eine Kommune hat Themenseiten samt Übersicht, sobald mindestens drei Themen je fünf Vorgänge haben; mit
+weniger Themen gibt es auch keine einzelnen Seiten. Alles andere antwortet mit 404, und nichts verlinkt dorthin. Einen
+Schalter gibt es nicht.
+
+**Zeitplan und Suchmaschinen:** wie bei den Stadtteilen. `themen_zuordnen` rechnet stündlich und merkt sich nur Kennungen,
+die Seiten lesen frisch über die öffentlichen Selektoren. In der Sitemap stehen die Themen mit eigener Seite, Folgeseiten
+tragen `noindex`.

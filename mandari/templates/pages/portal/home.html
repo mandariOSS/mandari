@@ -88,6 +88,17 @@ die Nachbarschaft. Jede Liste ist eine Karte (.abschnitt, Issue #1967), keine ZÃ
     </div></div>
 </c-insight.band>
 
+{% if themen %}
+<c-insight.band aria-labelledby="nach-thema">
+    <h2 id="nach-thema" class="abschnitt-titel">Nach Thema</h2>
+    <ul class="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-[0.95rem]">
+        {% for eintrag in themen %}
+        <li><a href="{% url 'insight_core:insight:portal_topic' slug=active_body.slug thema=eintrag.slug %}" class="inline-flex items-center min-h-8 pointer-coarse:min-h-11 font-medium text-gray-900 dark:text-white underline underline-offset-4 decoration-gray-400 hover:decoration-primary-600">{{ eintrag.name }}</a></li>
+        {% endfor %}
+    </ul>
+</c-insight.band>
+{% endif %}
+
 <c-insight.band ton="grau" aria-labelledby="in-ihrer-naehe">
     {# Ab lg Satz links, Adressfeld rechts: das Band nutzt die Breite statt einer leeren rechten HÃ¤lfte (Issue #841) #}
     <div class="grid gap-x-12 gap-y-5 lg:grid-cols-2 lg:items-end">

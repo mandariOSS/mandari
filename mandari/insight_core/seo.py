@@ -789,6 +789,39 @@ def get_district_list_seo(request: HttpRequest, body: Any) -> SEOContext:
     )
 
 
+def get_topic_list_seo(request: HttpRequest, body: Any) -> SEOContext:
+    """SEO der Übersicht aller Themen einer Kommune (Issue #2032)."""
+    kommune = _kommune(body)
+    titel = f"Themen in {kommune}"
+    canonical = build_canonical_url(request)
+    return SEOContext(
+        title=seitentitel([f"{titel}: Vorhaben und Beschlüsse", titel], titel),
+        description=beschreibung(
+            f"Worüber berät {kommune}? Vorgänge und Beschlüsse nach Themen, von Kita und Schule bis Radverkehr."
+        ),
+        canonical_url=canonical,
+        breadcrumbs=brotkrumen(body, "Themen", canonical),
+    )
+
+
+def get_topic_seo(request: HttpRequest, body: Any, name: str, satz: str, anzahl: int) -> SEOContext:
+    """SEO der Seite eines Themas (Issue #2032): „Kita und Schule: Vorhaben und Beschlüsse, Münster“."""
+    kommune = _kommune(body)
+    canonical = build_canonical_url(request)
+    krumen = brotkrumen(body, name, canonical)
+    uebersicht = reverse("insight_core:insight:portal_topic_list", kwargs={"slug": body.slug})
+    krumen.insert(-1, ("Themen", _absolut(uebersicht)))
+    return SEOContext(
+        title=seitentitel([f"{name}: Vorhaben und Beschlüsse", name], name, kommune),
+        description=beschreibung(
+            f"{name} in {kommune}: {satz}.",
+            f"{anzahl} Vorgänge aus den letzten zwei Jahren mit Terminen und Ergebnissen.",
+        ),
+        canonical_url=canonical,
+        breadcrumbs=krumen,
+    )
+
+
 def get_district_seo(request: HttpRequest, body: Any, name: str, anzahl: int) -> SEOContext:
     """SEO der Seite eines Stadtteils (Issue #2030): „Hiltrup: Vorhaben und Beschlüsse, Münster“."""
     kommune = _kommune(body)

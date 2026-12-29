@@ -127,6 +127,7 @@ from .subscriptions import (
     manage_subscription,
     unsubscribe,
 )
+from .topics import portal_topic, portal_topic_feed, portal_topic_list
 from .vorgang_abo import (
     vorgang_abo_abmelden,
     vorgang_abo_alle_abmelden,
@@ -163,6 +164,9 @@ __all__ = [
     "portal_district",
     "portal_district_feed",
     "portal_district_list",
+    "portal_topic",
+    "portal_topic_feed",
+    "portal_topic_list",
     "portal_entry",
     "portal_list",
     "PublicProtocolDetailView",

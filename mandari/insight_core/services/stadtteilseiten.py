@@ -5,14 +5,13 @@ Seiten je Stadtteil im Bürgerportal (Issue #2030): „Was steht in Hiltrup an, 
 - ``gliederung``: die Stadtteile einer Kommune aus den Flächen (``Stadtteilflaeche``). OpenStreetMap führt je Kommune
   eine oder zwei Ebenen (9 und 10). Stadtteile sind die Ebene mit den meisten Flächen, Stadtbezirke die Ebene 9
   darüber, falls es sie gibt. Gemarkungen und Flächen ohne Ebene (Wohnplätze) zählen nicht.
-- ``zuordnung``: Vorgänge der letzten ``ZEITRAUM_MONATE`` je Stadtteil nach dem Titel, sonst nach ihren Orten
+- ``zuordnung``: Vorgänge der letzten 24 Monate je Stadtteil nach dem Titel, sonst nach ihren Orten
   (``PaperLocation``, Regeln an ``zuordnen``). Vorberechnet (``schedules.stadtteile_zuordnen``), sonst rechnet der
   erste Abruf.
-- ``inhalt``: was auf der Seite eines Stadtteils steht.
+- ``orte``: Punkte der Karte zu den Vorgängen einer Seite.
 - ``bezirksgremium``: Bezirksvertretung bzw. Ortsbeirat des Stadtteils über den Namen.
 
-Zwischengespeichert sind nur Kennungen. Seiten und Feed lesen die Vorgänge bei jedem Aufruf über die öffentlichen
-Selektoren: Was die Kommune zurücknimmt, verschwindet sofort.
+Was auf der Seite steht und wie die Zuordnung gemerkt wird: ``services/vorgangsauswahl.py`` (wie bei den Themen).
 """
 
 from __future__ import annotations
@@ -23,12 +22,9 @@ import uuid
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Any, Final
 
-from django.core.cache import cache
-from django.core.paginator import Page, Paginator
-from django.db.models import Q
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.text import slugify
@@ -45,14 +41,11 @@ from ..models import (
     PaperLocation,
     Stadtteilflaeche,
 )
-from . import fraktionskuerzel, kurzfassung, stadtteile
+from . import stadtteile, vorgangsauswahl
 from .beschlussliste import GRUPPE_BEZIRK, gremiengruppe
-from .ergebnis import Ergebnis, ergebnis
 from .paper_locations import point_key
+from .vorgangsauswahl import Verweis, Zuordnung
 
-#: So weit zurück reichen Zuordnung, Seite und Übersicht
-ZEITRAUM_MONATE: Final = 24
-_ZEITRAUM: Final = timedelta(days=731)
 #: Seiten gibt es nur für Kommunen mit so vielen zugeordneten Vorgängen, verteilt auf so viele Stadtteile
 MIN_VORGAENGE: Final = 60
 MIN_STADTTEILE: Final = 3
@@ -62,16 +55,10 @@ MIN_FUER_INDEX: Final = 3
 HOECHSTENS_AUS_DOKUMENT: Final = 3
 #: Ab so vielen beratenden Bezirken ist ein Vorgang stadtweit (wie ``orte_anzeige.MIN_BEZIRKE_STADTWEIT``)
 BEZIRKE_STADTWEIT: Final = 3
-#: So viele Vorgänge je Stadtteil merkt sich die Zuordnung (neueste zuerst)
-JE_STADTTEIL: Final = 400
-#: So viele angesetzte Beratungen stehen offen da, weitere zum Aufklappen; „Zuletzt“ blättert weiter
-ANGESETZT_OFFEN: Final = 10
-ZULETZT_JE_SEITE: Final = 20
 #: So viele Stadtteile nennen Startseite und Nachbarschaft
 EINSTIEGE_HOECHSTENS: Final = 12
-#: Der Zeitplan rechnet stündlich; fällt er aus, gilt die Zuordnung noch so lange (Sekunden)
-CACHE_SEKUNDEN: Final = 6 * 3600
-_CACHE_FASSUNG: Final = 1
+#: Name der Zuordnung im Zwischenspeicher
+_ART: Final = "stadtteile"
 
 _UMLAUTE: Final = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "Ä": "Ae", "Ö": "Oe", "Ü": "Ue", "ß": "ss"})
 #: Namen, die im Titel keinen Stadtteil meinen, auch wenn einer so heißt (gefaltet)
@@ -257,23 +244,11 @@ class Titelsuche:
 # =============================================================================
 
 
-@dataclass(frozen=True)
-class Zuordnung:
-    """Kennungen der Vorgänge je Stadtteil (Slug), neueste zuerst; ``anzahl`` ohne die Grenze ``JE_STADTTEIL``."""
+def genug(stand: Zuordnung) -> bool:
+    """Genug zugeordnet, damit sich Seiten je Stadtteil lohnen?"""
+    belegt = sum(1 for zahl in stand.anzahl.values() if zahl >= MIN_FUER_INDEX)
+    return stand.gesamt >= MIN_VORGAENGE and belegt >= MIN_STADTTEILE
 
-    vorgaenge: Mapping[str, Sequence[str]]
-    anzahl: Mapping[str, int]
-    #: Zahl der Vorgänge mit mindestens einem Stadtteil
-    gesamt: int
-
-    @property
-    def genug(self) -> bool:
-        """Genug zugeordnet, damit sich Seiten je Stadtteil lohnen?"""
-        belegt = sum(1 for zahl in self.anzahl.values() if zahl >= MIN_FUER_INDEX)
-        return self.gesamt >= MIN_VORGAENGE and belegt >= MIN_STADTTEILE
-
-
-_OHNE_ZUORDNUNG: Final = Zuordnung({}, {}, 0)
 
 Punkt = tuple[float, float]
 
@@ -329,23 +304,12 @@ def zuordnen(
         ziele = {slug for slug in ziele if any(kern[slug] <= bezirk for bezirk in lage.bezirke)}
         return ziele if len(ziele) <= HOECHSTENS_AUS_DOKUMENT else set()
 
-    kennungen: dict[str, list[str]] = defaultdict(list)
-    anzahl: dict[str, int] = defaultdict(int)
-    gesamt = 0
-    for kennung, titel in vorgaenge:
+    def ziele(kennung: Any, titel: str | None) -> set[str]:
         genannt, vielleicht = suche.finde(titel or "")
         lage = lagen.get(kennung, _OHNE_LAGE)
-        ziele = genannt or an(lage.sicher) or nach_dokument(lage) or vielleicht
-        for slug in ziele:
-            anzahl[slug] += 1
-            if len(kennungen[slug]) < JE_STADTTEIL:
-                kennungen[slug].append(str(kennung))
-        gesamt += bool(ziele)
-    return Zuordnung(dict(kennungen), dict(anzahl), gesamt)
+        return genannt or an(lage.sicher) or nach_dokument(lage) or vielleicht
 
-
-def _schluessel(body_id: Any) -> str:
-    return f"insight:stadtteilseiten:{_CACHE_FASSUNG}:{body_id}"
+    return vorgangsauswahl.sammeln((kennung, ziele(kennung, titel)) for kennung, titel in vorgaenge)
 
 
 def _bezirksgremien(body: OParlBody) -> list[OParlOrganization]:
@@ -404,26 +368,16 @@ def _lagen(body: OParlBody, seit: datetime, gremien: Sequence[OParlOrganization]
 
 def berechnen(body: OParlBody) -> Zuordnung:
     """Zuordnung aus dem Bestand rechnen und zwischenspeichern."""
-    seit = timezone.now() - _ZEITRAUM
+    seit = timezone.now() - vorgangsauswahl.ZEITRAUM
     gremien = _bezirksgremien(body)
-    vorgaenge = (
-        ris_selectors.public_papers([body])
-        .filter(Q(date__gte=seit.date()) | Q(date__isnull=True, oparl_created__gte=seit))
-        .order_by("-date", "-oparl_created", "pk")
-        .values_list("pk", "name")
-    )
     stand = zuordnen(
         gliederung(body.pk),
         body.get_display_name(),
-        vorgaenge.iterator(),
+        vorgangsauswahl.vorgaenge_im_zeitraum(body, seit).iterator(),
         _lagen(body, seit, gremien),
         mit_bezirksgremien=bool(gremien),
     )
-    cache.set(
-        _schluessel(body.pk),
-        {"vorgaenge": stand.vorgaenge, "anzahl": stand.anzahl, "gesamt": stand.gesamt},
-        CACHE_SEKUNDEN,
-    )
+    vorgangsauswahl.merken(_ART, body.pk, stand)
     return stand
 
 
@@ -433,11 +387,11 @@ def zuordnung(body: OParlBody, *, rechnen: bool = True) -> Zuordnung:
     (Einstiege auf anderen Seiten) bleibt sie ohne Zwischenspeicher leer, statt deren Aufruf aufzuhalten.
     """
     if not gliederung(body.pk).stadtteile:
-        return _OHNE_ZUORDNUNG
-    gemerkt = cache.get(_schluessel(body.pk))
-    if isinstance(gemerkt, dict):
-        return Zuordnung(gemerkt["vorgaenge"], gemerkt["anzahl"], gemerkt["gesamt"])
-    return berechnen(body) if rechnen else _OHNE_ZUORDNUNG
+        return vorgangsauswahl.LEER
+    stand = vorgangsauswahl.gemerkt(_ART, body.pk)
+    if stand is None:
+        stand = berechnen(body) if rechnen else vorgangsauswahl.LEER
+    return stand
 
 
 def vorberechnen() -> int:
@@ -457,15 +411,6 @@ def vorberechnen() -> int:
 
 
 @dataclass(frozen=True)
-class Verweis:
-    """Ein Stadtteil in einer Auswahl: Name, Slug und Zahl seiner Vorgänge."""
-
-    name: str
-    slug: str
-    anzahl: int
-
-
-@dataclass(frozen=True)
 class Bezirk:
     """Ein Stadtbezirk der Übersicht mit seinen Stadtteilen; ohne Stadtbezirke ein Eintrag ohne Namen."""
 
@@ -473,9 +418,9 @@ class Bezirk:
     stadtteile: tuple[Verweis, ...]
 
 
-def verweise(body: OParlBody) -> list[Verweis]:
+def verweise(body: OParlBody, *, rechnen: bool = True) -> list[Verweis]:
     """Stadtteile mit Vorgängen nach Namen; leer, wenn die Kommune keine Seiten je Stadtteil hat."""
-    return _verweise(body, zuordnung(body))
+    return _verweise(body, zuordnung(body, rechnen=rechnen))
 
 
 def einstiege(body: OParlBody | None) -> list[Verweis]:
@@ -490,7 +435,7 @@ def einstiege(body: OParlBody | None) -> list[Verweis]:
 
 
 def _verweise(body: OParlBody, stand: Zuordnung) -> list[Verweis]:
-    if not body.slug or not stand.genug:
+    if not body.slug or not genug(stand):
         return []
     return [
         Verweis(stadtteil.name, stadtteil.slug, stand.anzahl[stadtteil.slug])
@@ -524,108 +469,7 @@ def seite_zum_namen(body: OParlBody, name: str) -> Verweis | None:
     return next((v for v in _verweise(body, zuordnung(body, rechnen=False)) if v.slug == slug), None)
 
 
-# =============================================================================
-# Seite eines Stadtteils
-# =============================================================================
-
-
-@dataclass
-class Eintrag:
-    """Ein Vorgang auf der Seite mit seiner nächsten oder letzten Beratung (ohne Beratung ohne ``zeitpunkt``)."""
-
-    vorgang: OParlPaper
-    zeitpunkt: datetime | None
-    gremium: str
-    ergebnis: Ergebnis | None
-    #: Zahl der Vorgänge mit gleichem Titel vom selben Tag, die dieser Eintrag vertritt (mit ihm)
-    gleiche: int = 1
-
-
-@dataclass
-class Inhalt:
-    #: Nur auf der ersten Seite; ``weitere``: angesetzte Beratungen über ``ANGESETZT_OFFEN`` hinaus
-    angesetzt: list[Eintrag]
-    weitere: list[Eintrag]
-    zuletzt: list[Eintrag]
-    #: Seite der Liste „Zuletzt“ (für die Seitenwahl)
-    seite: Page[Any]
-    #: Zahl der Vorgänge im Zeitraum
-    anzahl: int
-    #: Orte der gezeigten Vorgänge im Stadtteil mit Titel und Adresse der Vorgänge (für die Karte)
-    orte: list[dict[str, Any]]
-
-    @property
-    def mit_kurzfassung(self) -> bool:
-        return any(getattr(e.vorgang, "vorschau", "") for e in (*self.angesetzt, *self.weitere, *self.zuletzt))
-
-
-def vorgang_ids(body: OParlBody, stadtteil: Stadtteil) -> list[uuid.UUID]:
-    """Kennungen der Vorgänge des Stadtteils, neueste zuerst."""
-    return [uuid.UUID(kennung) for kennung in zuordnung(body).vorgaenge.get(stadtteil.slug, ())]
-
-
-#: Vorgang und die Beratung, mit der er in der Liste steht (ohne Beratung: ``None``)
-_Zeile = tuple[uuid.UUID, ris_selectors.ConsultationStep | None]
-
-
-def inhalt(body: OParlBody, stadtteil: Stadtteil, jetzt: datetime | None = None, *, seite: str | int = 1) -> Inhalt:
-    """
-    Angesetzte Beratungen (nächste zuerst) und zuletzt Beratenes (neuestes zuerst), jeder Vorgang einmal. Vorgänge mit
-    gleichem Titel zum selben Termin (ein Antrag und die Vorlage dazu) stehen als ein Eintrag da.
-    """
-    jetzt = jetzt or timezone.now()
-    daten = (
-        ris_selectors.public_papers([body])
-        .filter(pk__in=vorgang_ids(body, stadtteil))
-        .order_by("-date", "pk")
-        .values_list("pk", "name", "date")
-    )
-    verlaeufe = ris_selectors.public_consultation_history(kennung for kennung, _, _ in daten)
-    # Je Gruppe (Zeitpunkt, Titel): beide Listen sortieren nach dem Zeitpunkt
-    angesetzt: dict[tuple[str, str], list[_Zeile]] = defaultdict(list)
-    zuletzt: dict[tuple[str, str], list[_Zeile]] = defaultdict(list)
-    for kennung, name, datum in daten:
-        titel = " ".join((name or str(kennung)).casefold().split())
-        termine = [(s.date, s) for s in verlaeufe.get(kennung, []) if s.date is not None and not s.cancelled]
-        kommend = next(((beginn, s) for beginn, s in termine if beginn > jetzt), None)
-        if kommend is not None:
-            angesetzt[(kommend[0].isoformat(), titel)].append((kennung, kommend[1]))
-        elif termine:
-            beginn, schritt = termine[-1]
-            zuletzt[(timezone.localtime(beginn).date().isoformat(), titel)].append((kennung, schritt))
-        else:
-            zuletzt[(datum.isoformat() if datum else "", titel)].append((kennung, None))
-    blatt = Paginator(sorted(zuletzt, reverse=True), ZULETZT_JE_SEITE).get_page(seite)
-    oben = [angesetzt[gruppe] for gruppe in sorted(angesetzt)] if blatt.number == 1 else []
-    unten = [zuletzt[gruppe] for gruppe in blatt.object_list]
-
-    vorgaenge = ris_selectors.public_papers_by_ids([body], [k for zeilen in (*oben, *unten) for k, _ in zeilen])
-    fraktionskuerzel.anhaengen(vorgaenge.values())
-    kurzfassung.anhaengen(list(vorgaenge.values()))
-    kommende = [_eintrag(zeilen, vorgaenge) for zeilen in oben]
-    return Inhalt(
-        angesetzt=kommende[:ANGESETZT_OFFEN],
-        weitere=kommende[ANGESETZT_OFFEN:],
-        zuletzt=[_eintrag(zeilen, vorgaenge) for zeilen in unten],
-        seite=blatt,
-        anzahl=max(len(daten), zuordnung(body).anzahl.get(stadtteil.slug, 0)),
-        orte=_orte(stadtteil, vorgaenge),
-    )
-
-
-def _eintrag(zeilen: Sequence[_Zeile], vorgaenge: Mapping[uuid.UUID, OParlPaper]) -> Eintrag:
-    """Eintrag aus Vorgängen gleichen Titels: der mit Ergebnis vertritt die übrigen."""
-    kennung, schritt = next((zeile for zeile in zeilen if zeile[1] is not None and zeile[1].result), zeilen[0])
-    return Eintrag(
-        vorgang=vorgaenge[kennung],
-        zeitpunkt=schritt.date if schritt is not None else None,
-        gremium=(schritt.organization_name or "") if schritt is not None else "",
-        ergebnis=ergebnis(schritt.result) if schritt is not None else None,
-        gleiche=len(zeilen),
-    )
-
-
-def _orte(stadtteil: Stadtteil, vorgaenge: Mapping[uuid.UUID, OParlPaper]) -> list[dict[str, Any]]:
+def orte(stadtteil: Stadtteil, vorgaenge: Mapping[uuid.UUID, OParlPaper]) -> list[dict[str, Any]]:
     """Sichtbare Orte dieser Vorgänge, soweit sie im Stadtteil liegen, mit den Vorgängen dazu."""
     je_punkt: dict[tuple[float, float], dict[uuid.UUID, None]] = defaultdict(dict)
     for kennung, lat, lon in (
