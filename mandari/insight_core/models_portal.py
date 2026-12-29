@@ -20,7 +20,7 @@ from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.validators import FileExtensionValidator, RegexValidator, URLValidator
+from django.core.validators import FileExtensionValidator, MinValueValidator, RegexValidator, URLValidator
 from django.db import models
 
 from apps.common import schriften
@@ -332,6 +332,33 @@ class Kommunenportal(models.Model):
         help_text=(
             "Nur für Vorgaben, die sich oben nicht einstellen lassen. Regeln an Klassen der Vorlagen können nach einem "
             "Update ins Leere laufen; nach jeder Änderung die Barrierefreiheit prüfen."
+        ),
+    )
+
+    # KI-Assistent und Suche
+    ki_recherche = models.BooleanField(
+        "KI-Assistent",
+        default=False,
+        db_default=False,
+        help_text=(
+            "Besucher:innen stellen Fragen an die Ratsunterlagen der Kommune und bekommen Antworten mit Quellen. Der "
+            "Anbieter steht in den KI-Einstellungen; die Kommune nennt ihn in ihrer Datenschutzerklärung."
+        ),
+    )
+    ki_antworten_am_tag = models.PositiveIntegerField(
+        "Antworten am Tag",
+        default=200,
+        db_default=200,
+        validators=[MinValueValidator(1)],
+        help_text="Für alle Besucher:innen dieses Portals zusammen, getrennt vom gemeinsamen Bürgerportal.",
+    )
+    suche_bedeutung = models.BooleanField(
+        "Suche nach Bedeutung",
+        default=True,
+        db_default=True,
+        help_text=(
+            "Findet auch Vorgänge, die das Thema mit anderen Worten nennen, und zeigt ähnliche Vorgänge. Wirkt ab der "
+            "Freischaltung, vorher in der Vorschau."
         ),
     )
 

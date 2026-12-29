@@ -628,8 +628,9 @@ class ElasticsearchService:
         Gewichte der Rangfusion (Index mit 0 wird nur gezählt), ``kinds`` behält nur Gruppen dieser Arten
         (``paper``, ``meeting``, ``file``, ``person``, ``organization``) – so zählt ein Aufruf für alle Reiter.
         ``boost`` gewichtet nach dem Bezug einer Organisation (Work); die Treffermenge bleibt dieselbe.
-        ``hybrid`` mischt die Treffer nach Bedeutung dazu (Issue #1694); ``None`` folgt ``SUCHE_HYBRID``, ``True``
-        erzwingt es für Messungen (``suchqualitaet bedeutung``), soweit pgvector eingerichtet ist. Filter ohne
+        ``hybrid`` mischt die Treffer nach Bedeutung dazu (Issue #1694); ``None`` folgt dem Schalter am Portal der
+        Kommune bzw. ``SUCHE_HYBRID`` (``vektor.suche.aktiv``), ``True`` und ``False`` gehen ihnen vor: für Messungen
+        (``suchqualitaet bedeutung``) und die Vorschau eines Portals, soweit pgvector eingerichtet ist. Filter ohne
         Gegenstück in den Abschnitten (Gremium, Art) und „Neueste“ bleiben bei Wörtern.
 
         Dateien mit Vorgang stehen unter ihm, auch wenn der Vorgang selbst nicht trifft; Unterlagen ohne
@@ -678,14 +679,16 @@ class ElasticsearchService:
             ranked.hits_by_index[INDEX_FILES] = [
                 h for h in files if _datei_passt(h.get("_source") or {}, erlaubt, arten)
             ]
-        if hybrid is None:
-            hybrid = getattr(settings, "SUCHE_HYBRID", "aus") == "aktiv"
         mit_bedeutung = (
-            hybrid
+            hybrid is not False
             and bool(query)
             and sort == SORT_RELEVANCE
             and not (organization_name or paper_type or stand or file_paper_filter is not None)
         )
+        if mit_bedeutung and hybrid is None:
+            from insight_search.vektor import suche as vektorsuche
+
+            mit_bedeutung = vektorsuche.aktiv(body_ids if body_ids is not None else ([body_id] if body_id else None))
         bedeutung = self._bedeutung(query, body_id, body_ids, weights, date_from, date_to) if mit_bedeutung else []
         groups = self._groups(ranked, indexes, weights, sort, bedeutung)
         if kinds is not None:

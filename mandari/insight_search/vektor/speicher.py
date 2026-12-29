@@ -11,6 +11,9 @@ kleine Kommune auch ohne Index alle ihre Abschnitte exakt vergleichen, ohne die 
 Kommune filtern in derselben Abfrage (``hnsw.iterative_scan``): Ein Abschnitt, den die Anfrage nicht sehen darf, kommt
 nie aus der Datenbank.
 
+Eine Kommune kann einen eigenen Index bekommen (``index_der_kommune``, Epic #2040): Der gemeinsame liefert die nächsten
+Abschnitte aller Kommunen und siebt danach, bei wenigen Prozent Anteil bleiben so nur wenige Kandidaten übrig.
+
 Ohne PostgreSQL oder ohne Erweiterung ist ``verfuegbar()`` falsch; alle Aufrufer fallen dann auf Wörter zurück.
 """
 
@@ -82,6 +85,33 @@ def einrichten(cursor: Any) -> list[str]:
         schritte.append("HNSW-Index über die Vorzeichen-Bits angelegt")
     vergessen()
     return schritte
+
+
+def indexname(body_id: uuid.UUID) -> str:
+    return f"{INDEX}_{body_id.hex}"
+
+
+def index_der_kommune(cursor: Any, body_id: uuid.UUID) -> bool:
+    """
+    Eigener HNSW-Index über die Abschnitte einer Kommune, ohne die Tabelle zu sperren; ``False``, wenn es ihn gibt.
+
+    Nur außerhalb einer Transaktion (``CONCURRENTLY``). Einen abgebrochenen, ungültigen Index baut der Aufruf neu.
+    """
+    name = indexname(body_id)
+    cursor.execute(
+        "SELECT i.indisvalid FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid WHERE c.relname = %s", [name]
+    )
+    zeile = cursor.fetchone()
+    if zeile is not None and zeile[0]:
+        return False
+    if zeile is not None:
+        cursor.execute(f"DROP INDEX CONCURRENTLY IF EXISTS {name}")
+    # Kennung aus uuid.UUID, also nur Hexziffern und Striche
+    cursor.execute(
+        f"CREATE INDEX CONCURRENTLY {name} ON {TABELLE} USING hnsw (bits bit_hamming_ops) "
+        f"WITH (m = 16, ef_construction = 64) WHERE body_id = '{body_id}'::uuid"
+    )
+    return True
 
 
 def vergessen() -> None:
@@ -170,7 +200,11 @@ def _sichtbar(body_ids: Sequence[str] | None, organisation_id: uuid.UUID | None)
     else:
         bedingungen.append("(sichtbarkeit = 'oeffentlich' OR organisation_id = %s)")
         parameter.append(organisation_id)
-    if body_ids is not None:
+    if body_ids is not None and len(body_ids) == 1:
+        # Ein Vergleich statt ANY: So passt der eigene Index der Kommune (``index_der_kommune``)
+        bedingungen.append("body_id = %s::uuid")
+        parameter.append(str(body_ids[0]))
+    elif body_ids is not None:
         bedingungen.append("body_id = ANY(%s::uuid[])")
         parameter.append([str(kennung) for kennung in body_ids])
     return " AND ".join(bedingungen), parameter
@@ -263,6 +297,16 @@ def schwerpunkt_des_vorgangs(vorgang_id: uuid.UUID, *, abschnitte: int = 6) -> l
     werte = [float(teil) for teil in str(zeile[0]).strip("[]").split(",") if teil]
     laenge = sum(w * w for w in werte) ** 0.5
     return [w / laenge for w in werte] if laenge else None
+
+
+def stand_der_kommune(body_id: Any) -> tuple[int, int]:
+    """Abschnitte einer Kommune und davon noch ohne Vektor (Admin des Kommunenportals)."""
+    with connection.cursor() as cursor:
+        cursor.execute(
+            f"SELECT count(*), count(*) FILTER (WHERE modell = '') FROM {TABELLE} WHERE body_id = %s", [body_id]
+        )
+        gesamt, offen = cursor.fetchone()
+    return int(gesamt), int(offen)
 
 
 def kennzahlen() -> dict[str, Any]:

@@ -12,7 +12,7 @@ from typing import Any
 
 from django.conf import settings
 from django.db import DatabaseError
-from django.db.models import Sum
+from django.db.models import QuerySet, Sum
 from django.http import HttpRequest, JsonResponse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -21,32 +21,46 @@ from django.views.generic import TemplateView
 from apps.common.db_connections import is_pool_exhausted
 from apps.common.ki_anbieter import KiEndpunkt, KiHinweis, endpunkt_fuer_insight
 
+from ..kommunenportal import Portalgestaltung, assistent_an
 from ..models import (
     ChatUsage,
 )
+from ..portal import bedeutung_der_vorschau, get_portal
 from ..services import chat_guard, chat_nutzung
 from ._helpers import ActiveBodyRequiredMixin, get_active_body
 
 #: Sitzungsschlüssel der Einwilligung; der Wert ist die Kennung des Anbieters, für den sie gilt
 EINWILLIGUNG = "chat_consent"
+#: So lang darf eine Frage aus der Adresse sein (``?frage=``, Einstieg aus der Suche)
+FRAGE_HOECHSTENS = 500
+#: Antworten ohne Konto am Tag und in der Woche. Ein gebuchtes Portal hat ein eigenes Kontingent und auf der Domain
+#: der Kommune keine Konten; deshalb dort mehr
+GAST_GRENZEN = (5, 10)
+GAST_GRENZEN_IM_PORTAL = (20, 60)
 
 logger = logging.getLogger(__name__)
 
 
-def assistent_an() -> bool:
-    """Ob der KI-Assistent eingeschaltet ist (``INSIGHT_KI_ASSISTENT``, Issue #1767), unabhängig vom Endpunkt."""
-    return bool(getattr(settings, "INSIGHT_KI_ASSISTENT", True))
+def gebuchtes_portal(request: HttpRequest) -> Portalgestaltung | None:
+    """Gebuchtes Portal der Kommune, in dem die Anfrage läuft (Epic #2040); ``None`` im gemeinsamen Bürgerportal."""
+    portal = get_portal(request)
+    return portal.gestaltung if portal is not None else None
 
 
-def _assistent_endpunkt() -> KiEndpunkt | None:
-    """Endpunkt des KI-Assistenten; ``None``, wenn er abgeschaltet oder kein Endpunkt eingerichtet ist."""
-    return endpunkt_fuer_insight() if assistent_an() else None
+def _assistent_endpunkt(request: HttpRequest) -> KiEndpunkt | None:
+    """Endpunkt des KI-Assistenten; ``None``, wenn er hier abgeschaltet oder kein Endpunkt eingerichtet ist."""
+    return endpunkt_fuer_insight() if assistent_an(gebuchtes_portal(request)) else None
 
 
-def _ki_hinweis() -> KiHinweis | None:
+def _ki_hinweis(request: HttpRequest) -> KiHinweis | None:
     """Anbieter des KI-Assistenten (Anzeigename, Verarbeitungsort) aus der KI-Konfiguration; ohne Endpunkt ``None``."""
-    endpunkt = _assistent_endpunkt()
+    endpunkt = _assistent_endpunkt(request)
     return endpunkt.hinweis() if endpunkt is not None else None
+
+
+def assistent_verfuegbar(request: HttpRequest) -> bool:
+    """Beantwortet der KI-Assistent hier Fragen (eingeschaltet und Anbieter eingerichtet)?"""
+    return _assistent_endpunkt(request) is not None
 
 
 def _hat_einwilligung(request, hinweis: KiHinweis | None) -> bool:
@@ -77,10 +91,17 @@ class ChatView(ActiveBodyRequiredMixin, TemplateView):
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
         # Ohne freigegebenen Endpunkt kein Chat; Anbieter und Verarbeitungsort für die Einwilligung (Issue #950)
-        hinweis = _ki_hinweis()
+        hinweis = _ki_hinweis(self.request)
+        portal = gebuchtes_portal(self.request)
         ctx["ki_endpunkt"] = hinweis
-        ctx["ki_assistent_aus"] = not assistent_an()
+        ctx["ki_assistent_aus"] = not assistent_an(portal)
         ctx["has_chat_consent"] = _hat_einwilligung(self.request, hinweis)
+        # Datenschutzerklärung der Kommune im gebuchten Portal, sonst die der Plattform
+        ctx["datenschutz_url"] = (
+            portal.datenschutz_url if portal is not None and portal.datenschutz_url else ""
+        ) or f"{getattr(settings, 'MARKETING_URL', '')}/datenschutz/"
+        # Frage aus der Suche: nur vorausgefüllt, gesendet wird sie von Hand. Sonst löste jeder Link eine Antwort aus
+        ctx["frage"] = " ".join(self.request.GET.get("frage", "").split())[:FRAGE_HOECHSTENS]
 
         from ..seo import get_page_seo
 
@@ -106,9 +127,11 @@ def _check_rate_limit(request) -> tuple[bool, dict]:
     Check rate limits for chat usage.
 
     Tiers:
-        Anonymous:    5/day,  10/week  (tracked by IP + session)
+        Anonymous:    5/day,  10/week  (tracked by IP + session), in a booked portal 20/day, 60/week
         Registered:  25/day, 100/week  (tracked by user_id)
         Staff:       unlimited
+
+    Usage in a booked portal (Epic #2040) and in the shared portal is counted separately.
 
     Returns:
         (is_allowed, info_dict) where info_dict has remaining_today, remaining_week, resets_at
@@ -119,6 +142,8 @@ def _check_rate_limit(request) -> tuple[bool, dict]:
     tomorrow = today_start + timedelta(days=1)
 
     user = request.user if request.user.is_authenticated else None
+    portal = gebuchtes_portal(request)
+    nutzung = _nutzung_im(portal).filter(filter_result="passed")
 
     # Staff: unlimited
     if user and user.is_staff:
@@ -127,24 +152,20 @@ def _check_rate_limit(request) -> tuple[bool, dict]:
     if user:
         # Registered user
         day_limit, week_limit = 25, 100
-        day_count = ChatUsage.objects.filter(user=user, created_at__gte=today_start, filter_result="passed").count()
-        week_count = ChatUsage.objects.filter(user=user, created_at__gte=week_start, filter_result="passed").count()
+        day_count = nutzung.filter(user=user, created_at__gte=today_start).count()
+        week_count = nutzung.filter(user=user, created_at__gte=week_start).count()
     else:
         # Anonymous: check both IP and session, use the stricter count
-        day_limit, week_limit = 5, 10
+        day_limit, week_limit = GAST_GRENZEN if portal is None else GAST_GRENZEN_IM_PORTAL
         ip = _get_client_ip(request)
         session_key = request.session.session_key or ""
 
-        ip_day = ChatUsage.objects.filter(ip_address=ip, created_at__gte=today_start, filter_result="passed").count()
-        ip_week = ChatUsage.objects.filter(ip_address=ip, created_at__gte=week_start, filter_result="passed").count()
+        ip_day = nutzung.filter(ip_address=ip, created_at__gte=today_start).count()
+        ip_week = nutzung.filter(ip_address=ip, created_at__gte=week_start).count()
 
         if session_key:
-            sess_day = ChatUsage.objects.filter(
-                session_key=session_key, created_at__gte=today_start, filter_result="passed"
-            ).count()
-            sess_week = ChatUsage.objects.filter(
-                session_key=session_key, created_at__gte=week_start, filter_result="passed"
-            ).count()
+            sess_day = nutzung.filter(session_key=session_key, created_at__gte=today_start).count()
+            sess_week = nutzung.filter(session_key=session_key, created_at__gte=week_start).count()
             day_count = max(ip_day, sess_day)
             week_count = max(ip_week, sess_week)
         else:
@@ -162,6 +183,29 @@ def _check_rate_limit(request) -> tuple[bool, dict]:
     }
 
 
+def _nutzung_im(portal: Portalgestaltung | None) -> QuerySet[ChatUsage]:
+    """Nutzung im gebuchten Portal bzw. im gemeinsamen Bürgerportal; beide haben getrennte Grenzen."""
+    if portal is None:
+        return ChatUsage.objects.filter(kommunenportal__isnull=True)
+    return ChatUsage.objects.filter(kommunenportal=portal.kennung)
+
+
+def _kontingent_erschoepft(portal: Portalgestaltung) -> bool:
+    """
+    Hat das gebuchte Portal seine Antworten für heute verbraucht (``Kommunenportal.ki_antworten_am_tag``)?
+
+    Gezählt werden gebuchte Antworten mit mindestens einem Modellaufruf. Gerade laufende zählen noch nicht: Das
+    Kontingent wird höchstens um die Antworten überschritten, die zugleich laufen dürfen.
+    """
+    antworten = chat_nutzung.antworten_heute(portal.kennung)
+    if antworten < portal.ki_antworten_am_tag:
+        return False
+    logger.warning(
+        "KI-Assistent: Tageskontingent des Kommunenportals %s erreicht (%d Antworten)", portal.kennung, antworten
+    )
+    return True
+
+
 def _tagesgrenze(name: str, standard: int) -> int:
     try:
         return max(1, int(getattr(settings, name, standard)))
@@ -171,19 +215,20 @@ def _tagesgrenze(name: str, standard: int) -> int:
 
 def _tagesobergrenze_erreicht(aufrufe_vorbelegt: int = 0, token_vorbelegt: int = 0) -> bool:
     """
-    Kostenbremse (Issue #899): Tagesobergrenze für alle Antworten des KI-Assistenten zusammen.
+    Kostenbremse (Issue #899): Tagesobergrenze für alle Antworten im gemeinsamen Bürgerportal zusammen. Gebuchte
+    Portale haben ihr eigenes Kontingent (``_kontingent_erschoepft``).
 
-    Summiert Modellaufrufe und Token aller Chat-Nutzungen seit Mitternacht (Ortszeit), egal von wem. Ist
+    Summiert Modellaufrufe und Token dieser Chat-Nutzungen seit Mitternacht (Ortszeit), egal von wem. Ist
     ``INSIGHT_CHAT_DAILY_MAX_CALLS`` oder ``INSIGHT_CHAT_DAILY_MAX_TOKENS`` erreicht, geht bis zum nächsten Tag keine
     Anfrage mehr an den Anbieter. Die Grenzen je Besucher und Konto (``_check_rate_limit``) lassen sich über viele
     Adressen und Konten umgehen; diese nicht. Eine laufende Antwort kann sie um höchstens eine Antwort überschreiten.
 
-    Gebucht wird erst nach der Antwort. Damit das auch für gleichzeitige Anfragen gilt, zählen die anderen gerade
+    Gebucht wird erst nach der Antwort. Damit das auch für gleichzeitige Anfragen gilt, zählen die anderen dort gerade
     laufenden Antworten mit ihrem höchsten möglichen Verbrauch mit (``aufrufe_vorbelegt``, ``token_vorbelegt`` aus
     ``chat_guard.platz_belegen``).
     """
     beginn = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)
-    summen = ChatUsage.objects.filter(created_at__gte=beginn).aggregate(aufrufe=Sum("rounds"), token=Sum("tokens_used"))
+    summen = _nutzung_im(None).filter(created_at__gte=beginn).aggregate(aufrufe=Sum("rounds"), token=Sum("tokens_used"))
     aufrufe = (summen["aufrufe"] or 0) + aufrufe_vorbelegt
     token = (summen["token"] or 0) + token_vorbelegt
     max_aufrufe = _tagesgrenze("INSIGHT_CHAT_DAILY_MAX_CALLS", 500)
@@ -224,7 +269,7 @@ def chat_message(request):
 
     # 2. Handle consent-set request: gilt nur für den aktuell eingerichteten Anbieter. Der Endpunkt wird je
     # Anfrage genau einmal aufgelöst; Einwilligung und KI-Aufruf beziehen sich auf denselben Endpunkt.
-    endpunkt: KiEndpunkt | None = _assistent_endpunkt()
+    endpunkt: KiEndpunkt | None = _assistent_endpunkt(request)
     hinweis = endpunkt.hinweis() if endpunkt is not None else None
     if data.get("consent") is True:
         if hinweis is None:
@@ -298,6 +343,8 @@ def _anfrage_pruefen(
     user: Any,
 ) -> JsonResponse:
     """Schritte 4 und 5: Nutzungsgrenze und Inhaltsfilter, danach ein Platz für die laufende Antwort."""
+    portal = gebuchtes_portal(request)
+    kennung = portal.kennung if portal is not None else None
     # 4. Check rate limit
     is_allowed, rate_info = _check_rate_limit(request)
     if not is_allowed:
@@ -308,12 +355,15 @@ def _anfrage_pruefen(
             user=user,
             filter_result="passed",
             tokens_used=0,
+            kommunenportal_id=kennung,
         )
         msg = "Tageslimit erreicht."
-        if not user:
+        if not user and portal is None:
             msg += " Erstellen Sie ein kostenloses Konto für mehr Anfragen."
         elif rate_info["remaining_week"] <= 0:
             msg = "Wochenlimit erreicht. Bitte versuchen Sie es nächste Woche erneut."
+        elif portal is not None:
+            msg += " Morgen können Sie wieder fragen."
         return JsonResponse(
             {
                 "error": "rate_limited",
@@ -336,6 +386,7 @@ def _anfrage_pruefen(
             user=user,
             filter_result=filter_result["filter_result"],
             tokens_used=0,
+            kommunenportal_id=kennung,
         )
         return JsonResponse(
             {
@@ -350,7 +401,7 @@ def _anfrage_pruefen(
 
     # Platz für die laufende Antwort: Die Kostenbremse rechnet die anderen laufenden Antworten mit ein, und mehr
     # als ``INSIGHT_CHAT_MAX_CONCURRENT`` laufen nicht zugleich
-    platz = chat_guard.platz_belegen()
+    platz = chat_guard.platz_belegen(gebucht=portal is not None)
     if platz is None:
         return JsonResponse(
             {
@@ -378,8 +429,13 @@ def _antworten(
     platz: chat_guard.Platz,
 ) -> JsonResponse:
     """Kostenbremse, dann Schritte 6 bis 9: Antwort über den Anbieter, Verbrauch buchen, Antwort ausliefern."""
-    # Kostenbremse: Tagesobergrenze aller Antworten zusammen, gebuchte und gerade laufende
-    if _tagesobergrenze_erreicht(platz.aufrufe_vorbelegt, platz.token_vorbelegt):
+    # Kostenbremse: Kontingent des gebuchten Portals, sonst die Tagesobergrenze aller Antworten zusammen
+    portal = gebuchtes_portal(request)
+    if (
+        _kontingent_erschoepft(portal)
+        if portal is not None
+        else _tagesobergrenze_erreicht(platz.aufrufe_vorbelegt, platz.token_vorbelegt)
+    ):
         return JsonResponse(
             {
                 "error": "daily_budget_reached",
@@ -404,6 +460,7 @@ def _antworten(
                 prompt_tokens=prompt_tokens,
                 completion_tokens=completion_tokens,
                 rounds=min(rounds, 32767),
+                kommunenportal_id=portal.kennung if portal is not None else None,
             )
         except DatabaseError as exc:
             # Ohne Nutzerdaten: weder Frage noch Sitzung, Adresse oder Konto
@@ -429,6 +486,7 @@ def _antworten(
             history=history,
             body_id=body_id,
             endpunkt=endpunkt,
+            bedeutung=bedeutung_der_vorschau(request, body_id),
         )
     except ValueError as e:
         # Anbieter nicht eingerichtet oder ohne Antwort. Liefen schon Modellaufrufe, zählen sie trotzdem
