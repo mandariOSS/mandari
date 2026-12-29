@@ -1267,8 +1267,8 @@ class OParlAgendaItem(SourceDeletionModel):
     name = models.TextField(blank=True, null=True)
     public = models.BooleanField(default=True)
     result = models.TextField(blank=True, null=True)
-    # Nennt die Quelle kein Ergebnis, liest der Ingestor den Beschlusssatz aus dem Text der Beschlussdatei, die sie am
-    # Punkt mitliefert (``mandari_oparl.beschlussdatei``, Issue #2041).
+    # Nennt die Quelle kein Ergebnis, liest der Ingestor es aus dem Text der Beschlussdatei oder aus ``resolutionText``,
+    # wenn sie eins davon am Punkt mitliefert (``mandari_oparl.beschlussdatei``, Issue #2041).
     result_from_file = models.BooleanField(
         "Ergebnis aus der Beschlussdatei",
         default=False,

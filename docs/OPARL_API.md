@@ -604,7 +604,7 @@ nicht in eingebetteten Datei-Objekten (Payload-Größe), und umfasst höchstens 
 | `mandari:cancelledNote` | Meeting | Absagevermerk aus dem Namen im Wortlaut der Quelle, etwa „Sitzung fällt aus und wurde auf den 24.06. verlegt“; ohne Verwaltungsvermerke hinter einem senkrechten Strich |
 | `mandari:organizationNotPublished` | Meeting | Gremien, die die Quelle an der Sitzung nennt, aber nicht öffentlich ausgibt (etwa HTTP 401 auf das Objekt): die Adressen im Quellsystem. In `organization` stehen nur Gremien aus dem Bestand |
 | `mandari:protocolApproval` | Meeting | Genehmigung der veröffentlichten Niederschrift: `mode` (`follow_up`, `direct`), `date`, `meeting` (genehmigende Sitzung, nur wenn sie im Bestand ist) |
-| `mandari:resultFromFile` | AgendaItem | `true`, wenn die Quelle kein Ergebnis nennt und `result` der Beschlusssatz aus dem Text der Beschlussdatei ist, die sie am Tagesordnungspunkt mitliefert (more! rubin, etwa Darmstadt; `SCRAPER_SOURCES.md`, Abschnitt 6) |
+| `mandari:resultFromFile` | AgendaItem | `true`, wenn die Quelle kein Ergebnis nennt und `result` aus dem Text des Beschlusses gelesen ist, den sie am Tagesordnungspunkt mitliefert (Beschlussdatei bei more! rubin, etwa Darmstadt; `resolutionText` bei ALLRIS in Herzogenrath; `SCRAPER_SOURCES.md`, Abschnitt 6) |
 | `mandari:resolutionNumber` | AgendaItem | Beschlussnummer |
 | `mandari:vote` | AgendaItem | Abstimmung: `method`, `methodLabel`, `result`, `resultLabel`, `yes`, `no`, `abstain` |
 | `mandari:rollCall` | AgendaItem | Einzelstimmen (`name`, `vote`, `voteLabel`), nur bei namentlicher Abstimmung |

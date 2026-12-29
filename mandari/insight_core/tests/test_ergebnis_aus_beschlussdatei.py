@@ -130,6 +130,17 @@ def test_nachtragen_nimmt_zurueck_was_die_datei_nicht_mehr_sagt(vorgang: dict[st
     assert _stand()["1"] == (None, False, None)
 
 
+def test_nachtragen_liest_auch_den_beschlusstext(vorgang: dict[str, Any], body: OParlBody) -> None:
+    """ALLRIS (Herzogenrath) hängt keine Beschlussdatei an, das Ergebnis steht am Ende von ``resolutionText``."""
+    punkt = OParlAgendaItem.objects.get(pk=vorgang["offen"].pk)
+    punkt.raw_json["resolutionText"] = "Beschluss: Die Satzung wird beschlossen.\nAbstimmungsergebnis: 20 Ja-Stimmen"
+    punkt.save(update_fields=["raw_json"])
+
+    assert "davon geändert: 3" in _nachtragen("--kommune", str(body.pk))
+    assert _stand()["4"] == ("einstimmig angenommen (20 Ja-Stimmen)", True, "approved")
+    assert einordnen("einstimmig angenommen (20 Ja-Stimmen)") == "beschlossen"
+
+
 def test_ohne_ereignis_kein_ergebnis(vorgang: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> None:
     """Sonst fehlte das Ergebnis im Suchindex, und ein zweiter Lauf fände nichts mehr zu ändern."""
 

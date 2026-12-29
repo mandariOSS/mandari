@@ -560,10 +560,39 @@ seit Issue #122; die Kommune muss nichts freischalten.
   dazu seinen Titel oder eine Vorlagennummer. Teilabstimmungen, Änderungsanträge
   und Texte mit mehreren Beschlüssen ohne eindeutige Schlussabstimmung bleiben
   ohne Ergebnis
-  (`shared/mandari_oparl/beschlussdatei.py`). Die Regeln kennen die Textformen
-  aus Darmstadt: am Bestand vom 29.12.2026 gemessen 92 % der Punkte mit Vorlage
-  seit 2014. Andere Mandanten schreiben anders („Abstimmungsergebnis:
-  einstimmig“); vor einer Erweiterung am Bestand der Kommune messen. Den
+  (`shared/mandari_oparl/beschlussdatei.py`). In Darmstadt gelingt das bei 92 %
+  der Punkte mit Vorlage seit 2014 (Bestand vom 29.12.2026).
+  Die übrigen Mandanten (Castrop-Rauxel, Gladbeck, Mettmann, Ochtrup, Altenbeken,
+  Kreis Recklinghausen, Regionalverband Ruhr) und Herzogenrath (ALLRIS, dort in
+  `resolutionText`) nennen das Ergebnis in einer festen Formel:
+  „Abstimmungsergebnis: 20 Ja-Stimmen, 12 Nein-Stimmen“, „Der Kreistag
+  beschließt einstimmig: …“, „nimmt den Bericht zur Kenntnis“. Sie liest
+  `shared/mandari_oparl/abstimmungsformel.py` und gibt einen kurzen Text aus wie
+  „mehrheitlich angenommen (20 Ja-Stimmen, 12 Nein-Stimmen)“.
+  „Einstimmig“ sagt allein nichts über den Ausgang. Was entschieden wurde, liest
+  `shared/mandari_oparl/entscheidungssatz.py` aus dem Beschluss davor:
+
+  | Beschluss und Abstimmung | Ergebnis |
+  | --- | --- |
+  | „Dem Antrag wird nicht zugestimmt.“ einstimmig | einstimmig abgelehnt |
+  | „Der Anregung wird nicht gefolgt.“ 14 Ja, 2 Nein | mehrheitlich abgelehnt (14 Stimmen für die Ablehnung, 2 dagegen) |
+  | „Die Vorlage wird in den Rat verwiesen.“ einstimmig | einstimmig in den Rat verwiesen |
+  | „Der Punkt wird auf die nächste Sitzung verschoben.“ | auf die nächste Sitzung vertagt |
+  | „Der Ausschuss empfiehlt einstimmig, den Antrag abzulehnen.“ | einstimmig Ablehnung empfohlen |
+
+  Ohne Ergebnis bleiben Änderungsanträge, abgelehnte Anträge zu einer Vorlage
+  (die Vorlage selbst ist damit nicht abgelehnt), mehrere Abstimmungen mit
+  verschiedenem Ausgang und Beschlüsse, die teils zustimmen und teils ablehnen.
+  Zurückgewiesene Stellungnahmen zu einem Plan ändern nichts am Beschluss über den
+  Plan. more! rubin liefert Beschlüsse von vor 2014 durchgehend kleingeschrieben;
+  aus ihnen nennt das Ergebnis nur „in den Ausschuss“, nicht dessen Namen.
+
+  In Herzogenrath nennt die Quelle zu rund 6.660 Punkten selbst ein Ergebnis. Der
+  Vergleich: 79 % gleich, 6 % „zur Kenntnis genommen“ statt „beschlossen“ oder
+  umgekehrt, 14 % leer. In 35 Fällen steht dort „beschlossen“ oder „zur Kenntnis
+  genommen“, im Text aber eine Ablehnung: Die Quelle meint den Beschluss, den
+  Antrag abzulehnen. Ihre eigene Angabe geht immer vor.
+  Weitere Schreibweisen vor einer Erweiterung am Bestand der Kommune messen. Den
   vorhandenen Bestand trägt ohne einen Abruf nach:
   `manage.py ergebnisse_aus_beschlussdateien --kommune <Kennung>` (vorher mit
   `--nur-zaehlen`).

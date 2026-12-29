@@ -99,7 +99,7 @@ class ProcessedAgendaItem(ProcessedEntity):
     name: str | None = None
     public: bool = True
     result: str | None = None
-    # ``result`` stammt aus dem Text der Beschlussdatei, nicht aus der Angabe der Quelle (``beschlussdatei``)
+    # ``result`` stammt aus dem Text des Beschlusses, nicht aus der Angabe der Quelle (``beschlussdatei``)
     result_from_file: bool = False
     resolution_text: str | None = None
     meeting_external_id: str | None = None

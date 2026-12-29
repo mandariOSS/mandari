@@ -8,12 +8,16 @@ der Beschlussdatei des Punkts, deren Text die Quelle in ``AgendaItem.resolutionF
 Gegenstimmen: AfD“). Es braucht keinen Abruf, und eine Angabe der Quelle in ``result`` geht immer vor. ``ergebnistext``
 liefert den geltenden Text mit seiner Herkunft; die Spalte ``result_from_file`` hält sie fest.
 
-Zwei Formen:
+Drei Formen:
 
 - **Vorlage mit Beschlussfeld** (Magistrat): „Beschluss des Magistrats vom 04.11.2026 Der Vorlage wird zugestimmt.
   Begründung …“. Das Datum muss der Tag der Sitzung sein; andere Daten sind Verweise auf frühere Beschlüsse.
 - **Auszug aus der Niederschrift** (alle übrigen Gremien): „Punkt 18: <Titel> (V-Nr. 2026/0289) <Text>“. Nummer und Titel
   (oder die Vorlagennummer hinter dem Titel) müssen zum Punkt passen.
+- **Auszug mit fester Formel** (Castrop-Rauxel, Gladbeck, Mettmann, Regionalverband Ruhr …): „TOP 7. <Titel> … Abstimmungs-
+  ergebnis: einstimmig“ oder „Der Kreistag beschließt einstimmig: …“ (``abstimmungsformel``). Ob damit die Sache
+  beschlossen, abgelehnt, vertagt oder verwiesen ist, sagt der Beschluss davor (``entscheidungssatz``). Dieselbe Formel
+  steht bei ALLRIS am Ende von ``resolutionText`` (Herzogenrath); ``ergebnistext`` liest auch diesen Text.
 
 Der Auszug enthält oft die ganze Aussprache. Es zählt deshalb nur ein Satz, der die Entscheidung förmlich feststellt, mit
 den Stimmen dahinter. Lieber kein Ergebnis als ein falsches, leer bleibt deshalb:
@@ -31,6 +35,8 @@ from collections.abc import Mapping
 from datetime import date, datetime
 from typing import Any, Final
 from zoneinfo import ZoneInfo
+
+from mandari_oparl.abstimmungsformel import ergebnis_aus_formel
 
 #: Längster Text einer Datei, der gelesen wird (Zeichen); Vorlagen mit Begründung haben selten mehr als 60.000. Ein
 #: längerer liefert kein Ergebnis: Im abgeschnittenen Teil könnte ein weiterer Beschluss stehen
@@ -54,6 +60,16 @@ _BESCHLUSSFELD: Final = re.compile(
 )
 #: „Punkt 18:“ am Anfang des Auszugs
 _PUNKT: Final = re.compile(r"\W*Punkt\s+(\d+(?:\.\w+)*)\.?\s*:\s*")
+#: „TOP 7. “, „I.9 “, „13.c. “, „16a. “ am Anfang des Auszugs mit fester Formel
+_NUMMER: Final = re.compile(r"\W*(?:TOP\s+)?(?:[IVX]+\.)?(\d+[a-z]?(?:\.\w{1,3})*)\.{0,2}\s+")
+#: Der Anfang des Titels (Buchstaben und Ziffern) muss im Kopf des Auszugs stehen; dahinter kürzt oder ergänzt die Quelle
+_TITEL_ANFANG: Final = 30
+_TITEL_MIN: Final = 6
+_KOPF_MAX: Final = 500
+#: Die Datei enthält die ganze Sitzung („N I E D E R S C H R I F T über die Sitzung …“), nicht den einen Punkt
+_GANZE_NIEDERSCHRIFT: Final = re.compile(
+    r".*?\bN\s?i\s?e\s?d\s?e\s?r\s?s\s?c\s?h\s?r\s?i\s?f\s?t\s+über\s+die\s+(?:\w+\s+){0,3}Sitzung", re.IGNORECASE
+)
 #: „(V-Nr. 2026/0289)“, „(V-Nr. SV-2026/0076)“, „(Vorlagen-Nr. 0089)“ hinter dem Titel
 _VORLAGENNUMMER: Final = re.compile(r"\((?:V|SV|Vorlagen?)\s?-\s?Nrn?\.?:?\s*[^()]{0,80}\)")
 #: Vermerke zwischen Titel und Text
@@ -198,7 +214,7 @@ def _hinter_titel(text: str, titel: str) -> str | None:
 def _aus_auszug(text: str, nummer: str, titel: str) -> str | None:
     """Text eines Auszugs („Punkt 18: Titel (V-Nr. …) …“) ohne Kopf; ``None``, wenn er nicht zum Punkt gehört."""
     kopf = _PUNKT.match(text)
-    if kopf is None or not nummer or kopf[1].lower() != nummer.strip().rstrip(".").lower():
+    if kopf is None or not nummer or kopf[1].lower() != nummer.lower():
         return None
     rest = text[kopf.end() :]
     hinter = _hinter_titel(rest, titel) if titel else None
@@ -210,6 +226,21 @@ def _aus_auszug(text: str, nummer: str, titel: str) -> str | None:
     if vorlage is not None and vorlage.start() <= 200 and not _FOERMLICH.search(hinter[: vorlage.start()]):
         return hinter[vorlage.end() :]
     return hinter
+
+
+def _aus_formel(text: str, nummer: str, titel: str) -> str | None:
+    """
+    Ergebnis eines Auszugs mit fester Formel; ``None``, wenn weder Nummer noch Titel zum Punkt passen.
+
+    Eines genügt: Titel im Auszug sind oft länger oder kürzer als am Punkt, manchmal steht eine Vorbemerkung davor.
+    """
+    kopf = _NUMMER.match(text)
+    gleiche_nummer = kopf is not None and bool(nummer) and kopf[1].casefold() == nummer.casefold()
+    anfang = _kern(titel)[:_TITEL_ANFANG]
+    gleicher_titel = len(anfang) >= _TITEL_MIN and anfang in _kern(text[:_KOPF_MAX])
+    if not (gleiche_nummer or gleicher_titel) or _GANZE_NIEDERSCHRIFT.match(text[:_KOPF_MAX]):
+        return None
+    return ergebnis_aus_formel(text, titel, nummer)
 
 
 def _aus_beschlussfeld(text: str, tag: date | None) -> str | None:
@@ -340,16 +371,25 @@ def ergebnis_aus_beschlussdatei(data: Mapping[str, Any], beginn: date | None = N
         return None
     text = _glatt(roh)
     titel = _glatt(str(data.get("name") or ""))
-    auszug = _aus_auszug(text, str(data.get("number") or ""), titel)
+    nummer = str(data.get("number") or "").strip().rstrip(".")
+    auszug = _aus_auszug(text, nummer, titel)
     if auszug is not None:
         return beschlusssatz(auszug, titel, mit_vorlage=bool(data.get("consultation")))
     if _PUNKT.match(text):
         return None
     feld = _aus_beschlussfeld(text, _tag(beginn))
-    return beschlusssatz(feld, titel, mit_vorlage=True) if feld is not None else None
+    return beschlusssatz(feld, titel, mit_vorlage=True) if feld is not None else _aus_formel(text, nummer, titel)
+
+
+def ergebnis_aus_beschlusstext(data: Mapping[str, Any]) -> str | None:
+    """Ergebnis aus der festen Formel in ``AgendaItem.resolutionText`` oder ``None`` (Regeln wie oben)."""
+    text = data.get("resolutionText")
+    if data.get("result") or data.get("public") is False or not isinstance(text, str) or len(text) > _TEXT_MAX:
+        return None
+    return ergebnis_aus_formel(_glatt(text), _glatt(str(data.get("name") or "")), str(data.get("number") or ""))
 
 
 def ergebnistext(data: Mapping[str, Any], beginn: date | None = None) -> tuple[Any, bool]:
-    """Geltender Ergebnistext eines OParl-``AgendaItem`` und ob er aus der Beschlussdatei stammt."""
-    aus_datei = ergebnis_aus_beschlussdatei(data, beginn)
+    """Geltender Ergebnistext eines OParl-``AgendaItem`` und ob er aus dem Text des Beschlusses stammt."""
+    aus_datei = ergebnis_aus_beschlussdatei(data, beginn) or ergebnis_aus_beschlusstext(data)
     return (aus_datei, True) if aus_datei is not None else (data.get("result"), False)
