@@ -3973,6 +3973,9 @@ class SyncOrchestrator:
                 # Sitzung nicht im Bestand (oder einer anderen Quelle): nicht gespeichert, der Lauf hält es fest
                 # (Issue #1025)
                 return False
+            if isinstance(entity.raw_json.get("resolutionFile"), dict):
+                # Einzeln gelistet fehlt der Tag der Sitzung, zu dem die Beschlussdatei passen muss (Issue #2041)
+                self.processor.set_result(entity, await self.storage.get_meeting_start(meeting_id))
             await self.storage.upsert_agenda_item(entity, meeting_id)
             metrics.record_entity_synced("agendaitem", body_name or "unknown")
             await self._store_agenda_item_files(entity, body_id, body_name)

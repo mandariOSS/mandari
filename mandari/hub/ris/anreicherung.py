@@ -91,11 +91,15 @@ def _publish(
     event_type: str,
     aggregate_type: str,
     rows: Sequence[tuple[uuid.UUID, Any, dict[str, Any]]],
+    *,
+    strict: bool = False,
 ) -> int:
     """
     Je Zeile (Kennung, Kommune, Nutzlast) ein öffentliches Ereignis mit der Quelle der Kommune als Mandant. Nennt die
     Quelle keinen Zeitstempel, rückt mit dem Ereignis auch ``modified`` der Ausgabe vor (``public_modified_at``): So
     finden Abnehmer mit ``modified_since`` die Änderung, und ``modified`` ändert sich nur mit einem Eintrag.
+
+    ``strict``: Scheitert ein Ereignis, scheitert auch die Änderung (Nachläufe, die sich wiederholen lassen).
     """
     sources: dict[Any, uuid.UUID | None] = {}
     written = 0
@@ -123,6 +127,8 @@ def _publish(
                 manager: Any = model._default_manager
                 manager.filter(pk__in=gemeldet, oparl_modified__isnull=True).update(public_modified_at=timezone.now())
     except Exception as exc:  # noqa: BLE001 – die Änderung gilt, nur ihr Ereignis fehlt
+        if strict:
+            raise
         logger.error("Ergänzung des Bestands ohne Ereignis im Journal (%s, %s)", event_type, type(exc).__name__)
         return 0
     return written
@@ -162,6 +168,9 @@ def agenda_items(item_ids: Iterable[Any]) -> int:
     """
     Ergebnis der Tagesordnungspunkte aus der Beschlussdatei nachgetragen oder geändert (``RESULT_FIELDS``): je
     öffentlichem, nicht gelöschtem Punkt ``ris.agendaitem.changed``. Rückgabe: Zahl der Ereignisse.
+
+    Ein Fehler geht an den Aufrufer: Ohne Ereignis bliebe das Ergebnis im Suchindex aus, und ein zweiter Lauf fände
+    nichts mehr zu ändern.
     """
     ids = _ids(item_ids)
     if not ids or not events_enabled():
@@ -186,4 +195,5 @@ def agenda_items(item_ids: Iterable[Any]) -> int:
             )
             for pk, body_id, meeting_id in rows
         ],
+        strict=True,
     )

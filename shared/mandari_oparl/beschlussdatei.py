@@ -32,7 +32,8 @@ from datetime import date, datetime
 from typing import Any, Final
 from zoneinfo import ZoneInfo
 
-#: Längster Text einer Datei, der gelesen wird (Zeichen); Vorlagen mit Begründung haben selten mehr als 60.000
+#: Längster Text einer Datei, der gelesen wird (Zeichen); Vorlagen mit Begründung haben selten mehr als 60.000. Ein
+#: längerer liefert kein Ergebnis: Im abgeschnittenen Teil könnte ein weiterer Beschluss stehen
 _TEXT_MAX: Final = 200_000
 #: Längstes Ergebnis (Zeichen); darüber ist es kein einzelner Beschlusssatz mehr
 _ERGEBNIS_MAX: Final = 400
@@ -127,15 +128,16 @@ _BERICHTET: Final = re.compile(
 _TAGESORDNUNGSTEIL: Final = re.compile(r"\bin\s+(?:den\s+)?(?:Teil\s+I|nicht-?\s?öffentlichen Teil)")
 #: Antrag zum Verfahren: Wird „der Antrag, die Vorlage zurückzustellen“, abgelehnt, ist über die Sache nichts gesagt
 _VERFAHRENSANTRAG: Final = re.compile(
-    r"\bAntrag\b[^.]*\b(?:zurückzustellen|abzusetzen|zu vertagen|zu verweisen|zurückzuverweisen)\b"
+    r"\bAntrag\b[^.]{0,200}\b(?:zurückzustellen|abzusetzen|zu vertagen|zu verweisen|zurückzuverweisen)\b"
     r"|\bAntrag\w*\s+(?:auf|zur)\s+(?:\w+\s+)?(?:Zurückstellung|Absetzung|Vertagung|Verweisung|Geschäftsordnung|Schluss|Ende)\b"
 )
 #: Vorspann eines Satzes, der zum Beschluss gehört („Bei Stimmenthaltung der SPD …“)
 _STIMMEN_VORAUS: Final = re.compile(r"\b(?:Bei|Gegen|Mit|Einstimmig|Mehrheitlich|Auf|Nach)\b")
-#: Teil der Sache: „Punkt 2“, „Nr. 25“, „den ersten Absatz“, „Produktbereich 1“
+#: Teil der Sache: „Punkt 2“, „Nr. 25“, „den ersten Absatz“, „Produktbereich 1“, „in Teilen zugestimmt“
 _TEIL: Final = re.compile(
     r"\b(?:Punkt(?:e|en|es|s)?|Nrn?\.|Ziffern?|Absatz|Satz|Teil|Produkt\w*|Buchstaben?|Abschnitt)\s+\d"
     r"|\b(?:ersten?|zweiten?|dritten?|letzten?)\s+(?:Absatz|Satz|Punkt|Teil)\b|\bPunkten\b"
+    r"|\b(?:in Teilen|zum Teil|teils|teilweise)\b"
 )
 #: Abstimmung nach Absätzen oder Punkten irgendwo im Text („Der 3. Absatz … wird mit Mehrheit abgelehnt“)
 _ABSCHNITTSWEISE: Final = re.compile(
@@ -144,8 +146,10 @@ _ABSCHNITTSWEISE: Final = re.compile(
 )
 #: Reste einer Stimmentabelle („FDP 4 - - UBWG 2 - -“): Der Satz ist nicht sauber abzugrenzen
 _TABELLE: Final = re.compile(r"\s-\s*-\s|\s-\s\d+\s|\s\d+\s-\s")
-#: Der Satz gilt der Vorlage selbst, auch geändert
-_VORLAGE_SELBST: Final = re.compile(r"\b[Dd](?:er|ie)\s+(?:\w+\s+){0,3}(?:Magistratsv|V)orlage\b")
+#: Der Satz gilt der Vorlage selbst, auch geändert, nicht einem Antrag dazu („Der Änderungsantrag zur Vorlage“)
+_VORLAGE_SELBST: Final = re.compile(
+    r"(?<!\bzu )(?<!\bin )(?<!\ban )\b[Dd](?:er|ie)\s+(?:(?!\w*[Aa]ntr[aä]g)\w+\s+){0,3}(?:Magistratsv|V)orlage\b"
+)
 #: Schlussabstimmung über die geänderte Fassung („dem so geänderten Antrag zuzustimmen“)
 _ENDFASSUNG: Final = re.compile(
     r"\b(?:geänderte|ergänzte|modifizierte|erweiterte)[nmrs]?\s+(?:\w+\s+)?(?:\w*[Vv]orlage|Antrag)"
@@ -208,16 +212,19 @@ def _aus_beschlussfeld(text: str, tag: date | None) -> str | None:
 
     Ohne ``tag`` (Punkt ohne seine Sitzung geliefert) zählt das Feld nur, wenn der Text ein einziges Datum nennt.
     """
+    koepfe = list(_BESCHLUSSFELD.finditer(text))
     felder = []
-    for feld in _BESCHLUSSFELD.finditer(text):
+    for stelle, kopf in enumerate(koepfe):
+        # Bis zum nächsten Kopf: Dahinter steht der Beschluss eines anderen Tages oder Gremiums
+        ende = koepfe[stelle + 1].start() if stelle + 1 < len(koepfe) else len(text)
         try:
-            felder.append((date(int(feld[3]), int(feld[2]), int(feld[1])), feld.end()))
+            felder.append((date(int(kopf[3]), int(kopf[2]), int(kopf[1])), text[kopf.end() : ende]))
         except ValueError:
             continue
     if tag is None and len({datum for datum, _ in felder}) == 1:
         tag = felder[0][0]
-    enden = [ende for datum, ende in felder if datum == tag]
-    return text[enden[-1] :] if enden else None
+    treffer = [inhalt for datum, inhalt in felder if datum == tag]
+    return treffer[-1] if treffer else None
 
 
 def _saetze(text: str) -> list[str]:
@@ -314,9 +321,9 @@ def ergebnis_aus_beschlussdatei(data: Mapping[str, Any], beginn: date | None = N
         return None
     datei = data.get("resolutionFile")
     roh = datei.get("text") if isinstance(datei, Mapping) else None
-    if not isinstance(roh, str) or not roh.strip():
+    if not isinstance(roh, str) or not roh.strip() or len(roh) > _TEXT_MAX:
         return None
-    text = _glatt(roh[:_TEXT_MAX])
+    text = _glatt(roh)
     titel = _glatt(str(data.get("name") or ""))
     auszug = _aus_auszug(text, str(data.get("number") or ""), titel)
     if auszug is not None:

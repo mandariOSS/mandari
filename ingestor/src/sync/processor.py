@@ -498,7 +498,6 @@ class OParlProcessor:
         (``mandari_oparl.beschlussdatei``); ``beginn`` ist der Beginn der Sitzung, an dem die Datei hängt.
         """
         external_id = data.get("id", "")
-        ergebnis, aus_datei = ergebnistext(data, beginn)
 
         item = ProcessedAgendaItem(
             id=self.generate_uuid(external_id),
@@ -512,12 +511,11 @@ class OParlProcessor:
             order=data.get("order"),
             name=data.get("name"),
             public=data.get("public", True),
-            result=ergebnis,
-            result_from_file=aus_datei,
             resolution_text=data.get("resolutionText"),
             meeting_external_id=data.get("meeting") if isinstance(data.get("meeting"), str) else None,
-            decision={**agenda_item_columns(data), **derived_agenda_item_columns(ergebnis)},
+            decision=agenda_item_columns(data),
         )
+        self.set_result(item, beginn)
 
         # Extract consultation reference
         cons = data.get("consultation")
@@ -531,6 +529,15 @@ class OParlProcessor:
         self._extract_files(item, data, body_external_id)
         item.nested_entities = unique_nested(item.nested_entities)
         return item
+
+    @staticmethod
+    def set_result(item: ProcessedAgendaItem, beginn: datetime | None) -> None:
+        """
+        Ergebnis des Punkts mit seiner Herkunft. Ein Punkt aus einer eigenen Liste (OParl 1.1) kommt ohne seine Sitzung;
+        deren Beginn reicht der Lauf vor dem Speichern nach.
+        """
+        item.result, item.result_from_file = ergebnistext(item.raw_json, beginn)
+        item.decision.update(derived_agenda_item_columns(item.result))
 
     def process_file(
         self,

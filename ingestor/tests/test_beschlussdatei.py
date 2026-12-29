@@ -9,6 +9,7 @@ dem Wortlaut veröffentlichter Beschlussdateien der Stadt Darmstadt, ohne Namen.
 from __future__ import annotations
 
 import datetime as dt
+import time
 from typing import Any
 from uuid import UUID
 
@@ -55,6 +56,27 @@ def test_beschlussfeld_am_tag_der_sitzung() -> None:
     assert ergebnis_aus_beschlussdatei(punkt(zwei), dt.date(2026, 11, 4)) == "Der Vorlage wird zugestimmt"
 
 
+def test_beschlussfeld_endet_am_naechsten_kopf() -> None:
+    text = (
+        "Beschluss des Magistrats vom 04.11.2026 Kein Beschluss. "
+        "Beschluss des Magistrats vom 21.10.2026 Der Vorlage wird zugestimmt."
+    )
+    assert ergebnis_aus_beschlussdatei(punkt(text), dt.date(2026, 11, 4)) is None
+    assert ergebnis_aus_beschlussdatei(punkt(text), dt.date(2026, 10, 21)) == "Der Vorlage wird zugestimmt"
+
+
+def test_ueberlanger_text_liefert_nichts() -> None:
+    """Abgeschnitten fehlte die spätere Gegenabstimmung."""
+    lang = "Der Vorlage wird zugestimmt. " + "Eine Wortmeldung. " * 12_000 + "Die Vorlage wird abgelehnt."
+    assert auszug(lang) is None
+
+
+def test_laufzeit_bleibt_begrenzt() -> None:
+    beginn = time.perf_counter()
+    auszug("Der Vorlage wird zugestimmt; " + "Antrag " * 20_000)
+    assert time.perf_counter() - beginn < 5
+
+
 def test_der_sitzungstag_gilt_vor_ort() -> None:
     """0:30 Uhr in Deutschland ist in UTC noch der Vortag."""
     beginn = dt.datetime(2026, 11, 3, 23, 30, tzinfo=dt.UTC)
@@ -95,7 +117,11 @@ def test_auszug_aus_der_niederschrift(text: str, erwartet: str) -> None:
     [
         # Teil der Sache
         "Der Punkt 5 der Vorlage wird abgelehnt.",
-        # Fremder Antrag zu dieser Vorlage
+        "Der Vorlage wird in Teilen zugestimmt.",
+        "Der Vorlage wird teilweise zugestimmt.",
+        # Antrag zu dieser Vorlage, nicht die Vorlage
+        "Der Änderungsantrag zur Vorlage wird abgelehnt.",
+        "Der Änderungsantrag zu der Vorlage wird abgelehnt.",
         "Der Änderungsantrag der Fraktion A wird abgelehnt.",
         # Antrag zum Verfahren: über die Sache ist nichts gesagt
         "Der Antrag, die Vorlage zurückzustellen, wird mit Mehrheit abgelehnt.",
@@ -181,6 +207,17 @@ def test_ingestor_schreibt_ergebnis_mit_herkunft() -> None:
     }
     # Die Angabe der Quelle bleibt, wie sie ist
     assert "result" not in punkte["1"].raw_json
+
+
+def test_einzeln_gelisteter_punkt_bekommt_den_sitzungstag_nach() -> None:
+    """Ohne Sitzung zählt das einzige Datum im Text; mit ihrem Beginn gilt dieselbe Prüfung wie eingebettet."""
+    prozessor = OParlProcessor()
+    einzeln = prozessor.process_agenda_item(punkt(MAGISTRAT))
+    assert (einzeln.result, einzeln.result_from_file) == ("Der Vorlage wird zugestimmt", True)
+
+    prozessor.set_result(einzeln, dt.datetime(2026, 11, 11, 9, 0, tzinfo=dt.UTC))
+
+    assert (einzeln.result, einzeln.result_from_file, einzeln.decision["vote_result_derived"]) == (None, False, None)
 
 
 def test_neues_ergebnis_zaehlt_als_geaendertes_result() -> None:

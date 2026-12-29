@@ -219,7 +219,7 @@ def result_as_participle(result: str | None) -> str | None:
 
 #: Beschlusssatz im Wortlaut („Die Vorlage wird bei Stimmenthaltung der Fraktion A zurückgestellt“, Issue #2041)
 _DEFERRED_SENTENCE: Final = re.compile(
-    r"^(?:Die|Der|Das)\s(?:\w+\s){0,2}\w*(?:vorlage|antrag|punkt)\swird\b[^.]*\b(?:zurückgestellt|vertagt)\b",
+    r"^(?:Die|Der|Das)\s(?:\w+\s){0,2}\w*(?:vorlage|antrag|punkt)\swird\b[^.]*(?<!\bnicht )\b(?:zurückgestellt|vertagt)\b",
     re.IGNORECASE,
 )
 

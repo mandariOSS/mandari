@@ -18,6 +18,7 @@ from django.core.management import CommandError, call_command
 from django.test import Client
 
 from apps.events.models import Event
+from hub.ris import anreicherung
 from hub.ris.tests.test_mapping_bestand import _json
 from insight_core.models import OParlAgendaItem, OParlBody, OParlConsultation, OParlMeeting, OParlPaper, OParlSource
 from insight_core.services import ergebnis as vokabular
@@ -129,6 +130,21 @@ def test_nachtragen_nimmt_zurueck_was_die_datei_nicht_mehr_sagt(vorgang: dict[st
     assert _stand()["1"] == (None, False, None)
 
 
+def test_ohne_ereignis_kein_ergebnis(vorgang: dict[str, Any], monkeypatch: pytest.MonkeyPatch) -> None:
+    """Sonst fehlte das Ergebnis im Suchindex, und ein zweiter Lauf fände nichts mehr zu ändern."""
+
+    def scheitern(*args: Any, **kwargs: Any) -> None:
+        raise RuntimeError
+
+    monkeypatch.setattr(anreicherung, "publish", scheitern)
+    with pytest.raises(RuntimeError):
+        _nachtragen()
+    assert _stand()["1"] == (None, False, None)
+
+    monkeypatch.undo()
+    assert "davon geändert: 2" in _nachtragen()
+
+
 def test_kommune_braucht_eine_kennung() -> None:
     with pytest.raises(CommandError):
         _nachtragen("--kommune", "Darmstadt")
@@ -162,6 +178,10 @@ def test_schnittstelle_kennzeichnet_die_herkunft(vorgang: dict[str, Any]) -> Non
         (EMPFEHLUNG, vokabular.BESCHLOSSEN),
         ("Der Ausschuss empfiehlt der Stadtverordnetenversammlung, den Antrag abzulehnen", vokabular.ABGELEHNT),
         ("Der Ausschuss empfiehlt der Stadtverordnetenversammlung, der Vorlage nicht zuzustimmen", vokabular.ABGELEHNT),
+        ("Der Ausschuss empfiehlt, den Antrag nicht abzulehnen", vokabular.NEUTRAL),
+        # Der Infinitiv allein beschreibt nur den Antrag
+        ("Der Antrag, der Vorlage zuzustimmen, wurde zurückgezogen", vokabular.NEUTRAL),
+        ("Der Antrag, die Vorlage abzulehnen, wurde zurückgezogen", vokabular.NEUTRAL),
         ("Der Magistrat nimmt die Vorlage zur Kenntnis", vokabular.KENNTNIS),
         ("Die Vorlage wird zurückgestellt", vokabular.VERTAGT),
     ],
@@ -179,6 +199,11 @@ def test_etikett_fuer_den_wortlaut(text: str, erwartet: str) -> None:
             DEFERRED,
             "Ergebnis: Die Vorlage wird mit Mehrheit zurückgestellt. Gegenstimmen: Fraktion A. "
             "Ein neuer Termin ist nicht bekannt.",
+        ),
+        (
+            "Die Vorlage wird nicht zurückgestellt, sondern beschlossen",
+            DECIDED,
+            "Ergebnis: Die Vorlage wird nicht zurückgestellt, sondern beschlossen.",
         ),
     ],
 )

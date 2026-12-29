@@ -2578,6 +2578,12 @@ class DatabaseStorage:
                 await self._note_foreign_reference(session, OParlMeeting, "meeting", external_id)
             return uuid
 
+    async def get_meeting_start(self, meeting_id: UUID) -> datetime | None:
+        """Beginn einer Sitzung im Bestand."""
+        async with self.get_session() as session:
+            stmt = select(OParlMeeting.start).where(OParlMeeting.id == meeting_id)
+            return (await session.execute(stmt)).scalar_one_or_none()
+
     # ========== Paper Operations ==========
 
     async def upsert_paper(
