@@ -41,6 +41,10 @@ from apps.common.tokens import HashedTokenMixin, unusable_token_hash
 #: Kennung gespiegelter Objekte aus der OParl-API von mandari Session: ``…/session/<slug>/api/oparl/…``
 SESSION_OPARL_MARKERS = ("/session/", "/api/oparl/")
 
+# Kommunen, deren Name im Satz einen Artikel braucht: „in der Samtgemeinde Sittensen“, „im Kreis Viersen“
+_NAME_MIT_DER = re.compile(r"(?:(?:samt|verbands|orts)?gemeinde|(?:hanse|landeshaupt)?stadt|(?:städte)?region)\s", re.I)
+_NAME_MIT_IM = re.compile(r"(?:kreis|regionalverband|regionalrat)\b", re.I)
+
 #: Gründe einer Löschmarkierung im RIS-Bestand (Issue #524, ADR ``docs/adr/20260929-kanonisches-modell.md``), wie im
 #: Vertrag ``ris.object.depublished``: in der Quelle gelöscht (``deleted``) oder vom Herausgeber zurückgenommen
 #: (``depublished``: zurückgezogen, nicht mehr öffentlich, aus Datenschutzgründen entfernt).
@@ -729,6 +733,16 @@ class OParlBody(SourceDeletionModel):
     def get_display_name(self) -> str:
         """Gibt den Anzeigenamen zurück (display_name > short_name > name)."""
         return self.display_name or self.short_name or self.name
+
+    @property
+    def ortsangabe(self) -> str:
+        """Der Anzeigename im Satz: „in Münster“, „im Kreis Viersen“, „in der Samtgemeinde Sittensen“."""
+        name = self.get_display_name()
+        if _NAME_MIT_DER.match(name):
+            return f"in der {name}"
+        if _NAME_MIT_IM.search(name):
+            return f"im {re.sub(r'er Kreis$', 'en Kreis', name)}"  # „im Märkischen Kreis“
+        return f"in {name}"
 
     @property
     def aus_mandari_session(self) -> bool:

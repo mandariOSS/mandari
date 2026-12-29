@@ -114,7 +114,7 @@ def portal_topic_feed(request: HttpRequest, slug: str, thema: str) -> HttpRespon
             _basis() + reverse(f"{_NAMESPACE}:portal_topic_feed", kwargs=adresse),
             feeds.kennung("feed", "thema", body.pk, gewaehlt.slug),
             f"{gewaehlt.name} – {name}",
-            f"Neue Vorgänge zu {gewaehlt.name} und Ergebnisse ihrer Beratungen in {name}.",
+            f"Neue Vorgänge zu {gewaehlt.name} und Ergebnisse ihrer Beratungen {body.ortsangabe}.",
             _basis() + reverse(f"{_NAMESPACE}:portal_topic", kwargs=adresse),
             ereignisse.vorgaenge_eintraege(
                 _neueste_und_beratene(auswahl, [body.pk]), ereignisse.Adressen(_basis()), body_slug=body.slug or ""

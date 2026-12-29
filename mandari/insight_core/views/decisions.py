@@ -120,7 +120,6 @@ class DecisionListView(FilterInAdresseMixin, ActiveBodyRequiredMixin, TemplateVi
         context = super().get_context_data(**kwargs)
         body = get_active_body(self.request)
         auswahl = beschlussliste.Auswahl.aus_anfrage(self.request.GET)
-        name = body.get_display_name() if body is not None else ""
         context.update(
             {
                 "active_body": body,
@@ -132,7 +131,7 @@ class DecisionListView(FilterInAdresseMixin, ActiveBodyRequiredMixin, TemplateVi
                     "decision_list",
                     title="Beschlüsse",
                     description=(
-                        f"Was Rat, Ausschüsse und Bezirksvertretungen in {name} entschieden haben, neueste zuerst."
+                        f"Was Rat, Ausschüsse und Bezirksvertretungen {body.ortsangabe} entschieden haben, neueste zuerst."
                         if body is not None
                         else "Was Rat, Ausschüsse und Bezirksvertretungen entschieden haben, neueste zuerst."
                     ),

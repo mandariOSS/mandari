@@ -24,7 +24,7 @@ from hub.ris.original import seite_im_ris
 
 from .. import sitzung_stand
 from ..models import OParlBody
-from ..services import indexierung, ortsschutz, sitzungsabbruch
+from ..services import indexierung, mitreden, ortsschutz, sitzungsabbruch
 from ..services.ergebnis import angekuendigt, ergebnis
 from ..services.feed_eintraege import ANGEKUENDIGT_SATZ
 from ..services.sitzung_kalender import ics_ereignis, tagesordnung_vorhanden
@@ -55,8 +55,7 @@ class MeetingListView(FilterInAdresseMixin, ActiveBodyRequiredMixin, BegrenzteSe
             "meeting_list",
             title="Sitzungen & Termine",
             description=(
-                f"Aktuelle und vergangene Sitzungen der Gremien in {body.get_display_name()} mit Tagesordnungen "
-                "und Dokumenten."
+                f"Aktuelle und vergangene Sitzungen der Gremien {body.ortsangabe} mit Tagesordnungen und Dokumenten."
                 if body
                 else "Aktuelle und vergangene Sitzungen der kommunalen Gremien mit Tagesordnungen und Dokumenten."
             ),
@@ -305,6 +304,10 @@ def sitzung_teile_kontext(meeting) -> dict:
     # Kommende Sitzung ohne veröffentlichte Tagesordnung: „angekündigt“ statt einer leeren Liste
     if not agenda_items and not meeting.cancelled and meeting.start and meeting.start > timezone.now():
         context["angekuendigt"] = angekuendigt(ANGEKUENDIGT_SATZ)
+    # Kommende Sitzung mit Einwohnerfragestunde und der Weg zur Seite „Mitreden“ (Issue #2034)
+    context["fragestunde"] = mitreden.der_sitzung(meeting, agenda_items)
+    if context["fragestunde"] is not None:
+        context["mitreden_adresse"] = mitreden.adresse(meeting.body)
     # Punkt, der laut Übertragung gerade beraten wird: nur ein öffentlicher, sichtbarer (Issue #1821)
     top_id = context["live"].top_id if context["live"] is not None else None
     context["jetzt_beraten"] = next(

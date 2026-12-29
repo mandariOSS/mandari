@@ -775,13 +775,12 @@ def get_organization_seo(
 
 def get_district_list_seo(request: HttpRequest, body: Any) -> SEOContext:
     """SEO der Übersicht aller Stadtteile einer Kommune (Issue #2030)."""
-    kommune = _kommune(body)
-    titel = f"Stadtteile in {kommune}"
+    titel = f"Stadtteile {body.ortsangabe}"
     canonical = build_canonical_url(request)
     return SEOContext(
         title=seitentitel([f"{titel}: Vorhaben und Beschlüsse", titel], titel),
         description=beschreibung(
-            f"Was wird in Ihrem Stadtteil beraten? Alle Stadtteile in {kommune} mit angesetzten Beratungen, "
+            f"Was wird in Ihrem Stadtteil beraten? Alle Stadtteile {body.ortsangabe} mit angesetzten Beratungen, "
             "Beschlüssen und Karte."
         ),
         canonical_url=canonical,
@@ -792,7 +791,7 @@ def get_district_list_seo(request: HttpRequest, body: Any) -> SEOContext:
 def get_topic_list_seo(request: HttpRequest, body: Any) -> SEOContext:
     """SEO der Übersicht aller Themen einer Kommune (Issue #2032)."""
     kommune = _kommune(body)
-    titel = f"Themen in {kommune}"
+    titel = f"Themen {body.ortsangabe}"
     canonical = build_canonical_url(request)
     return SEOContext(
         title=seitentitel([f"{titel}: Vorhaben und Beschlüsse", titel], titel),
@@ -801,6 +800,23 @@ def get_topic_list_seo(request: HttpRequest, body: Any) -> SEOContext:
         ),
         canonical_url=canonical,
         breadcrumbs=brotkrumen(body, "Themen", canonical),
+    )
+
+
+def get_participation_seo(request: HttpRequest, body: Any, *, fragestunden: bool, anregung: bool) -> SEOContext:
+    """SEO der Seite „Mitreden“ einer Kommune (Issue #2034): „Einwohnerfragestunde und Anregungen, Münster“."""
+    canonical = build_canonical_url(request)
+    betreff = "Einwohnerfragestunde" if fragestunden else "Anregungen und Beschwerden"
+    varianten = [f"{betreff} und Anregungen", betreff] if fragestunden and anregung else [betreff]
+    wege = [
+        *(["wo Sie in einer Sitzung Fragen stellen"] if fragestunden else []),
+        *(["wie Sie eine Anregung oder Beschwerde einreichen"] if anregung else []),
+    ]
+    return SEOContext(
+        title=seitentitel(varianten, betreff, _kommune(body)),
+        description=beschreibung(f"Mitreden {body.ortsangabe}: {' und '.join(wege)} können."),
+        canonical_url=canonical,
+        breadcrumbs=brotkrumen(body, "Mitreden", canonical),
     )
 
 
@@ -814,7 +830,7 @@ def get_topic_seo(request: HttpRequest, body: Any, name: str, satz: str, anzahl:
     return SEOContext(
         title=seitentitel([f"{name}: Vorhaben und Beschlüsse", name], name, kommune),
         description=beschreibung(
-            f"{name} in {kommune}: {satz}.",
+            f"{name} {body.ortsangabe}: {satz}.",
             f"{anzahl} Vorgänge aus den letzten zwei Jahren mit Terminen und Ergebnissen.",
         ),
         canonical_url=canonical,

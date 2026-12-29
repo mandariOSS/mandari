@@ -1,0 +1,71 @@
+{% extends "base_insight.html" %}
+
+{% block title %}{{ seo.title }}{% endblock %}
+{% block title_suffix %}{% include "partials/titel_marke.html" %}{% endblock %}
+
+{% block brotkrumen_aktuell %}<c-insight.brotkrume>Mitreden</c-insight.brotkrume>{% endblock %}
+
+{% block content %}
+{% comment %}
+Mitreden in einer Kommune (Issue #2034): Sitzungen mit Einwohnerfragestunde und der Weg für Anregungen und Beschwerden.
+Neutral: nennt Wege, fordert zu nichts auf.
+{% endcomment %}
+{% with name=kommune.get_display_name %}
+<header>
+    <c-insight.zurueck href="{% url 'insight_core:insight:portal_entry' slug=kommune.slug %}">{{ name }}</c-insight.zurueck>
+    <h1 class="max-w-4xl text-[1.75rem] sm:text-[2.25rem] leading-tight font-semibold tracking-tight text-foreground wrap-break-word">Mitreden {{ kommune.ortsangabe }}</h1>
+    <p class="mt-3 max-w-2xl text-[0.95rem] leading-relaxed text-gray-700 dark:text-gray-300">{% if inhalt.fragestunden and inhalt.anregung %}Wo Sie in einer Sitzung Fragen stellen und wie Sie eine Anregung einreichen können.{% elif inhalt.fragestunden %}Wo Sie in einer Sitzung Fragen stellen können.{% else %}Wie Sie eine Anregung oder Beschwerde einreichen können.{% endif %}</p>
+</header>
+
+<div class="mt-6 grid gap-4{% if inhalt.gremien %} lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_23rem]{% endif %}">
+    <div class="min-w-0 flex flex-col gap-4">
+        {% if inhalt.fragestunden %}
+        <section aria-labelledby="fragestunden-titel" class="abschnitt" data-testid="mitreden-fragestunden">
+            <h2 id="fragestunden-titel" class="abschnitt-titel">In einer Sitzung fragen</h2>
+            <p class="mt-3 max-w-3xl leading-relaxed text-gray-700 dark:text-gray-300">In der Einwohnerfragestunde beantworten Politik und Verwaltung Fragen aus der Bevölkerung. Wer fragen darf, ob die Frage vorher eingereicht werden muss und welche Themen zugelassen sind, regelt die Geschäftsordnung der Kommune.</p>
+            {% if inhalt.termine %}
+            <ul class="liste mt-3">
+                {% for termin in inhalt.termine %}
+                {% url 'insight_core:insight:meeting_detail' termin.sitzung.pk as ziel %}
+                <c-rahmen.eintrag :href="ziel" :titel="termin.gremium">
+                    <c-slot name="kopf"><time datetime="{{ termin.sitzung.start|date:'c' }}">{{ termin.sitzung.start|date:"D, d.m.Y" }} · {{ termin.sitzung.start|date:"H:i" }} Uhr</time></c-slot>
+                    <c-slot name="zeile">{% if termin.fragestunde.fest %}Einwohnerfragestunde{% if termin.fragestunde.nummer %}: TOP {{ termin.fragestunde.nummer }}{% endif %}{% else %}In der Regel mit Einwohnerfragestunde, die Tagesordnung ist noch nicht veröffentlicht{% endif %}</c-slot>
+                </c-rahmen.eintrag>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="mt-3 text-gray-700 dark:text-gray-300">Zurzeit ist keine Sitzung mit Einwohnerfragestunde angesetzt.</p>
+            {% endif %}
+        </section>
+        {% endif %}
+
+        {% if inhalt.anregung %}
+        <section aria-labelledby="anregung-titel" class="abschnitt" data-testid="mitreden-anregung">
+            <h2 id="anregung-titel" class="abschnitt-titel">Eine Anregung oder Beschwerde einreichen</h2>
+            <p class="mt-3 max-w-3xl leading-relaxed text-gray-700 dark:text-gray-300">{{ inhalt.anregung.text }}</p>
+            <p class="mt-3"><c-ui.textlink href="{{ inhalt.anregung.quelle }}" extern>{{ inhalt.anregung.norm }}</c-ui.textlink></p>
+        </section>
+        {% endif %}
+
+        <p class="max-w-3xl text-[0.875rem] leading-relaxed text-gray-600 dark:text-gray-400">
+            Öffentliche Sitzungen kann jede Person besuchen, auch ohne eine Frage zu stellen.
+            <c-ui.textlink href="{% url 'insight_core:insight:portal_meeting_list' slug=kommune.slug %}" class="underline">Alle Sitzungen</c-ui.textlink>
+        </p>
+    </div>
+
+    {% if inhalt.gremien %}
+    <aside class="min-w-0">
+        <section aria-labelledby="gremien-titel" class="abschnitt" data-testid="mitreden-gremien">
+            <h2 id="gremien-titel" class="text-base font-semibold text-foreground">Üblich in diesen Gremien</h2>
+            <ul class="mt-2">
+                {% for gremium in inhalt.gremien %}
+                <li><a href="{% url 'insight_core:insight:organization_detail' gremium.pk %}" class="flex items-center min-h-9 pointer-coarse:min-h-11 py-1.5 font-medium text-gray-900 dark:text-gray-100 hover:text-primary-700 dark:hover:text-primary-300 hover:underline underline-offset-4">{{ gremium.name }}</a></li>
+                {% endfor %}
+            </ul>
+            <p class="mt-3 text-[0.8125rem] text-gray-600 dark:text-gray-400">Auf der Tagesordnung in mindestens drei von vier Sitzungen der letzten {{ zeitraum_monate }} Monate.</p>
+        </section>
+    </aside>
+    {% endif %}
+</div>
+{% endwith %}
+{% endblock %}

@@ -12,7 +12,7 @@ fehlen.
 {% endcomment %}
 <header>
     <c-insight.zurueck href="{% url 'insight_core:insight:portal_entry' slug=kommune.slug %}">{{ kommune.get_display_name }}</c-insight.zurueck>
-    <h1 class="max-w-4xl text-[1.75rem] sm:text-[2.25rem] leading-tight font-semibold tracking-tight text-foreground wrap-break-word">Themen in {{ kommune.get_display_name }}</h1>
+    <h1 class="max-w-4xl text-[1.75rem] sm:text-[2.25rem] leading-tight font-semibold tracking-tight text-foreground wrap-break-word">Themen {{ kommune.ortsangabe }}</h1>
     <p class="mt-3 max-w-2xl text-[0.95rem] leading-relaxed text-gray-700 dark:text-gray-300">Je Thema: was demnächst beraten wird und was zuletzt beschlossen wurde.</p>
 </header>
 

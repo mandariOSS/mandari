@@ -233,12 +233,11 @@ def paper_list_feed(request: HttpRequest) -> HttpResponse:
 
     def bauen() -> Feed:
         papers = _neueste_und_beratene(vorgaenge_der_auswahl(body, filter_), [body.pk])
-        name = body.get_display_name()
         return _feed(
             _adresse("paper_list_feed", _abfrage({"kommune": str(body.pk), **filter_})),
             feeds.kennung("feed", "vorgaenge", body.pk) + (f"?{abfrage}" if abfrage else ""),
-            f"Vorgänge in {name}" + (" (Auswahl)" if abfrage else ""),
-            f"Neue Vorgänge und Ergebnisse ihrer Beratungen in {name}"
+            f"Vorgänge {body.ortsangabe}" + (" (Auswahl)" if abfrage else ""),
+            f"Neue Vorgänge und Ergebnisse ihrer Beratungen {body.ortsangabe}"
             + (f", Auswahl: {', '.join(v for v in filter_.values() if v)}" if abfrage else "")
             + ".",
             _liste_der_kommune(body, abfrage),

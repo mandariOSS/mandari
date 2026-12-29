@@ -92,6 +92,7 @@ insight_patterns = [
         name="portal_district_feed",
     ),
     # Seiten je Thema (Issue #2032), nur für Kommunen mit genug zugeordneten Vorgängen
+    path("k/<slug:slug>/mitreden/", views.portal_participation, name="portal_participation"),
     path("k/<slug:slug>/themen/", views.portal_topic_list, name="portal_topic_list"),
     path("k/<slug:slug>/themen/<slug:thema>/", views.portal_topic, name="portal_topic"),
     path("k/<slug:slug>/themen/<slug:thema>/feed.atom", ohne_index(views.portal_topic_feed), name="portal_topic_feed"),

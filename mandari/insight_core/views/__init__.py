@@ -90,6 +90,7 @@ from .papers import (
     paper_summary,
     paper_summary_bewertung,
 )
+from .participation import portal_participation
 from .persons import (
     COUNCIL_ROLES,
     PersonDetailView,
@@ -164,6 +165,7 @@ __all__ = [
     "portal_district",
     "portal_district_feed",
     "portal_district_list",
+    "portal_participation",
     "portal_topic",
     "portal_topic_feed",
     "portal_topic_list",

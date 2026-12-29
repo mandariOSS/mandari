@@ -29,7 +29,7 @@ from hub.ris import selectors as ris_selectors
 
 from ..models import OParlBody
 from ..services import feed_eintraege as ereignisse
-from ..services import feeds, stadtteile, stadtteilseiten, vorgangsauswahl
+from ..services import feeds, mitreden, stadtteile, stadtteilseiten, vorgangsauswahl
 from ..services.indexierung import NOINDEX_FOLLOW
 from ..services.stadtteilseiten import Stadtteil
 from ..services.vorgangsauswahl import Verweis
@@ -81,7 +81,9 @@ def portal_district(request: HttpRequest, slug: str, stadtteil: str) -> HttpResp
     )
     gremium = stadtteilseiten.bezirksgremium(body, gebiet)
     sitzungen: list[Any] = []
+    fragestunde_ueblich = False
     if gremium is not None:
+        fragestunde_ueblich = gremium.pk in mitreden.regeln(body, rechnen=False)
         sitzungen = list(
             ris_selectors.public_meetings_of_organizations([gremium], starts_from=jetzt, include_cancelled=False)[:3]
         )
@@ -95,6 +97,8 @@ def portal_district(request: HttpRequest, slug: str, stadtteil: str) -> HttpResp
         "inhalt": inhalt,
         "gremium": gremium,
         "sitzungen": sitzungen,
+        # Einwohnerfragestunde des Gremiums (Issue #2034)
+        "mitreden_adresse": mitreden.adresse(body) if fragestunde_ueblich else "",
         "zeitraum_monate": vorgangsauswahl.ZEITRAUM_MONATE,
         "karte": {
             "center": [lat, lon],
@@ -133,7 +137,7 @@ def portal_district_feed(request: HttpRequest, slug: str, stadtteil: str) -> Htt
             _basis() + reverse(f"{_NAMESPACE}:portal_district_feed", kwargs=adresse),
             feeds.kennung("feed", "stadtteil", body.pk, gebiet.slug),
             f"{gebiet.name} – {name}",
-            f"Neue Vorgänge aus {gebiet.name} und Ergebnisse ihrer Beratungen in {name}.",
+            f"Neue Vorgänge aus {gebiet.name} und Ergebnisse ihrer Beratungen {body.ortsangabe}.",
             _basis() + reverse(f"{_NAMESPACE}:portal_district", kwargs=adresse),
             ereignisse.vorgaenge_eintraege(
                 _neueste_und_beratene(auswahl, [body.pk]), ereignisse.Adressen(_basis()), body_slug=body.slug or ""
