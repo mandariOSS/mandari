@@ -571,8 +571,10 @@ seit Issue #122; die Kommune muss nichts freischalten.
   „mehrheitlich angenommen (20 Ja-Stimmen, 12 Nein-Stimmen)“. Mehrere
   Abstimmungen zählen nur, wenn alle gleich ausgehen; Verweisung, Vertagung und
   Änderungsanträge bleiben ohne Ergebnis. Verglichen mit den eigenen Angaben von
-  Herzogenrath (rund 6.700 Punkte) weicht die Entscheidung in weniger als 0,5 %
-  der Fälle ab, meist durch einen Fehler der Quelle.
+  Herzogenrath (rund 6.700 Punkte) widersprechen sich 17 Ergebnisse, meist weil
+  die Angabe der Quelle nicht zu ihren Stimmenzahlen passt. In weiteren 6 % steht
+  „zur Kenntnis genommen“ statt „beschlossen“ oder umgekehrt, rund 17 % bleiben
+  leer.
   Weitere Schreibweisen vor einer Erweiterung am Bestand der Kommune messen. Den
   vorhandenen Bestand trägt ohne einen Abruf nach:
   `manage.py ergebnisse_aus_beschlussdateien --kommune <Kennung>` (vorher mit
