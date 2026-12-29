@@ -1,0 +1,7 @@
+{# Sitzung endgültig löschen (Issue #897): nur mit faction.delete; Folgen und Eingabe lädt factionDetail.openDeleteMeeting() #}
+{# Kontext: can_delete; Zustand aus x-data="factionDetail" #}
+{% if can_delete %}
+<c-ui.modal id="delete-meeting-modal" title="Sitzung endgültig löschen" size="sm">
+    <div id="delete-meeting-body"></div>
+</c-ui.modal>
+{% endif %}

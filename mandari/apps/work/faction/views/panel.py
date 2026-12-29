@@ -71,6 +71,26 @@ def _available_members(organization, item):
     )
 
 
+def in_protokollphase(meeting) -> bool:
+    """Während und nach der Sitzung, bis das Protokoll genehmigt ist."""
+    return meeting.status in ("ongoing", "completed") and not meeting.protocol_approved
+
+
+def darf_protokollieren(meeting, membership) -> bool:
+    """Einträge und Abstimmung im Panel bearbeiten: Ersteller der Sitzung, ``faction.manage`` oder Protokollrecht."""
+    return in_protokollphase(meeting) and (
+        meeting.created_by == membership
+        or membership.has_permission("faction.manage")
+        or membership.has_permission("protocols.create")
+        or membership.has_permission("protocols.edit")
+    )
+
+
+def darf_im_panel_bearbeiten(meeting, membership) -> bool:
+    """Bietet das Panel der Person etwas zu ändern (Knopf „Bearbeiten“ der laufenden Sitzung, Issue #1773)?"""
+    return agenda.editable_by(meeting, membership) or darf_protokollieren(meeting, membership)
+
+
 class FactionItemPanelView(WorkViewMixin, TemplateView):
     """GET: Render agenda item slide-over panel content."""
 
@@ -109,13 +129,8 @@ class FactionItemPanelView(WorkViewMixin, TemplateView):
 
         can_edit = agenda.editable_by(meeting, self.membership)
 
-        is_protocol_phase = meeting.status in ["ongoing", "completed"] and not meeting.protocol_approved
-        can_protocol = is_protocol_phase and (
-            meeting.created_by == self.membership
-            or self.membership.has_permission("faction.manage")
-            or self.membership.has_permission("protocols.create")
-            or self.membership.has_permission("protocols.edit")
-        )
+        is_protocol_phase = in_protokollphase(meeting)
+        can_protocol = darf_protokollieren(meeting, self.membership)
 
         # Attendances for speaker select
         attendances = meeting.attendances.select_related("membership__user")

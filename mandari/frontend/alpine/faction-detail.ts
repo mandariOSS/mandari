@@ -8,7 +8,8 @@
  * `<dialog>`, Issue #897) laden ihre Folgen beim Öffnen frisch vom Server.
  * Die Konfiguration kommt aus dem View per `{{ detail_config|json_script:"faction-detail-config" }}`.
  *
- * Markup: `templates/work/faction/detail.html` und die `partials/_detail_*`-Partials.
+ * Markup: `templates/work/faction/detail.html`, die `partials/_detail_*`-Partials und für die laufende Sitzung
+ * `sitzung/_verwalten.html` (Issue #1773).
  */
 
 import { defineComponent } from '../js/alpine/component'
@@ -78,6 +79,17 @@ function openDeleteDialog(dialogId: string, bodyId: string, url: string, values:
   void window.htmx.ajax('post', url, { target: body, swap: 'innerHTML', values }).then(closeIfEmpty, closeIfEmpty)
 }
 
+/** Woher das Panel geöffnet wurde: Dorthin geht der Fokus beim Schließen zurück */
+let fokusVorPanel: Element | null = null
+
+function fokusZurueck(): void {
+  const vorher = fokusVorPanel
+  fokusVorPanel = null
+  // Hat ein Neuaufbau (TOP der laufenden Sitzung) den Knopf ersetzt, steht derselbe Knopf neu im Kopf des TOPs
+  const ziel = vorher?.isConnected ? vorher : document.querySelector('[data-testid="fs-top-bearbeiten"]')
+  if (ziel instanceof HTMLElement) ziel.focus({ preventScroll: true })
+}
+
 export const factionDetail = defineComponent(() => ({
   config: (readJsonScript<FactionDetailConfig>(CONFIG_ID) ?? {
     actionUrl: '',
@@ -108,17 +120,23 @@ export const factionDetail = defineComponent(() => ({
   panelItemId: null as string | null,
 
   init() {
+    // In der laufenden Sitzung meldet die Seite die Fehler (`fraktionssitzung`), sonst stünde jede Meldung doppelt da
+    if (this.$el.dataset.fehler === 'seite') return
     document.body.addEventListener('htmx:responseError', showHtmxError)
   },
 
   openItemPanel(itemId: string) {
+    // Unterpunkte öffnen sich im selben Panel: Der Fokus geht danach trotzdem dorthin zurück, wo es zuerst aufging
+    if (!this.openPanel) fokusVorPanel = document.activeElement
     this.panelItemId = itemId
     this.openPanel = true
+    this.$nextTick(() => this.$refs.panel?.focus({ preventScroll: true }))
     const url = this.config.panelUrlTemplate.replace(PANEL_ITEM_PLACEHOLDER, itemId)
     void window.htmx.ajax('get', url, { target: '#agenda-panel-content', swap: 'innerHTML' })
   },
 
   closePanel() {
+    if (this.openPanel) fokusZurueck()
     this.openPanel = false
     this.panelItemId = null
   },

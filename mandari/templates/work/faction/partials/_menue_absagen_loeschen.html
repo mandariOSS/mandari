@@ -1,0 +1,14 @@
+{# Menüeinträge „Sitzung absagen …“ und „Sitzung löschen …“ im Kopf, vor, in und nach der Sitzung (Issues #1071, #1773) #}
+{# Kontext: meeting, org_slug, darf_absagen, can_delete; innerhalb von x-data="menue" #}
+{% load befehle %}
+{% if darf_absagen %}
+<form method="post" action="{% url 'work:faction_action' org_slug=org_slug meeting_id=meeting.pk %}" data-confirm="Sitzung wirklich absagen? Sie bleibt mit allen Daten erhalten.">
+    {% csrf_token %}
+    {% idempotenzschluessel %}
+    <input type="hidden" name="action" value="cancel">
+    <button type="submit" role="menuitem"><i data-lucide="calendar-x" aria-hidden="true"></i>Sitzung absagen …</button>
+</form>
+{% endif %}
+{% if can_delete %}
+<button type="button" role="menuitem" aria-haspopup="dialog" aria-controls="delete-meeting-modal" @click="melden('open-delete-meeting')"><i data-lucide="trash-2" aria-hidden="true"></i>Sitzung löschen …</button>
+{% endif %}
