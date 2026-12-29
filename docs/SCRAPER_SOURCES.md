@@ -561,7 +561,7 @@ seit Issue #122; die Kommune muss nichts freischalten.
   und Texte mit mehreren Beschlüssen ohne eindeutige Schlussabstimmung bleiben
   ohne Ergebnis
   (`shared/mandari_oparl/beschlussdatei.py`). Die Regeln kennen die Textformen
-  aus Darmstadt: am Bestand vom 29.12.2026 gemessen 93 % der Punkte mit Vorlage
+  aus Darmstadt: am Bestand vom 29.12.2026 gemessen 92 % der Punkte mit Vorlage
   seit 2014. Andere Mandanten schreiben anders („Abstimmungsergebnis:
   einstimmig“); vor einer Erweiterung am Bestand der Kommune messen. Den
   vorhandenen Bestand trägt ohne einen Abruf nach:

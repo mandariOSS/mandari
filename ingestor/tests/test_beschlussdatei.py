@@ -128,13 +128,13 @@ def test_auszug_aus_der_niederschrift(text: str, erwartet: str) -> None:
         "Der Änderungsantrag zur Vorlage wird abgelehnt.",
         "Der Änderungsantrag zu der Vorlage wird abgelehnt.",
         "Der Änderungsantrag für die Vorlage wird abgelehnt.",
+        "Der SPD-Änderungsantrag für die Vorlage wird abgelehnt.",
+        "Der gemeinsame CDU-/SPD-Änderungsantrag für die Vorlage wird abgelehnt.",
+        "Der Antrag der Fraktion A, die Vorlage zu ändern, wird abgelehnt.",
         "Bei Stimmenthaltung der Fraktion B wird der Änderungsantrag, die Vorlage zu ergänzen, abgelehnt.",
         "Der Änderungsantrag der Fraktion A wird abgelehnt.",
         # Antrag zum Verfahren: über die Sache ist nichts gesagt
         "Der Antrag, die Vorlage zurückzustellen, wird mit Mehrheit abgelehnt.",
-        "Der Antrag der Fraktion A, "
-        + "wegen der offenen Fragen " * 10
-        + "die Vorlage zurückzustellen, wird abgelehnt.",
         # Nur die Reihenfolge der Tagesordnung
         "Die Vorlage wird zur Behandlung in Teil I verwiesen.",
         # Möglichkeit statt Feststellung
@@ -153,6 +153,18 @@ def test_ohne_eindeutigen_beschluss_kein_ergebnis(text: str) -> None:
 def test_schlussabstimmung_nach_aenderungsantrag() -> None:
     text = "Der Änderungsantrag der Fraktion A wird abgelehnt. Der Vorlage wird mit Mehrheit zugestimmt."
     assert auszug(text) == "Der Vorlage wird mit Mehrheit zugestimmt"
+
+
+@pytest.mark.parametrize("fuellung", [0, 8])
+def test_verfahrensantrag_ist_keine_entscheidung_ueber_den_antrag(fuellung: int) -> None:
+    """Der Punkt ist selbst ein Antrag: Nur der Zweck unterscheidet den Verfahrensantrag, auch in langen Sätzen."""
+    titel = "Mehr Radwege, Antrag der Fraktion A"
+    kopf = f"Punkt 18: {titel} (V-Nr. 2026/0289) "
+    zusatz = "wegen der offenen Fragen " * fuellung
+    verfahren = f"{kopf}Der Antrag der Fraktion A, {zusatz}den Punkt abzusetzen, wird abgelehnt."
+    assert ergebnis_aus_beschlussdatei(punkt(verfahren, name=titel)) is None
+    sache = f"{kopf}Der Antrag der Fraktion A, {zusatz}mehr Radwege zu bauen, wird abgelehnt."
+    assert ergebnis_aus_beschlussdatei(punkt(sache, name=titel)) is not None
 
 
 def test_der_auszug_muss_zum_punkt_gehoeren() -> None:

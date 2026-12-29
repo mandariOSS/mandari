@@ -162,10 +162,10 @@ _ANTRAG_VON: Final = re.compile(
 _ANTRAG: Final = re.compile(r"\b(\w*[Aa]ntr(?:ag|ages|ags|äge|ägen))\b")
 #: Titel eines Punkts, der selbst ein Antrag ist
 _TITEL_ANTRAG: Final = re.compile(r"\b\w*(?:[Aa]ntrag|[Aa]nträge|[Vv]orschlag|[Rr]esolution)\b")
-#: Abgestimmt wird über einen Änderungsantrag („wird der Änderungsantrag für die Vorlage abgelehnt“), nicht über die
-#: Vorlage „in der Fassung des Änderungsantrags“
-_UEBER_AENDERUNG: Final = re.compile(
-    r"\b(?:[Dd](?:er|em|ie|en)|[Ee]in|[Ee]inem)\s+(?:\w+\s+){0,2}(?:Änderungs|Ergänzungs|Zusatz)antr(?:ag|äge|ägen)\b"
+#: Abgestimmt wird über einen Antrag („wird der SPD-Änderungsantrag für die Vorlage abgelehnt“), nicht über die Vorlage
+#: „in der Fassung des Änderungsantrags“
+_UEBER_ANTRAG: Final = re.compile(
+    r"\b(?:[Dd](?:er|em|ie|en)|[Ee]in|[Ee]inem)\s+(?:[\w/-]+\s+){0,3}[\w/-]*[Aa]ntr(?:ag|äge|ägen)\b"
 )
 _AENDERUNG: Final = re.compile(r"(?:Änderungs|Ergänzungs|Geschäftsordnungs|Ursprungs|Zusatz)antr", re.IGNORECASE)
 
@@ -282,9 +282,9 @@ def _gilt_der_sache(satz: str, titel: str) -> bool:
     """Entscheidet der Satz über den Punkt selbst und ganz, nicht über einen Teil oder einen fremden Antrag?"""
     if _TEIL.search(satz):
         return False
-    vorlage, aenderung = _VORLAGE_SELBST.search(satz), _UEBER_AENDERUNG.search(satz)
+    vorlage, ueber_antrag = _VORLAGE_SELBST.search(satz), _UEBER_ANTRAG.search(satz)
     if vorlage is not None:
-        return aenderung is None or vorlage.start() <= aenderung.start()
+        return ueber_antrag is None or vorlage.start() <= ueber_antrag.start()
     antrag = _ANTRAG.search(satz)
     if antrag is None:
         return True
