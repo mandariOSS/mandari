@@ -14,7 +14,7 @@
       "title": "Einstellungen",
       "description": "Nur diese Einstellungen speichern (sofort speichern je Abschnitt); ohne Angabe alle.",
       "type": "array",
-      "maxItems": 19,
+      "maxItems": 20,
       "items": {
         "type": "string",
         "enum": [
@@ -36,7 +36,8 @@
           "protocol_revision_safe",
           "publish_protocols",
           "quorum_rule",
-          "require_protocol_approval"
+          "require_protocol_approval",
+          "ris_proposals"
         ]
       }
     },
@@ -161,6 +162,11 @@
       "description": "Beschreibung.",
       "type": "string",
       "maxLength": 10000
+    },
+    "ris_proposals": {
+      "title": "Vorlagen automatisch vorschlagen",
+      "description": "Vorlagen aus den Gremien der Fraktion als Vorschläge in die nächste Fraktionssitzung legen. Fehlt das Feld ohne fields, bleibt die Einstellung.",
+      "type": "boolean"
     }
   },
   "examples": [

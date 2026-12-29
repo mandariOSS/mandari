@@ -7,7 +7,10 @@ Sichtschutz (Titel und Beschreibung weichgezeichnet, bis Nichtöffentliches eing
 Auch in der laufenden Sitzung unter der Tagesordnung und in der Nebenspalte des Protokolls (Issue #1287):
 vs_eng (schmale Spalte, alles untereinander), vs_htmx (Senden per htmx mit data-sichern-vorher: Notizen werden vorher
 gespeichert, die Antwort lädt die Seite am aktuellen TOP neu).
+Vorlagen, die Work aus dem Ratsinformationssystem vorschlägt (ris_proposals, Issue #1826), stehen davor in einer eigenen
+Liste, nur beim Vorbereiten: In der laufenden Sitzung und beim Protokoll (vs_eng) lenken sie ab.
 {% endcomment %}
+{% if can_approve_proposals and not vs_eng and ris_proposals.zahl %}{% include "work/faction/neu/_vb_ris_vorschlaege.html" %}{% endif %}
 {% if can_approve_proposals and pending_proposals %}
 <section class="fs-vorschlaege{% if vs_eng %} eng{% endif %}" aria-labelledby="vs-h" data-testid="fs-vorschlaege">
     <h3 id="vs-h">Vorschläge <span class="fs-meta">{% if pending_proposals|length == 1 %}einer wartet{% else %}{{ pending_proposals|length }} warten{% endif %} auf Ihre Genehmigung</span></h3>

@@ -94,6 +94,16 @@ export interface StationPosition {
   begruendung: string
 }
 
+/** Beratung der Vorlage in einer Fraktionssitzung (`apps.work.faction.rueckfluss`, Issue #1826) */
+export interface StationFraktion {
+  /** „Angenommen“, leer ohne Abstimmung */
+  beschluss: string
+  beschlusstext: string
+  notiz: string
+  /** Position, die dem Beschluss entspricht; leer ohne Abstimmung */
+  position: string
+}
+
 /** Eine Beratung der Vorlage im Reiter „Beratungsverlauf“ */
 export interface Station {
   gremium: string
@@ -109,9 +119,11 @@ export interface Station {
   oeffentlich: boolean
   /** Die Station dieser Sitzung */
   hier: boolean
-  /** Vorbereitung der dortigen Sitzung, leer für diese Sitzung */
+  /** Vorbereitung der dortigen Sitzung (bei Fraktionssitzungen ihr TOP), leer für diese Sitzung */
   vorbereitungUrl: string
   position: StationPosition | null
+  /** Nur bei Fraktionssitzungen */
+  fraktion: StationFraktion | null
 }
 
 /** Antwort von `AgendaVerlaufAPIView`: Weg der Vorlage eines TOPs */
@@ -752,6 +764,23 @@ export function vorbereitung() {
       const p = s.position
       if (!p?.code || p.code === 'open') return null
       return { code: p.code, text: `${p.label}${p.endgueltig ? ', endgültig' : ''}` }
+    },
+
+    /** Nichtöffentlicher TOP einer Fraktionssitzung, solange Nichtöffentliches verdeckt ist (#1201) */
+    stationVerdeckt(s: Station): boolean {
+      const sichtschutz = this.$store.noe as { sichtbar?: boolean } | undefined
+      return !!s.fraktion && !s.oeffentlich && sichtschutz?.sichtbar !== true
+    },
+
+    /** Lässt sich der Beschluss der Fraktion noch als Position übernehmen? */
+    beschlussUebernehmbar(s: Station): boolean {
+      const code = s.fraktion?.position
+      return !!code && !this.stationVerdeckt(s) && this.selectedItem?.position !== code
+    },
+
+    /** Beschluss der Fraktion als Position dieses TOPs setzen; gespeichert wird wie aus der Leiste */
+    beschlussUebernehmen(s: Station): void {
+      if (s.fraktion?.position) this.setPosition(s.fraktion.position)
     },
 
     // ---------- Redebeitrag als Dokument (#1861) ----------

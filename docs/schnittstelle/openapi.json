@@ -27038,6 +27038,83 @@
         ]
       }
     },
+    "/api/mandari/v1/work/{mandant}/befehle/work.factionmeeting.accept_proposals/v1": {
+      "post": {
+        "operationId": "befehl_work_factionmeeting_accept_proposals_v1",
+        "summary": "Mehrere Vorschläge aufnehmen",
+        "description": "Nimmt die gewählten Vorschläge einer Fraktionssitzung in der angegebenen Reihenfolge in die Tagesordnung auf, etwa Vorlagen aus dem Ratsinformationssystem. Recht in der Organisation: Tagesordnungspunkte genehmigen. Ein nichtöffentlicher Vorschlag unter ihnen braucht die Vereidigung (sonst 403). Die Quittung nennt die Zahl der entschiedenen Vorschläge (entschieden). Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.factionmeeting.accept_proposals",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.work"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.factionmeeting.accept_proposals.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
     "/api/mandari/v1/work/{mandant}/befehle/work.factionmeeting.acknowledge_agenda_change/v1": {
       "post": {
         "operationId": "befehl_work_factionmeeting_acknowledge_agenda_change_v1",
@@ -27915,6 +27992,83 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/befehl.work.factionmeeting.invite.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/work/{mandant}/befehle/work.factionmeeting.reject_proposals/v1": {
+      "post": {
+        "operationId": "befehl_work_factionmeeting_reject_proposals_v1",
+        "summary": "Mehrere Vorschläge ablehnen",
+        "description": "Lehnt die gewählten Vorschläge einer Fraktionssitzung ab. Abgelehnte Vorlagen aus dem Ratsinformationssystem schlägt Work nicht noch einmal vor. Recht in der Organisation: Tagesordnungspunkte genehmigen. Ein nichtöffentlicher Vorschlag unter ihnen braucht die Vereidigung (sonst 403). Die Quittung nennt die Zahl der entschiedenen Vorschläge (entschieden). Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.factionmeeting.reject_proposals",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.work"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.factionmeeting.reject_proposals.v1"
               }
             }
           }
@@ -79013,6 +79167,46 @@
           }
         ]
       },
+      "befehl.work.factionmeeting.accept_proposals.v1": {
+        "title": "Mehrere Vorschläge aufnehmen",
+        "description": "Nimmt die gewählten Vorschläge einer Fraktionssitzung in der angegebenen Reihenfolge in die Tagesordnung auf, etwa Vorlagen aus dem Ratsinformationssystem. Recht in der Organisation: Tagesordnungspunkte genehmigen. Ein nichtöffentlicher Vorschlag unter ihnen braucht die Vereidigung (sonst 403). Die Quittung nennt die Zahl der entschiedenen Vorschläge (entschieden). Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "nichtoeffentlich",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "meeting",
+          "items"
+        ],
+        "properties": {
+          "meeting": {
+            "title": "Sitzung",
+            "description": "Kennung der Fraktionssitzung.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "items": {
+            "title": "Vorschläge",
+            "description": "Kennungen der offenen Vorschläge dieser Sitzung. Unbekannte und schon entschiedene bleiben außer Acht.",
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 500,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "examples": [
+          {
+            "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+            "items": [
+              "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d"
+            ]
+          }
+        ]
+      },
       "befehl.work.factionmeeting.acknowledge_agenda_change.v1": {
         "title": "Änderung der Tagesordnung ohne E-Mail übernehmen",
         "description": "Änderungen der Tagesordnung nach dem Versand gelten ohne Aktualisierung als erledigt, bis zur nächsten Änderung. Recht in der Organisation: Einladungen versenden. Handler: apps.work.",
@@ -79543,6 +79737,46 @@
         "examples": [
           {
             "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+          }
+        ]
+      },
+      "befehl.work.factionmeeting.reject_proposals.v1": {
+        "title": "Mehrere Vorschläge ablehnen",
+        "description": "Lehnt die gewählten Vorschläge einer Fraktionssitzung ab. Abgelehnte Vorlagen aus dem Ratsinformationssystem schlägt Work nicht noch einmal vor. Recht in der Organisation: Tagesordnungspunkte genehmigen. Ein nichtöffentlicher Vorschlag unter ihnen braucht die Vereidigung (sonst 403). Die Quittung nennt die Zahl der entschiedenen Vorschläge (entschieden). Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "nichtoeffentlich",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "meeting",
+          "items"
+        ],
+        "properties": {
+          "meeting": {
+            "title": "Sitzung",
+            "description": "Kennung der Fraktionssitzung.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "items": {
+            "title": "Vorschläge",
+            "description": "Kennungen der offenen Vorschläge dieser Sitzung. Unbekannte und schon entschiedene bleiben außer Acht.",
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 500,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "examples": [
+          {
+            "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+            "items": [
+              "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d"
+            ]
           }
         ]
       },
@@ -82411,7 +82645,7 @@
             "title": "Einstellungen",
             "description": "Nur diese Einstellungen speichern (sofort speichern je Abschnitt); ohne Angabe alle.",
             "type": "array",
-            "maxItems": 19,
+            "maxItems": 20,
             "items": {
               "type": "string",
               "enum": [
@@ -82433,7 +82667,8 @@
                 "protocol_revision_safe",
                 "publish_protocols",
                 "quorum_rule",
-                "require_protocol_approval"
+                "require_protocol_approval",
+                "ris_proposals"
               ]
             }
           },
@@ -82558,6 +82793,11 @@
             "description": "Beschreibung.",
             "type": "string",
             "maxLength": 10000
+          },
+          "ris_proposals": {
+            "title": "Vorlagen automatisch vorschlagen",
+            "description": "Vorlagen aus den Gremien der Fraktion als Vorschläge in die nächste Fraktionssitzung legen. Fehlt das Feld ohne fields, bleibt die Einstellung.",
+            "type": "boolean"
           }
         },
         "examples": [

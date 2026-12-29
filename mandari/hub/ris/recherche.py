@@ -17,7 +17,7 @@ Dasselbe gilt für Personen und Gremien samt ihren Mitgliedschaften (``withdrawn
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any, Final, cast
@@ -703,10 +703,12 @@ def _offene_beratungen(bodies: Bodies, heute: datetime) -> QuerySet[OParlConsult
     )
 
 
-def _im_gremium(bodies: Bodies, gremium: OParlOrganization) -> Q:
-    """Beratung in einer Sitzung des Gremiums oder ohne Sitzung mit dem Gremium in den Rohdaten."""
-    adressen = [gremium.external_id] if gremium.external_id else []
-    sitzungen = ris.meetings(bodies).filter(Q(organizations=gremium) | _nennt_gremium(adressen)).values("external_id")
+def _in_gremien(bodies: Bodies, gremien: Sequence[OParlOrganization]) -> Q:
+    """Beratung in einer Sitzung eines der Gremien oder ohne Sitzung mit einem der Gremien in den Rohdaten."""
+    adressen = [g.external_id for g in gremien if g.external_id]
+    sitzungen = (
+        ris.meetings(bodies).filter(Q(organizations__in=gremien) | _nennt_gremium(adressen)).values("external_id")
+    )
     return Q(meeting_external_id__in=sitzungen) | _nennt_gremium(adressen)
 
 
@@ -789,7 +791,7 @@ def vorlagen_in_beratung(
     if gremium is not None or stand or not text:
         beratungen = _offene_beratungen(bodies, heute)
         if gremium is not None:
-            beratungen = beratungen.filter(_im_gremium(bodies, gremium))
+            beratungen = beratungen.filter(_in_gremien(bodies, [gremium]))
         gefunden = gefunden.filter(pk__in=beratungen.values("paper_id"))
     if text:
         kandidaten = list(ris.search_papers_in(gefunden, text)[:KANDIDATEN_HOECHSTENS])
@@ -799,7 +801,7 @@ def vorlagen_in_beratung(
         ids = _nach_termin(bodies, beratungen, heute, stand)
         gefunden_je_id = {p.pk: p for p in gefunden.filter(pk__in=ids)}
         kandidaten = [gefunden_je_id[pk] for pk in ids if pk in gefunden_je_id]
-    naechste = naechste_beratungen(bodies, kandidaten, heute=heute, gremium=gremium)
+    naechste = naechste_beratungen(bodies, kandidaten, heute=heute, gremien=[gremium.pk] if gremium else ())
     ergebnis = [naechste[p.pk] for p in kandidaten]
     if stand == AUF_TAGESORDNUNG:
         ergebnis = [b for b in ergebnis if b.auf_tagesordnung]
@@ -814,6 +816,48 @@ def vorlagen_in_beratung(
 
         ergebnis.sort(key=reihenfolge)
     return ergebnis[:limit]
+
+
+def anstehende_beratungen(
+    bodies: Bodies,
+    *,
+    gremien: Collection[UUID] = (),
+    bis: datetime | None = None,
+    ohne_sitzung_seit: date | None = None,
+    heute: datetime | None = None,
+) -> list[Beratung]:
+    """
+    Anstehende Beratungen für die automatischen Vorschläge der Fraktionssitzung (Issue #1826), nach dem Termin: je
+    Vorlage die nächste in einem der ``gremien`` (ohne Angabe in irgendeinem). Mit Sitzung nur bis ``bis``; ohne
+    Sitzung (die Beratung nennt nur das Gremium) nur, wenn die Vorlage seit ``ohne_sitzung_seit`` vorgelegt ist, ohne
+    diese Angabe gar nicht. Höchstens ``KANDIDATEN_HOECHSTENS`` Vorlagen, die frühesten Termine zuerst.
+    """
+    heute = heute or _start_of_today(timezone.now())
+    beratungen = _offene_beratungen(bodies, heute)
+    if gremien:
+        auswahl = list(ris.organizations(bodies).filter(pk__in=list(gremien), deleted=False).exclude(withdrawn_q()))
+        if not auswahl:
+            return []
+        beratungen = beratungen.filter(_in_gremien(bodies, auswahl))
+    ids = _nach_termin(bodies, beratungen, heute, "")
+    vorlagen = {
+        p.pk: p
+        for p in ris.public_papers(bodies)
+        .filter(pk__in=ids)
+        .defer("raw_json", "summary", "summary_einfach", "finanzcheck")
+    }
+    papiere = [vorlagen[pk] for pk in ids if pk in vorlagen]
+    naechste = naechste_beratungen(bodies, papiere, heute=heute, gremien=gremien)
+    gewuenscht = frozenset(gremien)
+
+    def passt(b: Beratung) -> bool:
+        if b.vergangen or (gewuenscht and not gewuenscht & b.gremium_ids):
+            return False
+        if b.meeting is not None:
+            return bis is None or (b.meeting.start is not None and b.meeting.start <= bis)
+        return ohne_sitzung_seit is not None and b.paper.date is not None and b.paper.date >= ohne_sitzung_seit
+
+    return [b for b in (naechste[p.pk] for p in papiere) if passt(b)]
 
 
 def _nach_termin(bodies: Bodies, beratungen: QuerySet[OParlConsultation], heute: datetime, stand: str) -> list[UUID]:
@@ -855,13 +899,26 @@ def _nach_termin(bodies: Bodies, beratungen: QuerySet[OParlConsultation], heute:
     return sorted(ids, key=reihenfolge)[:KANDIDATEN_HOECHSTENS]
 
 
+def gremien_ohne_fraktionen(bodies: Bodies, kennungen: Iterable[UUID]) -> frozenset[UUID]:
+    """Die beratenden unter den Gremien ``kennungen`` der Kommunen: Fraktionen führt das RIS als Gremium, beraten wird dort nicht."""
+    ids = list(kennungen)
+    if not ids:
+        return frozenset()
+    fraktion = Q()
+    for feld in ("organization_type", "classification", "name"):
+        fraktion |= Q(**{f"{feld}__icontains": "fraktion"})
+    return frozenset(
+        ris.organizations(bodies).filter(pk__in=ids, deleted=False).exclude(fraktion).values_list("pk", flat=True)
+    )
+
+
 def naechste_beratungen(
-    bodies: Bodies, papers: Sequence[OParlPaper], *, heute: datetime, gremium: OParlOrganization | None = None
+    bodies: Bodies, papers: Sequence[OParlPaper], *, heute: datetime, gremien: Collection[UUID] = ()
 ) -> dict[UUID, Beratung]:
     """
     Je Vorlage die nächste Beratung (``Beratung``): früheste anstehende Sitzung, sonst eine geplante Beratung ohne
     Sitzung (Vorberatung vor Entscheidung; nur, wenn der Vorgang in ``OHNE_SITZUNG_ZEITRAUM`` vorgelegt oder beraten
-    wurde), sonst die zuletzt bekannte Sitzung. Mit ``gremium`` zählen zuerst die Beratungen dieses Gremiums. Vier
+    wurde), sonst die zuletzt bekannte Sitzung. Mit ``gremien`` zählen zuerst die Beratungen dieser Gremien. Vier
     Abfragen für alle Vorlagen.
     """
     ids = [p.pk for p in papers]
@@ -892,13 +949,13 @@ def naechste_beratungen(
         ).only("id", "external_id", "meeting_id", "number", "name", "public")
     }
     adressen = {a for z in zeilen for a in _adressen_der_beratung(z[5])}
-    gremien = {
+    genannte = {
         g.external_id: g
         for g in ris.organizations(bodies)
         .filter(external_id__in=adressen, deleted=False)
         .only("id", "external_id", "name", "short_name")
     }
-    gewuenscht = gremium.pk if gremium is not None else None
+    gewuenscht = frozenset(gremien)
     # Ruhender Vorgang: weder vorgelegt noch beraten im Zeitraum, dann ist eine Beratung ohne Sitzung nicht „geplant“
     seit = heute - OHNE_SITZUNG_ZEITRAUM
     zuletzt: dict[UUID, datetime] = {}
@@ -933,7 +990,7 @@ def naechste_beratungen(
             # Anstehende vor geplanten vor vergangenen; anstehende früh zuerst, vergangene spät zuerst
             rang: tuple[Any, ...] = (0, sitzung.start.timestamp()) if kommend else (2, -sitzung.start.timestamp())
         elif not sitzung_ext:
-            bekannte = [gremien[a] for a in _adressen_der_beratung(roh) if a in gremien]
+            bekannte = [genannte[a] for a in _adressen_der_beratung(roh) if a in genannte]
             vorgelegt = vorlage.date
             aktiv = (vorgelegt is not None and vorgelegt >= seit.date()) or (
                 paper_id in zuletzt and zuletzt[paper_id] >= seit
@@ -947,7 +1004,7 @@ def naechste_beratungen(
             rang = (1, 1 if entscheidend else 0)
         else:
             continue
-        passend = 0 if gewuenscht is None or gewuenscht in beratung.gremium_ids else 1
+        passend = 0 if not gewuenscht or gewuenscht & beratung.gremium_ids else 1
         kandidaten.setdefault(paper_id, []).append(((passend, *rang), beratung))
     for paper_id, liste in kandidaten.items():
         ergebnis[paper_id] = min(liste, key=lambda eintrag: eintrag[0])[1]

@@ -2,7 +2,8 @@
 Reiter „Beratungsverlauf“ (#1855): der Weg der Vorlage des TOPs. Stand in einem Satz, Einbringung, jede Beratung mit
 Datum, Zustand, Gremium, TOP und Rolle, Ergebnis und der Position der eigenen Organisation (Punkt immer mit Text). Die
 Station dieser Sitzung ist hervorgehoben und zeigt die Position aus der Leiste; die übrigen führen in die dortige
-Vorbereitung. Daten: ladeVerlauf() über AgendaVerlaufAPIView, erst beim Öffnen des Reiters. Nichtöffentlicher TOP:
+Vorbereitung. Dazwischen stehen die Fraktionssitzungen mit Beschluss und Notizen (#1826); „Position übernehmen“ setzt
+den Beschluss als Position dieses TOPs. Daten: ladeVerlauf() über AgendaVerlaufAPIView, erst beim Öffnen des Reiters. Nichtöffentlicher TOP:
 weichgezeichnet und nicht bedienbar, solange Nichtöffentliches verdeckt ist (#1201). Gestaltung: .vb-weg in
 static/css/work-vorbereitung.css.
 {% endcomment %}
@@ -28,7 +29,7 @@ static/css/work-vorbereitung.css.
                 </li>
             </template>
             <template x-for="(s, si) in verlaufDaten.stationen" :key="si">
-                <li class="vb-station" :class="[s.zustand, s.hier ? 'hier' : '']" :aria-current="s.hier ? 'step' : null">
+                <li class="vb-station" :class="[s.zustand, s.hier ? 'hier' : '', s.fraktion ? 'fraktion' : '']" :aria-current="s.hier ? 'step' : null">
                     <span class="marke" aria-hidden="true"></span>
                     <div class="inhalt">
                         <p class="kopf">
@@ -38,7 +39,7 @@ static/css/work-vorbereitung.css.
                         </p>
                         <p class="wo">
                             <template x-if="s.vorbereitungUrl">
-                                <a :href="s.vorbereitungUrl" x-text="s.gremium" :title="'Vorbereitung: ' + s.gremium"></a>
+                                <a :href="s.vorbereitungUrl" x-text="s.gremium" :title="(s.fraktion ? 'TOP öffnen: ' : 'Vorbereitung: ') + s.gremium"></a>
                             </template>
                             <template x-if="!s.vorbereitungUrl"><span x-text="s.gremium"></span></template>
                         </p>
@@ -46,6 +47,19 @@ static/css/work-vorbereitung.css.
                             <span x-show="s.detail" x-text="s.detail + '.'"></span>
                             <template x-if="s.ergebnis"><span>Ergebnis: <b x-text="s.ergebnis"></b></span></template>
                         </p>
+                        <template x-if="stationVerdeckt(s)">
+                            <p class="detail">Nichtöffentlicher TOP, ausgeblendet. <button type="button" class="wf-textlink" @click="$store.noe.einblenden()">Einblenden</button></p>
+                        </template>
+                        <template x-if="s.fraktion && !stationVerdeckt(s)">
+                            <div>
+                                <p class="detail" x-show="s.fraktion.beschluss">Beschluss: <b x-text="s.fraktion.beschluss"></b></p>
+                                <p class="begruendung" x-show="s.fraktion.beschlusstext" x-text="s.fraktion.beschlusstext"></p>
+                                <p class="begruendung" x-show="s.fraktion.notiz" x-text="'Notizen: ' + s.fraktion.notiz"></p>
+                            </div>
+                        </template>
+                        <template x-if="beschlussUebernehmbar(s)">
+                            <p class="uebernehmen"><button type="button" class="wf-knopf wf-klein" @click="beschlussUebernehmen(s)" title="Setzt die Position dieses TOPs für die ganze Fraktion">Position übernehmen: <span x-text="posLabel(s.fraktion.position)"></span></button></p>
+                        </template>
                         <template x-if="stationPosition(s)">
                             <p class="position">
                                 <span class="wf-punkt" :class="positionsKlasse(stationPosition(s).code)"></span>

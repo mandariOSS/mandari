@@ -40,7 +40,7 @@ from ..quorum import quorum_der_sitzung
 from ..regeln import ABSTIMMUNGEN_AUS
 from ..sitzungsarten import darf_sehen
 from ..visibility import can_view_internal, is_item_internal
-from ._helpers import _can_import_internal, offene_vorschlaege
+from ._helpers import _can_import_internal
 from .panel import darf_im_panel_bearbeiten
 from .vorbereiten import _detail_config
 
@@ -166,7 +166,7 @@ def _basis(view: Any, meeting: FactionMeeting) -> dict[str, Any]:
         # Offene Vorschläge unter der Tagesordnung (Issue #1287); die Abfrage läuft erst, wenn die Vorlage sie zeigt
         "can_approve_proposals": view.membership.has_permission("agenda.approve"),
         "can_view_internal": can_view_internal(view.membership),
-        "pending_proposals": offene_vorschlaege(meeting, intern=can_view_internal(view.membership)),
+        "pending_proposals": agenda.offene_vorschlaege(meeting, intern=can_view_internal(view.membership)),
     }
 
 

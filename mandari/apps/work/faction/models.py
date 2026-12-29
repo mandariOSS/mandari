@@ -1161,6 +1161,17 @@ class FactionAgendaItem(EncryptionMixin, models.Model):
         verbose_name="Vorgeschlagen von",
     )
     proposed_at = models.DateTimeField(null=True, blank=True, verbose_name="Vorgeschlagen am")
+    #: Herkunft des Vorschlags: leer von einem Mitglied, sonst aus dem Ratsinformationssystem (Issue #1826,
+    #: ``ris_vorschlaege.py``)
+    PROPOSAL_SOURCE_RIS = "ris"
+    proposal_source = models.CharField(
+        max_length=10,
+        blank=True,
+        default="",
+        db_default="",
+        choices=[("", "Mitglied"), (PROPOSAL_SOURCE_RIS, "Ratsinformationssystem")],
+        verbose_name="Herkunft des Vorschlags",
+    )
     reviewed_by = models.ForeignKey(
         "tenants.Membership",
         on_delete=models.SET_NULL,
