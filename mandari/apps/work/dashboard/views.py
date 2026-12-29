@@ -21,24 +21,16 @@ from apps.work.befehle.persoenlich import HINWEIS_ZURUECKSTELLEN, ZWEI_FAKTOR
 from apps.work.dashboard import selectors
 from apps.work.dashboard.hinweise import ankuendigung_fuer_start, hinweis_fuer_start
 from apps.work.organization.selectors import my_committees
-from apps.work.rahmen import neues_design
 
 
 class DashboardView(WorkViewMixin, TemplateView):
     """Main dashboard view showing overview of all work areas."""
 
-    template_name = "work/dashboard/index.html"
+    template_name = "work/dashboard/start.html"
     permission_required = "dashboard.view"
-
-    def get_template_names(self) -> list[str]:
-        """Im neuen Erscheinungsbild (Schalter je Organisation, Issue #852) die neue Startseite."""
-        if neues_design(self.organization):
-            return ["work/dashboard/start.html"]
-        return [self.template_name]
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "dashboard"
         context["today"] = timezone.now()
         # Hinweisband oben: Empfehlung zum zweiten Faktor. Die neueste ungelesene Ankündigung („Was ist neu“) steht
         # nicht im Inhalt, sondern einmal als Meldung unten rechts (Issues #857, #1967)
@@ -68,14 +60,13 @@ class DashboardView(WorkViewMixin, TemplateView):
         # Recent documents
         context["recent_documents"] = self.get_recent_documents(my_committee_ids)
 
-        if neues_design(self.organization):
-            context.update(self.get_start_context(context["upcoming_meetings"], my_committee_ids))
+        context.update(self.get_start_context(context["upcoming_meetings"], my_committee_ids))
         # Echtzeit (Issue #1821): Sitzungen und Tagesordnungen der Kommunen aus dem RIS (ris_sitzungen.<kommune>)
         context["echtzeit_kommunen"] = echtzeit.themen_der_kommunen(self.organization)
         return context
 
     def get_start_context(self, sitzungen: list[dict[str, Any]], committee_ids: set[Any] | None) -> dict[str, Any]:
-        """Startseite im neuen Rahmen: Vorbereitungsstand je Sitzung, Satz und Hauptaktion, Für Sie, neue Vorlagen."""
+        """Startseite: Vorbereitungsstand je Sitzung, Satz und Hauptaktion, Für Sie, neue Vorlagen."""
         stand = selectors.vorbereitungsstand(self.organization, [s["id"] for s in sitzungen if s["type"] == "ris"])
         for sitzung in sitzungen:
             sitzung.update(selectors.sitzungseintrag(sitzung, stand.get(sitzung["id"])))

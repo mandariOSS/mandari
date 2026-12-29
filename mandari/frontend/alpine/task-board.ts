@@ -6,8 +6,7 @@
  * Drop-Zone und Label-Anlage im Panel. Die URLs kommen aus dem View (`board_config`) per
  * `{{ board_config|json_script:"task-board-config" }}`.
  *
- * Markup: `templates/work/tasks/list.html`, `_panel*.html` und `work/tasks/partials/`; im neuen Erscheinungsbild
- * `templates/work/tasks/neu/board.html` und `neu/_panel*.html` (Panel-Anfragen mit den hx-headers des Boards).
+ * Markup: `templates/work/tasks/neu/board.html` und `neu/_panel*.html`.
  *
  * Echtzeit (Issue #1821): Das Board (`#aufgaben-board`, `data-echtzeit-seite`) tauscht `frontend/js/echtzeit.ts` aus;
  * danach richtet die Komponente SortableJS neu ein (`echtzeit:getauscht`), und während eines Ziehens hält sie den
@@ -20,7 +19,6 @@ import { confirmAction } from '../js/alpine/confirm-dialog'
 import { showToast } from '../js/alpine/toast'
 import { csrfToken } from '../js/csrf'
 import { echtzeitKoepfe, GETAUSCHT, istBeschaeftigt } from '../js/echtzeit'
-import { geerbteKoepfe } from '../js/hx-koepfe'
 import { readJsonScript } from '../js/json-script'
 
 export const TASK_BOARD_CONFIG_ID = 'task-board-config'
@@ -138,18 +136,12 @@ export const kanbanBoard = defineComponent(() => {
       return config.urls.panel.replace(TASK_PLACEHOLDER, taskId)
     },
 
-    /** Köpfe des Boards (hx-headers): Im neuen Erscheinungsbild kommt das Panel in der neuen Fassung (Issue #951) */
-    boardKoepfe(): Record<string, string> {
-      return geerbteKoepfe(this.$root as HTMLElement)
-    },
-
     openPanel(taskId: string): void {
       this.currentTaskId = taskId
       this.panelOpen = true
       void window.htmx.ajax('get', this.panelUrl(taskId), {
         target: PANEL_TARGET,
         swap: 'innerHTML',
-        headers: this.boardKoepfe(),
       })
     },
 
@@ -158,7 +150,6 @@ export const kanbanBoard = defineComponent(() => {
       void window.htmx.ajax('get', this.panelUrl(this.currentTaskId), {
         target: PANEL_TARGET,
         swap: 'innerHTML',
-        headers: this.boardKoepfe(),
       })
     },
 
@@ -198,7 +189,6 @@ export const kanbanBoard = defineComponent(() => {
           void window.htmx.ajax('post', actionUrl, {
             values: { action: 'delete' },
             swap: 'none',
-            headers: this.boardKoepfe(),
           })
       })
     },

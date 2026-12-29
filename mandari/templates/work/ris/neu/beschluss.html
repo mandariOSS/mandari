@@ -10,7 +10,6 @@ und mit der veröffentlichten Statusmeldung als Vermerk, außer die Verwaltung i
 {% endcomment %}
 
 {% block page_title %}{% if item %}TOP {{ item.number }} · {{ item.name|truncatechars:50 }}{% else %}Beschluss{% endif %}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
 <c-rahmen.kopfband titel="{% if item %}{{ item.name }}{% else %}Beschluss{% endif %}" dicht>
@@ -28,7 +27,7 @@ und mit der veröffentlichten Statusmeldung als Vermerk, außer die Verwaltung i
 
 {% block work_content %}
 {% if no_body_linked %}
-{% include "work/ris/partials/_no_body_notice_neu.html" %}
+{% include "work/ris/partials/_no_body_notice.html" %}
 {% elif no_session_tenant %}
 <c-rahmen.satz>Die Verwaltung Ihrer Kommune führt ihr Ratsinformationssystem noch nicht mit mandari Session.</c-rahmen.satz>
 {% else %}

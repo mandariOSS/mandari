@@ -150,14 +150,6 @@ def organisation_speichern(organization: Organization, *, felder: list[str]) -> 
     cast(Any, organization).save(update_fields=felder)
 
 
-def organisation_spalten_schreiben(organization_id: Any, **spalten: Any) -> int:
-    """
-    Genau die genannten Spalten der Organisation schreiben, ohne ``save()`` (keine Signale, kein neues
-    ``updated_at``, keine veralteten Werte anderer Felder). Liefert die Zahl der geänderten Zeilen.
-    """
-    return Organization.objects.filter(pk=organization_id).update(**spalten)
-
-
 # ---------------------------------------------------------------------------
 # Rollen und Themen
 # ---------------------------------------------------------------------------

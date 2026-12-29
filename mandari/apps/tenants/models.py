@@ -452,8 +452,8 @@ class Organization(models.Model):
         verbose_name="2FA erforderlich",
         help_text="Alle Mitglieder müssen 2FA aktivieren",
     )
-    # Neues Erscheinungsbild von Work (Issue #852): Seitenleiste wie Insight, Suche in der Kopfzeile, Leiste
-    # unten am Handy. Standard aus, der bisherige Rahmen bleibt bis zur Freigabe; je Organisation einschaltbar.
+    # Ohne Wirkung seit 0.16 (Issue #1773): Work hat nur noch ein Erscheinungsbild. Die Spalte bleibt bis 0.17, damit
+    # ein Rückweg auf 0.15 (``deploy.sh rollback``) die Organisationen im gewohnten Erscheinungsbild zeigt.
     work_new_design = models.BooleanField(
         default=False,
         db_default=False,

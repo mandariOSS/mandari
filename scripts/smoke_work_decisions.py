@@ -153,7 +153,8 @@ print("=== 1. Übersicht ===")
 resp = c_admin.get(f"{WORK}/ris/decisions/")
 page = html(resp)
 check(
-    "Seite -> 200 mit Navigation", resp.status_code == 200 and "Beschlusskontrolle" in page and "ris/decisions/" in page
+    "Seite -> 200 mit Navigation",
+    resp.status_code == 200 and "Öffentliche Beschlüsse aus Stadt Planhausen" in page and "ris/decisions/" in page,
 )
 check(
     "Öffentliche Beschlüsse gelistet",

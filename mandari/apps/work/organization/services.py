@@ -1992,7 +1992,7 @@ def notification_preferences_from_form(form: Mapping[str, str]) -> dict[str, Any
 
 def _notification_preferences_from_matrix(form: Mapping[str, str]) -> dict[str, Any]:
     """
-    Dasselbe für die Seite im neuen Erscheinungsbild (Issue #1987): E-Mail als eine Auswahl (``email_digest``, „never“
+    Dasselbe für die Seite der Einstellungen (Issue #1987): E-Mail als eine Auswahl (``email_digest``, „never“
     schaltet sie aus und behält die Häufigkeit) und je Art die Wege „In mandari“, E-Mail und Push.
 
     Gesperrte Kästchen schickt der Browser nicht mit. Was gerade nicht wählbar ist, behält deshalb seinen Stand: E-Mail
@@ -2332,7 +2332,7 @@ def update_general_settings(
 ) -> None:
     """
     Name, Beschreibung, Farben und Logo (JPG/PNG/WebP, max. 5 MB) speichern. Leere oder ungültige Farben lassen die
-    bisherige stehen (die Zweitfarbe ist seit Issue #1230 in Work bearbeitbar, die bisherige Vorlage schickt sie nicht).
+    bisherige stehen (die Zweitfarbe ist seit Issue #1230 in Work bearbeitbar).
     """
     if not name:
         raise ServiceError("Der Name darf nicht leer sein.")
@@ -2457,8 +2457,8 @@ def _apply_faction_settings(
 
     settings = organization.settings or {}
     faction_settings = settings.get("faction", {})
-    # Erinnerung an die Sitzung (Issue #1071): Das Formular als Ganzes (ohne JavaScript, bisherige Vorlage) enthält sie
-    # nur in der neuen Vorlage; fehlt das Stundenfeld, bleibt sie, wie sie ist.
+    # Erinnerung an die Sitzung (Issue #1071): Fehlt das Stundenfeld im Formular, bleibt sie, wie
+    # sie ist.
     meeting_reminder_in_form = wanted is not None or "meeting_reminder_hours" in form
     _apply_faction_fields(
         faction_settings, form, want, strict, before=faction_settings, meeting_reminder_in_form=meeting_reminder_in_form

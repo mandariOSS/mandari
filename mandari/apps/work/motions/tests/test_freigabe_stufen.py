@@ -5,7 +5,7 @@ Kommentieren und Bearbeiten über Organisationsgrenzen (Issue #582, Teil 2; ADR 
 Fraktion A teilt ein Dokument mit Fraktion B, Fraktion C bekommt nichts. Geprüft werden die Stufen samt Deckel durch die
 Rolle in B und Status-Sperre, die Befehle (Speichern, Live-Sichern, Kommentieren, Erledigen) mit Prüfprotokoll in beiden
 Organisationen, die Kommentare, die Mitglieder von B sehen, die Ende-zu-Ende-Verschlüsselung der Eigentümerin, der
-Editor in beiden Erscheinungsbildern, die Live-Bearbeitung (Entzug, Herabstufung und Ablauf wirken sofort) und eine
+Editor, die Live-Bearbeitung (Entzug, Herabstufung und Ablauf wirken sofort) und eine
 Sicherheitsmatrix der neuen Fälle: andere Organisation ohne Freigabe, abgelaufen, widerrufen, Person ausgetreten.
 """
 
@@ -299,9 +299,7 @@ def test_unbekannte_stufe(welt: Welt, stufe: str) -> None:
     assert not OrganizationShare.objects.exists()
 
 
-@pytest.mark.parametrize("neu", [False, True], ids=["bisher", "neu"])
-def test_teilen_seite_mit_stufen(welt: Welt, neu: bool) -> None:
-    welt.a.work_new_design = neu
+def test_teilen_seite_mit_stufen(welt: Welt) -> None:
     welt.a.save()
     client = _client(welt.autor)
     adresse = reverse("work:document_organisationen", kwargs={"org_slug": welt.a.slug, "motion_id": welt.dokument.pk})
@@ -324,9 +322,7 @@ def test_teilen_seite_mit_stufen(welt: Welt, neu: bool) -> None:
     assert freigabe.level == "comment"
 
 
-@pytest.mark.parametrize("neu", [False, True], ids=["bisher", "neu"])
-def test_teilen_seite_nennt_ende_zu_ende(welt: Welt, neu: bool) -> None:
-    welt.a.work_new_design = neu
+def test_teilen_seite_nennt_ende_zu_ende(welt: Welt) -> None:
     welt.a.save()
     e2e_dienste.setze_aktiv(welt.a, True)
     adresse = reverse("work:document_organisationen", kwargs={"org_slug": welt.a.slug, "motion_id": welt.dokument.pk})
@@ -512,14 +508,12 @@ def test_benachrichtigung_nur_ueber_sichtbare_kommentare(welt: Welt) -> None:
 
 
 # =============================================================================
-# Editor in beiden Erscheinungsbildern
+# Editor
 # =============================================================================
 
 
-@pytest.mark.parametrize("neu", [False, True], ids=["bisher", "neu"])
 @pytest.mark.parametrize("stufe", ["comment", "edit"])
-def test_editor_fuer_externe(welt: Welt, neu: bool, stufe: str) -> None:
-    welt.b.work_new_design = neu
+def test_editor_fuer_externe(welt: Welt, stufe: str) -> None:
     welt.b.save()
     _teilen(welt, stufe)
     MotionComment.objects.create(motion=welt.dokument, author=welt.autor, content="Hinweis aus A")
@@ -536,12 +530,9 @@ def test_editor_fuer_externe(welt: Welt, neu: bool, stufe: str) -> None:
     assert "Mit Organisationen teilen" not in text
 
 
-@pytest.mark.parametrize("neu", [False, True], ids=["bisher", "neu"])
-def test_editor_nennt_ende_zu_ende(welt: Welt, neu: bool) -> None:
+def test_editor_nennt_ende_zu_ende(welt: Welt) -> None:
     """B erfährt im Editor, dass eigene Kommentare nicht verschlüsselt sind; A sieht sie so gekennzeichnet."""
-    welt.a.work_new_design = neu
     welt.a.save()
-    welt.b.work_new_design = neu
     welt.b.save()
     _teilen(welt, "comment")
     e2e_dienste.setze_aktiv(welt.a, True)
@@ -561,9 +552,7 @@ def test_editor_nennt_ende_zu_ende(welt: Welt, neu: bool) -> None:
     assert "nicht Ende-zu-Ende verschlüsselt" in text
 
 
-@pytest.mark.parametrize("neu", [False, True], ids=["bisher", "neu"])
-def test_eigentuemerin_sieht_kennzeichen_extern(welt: Welt, neu: bool) -> None:
-    welt.a.work_new_design = neu
+def test_eigentuemerin_sieht_kennzeichen_extern(welt: Welt) -> None:
     welt.a.save()
     _teilen(welt, "comment")
     assert _ok(_kommentar(welt.kommentierer_b, welt.dokument, "Anmerkung aus B"))

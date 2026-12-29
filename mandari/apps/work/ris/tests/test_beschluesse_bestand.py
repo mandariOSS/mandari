@@ -91,10 +91,8 @@ def _seite(welt: Welt, client_for: Any, name: str, anfrage: dict[str, str] | Non
     return client_for(welt.leser.user).get(reverse(name, kwargs={"org_slug": welt.org.slug, **kw}), anfrage or {})
 
 
-@pytest.mark.parametrize("neu", [True, False], ids=["neues-design", "bisheriges-design"])
-def test_liste_aus_dem_bestand_ohne_session(welt: Welt, client_for: Any, settings: Any, neu: bool) -> None:
+def test_liste_aus_dem_bestand_ohne_session(welt: Welt, client_for: Any, settings: Any) -> None:
     settings.RIS_DECISION_TRACKING = "bestand"
-    Organization.objects.filter(pk=welt.org.pk).update(work_new_design=neu)
 
     antwort = _seite(welt, client_for, "work:ris_decisions")
 
@@ -118,10 +116,8 @@ def test_liste_aus_dem_bestand_ohne_session(welt: Welt, client_for: Any, setting
         "work:ris_meeting_detail", kwargs={"org_slug": welt.org.slug, "meeting_id": welt.radweg.meeting_id}
     )
     assert sitzung in html
-    if neu:
-        # Eine eigene Seite je Beschluss hat nur das neue Erscheinungsbild (Issue #951)
-        detail = reverse("work:ris_decision_detail", kwargs={"org_slug": welt.org.slug, "item_id": welt.radweg.pk})
-        assert detail in html
+    detail = reverse("work:ris_decision_detail", kwargs={"org_slug": welt.org.slug, "item_id": welt.radweg.pk})
+    assert detail in html
     assert antwort.context["tracking_stats"] == {
         "open": 0,
         "in_progress": 1,
@@ -179,7 +175,6 @@ def test_detailseite_zeigt_den_ergebnistext_beim_abgeleiteten_ergebnis(
 
 def test_kommune_ohne_beschluesse_im_bestand(welt: Welt, client_for: Any, settings: Any) -> None:
     settings.RIS_DECISION_TRACKING = "bestand"
-    Organization.objects.filter(pk=welt.org.pk).update(work_new_design=True)
     OParlAgendaItem.objects.filter(meeting__body=welt.body).update(vote_result=None)
 
     html = _seite(welt, client_for, "work:ris_decisions").content.decode()

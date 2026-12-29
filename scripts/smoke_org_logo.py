@@ -158,11 +158,8 @@ print("=== 3. Anzeige: Einstellungsseite + Work-Sidebar ===")
 resp = client.get(SETTINGS_URL)
 content = resp.content.decode("utf-8")
 check("Einstellungsseite rendert <img src=/work/…/logo/>", f'src="{logo_url}"' in content)
-# Die Sidebar (work-org-logo in base_work.html) rendert effective_logo
-check(
-    "Work-Sidebar rendert Logo",
-    f'<img src="{logo_url}" alt="{org.name}">' in content,
-)
+# Das Raumzeichen der Seitenleiste (work/rahmen/_raumzeichen.html) rendert effective_logo; der Name steht daneben
+check("Seitenleiste zeigt das Logo", f'<img src="{logo_url}" alt="" class="w-8 h-8' in content)
 
 print("=== 4. Auslieferung: entschlüsselt an Mitglieder, nicht über /media/ ===")
 resp = client.get(logo_url)
@@ -196,8 +193,8 @@ client2 = Client()
 client2.force_login(admin2)
 resp = client2.get(f"/work/{org2.slug}/organization/")
 check(
-    "Sidebar rendert geerbtes Party-Logo",
-    resp.status_code == 200 and f'<img src="{party.logo.url}" alt="{org2.name}">' in resp.content.decode("utf-8"),
+    "Seitenleiste zeigt das geerbte Logo der Partei",
+    resp.status_code == 200 and f'<img src="{party.logo.url}" alt="" class="w-8 h-8' in resp.content.decode("utf-8"),
     f"status={resp.status_code}",
 )
 check("GET auf Party-Logo-URL -> 200", client2.get(party.logo.url).status_code == 200)

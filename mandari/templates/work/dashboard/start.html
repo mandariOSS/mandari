@@ -1,11 +1,11 @@
 {% extends "work/base_work.html" %}
 {% comment %}
-Start im neuen Rahmen (Issue #852): ein Satz mit dem Stand und höchstens eine Hauptaktion im Kopfband, darunter
+Start (Issue #852): ein Satz mit dem Stand und höchstens eine Hauptaktion im Kopfband, darunter
 „Nächste Sitzungen“ mit Vorbereitungsstand, „Für Sie“ und „Neu in Ihren Gremien“ als Karten (.abschnitt). Keine
 Zählerkacheln, keine Farbchips. Die drei Karten sind gleich breit, gleich hoch und haben gleich aufgebaute Einträge
 (c-rahmen.eintrag) auf derselben Höhe; bei wenig Platz stehen die neuen Vorlagen in voller Breite darunter
 (.karten-gleich, static/css/gestaltung.css, Issue #1967). Der Umschalter darüber gilt für Sitzungen und Vorlagen.
-Daten: apps/work/dashboard/views.py und selectors.py; der bisherige Start bleibt work/dashboard/index.html.
+Daten: apps/work/dashboard/views.py und selectors.py.
 Oben im Inhalt das Hinweisband wie im bisherigen Start (Issue #857): work/partials/hinweisband.html mit dem Kontext
 „hinweis“ aus DashboardView; ohne Hinweis wird es nicht geladen. Neuigkeiten stehen nicht im Inhalt, sondern einmal als
 Meldung unten rechts (Kontext „ankuendigung“, partials/toasts.html).
@@ -18,7 +18,6 @@ Dokumenten (ich.start, ich.aufgaben, ich.dokumente); „Neu in Ihren Gremien“ 
 {% endcomment %}
 
 {% block page_title %}Start{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
 <header class="work-page-header" id="start-kopf" data-echtzeit="fraktionssitzungen.{{ organization.pk }} vorbereitung.{{ organization.pk }}{% if echtzeit_kommunen %} {{ echtzeit_kommunen }}{% endif %}" data-echtzeit-seite="1">

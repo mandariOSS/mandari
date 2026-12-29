@@ -838,7 +838,6 @@ def test_stand_wird_festgehalten_und_mit_sitzungsdienst_nicht_gezeigt(
     assert stand.erhalten_am > STAND and stand.feedback["paper"]["reference"] == "V/2026/0815"
 
 
-@pytest.mark.parametrize("neues_design", [False, True], ids=["bisher", "neu"])
 def test_sitzungsdienst_aus_zeigt_letzten_stand_mit_hinweis(
     org: Any,
     motion: Motion,
@@ -848,10 +847,7 @@ def test_sitzungsdienst_aus_zeigt_letzten_stand_mit_hinweis(
     commit: Commit,
     client_for: Any,
     monkeypatch: pytest.MonkeyPatch,
-    neues_design: bool,
 ) -> None:
-    org.work_new_design = neues_design
-    org.save(update_fields=["work_new_design"])
     application, _paper = beraten(motion, author, tenant, gremien, commit)
     LetzterRueckmeldestand.objects.filter(motion=motion).update(erhalten_am=STAND)
 

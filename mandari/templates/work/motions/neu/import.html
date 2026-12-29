@@ -1,14 +1,12 @@
 {% extends "work/base_work.html" %}
 {% load befehle %}
 {% comment %}
-Dokumente importieren im neuen Erscheinungsbild (Issue #951): links die Dateien (Auswahl oder Ziehen, Liste, abgelehnte
-Dateien mit Grund), rechts Art und Sichtbarkeit; darunter, wie der Import arbeitet. Felder und Ablauf wie bisher
-(work/motions/import.html): import_files (mehrere, PDF/DOCX), document_type, visibility; Alpine documentImport
+Dokumente importieren (Issue #951): links die Dateien (Auswahl oder Ziehen, Liste, abgelehnte
+Dateien mit Grund), rechts Art und Sichtbarkeit; darunter, wie der Import arbeitet. Felder und Ablauf wie bisher: import_files (mehrere, PDF/DOCX), document_type, visibility; Alpine documentImport
 (frontend/alpine/document-import.ts) sperrt den Knopf während des Hochladens. Kontext: MotionImportView.
 {% endcomment %}
 
 {% block page_title %}Dokumente importieren{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Dokumente importieren" dicht

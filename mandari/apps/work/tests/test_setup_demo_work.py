@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Demo-Inhalte für das neue Work-Design (``setup_demo_work``, Issue #884).
+Demo-Inhalte für Work (``setup_demo_work``, Issue #884).
 
 Die öffentliche Demo baut jede Nacht mit ``setup_demo_environment`` neu auf; der Work-Teil ruft ``setup_demo_work``
 auf. Danach muss die Demo jeden Punkt des Work-Updates zeigen können: Fraktionssitzung mit vereidigtem Vorsitz,
@@ -41,7 +41,6 @@ from apps.work.models import (
     Motion,
     MotionComment,
 )
-from apps.work.rahmen import neues_design
 from insight_core.models import OParlAgendaItem, OParlMeeting
 
 pytestmark = pytest.mark.django_db
@@ -182,9 +181,6 @@ class TestDemoZeigtAllePunkte:
             pk__in=pks_wo(Motion.objects.filter(organization=org), "title", lambda w: w == demo.AENDERUNG_VORLAGE)
         )
         assert zur_vorlage.parent_paper is not None and zur_vorlage.parent_motion is None
-
-    def test_neues_design_ist_fuer_die_demo_an(self, demo_aufgebaut: Organization) -> None:
-        assert neues_design(demo_aufgebaut) is True
 
     def test_zweiter_lauf_verdoppelt_nichts(self, demo_aufgebaut: Organization) -> None:
         modelle: tuple[type[Model], ...] = (

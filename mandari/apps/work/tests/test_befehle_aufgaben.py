@@ -271,8 +271,6 @@ class TestOberflaeche:
 
     def test_labels_auf_der_themenseite(self, org: Any, leitung: Any) -> None:
         """Einstellungen › Themen und Labels (#1230) nutzt dieselben Befehle wie das Aufgaben-Panel."""
-        org.work_new_design = True
-        org.save(update_fields=["work_new_design"])
         client = angemeldet(leitung.user)
         url = reverse("work:document_topic_list", kwargs={"org_slug": org.slug})
         assert client.get(url).content.decode().count('name="idempotency_key"') == 1  # nur „Anlegen“ ohne Labels

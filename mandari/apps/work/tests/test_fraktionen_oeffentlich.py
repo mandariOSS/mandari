@@ -444,14 +444,12 @@ class TestBeschreibung:
 
 
 class TestEinstellungen:
-    @pytest.mark.parametrize("ansicht", ["", "?ansicht=bisher"])
     def test_seite_zeigt_nachfolger_und_frist_der_alten_adresse(
-        self, org: Any, make_member: Any, client_for: Any, zugang: FactionPublicApiAccess, ansicht: str
+        self, org: Any, make_member: Any, client_for: Any, zugang: FactionPublicApiAccess
     ) -> None:
-        org.work_new_design = True
         org.save()
         admin = make_member(org, [], email="admin@example.org", is_admin=True)
-        antwort = client_for(admin.user).get(f"{reverse('work:organization_api_settings', args=[org.slug])}{ansicht}")
+        antwort = client_for(admin.user).get(reverse("work:organization_api_settings", args=[org.slug]))
         assert antwort.status_code == 200
         html = antwort.content.decode()
         assert f"{NEU}/{zugang.token}/" in html

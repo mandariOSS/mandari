@@ -44,7 +44,6 @@ class KalenderAbgleichView(WorkViewMixin, TemplateView):
         neu = next((geraet for geraet in geraete if str(geraet.pk) == kennung), None)
         context.update(
             {
-                "active_nav": "meetings",
                 "server": f"{str(getattr(settings, 'SITE_URL', '')).rstrip('/')}/caldav/",
                 "benutzername": membership.user.email,
                 "geraete": [{"geraet": geraet, "name": caldav_zugang.name(geraet)} for geraet in geraete],

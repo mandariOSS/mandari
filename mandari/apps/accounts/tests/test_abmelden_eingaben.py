@@ -44,12 +44,7 @@ def test_angemeldet_loescht_die_seite_nichts(client: Client) -> None:
     assert MARKIERUNG not in antwort.content.decode()
 
 
-@pytest.mark.parametrize("neues_design", [False, True])
-def test_work_traegt_die_kennung_des_angemeldeten_kontos(
-    org: Any, make_member: Any, client_for: Any, neues_design: bool
-) -> None:
-    org.work_new_design = neues_design
-    org.save(update_fields=["work_new_design"])
+def test_work_traegt_die_kennung_des_angemeldeten_kontos(org: Any, make_member: Any, client_for: Any) -> None:
     mitglied = make_member(org, ["tasks.view"], email="konto@example.org")
     antwort = client_for(mitglied.user).get(reverse("work:tasks", kwargs={"org_slug": org.slug}))
     assert antwort.status_code == 200

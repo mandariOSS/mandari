@@ -214,8 +214,6 @@ def test_neuer_editor_ohne_herunterladen_ohne_export_im_menue(
     org: Any, freigebende: Any, client_for: Any, tmp_path: Any
 ) -> None:
     """Neuer Antragseditor (#856): Menü „Datei“ ohne Vorschau und Word-Export, Anhänge ohne Link."""
-    org.work_new_design = True
-    org.save(update_fields=["work_new_design"])
     with override_settings(MEDIA_ROOT=str(tmp_path)):
         dokument = Motion.objects.create(organization=org, author=freigebende, title="Antrag", visibility="private")
         anhang = MotionDocument.objects.create(
@@ -490,8 +488,9 @@ def test_stufenaenderung_laesst_abgeschaltetes_herunterladen_aus(org: Any, freig
     ordner_freigabe.refresh_from_db()
     assert freigabe.allow_download and ordner_freigabe.allow_download
 
-    # Der Dialog sendet das Feld nur, wenn jemand den Schalter bedient hat (vorher gesperrt, Kästchen ohne Namen)
-    seite = client.get(_url("documents", org)).content.decode()
+    # Der Dialog des Editors sendet das Feld nur, wenn jemand den Schalter bedient hat (vorher gesperrt, Kästchen ohne
+    # Namen); den Dialog der Dokumentliste prüft test_teilen_dialog.py
+    seite = client.get(_url("document_editor", org, motion_id=dokument.id)).content.decode()
     feld = re.search(r'<input type="hidden" name="allow_download"[^>]*>', seite)
     assert feld is not None and re.search(r"\sdisabled[\s>]", feld.group(0))
     assert not re.search(r'<input type="checkbox"[^>]*name="allow_download"', seite)

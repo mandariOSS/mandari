@@ -39,7 +39,8 @@ function urls(): SitzungUrls {
 // ---- Notizen vor TOP-Wechsel sichern -----------------------------------------------------------
 
 export interface NotizenSicherung {
-  sichern(): Promise<void>
+  /** Liefert `false`, wenn noch ungespeicherter Text im Editor steht. */
+  sichern(): Promise<boolean>
 }
 
 // Alle Notiz-Editoren der Seite: die Sitzungsansicht hat einen, das Protokoll nach der Sitzung einen je TOP (Issue #1071)
@@ -53,24 +54,55 @@ export function notizenAbmelden(notizen: NotizenSicherung): void {
   aktiveNotizen.delete(notizen)
 }
 
-/** Ausstehende Notizen aller Editoren speichern (vor einem TOP-Wechsel oder einem Neuaufbau). */
-export async function notizenSichern(): Promise<void> {
-  await Promise.all(
+/**
+ * Ausstehende Notizen aller Editoren speichern (vor einem TOP-Wechsel oder einem Neuaufbau). Liefert, ob danach alles
+ * gespeichert ist; Fehler zeigt die Notizen-Komponente selbst an.
+ */
+export async function notizenSichern(): Promise<boolean> {
+  const ergebnisse = await Promise.all(
     [...aktiveNotizen].map(async (notizen) => {
       try {
-        await notizen.sichern()
+        return (await notizen.sichern()) !== false
       } catch {
-        // Fehler zeigt die Notizen-Komponente selbst an; der Wechsel geht trotzdem weiter
+        return false
       }
     }),
   )
+  return ergebnisse.every(Boolean)
 }
 
+/** Pause bis zum nächsten Versuch, wenn die Notizen vor einem Neuaufbau nicht gespeichert werden konnten */
+const ERNEUT_SICHERN_MS = 2000
+
 let sichernAngemeldet = false
+/** Elemente, deren Anfrage auf das Speichern der Notizen wartet (je Element nur eine) */
+const wartend = new WeakSet<Element>()
+
+/**
+ * Anfrage erst senden, wenn die Notizen gespeichert sind: Der Neuaufbau ersetzt den Editor, ungespeicherter Text wäre
+ * verloren. Klappt das Speichern nicht, bleibt die Ansicht stehen und der Versuch wiederholt sich.
+ */
+async function erstSichern(elt: Element, senden: () => void): Promise<void> {
+  if (wartend.has(elt)) return
+  wartend.add(elt)
+  try {
+    let gemeldet = false
+    while (!(await notizenSichern())) {
+      if (!elt.isConnected) return
+      if (!gemeldet) showToast('Die Notizen sind noch nicht gespeichert. Danach geht es von selbst weiter.', 'warning')
+      gemeldet = true
+      await new Promise((weiter) => window.setTimeout(weiter, ERNEUT_SICHERN_MS))
+    }
+    senden()
+  } finally {
+    wartend.delete(elt)
+  }
+}
 
 /**
  * Anfragen von Elementen mit `data-top-wechsel` oder `data-sichern-vorher` erst senden, wenn alle Notizen gespeichert
  * sind (sonst lädt ein Neuaufbau den alten Stand, und das Speichern danach endet im Konflikt). Einmal je Seite.
+ * Der TOP-Wechsel geht auch weiter, wenn das Speichern scheitert; der Editor versucht es dann beim Verlassen erneut.
  */
 export function vorAnfragenSichern(): void {
   if (sichernAngemeldet) return
@@ -80,7 +112,9 @@ export function vorAnfragenSichern(): void {
     const elt = detail.elt
     if (!elt?.closest('[data-top-wechsel], [data-sichern-vorher]') || detail.question) return
     event.preventDefault()
-    void notizenSichern().then(() => detail.issueRequest?.(true))
+    const senden = () => detail.issueRequest?.(true)
+    if (elt.closest('[data-sichern-vorher]')) void erstSichern(elt, senden)
+    else void notizenSichern().then(senden)
   })
 }
 

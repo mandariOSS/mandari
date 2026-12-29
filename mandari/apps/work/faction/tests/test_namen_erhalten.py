@@ -163,8 +163,8 @@ def test_sitzungsseite_zeigt_namen_nach_dem_entfernen(
     detail = client.get(reverse("work:faction_detail", kwargs={"org_slug": org.slug, "meeting_id": meeting.id}))
     assert detail.status_code == 200
     html = detail.content.decode()
-    assert f"{NAME}:</span>" in html  # Redebeitrag
-    assert f"zuständig: {NAME}" in html
+    assert f"Wortbeitrag von {NAME}" in html
+    assert f"<b>Aufgabe:</b> Stellungnahme entwerfen ({NAME})" in html
     assert FORMER_MEMBER not in html
 
     panel = client.get(

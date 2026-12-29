@@ -4,7 +4,7 @@ Sichtschutz für Nichtöffentliches als ein Schalter für ganz Work (Issue #1201
 
 - Zustand als Cookie mit der Marke der Anmeldung (``apps/work/sichtschutz.py``): Standard verdeckt, jede Anmeldung
   beginnt verdeckt (neue Kennung), fremde oder falsche Marken gelten nicht.
-- Jede Work-Seite kommt schon richtig vom Server: Klasse ``noe-verdeckt`` am ``<body>`` beider Rahmen, Marke der
+- Jede Work-Seite kommt schon richtig vom Server: Klasse ``noe-verdeckt`` am ``<body>``, Marke der
   Anmeldung für den Alpine-Store ``noe``; Knopf in der Kopfleiste nur für Personen, die Nichtöffentliches sehen dürfen.
 - Die übrigen Ansichten mit nichtöffentlichen TOPs: weichgezeichnete Titel mit Ersatz für Vorleser, Inhalte hinter der
   Abdeckung. Die Sitzungsansicht prüft ``apps/work/faction/tests/test_noe_sichtschutz.py``.
@@ -66,13 +66,6 @@ def mitglied(org: Any, make_member: Any) -> Any:
     )
 
 
-@pytest.fixture
-def neu(org: Any) -> Any:
-    org.work_new_design = True
-    org.save(update_fields=["work_new_design"])
-    return org
-
-
 def _sitzung(org: Any, vorsitz: Any, status: str) -> tuple[FactionMeeting, FactionAgendaItem]:
     meeting = FactionMeeting.objects.create(
         organization=org,
@@ -117,7 +110,7 @@ def _einblenden(client: Client) -> None:
     client.cookies[sichtschutz.COOKIE] = sichtschutz.marke_fuer(session.session_key, session[sichtschutz.ANMELDUNG])
 
 
-def test_standard_verdeckt_und_einblenden_per_cookie(org: Any, neu: Any, vorsitz: Any, client_for: Any) -> None:
+def test_standard_verdeckt_und_einblenden_per_cookie(org: Any, vorsitz: Any, client_for: Any) -> None:
     client = client_for(vorsitz.user)
     dashboard = reverse("work:dashboard", kwargs={"org_slug": org.slug})
     body = _body(_seite(client, dashboard))
@@ -140,7 +133,7 @@ def test_standard_verdeckt_und_einblenden_per_cookie(org: Any, neu: Any, vorsitz
     assert "noe-verdeckt" in _body(_seite(client, dashboard))
 
 
-def test_jede_anmeldung_beginnt_verdeckt(org: Any, neu: Any, vorsitz: Any, client_for: Any) -> None:
+def test_jede_anmeldung_beginnt_verdeckt(org: Any, vorsitz: Any, client_for: Any) -> None:
     client = client_for(vorsitz.user)
     dashboard = reverse("work:dashboard", kwargs={"org_slug": org.slug})
     _einblenden(client)
@@ -158,7 +151,7 @@ def test_jede_anmeldung_beginnt_verdeckt(org: Any, neu: Any, vorsitz: Any, clien
     assert "noe-verdeckt" in _body(_seite(client, dashboard))
 
 
-def test_marke_einer_fremden_anmeldung_gilt_nicht(org: Any, neu: Any, vorsitz: Any, client_for: Any) -> None:
+def test_marke_einer_fremden_anmeldung_gilt_nicht(org: Any, vorsitz: Any, client_for: Any) -> None:
     dashboard = reverse("work:dashboard", kwargs={"org_slug": org.slug})
     andere = client_for(vorsitz.user)
     client = client_for(vorsitz.user)
@@ -170,27 +163,12 @@ def test_marke_einer_fremden_anmeldung_gilt_nicht(org: Any, neu: Any, vorsitz: A
     assert sichtschutz.marke(None) == "" and not sichtschutz.ist_sichtbar(None)
 
 
-def test_einblenden_aendert_keine_rechte(org: Any, neu: Any, mitglied: Any, vorsitz: Any, client_for: Any) -> None:
-    """Auch eingeblendet bekommt, wer keine Rechte hat, den nichtöffentlichen Teil nicht."""
-    meeting, _noe = _sitzung(org, vorsitz, "ongoing")
-    client = client_for(mitglied.user)
-    _einblenden(client)
-    html = _seite(client, _detail(org, meeting), ansicht="bisher")
-    assert "noe-verdeckt" not in _body(html)
-    assert TITEL not in html and BESCHREIBUNG not in html
-
-
 # ---------------------------------------------------------------------------
 # Knopf in der Kopfleiste
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("neues_design", [True, False], ids=["rahmen-neu", "rahmen-bisher"])
-def test_knopf_nur_mit_recht(
-    org: Any, vorsitz: Any, mitglied: Any, make_member: Any, client_for: Any, neues_design: bool
-) -> None:
-    org.work_new_design = neues_design
-    org.save(update_fields=["work_new_design"])
+def test_knopf_nur_mit_recht(org: Any, vorsitz: Any, mitglied: Any, make_member: Any, client_for: Any) -> None:
     dashboard = reverse("work:dashboard", kwargs={"org_slug": org.slug})
 
     html = _seite(client_for(vorsitz.user), dashboard)
@@ -217,17 +195,20 @@ def test_knopf_nur_mit_recht(
 # ---------------------------------------------------------------------------
 
 
-def test_bisherige_ansicht(org: Any, neu: Any, vorsitz: Any, client_for: Any) -> None:
+def test_einblenden_aendert_keine_rechte(org: Any, mitglied: Any, vorsitz: Any, client_for: Any) -> None:
+    """Auch eingeblendet bekommt, wer keine Rechte hat, den nichtöffentlichen Teil nicht."""
+    meeting, _noe = _sitzung(org, vorsitz, "ongoing")
+    client = client_for(mitglied.user)
+    _einblenden(client)
+    html = _seite(client, _detail(org, meeting))
+    assert "noe-verdeckt" not in _body(html)
+    assert TITEL not in html and BESCHREIBUNG not in html
+
+
+def test_seitenpanel_des_tops(org: Any, vorsitz: Any, client_for: Any) -> None:
     meeting, noe = _sitzung(org, vorsitz, "ongoing")
     client = client_for(vorsitz.user)
-    html = _seite(client, _detail(org, meeting), ansicht="bisher")
-    assert VERDECKT in html
-    # Beschreibung weichgezeichnet, aufgeklappter Inhalt hinter der Abdeckung
-    assert re.search(r'class="text-sm text-gray-500 mt-0\.5 fs-noe" aria-hidden="true"[^>]*>' + BESCHREIBUNG, html)
-    assert "fs-noe-abdeckung" in html and "Unterpunkte, Protokoll und Bearbeitung sind verdeckt" in html
-    assert '@click="$store.noe.einblenden()"' in html
-
-    # Seitenpanel des TOPs: Titelfeld weichgezeichnet und nicht bedienbar, Inhalte abgedeckt
+    # Titelfeld weichgezeichnet und nicht bedienbar, Inhalte abgedeckt
     panel = _seite(
         client,
         reverse("work:faction_item_panel", kwargs={"org_slug": org.slug, "meeting_id": meeting.pk, "item_id": noe.pk}),
@@ -247,7 +228,7 @@ def test_bisherige_ansicht(org: Any, neu: Any, vorsitz: Any, client_for: Any) ->
     assert feld and " inert" not in feld.group(0)
 
 
-def test_loeschdialog(org: Any, neu: Any, vorsitz: Any, client_for: Any) -> None:
+def test_loeschdialog(org: Any, vorsitz: Any, client_for: Any) -> None:
     meeting, noe = _sitzung(org, vorsitz, "planned")
     antwort = client_for(vorsitz.user).post(
         reverse("work:faction_action", kwargs={"org_slug": org.slug, "meeting_id": meeting.pk}),
@@ -258,7 +239,7 @@ def test_loeschdialog(org: Any, neu: Any, vorsitz: Any, client_for: Any) -> None
     assert f"TOP NÖ 1 „{VERDECKT}“ wird" in antwort.content.decode()
 
 
-def test_vorbereitung(org: Any, neu: Any, vorsitz: Any, client_for: Any) -> None:
+def test_vorbereitung(org: Any, vorsitz: Any, client_for: Any) -> None:
     meeting, noe = _sitzung(org, vorsitz, "planned")
     client = client_for(vorsitz.user)
     html = _seite(client, _detail(org, meeting), ansicht="tagesordnung")
@@ -270,7 +251,7 @@ def test_vorbereitung(org: Any, neu: Any, vorsitz: Any, client_for: Any) -> None
     assert detail.index("fs-noe-abdeckung") < detail.index('<div class="fs-noe-inhalt">') < detail.index('name="title"')
 
 
-def test_protokollansicht(org: Any, neu: Any, vorsitz: Any, client_for: Any) -> None:
+def test_protokollansicht(org: Any, vorsitz: Any, client_for: Any) -> None:
     meeting, noe = _sitzung(org, vorsitz, "completed")
     html = _seite(client_for(vorsitz.user), _detail(org, meeting))
     assert 'data-testid="fs-prot-dok"' in html
@@ -282,7 +263,7 @@ def test_protokollansicht(org: Any, neu: Any, vorsitz: Any, client_for: Any) -> 
     assert abschnitt.index("fs-noe-abdeckung") < abschnitt.index('<div class="fs-noe-inhalt">')
 
 
-def test_aufgaben_aus_noe_top(org: Any, neu: Any, vorsitz: Any, client_for: Any) -> None:
+def test_aufgaben_aus_noe_top(org: Any, vorsitz: Any, client_for: Any) -> None:
     meeting, noe = _sitzung(org, vorsitz, "ongoing")
     aufgabe = Task.objects.create(
         organization=org,
@@ -301,14 +282,9 @@ def test_aufgaben_aus_noe_top(org: Any, neu: Any, vorsitz: Any, client_for: Any)
     assert VERDECKT in board and "Saal reservieren" in board
     panel = _seite(client, reverse("work:task_panel", kwargs={"org_slug": org.slug, "task_id": aufgabe.pk}))
     assert "fs-noe-abdeckung" in panel and '<div class="fs-noe-inhalt">' in panel
-    # Startseite im bisherigen Erscheinungsbild: „Meine Aufgaben“ ebenso
-    org.work_new_design = False
-    org.save(update_fields=["work_new_design"])
-    assert VERDECKT in _seite(client, reverse("work:dashboard", kwargs={"org_slug": org.slug}))
-    assert VERDECKT in _seite(client, reverse("work:tasks", kwargs={"org_slug": org.slug}))
 
 
-def test_historie_fuer_vereidigte_weichgezeichnet(org: Any, neu: Any, vorsitz: Any, client_for: Any) -> None:
+def test_historie_fuer_vereidigte_weichgezeichnet(org: Any, vorsitz: Any, client_for: Any) -> None:
     _sitzung(org, vorsitz, "planned")
     html = _seite(client_for(vorsitz.user), reverse("work:faction_audit", kwargs={"org_slug": org.slug}))
     assert "Nichtöffentlicher Eintrag, ausgeblendet" in html

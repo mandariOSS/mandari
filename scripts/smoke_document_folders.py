@@ -283,10 +283,14 @@ doc_review = Motion.objects.create(
     organization=org_a, author=m_admin, title="Radweg Nebenstraße", folder=f2, visibility="organization"
 )
 
+# Ein geöffneter Ordner zeigt seine eigenen Dokumente (#1820); Suche, Filter und ?unterordner=1 auch die der Unterordner
 resp = c_admin.get(f"{BASE}/?ordner={f1.id}")
 titles = [row["motion"].title for row in resp.context["motion_rows"]]
+check("Ordner zeigt die eigenen Dokumente", "Radweg Nebenstraße" not in titles and "Wurzel-Dokument" not in titles)
+resp = c_admin.get(f"{BASE}/?ordner={f1.id}&unterordner=1")
+titles = [row["motion"].title for row in resp.context["motion_rows"]]
 check(
-    "Ordner-Filter inkl. Unterordner",
+    "Ordner samt Unterordnern",
     "Radweg Hauptstraße" in titles and "Radweg Nebenstraße" in titles and "Wurzel-Dokument" not in titles,
 )
 check("Breadcrumb/aktueller Ordner im Kontext", resp.context["current_folder"].id == f1.id)

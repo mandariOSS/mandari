@@ -2,7 +2,7 @@
 """
 Bearbeiten in der laufenden Fraktionssitzung (Issue #1773).
 
-Was bisher nur ``?ansicht=bisher`` bot, steht in der Sitzungsansicht: Panel des TOPs, TOP löschen, Sitzung bearbeiten,
+Alles rund um die Sitzung steht in der Sitzungsansicht: Panel des TOPs, TOP löschen, Sitzung bearbeiten,
 absagen und löschen, Änderungshistorie, nichtöffentliche Unterlage einlesen und eine erfasste Abstimmung entfernen.
 """
 
@@ -19,7 +19,6 @@ from apps.work.faction.tests.test_sitzungsansicht import (  # noqa: F401 – Fix
     VORSITZ,
     aktion_url,
     mitglied,
-    schalter_an,
     seite,
     sitzung_laeuft,
     top_url,
@@ -29,7 +28,7 @@ from apps.work.faction.tests.test_sitzungsansicht import (  # noqa: F401 – Fix
 
 pytestmark = pytest.mark.django_db
 
-NEU = {"HTTP_HX_REQUEST": "true", "HTTP_X_WORK_GESTALTUNG": "neu"}
+NEU = {"HTTP_HX_REQUEST": "true"}
 
 
 def sitzungsaktion(org: Any, meeting: FactionMeeting) -> str:
@@ -49,7 +48,6 @@ def test_seite_bietet_alle_aktionen_mit_den_rechten(
     tops: Any,  # noqa: F811
     client_for: Any,
 ) -> None:
-    schalter_an(org)
     leitung = make_member(org, [*VORSITZ, "faction.delete", "faction.view_audit"], email="leitung@example.org")
     leitung.is_sworn_in = True
     leitung.save(update_fields=["is_sworn_in"])
@@ -63,7 +61,7 @@ def test_seite_bietet_alle_aktionen_mit_den_rechten(
     assert f"?meeting={sitzung_laeuft.pk}" in html and "Änderungshistorie" in html
     assert "Nichtöffentliche Unterlage einlesen" in html
     # Fehler meldet allein die Seite, die Notizen sind vor jeder Aktion gesichert
-    assert 'data-fehler="seite"' in html and "bisherigen Ansicht" not in html
+    assert 'data-fehler="seite"' in html
 
 
 def test_mitglied_ohne_rechte_sieht_keine_bearbeitung(
@@ -73,7 +71,6 @@ def test_mitglied_ohne_rechte_sieht_keine_bearbeitung(
     tops: Any,  # noqa: F811
     client_for: Any,
 ) -> None:
-    schalter_an(org)
     html = client_for(mitglied.user).get(seite(org, sitzung_laeuft), {"top": str(tops["oe"].pk)}).content.decode()
     assert 'x-data="fraktionssitzung"' in html
     for fehlt in (
@@ -95,11 +92,36 @@ def test_protokollrecht_allein_oeffnet_das_panel_ohne_sitzung_zu_aendern(
     tops: Any,  # noqa: F811
     client_for: Any,
 ) -> None:
-    schalter_an(org)
     protokoll = make_member(org, ["faction.view_public", "protocols.edit"], email="protokoll@example.org")
     html = client_for(protokoll.user).get(seite(org, sitzung_laeuft), {"top": str(tops["oe"].pk)}).content.decode()
     assert "fs-top-bearbeiten" in html and "agenda-panel-content" in html
     assert "Sitzung bearbeiten" not in html and "delete-item-modal" not in html
+
+
+def test_schriftfuehrung_oeffnet_das_panel_ohne_eigenes_protokollrecht(
+    org: Any,
+    make_member: Any,
+    sitzung_laeuft: Any,  # noqa: F811
+    tops: Any,  # noqa: F811
+    client_for: Any,
+) -> None:
+    """Wer als Schriftführung eingetragen ist, protokolliert in dieser Sitzung auch im Panel (wie in der Ansicht)."""
+    schrift = make_member(org, ["faction.view_public"], email="schrift@example.org")
+    url = seite(org, sitzung_laeuft)
+    auswahl = {"top": str(tops["oe"].pk)}
+    assert "fs-top-bearbeiten" not in client_for(schrift.user).get(url, auswahl).content.decode()
+
+    sitzung_laeuft.minute_taker = schrift
+    sitzung_laeuft.save(update_fields=["minute_taker"])
+    client = client_for(schrift.user)
+    assert "fs-top-bearbeiten" in client.get(url, auswahl).content.decode()
+    antwort = client.post(
+        panel_aktion(org, sitzung_laeuft, tops["oe"]),
+        {"action": "add_entry", "entry_type": "note", "content": "Nachfrage zur Wache"},
+        **NEU,
+    )
+    assert antwort.status_code == 200
+    assert sitzung_laeuft.protocol_entries.filter(agenda_item=tops["oe"]).count() == 1
 
 
 def test_top_laedt_nach_aenderung_im_panel_neu(
@@ -109,7 +131,6 @@ def test_top_laedt_nach_aenderung_im_panel_neu(
     tops: Any,  # noqa: F811
     client_for: Any,
 ) -> None:
-    schalter_an(org)
     client, item = client_for(vorsitz.user), tops["oe"]
     antwort = client.post(
         panel_aktion(org, sitzung_laeuft, item), {"action": "update", "title": "Brandschutzbedarfsplan"}, **NEU
@@ -128,13 +149,12 @@ def test_top_loeschen_laedt_die_sitzungsansicht_neu(
     tops: Any,  # noqa: F811
     client_for: Any,
 ) -> None:
-    schalter_an(org)
     client = client_for(vorsitz.user)
     url = sitzungsaktion(org, sitzung_laeuft)
     antwort = client.post(url, {"action": "delete_item", "item_id": tops["oe2"].pk}, **NEU)
     assert antwort.status_code == 200 and antwort["HX-Redirect"] == seite(org, sitzung_laeuft)
     assert not FactionAgendaItem.objects.filter(pk=tops["oe2"].pk).exists()
-    # Die bisherige Ansicht bekommt weiter ihre Tagesordnung
+    # Neu laden liefert die Tagesordnung ohne Umleitung
     antwort = client.post(url, {"action": "refresh_agenda"}, HTTP_HX_REQUEST="true")
     assert "HX-Redirect" not in antwort and "Feuerwehrbedarfsplan" in antwort.content.decode()
 
@@ -147,7 +167,6 @@ def test_abstimmung_entfernen(
     tops: Any,  # noqa: F811
     client_for: Any,
 ) -> None:
-    schalter_an(org)
     item, url = tops["oe"], aktion_url(org, sitzung_laeuft)
     client = client_for(vorsitz.user)
     client.post(url, {"action": "beschluss", "item_id": item.pk, "votes_yes": "5", "result": "accepted"})

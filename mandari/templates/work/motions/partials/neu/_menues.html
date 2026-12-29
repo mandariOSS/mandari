@@ -106,12 +106,10 @@ download_blocked (Gäste ohne Herunterladen, #582), organization; Alpine-Kompone
 {% if can_edit and not is_guest and not is_sworn_in_only %}
 <button type="button" role="menuitem" class="ke-mp" @click="panelOeffnen('ki')"><i data-lucide="sparkles" aria-hidden="true"></i>KI-Assistent</button>
 {% endif %}
-<div role="separator" class="ke-trenn"></div>
 {% if can_edit %}
+<div role="separator" class="ke-trenn"></div>
 <p class="ke-menue-hinweis"><span x-text="wordCount"></span>&nbsp;Wörter, <span x-text="charCount"></span>&nbsp;Zeichen<span x-show="seitenansicht">, Seite <span x-text="currentPage"></span> von <span x-text="pageCount"></span></span></p>
 {% endif %}
-{# Im Fenster der Sitzungsvorbereitung (eingebettet) gibt es nur diese Ansicht #}
-{% if not eingebettet %}<a role="menuitem" class="ke-mp" href="?ansicht=bisher"><i data-lucide="rotate-ccw" aria-hidden="true"></i>Bisherige Ansicht</a>{% endif %}
 {% endpartialdef %}
 
 {% partialdef einfuegen %}
@@ -208,7 +206,6 @@ download_blocked (Gäste ohne Herunterladen, #582), organization; Alpine-Kompone
 <button type="button" role="menuitem" class="ke-mp lg:hidden" @click="ausMenue('openSearch')"><i data-lucide="search" aria-hidden="true"></i>Suchen und ersetzen</button>
 <button type="button" role="menuitem" class="ke-mp lg:hidden" @click="pruefenStarten()"><i data-lucide="list-checks" aria-hidden="true"></i>Vorschläge der Reihe nach prüfen</button>
 {% endif %}
-{% if not eingebettet %}<a role="menuitem" class="ke-mp" href="?ansicht=bisher"><i data-lucide="rotate-ccw" aria-hidden="true"></i>Bisherige Ansicht</a>{% endif %}
 <div role="separator" class="ke-trenn"></div>
 {# Aus der Kopfzeile des Rahmens, die im Editor entfällt #}
 {% if work_rahmen.suche_url %}

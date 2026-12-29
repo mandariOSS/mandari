@@ -45,13 +45,6 @@ RIS = "https://ris.example.org"
 mimetypes.add_type("text/javascript", ".mjs")
 
 
-@pytest.fixture
-def schalter_an(admin: Any) -> None:
-    """Neues Erscheinungsbild für die Organisation einschalten (Schalter aus #852)."""
-    admin.organization.work_new_design = True
-    admin.organization.save(update_fields=["work_new_design"])
-
-
 def _sitzung(admin: Any, tmp_path: Path, anzahl: int = 3) -> OParlMeeting:
     source = OParlSource.objects.create(name="E2E-RIS", url=f"{RIS}/system")
     body = OParlBody.objects.create(external_id=f"{RIS}/body/1", source=source, name="Musterstadt")
@@ -118,7 +111,6 @@ class TestVorbereitungNeu:
         axe: Any,
         screenshot: Any,
         dark_mode: Any,
-        schalter_an: None,
         tmp_path: Path,
     ) -> None:
         meeting = _sitzung(admin, tmp_path)
@@ -238,7 +230,7 @@ class TestVorbereitungNeu:
         dark_mode(False)
 
     def test_echo_leert_noch_nicht_gesendeten_text_nicht(
-        self, page: Any, asgi_server: Any, admin: Any, schalter_an: None, tmp_path: Path
+        self, page: Any, asgi_server: Any, admin: Any, tmp_path: Path
     ) -> None:
         """
         Der Server meldet jede Speicherung auch dem eigenen Browser (WebSocket). Das Echo von „endgültig“ trägt den
@@ -279,7 +271,7 @@ class TestVorbereitungNeu:
         assert position.get_reasoning_decrypted() == "Nur mit Deckungsvorschlag."
 
     def test_lange_tagesordnung_81_tops(
-        self, page: Any, goto: Any, login: Any, admin: Any, problems: BrowserProblems, schalter_an: None, tmp_path: Path
+        self, page: Any, goto: Any, login: Any, admin: Any, problems: BrowserProblems, tmp_path: Path
     ) -> None:
         meeting = _sitzung(admin, tmp_path, anzahl=81)
         letzter = OParlAgendaItem.objects.get(meeting=meeting, number="81")
@@ -310,7 +302,7 @@ class TestVorbereitungNeu:
 
     @pytest.mark.parametrize("breite", [1366, 1440, 1920])
     def test_drei_bereiche_nebeneinander(
-        self, page: Any, goto: Any, login: Any, admin: Any, schalter_an: None, tmp_path: Path, breite: int
+        self, page: Any, goto: Any, login: Any, admin: Any, tmp_path: Path, breite: int
     ) -> None:
         """Issue #1967: Tagesordnung mit Titeln, Unterlagen und Arbeit stehen am Notebook und am großen Bildschirm
         nebeneinander, auch bei einem TOP ohne Unterlagen; nichts läuft aus seinem Bereich."""
@@ -337,7 +329,7 @@ class TestVorbereitungNeu:
 
     @pytest.mark.parametrize("breite", [1440, 390])
     def test_meldung_liegt_ueber_der_leiste(
-        self, page: Any, goto: Any, login: Any, admin: Any, schalter_an: None, tmp_path: Path, breite: int
+        self, page: Any, goto: Any, login: Any, admin: Any, tmp_path: Path, breite: int
     ) -> None:
         """Issue #1018: Unten rechts lag sie sonst auf dem TOP-Wechsel und nahm ihm die Klicks."""
         meeting = _sitzung(admin, tmp_path)
@@ -362,7 +354,6 @@ class TestVorbereitungNeu:
         admin: Any,
         problems: BrowserProblems,
         screenshot: Any,
-        schalter_an: None,
         tmp_path: Path,
     ) -> None:
         meeting = _sitzung(admin, tmp_path)
@@ -407,7 +398,6 @@ class TestVorbereitungNeu:
         problems: BrowserProblems,
         axe: Any,
         screenshot: Any,
-        schalter_an: None,
         tmp_path: Path,
     ) -> None:
         meeting = _sitzung(admin, tmp_path)
@@ -491,7 +481,7 @@ class TestVorbereitungNeu:
         screenshot("vorbereitung_neu_390_aufgaben")
 
     def test_speichern_ueberbrueckt_neustart(
-        self, page: Any, goto: Any, login: Any, admin: Any, schalter_an: None, tmp_path: Path
+        self, page: Any, goto: Any, login: Any, admin: Any, tmp_path: Path
     ) -> None:
         """Vorfall 07.10.2026 (#854): Position während eines Neustarts gesetzt (502) – wird automatisch nachgeholt."""
         meeting = _sitzung(admin, tmp_path)
@@ -530,7 +520,6 @@ class TestVorbereitungNeu:
         login: Any,
         admin: Any,
         problems: BrowserProblems,
-        schalter_an: None,
         tmp_path: Path,
     ) -> None:
         """Safari vor 26.2 kennt Map-Upsert und Math.sumPrecise nicht: Die Vorbereitung lädt den Legacy-Build."""
@@ -561,7 +550,6 @@ class TestVorbereitungNeu:
         login: Any,
         admin: Any,
         problems: BrowserProblems,
-        schalter_an: None,
         tmp_path: Path,
     ) -> None:
         """Lässt sich pdf.js nicht laden, zeigt der PDF-Betrachter des Browsers die Unterlage im selben Bereich."""
@@ -591,7 +579,6 @@ class TestVorbereitungNeu:
         problems: BrowserProblems,
         axe: Any,
         screenshot: Any,
-        schalter_an: None,
         tmp_path: Path,
     ) -> None:
         """

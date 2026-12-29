@@ -1,17 +1,15 @@
 {% extends "work/base_work.html" %}
 {% load zeitangaben %}
 {% comment %}
-Benachrichtigungen im neuen Erscheinungsbild (Issue #951, Teilpaket 4): Kopfband mit dem Stand im Satz, „Alle als
+Benachrichtigungen (Issue #951, Teilpaket 4): Kopfband mit dem Stand im Satz, „Alle als
 gelesen markieren“ als Hauptaktion, Einstellungen als Umriss-Knopf. Reiter „Alle · Ungelesen“ (c-rahmen.reiter, Zahl statt
 Pille). Je Zeitraum eine Karte (Heute, Gestern, Diese Woche, Älter; views.zeitgruppen, Issue #1987), darin eine Liste mit
 Linien: Ungelesenes trägt einen Punkt, der Typ steht als Text – keine Symbolkreise in acht Farben.
 „Als gelesen markieren“ hängt über data-parent an [data-benachrichtigung] statt an einer Abstandsklasse
-(frontend/js/htmx-setup.ts). Kontext: NotificationCenterView; die bisherige Seite bleibt work/notifications/center.html,
-die Glocke work/notifications/partials/dropdown_list.html.
+(frontend/js/htmx-setup.ts). Kontext: NotificationCenterView; Glocke: work/notifications/partials/dropdown_list.html.
 {% endcomment %}
 
 {% block page_title %}Benachrichtigungen{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
 {% with nur_ungelesen=request.GET.filter|default:"all" %}

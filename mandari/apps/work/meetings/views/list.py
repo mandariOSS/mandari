@@ -1,10 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""
-Sitzungsliste, Kalender und Sitzungsdetail der Vorbereitung.
-
-Im neuen Erscheinungsbild (Schalter je Organisation, ``apps.work.rahmen.NeueVorlageMixin``, Issue #951) zeigen die
-drei Seiten eine Vorlage aus ``work/meetings/neu/``; Filter, Daten und Rechte bleiben gleich.
-"""
+"""Sitzungsliste, Kalender und Sitzungsdetail der Vorbereitung."""
 
 from django.http import JsonResponse
 from django.utils import timezone
@@ -13,23 +8,20 @@ from django.views.generic import TemplateView
 
 from apps.common.mixins import WorkViewMixin
 from apps.work.motions.verwaltung_lokal import verbundene_verwaltung
-from apps.work.rahmen import NeueVorlageMixin
 from apps.work.termine import termine as eigene_termine
 from apps.work.termine import umfrage as terminumfrage
 
 from .. import kalender, neu, selectors
 
 
-class MeetingListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class MeetingListView(WorkViewMixin, TemplateView):
     """List of OParl meetings for preparation."""
 
-    template_name = "work/meetings/list.html"
-    neue_vorlage = "work/meetings/neu/sitzungen.html"
+    template_name = "work/meetings/neu/sitzungen.html"
     permission_required = "meetings.view"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "meetings"
         # Ladungen der Verwaltung (Issue #225) nur bei aktiver Verbindung Fraktion ↔ Verwaltung anbieten
         context["has_session_connection"] = verbundene_verwaltung(self.organization) is not None
 
@@ -73,21 +65,18 @@ class MeetingListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
                 "now": now,
             }
         )
-        if self.neue_ansicht():
-            context |= neu.sitzungen(self.organization, self.membership, meetings, context)
+        context |= neu.sitzungen(self.organization, self.membership, meetings, context)
         return context
 
 
-class MeetingCalendarView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class MeetingCalendarView(WorkViewMixin, TemplateView):
     """Calendar view for meetings."""
 
-    template_name = "work/meetings/calendar.html"
-    neue_vorlage = "work/meetings/neu/kalender.html"
+    template_name = "work/meetings/neu/kalender.html"
     permission_required = "meetings.view"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "meetings"
         # Arten von Terminen, die die Person sehen darf (Issue #1489); die Auswahl merkt sich der Browser. Sitzungen
         # eigener und weiterer Gremien getrennt, wenn die Organisation eigene kennt (Issue #1548)
         eigene = kalender.eigene_gremien(self.organization, self.membership)
@@ -110,16 +99,14 @@ class MeetingCalendarEventsView(WorkViewMixin, View):
         return JsonResponse(kalender.termine(self.organization, self.membership, *fenster), safe=False)
 
 
-class MeetingDetailView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class MeetingDetailView(WorkViewMixin, TemplateView):
     """Meeting detail view with agenda items."""
 
-    template_name = "work/meetings/detail.html"
-    neue_vorlage = "work/meetings/neu/sitzung.html"
+    template_name = "work/meetings/neu/sitzung.html"
     permission_required = "meetings.view"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "meetings"
 
         bodies = selectors.organization_bodies(self.organization)
         if bodies is None:
@@ -133,6 +120,5 @@ class MeetingDetailView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         context["agenda_items"] = selectors.sorted_agenda_items(meeting)
         context["preparation"] = selectors.get_preparation(self.organization, meeting)
         context["is_upcoming"] = meeting.start and meeting.start > timezone.now()
-        if self.neue_ansicht():
-            context |= neu.sitzung(context["agenda_items"])
+        context |= neu.sitzung(context["agenda_items"])
         return context

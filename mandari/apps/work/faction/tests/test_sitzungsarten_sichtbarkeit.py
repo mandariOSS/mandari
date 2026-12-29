@@ -241,8 +241,6 @@ def test_seiten_ohne_rolle_404_mit_rolle_und_verwaltung_sichtbar(
 def test_neue_liste_ohne_reihen_und_saetze_unsichtbarer_arten(
     org: Any, client_for: Any, mitglied: Any, kern: Any, vorstand: FactionMeetingType, geheim: FactionMeeting
 ) -> None:
-    org.work_new_design = True
-    org.save(update_fields=["work_new_design"])
     # Die Nebenspalte nennt die Reihe mit Rhythmus und Ort
     FactionMeetingSchedule.objects.create(
         organization=org,

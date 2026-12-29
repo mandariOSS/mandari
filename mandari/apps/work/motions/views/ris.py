@@ -17,7 +17,6 @@ from django.views.generic import TemplateView
 from apps.common.feldverschluesselung import sortiert
 from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import ausfuehren, einreichung
-from apps.work.rahmen import NeueVorlageMixin
 from apps.work.sanitize import safe_editor_html
 
 from .. import administration_feedback, email_submission, non_public, ris_submission, verwaltung_lokal
@@ -33,11 +32,10 @@ APPLICATION_TYPE_CHOICES = [
 ]
 
 
-class MotionSubmitToAdministrationView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class MotionSubmitToAdministrationView(WorkViewMixin, TemplateView):
     """GET: Vorschau + Formular (oder Statusseite), POST: einreichen."""
 
-    template_name = "work/motions/submit_ris.html"
-    neue_vorlage = "work/motions/neu/einreichen.html"
+    template_name = "work/motions/neu/einreichen.html"
     permission_required = "motions.submit_to_ris"
 
     def _get_motion(self):
@@ -70,7 +68,6 @@ class MotionSubmitToAdministrationView(NeueVorlageMixin, WorkViewMixin, Template
 
         context.update(
             {
-                "active_nav": "documents",
                 "motion": motion,
                 "motion_content": safe_editor_html(motion.get_content_decrypted()),
                 "connection": connection,

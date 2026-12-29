@@ -5,7 +5,7 @@
  * Das Eingabefeld trägt `x-ref="titleInput"` und `@input="title = $event.target.value"`,
  * die Vorschau `x-text="preview"`.
  *
- * Markup: `templates/work/organization/partials/_faction_agenda_title_settings.html`.
+ * Markup: `templates/work/organization/neu/_fraktion_erster_top.html`.
  */
 
 import { defineComponent } from '../js/alpine/component'

@@ -21,7 +21,6 @@ from apps.common.mixins import WorkViewMixin
 from apps.common.params import uuid_param
 from apps.work.befehle import ausfuehren, formulare
 from apps.work.befehle import termine as befehle
-from apps.work.rahmen import neues_design
 
 from . import termine, umfrage
 
@@ -78,15 +77,8 @@ class UmfrageNeuView(WorkViewMixin, TemplateView):
         ansicht: Any = super()
         context: dict[str, Any] = ansicht.get_context_data(**kwargs)
         eigene: Any = self
-        context["active_nav"] = "meetings"
         context["form"] = kwargs.get("form") or umfrage.UmfrageForm(membership=eigene.membership)
         return context
-
-    def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
-        ansicht: Any = self
-        if not neues_design(ansicht.organization):
-            return _kalender(ansicht)
-        return self.render_to_response(self.get_context_data(**kwargs))
 
     def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
         ansicht: Any = self
@@ -111,7 +103,6 @@ class UmfrageView(WorkViewMixin, TemplateView):
         context: dict[str, Any] = ansicht.get_context_data(**kwargs)
         eigene: Any = self
         gefunden = _gefunden(eigene, self.kwargs["umfrage_id"])
-        context["active_nav"] = "meetings"
         context["umfrage"] = gefunden
         context["beschreibung"] = gefunden.get_description_decrypted() or ""
         context["uebersicht"] = umfrage.uebersicht(gefunden, eigene.membership)

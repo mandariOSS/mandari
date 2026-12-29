@@ -17,21 +17,18 @@ from django.views.generic import TemplateView
 from apps.common.mixins import WorkViewMixin
 from apps.common.params import int_param
 from apps.work.befehle import _dienste, ausfuehren, email_versand
-from apps.work.rahmen import NeueVorlageMixin
 
 from .. import selectors, services
 
 
-class OrganizationEmailSettingsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class OrganizationEmailSettingsView(WorkViewMixin, TemplateView):
     """Absender-/SMTP-Einstellungen der Organisation (Issue #65)."""
 
-    template_name = "work/organization/email_settings.html"
-    neue_vorlage = "work/organization/neu/email.html"
+    template_name = "work/organization/neu/email.html"
     permission_required = "organization.edit"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "organization"
         context["active_tab"] = "email"
         context["can_manage_faction"] = selectors.permission_checker(self.membership).has_permission("faction.manage")
 

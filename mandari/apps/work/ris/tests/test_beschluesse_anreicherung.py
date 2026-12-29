@@ -6,7 +6,7 @@ Die Kommune hat eine Verwaltung in mandari Session, deren Beschlüsse über den 
 ``RIS_DECISION_TRACKING=bestand`` liest Work die Beschlüsse aus dem Bestand; Zuständigkeit, interner Erledigungsvermerk
 und der noch nicht veröffentlichte Umsetzungsstand kommen über die Abfragen der Drehscheibe aus Session dazu. Geprüft
 wird auf denselben Daten gegen den bisherigen Weg (``session``): dieselben Angaben in Liste, Filtern, Zahlen und
-Detailseite, in beiden Erscheinungsbildern. Ohne Verknüpfung oder ohne Session bleibt es bei den öffentlichen
+Detailseite. Ohne Verknüpfung oder ohne Session bleibt es bei den öffentlichen
 Angaben, ohne Fehler; Nichtöffentliches und fremde Kommunen erscheinen nie.
 """
 
@@ -158,12 +158,7 @@ ANFRAGEN: list[dict[str, str]] = [
 ]
 
 
-@pytest.mark.parametrize("neu", [True, False], ids=["neues-design", "bisheriges-design"])
-def test_liste_filter_und_zahlen_wie_auf_dem_bisherigen_weg(
-    aufbau: Aufbau, client_for: Any, settings: Any, neu: bool
-) -> None:
-    Organization.objects.filter(pk=aufbau.org.pk).update(work_new_design=neu)
-
+def test_liste_filter_und_zahlen_wie_auf_dem_bisherigen_weg(aufbau: Aufbau, client_for: Any, settings: Any) -> None:
     for anfrage in ANFRAGEN:
         settings.RIS_DECISION_TRACKING = "session"
         bisher = _seite(aufbau, client_for, "work:ris_decisions", anfrage)
@@ -193,10 +188,7 @@ def test_liste_filter_und_zahlen_wie_auf_dem_bisherigen_weg(
         assert text not in html
 
 
-@pytest.mark.parametrize("neu", [True, False], ids=["neues-design", "bisheriges-design"])
-def test_detailseite_wie_auf_dem_bisherigen_weg(aufbau: Aufbau, client_for: Any, settings: Any, neu: bool) -> None:
-    Organization.objects.filter(pk=aufbau.org.pk).update(work_new_design=neu)
-
+def test_detailseite_wie_auf_dem_bisherigen_weg(aufbau: Aufbau, client_for: Any, settings: Any) -> None:
     for top in (aufbau.radweg, aufbau.spielplatz):
         settings.RIS_DECISION_TRACKING = "session"
         bisher = _seite(aufbau, client_for, "work:ris_decision_detail", item_id=top.pk)

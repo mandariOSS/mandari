@@ -51,8 +51,6 @@ def _oeffnen(page: Any, url: str) -> None:
 
 
 def test_antwort_am_rand_verschluesselt(new_context: Any, live_server: Any, org: Any, make_member: Any) -> None:
-    org.work_new_design = True
-    org.save(update_fields=["work_new_design"])
     dienste.setze_aktiv(org, True)
     anna = _mitglied(make_member, org, "anna-editor@example.org")
     ben = _mitglied(make_member, org, "ben-editor@example.org")

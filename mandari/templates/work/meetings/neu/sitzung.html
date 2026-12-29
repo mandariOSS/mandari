@@ -1,14 +1,12 @@
 {% extends "work/base_work.html" %}
 {% comment %}
-Sitzungsdetail der Vorbereitung im neuen Erscheinungsbild (Issue #951, Teilpaket 2): Kopfband mit Termin, Ort und der
+Sitzungsdetail der Vorbereitung (Issue #951, Teilpaket 2): Kopfband mit Termin, Ort und der
 einen Hauptaktion „Vorbereiten“ (vorher doppelt), daneben der Weg zurück; Tagesordnung als Liste mit Linien und allen
 Vorlagen je Punkt (Kontext apps/work/meetings/neu.sitzung), rechts Vorbereitungsstand, Angaben (c-ui.angaben) und die
-der Weg in die Recherche als Textlink. Keine Karten, keine grüne Statuskachel. Die bisherige Seite bleibt
-work/meetings/detail.html; ihre Felder „invitation“ und „location_street“ gibt es an der Sitzung nicht (toter Code).
+der Weg in die Recherche als Textlink. Keine Karten, keine grüne Statuskachel.
 {% endcomment %}
 
 {% block page_title %}{% if meeting %}{{ meeting.committee_name|default:meeting.get_display_name|default:"Sitzung" }}{% else %}Sitzung{% endif %}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 {% block brotkrumen_aktuell %}{% if meeting %}<c-rahmen.brotkrume>{{ meeting.committee_name|default:meeting.get_display_name|truncatechars:60 }}{% if meeting.start %}, {{ meeting.start|date:"d.m.Y" }}{% endif %}</c-rahmen.brotkrume>{% endif %}{% endblock %}
 
 {% block work_header %}
@@ -27,7 +25,7 @@ work/meetings/detail.html; ihre Felder „invitation“ und „location_street�
 
 {% block work_content %}
 {% if no_body_linked %}
-{% include "work/ris/partials/_no_body_notice_neu.html" %}
+{% include "work/ris/partials/_no_body_notice.html" %}
 {% elif meeting %}
 {% include "work/meetings/partials/_withdrawn_notice.html" %}
 <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] min-[1600px]:grid-cols-[minmax(0,1fr)_24rem]">

@@ -1,15 +1,14 @@
 {% extends "work/base_work.html" %}
 {% load befehle %}
 {% comment %}
-Einstellungen › Dokumente › Briefkopf anlegen oder bearbeiten im neuen Erscheinungsbild (Issue #951): Art (generiert
+Einstellungen › Dokumente › Briefkopf anlegen oder bearbeiten (Issue #951): Art (generiert
 oder PDF), PDF über das gemeinsame Dateifeld, Angaben des generierten Briefkopfs mit Live-Vorschau, Ränder, Schrift und
 Standard. letterheadForm (frontend/alpine/letterhead-form.ts) wie bisher: Startwerte aus letterhead-form-data, Modelle
 kind, headerLogoEnabled, accentColorEnabled, senderLine, addressBlock, footerText, Vorschau in #letterhead-preview.
-Felder und Ziel wie bisher (work/motions/settings/letterhead_form.html). Kontext: LetterheadCreateView, LetterheadEditView.
+Felder und Ziel wie bisher. Kontext: LetterheadCreateView, LetterheadEditView.
 {% endcomment %}
 
 {% block page_title %}{% if is_new %}Neuer Briefkopf{% else %}{{ letterhead.name }} bearbeiten{% endif %}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
 <c-rahmen.kopfband titel="{% if is_new %}Neuer Briefkopf{% else %}{{ letterhead.name }}{% endif %}" dicht>

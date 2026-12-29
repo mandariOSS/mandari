@@ -1,14 +1,12 @@
 {% extends "work/base_work.html" %}
 {% load befehle %}
 {% comment %}
-Einstellungen › Dokumente › Vorlage anlegen oder bearbeiten im neuen Erscheinungsbild (Issue #951). Die Felder des
-MotionTemplateForm rendern die Bausteine c-form.* (dicht) statt der Klassen aus forms.py; Namen und Werte wie bisher
-(work/motions/settings/template_form.html), Fehler stehen jetzt am Feld. Kontext: MotionTemplateCreateView,
+Einstellungen › Dokumente › Vorlage anlegen oder bearbeiten (Issue #951). Die Felder des
+MotionTemplateForm rendern die Bausteine c-form.* (dicht) statt der Klassen aus forms.py; Namen und Werte wie bisher, Fehler stehen jetzt am Feld. Kontext: MotionTemplateCreateView,
 MotionTemplateEditView.
 {% endcomment %}
 
 {% block page_title %}{% if is_new %}Neue Vorlage{% else %}{{ template.name }} bearbeiten{% endif %}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
 <c-rahmen.kopfband titel="{% if is_new %}Neue Vorlage{% else %}{{ template.name }}{% endif %}" dicht>

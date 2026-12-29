@@ -1,12 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-RIS-Seiten von Work im neuen Erscheinungsbild (Issues #852, #853).
+RIS-Seiten von Work (Issues #852, #853).
 
-Hinter dem Schalter ``Organization.work_new_design`` zeigen Übersicht, Sitzungen der Gremien (Liste und Sitzung),
-Vorgänge (Liste und Vorgang), Gremien und Personen die Bausteine von Insight (Stand-Satz, Zeitstrahl, Dokumentzeile)
+Übersicht, Sitzungen der Gremien (Liste und Sitzung), Vorgänge (Liste und Vorgang), Gremien und Personen zeigen die Bausteine von Insight (Stand-Satz, Zeitstrahl, Dokumentzeile)
 und „Für die Fraktion“: Positionen mit Begründung und Ergebnis, Notizen, Dokumente, eigene Gremien, Mitglieder der
-Organisation. Ohne Schalter bleiben die bisherigen Seiten. Keine RIS-Funktion entfällt (Wege der bisherigen Seiten
-stehen weiter auf der Seite); Positionen, Notizen und Mitglieder nur mit den Rechten, mit denen sie auch sonst
+Organisation. Positionen, Notizen und Mitglieder nur mit den Rechten, mit denen sie auch sonst
 sichtbar sind, und nie aus einer anderen Organisation.
 
 Die Seiten nutzen dieselben Bausteine wie Insight statt eigener Nachbauten: Listen und Seitenwahl (c-liste.*, Ziele in
@@ -98,8 +96,7 @@ def welt(org: Organization, make_member: Any) -> Welt:
     source = OParlSource.objects.create(name="Neu-RIS", url=f"{RIS}/system")
     body = OParlBody.objects.create(external_id=_kennung("bodies"), source=source, name="Musterstadt")
     org.body = body
-    org.work_new_design = True
-    org.save(update_fields=["body", "work_new_design"])
+    org.save(update_fields=["body"])
     ausschuss = OParlOrganization.objects.create(external_id=_kennung("org"), body=body, name="Hauptausschuss")
     rat = OParlOrganization.objects.create(external_id=_kennung("org"), body=body, name="Rat")
     jetzt = timezone.now()
@@ -171,36 +168,26 @@ def _seite(client_for: Any, mitglied: Membership, name: str, query: dict[str, st
 
 SEITEN = [
     # Die Übersicht ist der Leerzustand der Suche (Issue #1823)
-    ("work:ris_search", {}, "work/ris/partials/suche_start.html", "work/ris/search.html"),
-    ("work:ris_meetings", {}, "work/ris/neu/sitzungen.html", "work/ris/meetings.html"),
-    ("work:ris_meeting_detail", {"meeting_id": "sitzung"}, "work/ris/neu/sitzung.html", "work/ris/meeting_detail.html"),
-    ("work:ris_papers", {}, "work/ris/neu/vorgaenge.html", "work/ris/papers.html"),
-    ("work:ris_paper_detail", {"paper_id": "vorlage"}, "work/ris/neu/vorgang.html", "work/ris/paper_detail.html"),
-    ("work:ris_organizations", {}, "work/ris/neu/gremien.html", "work/ris/organizations.html"),
-    (
-        "work:ris_organization_detail",
-        {"org_id": "ausschuss"},
-        "work/ris/neu/gremium.html",
-        "work/ris/organization_detail.html",
-    ),
-    ("work:ris_persons", {}, "work/ris/neu/personen.html", "work/ris/persons.html"),
-    ("work:ris_person_detail", {"person_id": "person"}, "work/ris/neu/person.html", "work/ris/person_detail.html"),
+    ("work:ris_search", {}, "work/ris/partials/suche_start.html"),
+    ("work:ris_meetings", {}, "work/ris/neu/sitzungen.html"),
+    ("work:ris_meeting_detail", {"meeting_id": "sitzung"}, "work/ris/neu/sitzung.html"),
+    ("work:ris_papers", {}, "work/ris/neu/vorgaenge.html"),
+    ("work:ris_paper_detail", {"paper_id": "vorlage"}, "work/ris/neu/vorgang.html"),
+    ("work:ris_organizations", {}, "work/ris/neu/gremien.html"),
+    ("work:ris_organization_detail", {"org_id": "ausschuss"}, "work/ris/neu/gremium.html"),
+    ("work:ris_persons", {}, "work/ris/neu/personen.html"),
+    ("work:ris_person_detail", {"person_id": "person"}, "work/ris/neu/person.html"),
 ]
 
 
-@pytest.mark.parametrize("neu", [True, False], ids=["neu", "bisher"])
-@pytest.mark.parametrize(("name", "kwargs", "neue_vorlage", "alte_vorlage"), SEITEN, ids=[s[0] for s in SEITEN])
-def test_vorlage_folgt_dem_schalter(
-    welt: Welt, client_for: Any, name: str, kwargs: dict[str, str], neue_vorlage: str, alte_vorlage: str, neu: bool
+@pytest.mark.parametrize(("name", "werte", "vorlage"), SEITEN, ids=[s[0] for s in SEITEN])
+def test_seite_mit_und_ohne_leitungsrechte(
+    welt: Welt, client_for: Any, name: str, werte: dict[str, str], vorlage: str
 ) -> None:
-    welt.org.work_new_design = neu
-    welt.org.save(update_fields=["work_new_design"])
-    werte: dict[str, Any] = {schluessel: getattr(welt, wert).pk for schluessel, wert in kwargs.items()}
+    kennungen: dict[str, Any] = {schluessel: getattr(welt, wert).pk for schluessel, wert in werte.items()}
 
     for mitglied in (welt.vorsitz, welt.leser):
-        vorlagen = [t.name for t in _seite(client_for, mitglied, name, **werte).templates]
-        assert (neue_vorlage if neu else alte_vorlage) in vorlagen
-        assert (alte_vorlage if neu else neue_vorlage) not in vorlagen
+        assert vorlage in [t.name for t in _seite(client_for, mitglied, name, **kennungen).templates]
 
 
 def test_vorgang_mit_stand_verlauf_dokumentzeile_und_fuer_die_fraktion(welt: Welt, client_for: Any) -> None:
@@ -421,13 +408,13 @@ EIGENE_KLASSEN = re.compile(
 )
 
 
-@pytest.mark.parametrize(("name", "kwargs", "neue_vorlage", "alte_vorlage"), SEITEN, ids=[s[0] for s in SEITEN])
+@pytest.mark.parametrize(("name", "werte"), [s[:2] for s in SEITEN], ids=[s[0] for s in SEITEN])
 def test_kopfband_und_brotkrumen_aus_den_gemeinsamen_bausteinen(
-    welt: Welt, client_for: Any, name: str, kwargs: dict[str, str], neue_vorlage: str, alte_vorlage: str
+    welt: Welt, client_for: Any, name: str, werte: dict[str, str]
 ) -> None:
-    werte: dict[str, Any] = {schluessel: getattr(welt, wert).pk for schluessel, wert in kwargs.items()}
+    kennungen: dict[str, Any] = {schluessel: getattr(welt, wert).pk for schluessel, wert in werte.items()}
 
-    html = _seite(client_for, welt.vorsitz, name, **werte).content.decode()
+    html = _seite(client_for, welt.vorsitz, name, **kennungen).content.decode()
 
     # Kopfband von Insight in der dichten Fassung (Titel 24 px), keine eigenen Klassen mehr
     assert re.search(r'<h1 (id="[^"]+" )?class="m-0 text-2xl font-semibold', html)
@@ -612,13 +599,10 @@ def test_sitzung_mit_niederschrift_uebertragung_und_sitzungsdateien_wie_insight(
     assert "Gelöschte Anlage" not in html
 
 
-@pytest.mark.parametrize("neu", [True, False], ids=["neu", "bisher"])
-def test_sitzung_verlinkt_die_live_seite(welt: Welt, client_for: Any, settings: Any, neu: bool) -> None:
+def test_sitzung_verlinkt_die_live_seite(welt: Welt, client_for: Any, settings: Any) -> None:
     """Live-Übertragung auf der Sitzungsseite (Issue #951): nur mit Live-Seite, in neuem Fenster, beide Bilder."""
     from hub.live.models import Broadcast, BroadcastSource, BroadcastStatus
 
-    welt.org.work_new_design = neu
-    welt.org.save(update_fields=["work_new_design"])
     live = reverse("insight_core:insight:meeting_live", args=[welt.ratssitzung.pk])
     seite = "work:ris_meeting_detail"
     assert live not in _seite(client_for, welt.vorsitz, seite, meeting_id=welt.ratssitzung.pk).content.decode()
@@ -656,49 +640,7 @@ def test_vorgang_mit_zusammenfassung_aus_dem_baustein_von_insight(welt: Welt, cl
     assert ki_text.index("Kurz gesagt") < ki_text.index("</div>")
 
 
-def test_vorgang_im_bisherigen_rahmen_kennzeichnet_die_ki_zusammenfassung(welt: Welt, client_for: Any) -> None:
-    """EU AI Act Art. 50 (Issue #938): auch die bisherige Vorgangsseite nennt die KI, sichtbar und im HTML."""
-    welt.org.work_new_design = False
-    welt.org.save(update_fields=["work_new_design"])
-    welt.vorlage.summary = "Kurz gesagt: eine neue Feuerwache im Norden."
-    welt.vorlage.save(update_fields=["summary"])
-
-    html = _seite(client_for, welt.vorsitz, "work:ris_paper_detail", paper_id=welt.vorlage.pk).content.decode()
-
-    assert '<p class="text-gray-600 dark:text-gray-400" data-ai-generated="true">Kurz gesagt: eine neue' in html
-    assert "Die Zusammenfassung wurde mit Hilfe von KI erstellt. Sie kann Fehler enthalten." in html
-
-
-@pytest.mark.parametrize(
-    ("name", "objekt", "kwarg", "vorgabe", "bekannt"),
-    [
-        ("work:ris_organization_detail", "ausschuss", "org_id", "members", "calendar"),
-        ("work:ris_person_detail", "person", "person_id", "memberships", "info"),
-    ],
-)
-def test_reiter_aus_der_adresse_nur_aus_der_festen_liste(
-    welt: Welt, client_for: Any, name: str, objekt: str, kwarg: str, vorgabe: str, bekannt: str
-) -> None:
-    """Der Reiter (?tab=) steht in einem Alpine-Ausdruck: Unbekannte Werte fallen auf die Vorgabe zurück."""
-    welt.org.work_new_design = False
-    welt.org.save(update_fields=["work_new_design"])
-    kwargs = {kwarg: getattr(welt, objekt).pk}
-
-    fremd = _seite(client_for, welt.vorsitz, name, {"tab": "x'};window.kaputt=1;({a:'"}, **kwargs)
-    assert fremd.context["active_tab"] == vorgabe
-    html = fremd.content.decode()
-    assert "window.kaputt" not in html
-    assert f"x-data=\"{{ tab: '{vorgabe}' }}\"" in html
-
-    gewaehlt = _seite(client_for, welt.vorsitz, name, {"tab": bekannt}, **kwargs)
-    assert gewaehlt.context["active_tab"] == bekannt
-    assert f"x-data=\"{{ tab: '{bekannt}' }}\"" in gewaehlt.content.decode()
-
-
-@pytest.mark.parametrize("neu", [True, False], ids=["neu", "bisher"])
-def test_aehnliche_vorgaenge_in_beiden_erscheinungsbildern(
-    welt: Welt, client_for: Any, monkeypatch: pytest.MonkeyPatch, neu: bool
-) -> None:
+def test_aehnliche_vorgaenge(welt: Welt, client_for: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     """
     Issue #1694: inhaltlich verwandte Vorgänge der Kommunen der Fraktion, nur die, die es dort gibt; dazu ähnliche
     öffentliche Tagesordnungspunkte ohne Vorlage mit Sprung zum Punkt in seiner Sitzung.
@@ -718,8 +660,6 @@ def test_aehnliche_vorgaenge_in_beiden_erscheinungsbildern(
         )
 
     monkeypatch.setattr(vektorsuche, "aehnliche", aehnliche)
-    welt.org.work_new_design = neu
-    welt.org.save(update_fields=["work_new_design"])
 
     html = _seite(client_for, welt.leser, "work:ris_paper_detail", paper_id=welt.vorlage.pk).content.decode()
 
@@ -732,13 +672,8 @@ def test_aehnliche_vorgaenge_in_beiden_erscheinungsbildern(
     assert aufrufe and str(welt.vorlage.body_id) in (aufrufe[0] or [])
 
 
-@pytest.mark.parametrize("neu", [True, False], ids=["neu", "bisher"])
-def test_sprungmarke_je_tagesordnungspunkt_in_beiden_erscheinungsbildern(
-    welt: Welt, client_for: Any, neu: bool
-) -> None:
+def test_sprungmarke_je_tagesordnungspunkt_in_beiden_erscheinungsbildern(welt: Welt, client_for: Any) -> None:
     """Treffer eines Tagesordnungspunkts (Suche, „Ähnliche Vorgänge“) springen zu ihm: Anker top-<Kennung>."""
-    welt.org.work_new_design = neu
-    welt.org.save(update_fields=["work_new_design"])
 
     html = _seite(client_for, welt.leser, "work:ris_meeting_detail", meeting_id=welt.sitzung.pk).content.decode()
 

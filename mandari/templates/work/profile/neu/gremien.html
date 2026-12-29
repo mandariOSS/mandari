@@ -1,14 +1,12 @@
 {% extends "work/base_work.html" %}
 {% load befehle %}
 {% comment %}
-Mein Profil › Gremien im neuen Erscheinungsbild (Issue #951, Teilpaket 4): „Meine Gremien“ (Auswahl für Start und
+Mein Profil › Gremien (Issue #951, Teilpaket 4): „Meine Gremien“ (Auswahl für Start und
 Sitzungen, Feld committees) und „Meine Fachgebiete“ (action=save_expertise, Feld expertise_topics) als zwei Formulare
-ohne Kästen; zugewiesene Gremien als Text statt Chips, Themen ohne Farbpunkt. Kontext: ProfileCommitteesView; die
-bisherige Seite bleibt work/profile/committees.html.
+ohne Kästen; zugewiesene Gremien als Text statt Chips, Themen ohne Farbpunkt. Kontext: ProfileCommitteesView.
 {% endcomment %}
 
 {% block page_title %}Meine Gremien{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Mein Profil" dicht data-testid="profil-kopf"

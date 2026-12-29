@@ -929,7 +929,7 @@ def record_decision(
     notes: str | None = None,
 ):
     """
-    Abstimmungsergebnis eines TOPs erfassen oder ändern (bisherige Ansicht, TOP-Panel, Sitzungsansicht #874).
+    Abstimmungsergebnis eines TOPs erfassen oder ändern (TOP-Panel, Protokoll, Sitzungsansicht #874).
 
     Hält die Kopie am TOP (``has_decision``/``votes_*``) aktuell und genehmigt über den Genehmigungs-TOP das
     Vorprotokoll. ``notes=None`` lässt vorhandene Anmerkungen unverändert (die Sitzungsansicht hat kein Feld dafür).

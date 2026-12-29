@@ -1,10 +1,9 @@
 {% comment %}
-Aufgaben-Panel im neuen Erscheinungsbild (Issue #951, Entscheidung Sven vom 07.12.2026): Inhalt des Seitenblatts ohne
+Aufgaben-Panel (Issue #951, Entscheidung Sven vom 07.12.2026): Inhalt des Seitenblatts ohne
 Kästen, gegliedert in Abschnitte mit Überschrift; Labels als Punkt mit Text, Status, Priorität und Zuständige als
-Angaben. Funktionen, Kennungen und HTMX-Aufrufe wie im bisherigen Panel (work/tasks/_panel.html): #task-update-form
+Angaben. Kennungen: #task-update-form
 mit automatischem Speichern, #panel-labels, #panel-checklist, #panel-attachments, #panel-activity, Kommentare (auch Ende-
-zu-Ende verschlüsselt). Diese Fassung kommt, weil das neue Board das Panel und seine Antworten mit X-Work-Gestaltung
-anfordert (apps/work/tasks/views/panel.py, vorlage). Kontext wie work/tasks/_panel.html.
+zu-Ende verschlüsselt). Kontext: apps/work/tasks/views/panel.py.
 {% endcomment %}
 <span hidden data-echtzeit="aufgabe.{{ task.id }}" @echtzeit="panelGeaendert"></span>
 {% if can_edit and form %}

@@ -19,7 +19,7 @@ empfaenger, membership, echtzeit_live (Kopf lädt nach einem Echtzeit-Hinweis di
         <h1 title="{{ meeting.title }}">{{ meeting.title }}</h1>
         {% for stufe in stufen %}{% if stufe.stand == 'aktuell' %}<span class="fs-mobil-nur fs-stufe-mobil">Schritt {{ stufe.nr }} von 4: {{ stufe.name }}, {{ stufe.unter }}</span>{% endif %}{% endfor %}
         {% if meeting.protocol_approved %}<span class="fs-mobil-nur fs-stufe-mobil">Abgeschlossen, Protokoll {{ stufen.3.unter }}</span>{% endif %}
-        <p class="fs-kopf-meta">{{ meeting.start|date:"D d.m.Y" }}, {{ meeting.start|time:"H:i" }}{% if meeting.end %} bis {{ meeting.end|time:"H:i" }}{% endif %}{% if meeting.location %}, {{ meeting.location }}{% endif %}{% if meeting.is_virtual %}{% if meeting.location %}, auch{% else %},{% endif %} per Video{% endif %}</p>
+        <p class="fs-kopf-meta">{% if meeting.meeting_number %}Nr. {{ meeting.meeting_number }}, {% endif %}{{ meeting.start|date:"D d.m.Y" }}, {{ meeting.start|time:"H:i" }}{% if meeting.end %} bis {{ meeting.end|time:"H:i" }}{% endif %}{% if meeting.location %}, {{ meeting.location }}{% endif %}{% if meeting.is_virtual %}{% if meeting.location %}, auch{% else %},{% endif %} per Video{% endif %}</p>
         {% include "partials/echtzeit_da.html" with art="fraktionssitzung" schluessel=meeting.pk klasse="fs-kopf-meta" %}
     </div>
     <ol class="fs-stufen" aria-label="Ablauf der Sitzung">
@@ -71,7 +71,6 @@ empfaenger, membership, echtzeit_live (Kopf lädt nach einem Echtzeit-Hinweis di
                 {% if membership|has_perm:"faction.view_audit" %}
                 <a role="menuitem" href="{% url 'work:faction_audit' org_slug=org_slug %}?meeting={{ meeting.id }}"><i data-lucide="history" aria-hidden="true"></i>Änderungshistorie</a>
                 {% endif %}
-                <a role="menuitem" href="?ansicht=bisher"><i data-lucide="layout-list" aria-hidden="true"></i>Bisherige Ansicht</a>
                 {% if rechte.zuruecknehmen %}
                 <form method="post" action="{% url 'work:faction_action' org_slug=org_slug meeting_id=meeting.id %}" data-confirm="Start zurücknehmen? Die Sitzung gilt dann als nicht begonnen: wieder vor dem Beginn, mit dem geplanten Ende, Protokoll im Entwurf. Notizen, Einträge und Anwesenheiten bleiben erhalten.">
                     {% csrf_token %}

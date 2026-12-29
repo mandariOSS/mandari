@@ -1,11 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Recherche-Suche in Work im neuen Erscheinungsbild (Issue #853).
+Recherche-Suche in Work (Issue #853).
 
 Geprüft: Treffer nach Vorgang gruppiert mit Kontextzeile, Stand und Links in Work; Filterleiste wie im Bürgerportal plus
 Gremium; alte Links mit Parametern wirken weiter; der Bezug der Fraktion geht als Gewichtung an den Suchdienst und steht
-am Treffer; Austausch per HTMX; ohne Suchdienst die Datenbanksuche; die Demo findet „Trinkwasser“; ohne Schalter bleibt
-die bisherige Seite.
+am Treffer; Austausch per HTMX; ohne Suchdienst die Datenbanksuche; die Demo findet „Trinkwasser“.
 """
 
 from __future__ import annotations
@@ -79,8 +78,7 @@ def body(org: Any) -> OParlBody:
     body = OParlBody.objects.create(external_id=f"{RIS}/body/1", source=quelle, name="Beispielstadt")
     OParlOrganization.objects.create(external_id=f"{RIS}/org/bau", body=body, name="Bauausschuss")
     org.body = body
-    org.work_new_design = True
-    org.save(update_fields=["body", "work_new_design"])
+    org.save(update_fields=["body"])
     return body
 
 
@@ -331,22 +329,6 @@ def test_datenbanksuche_beachtet_die_gewaehlten_arten(
     treffer = html.split('id="treffer-liste"', 1)[1]
     assert "Radweg Prüfauftrag" in treffer and "Radweg Fraktionsidee" in treffer
     assert "Radweg Hauptstraße" not in treffer and "Radweg am Bahnhof" not in treffer
-
-
-@pytest.mark.django_db
-def test_ohne_schalter_bleibt_die_bisherige_seite(
-    org: Any, body: OParlBody, mitglied: Any, client_for: Any, dienst: _Dienst
-) -> None:
-    org.work_new_design = False
-    org.save(update_fields=["work_new_design"])
-
-    antwort = client_for(mitglied.user).get(_url(org), {"q": "Radweg"})
-
-    assert [t.name for t in antwort.templates][0] == "work/ris/search.html"
-    assert not dienst.aufrufe  # die bisherige Seite fragt search_all, nicht die gruppierte Suche
-    # Ohne Suchdienst die Treffer der Datenbanksuche aus dem ausgelagerten Teil (Vorlage unter 300 Zeilen)
-    assert "work/ris/partials/_search_datenbank.html" in [t.name for t in antwort.templates]
-    assert "Radweg Hauptstraße" in antwort.content.decode()
 
 
 @pytest.mark.django_db

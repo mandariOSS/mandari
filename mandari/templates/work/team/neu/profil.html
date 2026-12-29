@@ -1,14 +1,13 @@
 {% extends "work/base_work.html" %}
 {% load member_tags %}
 {% comment %}
-Mitgliedsprofil im neuen Erscheinungsbild (Issue #951, Teilpaket 4): Kopfband mit Namen, Rollen und „Mitglied seit“ im
+Mitgliedsprofil (Issue #951, Teilpaket 4): Kopfband mit Namen, Rollen und „Mitglied seit“ im
 Satz, „Profil bearbeiten“ nur auf dem eigenen Profil. Darunter die Angaben als Begriff und Wert (c-ui.angaben) statt
 sechs Kästen: Kontakt nach den Sichtbarkeitseinstellungen der Person, Gremien und Status als Text, Verfügbarkeit als
-Punkt mit Text samt Stellvertretung. Kontext: TeamMemberProfileView; die bisherige Seite bleibt work/team/profile.html.
+Punkt mit Text samt Stellvertretung. Kontext: TeamMemberProfileView.
 {% endcomment %}
 
 {% block page_title %}{{ member.user|team_name }}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
 <c-rahmen.kopfband titel="{{ member.user|team_name }}" dicht data-testid="team-profil-kopf"

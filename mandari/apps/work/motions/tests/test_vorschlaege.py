@@ -250,8 +250,6 @@ class TestEntscheiden:
 def test_editor_liefert_vorschlaege_und_zaehlt_sie(
     org: Any, motion: Motion, autorin: Any, kommentierer: Any, client_for: Any
 ) -> None:
-    org.work_new_design = True
-    org.save(update_fields=["work_new_design"])
     MotionComment.objects.create(
         motion=motion,
         author=kommentierer,

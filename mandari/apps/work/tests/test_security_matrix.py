@@ -1376,8 +1376,6 @@ class _Builder:
         body = OParlBody.objects.create(external_id=f"{base}/body", source=self.source, name=f"Stadt {key}")
         org = _create_org(f"Matrix-Fraktion {key}", SLUGS[key], body)
         # Neues Erscheinungsbild an: Die Sitzungsansicht (Issue #874) gibt es nur hinter diesem Schalter
-        org.work_new_design = True
-        org.save(update_fields=["work_new_design"])
 
         # Mitglieder: Administrator (Eigentümer), Kollegin, Gast, offene Registrierung
         admin_role = Role.objects.filter(organization=org, is_admin=True).first()

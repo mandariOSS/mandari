@@ -1,12 +1,11 @@
 {% extends "work/base_work.html" %}
 {% load static %}
 {% comment %}
-Karte der Recherche im neuen Erscheinungsbild (Issues #852, #853): Kopf mit einem Satz, darunter Zeitraum und Karte
-in voller Breite (work/ris/partials/_karte.html). Die bisherige Seite bleibt work/ris/map.html.
+Karte der Recherche (Issues #852, #853): Kopf mit einem Satz, darunter Zeitraum und Karte
+in voller Breite (work/ris/partials/_karte.html).
 {% endcomment %}
 
 {% block page_title %}Karte{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_extra_head %}
 <link rel="stylesheet" href="{% static 'vendor/leaflet/leaflet.css' %}" />

@@ -12,22 +12,10 @@ from django.http import Http404
 from django.shortcuts import render
 from django.urls import reverse
 
-from apps.work.rahmen import neues_design
-
-from .. import neu, selectors
+from .. import selectors
 
 #: Seite für Sitzungen und Vorgänge, die mandari Session aus der Veröffentlichung zurückgenommen hat (Issue #853)
 ZURUECKGENOMMEN_VORLAGE = "work/ris/zurueckgenommen.html"
-
-
-def erlaubter_reiter(wert: str | None, erlaubt: tuple[str, ...]) -> str:
-    """
-    Reiter aus der Adresse (``?tab=``) nur, wenn die Seite ihn kennt, sonst der erste der Seite.
-
-    Der Wert steht in der Vorlage in einem Alpine-Ausdruck; ein beliebiger Text aus der Adresse würde dort als
-    Skript ausgewertet.
-    """
-    return wert if wert in erlaubt else erlaubt[0]
 
 
 class RISBodiesMixin:
@@ -36,23 +24,7 @@ class RISBodiesMixin:
 
     Eine Organisation kann mit mehreren OParl-Bodies verknüpft sein
     (Organization.bodies M2M + primärer FK Organization.body).
-
-    Im neuen Erscheinungsbild (Schalter je Organisation, Issues #852/#853) nimmt eine View mit ``neue_vorlage``
-    diese Vorlage aus ``work/ris/neu/``; ``neu`` sagt der View, ob sie den Kontext dafür ergänzen soll.
-    ``?ansicht=bisher`` öffnet die bisherige Vorlage (Rückweg wie ``apps.work.rahmen.NeueVorlageMixin``, Issue #951).
     """
-
-    #: Vorlage im neuen Erscheinungsbild; leer = dieselbe Vorlage wie bisher
-    neue_vorlage = ""
-
-    @property
-    def neu(self):
-        return bool(self.neue_vorlage) and not neu.bisher_angefragt(self.request) and neues_design(self.organization)
-
-    def get_template_names(self):
-        if self.neu:
-            return [self.neue_vorlage]
-        return super().get_template_names()
 
     def zurueckgenommen(self, context: dict[str, Any], objekt: Any, liste: str) -> dict[str, Any]:
         """

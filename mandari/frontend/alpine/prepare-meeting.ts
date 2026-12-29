@@ -1,5 +1,5 @@
 /**
- * Sitzungsvorbereitung (Alpine-Komponente `preparationApp`).
+ * Sitzungsvorbereitung: Grundlage der Alpine-Komponente `vorbereitung` (frontend/alpine/vorbereitung.ts).
  *
  * TOP-Navigation, Position/Ergebnis, private Notiz, Redebeitrag (TipTap über
  * `window.MandariEditor`), Diskussions-Thread mit WebSocket/Polling, PDF-Vorschau mit
@@ -10,7 +10,7 @@
  * hat, wird zusätzlich im Browser gesichert (frontend/js/eingaben-sicherung.ts, je Konto und Organisation) und nach
  * einem Neuladen angeboten; was inzwischen anderweitig geändert wurde, nennt der Hinweis als Konflikt.
  *
- * Markup: `templates/work/meetings/prepare.html` und die `_prepare_*`-Partials.
+ * Markup: `templates/work/meetings/vorbereitung/`.
  * Icons werden vom MutationObserver (frontend/js/icons.ts) nachgezogen.
  */
 
@@ -212,28 +212,6 @@ const NEU_VERSUCHEN_NACH = 60_000
 
 /** Position „Andere“: eigener Text in `positionText` (`AgendaItemPosition.POSITION_TEXT_MAX`, 200 Zeichen) */
 export const EIGENE_POSITION = 'other'
-export const EIGENE_POSITION_MAX = 200
-
-const POSITION_DOTS: Record<string, string> = {
-  for: 'bg-green-500',
-  against: 'bg-red-500',
-  abstain: 'bg-gray-400',
-  defer: 'bg-purple-500',
-  refer: 'bg-indigo-500',
-  amended: 'bg-amber-500',
-  info: 'bg-blue-500',
-  open: 'bg-gray-400 dark:bg-gray-500',
-}
-
-const POSITION_CHIPS: Record<string, string> = {
-  for: 'bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-300',
-  against: 'bg-red-50 dark:bg-red-900/30 text-red-700 dark:text-red-300',
-  abstain: 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300',
-  defer: 'bg-purple-50 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300',
-  refer: 'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300',
-  amended: 'bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300',
-  info: 'bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300',
-}
 
 /** Bezeichnung der Positionsfelder in Speichermeldungen („Begründung zu TOP 2 nicht gespeichert …“) */
 const POSITIONSFELDER: Record<string, string> = {
@@ -333,7 +311,7 @@ function markRaw<T extends object>(value: T): T {
   return value
 }
 
-/** Alpine-Komponente: `x-data="preparationApp"` */
+/** Zustand und Aktionen der Vorbereitung; `vorbereitung` mischt sie ein */
 export const preparationApp = defineComponent(() => {
   const config = readConfig()
   const base = `/work/${config.orgSlug}/meetings`
@@ -374,8 +352,6 @@ export const preparationApp = defineComponent(() => {
     _timers: {} as Record<string, number>,
     _pending: {} as Record<string, () => void>,
 
-    // Org-Sitzungsnotizen
-    orgNotesOpen: false,
     orgNotes: config.orgNotes,
 
     // Diskussions-Thread
@@ -444,7 +420,7 @@ export const preparationApp = defineComponent(() => {
     get positionedCount(): number {
       return this.items.filter((i) => i.position && i.position !== 'open').length
     },
-    /** Ausführlicher Speicherstand (bisherige Ansicht; in der neuen Ansicht als Tooltip und Hinweis) */
+    /** Ausführlicher Speicherstand (Tooltip und Hinweis) */
     get saveStatusText(): string {
       if (this.saveRetrying > 0) {
         // Nicht in der Vorbereitung weiterarbeiten: der neue Tab dient nur der Anmeldung, sonst überschreibt
@@ -593,7 +569,7 @@ export const preparationApp = defineComponent(() => {
         )
     },
 
-    /** Begründung geändert; mit Feld und Höhe wächst es mit (bisheriges Erscheinungsbild) */
+    /** Begründung geändert; mit Feld und Höhe wächst es mit */
     begruendungGeaendert(feld?: HTMLElement, maxRem?: number): void {
       if (feld) this.autoGrow(feld, maxRem)
       const item = this.selectedItem
@@ -619,11 +595,6 @@ export const preparationApp = defineComponent(() => {
       this.queue('org-notes', () => this.saveOrgNotes())
     },
 
-    /** Feld nach dem nächsten Rendern an den Inhalt anpassen (aufgeklappte Notizen) */
-    spaeterAnpassen(feld: HTMLElement): void {
-      this.$nextTick(() => this.autoGrow(feld))
-    },
-
     /** Suche im Dialog „Dokument verknüpfen“ geändert */
     dokumentSucheGeaendert(): void {
       this.queue('doc-search', () => this.searchDocs(), 300)
@@ -635,27 +606,6 @@ export const preparationApp = defineComponent(() => {
       this.docQuery = ''
       this.docResults = []
       void this.searchDocs()
-    },
-
-    /** Escape: Legende, Zusammenfassung, Dokumentwahl und Vorschau schließen */
-    ueberlagerungenSchliessen(): void {
-      this.showLegend = false
-      this.showSummary = false
-      this.docModalOpen = false
-      this.closePreview()
-    },
-
-    /** TOP am Handy wählen und zur Bearbeitung wechseln */
-    topMobilWaehlen(itemId: string): void {
-      this.selectItem(itemId)
-      this.mobileTab = 'main'
-    },
-
-    /** Anhang: PDFs in der Vorschau statt im neuen Tab */
-    anhangOeffnen(event: Event, doc: SupplementaryDoc): void {
-      if (!doc.is_pdf) return
-      event.preventDefault()
-      this.previewDoc(doc)
     },
 
     /** Enter sendet den Kommentar, Umschalt+Enter macht eine neue Zeile */
@@ -680,12 +630,6 @@ export const preparationApp = defineComponent(() => {
     /** Dokument in Work (Editor; die alte Adresse /motions/<id>/ leitete nur weiter und verlor dabei die Parameter) */
     dokumentUrl(dokumentId: string): string {
       return `/work/${this.orgSlug}/documents/${dokumentId}/`
-    },
-
-    /** Breite des Fortschrittsbalkens „positioniert“ */
-    get fortschrittStil(): { width: string } {
-      const anteil = this.items.length ? Math.round((this.positionedCount / this.items.length) * 100) : 0
-      return { width: `${anteil}%` }
     },
 
     // Anstehende Debounce-Saves beim TOP-Wechsel NICHT verwerfen, sondern
@@ -941,18 +885,12 @@ export const preparationApp = defineComponent(() => {
       if (item.position === EIGENE_POSITION && item.positionText && !this.noeVerdeckt(item)) return item.positionText
       return this.posLabel(item.position)
     },
-    posDot(code: string): string {
-      return POSITION_DOTS[code] || 'bg-gray-400'
-    },
-    posChip(code: string): string {
-      return POSITION_CHIPS[code] || 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300'
-    },
 
     setPosition(code: string): void {
       if (!this.selectedItem) return
       this.selectedItem.position = code
       // Der eigene Text gilt nur für „Andere“; der Server leert ihn bei jeder anderen Position. Zurück zu „Andere“
-      // (bisherige Ansicht) geht der stehende Text mit, damit Anzeige und Server übereinstimmen.
+      // geht der stehende Text mit, damit Anzeige und Server übereinstimmen.
       if (code !== EIGENE_POSITION) this.selectedItem.positionText = ''
       const felder: Record<string, unknown> = { position: code }
       if (code === EIGENE_POSITION) felder.position_text = this.selectedItem.positionText || ''
@@ -997,11 +935,6 @@ export const preparationApp = defineComponent(() => {
     },
     teleprompterUrl(): string {
       return `${base}/${this.meetingId}/teleprompter/${this.selectedItemId}/`
-    },
-
-    openSpeech(): void {
-      this.speechOpen = true
-      void this.syncSpeechEditor(true)
     },
 
     ensureSpeechEditor(): void {
@@ -1476,10 +1409,6 @@ export const preparationApp = defineComponent(() => {
       this.newAnnotationText = ''
       this.newAnnotationPage = 1
       void this.loadAnnotations()
-    },
-
-    previewDoc(doc: SupplementaryDoc): void {
-      this.openPreview(doc.preview_kind, doc.preview_id, doc.title, doc.preview_url, doc.url, doc)
     },
 
     closePreview(): void {

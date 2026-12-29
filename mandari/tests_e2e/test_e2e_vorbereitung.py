@@ -40,8 +40,6 @@ def test_beitrag_verschluesselt(
     new_context: Any, live_server: Any, admin: Any, make_member: Any, tmp_path: Path
 ) -> None:
     org = admin.organization
-    org.work_new_design = True
-    org.save(update_fields=["work_new_design"])
     dienste.setze_aktiv(org, True)
     meeting = _sitzung(admin, tmp_path)
     top = OParlAgendaItem.objects.filter(meeting=meeting).order_by("order")[1]  # TOP 2 berät eine Vorlage
@@ -77,8 +75,6 @@ def test_umgehaengter_beitrag_nennt_seine_herkunft(
     new_context: Any, live_server: Any, admin: Any, tmp_path: Path
 ) -> None:
     org = admin.organization
-    org.work_new_design = True
-    org.save(update_fields=["work_new_design"])
     dienste.setze_aktiv(org, True)
     meeting = _sitzung(admin, tmp_path)
     alt = OParlAgendaItem.objects.filter(meeting=meeting).order_by("order")[0]  # TOP 1 ohne Vorlage

@@ -1,16 +1,15 @@
 {% extends "work/base_work.html" %}
 {% load befehle %}
 {% comment %}
-Einstellungen › Rat und Verwaltung › Ratsfraktionen im neuen Erscheinungsbild (Issue #951): Ratsfraktionen mit
+Einstellungen › Rat und Verwaltung › Ratsfraktionen (Issue #951): Ratsfraktionen mit
 Kennfarbe als Punkt und Koalition. partyManager (frontend/alpine/organization-settings.ts) wie bisher: showAdd für das
 Formular „Fraktion hinzufügen“, editing für die Bearbeitung je Fraktion (jetzt über einen Knopf statt Klick auf die
 Zeile), Löschen mit Rückfrage über das versteckte Formular (x-ref deleteForm…). Aktionen update_coalition, add_party,
-update_party und delete_party wie bisher (work/organization/parties.html); die Verwaltungskontakte haben seit Issue
+update_party und delete_party wie bisher; die Verwaltungskontakte haben seit Issue
 #1230 eine eigene Unterseite (verwaltungskontakte.html). Kontext: CouncilPartyListView.
 {% endcomment %}
 
 {% block page_title %}Ratsfraktionen{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Ratsfraktionen" dicht />

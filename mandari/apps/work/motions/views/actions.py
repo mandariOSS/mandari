@@ -22,7 +22,6 @@ logger = logging.getLogger("apps.work.motions")
 from apps.common.mixins import WorkViewMixin
 from apps.common.uploads import IMPORTABLE_DOCUMENTS, MB
 from apps.work.befehle import antraege, antrag_dateien, antrag_details, ausfuehren, formulare
-from apps.work.rahmen import NeueVorlageMixin
 
 from .. import freigaben, references, vorschlaege
 from ..forms import (
@@ -572,7 +571,7 @@ class MotionExportView(WorkViewMixin, View):
         return response
 
 
-class MotionImportView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class MotionImportView(WorkViewMixin, TemplateView):
     """
     PDF- und DOCX-Dateien als Dokumente übernehmen (Befehl ``work.document.import``, Issue #1590).
 
@@ -581,13 +580,11 @@ class MotionImportView(NeueVorlageMixin, WorkViewMixin, TemplateView):
     Seiten).
     """
 
-    template_name = "work/motions/import.html"
-    neue_vorlage = "work/motions/neu/import.html"
+    template_name = "work/motions/neu/import.html"
     permission_required = "motions.create"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "documents"
         context["document_types"] = MotionType.objects.filter(organization=self.organization, is_active=True).order_by(
             "sort_order", "created_at"
         )

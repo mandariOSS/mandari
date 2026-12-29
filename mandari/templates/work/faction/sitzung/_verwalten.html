@@ -2,12 +2,12 @@
 Bearbeiten in der laufenden Sitzung (Issue #1773): Panel des TOPs (Titel, Unterlagen, Links, Einträge, Abstimmung),
 „Sitzung bearbeiten“ und die Löschdialoge, dieselben Bausteine wie vor und nach der Sitzung (Komponente factionDetail,
 frontend/alpine/faction-detail.ts). Einen Unterpunkt legt der Dialog „TOP hinzufügen“ der Seite an (_top_neu.html).
-data-sichern-vorher: Vor jeder Aktion sind die Notizen des offenen TOPs gespeichert. X-Work-Gestaltung: Nach dem Löschen
+data-sichern-vorher: Vor jeder Aktion sind die Notizen des offenen TOPs gespeichert. Nach dem Löschen
 eines TOPs lädt die Sitzungsansicht neu. Fehler meldet die Seite (data-fehler, fraktionssitzung).
 Kontext: meeting, organization, org_slug, rechte, detail_config.
 {% endcomment %}
 {{ detail_config|json_script:"faction-detail-config" }}
-<div class="wf" x-data="factionDetail" data-fehler="seite" data-sichern-vorher hx-headers='{"X-Work-Gestaltung": "neu"}' data-testid="fs-verwalten"
+<div class="wf" x-data="factionDetail" data-fehler="seite" data-sichern-vorher data-testid="fs-verwalten"
      @open-edit-meeting.window="showEditModal = true"
      @open-delete-item.window="openDeleteItem($event.detail)"
      @open-delete-meeting.window="openDeleteMeeting()"

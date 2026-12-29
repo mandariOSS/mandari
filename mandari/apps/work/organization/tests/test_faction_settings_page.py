@@ -3,7 +3,7 @@
 Rendering der Fraktionssitzungs-Einstellungen (Hotspot-Zerlegung, Issue #174):
 Die Live-Vorschau des ersten TOP-Titels lebt in `frontend/alpine/faction-title-preview.ts`
 (`x-data="factionTitlePreview"`); das Template enthält kein Inline-JavaScript mehr, die
-Sektionen liegen in `work/organization/partials/_faction_*.html`.
+Abschnitte liegen in `work/organization/neu/_fraktion_*.html`.
 """
 
 import re
@@ -48,9 +48,9 @@ def test_faction_settings_page_uses_alpine_preview_without_inline_script(
 
     used = {t.name for t in response.templates if t.name}
     for partial in (
-        "work/organization/partials/_faction_workflow_settings.html",
-        "work/organization/partials/_faction_agenda_title_settings.html",
-        "work/organization/partials/_faction_schedules.html",
+        "work/organization/neu/_fraktion_ablauf.html",
+        "work/organization/neu/_fraktion_erster_top.html",
+        "work/organization/neu/_fraktion_reihen.html",
     ):
         assert partial in used, partial
     for template in response.templates:

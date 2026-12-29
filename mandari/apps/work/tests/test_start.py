@@ -72,8 +72,7 @@ def welt(db: Any, org: Organization, make_member: Any) -> Welt:
     source = OParlSource.objects.create(name="Start-RIS", url=f"{RIS}/system")
     body = OParlBody.objects.create(external_id=_kennung("bodies"), source=source, name="Musterstadt")
     org.body = body
-    org.work_new_design = True
-    org.save(update_fields=["body", "work_new_design"])
+    org.save(update_fields=["body"])
     ausschuss = OParlOrganization.objects.create(external_id=_kennung("org"), body=body, name="Hauptausschuss")
     andere = OParlOrganization.objects.create(external_id=_kennung("org"), body=body, name="Jugendhilfeausschuss")
     jetzt = timezone.now()
@@ -118,14 +117,6 @@ def _start(client_for: Any, membership: Membership, query: str = "") -> str:
 
 
 # ---- Seite -----------------------------------------------------------------------------------------------------
-
-
-@pytest.mark.django_db
-def test_ohne_schalter_bleibt_der_bisherige_start(welt: Welt, client_for: Any) -> None:
-    welt.org.work_new_design = False
-    welt.org.save(update_fields=["work_new_design"])
-    html = _start(client_for, welt.vorsitz)
-    assert "Kommende Sitzungen" in html and "Für Sie" not in html
 
 
 @pytest.mark.django_db

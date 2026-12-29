@@ -15,7 +15,6 @@ from django.views.generic import TemplateView
 
 from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import ausfuehren, datenschutz
-from apps.work.rahmen import NeueVorlageMixin
 from hub.commands import Ergebnis
 
 from .. import selectors
@@ -43,16 +42,14 @@ def _export_payload(export, organization) -> dict:
     }
 
 
-class ProfileDataPrivacyView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class ProfileDataPrivacyView(WorkViewMixin, TemplateView):
     """DSGVO data export, activity log, and account deletion."""
 
-    template_name = "work/profile/data_privacy.html"
-    neue_vorlage = "work/profile/neu/daten.html"
+    template_name = "work/profile/neu/daten.html"
     permission_required = "dashboard.view"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = None
         context["active_tab"] = "data"
         context["recent_sessions"] = selectors.recent_sessions(self.request.user)
         context["is_owner"] = self.organization.owner == self.request.user

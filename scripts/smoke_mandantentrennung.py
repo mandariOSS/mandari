@@ -88,6 +88,7 @@ from apps.accounts.models import User  # noqa: E402
 from apps.common.demo_daten import DEMO_ORG_SLUG, DEMO_SESSION_SLUG  # noqa: E402
 from apps.session.models import SessionRole, SessionTenant, SessionUser  # noqa: E402
 from apps.tenants.models import Membership, Organization, Role  # noqa: E402
+from apps.work.ris.selectors import DECIDED_RESULTS  # noqa: E402
 
 #: Bereiche: Präfix der Route, Parameter mit dem Kürzel der Organisation, Modell des Mandanten
 BEREICHE = {"work": ("org_slug", Organization), "session": ("tenant_slug", SessionTenant)}
@@ -217,6 +218,15 @@ def _bestand(pfade: dict[type[Model], str], mandant: Model, gemeinsam: list[str]
 
 PFADE = {bereich: _pfade(modell) for bereich, (_, modell) in BEREICHE.items()}
 BESTAND_B = {bereich: _bestand(PFADE[bereich], mandant_b[bereich], GEMEINSAM[bereich]) for bereich in BEREICHE}
+# Öffentliche Beschlüsse aus öffentlichen Sitzungen sind Ratsinformationen: Work zeigt und verlinkt sie jeder Fraktion
+# im selben Rat (work/<org>/ris/decisions/). Nur diese Punkte gelten in Work nicht als Fund; alles andere der Sitzung
+# (Entwürfe, nichtöffentliche Punkte, abgesetzte Punkte, Vermerke) bleibt gesperrt.
+_beschluesse = apps.get_model("session.SessionAgendaItem")._base_manager.filter(
+    is_public=True, meeting__is_public=True, is_withdrawn=False, vote_result__in=DECIDED_RESULTS
+)
+for _pk in _beschluesse.values_list("pk", flat=True):
+    BESTAND_B["work"].kennungen.pop(str(_pk), None)
+    BESTAND_B["work"].kennungen.pop(_pk.hex, None)
 for bereich in BEREICHE:
     print(
         f"  {bereich}: {len(PFADE[bereich])} Modelle mit Mandantenbezug, "

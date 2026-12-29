@@ -951,19 +951,6 @@ class Motion(EncryptionMixin, models.Model):
         ("withdrawn", "Zurückgezogen"),
     ]
 
-    # Geführte Pipeline (Reihenfolge für den Status-Tracker in der Übersicht).
-    # external_review ist optional und kann übersprungen werden.
-    PIPELINE_ORDER = [
-        "draft",
-        "internal_review",
-        "external_review",
-        "approved",
-        "submitted",
-        "at_admin",
-        "on_agenda",
-        "completed",
-    ]
-
     # Zentrale Übergangsmatrix: Status -> erlaubte Folgestatus.
     # Rücksprünge (z. B. zurück zu draft) sind bewusst erlaubt.
     # Ergebnisse der Beratung (Beschlossen, Erledigt, Abgelehnt, Zurückgezogen) lassen sich zurück
@@ -1937,15 +1924,6 @@ class Motion(EncryptionMixin, models.Model):
         }
         return icons.get(self.visibility, "lock")
 
-    def get_visibility_badge_class(self) -> str:
-        """Get the CSS class for the visibility badge."""
-        classes = {
-            "private": "bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-400",
-            "shared": "bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300",
-            "organization": "bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300",
-        }
-        return classes.get(self.visibility, classes["private"])
-
     def get_type_icon(self) -> str:
         """Get the Lucide icon name for the document type."""
         # First check custom document type
@@ -2044,47 +2022,6 @@ class Motion(EncryptionMixin, models.Model):
         for step in path:
             self.transition_to(step)
         return path
-
-    def get_pipeline_steps(self) -> list[dict]:
-        """
-        Status-Tracker für die Übersicht: Pipeline-Schritte mit Füllstand.
-
-        Jeder Schritt: {"key", "label", "reached", "current"}.
-        Bei abgelehnten/archivierten Dokumenten wird der Tracker
-        entsprechend markiert (state "rejected"/"off").
-        """
-        status_labels = dict(self.STATUS_CHOICES)
-        # „Beschlossen“ ist wie „Erledigt“ der letzte Schritt der Pipeline
-        pipeline_status = "completed" if self.status == "adopted" else self.status
-        try:
-            current_index = self.PIPELINE_ORDER.index(pipeline_status)
-        except ValueError:
-            # Nicht auf der Pipeline (rejected, withdrawn, archived, legacy review)
-            current_index = -1
-
-        steps = []
-        for index, key in enumerate(self.PIPELINE_ORDER):
-            label = status_labels[key]
-            if key == "completed" and self.status == "adopted":
-                label = status_labels["adopted"]
-            steps.append(
-                {
-                    "key": key,
-                    "label": label,
-                    "reached": current_index >= 0 and index <= current_index,
-                    "current": index == current_index,
-                }
-            )
-        return steps
-
-    @property
-    def pipeline_state(self) -> str:
-        """Zustand für den Tracker: 'on' (auf Pipeline), 'rejected' oder 'off'."""
-        if self.status == "rejected":
-            return "rejected"
-        if self.status in self.PIPELINE_ORDER or self.status == "adopted":
-            return "on"
-        return "off"
 
     @property
     def is_overdue(self) -> bool:

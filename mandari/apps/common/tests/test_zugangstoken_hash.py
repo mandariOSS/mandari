@@ -176,7 +176,7 @@ class TestKalenderFeed:
         client = client_for(mitglied.user)
         profil = reverse("work:profile", kwargs={"org_slug": org.slug})
 
-        assert "noch keinen Kalender-Feed" in client.get(profil).content.decode()
+        assert "Noch nicht eingerichtet." in client.get(profil).content.decode()
         client.post(profil, {"action": "regenerate_calendar_feed"})
 
         token = _feed_url_auf_der_seite(client.get(profil).content.decode())
@@ -186,7 +186,7 @@ class TestKalenderFeed:
 
         spaeter = client.get(profil).content.decode()
         assert _feed_url_auf_der_seite(spaeter) is None and token not in spaeter
-        assert "Feed-URL neu erzeugen" in spaeter
+        assert "Adresse neu erzeugen" in spaeter
 
         antwort = Client().get(reverse("personal_calendar_feed", kwargs={"token": token}))
         assert antwort.status_code == 200 and antwort["Content-Type"].startswith("text/calendar")

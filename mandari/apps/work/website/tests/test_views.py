@@ -78,14 +78,6 @@ def test_menue_mit_recht(org: Any, website: Any, personal: Any, client_for: Any)
     assert _w("website_verbindung", org, website) not in inhalt
 
 
-def test_bisherige_leiste(org: Any, website: Any, personal: Any, client_for: Any) -> None:
-    org.work_new_design = False
-    org.save(update_fields=["work_new_design"])
-    antwort = client_for(personal.user).get(_w("website_uebersicht", org, website))
-    assert antwort.status_code == 200
-    assert f'href="{_url("website", org)}"' in antwort.content.decode()
-
-
 def test_start_leitet_zur_einzigen_website(org: Any, website: Any, personal: Any, client_for: Any) -> None:
     antwort = client_for(personal.user).get(_url("website", org))
     assert antwort.status_code == 302 and antwort["Location"] == _w("website_uebersicht", org, website)

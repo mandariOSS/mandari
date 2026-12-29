@@ -25,13 +25,11 @@ from apps.common import local_time
 from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import ausfuehren, protokoll, tagesordnung
 from apps.work.befehle import fraktionssitzungen as fs
-from apps.work.rahmen import fragment_neu
 from hub.commands.problems import VALIDATION_KIND
 
 from .. import agenda, deletion, sitzung
 from ..models import (
     FactionAgendaItem,
-    FactionAttendance,
     FactionMeeting,
 )
 
@@ -39,7 +37,6 @@ logger = logging.getLogger(__name__)
 from ..sitzungsarten import sitzung_oder_404
 from ..visibility import can_view_item, is_item_internal
 from ._helpers import (
-    _get_meeting_context,
     _htmx_response,
     _render_partial,
 )
@@ -92,10 +89,7 @@ class FactionActionView(WorkViewMixin, View):
             "approve_protocol": self._approve_protocol,
             # Attendance
             "respond": self._respond,
-            "check_in": self._check_in,
-            "check_out": self._check_out,
             "add_attendee": self._add_attendee,
-            "set_participation": self._set_participation,
             "confirm_attendance": self._confirm_attendance,
             # Proposals
             "propose": self._propose,
@@ -126,30 +120,12 @@ class FactionActionView(WorkViewMixin, View):
     # -- Render helpers ------------------------------------------------
 
     def _render_agenda(self, request, meeting):
-        # Seite vor der Sitzung nach dem Muster (Issue #1071): ihre Tagesordnung statt der bisherigen
-        if fragment_neu(request):
-            # Nach der Sitzung (Issue #1071, Schritt 3): das Protokoll als Dokument
-            from . import protokoll
+        """Vor der Sitzung die Tagesordnung, nach der Sitzung das Protokoll als Dokument (Issue #1071)."""
+        from . import protokoll, vorbereiten
 
-            if protokoll.ist_nach_der_sitzung(meeting):
-                return protokoll.dokument_html(self, request, meeting)
-            from . import vorbereiten
-
-            return vorbereiten.tagesordnung_html(self, request, meeting)
-        try:
-            ctx = _get_meeting_context(self, meeting)
-            return _render_partial("work/faction/_agenda.html", ctx, request=request)
-        except Exception:
-            logger.exception("Fehler beim Rendern der Agenda für Meeting %s", meeting.id)
-            raise
-
-    def _render_attendance(self, request, meeting):
-        try:
-            ctx = _get_meeting_context(self, meeting)
-            return _render_partial("work/faction/_attendance_list.html", ctx, request=request)
-        except Exception:
-            logger.exception("Fehler beim Rendern der Attendance-Liste für Meeting %s", meeting.id)
-            raise
+        if protokoll.ist_nach_der_sitzung(meeting):
+            return protokoll.dokument_html(self, request, meeting)
+        return vorbereiten.tagesordnung_html(self, request, meeting)
 
     def _refresh_agenda_action(self, request, meeting):
         """Agenda-Liste neu rendern (getriggert nach Panel-Aktionen, damit Badges aktuell bleiben)."""
@@ -158,18 +134,10 @@ class FactionActionView(WorkViewMixin, View):
 
     def _redirect_detail(self, meeting):
         url = reverse("work:faction_detail", kwargs={"org_slug": self.organization.slug, "meeting_id": meeting.id})
-        # Zurück in die Ansicht, aus der die Aktion kam: die bisherige (Issue #874) oder die Tagesordnung nach dem
-        # Versand (Issue #1160), nicht in die Sitzungs- bzw. Einladungsansicht
-        ansicht = self._herkunftsansicht()
-        return redirect(f"{url}?ansicht={ansicht}" if ansicht else url)
-
-    def _herkunftsansicht(self) -> str:
-        """Ansicht, aus der die Aktion kam (``bisher``, ``tagesordnung``, sonst leer): Formularfeld oder Seitenadresse."""
-        if self.request.POST.get("ansicht") == "bisher":
-            return "bisher"
-        # Nur der Parameter der Herkunftsseite zählt; weitergeleitet wird immer auf die eigene Sitzungsseite
+        # Zurück in die Tagesordnung nach dem Versand, wenn die Aktion von dort kam (Issue #1160), nicht in die
+        # Einladungsansicht. Nur der Parameter der Herkunftsseite zählt; weitergeleitet wird immer auf die eigene Seite.
         herkunft = parse_qs(urlsplit(self.request.META.get("HTTP_REFERER") or "").query).get("ansicht", [])
-        return next((ansicht for ansicht in ("bisher", "tagesordnung") if ansicht in herkunft), "")
+        return redirect(f"{url}?ansicht=tagesordnung" if "tagesordnung" in herkunft else url)
 
     def _refresh_or_redirect(self, request, meeting, msg=None):
         """Return HX-Refresh for HTMX requests, redirect otherwise."""
@@ -222,16 +190,10 @@ class FactionActionView(WorkViewMixin, View):
         """HTMX: die neue Tagesordnung; sonst Meldung und Detailseite."""
         meeting.refresh_from_db()
         # Laufende Sitzung (Issue #1773): Sie hat keine Tagesordnung zum Austauschen, die Sitzungsansicht lädt neu
-        if self.is_htmx and not (fragment_neu(request) and sitzung.zeigt_sitzungsansicht(meeting, None)):
+        if self.is_htmx and not sitzung.laeuft(meeting):
             return _htmx_response(self._render_agenda(request, meeting))
         if meldung:
             messages.success(request, meldung)
-        return self._redirect_detail(meeting)
-
-    def _anwesenheit_oder_detail(self, request, meeting):
-        meeting.refresh_from_db()
-        if self.is_htmx:
-            return _htmx_response(self._render_attendance(request, meeting))
         return self._redirect_detail(meeting)
 
     # -- Status handlers -----------------------------------------------
@@ -761,50 +723,8 @@ class FactionActionView(WorkViewMixin, View):
             if _status(ergebnis) == 404:
                 return self._redirect_detail(meeting)
             return HttpResponse(status=_status(ergebnis))
-        if self.is_htmx and fragment_neu(request):
-            # Seite vor der Sitzung (Issue #1071): Antwort und Stand stehen an mehreren Stellen, also neu laden
-            return self._refresh_or_redirect(request, meeting)
-        if self.is_htmx:
-            meeting.refresh_from_db()
-            ctx = _get_meeting_context(self, meeting)
-            html = _render_partial("work/faction/_sidebar.html", ctx, request=request)
-            return _htmx_response(html)
-        return self._redirect_detail(meeting)
-
-    def _teilnahme_inhalt(self, request, meeting):
-        """Teilnahme über attendance_id (auch Gäste) oder member_id (bisheriger Weg)."""
-        inhalt = {"meeting": str(meeting.pk)}
-        if request.POST.get("attendance_id"):
-            inhalt["attendance"] = request.POST["attendance_id"]
-        elif request.POST.get("member_id"):
-            inhalt["membership"] = request.POST["member_id"]
-        art = request.POST.get("participation_type", "")
-        if art in dict(FactionAttendance.PARTICIPATION_TYPE_CHOICES):
-            inhalt["participation_type"] = art
-        return inhalt
-
-    def _teilnahme_befehl(self, request, meeting, name, inhalt):
-        ergebnis = self._befehl(request, name, inhalt)
-        if not ergebnis.ok and _status(ergebnis) == 403:
-            return HttpResponse(status=403)
-        return self._anwesenheit_oder_detail(request, meeting)
-
-    def _check_in(self, request, meeting):
-        return self._teilnahme_befehl(request, meeting, fs.EINCHECKEN, self._teilnahme_inhalt(request, meeting))
-
-    def _check_out(self, request, meeting):
-        inhalt = self._teilnahme_inhalt(request, meeting)
-        inhalt.pop("participation_type", None)
-        return self._teilnahme_befehl(request, meeting, fs.AUSCHECKEN, inhalt)
-
-    def _set_participation(self, request, meeting):
-        """Teilnahmeart je Person setzen: vor Ort/online (Issue #67)."""
-        inhalt = self._teilnahme_inhalt(request, meeting)
-        if "participation_type" not in inhalt:
-            if not self.membership.has_permission("faction.manage"):
-                return HttpResponse(status=403)
-            return self._anwesenheit_oder_detail(request, meeting)
-        return self._teilnahme_befehl(request, meeting, fs.TEILNAHMEART, inhalt)
+        # Antwort und Stand stehen an mehreren Stellen der Seite, also neu laden (Issue #1071)
+        return self._refresh_or_redirect(request, meeting)
 
     def _confirm_attendance(self, request, meeting):
         """
@@ -847,11 +767,7 @@ class FactionActionView(WorkViewMixin, View):
                 return self._redirect_detail(meeting)
             return self._fehler(request, meeting, ergebnis.meldung)
 
-        if self.is_htmx and fragment_neu(request):
-            # Seite vor der Sitzung (Issue #1071): die Liste steht in der Einladung, also neu laden
-            return self._refresh_or_redirect(request, meeting, "Teilnehmer hinzugefügt.")
-        if self.is_htmx:
-            return self._anwesenheit_oder_detail(request, meeting)
+        # Die Liste steht in der Einladung und im Protokoll, also neu laden (Issue #1071)
         return self._refresh_or_redirect(request, meeting, "Teilnehmer hinzugefügt.")
 
     # -- Proposal handlers ---------------------------------------------

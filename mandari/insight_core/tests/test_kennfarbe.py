@@ -96,8 +96,6 @@ class TestToken:
         "vorlage",
         [
             "work/base_work.html",
-            "work/base_work_neu.html",
-            "work/base_work_alt.html",
             "session/base_session.html",
             "base.html",
         ],

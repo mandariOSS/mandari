@@ -60,7 +60,6 @@ work/<slug:org_slug>/documents/<uuid:motion_id>/files/<uuid:document_id>/delete/
 work/<slug:org_slug>/documents/<uuid:motion_id>/files/<uuid:document_id>/download/
 work/<slug:org_slug>/documents/<uuid:motion_id>/files/<uuid:document_id>/rename/
 work/<slug:org_slug>/documents/letterheads/<uuid:letterhead_id>/file/
-work/<slug:org_slug>/documents/letterheads/<uuid:letterhead_id>/preview/
 work/<slug:org_slug>/faction/<uuid:meeting_id>/item/<uuid:item_id>/attachments/<uuid:attachment_id>/download/
 work/<slug:org_slug>/faction/<uuid:meeting_id>/nichtoeffentlich/<uuid:motion_id>/
 work/<slug:org_slug>/faction/<uuid:meeting_id>/niederschrift/<slug:variant>.pdf

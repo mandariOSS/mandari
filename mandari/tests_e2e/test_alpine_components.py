@@ -124,78 +124,51 @@ class TestSeitenkomponenten:
         login(admin.user.email, PASSWORD)
 
         goto(f"/work/{admin.organization.slug}/meetings/{meeting.id}/prepare/")
-        wait_for_component(page, "preparationApp")
+        wait_for_component(page, "vorbereitung")
 
         # Genau das war defekt: TOP-Liste leer, nichts auswählbar
-        item_ids = component_state(page, "preparationApp", "data.items.map((item) => item.id)")
+        item_ids = component_state(page, "vorbereitung", "data.items.map((item) => item.id)")
         assert len(item_ids) == 2
         for item_id in item_ids:
             expect(page.locator(f"#nav-item-{item_id}")).to_be_visible()
         page.wait_for_function(
-            '(id) => window.Alpine.$data(document.querySelector(`[x-data^="preparationApp"]`)).selectedItemId === id',
+            '(id) => window.Alpine.$data(document.querySelector(`[x-data="vorbereitung"]`)).selectedItemId === id',
             arg=item_ids[0],
         )
 
         # Pfeiltaste wechselt zum nächsten TOP
         page.keyboard.press("ArrowDown")
         page.wait_for_function(
-            '(id) => window.Alpine.$data(document.querySelector(`[x-data^="preparationApp"]`)).selectedItemId === id',
+            '(id) => window.Alpine.$data(document.querySelector(`[x-data="vorbereitung"]`)).selectedItemId === id',
             arg=item_ids[1],
         )
         problems.assert_clean("Sitzungsvorbereitung")
 
-    def test_sitzungsnotizen_klappen_ganz_auf(
+    def test_sitzungsnotizen_im_dialog(
         self, page: Any, goto: Any, login: Any, admin: Any, problems: BrowserProblems
     ) -> None:
-        """
-        Bisherige Ansicht am Handy: Das Notizfeld maß seine Höhe im zugeklappten Zustand (0) und blieb nach dem
-        Aufklappen ein Strich, bis jemand tippte. Leer zeigt es drei Zeilen, mit Text den ganzen Text.
-        """
+        """Die Notizen zur ganzen Sitzung öffnen sich im Dialog und stehen dort vollständig, auch am Handy."""
         source = OParlSource.objects.create(name="E2E-RIS", url="https://ris.example.org/system")
         body = OParlBody.objects.create(external_id="https://ris.example.org/body/1", source=source, name="Stadt E2E")
         admin.organization.body = body
         admin.organization.save(update_fields=["body"])
-        leer, gefuellt = (
-            OParlMeeting.objects.create(external_id=f"https://ris.example.org/meeting/{nr}", body=body, name=name)
-            for nr, name in ((1, "Ausschuss ohne Notizen"), (2, "Ausschuss mit Notizen"))
+        meeting = OParlMeeting.objects.create(
+            external_id="https://ris.example.org/meeting/1", body=body, name="Ausschuss mit Notizen"
         )
-        for nr, meeting in enumerate((leer, gefuellt), start=1):
-            OParlAgendaItem.objects.create(
-                external_id=f"https://ris.example.org/agenda/{nr}",
-                meeting=meeting,
-                number="1",
-                name="Haushalt",
-                order=1,
-            )
+        OParlAgendaItem.objects.create(
+            external_id="https://ris.example.org/agenda/1", meeting=meeting, number="1", name="Haushalt", order=1
+        )
         save_meeting_notes(
-            admin.organization, gefuellt, admin, "\n".join(f"Absprache {nr} zur Sitzung" for nr in range(1, 9))
+            admin.organization, meeting, admin, "\n".join(f"Absprache {nr} zur Sitzung" for nr in range(1, 9))
         )
         page.set_viewport_size({"width": 360, "height": 740})
         login(admin.user.email, PASSWORD)
+        goto(f"/work/{admin.organization.slug}/meetings/{meeting.id}/prepare/")
+        wait_for_component(page, "vorbereitung")
         feld = page.locator("textarea[x-model='orgNotes']")
-        # So viele Zeilen hoch und nichts abgeschnitten (zwei Pixel Rahmen zählt scrollHeight nicht mit)
-        ganz_zu_sehen = (
-            "([el, zeilen]) => el.getBoundingClientRect().height >= zeilen * parseFloat(getComputedStyle(el).lineHeight)"
-            " && el.scrollHeight <= el.clientHeight + 2"
-        )
-
-        goto(f"/work/{admin.organization.slug}/meetings/{leer.id}/prepare/")
-        wait_for_component(page, "preparationApp")
         expect(feld).to_be_hidden()
-        page.get_by_role("button", name="Sitzungsnotizen").click()
+        page.get_by_role("button", name="Weitere Aktionen").click()
+        page.get_by_role("menuitem", name="Sitzungsnotizen").click()
         expect(feld).to_be_visible()
-        page.wait_for_function(ganz_zu_sehen, arg=[feld.element_handle(), 3], timeout=5000)
-
-        goto(f"/work/{admin.organization.slug}/meetings/{gefuellt.id}/prepare/")
-        wait_for_component(page, "preparationApp")
-        page.get_by_role("button", name="Sitzungsnotizen").click()
-        expect(feld).to_be_visible()
-        expect(feld).to_have_value(re.compile("Absprache 8"))
-        page.wait_for_function(ganz_zu_sehen, arg=[feld.element_handle(), 8], timeout=5000)
-        # Zu- und wieder aufgeklappt bleibt die Höhe
-        page.get_by_role("button", name="Sitzungsnotizen").click()
-        expect(feld).to_be_hidden()
-        page.get_by_role("button", name="Sitzungsnotizen").click()
-        expect(feld).to_be_visible()
-        page.wait_for_function(ganz_zu_sehen, arg=[feld.element_handle(), 8], timeout=5000)
-        problems.assert_clean("Sitzungsnotizen der bisherigen Vorbereitung")
+        expect(feld).to_have_value(re.compile("Absprache 1 zur Sitzung.*Absprache 8 zur Sitzung", re.S))
+        problems.assert_clean("Sitzungsnotizen der Vorbereitung")

@@ -52,9 +52,8 @@ def frage(admin: Any, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     stadt: Musterstadt = baue_musterstadt()
     organisation = admin.organization
     organisation.body = stadt.body
-    organisation.work_new_design = True
     organisation.ai_enabled = True
-    organisation.save(update_fields=["body", "work_new_design", "ai_enabled"])
+    organisation.save(update_fields=["body", "ai_enabled"])
     werkzeuge = _Suchdienst()
     monkeypatch.setattr("insight_core.services.search_service.get_search_service", lambda: werkzeuge)
     schritte: list[Any] = [

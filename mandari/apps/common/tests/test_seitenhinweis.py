@@ -36,7 +36,7 @@ def test_text_wird_maskiert_und_link_ist_abschaltbar() -> None:
     assert "Zur Statusseite" not in html
 
 
-def test_insight_und_beide_work_rahmen_binden_den_hinweis_ein() -> None:
+def test_insight_und_work_binden_den_hinweis_ein() -> None:
     vorlagen = Path(settings.BASE_DIR) / "templates"
-    for name in ("base_insight.html", "work/base_work_neu.html", "work/base_work_alt.html"):
+    for name in ("base_insight.html", "work/base_work.html"):
         assert '{% include "partials/seitenhinweis.html"' in (vorlagen / name).read_text(encoding="utf-8"), name

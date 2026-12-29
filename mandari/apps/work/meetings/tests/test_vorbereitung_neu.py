@@ -1,17 +1,13 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Sitzungsvorbereitung im neuen Design (#856) hinter dem Schalter je Organisation.
+Sitzungsvorbereitung (#856): Seite und Konfiguration, alle Funktionen erreichbar.
 
-- Schalter aus: die bisherige Seite unverändert (Vorlage, Alpine-Komponente, kein Link zur neuen Ansicht).
-- Schalter an: neue Seite mit derselben Konfiguration (alle Funktionen der bisherigen Seite bleiben erreichbar);
-  der Weg zurück zur bisherigen Ansicht (``?ansicht=bisher``) ist nach 14 Tagen entfallen.
 - Ansehen ändert keine gespeicherten Positionen, Notizen oder Redebeiträge (verschlüsselt, Bestand vorher = nachher).
 - Org-Grenze: fremde Sitzungen bleiben unerreichbar.
 """
 
 import json
 import re
-from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
@@ -19,7 +15,7 @@ import pytest
 from apps.common.tests.factories import OrganizationFactory
 from apps.work.meetings.models import AgendaItemPosition, AgendaPrivateNote, AgendaSpeechNote
 from apps.work.meetings.serializers import set_encrypted
-from apps.work.meetings.vorbereitung import neue_ansicht, positionen_fuer_leiste
+from apps.work.meetings.vorbereitung import positionen_fuer_leiste
 from insight_core.models import (
     OParlAgendaItem,
     OParlBody,
@@ -35,14 +31,6 @@ pytestmark = pytest.mark.django_db
 RIS = "https://ris.example.org"
 CONFIG_RE = re.compile(r'<script[^>]*id="prepare-config"[^>]*>(.*?)</script>', re.S)
 NEU = "work/meetings/vorbereitung/seite.html"
-BISHER = "work/meetings/prepare.html"
-
-
-@pytest.fixture
-def schalter_an(org: Any) -> None:
-    """Neues Erscheinungsbild für die Organisation einschalten (Schalter aus #852)."""
-    org.work_new_design = True
-    org.save(update_fields=["work_new_design"])
 
 
 @pytest.fixture
@@ -90,12 +78,6 @@ def _config(response: Any) -> dict[str, Any]:
     return dict(json.loads(match.group(1)))
 
 
-def test_auswahl_folgt_dem_schalter() -> None:
-    assert neue_ansicht(None) is False
-    assert neue_ansicht(SimpleNamespace(work_new_design=False)) is False
-    assert neue_ansicht(SimpleNamespace(work_new_design=True)) is True
-
-
 def test_positionen_vier_gleichrangig_und_alle_uebrigen_unter_andere() -> None:
     werte = positionen_fuer_leiste()
     haupt = [code for code, _label, _klasse in werte["positionen_haupt"]]
@@ -108,33 +90,15 @@ def test_positionen_vier_gleichrangig_und_alle_uebrigen_unter_andere() -> None:
     assert [code for code, _label, _klasse in werte["positionen_alle"]] == [*haupt, *andere, "other"]
 
 
-def test_schalter_aus_zeigt_die_bisherige_seite_unveraendert(
-    org: Any, sitzung: OParlMeeting, make_member: Any, client_for: Any
-) -> None:
-    member = make_member(org, ["meetings.prepare"], email="bisher@example.org")
-    response = _seite(client_for(member.user), org, sitzung)
-    html = response.content.decode()
-
-    assert response.status_code == 200
-    assert BISHER in _vorlagen(response)
-    assert NEU not in _vorlagen(response)
-    assert 'x-data="preparationApp"' in html
-    assert 'x-data="vorbereitung"' not in html
-    assert "Zur neuen Ansicht" not in html
-
-
-def test_schalter_an_zeigt_die_neue_vorbereitung(
-    org: Any, sitzung: OParlMeeting, make_member: Any, client_for: Any, schalter_an: None
-) -> None:
+def test_seite_der_vorbereitung(org: Any, sitzung: OParlMeeting, make_member: Any, client_for: Any) -> None:
     member = make_member(org, ["meetings.prepare"], email="neu@example.org")
     response = _seite(client_for(member.user), org, sitzung)
     html = response.content.decode()
 
     assert response.status_code == 200
     assert NEU in _vorlagen(response)
-    assert BISHER not in _vorlagen(response)
     assert 'x-data="vorbereitung"' in html
-    # Dieselbe Konfiguration wie die bisherige Seite, dazu die Gliederung öffentlich/nichtöffentlich
+    # Konfiguration der Seite, dazu die Gliederung öffentlich/nichtöffentlich
     config = _config(response)
     assert [i["name"] for i in config["items"]] == ["Eröffnung", "Radweg Nord", "Grundstück"]
     assert [i["isPublic"] for i in config["items"]] == [True, True, False]
@@ -160,7 +124,7 @@ def test_schalter_an_zeigt_die_neue_vorbereitung(
     ]
     assert 'x-model="selectedItem.positionText" @input="positionTextGeaendert()"' in html
     assert "datalist" not in html
-    # Funktionen der bisherigen Seite bleiben erreichbar (Auszug; vollständig im E2E-Test)
+    # Alle Funktionen sind erreichbar (Auszug; vollständig im E2E-Test)
     for merkmal in (
         'id="reasoning-input"',
         'id="outcome-select"',
@@ -181,20 +145,8 @@ def test_schalter_an_zeigt_die_neue_vorbereitung(
     assert "<style" not in html.split("</head>", 1)[1]
 
 
-def test_kein_weg_zur_bisherigen_ansicht_mehr(
-    org: Any, sitzung: OParlMeeting, make_member: Any, client_for: Any, schalter_an: None
-) -> None:
-    """Der Link „Bisherige Ansicht“ war für 14 Tage nach der Umstellung vorgesehen (#856); der Parameter wirkt nicht mehr."""
-    member = make_member(org, ["meetings.prepare"], email="zurueck@example.org")
-    response = _seite(client_for(member.user), org, sitzung, "?ansicht=bisher")
-    html = response.content.decode()
-
-    assert NEU in _vorlagen(response) and BISHER not in _vorlagen(response)
-    assert "ansicht=bisher" not in html and "Bisherige Ansicht" not in html
-
-
 def test_knopfnamen_enthalten_den_sichtbaren_text(
-    org: Any, sitzung: OParlMeeting, make_member: Any, client_for: Any, schalter_an: None
+    org: Any, sitzung: OParlMeeting, make_member: Any, client_for: Any
 ) -> None:
     """
     WCAG 2.5.3 (axe label-content-name-mismatch): „A−“/„A+“ stehen am Anfang des Namens; die TOP-Knöpfe nennen
@@ -215,7 +167,7 @@ def test_knopfnamen_enthalten_den_sichtbaren_text(
 
 
 def test_ansehen_aendert_keine_gespeicherten_inhalte(
-    org: Any, sitzung: OParlMeeting, make_member: Any, client_for: Any, schalter_an: None
+    org: Any, sitzung: OParlMeeting, make_member: Any, client_for: Any
 ) -> None:
     member = make_member(org, ["meetings.prepare"], email="bestand@example.org")
     top = sitzung.agenda_items.get(number="2")
@@ -253,9 +205,7 @@ def test_ansehen_aendert_keine_gespeicherten_inhalte(
     assert radweg["speechShared"] is True
 
 
-def test_fremde_sitzung_bleibt_unerreichbar(
-    org: Any, sitzung: OParlMeeting, make_member: Any, client_for: Any, schalter_an: None
-) -> None:
+def test_fremde_sitzung_bleibt_unerreichbar(org: Any, sitzung: OParlMeeting, make_member: Any, client_for: Any) -> None:
     fremde: Any = cast(Any, OrganizationFactory)(name="Andere Fraktion", slug="andere-fraktion")
     quelle = OParlSource.objects.create(name="Anderes RIS", url="https://anderes.example.org/system")
     fremde.body = OParlBody.objects.create(
@@ -269,9 +219,7 @@ def test_fremde_sitzung_bleibt_unerreichbar(
     assert response.status_code == 404
 
 
-def test_ohne_recht_keine_vorbereitung(
-    org: Any, sitzung: OParlMeeting, make_member: Any, client_for: Any, schalter_an: None
-) -> None:
+def test_ohne_recht_keine_vorbereitung(org: Any, sitzung: OParlMeeting, make_member: Any, client_for: Any) -> None:
     member = make_member(org, ["dashboard.view"], email="ohne@example.org")
     response = _seite(client_for(member.user), org, sitzung)
     assert response.status_code in (302, 403)

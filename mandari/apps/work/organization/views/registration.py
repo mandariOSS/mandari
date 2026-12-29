@@ -13,21 +13,18 @@ from django.views.generic import TemplateView
 from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import ausfuehren, einladungen
 from apps.work.befehle._dienste import angabe
-from apps.work.rahmen import NeueVorlageMixin
 
 from .. import selectors
 
 
-class RegistrationSettingsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class RegistrationSettingsView(WorkViewMixin, TemplateView):
     """Selbstregistrierungs-Einstellungen für die Organisation."""
 
-    template_name = "work/organization/registration_settings.html"
-    neue_vorlage = "work/organization/neu/registrierung.html"
+    template_name = "work/organization/neu/registrierung.html"
     permission_required = "organization.edit"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "organization"
         context["active_tab"] = "registration"
         context["can_manage_faction"] = selectors.permission_checker(self.membership).has_permission("faction.manage")
         # Domains als Text (eine pro Zeile)

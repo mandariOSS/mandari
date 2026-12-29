@@ -4,9 +4,7 @@ Fraktionssitzung nach der Sitzung nach dem Muster (Issue #1071, Schritt 3): Prot
 
 Geprüft wird:
 
-- Schalter und Zustände: abgeschlossen und abgesagt zeigen die neue Seite; ``?ansicht=bisher`` führt zurück.
-- Keine Funktion fällt weg: Jede Aktion, jeder Dialog und jeder Link der bisherigen Seite (samt Panel eines TOPs) ist
-  für jede Rolle und jeden Zustand auf der neuen Seite (samt Panel) erreichbar.
+- Zustände: abgeschlossen und abgesagt zeigen diese Seite.
 - Rollen und Schritte: Vorsitz bestätigt die Anwesenheit, genehmigt direkt, erfasst Nachträge; Mitglieder lesen und
   sehen ihre Teilnahme; Notizen je TOP bearbeitet nur, wer protokollieren darf.
 - Nichtöffentlicher Teil: Nicht-Vereidigte sehen weder Titel noch Notizen, Einträge oder Beschlüsse, auch nicht in der
@@ -31,12 +29,10 @@ from apps.work.faction.models import (
     FactionMeeting,
     FactionProtocolEntry,
 )
-from apps.work.faction.tests.test_sitzung_vorbereiten import _funktionen
 
 pytestmark = pytest.mark.django_db
 
-NEU = "work/faction/neu/protokoll.html"
-ALT = "work/faction/detail.html"
+VORLAGE = "work/faction/neu/protokoll.html"
 NOE_TITEL = "Grundstücksangelegenheit Flurstück 12"
 NOE_NOTIZ = "Kaufpreis 480.000 Euro vertraulich"
 NOE_BESCHLUSS = "Ankauf zustimmen vertraulich"
@@ -44,7 +40,6 @@ NOE_BESCHLUSS = "Ankauf zustimmen vertraulich"
 
 @pytest.fixture
 def welt(org: Organization, make_member: Any) -> dict[str, Any]:
-    Organization.objects.filter(pk=org.pk).update(work_new_design=True)
     org.refresh_from_db()
     vorsitz = make_member(org, [], email="vera@example.org", is_admin=True)
     vorsitz.is_sworn_in = True
@@ -122,16 +117,6 @@ def _seite(welt: dict[str, Any], client_for: Any, rolle: str, **anfrage: str) ->
     return str(antwort.content.decode())
 
 
-def _panel(client: Any, welt: dict[str, Any]) -> str:
-    url = reverse(
-        "work:faction_item_panel",
-        kwargs={"org_slug": welt["org"].slug, "meeting_id": welt["meeting"].pk, "item_id": welt["haupt"].pk},
-    )
-    antwort = client.get(url, HTTP_HX_REQUEST="true")
-    assert antwort.status_code == 200
-    return f"<main>{antwort.content.decode()}</main>"
-
-
 def _setze(welt: dict[str, Any], zustand: str) -> None:
     meeting = welt["meeting"]
     jetzt = timezone.now()
@@ -150,55 +135,15 @@ def _setze(welt: dict[str, Any], zustand: str) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Zustände und Schalter
+# Zustände
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("status", ["completed", "cancelled"])
-def test_zustaende_und_rueckweg(welt: dict[str, Any], client_for: Any, status: str) -> None:
+def test_zustaende(welt: dict[str, Any], client_for: Any, status: str) -> None:
     FactionMeeting.objects.filter(pk=welt["meeting"].pk).update(status=status)
-    client = client_for(welt["vorsitz"].user)
-    neu = client.get(_adresse(welt))
-    assert NEU in [t.name for t in neu.templates]
-    assert 'data-gestaltung="neu"' in neu.content.decode()
-    assert ALT in [t.name for t in client.get(_adresse(welt), {"ansicht": "bisher"}).templates]
-    Organization.objects.filter(pk=welt["org"].pk).update(work_new_design=False)
-    assert ALT in [t.name for t in client.get(_adresse(welt)).templates]
-
-
-# ---------------------------------------------------------------------------
-# Keine Funktion fällt weg
-# ---------------------------------------------------------------------------
-
-#: Was die bisherige Seite anders anbot, mit Begründung
-AUSNAHMEN: set[str] = set()
-
-
-@pytest.mark.parametrize("rolle", ["vorsitz", "rat", "sachkundig"])
-@pytest.mark.parametrize("zustand", ["offen", "bestaetigt", "genehmigt", "cancelled"])
-def test_keine_funktion_der_bisherigen_seite_entfaellt(
-    welt: dict[str, Any], client_for: Any, rolle: str, zustand: str
-) -> None:
-    # Ein bisheriger Eintrag am TOP: die bisherige Seite bietet dann Löschen an (vor der Genehmigung angelegt)
-    FactionProtocolEntry.objects.create(
-        meeting=welt["meeting"], agenda_item=welt["haupt"], entry_type="note", created_by=welt["vorsitz"], order=1
-    )
-    _setze(welt, zustand)
-    client = client_for(welt[rolle].user)
-    alt = client.get(_adresse(welt), {"ansicht": "bisher"})
-    neu = client.get(_adresse(welt))
-    assert ALT in [t.name for t in alt.templates] and NEU in [t.name for t in neu.templates]
-    panel = _panel(client, welt)
-    vorher = _funktionen(alt.content.decode()) | _funktionen(panel)
-    nachher = _funktionen(neu.content.decode()) | _funktionen(panel)
-    fehlt = sorted(vorher - nachher - AUSNAHMEN)
-    assert not fehlt, f"{rolle}/{zustand}: {fehlt}"
-
-
-def test_bestand_zeigt_was_der_vergleich_pruefen_soll(welt: dict[str, Any], client_for: Any) -> None:
-    alt = _funktionen(_seite(welt, client_for, "vorsitz", ansicht="bisher"))
-    erwartet = {"aktion:confirm_attendance", "aktion:add_entry", "dialog:open-item-panel", "dialog:open-decision"}
-    assert erwartet <= alt, erwartet - alt
+    antwort = client_for(welt["vorsitz"].user).get(_adresse(welt))
+    assert VORLAGE in [t.name for t in antwort.templates]
 
 
 # ---------------------------------------------------------------------------
@@ -288,9 +233,7 @@ def test_nicht_vereidigt_sieht_vom_noe_teil_nichts(welt: dict[str, Any], client_
     assert "variant=intern" not in html and "niederschrift/intern.pdf" not in html
     assert "Protokoll, öffentlicher Teil (PDF)" in html
     client = client_for(welt["sachkundig"].user)
-    teil = client.post(
-        _aktion(welt), {"action": "refresh_agenda"}, HTTP_HX_REQUEST="true", HTTP_X_WORK_GESTALTUNG="neu"
-    )
+    teil = client.post(_aktion(welt), {"action": "refresh_agenda"}, HTTP_HX_REQUEST="true")
     assert teil.status_code == 200 and 'data-testid="fs-prot-dok"' in teil.content.decode()
     for geheim in (NOE_TITEL, NOE_NOTIZ, NOE_BESCHLUSS):
         assert geheim not in teil.content.decode(), geheim

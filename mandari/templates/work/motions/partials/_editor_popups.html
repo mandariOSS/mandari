@@ -13,15 +13,15 @@
                     <i data-lucide="message-square-plus" class="w-4 h-4 text-amber-500"></i>
                     Kommentieren
                 </button>
-                {# Neuer Editor, Modus „Vorschlagen“ (#856); im bisherigen Editor ist der Modus immer „Bearbeiten“ #}
+                {# Modus „Vorschlagen“ (#856) #}
                 <button type="button" x-show="modus === 'vorschlagen'" @click.stop="vorschlagStarten()"
                         class="comment-popup-btn">
                     <i data-lucide="pencil-line" class="w-4 h-4 text-primary-600"></i>
                     Änderung vorschlagen
                 </button>
                 {% if can_edit and ai_available and not is_guest and not is_sworn_in_only %}
-                {# KI an der Markierung (#1584, neuer Editor): Ergebnis als Änderungsvorschlag am Rand #}
-                <div class="relative" x-show="ansicht === 'neu' && modus !== 'ansehen'">
+                {# KI an der Markierung (#1584): Ergebnis als Änderungsvorschlag am Rand #}
+                <div class="relative" x-show="modus !== 'ansehen'">
                     <button type="button" @click.stop="kiMenueOffen = !kiMenueOffen" class="comment-popup-btn"
                             aria-haspopup="menu" :aria-expanded="kiMenueOffen.toString()" aria-expanded="false" :disabled="kiArbeitet">
                         <i data-lucide="sparkles" class="w-4 h-4 text-primary-600" aria-hidden="true"></i>

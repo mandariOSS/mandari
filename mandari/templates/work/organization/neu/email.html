@@ -1,13 +1,12 @@
 {% extends "work/base_work.html" %}
 {% load befehle %}
 {% comment %}
-Einstellungen › Allgemein › E-Mail-Versand im neuen Erscheinungsbild (Issue #951, #65): Versandweg, eigenes SMTP und
-Testmail. Formulare und Felder wie bisher (work/organization/email_settings.html): action=save mit allen Feldern,
+Einstellungen › Allgemein › E-Mail-Versand (Issue #951, #65): Versandweg, eigenes SMTP und
+Testmail. Formulare und Felder wie bisher: action=save mit allen Feldern,
 action=send_test. Das Passwort wird nie ausgegeben, nur ob eines hinterlegt ist. Kontext: OrganizationEmailSettingsView.
 {% endcomment %}
 
 {% block page_title %}E-Mail-Versand{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
 <c-rahmen.kopfband titel="E-Mail-Versand" dicht

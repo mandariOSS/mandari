@@ -3,8 +3,7 @@ Mitglied: Aktionen zur Mitgliedschaft (Issue #951) – deaktivieren, Nur Lesen m
 nur mit members.remove, reaktivieren,
 Eigentum übertragen nur durch den Eigentümer und nur an aktive Mitglieder; nie für sich selbst, Eigentümer nie deaktivieren
 oder entfernen.
-Formulare und Rückfragen (confirmAction mit Variante) wie bisher (partials/_member_actions.html), als Zeilen mit
-Linien statt farbiger Kästen. Kontext: member, organization, is_self, is_owner, can_remove, request.
+Formulare mit Rückfrage (confirmAction mit Variante) als Zeilen mit Linien. Kontext: member, organization, is_self, is_owner, can_remove, request.
 {% endcomment %}
 {% load befehle %}
 {% if is_self or is_owner or can_remove or not member.is_active or request.user == organization.owner %}

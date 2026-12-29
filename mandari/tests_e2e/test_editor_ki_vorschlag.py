@@ -37,8 +37,6 @@ DESKTOP = {"width": 1440, "height": 900}
 
 @pytest.fixture(autouse=True)
 def neues_design_mit_ki(db: Any, org: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-    org.work_new_design = True
-    org.save(update_fields=["work_new_design"])
     monkeypatch.setattr(MotionAIService, "is_available", lambda self: True)
 
 

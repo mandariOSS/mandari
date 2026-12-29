@@ -8,7 +8,7 @@ Sitzungen erscheinen hier nie. Woher die Beschlüsse kommen (Session-Mandanten o
 verknüpfter Verwaltung deren interne Angaben über die Drehscheibe dazu. Aus dem RIS-Bestand zeigen Adressen aus der Zeit
 vor der Umstellung (Kennung eines Session-Beschlusses) weiter den bisherigen Beschluss.
 
-Im neuen Erscheinungsbild (Issue #951) zeigt die Liste ``work/ris/neu/beschluesse.html``; jeder Beschluss hat dort eine
+Die Liste zeigt ``work/ris/neu/beschluesse.html`` (Issue #951); jeder Beschluss hat eine
 eigene Seite (``RISDecisionDetailView``) mit vollem Beschlusstext und Umsetzungsstand – dieselben Angaben wie in der
 Liste, aus derselben Auswahl (öffentlich, entschieden, eigene Kommunen).
 """
@@ -30,14 +30,11 @@ PAGE_SIZE = 50
 class RISDecisionsView(RISBodiesMixin, WorkViewMixin, TemplateView):
     """Öffentliche Beschlüsse mit Umsetzungsstand, Ampel und Filtern."""
 
-    template_name = "work/ris/decisions.html"
-    neue_vorlage = "work/ris/neu/beschluesse.html"
+    template_name = "work/ris/neu/beschluesse.html"
     permission_required = "ris.view"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "ris"
-        context["active_subnav"] = "ris_decisions"
 
         bodies = self.setup_body_context(context)
         if bodies is None:
@@ -77,8 +74,7 @@ class RISDecisionsView(RISBodiesMixin, WorkViewMixin, TemplateView):
         anzeige(items)
         context |= angaben | auswahl.kontext()
         context |= {"items": items, "page_obj": page, "paginator": paginator, "today": today}
-        if self.neu:
-            context |= neu.beschluesse(context)
+        context |= neu.beschluesse(context)
         return context
 
 
@@ -90,8 +86,6 @@ class RISDecisionDetailView(RISBodiesMixin, WorkViewMixin, TemplateView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "ris"
-        context["active_subnav"] = "ris_decisions"
 
         bodies = self.setup_body_context(context)
         if bodies is None:

@@ -1,11 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Ratchet für Work im neuen Erscheinungsbild (Issue #951): Flächen, Knöpfe, Hinweiskästen, Formularfelder und
+Ratchet für die Oberfläche von Work (Issue #951): Flächen, Knöpfe, Hinweiskästen, Formularfelder und
 Überlagerungen von Hand statt aus den Bausteinen dürfen nur weniger werden.
 
-Gezählt wird in den Vorlagen des neuen Erscheinungsbilds von Work: Seiten mit ``{% block gestaltung %}neu`` und alle
-Vorlagen in Ordnern ``neu/``, ``rahmen/``, ``sitzung/`` und ``vorbereitung/`` unter ``mandari/templates/work``. Die
-Bausteine selbst (``templates/cotton``) zählen nicht. Erkannt wird Markup, das einen Baustein nachbaut:
+Gezählt wird in allen Vorlagen unter ``mandari/templates/work``. Die Bausteine selbst (``templates/cotton``) zählen
+nicht. Erkannt wird Markup, das einen Baustein nachbaut:
 
 - ``knopf``: ``<button>`` oder ``<a>`` mit Innenabstand, Rundung und Fläche oder Rahmen (statt ``c-ui.button``,
   ``c-ui.text-button``, ``c-ui.symbolknopf``)
@@ -29,8 +28,6 @@ from pathlib import Path
 
 VORLAGEN = Path("mandari/templates/work")
 BASELINE = Path("scripts/work_bausteine_baseline.json")
-NEUE_ORDNER = {"neu", "rahmen", "sitzung", "vorbereitung"}
-GESTALTUNG_NEU = re.compile(r"\{%\s*block gestaltung\s*%\}\s*neu\s*\{%")
 TAG = re.compile(
     r"<(button|a|div|section|article|aside|p|input|select|textarea)\b((?:[^>\"']|\"[^\"]*\"|'[^']*')*)>", re.S
 )
@@ -46,15 +43,6 @@ HINWEIS = re.compile(r"(?:^|\s)bg-(?:amber|yellow|red|green|blue|orange)-50(?:\s
 FIXIERT = re.compile(r"(?:^|\s)fixed(?:\s|$)")
 VOLLFLAECHIG = re.compile(r"(?:^|\s)inset-0(?:\s|$)")
 FELD_OHNE_RAHMEN = {"hidden", "checkbox", "radio", "file", "submit", "button", "range", "color"}
-
-
-def neue_vorlagen() -> list[Path]:
-    dateien = []
-    for pfad in sorted(VORLAGEN.rglob("*.html")):
-        teile = set(pfad.relative_to(VORLAGEN).parts[:-1])
-        if teile & NEUE_ORDNER or GESTALTUNG_NEU.search(pfad.read_text(encoding="utf-8")):
-            dateien.append(pfad)
-    return dateien
 
 
 def art(tag: str, attribute: str) -> str | None:
@@ -82,7 +70,7 @@ def art(tag: str, attribute: str) -> str | None:
 
 def messen(verbose: bool = False) -> dict[str, int]:
     zaehler = {"knopf": 0, "flaeche": 0, "hinweis": 0, "feld": 0, "ueberlagerung": 0}
-    for pfad in neue_vorlagen():
+    for pfad in sorted(VORLAGEN.rglob("*.html")):
         text = pfad.read_text(encoding="utf-8")
         for treffer in TAG.finditer(text):
             gefunden = art(treffer.group(1), treffer.group(2))
@@ -114,7 +102,7 @@ def main(argv: list[str]) -> int:
         print(f"{marke:7s} {name:14s} {wert:4d}  (Baseline {grenze})")
     if fehler:
         print(
-            "\nIm neuen Erscheinungsbild von Work bitte die Bausteine nutzen (c-ui.*, c-form.*, c-rahmen.*); "
+            "\nIn Work bitte die Bausteine nutzen (c-ui.*, c-form.*, c-rahmen.*); "
             "Fundstellen mit --verbose."
         )
         return 1

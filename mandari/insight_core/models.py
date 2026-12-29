@@ -1096,19 +1096,6 @@ class OParlMeeting(SourceDeletionModel):
             return eigener
         return GREMIUM_NICHT_VEROEFFENTLICHT if fehlt else "Sitzung"
 
-    def get_organization_names(self):
-        """Gibt die Namen der beteiligten Gremien zurück."""
-        orgs = self.organizations.all()
-        if orgs:
-            return [org.short_name or org.name for org in orgs]
-        # Fallback: raw_json
-        org_urls = self.raw_json.get("organization", []) if self.raw_json else []
-        if org_urls:
-            from .models import OParlOrganization as OrgModel
-
-            return list(OrgModel.objects.filter(external_id__in=org_urls).values_list("name", flat=True))
-        return []
-
 
 class OParlPaper(SourceDeletionModel):
     """Ein Vorgang/eine Vorlage."""

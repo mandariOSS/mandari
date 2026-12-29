@@ -65,8 +65,8 @@ def test_board_page_provides_json_config_and_no_inline_script(
     assert "Sortable.min.js" in html  # Vendor-Skript bleibt als src-Einbindung
 
     used_templates = {t.name for t in response.templates if t.name}
-    for partial in ("_board_filters", "_kanban_column", "_import_modal", "_file_import_modal", "_panel_shell"):
-        assert f"work/tasks/partials/{partial}.html" in used_templates, partial
+    for partial in ("neu/_filter", "neu/_spalte", "partials/_import_modal", "partials/_file_import_modal"):
+        assert f"work/tasks/{partial}.html" in used_templates, partial
 
 
 @pytest.mark.django_db
@@ -84,8 +84,8 @@ def test_task_panel_uses_alpine_actions_instead_of_onclick(org: Any, member: Any
     assert f"?open={task.id}" in html
 
     used_templates = {t.name for t in response.templates if t.name}
-    assert "work/tasks/partials/_panel_edit.html" in used_templates
-    assert "work/tasks/partials/_panel_comment_form.html" in used_templates
+    assert "work/tasks/neu/_panel_bearbeiten.html" in used_templates
+    assert "work/tasks/neu/_panel_kommentar.html" in used_templates
 
 
 @pytest.mark.django_db
@@ -102,4 +102,4 @@ def test_task_panel_readonly_for_other_member(org: Any, member: Any, make_member
     assert "copyTaskLink(" in html
     assert "onclick=" not in html
     used_templates = {t.name for t in response.templates if t.name}
-    assert "work/tasks/partials/_panel_readonly.html" in used_templates
+    assert "work/tasks/neu/_panel_lesen.html" in used_templates

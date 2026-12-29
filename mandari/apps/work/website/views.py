@@ -251,7 +251,6 @@ class WebsiteMixin(WorkViewMixin):
     def basis(self, **mehr: Any) -> dict[str, Any]:
         """Kontext jeder Seite einer Website: Website, Bereiche für die Reiter, Rechte."""
         kontext: dict[str, Any] = {
-            "active_nav": "website",
             "website": self.website,
             "darf_bearbeiten": self.darf("website.edit"),
             "darf_veroeffentlichen": self.darf("website.publish"),
@@ -357,9 +356,7 @@ class WebsiteStartView(WorkViewMixin, TemplateView):
         if len(websites) == 1:
             return redirect("work:website_uebersicht", org_slug=ansicht.organization.slug, website_id=websites[0].pk)
         kontext = ansicht.get_context_data(**kwargs)
-        kontext.update(
-            active_nav="website", websites=websites, darf_verwalten=ansicht.membership.has_permission(befehle.RECHT)
-        )
+        kontext.update(websites=websites, darf_verwalten=ansicht.membership.has_permission(befehle.RECHT))
         return self.render_to_response(kontext)
 
 
@@ -372,7 +369,6 @@ class WebsiteVerbindenView(WorkViewMixin, TemplateView):
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         ansicht: Any = super()
         kontext: dict[str, Any] = ansicht.get_context_data(**kwargs)
-        kontext["active_nav"] = "website"
         kontext.setdefault("adresse", "")
         kontext.setdefault("fehler", {})
         return kontext

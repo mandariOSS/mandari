@@ -1,7 +1,7 @@
 {% comment %}
 Automatik einer Sitzungsreihe (Issue #871) nach dem Muster (#1071): Schalter „Zu- und Absagen abfragen“ und „Zu
-einem festen Zeitpunkt einladen, ohne Freigabe“ mit Wochentag und Uhrzeit. Namen und IDs je Reihe wie bisher
-(partials/_faction_schedule_automation.html), ohne eigenes <form>. Kontext: schedule (leer bei neuer Reihe),
+einem festen Zeitpunkt einladen, ohne Freigabe“ mit Wochentag und Uhrzeit. Namen und IDs je Reihe, ohne
+eigenes <form>. Kontext: schedule (leer bei neuer Reihe),
 weekday_choices, faction_settings.
 {% endcomment %}
 {% with key=schedule.id|default:"neu"|stringformat:"s" %}

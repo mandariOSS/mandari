@@ -50,7 +50,7 @@ def test_prepare_page_provides_json_config_and_no_inline_script(
     html = response.content.decode()
 
     assert response.status_code == 200
-    assert 'x-data="preparationApp"' in html
+    assert 'x-data="vorbereitung"' in html
 
     match = CONFIG_RE.search(html)
     assert match, "json_script #prepare-config fehlt"

@@ -49,9 +49,8 @@ def stadt(org: Any, monkeypatch: pytest.MonkeyPatch) -> Musterstadt:
     monkeypatch.setattr("insight_core.services.search_service.get_search_service", lambda: FakeSuche())
     stadt = baue_musterstadt()
     org.body = stadt.body
-    org.work_new_design = True
     org.ai_enabled = True
-    org.save(update_fields=["body", "work_new_design", "ai_enabled"])
+    org.save(update_fields=["body", "ai_enabled"])
     return stadt
 
 

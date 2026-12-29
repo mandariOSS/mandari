@@ -1,30 +1,38 @@
 {
   "dashboard": {
-    "orm_calls": 25,
+    "orm_calls": 23,
     "long_functions": 1
+  },
+  "e2e": {
+    "orm_calls": 9,
+    "long_functions": 0
   },
   "faction": {
-    "orm_calls": 270,
-    "long_functions": 1
+    "orm_calls": 249,
+    "long_functions": 0
   },
   "meetings": {
-    "orm_calls": 23,
+    "orm_calls": 22,
     "long_functions": 0
   },
   "motions": {
-    "orm_calls": 502,
-    "long_functions": 4
+    "orm_calls": 483,
+    "long_functions": 3
   },
   "notifications": {
     "orm_calls": 14,
     "long_functions": 0
   },
   "organization": {
-    "orm_calls": 160,
+    "orm_calls": 145,
     "long_functions": 0
   },
   "ris": {
-    "orm_calls": 34,
+    "orm_calls": 23,
+    "long_functions": 0
+  },
+  "suche": {
+    "orm_calls": 9,
     "long_functions": 0
   },
   "support": {
@@ -37,6 +45,10 @@
   },
   "termine": {
     "orm_calls": 8,
+    "long_functions": 0
+  },
+  "website": {
+    "orm_calls": 75,
     "long_functions": 0
   }
 }

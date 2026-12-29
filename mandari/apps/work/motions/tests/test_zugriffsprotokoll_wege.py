@@ -150,8 +150,6 @@ def test_reiter_der_sitzungsansicht_steht_in_der_aenderungshistorie(
     org: Any, autorin: Any, unterlage: Motion, make_member: Any, client_for: Any
 ) -> None:
     """Die Sitzungsansicht gibt den Inhalt der verknüpften Unterlage heraus, also mit Eintrag wie der Editor."""
-    org.work_new_design = True
-    org.save(update_fields=["work_new_design"])
     leser = make_member(org, [*RECHTE, "faction.view_public"], email="leser@example.org")
     leser.is_sworn_in = True
     leser.save(update_fields=["is_sworn_in"])

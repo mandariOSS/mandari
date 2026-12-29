@@ -50,13 +50,6 @@ def _horizont(settings: Any) -> None:
 
 
 @pytest.fixture
-def org(org: Any) -> Any:
-    org.work_new_design = True
-    org.save(update_fields=["work_new_design"])
-    return org
-
-
-@pytest.fixture
 def vorsitz(org: Any, make_member: Any) -> Any:
     return make_member(
         org, ["faction.manage", "faction.view_public", "faction.delete", "faction.view"], email="vorsitz@example.org"
@@ -501,7 +494,7 @@ def test_erinnerung_sofort_speichern_und_formular_ohne_feld(org: Any, vorsitz: A
     falsch = client.post(
         _url(org), {"section": "save_settings", "felder": felder, "meeting_reminder_hours": "0"}, **HTMX
     )
-    # Das Formular als Ganzes ohne die neuen Felder (bisherige Vorlage) lässt die Erinnerung, wie sie ist
+    # Das Formular als Ganzes ohne die neuen Felder lässt die Erinnerung, wie sie ist
     client.post(_url(org), {"invitation_lead_hours": "72"})
 
     assert antwort.status_code == 204 and falsch.status_code == 400

@@ -5,7 +5,7 @@
  * die Vorschau-URL als `data-preview-url` am Element mit `x-data`. Die Vorschau lädt der
  * Server als HTML-Fragment (nur beim generierten Briefkopf).
  *
- * Markup: `templates/work/motions/settings/letterhead_form.html`.
+ * Markup: `templates/work/motions/settings/neu/briefkopf.html`.
  */
 
 import { defineComponent } from '../js/alpine/component'

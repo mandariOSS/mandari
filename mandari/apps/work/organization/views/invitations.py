@@ -10,7 +10,6 @@ import logging
 
 from django.contrib import messages
 from django.shortcuts import redirect
-from django.utils.functional import cached_property
 from django.views import View
 from django.views.generic import TemplateView
 
@@ -18,7 +17,6 @@ from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import ausfuehren, einladungen
 from apps.work.befehle._dienste import angabe, ist_hinweis
 from apps.work.pdf_bilder import file_data_uri
-from apps.work.rahmen import NeueVorlageMixin
 
 from .. import selectors, services
 
@@ -37,16 +35,14 @@ def _ablehnung_melden(request, ergebnis) -> None:
         messages.error(request, ergebnis.meldung)
 
 
-class MemberInviteView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class MemberInviteView(WorkViewMixin, TemplateView):
     """Invite a new member."""
 
-    template_name = "work/organization/invite.html"
-    neue_vorlage = "work/organization/neu/einladen.html"
+    template_name = "work/organization/neu/einladen.html"
     permission_required = "members.invite"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "organization"
         # Nur Rollen im Rahmen der eigenen Rechte (Administrator-Rolle nur für Administratoren)
         context["available_roles"] = services.grantable_roles(
             self.membership, selectors.roles_for_organization(self.organization)
@@ -72,7 +68,7 @@ class MemberInviteView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         return redirect("work:members", org_slug=self.organization.slug)
 
 
-class GuestInviteView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class GuestInviteView(WorkViewMixin, TemplateView):
     """
     Gast einladen.
 
@@ -84,15 +80,13 @@ class GuestInviteView(NeueVorlageMixin, WorkViewMixin, TemplateView):
     enthaltener Dokumente) freigegeben werden — oder später.
     """
 
-    template_name = "work/organization/guest_invite.html"
-    neue_vorlage = "work/organization/neu/gast_einladen.html"
+    template_name = "work/organization/neu/gast_einladen.html"
     permission_required = "guests.invite"
 
     GUEST_SHARE_LEVELS = services.GUEST_SHARE_LEVELS
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "organization"
         context["guest_count"] = self.organization.get_active_guest_count()
         context["guest_limit"] = self.organization.guest_limit
         context["guest_limit_reached"] = not self.organization.has_free_guest_slot()
@@ -181,17 +175,10 @@ class InvitationCancelView(WorkViewMixin, View):
         return redirect("work:members", org_slug=self.organization.slug)
 
 
-class AcceptInvitationView(NeueVorlageMixin, TemplateView):
+class AcceptInvitationView(TemplateView):
     """Accept an invitation (public view - no login required initially)."""
 
-    template_name = "work/organization/accept_invitation.html"
-    neue_vorlage = "work/organization/neu/einladung_annehmen.html"
-
-    @cached_property
-    def organization(self):
-        """Organisation der Einladung: Ihr Schalter wählt die Vorlage im neuen Erscheinungsbild (Issue #951)."""
-        invitation = selectors.find_invitation_by_token(self.kwargs["token"])
-        return invitation.organization if invitation else None
+    template_name = "work/organization/neu/einladung_annehmen.html"
 
     def get(self, request, *args, **kwargs):
         token = kwargs.get("token")

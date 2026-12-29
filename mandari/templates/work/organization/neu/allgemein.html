@@ -1,14 +1,12 @@
 {% extends "work/base_work.html" %}
 {% comment %}
-Einstellungen im neuen Erscheinungsbild (Issue #951, Issue #1230): „Organisation › Profil“ und unter
-?bereich=sicherheit „Mitglieder und Rechte › Anmeldesicherheit“. Formulare, Felder und Rechte wie bisher
-(work/organization/settings.html): update_general mit Logo und Farben, update_contact, update_security; ohne
+Einstellungen (Issue #951, Issue #1230): „Organisation › Profil“ und unter
+?bereich=sicherheit „Mitglieder und Rechte › Anmeldesicherheit“. Formulare, Felder und Rechte wie bisher: update_general mit Logo und Farben, update_contact, update_security; ohne
 organization.edit nur lesend. Kommune, Partei und weitere Parteien sind immer nur lesend: Sie pflegt die Plattform
 (mandari-Admin, ERP), und andere Parteien der Plattform zeigt die Seite nie. Kontext: OrganizationSettingsView.
 {% endcomment %}
 
 {% block page_title %}{% if request.GET.bereich == "sicherheit" %}Anmeldesicherheit{% else %}Einstellungen{% endif %}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
 {% if request.GET.bereich == "sicherheit" %}

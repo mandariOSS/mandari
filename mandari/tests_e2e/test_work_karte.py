@@ -6,7 +6,7 @@ Kartenmodul (frontend/js/vorgangskarte.ts) und derselben Abfrage der Punkte.
 - Keine Anfrage an fremde Hosts: Kacheln über den Kachel-Proxy, Leaflet aus den eigenen statischen Dateien.
 - Punkte je Zeitraum (Work: Standard 12 Monate, umschaltbar), gelöschte Vorgänge fehlen; ein Klick auf einen Punkt
   führt zum Vorgang in Work bzw. in Insight.
-- Neues und bisheriges Erscheinungsbild; axe ohne schwere Befunde, kein seitliches Überlaufen. Screenshots bei 390,
+- axe ohne schwere Befunde, kein seitliches Überlaufen. Screenshots bei 390,
   1.280, 1.920 und 2.560 px.
 """
 
@@ -98,8 +98,6 @@ def test_karte_neu(
     breite: int,
 ) -> None:
     organisation = karte.organization
-    organisation.work_new_design = True
-    organisation.save(update_fields=["work_new_design"])
     fremde = _nur_eigene_hosts(page, live_server)
     page.set_viewport_size({"width": breite, "height": 900 if breite > 500 else 844})
     login(karte.user.email, PASSWORD)
@@ -127,26 +125,7 @@ def test_karte_neu(
         expect(link).to_be_visible()
         link.click()
         page.wait_for_url(f"**/work/{organisation.slug}/ris/papers/**")
-    problems.assert_clean("Karte im neuen Erscheinungsbild")
-
-
-def test_karte_bisher(
-    page: Any, goto: Any, login: Any, live_server: Any, karte: Any, problems: BrowserProblems
-) -> None:
-    organisation = karte.organization
-    organisation.work_new_design = False
-    organisation.save(update_fields=["work_new_design"])
-    fremde = _nur_eigene_hosts(page, live_server)
-    page.set_viewport_size({"width": 1280, "height": 900})
-    login(karte.user.email, PASSWORD)
-
-    goto(f"/work/{organisation.slug}/ris/map/?zeitraum=alle")
-    wait_for_component(page, "risKarte")
-
-    expect(_status(page)).to_contain_text("3 Vorgänge an 3 Orten")
-    expect(page.get_by_text("Gelöschter Vorgang")).to_have_count(0)
-    assert not fremde, fremde
-    problems.assert_clean("Karte im bisherigen Erscheinungsbild")
+    problems.assert_clean("Karte der Recherche")
 
 
 @pytest.mark.parametrize("breite", [390, 1280, 1920, 2560])

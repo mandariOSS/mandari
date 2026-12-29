@@ -136,7 +136,7 @@ resp = manager.get(f"{base}/organization/api/")
 html = resp.content.decode("utf-8")
 check("API-Reiter -> 200", resp.status_code == 200, f"got {resp.status_code}")
 check("Optionen sichtbar", "Zukunft (Tage)" in html and "Erlaubte Origins" in html and "Cache (Sekunden)" in html)
-check("Statistik sichtbar", "Abrufe gesamt" in html)
+check("Statistik sichtbar", "<dt>Abrufe</dt>" in html and "Letzter Abruf" in html)
 check("Einbindungs-Snippet vorhanden", "fraktions-termine" in html and "fetch(" in html)
 check(
     "Tab in Navigation", ">API<" in html.replace("\n", "").replace(" ", "").replace(">API<", ">API<") or "API" in html
@@ -144,7 +144,7 @@ check(
 
 resp = manager.get(f"{base}/organization/faction-settings/")
 html = resp.content.decode("utf-8")
-check("Alter Reiter verweist auf neuen", "umgezogen" in html and "organization/api/" in html)
+check("Einstellungen der Fraktion führen zur Veröffentlichung", "organization/api/" in html)
 
 # Speichern mit allen Optionen (inkl. Origin-Bereinigung)
 resp = manager.post(

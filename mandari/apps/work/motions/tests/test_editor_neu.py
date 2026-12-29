@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Neuer Antragseditor (Teil von #856): Schalter je Organisation, Ablauf Entwurf → Abstimmung → Freigabe → Einreichung
-über die vorhandenen Status und Freigabe-Anfragen, Vorauswahl der Stimmberechtigten. Der bisherige Editor bleibt
-Standard und über ``?ansicht=bisher`` erreichbar; Seitenaufrufe ändern keine Daten.
+Antragseditor (Teil von #856): Ablauf Entwurf → Abstimmung → Freigabe → Einreichung
+über die vorhandenen Status und Freigabe-Anfragen, Vorauswahl der Stimmberechtigten.
+Seitenaufrufe ändern keine Daten.
 """
 
 from __future__ import annotations
@@ -21,13 +21,6 @@ from apps.work.motions.models import Motion, MotionApproval, MotionComment
 EDIT = ["motions.view", "motions.view_drafts", "motions.edit", "motions.comment"]
 CONFIG_RE = re.compile(r'<script[^>]*id="document-editor-config"[^>]*>(.*?)</script>', re.S)
 VORAUSWAHL_RE = re.compile(r'<script[^>]*id="editor-abstimmung-vorauswahl"[^>]*>(.*?)</script>', re.S)
-
-
-@pytest.fixture
-def neues_design(org: Any) -> None:
-    """Schalter „Neues Erscheinungsbild“ (Organization.work_new_design, #852) für die Organisation an."""
-    org.work_new_design = True
-    org.save(update_fields=["work_new_design"])
 
 
 @pytest.fixture
@@ -248,7 +241,7 @@ class TestAbstimmungPrivat:
     """Private Dokumente: Vorausgewählt wird nur, wer es sieht; wer es erst durch die Anfrage sieht, erfährt man."""
 
     def test_ohne_teilen_recht_nur_wer_es_sieht(
-        self, org: Any, autorin: Any, make_member: Any, client_for: Any, neues_design: None
+        self, org: Any, autorin: Any, make_member: Any, client_for: Any
     ) -> None:
         motion = Motion.objects.create(organization=org, author=autorin, title="Privat", visibility="private")
         stimme = make_member(org, ["motions.view", "voting.participate"], email="privat-stimme@example.org")
@@ -265,9 +258,7 @@ class TestAbstimmungPrivat:
         assert f'value="{stimme.id}"' not in dialog
         assert 'data-testid="abstimmung-freigabe-hinweis"' not in html
 
-    def test_mit_teilen_recht_auswahl_moeglich_mit_hinweis(
-        self, org: Any, make_member: Any, client_for: Any, neues_design: None
-    ) -> None:
+    def test_mit_teilen_recht_auswahl_moeglich_mit_hinweis(self, org: Any, make_member: Any, client_for: Any) -> None:
         teilende = make_member(org, [*EDIT, "motions.share"], email="privat-teilende@example.org")
         motion = Motion.objects.create(organization=org, author=teilende, title="Privat", visibility="private")
         stimme = make_member(org, ["motions.view", "voting.participate"], email="privat-stimme2@example.org")
@@ -289,24 +280,13 @@ class TestAbstimmungPrivat:
 
 
 @pytest.mark.django_db
-class TestSchalter:
-    def test_standard_bisheriger_editor(self, org: Any, motion: Motion, autorin: Any, client_for: Any) -> None:
-        response = client_for(autorin.user).get(url(org, motion))
-        assert response.status_code == 200
-        assert [t.name for t in response.templates][0] == "work/motions/editor.html"
-        assert config_aus(response.content.decode())["ansicht"] == "bisher"
-        assert "ablauf" not in response.context
-
-    def test_neuer_editor_bei_eingeschaltetem_schalter(
-        self, org: Any, motion: Motion, autorin: Any, client_for: Any, neues_design: None
-    ) -> None:
+class TestSeite:
+    def test_editor_mit_menueleiste_und_ablauf(self, org: Any, motion: Motion, autorin: Any, client_for: Any) -> None:
         response = client_for(autorin.user).get(url(org, motion))
         html = response.content.decode()
         assert response.status_code == 200
         assert [t.name for t in response.templates][0] == "work/motions/editor_neu.html"
-        assert 'data-ansicht="neu"' in html
         config = config_aus(html)
-        assert config["ansicht"] == "neu"
         assert config["status"] == "draft"
         assert config["urls"]["approvalRequest"] == f"/work/{org.slug}/documents/{motion.id}/approvals/request/"
         assert config["membershipId"] == str(autorin.id)
@@ -317,7 +297,7 @@ class TestSchalter:
         assert "<script>" not in html.split("document-editor-config")[1].split("</script>", 1)[1]
 
     def test_blattkopf_knoepfe_beginnen_mit_ihrem_sichtbaren_text(
-        self, org: Any, motion: Motion, autorin: Any, client_for: Any, neues_design: None
+        self, org: Any, motion: Motion, autorin: Any, client_for: Any
     ) -> None:
         """Dokumenttyp und Briefpapier: Der Name beginnt mit dem angezeigten Wert (WCAG 2.5.3) und folgt der Auswahl."""
         html = client_for(autorin.user).get(url(org, motion)).content.decode()
@@ -331,39 +311,29 @@ class TestSchalter:
             assert f":aria-label=\"{wert} + ', {zweck}'\"" in tag.group(0)
             assert f'x-text="{wert}">{sichtbar}</span>' in html.split(tag.group(0), 1)[1].split("</button>", 1)[0]
 
-    def test_bisherige_ansicht_bleibt_erreichbar(
-        self, org: Any, motion: Motion, autorin: Any, client_for: Any, neues_design: None
-    ) -> None:
-        response = client_for(autorin.user).get(url(org, motion, "?ansicht=bisher"))
-        assert [t.name for t in response.templates][0] == "work/motions/editor.html"
-
     def test_eingebettet_im_fenster_der_vorbereitung(
-        self, org: Any, motion: Motion, autorin: Any, client_for: Any, neues_design: None
+        self, org: Any, motion: Motion, autorin: Any, client_for: Any
     ) -> None:
         """
         Editor im Fenster der Sitzungsvorbereitung (Redebeitrag als Dokument): Seiten derselben Herkunft dürfen ihn
-        rahmen, ohne Seitenleiste von Work, ohne Weg zur Dokumentliste und ohne Umschalten auf die bisherige Ansicht.
-        Ohne den Parameter bleibt es bei DENY.
+        rahmen, ohne Seitenleiste von Work und ohne Weg zur Dokumentliste. Ohne den Parameter bleibt es bei DENY.
         """
         client = client_for(autorin.user)
         eingebettet = client.get(url(org, motion, "?eingebettet=1"))
         html = eingebettet.content.decode()
         assert eingebettet.status_code == 200
         assert eingebettet.headers["X-Frame-Options"] == "SAMEORIGIN"
-        assert 'data-ansicht="neu"' in html
         assert 'id="work-navigation"' not in html
         assert "work-main min-h-screen" in html and " eingebettet " in html
         assert f'href="/work/{org.slug}/documents/"' not in html
-        assert 'href="?ansicht=bisher"' not in html
 
         normal = client.get(url(org, motion))
         assert normal.headers["X-Frame-Options"] == "DENY"
         assert 'id="work-navigation"' in normal.content.decode()
         assert f'href="/work/{org.slug}/documents/"' in normal.content.decode()
-        assert 'href="?ansicht=bisher"' in normal.content.decode()
 
     def test_vorauswahl_stimmberechtigte_ohne_eigene_person(
-        self, org: Any, motion: Motion, autorin: Any, make_member: Any, client_for: Any, neues_design: None
+        self, org: Any, motion: Motion, autorin: Any, make_member: Any, client_for: Any
     ) -> None:
         stimme = make_member(org, ["voting.participate", "motions.view"], email="stimme@example.org")
         make_member(org, ["motions.view"], email="beratend@example.org")
@@ -374,7 +344,7 @@ class TestSchalter:
         assert 'data-testid="dialog-abstimmung"' in html
 
     def test_lesezugriff_ohne_editor_und_ohne_schritte(
-        self, org: Any, motion: Motion, make_member: Any, client_for: Any, neues_design: None
+        self, org: Any, motion: Motion, make_member: Any, client_for: Any
     ) -> None:
         motion.status = "submitted"
         motion.submitted_at = timezone.now()
@@ -386,9 +356,7 @@ class TestSchalter:
         assert "Der Text ist nur noch lesbar." in html
         assert 'data-testid="dialog-' not in html
 
-    def test_seitenaufruf_aendert_keine_daten(
-        self, org: Any, motion: Motion, autorin: Any, client_for: Any, neues_design: None
-    ) -> None:
+    def test_seitenaufruf_aendert_keine_daten(self, org: Any, motion: Motion, autorin: Any, client_for: Any) -> None:
         kommentar = MotionComment.objects.create(motion=motion, author=autorin, content="Bitte prüfen", mark_id=None)
         MotionApproval.objects.create(motion=motion, approver=autorin, approval_type="council")
         vorher = (
@@ -398,7 +366,6 @@ class TestSchalter:
             MotionApproval.objects.count(),
         )
         client_for(autorin.user).get(url(org, motion))
-        client_for(autorin.user).get(url(org, motion, "?ansicht=bisher"))
         motion.refresh_from_db()
         kommentar.refresh_from_db()
         nachher = (
@@ -416,7 +383,7 @@ class TestNachDerFreigabe:
     """Der Text ist nach der Freigabe gesperrt, der Ablauf (Status, Einreichung) bleibt steuerbar."""
 
     def test_freigegeben_einreichen_bleibt_moeglich(
-        self, org: Any, motion: Motion, autorin: Any, client_for: Any, neues_design: None
+        self, org: Any, motion: Motion, autorin: Any, client_for: Any
     ) -> None:
         motion.status = "approved"
         motion.save(update_fields=["status"])
@@ -434,7 +401,6 @@ class TestNachDerFreigabe:
         org: Any,
         make_member: Any,
         client_for: Any,
-        neues_design: None,
         django_capture_on_commit_callbacks: Any,
     ) -> None:
         from apps.session.models import SessionAPIToken, SessionTenant
@@ -457,7 +423,7 @@ class TestNachDerFreigabe:
 
         html = client_for(autor.user).get(url(org, antrag)).content.decode()
         info = html[html.index('data-testid="ablauf-info"') :]
-        # Nach der Einreichung ist der Text gesperrt: ohne „alle bearbeiten“ wie im bisherigen Kopf nur der Stand
+        # Nach der Einreichung ist der Text gesperrt: ohne „alle bearbeiten“ nur der Stand
         assert 'title="Stand bei der Verwaltung"' in info
         assert str(eingang.reference) in info
 

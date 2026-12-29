@@ -2,9 +2,8 @@
 """
 Ratsfraktionen, Koalition und Verwaltungskontakte verwalten.
 
-Im neuen Erscheinungsbild haben die Verwaltungskontakte seit Issue #1230 eine eigene Unterseite
-(Einstellungen › Rat und Verwaltung › Verwaltungskontakte). Die Seite der Ratsfraktionen nimmt ihre Aktionen weiter an,
-weil das bisherige Erscheinungsbild (``work/organization/parties.html``) sie dort zeigt.
+Die Verwaltungskontakte haben seit Issue #1230 eine eigene Unterseite (Einstellungen › Rat und Verwaltung ›
+Verwaltungskontakte). Die Seite der Ratsfraktionen nimmt ihre Aktionen weiter an (früher standen sie dort).
 
 Jede Änderung ist ein Befehl (``apps/work/befehle/rat_verwaltung.py``, Issue #1590): Die Views lesen nur das Formular,
 rufen den Befehl und zeigen die Meldung wie bisher.
@@ -16,14 +15,11 @@ from typing import Any
 from django.contrib import messages
 from django.http import HttpRequest
 from django.shortcuts import redirect
-from django.urls import reverse
-from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.generic import TemplateView
 
 from apps.common.mixins import WorkViewMixin
 from apps.common.params import int_param
 from apps.work.befehle import ausfuehren, rat_verwaltung
-from apps.work.rahmen import NeueVorlageMixin
 
 from .. import selectors
 
@@ -60,16 +56,14 @@ class _KontakteMixin:
         return rat_verwaltung.KONTAKT_LOESCHEN, inhalt, "Kontakt entfernt."
 
 
-class CouncilPartyListView(_KontakteMixin, NeueVorlageMixin, WorkViewMixin, TemplateView):
-    """Ratsfraktionen, Koalition und (im bisherigen Erscheinungsbild) Verwaltungskontakte verwalten."""
+class CouncilPartyListView(_KontakteMixin, WorkViewMixin, TemplateView):
+    """Ratsfraktionen und Koalition verwalten."""
 
-    template_name = "work/organization/parties.html"
-    neue_vorlage = "work/organization/neu/ratsfraktionen.html"
+    template_name = "work/organization/neu/ratsfraktionen.html"
     permission_required = "organization.edit"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "organization"
         context["active_tab"] = "parties"
         context["can_manage_faction"] = selectors.permission_checker(self.membership).has_permission("faction.manage")
 
@@ -136,41 +130,17 @@ class CouncilPartyListView(_KontakteMixin, NeueVorlageMixin, WorkViewMixin, Temp
         return rat_verwaltung.FRAKTION_LOESCHEN, {"council_party": str(party.pk)}, f"Fraktion '{party.name}' gelöscht."
 
 
-class AdministrationContactListView(_KontakteMixin, NeueVorlageMixin, WorkViewMixin, TemplateView):
+class AdministrationContactListView(_KontakteMixin, WorkViewMixin, TemplateView):
     """
     Einstellungen › Rat und Verwaltung › Verwaltungskontakte (Issue #1230): Empfänger von Anträgen, die ohne mandari
-    Session per E-Mail an die Verwaltung gehen. Im bisherigen Erscheinungsbild stehen die Kontakte auf der Seite der
-    Ratsfraktionen; die Adresse leitet dann dorthin weiter.
+    Session per E-Mail an die Verwaltung gehen.
     """
 
-    template_name = "work/organization/parties.html"
-    neue_vorlage = "work/organization/neu/verwaltungskontakte.html"
+    template_name = "work/organization/neu/verwaltungskontakte.html"
     permission_required = "organization.edit"
-
-    def get(self, request, *args, **kwargs):
-        if not self.neue_ansicht():
-            return redirect(self._seite_der_ratsfraktionen(request))
-        return super().get(request, *args, **kwargs)
-
-    def _seite_der_ratsfraktionen(self, request: HttpRequest) -> str:
-        """
-        Seite der Ratsfraktionen mit der Abfrage dieser Anfrage (etwa ``?ansicht=bisher``). Das Ziel ist immer eine
-        benannte Route; die Abfrage kommt nur dazu, solange das Ergebnis ein relatives Ziel auf dem eigenen Host bleibt.
-        """
-        ziel = reverse("work:council_parties", kwargs={"org_slug": self.organization.slug})
-        abfrage = request.GET.urlencode()
-        if not abfrage:
-            return ziel
-        mit_abfrage = f"{ziel}?{abfrage}"
-        if url_has_allowed_host_and_scheme(
-            mit_abfrage, allowed_hosts={request.get_host()}, require_https=request.is_secure()
-        ):
-            return mit_abfrage
-        return ziel
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "organization"
         context["admin_contacts"] = selectors.admin_contacts(self.organization)
         return context
 

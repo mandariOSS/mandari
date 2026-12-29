@@ -1,14 +1,13 @@
 {% extends "work/base_work.html" %}
 {% comment %}
-Ladungen der Verwaltung im neuen Erscheinungsbild (Issue #951, Teilpaket 2; Ablauf Issue #225): Kopfband mit der
+Ladungen der Verwaltung (Issue #951, Teilpaket 2; Ablauf Issue #225): Kopfband mit der
 verbundenen Verwaltung, je Sitzung ein Eintrag in einer Liste mit Linien statt einer Karte: Termin und Ort, die
 Versände mit Empfangsstand (Punkt mit Text statt Farb-Badge) und Tagesordnung als PDF, die eigene Rückmeldung und die
 Formulare wie bisher (POST action=confirm|acknowledge, decline mit reason und substitute). Ohne Verbindung oder
-Zuordnung ein Satz statt Karte. Die bisherige Seite bleibt work/meetings/session_invitations.html.
+Zuordnung ein Satz statt Karte.
 {% endcomment %}
 
 {% block page_title %}Ladungen der Verwaltung{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Ladungen der Verwaltung" dicht text="{% if connected_tenant %}{{ connected_tenant.name }}: {% endif %}Empfang bestätigen und Teilnahme melden.">

@@ -17,7 +17,6 @@ from apps.common.mixins import WorkViewMixin
 from apps.common.params import uuid_param
 from apps.work.befehle import ausfuehren, formulare
 from apps.work.befehle.aufgaben import ANLEGEN, TEILEN, ZUM_FORMULAR
-from apps.work.rahmen import NeueVorlageMixin
 
 from .. import anfrage, selectors
 from ..forms import TaskForm
@@ -26,16 +25,14 @@ from ..models import Task
 logger = logging.getLogger(__name__)
 
 
-class TaskCreateView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class TaskCreateView(WorkViewMixin, TemplateView):
     """Create a new task."""
 
-    template_name = "work/tasks/create.html"
-    neue_vorlage = "work/tasks/neu/neu.html"
+    template_name = "work/tasks/neu/neu.html"
     permission_required = "tasks.create"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "tasks"
         context["form"] = TaskForm(organization=self.organization)
 
         # Prefill: Aufgabe aus einem Dokument heraus erstellen (?related_motion=)

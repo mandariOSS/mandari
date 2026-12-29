@@ -1,13 +1,12 @@
 {% extends "work/base_work.html" %}
 {% comment %}
-Gremien im neuen Erscheinungsbild (Issues #852, #853; Recherche › Gremien): aktive oder alle Gremien mit Zahl, Suche
+Gremien (Issues #852, #853; Recherche › Gremien): aktive oder alle Gremien mit Zahl, Suche
 nach Name (Parameter tab, q, page wie bisher). Die Liste ist der gemeinsame Baustein von Insight (c-liste.gremien:
 Art, nächste und letzte Sitzung) mit der Spalte „Für die Fraktion“: ob es eines der eigenen Gremien ist.
-Kontext: apps/work/ris/neu.gremien; die bisherige Seite bleibt work/ris/organizations.html.
+Kontext: apps/work/ris/neu.gremien.
 {% endcomment %}
 
 {% block page_title %}Gremien{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Gremien" dicht

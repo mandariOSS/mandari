@@ -11,7 +11,6 @@ basis, hinweis, stand, stand_art, geplant, links, angaben, aktionen, versionen, 
 {% endcomment %}
 
 {% block page_title %}{% if neu %}Neu – {{ bereich.titel }}{% else %}{{ titel }}{% endif %}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 {% block work_extra_head %}{% if formular.html_felder %}{% vite_asset 'frontend/editor/index.ts' %}{% endif %}{% endblock %}
 
 {% block work_header %}

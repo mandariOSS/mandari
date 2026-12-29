@@ -106,11 +106,6 @@ def _ohne(art: FactionMeetingType, **werte: Any) -> FactionMeetingType:
     return art
 
 
-def _neue_sicht(org: Any) -> None:
-    org.work_new_design = True
-    org.save(update_fields=["work_new_design"])
-
-
 def _aktion(org: Any, meeting: FactionMeeting) -> str:
     return reverse("work:faction_action", kwargs={"org_slug": org.slug, "meeting_id": meeting.pk})
 
@@ -424,7 +419,6 @@ def test_art_ohne_noe_lehnt_neue_noe_tops_im_server_ab(org: Any, ag: FactionMeet
 def test_art_ohne_noe_in_oberflaeche_und_aktionen(
     org: Any, standardart: FactionMeetingType, ag: FactionMeetingType, vorsitz: Any, client_for: Any
 ) -> None:
-    _neue_sicht(org)
     meeting = _sitzung(org, ag, created_by=vorsitz)
     oeffentlich = _top(meeting, "1", "Haushalt", "public", 1)
     bestehend = _top(meeting, "NÖ 1", "Grundstück Hafen", "internal", 2)
@@ -490,7 +484,6 @@ def test_art_ohne_noe_in_oberflaeche_und_aktionen(
 def test_art_ohne_noe_uebernimmt_keine_nichtoeffentlichen_ratspunkte(
     org: Any, ag: FactionMeetingType, vorsitz: Any, client_for: Any
 ) -> None:
-    _neue_sicht(org)
     source = OParlSource.objects.create(name="Test-RIS", url="https://ris.example.org/system")
     body = OParlBody.objects.create(external_id="https://ris.example.org/body/1", source=source, name="Stadt A")
     org.body = body
@@ -512,7 +505,7 @@ def test_art_ohne_noe_uebernimmt_keine_nichtoeffentlichen_ratspunkte(
         for nr, name, oe in (("1", "Jugendbeirat", True), ("2", "Grundstücksverkauf Hafen", False))
     ]
     client = client_for(vorsitz.user)
-    kopf = {"HTTP_HX_REQUEST": "true", "HTTP_X_WORK_GESTALTUNG": "neu"}
+    kopf = {"HTTP_HX_REQUEST": "true"}
 
     auswahl = client.post(_aktion(org, meeting), {"action": "ris_auswahl", "ris_meeting_id": str(rat.pk)}, **kopf)
     inhalt = auswahl.content.decode()
@@ -534,7 +527,6 @@ def test_art_ohne_noe_uebernimmt_keine_nichtoeffentlichen_ratspunkte(
 def test_art_ohne_abstimmungen(
     org: Any, standardart: FactionMeetingType, ag: FactionMeetingType, vorsitz: Any, client_for: Any
 ) -> None:
-    _neue_sicht(org)
     meeting = _sitzung(org, ag, status="ongoing", start=timezone.now() - timedelta(minutes=10), created_by=vorsitz)
     FactionAttendance.objects.create(meeting=meeting, membership=vorsitz, status="present")
     item = _top(meeting, "1", "Haushalt", "public", 1)

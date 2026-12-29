@@ -1,9 +1,9 @@
 {% extends "work/base_work.html" %}
 {% load member_tags zeitangaben %}
 {% comment %}
-Papierkorb im neuen Erscheinungsbild (Issue #951): gelöschte Dokumente als Liste mit Linien, je Eintrag
+Papierkorb (Issue #951): gelöschte Dokumente als Liste mit Linien, je Eintrag
 „Wiederherstellen“ und, wo erlaubt, „Endgültig löschen“; „Papierkorb leeren“ als Hauptaktion. Aktionen, Rückfragen
-und Rechte wie bisher (work/motions/trash.html, data-post mit data-confirm-*). Mehrfachauswahl wie in einem
+und Rechte wie bisher (data-post mit data-confirm-*). Mehrfachauswahl wie in einem
 Cloud-Speicher (Issue #1820): alle auswählen, Auswahl wiederherstellen oder endgültig löschen (Alpine
 papierkorbAuswahl, TrashSelectionView), dazu der Ordner, in dem das Dokument lag. Mit Frist der Organisation (Issue
 #1820) je Dokument das Datum der endgültigen Löschung (motion.loeschung_am). Echtzeit (Issue #1821): Kopfband
@@ -12,7 +12,6 @@ hält den Austausch an (ungespeichertes Formular). Kontext: MotionTrashView.
 {% endcomment %}
 
 {% block page_title %}Papierkorb{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Papierkorb" dicht id="papierkorb-kopf"

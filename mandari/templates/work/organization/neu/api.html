@@ -1,16 +1,15 @@
 {% extends "work/base_work.html" %}
 {% load befehle %}
 {% comment %}
-Einstellungen › Sitzungen › Veröffentlichung im neuen Erscheinungsbild (Issue #951, bis Issue #1230 „API“ unter
+Einstellungen › Sitzungen › Veröffentlichung (Issue #951, bis Issue #1230 „API“ unter
 „Allgemein“): öffentliche Sitzungen in der gemeinsamen Schnittstelle (Issue #1590; die Fraktions-API v1 ist
 abgekündigt, ihre Adresse steht als Hinweis mit Datum des Wegfalls) mit Stand,
 Optionen (section=api_save), Basis-URL, Einbindungs-Snippet und Token erneuern (section=api_regenerate mit Rückfrage).
-Felder und Formulare wie bisher (work/organization/api_settings.html); Abrufzahlen stehen als Angaben statt Kacheln.
+Felder und Formulare wie bisher; Abrufzahlen stehen als Angaben statt Kacheln.
 Kontext: OrganizationApiSettingsView.
 {% endcomment %}
 
 {% block page_title %}Veröffentlichung{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Veröffentlichung" dicht

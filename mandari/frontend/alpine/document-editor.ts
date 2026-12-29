@@ -6,7 +6,7 @@
  * KI-Panel und Versionsverlauf. Die Konfiguration kommt aus dem View
  * (`editor_config`) per `{{ editor_config|json_script:"document-editor-config" }}`.
  *
- * Markup: `templates/work/motions/editor.html` und die `_editor_*`-Partials.
+ * Markup: `templates/work/motions/editor_neu.html` mit `partials/neu/` und den `_editor_*`-Partials.
  */
 
 import type { Editor } from '@tiptap/core'
@@ -37,34 +37,9 @@ import { mmZuPx } from '../satz/vertrag'
 
 // ---- Konfiguration aus dem View -------------------------------------------------
 
-export interface LetterheadMargins {
-  top: number
-  right: number
-  bottom: number
-  left: number
-}
-
-/** Aktuell zugewiesener Briefkopf (Hintergrund beim Laden) */
-export interface ActiveLetterheadConfig {
-  kind: 'generated' | 'pdf'
-  previewUrl: string
-  pdfUrl: string
-  margins: LetterheadMargins
-}
-
-/** Eintrag der Briefkopf-Auswahl (Dropdown) */
+/** Briefpapier der Organisation */
 export interface LetterheadOption {
   id: string
-  name: string
-  kind: string
-  pdf_url: string
-  preview_url: string
-  margin_top: number
-  margin_right: number
-  margin_bottom: number
-  margin_left: number
-  font_family: string
-  font_size: number
   /** Satz-Konfiguration für die Seitenansicht (apps/work/motions/satz.py) */
   satz?: SatzKonfig
 }
@@ -131,7 +106,6 @@ export interface DocumentEditorConfig {
   aiQuotaUsed: number
   collabUserName: string
   collabUserColor: string
-  letterhead: ActiveLetterheadConfig | null
   letterheads: LetterheadOption[]
   /** Satz ohne Briefpapier (Seitenansicht, Issue #1584) */
   satzOhne?: SatzKonfig
@@ -140,8 +114,6 @@ export interface DocumentEditorConfig {
   inlineComments: InlineComment[]
   /** Ende-zu-Ende-Verschlüsselung der Kommentare (Issue #1697): aktiv = diese Person schreibt nur verschlüsselt */
   e2e?: { aktiv: boolean; org: string; ort: string } | null
-  /** „neu“: Antragseditor mit Kommentaren am Rand und Ablauf in der Kopfzeile (Teil von #856); sonst „bisher“ */
-  ansicht?: 'neu' | 'bisher'
   /** Status des Dokuments beim Laden */
   status?: string
   /** Eigene Mitgliedschaft und ob sie alle Kommentare erledigen darf (motions.edit_all) */
@@ -409,7 +381,7 @@ export const documentEditor = defineComponent(() => {
   // Alpine verpackt Komponentenfelder in Proxies; das bricht die
   // Identitätsprüfungen von ProseMirror ("Applying a mismatched transaction").
   let editor: Editor | null = null
-  /** Satz-Kette der Seitenansicht (nur neuer Editor) */
+  /** Satz-Kette der Seitenansicht */
   let satz: SatzSteuerung | null = null
   let zoomBeobachter: ResizeObserver | null = null
   let tippTimer = 0
@@ -504,13 +476,11 @@ export const documentEditor = defineComponent(() => {
     linkPopupTop: 0,
     linkPopupLeft: 0,
     _globalKeydownHandler: null as ((e: KeyboardEvent) => void) | null,
-    showMobileSidebar: false,
     showShareModal: false,
     shareMotionId: config.motionId,
     shareMotionTitle: config.title,
     shareVisibility: config.visibility,
     addUserEmail: '',
-    sidebarTab: 'comments',
     aiLoading: false,
     aiQuotaLimit: config.aiQuotaLimit,
     aiQuotaUsed: config.aiQuotaUsed,
@@ -632,17 +602,14 @@ export const documentEditor = defineComponent(() => {
     vorlageAngelegt: '',
     vorlageMoeglich: !!config.vorlageSpeichern,
     vorlageEigenesBriefpapier: !!config.vorlageSpeichern?.eigenesBriefpapier,
-    // ---- Neuer Antragseditor (Teil von #856) ----
-    ansicht: config.ansicht ?? 'bisher',
+    // ---- Kopfzeile, Rand und Ablauf (Teil von #856) ----
     panel: '' as EditorPanel,
     // Geöffnetes Menü der Kopfzeile (datei, bearbeiten, ansicht, einfuegen, format, ablauf, weitere, stand)
     menue: '',
     dialog: '' as AblaufDialog,
     // Modus des Textes; „Vorschlagen“ (Änderungen nachverfolgen) gibt es noch nicht
-    // Während der Abstimmung öffnet der neue Editor im Modus „Vorschlagen“; „Bearbeiten“ bleibt wählbar
-    modus: (config.ansicht === 'neu' && ABSTIMMUNG_STATUS.includes(config.status ?? '')
-      ? 'vorschlagen'
-      : 'bearbeiten') as EditorModus,
+    // Während der Abstimmung öffnet der Editor im Modus „Vorschlagen“; „Bearbeiten“ bleibt wählbar
+    modus: (ABSTIMMUNG_STATUS.includes(config.status ?? '') ? 'vorschlagen' : 'bearbeiten') as EditorModus,
     vorschlagOffen: false,
     vorschlagText: '',
     vorschlagNotiz: '',
@@ -668,7 +635,6 @@ export const documentEditor = defineComponent(() => {
     // Kollaboration: Der Anfangsstand (Zustand vom Server bzw. gespeicherter Text) steht noch nicht im Editor. Bis
     // dahin ist er nicht bearbeitbar (#1018)
     _anfangsstandOffen: false,
-    _recoveringEditor: false,
 
     init(): void {
       if (this._editorInitialized) return
@@ -714,7 +680,7 @@ export const documentEditor = defineComponent(() => {
           } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'f') {
             e.preventDefault()
             this.openSearch()
-          } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'p' && this.ansicht === 'neu') {
+          } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'p') {
             // Strg+P druckt die Seiten wie im PDF (Druckansicht der Satz-Kette, #1584), nicht die Oberfläche
             const druck = document.querySelector<HTMLAnchorElement>('a[href*="format=druck"]')
             if (druck) {
@@ -736,7 +702,7 @@ export const documentEditor = defineComponent(() => {
               e.preventDefault()
               this.openLinkDialog()
             }
-          } else if ((e.ctrlKey || e.metaKey) && e.altKey && e.key.toLowerCase() === 'm' && this.ansicht === 'neu') {
+          } else if ((e.ctrlKey || e.metaKey) && e.altKey && e.key.toLowerCase() === 'm') {
             // Strg+Alt+M = Kommentar zur markierten Stelle (wie in Google Docs)
             e.preventDefault()
             this.kommentarStarten()
@@ -803,22 +769,6 @@ export const documentEditor = defineComponent(() => {
         })
       }
 
-      // Briefkopf-Hintergrund rendern, falls vorhanden (der neue Editor zeigt ihn über die Satz-Kette, #1584)
-      const letterhead = config.ansicht === 'neu' ? null : config.letterhead
-      if (letterhead) {
-        if (letterhead.kind === 'generated') {
-          // Generierter Briefkopf: HTML-Vorschau über dem Inhalt (statt pdfjs-Overlay)
-          void this._renderGeneratedLetterhead(letterhead.previewUrl, letterhead.margins)
-        } else if (MandariEditor?.renderLetterhead) {
-          void MandariEditor.renderLetterhead({
-            pdfUrl: letterhead.pdfUrl,
-            container: document.getElementById('editor-container') as HTMLElement,
-            opacity: 0.25,
-            margins: letterhead.margins,
-          })
-        }
-      }
-
       // Klick-Handler für bestehende Inline-Kommentar-Markierungen und Links
       const editorClickEl = document.getElementById('editor-container')
       if (editorClickEl) {
@@ -843,7 +793,7 @@ export const documentEditor = defineComponent(() => {
       }
 
       // Inline-Kommentar-Popup beim Scrollen des Editors ausblenden
-      const scrollContainer = document.querySelector('.editor-container, .ke-scroll')
+      const scrollContainer = document.querySelector('.ke-scroll')
       if (scrollContainer) {
         scrollContainer.addEventListener(
           'scroll',
@@ -856,36 +806,27 @@ export const documentEditor = defineComponent(() => {
         )
       }
 
-      // Versionen laden, sobald der Verlauf-Tab geöffnet wird
-      this.$watch('sidebarTab', (val) => {
-        if (val === 'history' && this.revisions.length === 0) {
-          void this.loadRevisions()
-        }
-      })
-
-      // Neuer Editor: Gliederung und Rand nach dem Laden, nach Schriftladen und bei Größenänderung. Ändert sich die
+      // Gliederung und Rand nach dem Laden, nach Schriftladen und bei Größenänderung. Ändert sich die
       // Höhe des Textes (Bilder, Kollaboration), werden Gliederung und Rand neu berechnet.
-      if (this.ansicht === 'neu') {
-        this._nachAenderung()
-        window.addEventListener('resize', () => this.randNeuAnordnen(), { passive: true })
-        const textEl = document.querySelector<HTMLElement>('[data-ke-text]')
-        if (textEl && typeof ResizeObserver !== 'undefined') {
-          new ResizeObserver(() => this._nachAenderung()).observe(textEl)
-        }
-        void document.fonts?.ready.then(() => this.randNeuAnordnen())
-        this._vorschlagStileSetzen()
-        this.$watch('inlineCommentsData', () => {
-          this._vorschlagStileSetzen()
-          void this.$nextTick(() => this.randNeuAnordnen())
-        })
-        this.$watch('activeCommentId', () => this.randNeuAnordnen())
-        // Titel im Kopf der ersten Seite (generierter Briefkopf) beim Tippen nachführen
-        let titelPlan = 0
-        this.$watch('title', () => {
-          window.clearTimeout(titelPlan)
-          titelPlan = window.setTimeout(() => this._satzAnwenden(), 400)
-        })
+      this._nachAenderung()
+      window.addEventListener('resize', () => this.randNeuAnordnen(), { passive: true })
+      const textEl = document.querySelector<HTMLElement>('[data-ke-text]')
+      if (textEl && typeof ResizeObserver !== 'undefined') {
+        new ResizeObserver(() => this._nachAenderung()).observe(textEl)
       }
+      void document.fonts?.ready.then(() => this.randNeuAnordnen())
+      this._vorschlagStileSetzen()
+      this.$watch('inlineCommentsData', () => {
+        this._vorschlagStileSetzen()
+        void this.$nextTick(() => this.randNeuAnordnen())
+      })
+      this.$watch('activeCommentId', () => this.randNeuAnordnen())
+      // Titel im Kopf der ersten Seite (generierter Briefkopf) beim Tippen nachführen
+      let titelPlan = 0
+      this.$watch('title', () => {
+        window.clearTimeout(titelPlan)
+        titelPlan = window.setTimeout(() => this._satzAnwenden(), 400)
+      })
 
       // Bidirektionale Kommentar-Hervorhebung: CSS-Klasse auf der Editor-Markierung
       this.$watch('activeCommentId', (newId, oldId) => {
@@ -914,7 +855,6 @@ export const documentEditor = defineComponent(() => {
         content: initialContent,
         editable: true,
         placeholder: PLACEHOLDER,
-        satz: config.ansicht === 'neu',
         onUpdate: () => {
           this.updatedAt = Date.now()
           this._markChanged()
@@ -926,10 +866,6 @@ export const documentEditor = defineComponent(() => {
           this.formats = state
           this._checkTextSelection()
           this._updateAiSelection()
-        },
-        onPageCount: (count, currentPage) => {
-          this.pageCount = count
-          this.currentPage = currentPage
         },
         onSearchUpdate: (current, total) => {
           this.searchCurrent = current
@@ -962,9 +898,9 @@ export const documentEditor = defineComponent(() => {
           content: initialContent,
           editable: false,
           placeholder: PLACEHOLDER,
-          satz: config.ansicht === 'neu',
           wsUrl: wsUrl,
           user: {
+            id: config.membershipId,
             name: this.collabUserName,
             color: this.collabUserColor,
           },
@@ -982,16 +918,15 @@ export const documentEditor = defineComponent(() => {
             this._checkTextSelection()
             this._updateAiSelection()
           },
-          onPageCount: (count, currentPage) => {
-            this.pageCount = count
-            this.currentPage = currentPage
-          },
           onSearchUpdate: (current, total) => {
             this.searchCurrent = current
             this.searchTotal = total
           },
           onPresenceChange: (users) => {
-            this.collabUsers = users
+            // Je Person ein Eintrag, auch bei mehreren Fenstern
+            this.collabUsers = users.filter(
+              (person, i) => !person.id || users.findIndex((andere) => andere.id === person.id) === i,
+            )
           },
           onStatusChange: (status) => {
             this.collabStatus = status
@@ -1143,35 +1078,6 @@ export const documentEditor = defineComponent(() => {
       showToast(reason, 'warning')
     },
 
-    _rebuildSoloEditorFromText(): void {
-      if (this._recoveringEditor) return
-      this._recoveringEditor = true
-      try {
-        let text = ''
-        if (editor && !editor.isDestroyed) {
-          try {
-            text = editor.getText() || ''
-          } catch {
-            text = ''
-          }
-        }
-        this.destroy()
-        this.collabEnabled = false
-        this.collabStatus = 'disconnected'
-        this.collabUsers = []
-
-        const editorEl = document.getElementById('editor-container')
-        if (!editorEl) return
-        editorEl.innerHTML = ''
-
-        const escaped = escapeHtml(text || '')
-        const safeHtml = escaped ? `<p>${escaped.replace(/\n/g, '<br>')}</p>` : '<p></p>'
-        this._initSoloEditor(editorEl, safeHtml)
-      } finally {
-        this._recoveringEditor = false
-      }
-    },
-
     closeShareModal(): void {
       this.showShareModal = false
       this.addUserEmail = ''
@@ -1193,7 +1099,6 @@ export const documentEditor = defineComponent(() => {
       if (!editor) return
       // Aktiven Kommentar setzen (bidirektionale Hervorhebung)
       this.activeCommentId = commentId
-      this.sidebarTab = 'comments'
 
       const editorEl = document.getElementById('editor-container')
       if (!editorEl) return
@@ -1288,8 +1193,8 @@ export const documentEditor = defineComponent(() => {
       const comment = this.inlineCommentsData.find((c) => c.mark_id === markId)
       if (!comment) return
 
-      // Neuer Editor: Kommentare stehen am Rand – Karte aktivieren statt Popup (am Handy bleibt das Popup)
-      if (this.ansicht === 'neu' && !this.panel && window.matchMedia(RAND_AB).matches) {
+      // Kommentare stehen am Rand – Karte aktivieren statt Popup (am Handy bleibt das Popup)
+      if (!this.panel && window.matchMedia(RAND_AB).matches) {
         this.randKarteAktivieren(markId)
         return
       }
@@ -1319,7 +1224,6 @@ export const documentEditor = defineComponent(() => {
       this.markReplyText = ''
 
       // Zum Kommentar-Tab wechseln und Sidebar zu diesem Kommentar scrollen
-      this.sidebarTab = 'comments'
       void this.$nextTick(() => {
         const sidebarComment = document.getElementById(`comment-sidebar-${comment.id}`)
         if (sidebarComment) {
@@ -1408,6 +1312,7 @@ export const documentEditor = defineComponent(() => {
           // mit dem nächsten Seitenaufbau aus dem View (#185)
           this.inlineCommentsData.push({
             id: String(data.comment.id),
+            author_id: config.membershipId ?? '',
             mark_id: markId,
             content: String(data.comment.content) || inlineText,
             selected_text: this.inlineSelectedText,
@@ -1418,7 +1323,6 @@ export const documentEditor = defineComponent(() => {
             replies: [],
           })
           this.hideCommentPopup()
-          this.sidebarTab = 'comments'
           await this.reloadCommentsSidebar()
         } else {
           revertMark()
@@ -1598,22 +1502,6 @@ export const documentEditor = defineComponent(() => {
       }
     },
 
-    /* === Formatvorlagen-Label (folgt dem Cursor) === */
-    get styleLabel(): string {
-      if (this.formats.header) return 'Überschrift ' + this.formats.header
-      if (this.formats.blockquote) return 'Zitat'
-      return 'Standard'
-    },
-
-    /* === Suchen & Ersetzen === */
-    toggleSearch(): void {
-      if (this.searchOpen) {
-        this.closeSearch()
-      } else {
-        this.openSearch()
-      }
-    },
-
     openSearch(): void {
       this.searchOpen = true
       void this.$nextTick(() => {
@@ -1724,19 +1612,6 @@ export const documentEditor = defineComponent(() => {
     removeLinkFromPopup(): void {
       this.linkPopupVisible = false
       this.removeLink()
-    },
-
-    runEditorCommand(commandFn: (editor: Editor) => void): void {
-      if (!editor || editor.isDestroyed) return
-      try {
-        commandFn(editor)
-      } catch (error) {
-        console.error('Editor command failed:', error)
-      }
-    },
-
-    isEditorReady(): boolean {
-      return !!editor && !editor.isDestroyed
     },
 
     _bindToolbarCommands(): void {
@@ -2288,100 +2163,8 @@ export const documentEditor = defineComponent(() => {
       this.letterheadId = id
       this.letterheadName = name
       this._metaGeaendert()
-      if (this.ansicht === 'neu') {
-        // Neuer Editor: Seiten, Ränder, Schrift und Briefpapier kommen aus der Satz-Kette
-        this._satzAnwenden()
-        return
-      }
-
-      // Briefkopf-Hintergrund neu rendern
-      const container = document.getElementById('editor-container')
-      if (!container) return
-
-      // Vorhandenes Canvas und HTML-Vorschau entfernen
-      const existingCanvas = container.querySelector('.letterhead-canvas')
-      if (existingCanvas) existingCanvas.remove()
-      this._removeGeneratedLetterhead(container)
-
-      // Editor-Padding + Schrift auf Standard zurücksetzen (WYSIWYG-Fallback)
-      const tiptapEl = container.querySelector<HTMLElement>('.tiptap')
-      if (tiptapEl) {
-        tiptapEl.style.padding = '30mm 25mm 25mm 25mm'
-        tiptapEl.style.fontFamily = 'Arial, Helvetica, sans-serif'
-        tiptapEl.style.fontSize = '11pt'
-      }
-
-      if (!id) return // "Kein Briefpapier" gewählt
-
-      const lhData = this.letterheadsData.find((lh) => lh.id === id)
-      if (!lhData) return
-
-      // Schrift aus dem Briefkopf anwenden (WYSIWYG = Export)
-      if (tiptapEl) {
-        if (lhData.font_family) {
-          tiptapEl.style.fontFamily = `"${lhData.font_family}", Arial, Helvetica, sans-serif`
-        }
-        if (lhData.font_size) {
-          tiptapEl.style.fontSize = `${lhData.font_size}pt`
-        }
-        // Ränder direkt setzen — auch wenn keine Vorschau geladen werden kann
-        tiptapEl.style.padding = `${lhData.margin_top}mm ${lhData.margin_right}mm ${lhData.margin_bottom}mm ${lhData.margin_left}mm`
-      }
-
-      const margins: LetterheadMargins = {
-        top: lhData.margin_top,
-        right: lhData.margin_right,
-        bottom: lhData.margin_bottom,
-        left: lhData.margin_left,
-      }
-
-      if (lhData.kind === 'generated') {
-        // Generierter Briefkopf: HTML-Vorschau statt pdfjs-Overlay
-        void this._renderGeneratedLetterhead(lhData.preview_url, margins)
-        return
-      }
-
-      const MandariEditor = window.MandariEditor
-      if (!MandariEditor?.renderLetterhead) return
-
-      void MandariEditor.renderLetterhead({
-        pdfUrl: lhData.pdf_url,
-        container: container,
-        opacity: 0.25,
-        margins,
-      })
-    },
-
-    async _renderGeneratedLetterhead(previewUrl: string, margins: LetterheadMargins): Promise<void> {
-      const container = document.getElementById('editor-container')
-      if (!container || !previewUrl) return
-
-      this._removeGeneratedLetterhead(container)
-
-      try {
-        const response = await fetch(previewUrl)
-        if (!response.ok) return
-        const html = await response.text()
-
-        const wrapper = document.createElement('div')
-        wrapper.className = 'letterhead-html-preview'
-        wrapper.style.padding = `12mm ${margins.right}mm 0 ${margins.left}mm`
-        wrapper.innerHTML = html
-        container.insertBefore(wrapper, container.firstChild)
-
-        // Inhalt rückt unter den Briefkopf: oberes Padding reduzieren
-        const tiptapEl = container.querySelector<HTMLElement>('.tiptap')
-        if (tiptapEl) {
-          tiptapEl.style.padding = `6mm ${margins.right}mm ${margins.bottom}mm ${margins.left}mm`
-        }
-      } catch {
-        // Vorschau ist optional — Fehler still ignorieren
-      }
-    },
-
-    _removeGeneratedLetterhead(container: Element): void {
-      const existing = container.querySelector('.letterhead-html-preview')
-      if (existing) existing.remove()
+      // Seiten, Ränder, Schrift und Briefpapier kommen aus der Satz-Kette
+      this._satzAnwenden()
     },
 
     async changeStatus(newStatus: string): Promise<void> {
@@ -2959,9 +2742,14 @@ export const documentEditor = defineComponent(() => {
     get mitImDokument(): string {
       if (!this.collabEnabled) return ''
       return this.collabUsers
+        .filter((person) => !this.binIch(person))
         .map((person) => person.name)
-        .filter((name) => name !== this.collabUserName)
         .join(', ')
+    },
+
+    /** Über die Kennung, weil zwei Personen gleich heißen können (ältere Fenster melden nur den Namen) */
+    binIch(person: CollabUser): boolean {
+      return person.id ? person.id === config.membershipId : person.name === this.collabUserName
     },
 
     /** Initialen einer Person in der Leiste der Mitarbeitenden („Anna Beispiel“ → „AB“) */
@@ -3466,9 +3254,7 @@ export const documentEditor = defineComponent(() => {
 
     /** Leiste „Vorschlag x von y“: beim Prüfen oder wenn ein Vorschlag aktiv ist */
     get pruefLeisteSichtbar(): boolean {
-      return (
-        this.ansicht === 'neu' && this.offeneVorschlaege.length > 0 && (this.pruefen || this.vorschlagPosition >= 0)
-      )
+      return this.offeneVorschlaege.length > 0 && (this.pruefen || this.vorschlagPosition >= 0)
     },
 
     _zuVorschlag(comment: InlineComment): void {
@@ -3585,12 +3371,12 @@ export const documentEditor = defineComponent(() => {
 
     // ---- Seitenansicht mit echten Seiten (Satz-Kette, Issue #1584) ----
 
-    /** Satz-Steuerung für den (neu erzeugten) Editor anlegen; nur im neuen Editor */
+    /** Satz-Steuerung für den (neu erzeugten) Editor anlegen */
     _satzStarten(): void {
       satz?.beenden()
       satz = null
       const rahmen = document.getElementById('editor-container')
-      if (this.ansicht !== 'neu' || !editor || !rahmen || !window.MandariEditor?.satzSteuerung) return
+      if (!editor || !rahmen || !window.MandariEditor?.satzSteuerung) return
       satz = window.MandariEditor.satzSteuerung(editor, rahmen, {
         luecke: SEITEN_LUECKE,
         onSeiten: (seiten, zuHoch) => {
@@ -3646,13 +3432,6 @@ export const documentEditor = defineComponent(() => {
       zahlMerken(SPEICHER_ZOOM, prozent)
       this._zoomAnwenden()
       void this.$nextTick(() => this.randNeuAnordnen())
-    },
-
-    zoomSchritt(richtung: 1 | -1): void {
-      const aktuell = this.zoomProzent
-      const naechste =
-        richtung > 0 ? ZOOM_STUFEN.find((z) => z > aktuell) : [...ZOOM_STUFEN].reverse().find((z) => z < aktuell)
-      if (naechste) this.zoomSetzen(naechste)
     },
 
     _seiteMelden(): void {
@@ -3727,7 +3506,6 @@ export const documentEditor = defineComponent(() => {
 
     /** Nach jeder Änderung (gebündelt): Gliederung und Kommentare am Rand nachführen */
     _nachAenderung(): void {
-      if (this.ansicht !== 'neu') return
       if (nachAenderungTimer) window.clearTimeout(nachAenderungTimer)
       nachAenderungTimer = window.setTimeout(() => {
         nachAenderungTimer = null
@@ -3739,7 +3517,6 @@ export const documentEditor = defineComponent(() => {
 
     /** Karten am Rand neben ihre Textstelle setzen (nur Desktop, nur wenn der Rand sichtbar ist) */
     randNeuAnordnen(): void {
-      if (this.ansicht !== 'neu') return
       if (randFrame) window.cancelAnimationFrame(randFrame)
       randFrame = window.requestAnimationFrame(() => {
         randFrame = null

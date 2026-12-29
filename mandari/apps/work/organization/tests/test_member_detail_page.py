@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
 Rendering der Mitglied-Detailseite (Hotspot-Zerlegung, Issue #174):
-Die Seite besteht aus `member_detail.html` und den Partials unter
-`work/organization/partials/_member_*.html`; Bestätigungen laufen über `$bestaetigtAbsenden` (`confirmAction`)
+Die Seite besteht aus `work/organization/neu/mitglied.html` und den Abschnitten
+`_mitglied_*.html` daneben; Bestätigungen laufen über `$bestaetigtAbsenden` (`confirmAction`)
 statt `onsubmit="confirm(…)"`, das Vereidigungs-Formular über Alpine statt `onchange`.
 """
 
@@ -52,18 +52,18 @@ def test_member_detail_renders_partials_without_inline_handlers(
 
     assert response.status_code == 200
     assert "Rollen verwalten" in html
-    assert "Effektive Berechtigungen" in html
+    assert 'id="rechte-titel"' in html
     assert 'name="action" value="update_sworn_in"' in html
     assert '@change="$el.form.submit()"' in html
     assert "Mitglied deaktivieren" in html
     assert "$bestaetigtAbsenden({title: 'Mitglied entfernen'" in html
-    assert "Keine Kommune verknüpft" in html
+    assert "sobald die Organisation mit einer Kommune verknüpft ist" in html
 
     used = {t.name for t in response.templates if t.name}
-    assert "work/organization/partials/_member_permissions.html" in used
-    assert "work/organization/partials/_member_committees.html" in used
-    assert "work/organization/partials/_member_actions.html" in used
-    assert "work/organization/partials/_member_guest_access.html" not in used
+    assert "work/organization/neu/_mitglied_rechte.html" in used
+    assert "work/organization/neu/_mitglied_gremien.html" in used
+    assert "work/organization/neu/_mitglied_aktionen.html" in used
+    assert "work/organization/neu/_mitglied_gast.html" not in used
     assert_templates_clean(response, "work/organization/")
     assert not re.search(r"<c-[a-z]", html)
 
@@ -81,9 +81,9 @@ def test_member_detail_for_guest_shows_share_overview(org: Any, admin: Any, make
     assert "Was sieht dieser Gast?" in html
     assert "Dieser Gast hat aktuell keine Freigaben" in html
     assert "Rollen verwalten" not in html
-    assert "Effektive Berechtigungen" not in html
+    assert 'id="rechte-titel"' not in html
     used = {t.name for t in response.templates if t.name}
-    assert "work/organization/partials/_member_guest_access.html" in used
+    assert "work/organization/neu/_mitglied_gast.html" in used
     assert_templates_clean(response, "work/organization/")
 
 
@@ -98,4 +98,4 @@ def test_member_detail_read_only_for_viewer(org: Any, admin: Any, member: Any, c
     assert "Aktionen</h2>" not in html
     assert "Rollen</h2>" in html
     used = {t.name for t in response.templates if t.name}
-    assert "work/organization/partials/_member_actions.html" not in used
+    assert "work/organization/neu/_mitglied_aktionen.html" not in used

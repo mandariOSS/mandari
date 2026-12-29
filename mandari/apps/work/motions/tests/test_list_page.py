@@ -66,11 +66,9 @@ def test_list_page_provides_json_config_and_no_inline_script(
         assert len(INLINE_SCRIPT_RE.findall(html)) <= len(INLINE_SCRIPT_RE.findall(baseline.content.decode()))
 
     used_templates = {t.name for t in response.templates if t.name}
-    for partial in ("_folder_sidebar", "_list_filters", "_grid_view", "_table_view", "_folder_modal"):
-        assert f"work/motions/partials/{partial}.html" in used_templates, partial
     # Zahlen stehen als Satz im Seitenkopf statt in Kennzahl-Kacheln (Issue #851)
     assert "cotton/ui/kpi_tile.html" not in used_templates
-    assert 'data-testid="dokumente-stand"' in html
+    assert 'data-testid="dokumente-kopf"' in html
 
 
 @pytest.mark.django_db

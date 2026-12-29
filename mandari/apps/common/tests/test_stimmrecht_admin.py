@@ -136,8 +136,6 @@ def test_rollenverwaltung_zeigt_admin_rolle_ohne_stimmrecht(org: Any, make_membe
     from django.urls import reverse
 
     admin = make_member(org, [], is_admin=True, email="verwaltung@example.org")
-    org.work_new_design = True
-    org.save(update_fields=["work_new_design"])
     antwort = client_for(admin.user).get(reverse("work:roles", kwargs={"org_slug": org.slug}))
     assert antwort.status_code == 200
     assert "Alle Berechtigungen außer Stimmrecht" in antwort.content.decode()

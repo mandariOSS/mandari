@@ -1,14 +1,12 @@
 {% extends "work/base_work.html" %}
 {% load befehle %}
 {% comment %}
-Mein Profil › Sichtbarkeit und Kontakt im neuen Erscheinungsbild (Issue #951, Teilpaket 4): ein Formular mit Abschnitten
+Mein Profil › Sichtbarkeit und Kontakt (Issue #951, Teilpaket 4): ein Formular mit Abschnitten
 statt vier Kästen, Kontrollkästchen statt handgebauter Schalter, der bevorzugte Kontaktweg als ruhige Auswahl. Felder
-wie bisher (bio, show_email, show_phone, preferred_contact, contact_signal). Kontext: ProfileVisibilityView; die bisherige
-Seite bleibt work/profile/visibility.html.
+wie bisher (bio, show_email, show_phone, preferred_contact, contact_signal). Kontext: ProfileVisibilityView.
 {% endcomment %}
 
 {% block page_title %}Sichtbarkeit und Kontakt{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Mein Profil" dicht data-testid="profil-kopf" />

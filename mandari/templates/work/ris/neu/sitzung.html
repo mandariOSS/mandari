@@ -1,17 +1,15 @@
 {% extends "work/base_work.html" %}
 {% comment %}
-Sitzung eines Gremiums im neuen Erscheinungsbild (Issues #852, #853): Kopf mit Termin, Ort und einer Hauptaktion
+Sitzung eines Gremiums (Issues #852, #853): Kopf mit Termin, Ort und einer Hauptaktion
 („Sitzung vorbereiten“ mit meetings.prepare), Tagesordnung mit allen Vorlagen je Punkt und je Punkt „Für die
 Fraktion“ (Position, Notizen), daneben Vorbereitungsstand und Dokumente der Fraktion, Niederschrift und Teilnahme der
 Öffentlichkeit aus denselben Bausteinen wie Insight in der dichten Fassung (pages/meetings/_protocol_card.html,
 _broadcast_card.html mit ``dicht``: Abschnitte ohne Rahmen, Textlinks statt weiterer Hauptaktionen), die übrigen
 Sitzungsdateien als Dokumentzeilen (c-insight.document-row), Gremien und Angaben. Die Tagesordnung zeigt wie Insight
-keine gelöschten und von Session zurückgenommenen Punkte. Kontext: apps/work/ris/neu.sitzung; die bisherige Seite
-bleibt work/ris/meeting_detail.html.
+keine gelöschten und von Session zurückgenommenen Punkte. Kontext: apps/work/ris/neu.sitzung.
 {% endcomment %}
 
 {% block page_title %}{% if meeting %}{{ meeting.get_display_name|truncatechars:50 }}{% else %}Sitzung{% endif %}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 {% block brotkrumen_aktuell %}{% if meeting %}<c-insight.brotkrume>{{ meeting.get_display_name|truncatechars:60 }}{% if meeting.start %}, {{ meeting.start|date:"d.m.Y" }}{% endif %}</c-insight.brotkrume>{% endif %}{% endblock %}
 
 {% block work_header %}

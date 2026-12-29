@@ -1,13 +1,12 @@
 {% extends "work/base_work.html" %}
 {% load befehle %}
 {% comment %}
-Einstellungen › Verwaltung › Einreichung im neuen Erscheinungsbild (Issue #951, #40): Stand der Verbindung zur
+Einstellungen › Verwaltung › Einreichung (Issue #951, #40): Stand der Verbindung zur
 Verwaltung als Punkt mit Text, Verbindung trennen (Rückfrage), Token hinterlegen und eingereichte Anträge. Formulare,
-Felder und Grenzen wie bisher (work/organization/ris_settings.html). Kontext: OrganizationRisSettingsView.
+Felder und Grenzen wie bisher. Kontext: OrganizationRisSettingsView.
 {% endcomment %}
 
 {% block page_title %}Einreichung{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Einreichung bei der Verwaltung" dicht />

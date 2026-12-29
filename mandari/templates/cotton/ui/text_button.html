@@ -3,7 +3,7 @@
 Textbutton ohne Rahmen für kleine Inline-Aktionen in Panels und Listen.
   <c-ui.text-button variant="primary|danger|muted" icon="plus" type="button|submit" @click="…">Eintrag</c-ui.text-button>
 Alle weiteren Attribute (@click, title, hx-*) werden durchgereicht.
-``dicht`` (Issue #944) für Arbeitsflächen im neuen Rahmen: im Aussehen von c-ui.textlink (14 px), mit ``icon`` wie Button variant="ghost" von shadcn/ui, 32 px hoch als Zielfläche, im Fließtext inline. Ohne ``dicht`` bleibt das Markup gleich.
+``dicht`` (Issue #944) für Arbeitsflächen: im Aussehen von c-ui.textlink (14 px), mit ``icon`` wie Button variant="ghost" von shadcn/ui, 32 px hoch als Zielfläche, im Fließtext inline. Ohne ``dicht`` bleibt das Markup gleich.
   <c-ui.text-button dicht type="submit" variant="danger">Zurückziehen</c-ui.text-button>
   <c-ui.text-button dicht @click="offen = !offen" ::aria-expanded="offen.toString()">Bearbeiten</c-ui.text-button>
 {% endcomment %}

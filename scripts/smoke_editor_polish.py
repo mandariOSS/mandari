@@ -10,17 +10,17 @@ Prüft:
   Einfügen-Gruppe mit Seitenumbruch, Suchen&Ersetzen, Überlauf-Menü)
 - Statusleiste (Wörter/Zeichen/Seite/Speicherstatus)
 - Suchen&Ersetzen-Panel, Tabellen-Kontextleiste, Link-Dialog/-Popover
-- WYSIWYG: Briefkopf-Ränder + Schrift im Template-CSS (inkl. Fallback)
-- letterheads_json enthält Schrift-Felder
+- WYSIWYG: Ränder und Schrift des Briefkopfs in den Satz-Daten der Seitenansicht (inkl. Fallback)
 - Editor-Bundle enthält die neuen Funktionen
 - Manueller Seitenumbruch im PDF-Export (2 Seiten) und DOCX-Export (w:br page)
-- Bestehende Hooks unverändert (Kommentare, Share, Status, KI, Versionen,
-  Etappe-1/2-Sidebar-Panels)
+- Menüs und Panels (Kommentare, Details, Aufgaben, KI, Verlauf, Teilen, Status)
 """
 
 import base64
 import io
+import json
 import os
+import re
 import secrets
 import sys
 import tempfile
@@ -115,20 +115,19 @@ resp = client.get(f"{DOCS}/{motion.id}/")
 check("Editor-Seite 200", resp.status_code == 200, f"got {resp.status_code}")
 html = resp.content.decode()
 
-check("Formatvorlagen-Dropdown (styleLabel)", 'x-text="styleLabel"' in html)
-check("Formatvorlage: Standard", 'data-editor-cmd="paragraph"' in html)
-check("Durchgestrichen-Button", 'data-editor-cmd="strike"' in html)
-check("Hervorheben-Button", 'data-editor-cmd="highlight"' in html)
+check("Absatzformat-Menü", all(f"absatzformat('{art}')" in html for art in ("p", "h1", "h2", "h3")))
+check("Durchgestrichen", "befehl('strike')" in html)
+check("Hervorheben", "befehl('highlight')" in html)
 check(
     "Ausrichtungs-Buttons (4x)",
-    all(f'data-editor-value="{v}"' in html for v in ("left", "center", "right", "justify")),
+    all(f"befehl('align', 0, '{v}')" in html for v in ("left", "center", "right", "justify")),
 )
-check("Seitenumbruch-Button", 'data-editor-cmd="pageBreak"' in html)
-check("Link-Button (Dialog)", "openLinkDialog()" in html)
-check("Suchen&Ersetzen-Button", "toggleSearch()" in html)
-check("Überlauf-Menü (…)", 'data-lucide="more-horizontal"' in html)
-check("Tooltips mit Kürzeln (Strg+B)", "Fett (Strg+B)" in html)
-check("Tooltip Seitenumbruch (Strg+Enter)", "Seitenumbruch (Strg+Enter)" in html)
+check("Seitenumbruch-Button", "befehl('pageBreak')" in html)
+check("Link-Dialog erreichbar", "openLinkDialog" in html)
+check("Suchen und Ersetzen im Menü", "ausMenue('openSearch')" in html)
+check("Überlauf-Menü (…)", "wzVerborgen.includes(" in html and 'data-lucide="ellipsis"' in html)
+check("Tooltips mit Kürzeln (Strg+B)", 'data-tipp="Fett" data-kuerzel="Strg+B"' in html)
+check("Tooltip Seitenumbruch (Strg+Enter)", 'data-tipp="Seitenumbruch" data-kuerzel="Strg+Enter"' in html)
 
 # --- 2. Suchen & Ersetzen Panel --------------------------------------------------
 print("=== 2. Suchen & Ersetzen ===")
@@ -139,13 +138,13 @@ check("Groß-/Kleinschreibung-Toggle", "searchMatchCase" in html)
 check("Treffer x/y", "searchCurrent + '/' + searchTotal" in html)
 check("Strg+F-Handler", "openSearch()" in bundle and "_globalKeydownHandler" in bundle)
 
-# --- 3. Statusleiste --------------------------------------------------------------
-print("=== 3. Statusleiste ===")
-check("Statusleiste vorhanden", 'id="editor-statusbar"' in html)
-check("Wörter in Statusleiste", 'x-text="wordCount"' in html)
-check("Zeichen in Statusleiste", 'x-text="charCount"' in html)
-check("Seite x/y in Statusleiste", 'x-text="currentPage"' in html and 'x-text="pageCount"' in html)
-check("Speicherstatus (Speichert…)", "Speichert…" in html)
+# --- 3. Umfang, Seite und Speicherstand -------------------------------------------
+print("=== 3. Umfang, Seite und Speicherstand ===")
+check("Wörter", 'x-text="wordCount"' in html)
+check("Zeichen", 'x-text="charCount"' in html)
+check("Seite x von y", 'x-text="currentPage"' in html and 'x-text="pageCount"' in html)
+check("Zu einer Seite springen", "ausMenue('zurSeite', nr)" in html)
+check("Speicherstatus (Speichert …)", "Speichert …" in html)
 check("Speicherstatus (Gespeichert)", "'Gespeichert ' + lastSaved" in html)
 check("Online-Teilnehmer angebunden", "collabUsers.length + ' online'" in html)
 
@@ -166,9 +165,21 @@ check("Strg+S-Handler", "toLowerCase() === 's'" in bundle)
 
 # --- 6. WYSIWYG: Ränder/Schrift aus dem Briefkopf ----------------------------------
 print("=== 6. WYSIWYG-Ränder ===")
+
+
+def konfiguration(seite: str) -> dict:
+    treffer = re.search(r'id="document-editor-config" type="application/json">(.*?)</script>', seite, re.S)
+    return json.loads(treffer[1]) if treffer else {}
+
+
+def raender(satz: dict) -> tuple:
+    return tuple(satz.get("raender", {}).get(seite) for seite in ("oben", "rechts", "unten", "links"))
+
+
 # Ohne Briefkopf: Fallback-Werte
-check("Fallback-Ränder (30/25/25/25)", "padding: 30mm 25mm 25mm 25mm" in html)
-check("Fallback-Schrift (11pt)", "font-size: 11pt" in html)
+ohne = konfiguration(html).get("satzOhne", {})
+check("Fallback-Ränder (30/25/25/25)", raender(ohne) == (30, 25, 25, 25), str(raender(ohne)))
+check("Fallback-Schrift (11pt)", ohne.get("schrift", {}).get("groesse_pt") == 11)
 
 lh = OrganizationLetterhead.objects.create(
     organization=org,
@@ -187,11 +198,15 @@ motion.save(update_fields=["letterhead"])
 resp = client.get(f"{DOCS}/{motion.id}/")
 check("Editor mit Briefkopf 200", resp.status_code == 200, f"got {resp.status_code}")
 html_lh = resp.content.decode()
-check("Briefkopf-Ränder im CSS", "padding: 45mm 20mm 30mm 25mm" in html_lh)
-check("Briefkopf-Schriftgröße im CSS", "font-size: 12pt" in html_lh)
-check("Briefkopf-Schriftart im CSS", '"Georgia", Arial, Helvetica, sans-serif' in html_lh)
-check("letterheads_json: font_family", '"font_family": "Georgia"' in html_lh)
-check("letterheads_json: font_size", '"font_size": 12' in html_lh)
+satz = next((e["satz"] for e in konfiguration(html_lh).get("letterheads", []) if e["id"] == str(lh.id)), {})
+check("Ränder des Briefkopfs", raender(satz) == (45, 20, 30, 25), str(raender(satz)))
+check("Schriftgröße des Briefkopfs", satz.get("schrift", {}).get("groesse_pt") == 12)
+ohne_schrift = ohne.get("schrift", {}).get("schluessel")
+check(
+    "Schriftart des Briefkopfs",
+    satz.get("schrift", {}).get("schluessel") not in (None, ohne_schrift),
+    str(satz.get("schrift")),
+)
 
 # --- 7. Bundle enthält neue Funktionen ----------------------------------------------
 print("=== 7. Editor-Bundle ===")
@@ -227,25 +242,20 @@ check("DOCX enthält Seitenumbruch (w:br page)", 'w:type="page"' in body_xml)
 body_text = "\n".join(p.text for p in doc.paragraphs)
 check("DOCX enthält beide Absätze", "Seite eins" in body_text and "Seite zwei" in body_text)
 
-# --- 9. Bestehende Hooks unverändert --------------------------------------------------
-print("=== 9. Bestehende Hooks ===")
-check("Kommentar-Tab", "sidebarTab === 'comments'" in html_lh)
-check("Details-Panel (Etappe 1)", "sidebarTab === 'details'" in html_lh)
-check("Aufgaben-Panel (Etappe 1)", "sidebarTab === 'tasks'" in html_lh)
-check("KI-Tab", "sidebarTab === 'ai'" in html_lh)
-check("Versionen-Tab", "sidebarTab === 'history'" in html_lh)
+# --- 9. Menüs und Panels ---------------------------------------------------------------
+print("=== 9. Menüs und Panels ===")
+for panel in ("kommentare", "details", "aufgaben", "ki", "verlauf"):
+    check(f"Panel {panel}", f"panelOeffnen('{panel}')" in html_lh)
 check("Share-Modal", "showShareModal" in html_lh)
-# Menüpunkte rufen changeStatus über das Menü auf (dann('changeStatus', …), CSP-Build #172)
-check("Statuswechsel", "changeStatus(" in html_lh or "'changeStatus'" in html_lh)
+check("Statuswechsel", "ausMenue('ablaufStatus', 'internal_review')" in html_lh and "changeStatus(" in bundle)
 check("KI-Aktionen", "aiAction(" in bundle)
 check("Versionen laden", "loadRevisions()" in bundle)
 check("Kommentar-Marks-Handler", "_handleMarkClick" in bundle)
 check("Bild-Modal", "showImageModal" in html_lh)
 check("Tabellen-Dropdown (Toolbar)", "editor-table-cmd" in html_lh)
 
-# Toolbar-Kommandos, die es vorher schon gab, sind weiterhin verdrahtet
 for cmd in ("bold", "italic", "underline", "bulletList", "orderedList", "taskList", "undo", "redo", "horizontalRule"):
-    check(f"Toolbar-Kommando {cmd}", f'data-editor-cmd="{cmd}"' in html_lh)
+    check(f"Kommando {cmd}", f"befehl('{cmd}')" in html_lh)
 
 # --- Ergebnis ---------------------------------------------------------------------------
 print()

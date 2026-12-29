@@ -3,7 +3,7 @@
 JSON-Darstellungen der Sitzungsvorbereitung (Issue #160, Service-Layer).
 
 Reine Funktionen ohne Datenbankzugriff: Sie bilden Modelle auf die Strukturen ab, die
-die API-Antworten, die Echtzeit-Broadcasts und die Alpine-Komponente ``preparationApp``
+die API-Antworten, die Echtzeit-Broadcasts und die Alpine-Komponente ``vorbereitung``
 (``frontend/alpine/prepare-meeting.ts``) erwarten. Werden von Views und Services
 gemeinsam genutzt, damit Antwort und Broadcast identisch bleiben.
 """
@@ -373,7 +373,7 @@ def serialize_calendar_event(meeting: OParlMeeting, org_slug: str) -> dict[str, 
 
 
 # ---------------------------------------------------------------------------
-# Vorbereitungsseite: Konfiguration der Alpine-Komponente ``preparationApp``
+# Vorbereitungsseite: Konfiguration der Alpine-Komponente ``vorbereitung``
 # ---------------------------------------------------------------------------
 
 
@@ -415,7 +415,7 @@ def serialize_prepared_item(
     entry: PreparedItem, index: int, data: PreparationData, membership: Membership | None = None
 ) -> dict[str, Any]:
     """
-    Ein TOP mit allen Sektionen für ``preparationApp`` (Feldnamen sind Vertrag mit dem Frontend).
+    Ein TOP mit allen Sektionen für ``vorbereitung`` (Feldnamen sind Vertrag mit dem Frontend).
 
     ``membership`` ist das Mitglied, für das die Seite entsteht: Der Titel eines als Redebeitrag verknüpften
     Dokuments erscheint nur mit dessen aktuellem Zugriff (ohne Angabe nie).

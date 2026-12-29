@@ -222,7 +222,7 @@ check(
 )
 check("Beschlussvorschlag vorbelegt", "geschützten Radweg zu planen" in page and "Abschnitt Nord bis 2027" in page)
 check("Begründung vorbelegt", "gefährlichste Abschnitt" in page)
-check("Finanzielle Auswirkungen erkannt", "80.000 Euro" in page and "Abschnitte aus dem Dokument übernommen" in page)
+check("Finanzielle Auswirkungen erkannt", "80.000 Euro" in page and "stammen aus den Abschnitten des Dokuments" in page)
 check("Zielgremien der Verwaltung wählbar", "Bauausschuss" in page and str(committee.id) in page)
 
 sections = ris_submission.extract_sections("<p>Nur ein Absatz ohne Struktur.</p>")

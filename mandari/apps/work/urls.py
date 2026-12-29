@@ -549,12 +549,6 @@ urlpatterns = [
         motions_views.MotionSubmitToAdministrationView.as_view(),
         name="document_submit_ris",
     ),
-    # Briefkopf-Vorschau im Editor (generierter Briefkopf)
-    path(
-        "<slug:org_slug>/documents/letterheads/<uuid:letterhead_id>/preview/",
-        motions_views.LetterheadEditorPreviewView.as_view(),
-        name="document_letterhead_editor_preview",
-    ),
     # Briefkopf-PDF (nie über /media/, siehe apps/work/files.py)
     path(
         "<slug:org_slug>/documents/letterheads/<uuid:letterhead_id>/file/",

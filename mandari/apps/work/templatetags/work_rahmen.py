@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Template-Tags des neuen Rahmens von Work (Issue #852).
+Template-Tags des Rahmens von Work (Issue #852).
 
 ``{% merken "name" %}…{% endmerken %}`` gibt seinen Inhalt aus und legt ihn zusätzlich als Variable ``name`` ab
-(Leerraum zusammengefasst). ``work/base_work_neu.html`` merkt sich so den Seitentitel aus dem Block ``page_title``
+(Leerraum zusammengefasst). ``work/base_work.html`` merkt sich so den Seitentitel aus dem Block ``page_title``
 und zeigt ihn als letzte Brotkrume, wenn der Rahmen die Seite nicht selbst kennt (Detail- und Formularseiten). Die
 rund 70 Seiten brauchen dafür keine eigene Angabe; wer eine andere Krume will, überschreibt ``brotkrumen_aktuell``.
 

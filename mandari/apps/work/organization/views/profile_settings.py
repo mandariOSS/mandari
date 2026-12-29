@@ -25,21 +25,18 @@ from apps.work.notifications.models import (
     NotificationType,
     preference_hint,
 )
-from apps.work.rahmen import NeueVorlageMixin
 
 from .. import selectors, services
 
 
-class ProfileNotificationsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class ProfileNotificationsView(WorkViewMixin, TemplateView):
     """Notification preferences within profile tabs."""
 
-    template_name = "work/profile/notifications.html"
-    neue_vorlage = "work/profile/neu/benachrichtigungen.html"
+    template_name = "work/profile/neu/benachrichtigungen.html"
     permission_required = "dashboard.view"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = None
         context["active_tab"] = "notifications"
 
         prefs = services.ensure_notification_preferences(self.membership)
@@ -105,16 +102,14 @@ class ProfileNotificationsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         return redirect("work:profile_notifications", org_slug=self.organization.slug)
 
 
-class ProfileAbsenceView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class ProfileAbsenceView(WorkViewMixin, TemplateView):
     """Absence management within profile tabs."""
 
-    template_name = "work/profile/absence.html"
-    neue_vorlage = "work/profile/neu/abwesenheit.html"
+    template_name = "work/profile/neu/abwesenheit.html"
     permission_required = "dashboard.view"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = None
         context["active_tab"] = "absence"
         context.update(selectors.absence_context(self.organization, self.membership, timezone.now().date()))
         context["available_deputies"] = sortiert(

@@ -400,9 +400,9 @@ check(
     row_titles[parent_idx + 1] == ("Änderung: Radweg beidseitig", True),
 )
 check("Einrückungs-Icon im HTML", "corner-down-right" in html)
-check("Tracker im HTML (Pipeline-Punkt mit Tooltip)", 'title="Interne Absprache"' in html)
-check("Themen-Chip im HTML", ">Verkehr</span>" in html)
-check("Progress-Spalte im HTML", "1/2" in html)
+check("Stand als Text in der Zeile", "<span>Auf Tagesordnung</span>" in html)
+check("Themen in der Zeile", "</span>Verkehr</span>" in html)
+check("Fortschritt der Checkliste in der Zeile", "Checkliste 1 von 2" in html)
 check("Stats in Beratung", resp.context["stats"]["in_consultation"] >= 1)
 check(
     "Änderungsantrag nicht separat paginiert",

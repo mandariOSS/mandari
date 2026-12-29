@@ -1,26 +1,22 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Prüfskript für das neue Work-Design im Browser (``scripts/pruefe_work_design.py``, Issue #884).
+Prüfskript für die Oberfläche von Work im Browser (``scripts/pruefe_work_design.py``, Issue #884).
 
-Derselbe Ablauf wie vor dem Ausrollen (docs/WORK.md#3-neues-design-in-work-ausrollen), verkleinert für das CI: Demo aufbauen, alle fünf
-Rollen anmelden, die Work-Seiten über die sichtbaren Links erkunden, je Seite am Handy (390 px) und breit (1440 px)
-messen – einmal mit eingeschaltetem und einmal mit ausgeschaltetem Schalter. Danach steht der Schalter wieder wie
-vorher. Es darf keinen Serverfehler, keinen toten Link, keine Fehler in der Konsole und keinen seitlichen Überlauf
-geben; Gast und Mitglied erreichen keine Seiten, die ihnen nicht zustehen. Leerflächen meldet das Skript zur
-Sichtung, hier zählen sie nicht.
+Derselbe Ablauf wie gegen Demo und Staging (docs/WORK.md#3-oberfläche-von-work-prüfen), verkleinert für das CI: Demo
+aufbauen, alle fünf Rollen anmelden, die Work-Seiten über die sichtbaren Links erkunden, je Seite am Handy (390 px)
+und breit (1440 px) messen. Es darf keinen Serverfehler, keinen toten Link, keine Fehler in der Konsole und keinen
+seitlichen Überlauf geben; Gast und Mitglied erreichen keine Seiten, die ihnen nicht zustehen. Leerflächen meldet das
+Skript zur Sichtung, hier zählen sie nicht.
 
-Danach die Abnahme von #951 wie ``--gestaltung-pflicht``: Vorsitz und Gast erkunden mit eingeschaltetem Schalter alle
-erreichbaren Work-Seiten bei 1.280 px (der Vorsitz sieht jede Seite außer den Gastansichten). Jede Seite im neuen
-Rahmen muss ``data-gestaltung="neu"`` tragen; eine neue Seite, die ihr bisheriges Markup im neuen Rahmen zeigt, fällt so
-vor dem Merge auf statt erst bei der Sichtung. Beides läuft in einem Test, damit die Demo nur einmal entsteht (CI-Zeit,
-#1113).
+Danach erkunden Vorsitz und Gast alle erreichbaren Work-Seiten bei 1.280 px (der Vorsitz sieht jede Seite außer den
+Gastansichten): Jede steht im Rahmen von Work (``work/base_work.html``). Beides läuft in einem Test, damit die Demo nur
+einmal entsteht (CI-Zeit, #1113).
 """
 
 from __future__ import annotations
 
 import base64
 import importlib.util
-import json
 import sys
 from io import StringIO
 from pathlib import Path
@@ -33,8 +29,6 @@ from django.core.management import call_command
 from apps.accounts.models import User
 from apps.common.demo_daten import DEMO_ORG_SLUG, DEMO_USERS
 from apps.tenants.models import Organization
-from apps.work import design_schalter
-from apps.work.rahmen import neues_design
 from insight_core.models import TileCache
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -50,8 +44,8 @@ NICHT_FUER = {
 }
 #: Befunde, die das CI ablehnt (Leerflächen bewertet die Abnahme an Bildern aus der Demo)
 HARTE_BEFUNDE = {"Serverfehler", "Toter Link", "JS-Ausnahme", "Konsole", "Ressource", "Überlauf", "Anmeldung"}
-#: Höchstens so viele Seiten je Rolle bei der Gestaltungspflicht; wer die Grenze erreicht, wäre nicht vollständig geprüft
-MAX_SEITEN_PFLICHT = 200
+#: Höchstens so viele Seiten je Rolle im zweiten Durchgang; wer die Grenze erreicht, wäre nicht vollständig geprüft
+MAX_SEITEN = 200
 
 
 def _skript() -> ModuleType:
@@ -90,77 +84,54 @@ def kacheln_lokal(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(TileCache, "get_tile", classmethod(lambda cls, z, x, y: (KACHEL, "image/png")))
 
 
-def _schalten(aktion: str, org: str) -> str:
-    """Wie der Verwaltungsbefehl work_neues_design, im Testprozess (dieselbe Datenbank wie der Live-Server)."""
-    organisation = Organization.objects.get(slug=org)
-    if aktion == "status":
-        return json.dumps({org: neues_design(organisation)})
-    design_schalter.setzen(organisation, aktion == "an")
-    return ""
-
-
 @pytest.mark.usefixtures("kacheln_lokal")
-def test_alle_rollen_mit_schalter_an_und_aus(browser: Any, live_server: Any, demo: Organization) -> None:
+def test_alle_rollen(browser: Any, live_server: Any, demo: Organization) -> None:
     zugaenge = [skript.Zugang(rolle, DEMO_USERS[rolle]["email"], PASSWORT) for rolle in skript.ROLLEN]
     laeufe = skript.pruefen(
         live_server.url,
         DEMO_ORG_SLUG,
         zugaenge,
-        schalter="beide",
-        schalten=_schalten,
         breiten=(390, 1440),
         max_seiten=8,
         browser=browser,
         protokoll=lambda _: None,
     )
 
-    assert [(lauf.rolle, lauf.schalter) for lauf in laeufe] == [
-        (rolle, zustand) for zustand in ("an", "aus") for rolle in skript.ROLLEN
-    ]
-    # Der Schalter steht danach wieder wie in der Demo (an)
-    assert neues_design(Organization.objects.get(slug=DEMO_ORG_SLUG)) is True
-
+    assert [lauf.rolle for lauf in laeufe] == list(skript.ROLLEN)
     text, _ = skript.zusammenfassen(laeufe)
     harte = [b for lauf in laeufe for b in lauf.befunde if b.art in HARTE_BEFUNDE]
     assert not harte, text
     for lauf in laeufe:
-        assert lauf.erreichbar, f"{lauf.rolle} (Schalter {lauf.schalter}) erreicht keine Seite"
+        assert lauf.erreichbar, f"{lauf.rolle} erreicht keine Seite"
         verboten = [p for p in lauf.erreichbar for teil in NICHT_FUER.get(lauf.rolle, ()) if teil in p]
         assert not verboten, f"{lauf.rolle} erreicht {verboten}"
     vorsitz = next(lauf for lauf in laeufe if lauf.rolle == "vorsitz")
     assert len(vorsitz.erreichbar) == 8, "Der Vorsitz erreicht mehr Seiten, als der Test prüft"
-    # Seiten ohne neue Gestaltung: Start ist neu gestaltet; mit ausgeschaltetem Schalter zählt nichts
-    assert f"/work/{DEMO_ORG_SLUG}/" in vorsitz.neu_gestaltet
-    assert "Seiten ohne neue Gestaltung (Adressmuster, alle Rollen):" in text
-    for lauf in laeufe:
-        if lauf.schalter == "aus":
-            assert not lauf.neu_gestaltet and not lauf.ohne_neue_gestaltung, lauf.rolle
 
-    _jede_seite_im_neuen_rahmen_neu_gestaltet(browser, live_server.url)
+    _jede_seite_im_rahmen(browser, live_server.url)
 
 
-def _jede_seite_im_neuen_rahmen_neu_gestaltet(browser: Any, basis: str) -> None:
-    """Wie ``pruefe_work_design.py --gestaltung-pflicht``: Seiten im neuen Rahmen ohne neue Gestaltung sind Fehler."""
+def _jede_seite_im_rahmen(browser: Any, basis: str) -> None:
+    """Vorsitz und Gast: alle erreichbaren Seiten laden ohne Serverfehler und stehen im Rahmen von Work."""
     zugaenge = [skript.Zugang(rolle, DEMO_USERS[rolle]["email"], PASSWORT) for rolle in ("vorsitz", "gast")]
     laeufe = skript.pruefen(
         basis,
         DEMO_ORG_SLUG,
         zugaenge,
         breiten=(1280,),
-        max_seiten=MAX_SEITEN_PFLICHT,
-        # Die Kennzeichnung hängt an der Vorlage: eine Seite je Adressmuster genügt (halbiert die Laufzeit)
+        max_seiten=MAX_SEITEN,
+        # Der Rahmen hängt an der Vorlage: eine Seite je Adressmuster genügt (halbiert die Laufzeit)
         je_muster=1,
         browser=browser,
         protokoll=lambda _: None,
     )
-    text, _ = skript.zusammenfassen(laeufe, gestaltung_pflicht=True)
+    text, _ = skript.zusammenfassen(laeufe)
     for lauf in laeufe:
         assert lauf.erreichbar, f"{lauf.rolle} erreicht keine Seite\n{text}"
-        assert len(lauf.erreichbar) < MAX_SEITEN_PFLICHT, f"{lauf.rolle} erreicht mehr Seiten, als der Test prüft"
-        assert not [b for b in lauf.befunde if b.art in ("Serverfehler", "Anmeldung")], text
+        assert len(lauf.erreichbar) < MAX_SEITEN, f"{lauf.rolle} erreicht mehr Seiten, als der Test prüft"
+        assert not [b for b in lauf.befunde if b.art in ("Serverfehler", "Anmeldung", "Ohne Rahmen")], text
     vorsitz = next(lauf for lauf in laeufe if lauf.rolle == "vorsitz")
-    assert len(vorsitz.neu_gestaltet) > 40, f"Der Vorsitz erreicht zu wenige Seiten im neuen Rahmen\n{text}"
-    assert skript.ohne_neue_gestaltung(laeufe) == [], text
+    assert len(vorsitz.erreichbar) > 40, f"Der Vorsitz erreicht zu wenige Seiten\n{text}"
 
 
 #: Hauptbereich über die ganze Breite (1.920 px) mit einem Kopfband; ``{inhalt}`` steht darunter

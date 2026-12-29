@@ -60,9 +60,8 @@ def stadt(org: Any, monkeypatch: pytest.MonkeyPatch) -> Musterstadt:
     monkeypatch.setattr("insight_core.services.search_service.get_search_service", lambda: FakeSuche())
     stadt = baue_musterstadt()
     org.body = stadt.body
-    org.work_new_design = True
     org.ai_enabled = True
-    org.save(update_fields=["body", "work_new_design", "ai_enabled"])
+    org.save(update_fields=["body", "ai_enabled"])
     return stadt
 
 
@@ -275,8 +274,6 @@ def test_ohne_javascript_eigene_seite_get_fuehrt_zur_suche(
 
     seite = client.post(adresse, {"frage": "Welche Sitzungen finden diese Woche statt?"}).content.decode()
     assert "<html" in seite and "KI-Recherche" in seite and "Zur Suche" in seite
-    # Im neuen Erscheinungsbild wie die übrigen Seiten (Kopfband, Zahl der Seiten ohne Umstellung: 0, Issue #951)
-    assert 'data-gestaltung="neu"' in seite
 
     zurueck = client.get(adresse)
     assert zurueck.status_code == 302 and zurueck["Location"] == reverse(
@@ -435,23 +432,6 @@ def test_live_suche_prueft_das_fragefeld_nicht(
     client.get(suche, {"q": "R"}, headers={"HX-Request": "true"})
     assert aufrufe == []
     assert 'id="ki-starten"' in client.get(suche, {"q": "Radweg"}).content.decode() and len(aufrufe) == 1
-
-
-def test_im_bisherigen_rahmen_fuehrt_die_frage_zur_suche(
-    org: Any, stadt: Musterstadt, mitglied: Any, client_for: Any, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    fake = anbieter(monkeypatch, *_sitzungen_dieser_woche())
-    org.work_new_design = False
-    org.save(update_fields=["work_new_design"])
-
-    antwort = client_for(mitglied.user).post(
-        reverse("work:ris_frage", kwargs={"org_slug": org.slug}),
-        {"frage": "Welche Sitzungen finden diese Woche statt?"},
-    )
-
-    assert antwort.status_code == 302
-    assert antwort["Location"] == reverse("work:ris_search", kwargs={"org_slug": org.slug})
-    assert fake.aufrufe == []
 
 
 def _ueberlappende_fragen(

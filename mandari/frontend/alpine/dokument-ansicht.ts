@@ -1,14 +1,14 @@
 /**
  * Dokumentansicht der Rahmen (templates/components/document_viewer.html): Zustand und Rahmen für die Vorschau.
  *
- * Insight (`insightShell`), Work (`workRahmen`) und der bisherige Work-Rahmen (`workAltRahmen`) halten denselben
+ * Insight (`insightShell`) und Work (`workRahmen`) halten denselben
  * Zustand; `openDoc(url, name, meta, quelle)` öffnet die Ansicht, `closeDoc` schließt sie. Der CSP-Build von Alpine
  * wertet an einem `<iframe>` keine Ausdrücke aus (Issue #172). Deshalb legt `x-data="dokumentRahmen"` das iframe
  * selbst an, sobald `docViewerUrl` gesetzt ist, und meldet das Laden zurück.
  */
 
 import { defineComponent } from '../js/alpine/component'
-import { gemerktLesen, gemerktSchreiben, iframeSteuerung } from '../js/alpine/csp-helfer'
+import { iframeSteuerung } from '../js/alpine/csp-helfer'
 
 /** Nach dieser Zeit ohne Ladeereignis zeigt die Dokumentansicht einen Fehler statt eines Ladekreises. */
 export const DOC_TIMEOUT_MS = 30_000
@@ -74,23 +74,5 @@ export const dokumentRahmen = defineComponent(() => ({
     })
     this.$watch('docViewerUrl', zeigen)
     zeigen(ansicht.docViewerUrl)
-  },
-}))
-
-/** Bisheriger Work-Rahmen (templates/work/base_work_alt.html): Seitenleiste und Dokumentansicht. */
-export const workAltRahmen = defineComponent(() => ({
-  sidebarOpen: false,
-  sidebarCollapsed: gemerktLesen('sidebarCollapsed') === 'true',
-  ...dokumentAnsichtZustand({ quelle: false }),
-
-  init() {
-    this.$watch('sidebarCollapsed', (wert: boolean) => gemerktSchreiben('sidebarCollapsed', String(wert)))
-  },
-
-  /** Seitenleiste am Handy schließen, Fokus zurück auf den Menüknopf. */
-  leisteSchliessen() {
-    if (!this.sidebarOpen) return
-    this.sidebarOpen = false
-    ;(this.$refs.menuButton as HTMLElement | undefined)?.focus()
   },
 }))

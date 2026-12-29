@@ -5,9 +5,9 @@ Neuer Antragseditor im Browser (Teil von #856, Prototyp E1+E2).
 - Kopfzeile mit Menü und Ablaufleiste, Kommentare am Rand neben ihrer Stelle, Antworten am Rand, Speichern
 - Ablauf über die vorhandenen Funktionen: Zur Abstimmung geben (Status + Zustimmungsanfragen), Zustimmen,
   Fassung freigeben, Einreichen (Status „Eingereicht“) – der Text bleibt dabei unverändert
-- Menüs per Tastatur, Weg zurück zur bisherigen Ansicht, Kommentare am Handy als Blatt, axe ohne schwere Befunde
+- Menüs per Tastatur, Kommentare am Handy als Blatt, axe ohne schwere Befunde
 
-Der Schalter „Neues Erscheinungsbild“ (Organization.work_new_design, #852) ist für die Organisation eingeschaltet. Der Live-Server spricht kein WebSocket: Der Editor läuft im Solo-Modus wie in tests_e2e/test_editor.py.
+Der Live-Server spricht kein WebSocket: Der Editor läuft im Solo-Modus wie in tests_e2e/test_editor.py.
 """
 
 from __future__ import annotations
@@ -36,12 +36,6 @@ INHALT = (
 )
 DESKTOP = {"width": 1440, "height": 900}
 FAILING = ("critical", "serious")
-
-
-@pytest.fixture(autouse=True)
-def neues_design(db: Any, org: Any) -> None:
-    org.work_new_design = True
-    org.save(update_fields=["work_new_design"])
 
 
 def _mitglied(make_member: Any, org: Any, email: str, permissions: list[str]) -> Any:
@@ -215,7 +209,7 @@ class TestNeuerEditor:
         assert inhalt(antrag) == text_vorher
         assert MotionComment.objects.filter(motion=antrag, mark_id=uuid.UUID(MARK_ID), is_resolved=False).exists()
 
-    def test_menues_tastatur_und_bisherige_ansicht(
+    def test_menues_tastatur_und_details(
         self, page: Any, live_server: Any, login: Any, autorin: Any, org: Any, antrag: Motion
     ) -> None:
         page.set_viewport_size(DESKTOP)
@@ -238,18 +232,12 @@ class TestNeuerEditor:
         expect(gliederung).to_contain_text("Beschlussvorschlag")
         expect(gliederung).to_contain_text("Begründung")
 
-        # Details als Bereich rechts, dann zurück zur bisherigen Ansicht
+        # Details als Bereich rechts
         leiste.get_by_role("menuitem", name="Datei").click()
         page.get_by_role("menu", name="Datei").get_by_role("menuitem", name="Details und Zuständigkeit").click()
         expect(page.locator(".ke-panel")).to_contain_text("Federführung")
         page.locator(".ke-panel").get_by_role("button", name="Schließen").click()
         expect(page.locator(".ke-panel")).to_be_hidden()
-
-        leiste.get_by_role("menuitem", name="Ansicht").click()
-        page.get_by_role("menu", name="Ansicht").get_by_role("menuitem", name="Bisherige Ansicht").click()
-        page.wait_for_url("**?ansicht=bisher")
-        wait_for_bundle(page)
-        expect(page.locator(".editor-sidebar")).to_have_count(1)
 
     def test_handy_kommentare_als_blatt(
         self, page: Any, live_server: Any, login: Any, autorin: Any, org: Any, antrag: Motion, axe: Any

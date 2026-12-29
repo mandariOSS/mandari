@@ -44,12 +44,8 @@ async function setzen(): Promise<void> {
     content: inhaltEl.innerHTML,
     // Vorlagen in Session: Dokument aus festen Abschnitten mit gesperrten Überschriften (frontend/editor/vorlage.ts)
     extensions: konfig.vorlage
-      ? [
-          dokumentStarterKit(false, true),
-          ...vorlagenErweiterungen(),
-          ...dokumentErweiterungen({ satz: true, placeholder: '' }),
-        ]
-      : [dokumentStarterKit(), ...dokumentErweiterungen({ satz: true, placeholder: '' })],
+      ? [dokumentStarterKit(false, true), ...vorlagenErweiterungen(), ...dokumentErweiterungen({ placeholder: '' })]
+      : [dokumentStarterKit(), ...dokumentErweiterungen({ placeholder: '' })],
   })
   const satz = new SatzSteuerung(editor, rahmen, { luecke: 0, druck: true })
   const ergebnis = await satz.setzen(konfig)

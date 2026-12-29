@@ -1,9 +1,9 @@
 {% extends "work/base_work.html" %}
 {% load befehle %}
 {% comment %}
-Einstellungen › Dokumente › Übersicht im neuen Erscheinungsbild (Issue #951): Dokumenttypen, Vorlagen und Briefköpfe
+Einstellungen › Dokumente › Übersicht (Issue #951): Dokumenttypen, Vorlagen und Briefköpfe
 als Listen mit Linien (Zeilen aus work/motions/settings/neu/_*.html), Themen als Weg zur Themenliste. Links, Löschen
-mit Rückfrage und Rechte wie bisher (work/organization/documents.html); der Hinweiskasten wird der Satz im Kopfband.
+mit Rückfrage und Rechte wie bisher; der Hinweiskasten wird der Satz im Kopfband.
 Seit Issue #1230 die einzige Übersicht: Die Dokumenteinstellungen (document_settings) leiten hierher weiter, ihr
 Abschnitt „Erscheinungsbild“ steht hier und verweist für Logo und Farben auf Organisation › Profil. Seit Issue #1820
 die Frist des Papierkorbs (Formular nur mit organization.edit, sonst der Stand).
@@ -11,7 +11,6 @@ Kontext: OrganizationDocumentsView.
 {% endcomment %}
 
 {% block page_title %}Dokumente{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Dokumente" dicht />

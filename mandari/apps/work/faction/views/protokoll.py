@@ -2,10 +2,9 @@
 """
 Seite einer Fraktionssitzung nach der Sitzung nach dem Muster (Issue #1071, Schritt 3): Protokoll, Abschluss, Absage.
 
-Über :class:`FactionMeetingDetailView`, wenn der Schalter der Organisation an ist und die Sitzung abgeschlossen oder
-abgesagt ist. Geschrieben wird über die bisherigen Aktionen (``FactionActionView``), das Panel des TOPs und die Notizen
-der Sitzungsansicht (``FactionSessionActionView``). Antworten der Aktionen für das Dokument rendert
-:func:`dokument_html`, wenn die Anfrage von dieser Seite kommt (``X-Work-Gestaltung: neu``).
+Über :class:`FactionMeetingDetailView`, wenn die Sitzung abgeschlossen oder abgesagt ist. Geschrieben wird über die
+Aktionen der Sitzung (``FactionActionView``), das Panel des TOPs und die Notizen der Sitzungsansicht
+(``FactionSessionActionView``). Antworten der Aktionen für das Dokument rendert :func:`dokument_html`.
 Fachlogik in :mod:`apps.work.faction.protokoll`.
 """
 

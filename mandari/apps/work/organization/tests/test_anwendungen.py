@@ -51,10 +51,7 @@ def test_nur_mit_recht(anbieter: None, org: Any, make_member: Any, client_for: A
     assert client_for(mitglied.user).get(_url(org)).status_code == 403
 
 
-@pytest.mark.parametrize("neu", [True, False])
-def test_anlegen(anbieter: None, org: Any, bearbeitung: Any, client_for: Any, neu: bool) -> None:
-    org.work_new_design = neu
-    org.save(update_fields=["work_new_design"])
+def test_anlegen(anbieter: None, org: Any, bearbeitung: Any, client_for: Any) -> None:
     client = client_for(bearbeitung.user)
     seite = client.get(_url(org))
     assert seite.status_code == 200
@@ -95,11 +92,8 @@ def test_profilseite_widerruft(anbieter: None, org: Any, bearbeitung: Any, clien
     ).application
     h.access_token(app, bearbeitung.user, scope=catalog.WORK_LESEN)
     sicherheit = reverse("work:security", kwargs={"org_slug": org.slug})
-    for neu in (True, False):
-        org.work_new_design = neu
-        org.save(update_fields=["work_new_design"])
-        html = client_for(bearbeitung.user).get(sicherheit).content.decode()
-        assert 'data-testid="verbundene-liste"' in html and "Fraktions-App" in html, neu
-        assert "Registriert von Organisation Fraktion Test" in html
+    html = client_for(bearbeitung.user).get(sicherheit).content.decode()
+    assert 'data-testid="verbundene-liste"' in html and "Fraktions-App" in html, True
+    assert "Registriert von Organisation Fraktion Test" in html
     with override_settings(OIDC_PROVIDER_ENABLED=False):
         assert "verbundene-liste" not in client_for(bearbeitung.user).get(sicherheit).content.decode()

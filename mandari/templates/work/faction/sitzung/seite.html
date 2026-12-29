@@ -1,14 +1,13 @@
 {% extends "work/base_work.html" %}
 {% load django_vite %}
 {% comment %}
-Sitzungsansicht der laufenden Fraktionssitzung (Issue #874, hinter dem Schalter der Organisation).
+Sitzungsansicht der laufenden Fraktionssitzung (Issue #874).
 Kontext: apps.work.faction.views.session.seiten_kontext. Alpine-Komponenten in frontend/alpine/faction-session.ts
 (Seite, Unterlagen, Beschluss, Anwesenheit) und frontend/alpine/session-notes.ts (Notizen), registriert im
 Editor-Bundle frontend/editor/index.ts. TOP-Panel, „Sitzung bearbeiten“ und die Löschdialoge stehen in _verwalten.html.
 {% endcomment %}
 
 {% block page_title %}{{ meeting.title }}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block brotkrumen_aktuell %}<c-insight.brotkrume>{{ meeting.title }}</c-insight.brotkrume>{% endblock %}
 

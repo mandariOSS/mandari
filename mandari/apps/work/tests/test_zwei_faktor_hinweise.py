@@ -57,12 +57,7 @@ def mitglied(org: Organization, make_member: Any) -> Membership:
 
 @pytest.mark.usefixtures("durchsetzung")
 class TestEmpfehlungAufStart:
-    @pytest.mark.parametrize("neues_design", [False, True])
-    def test_ohne_zweiten_faktor_erscheint_die_empfehlung(
-        self, mitglied: Membership, client_for: Any, neues_design: bool
-    ) -> None:
-        mitglied.organization.work_new_design = neues_design
-        mitglied.organization.save(update_fields=["work_new_design"])
+    def test_ohne_zweiten_faktor_erscheint_die_empfehlung(self, mitglied: Membership, client_for: Any) -> None:
         html = start(client_for(mitglied.user), mitglied.organization)
         assert html.count(BAND) == 1
         assert EMPFEHLUNG in html

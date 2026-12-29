@@ -8,7 +8,6 @@ alles andere 32–36 px (Maße der Arbeitsflächen).
 {% endcomment %}
 
 {% block page_title %}Anfrage beantworten{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Anfrage beantworten" dicht data-testid="anfrage-kopf"
@@ -19,7 +18,7 @@ alles andere 32–36 px (Maße der Arbeitsflächen).
 
 {% block work_content %}
 {% if no_body_linked %}
-{% include "work/ris/partials/_no_body_notice_neu.html" %}
+{% include "work/ris/partials/_no_body_notice.html" %}
 {% elif not verfuegbar %}
 <c-rahmen.abschnitt titel="Für Ihre Organisation ausgeschaltet" class="max-w-2xl" data-testid="anfrage-aus">
     <c-rahmen.satz eng>Der Antwortentwurf braucht die KI-Funktionen von mandari Work. Sie sind für Ihre Organisation ausgeschaltet oder das Kontingent steht auf null. Die Verwaltung Ihrer Organisation schaltet sie in den Einstellungen ein.</c-rahmen.satz>

@@ -427,7 +427,6 @@ export const fsTagesordnung = defineComponent(() => {
       void window.htmx.ajax('post', config.actionUrl, {
         target: '#agenda-container',
         swap: 'innerHTML',
-        headers: { 'X-Work-Gestaltung': 'neu' },
         values: { action: 'move_item', item_id: id, offen: offen?.value || '', ...werte },
       })
       if (!tastatur) this.ansage = 'TOP verschoben.'

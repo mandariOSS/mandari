@@ -4,11 +4,9 @@ Fraktionssitzung vor der Sitzung nach dem Muster (Issue #1071, Schritt 2): Planu
 
 Geprüft wird:
 
-- Schalter und Zustände: Entwurf, geplant und eingeladen zeigen die neue Seite; laufend bleibt die Sitzungsansicht,
-  abgeschlossen und abgesagt zeigen die Seite nach der Sitzung (test_sitzung_protokoll); ``?ansicht=bisher`` führt
-  zurück.
-- Keine Funktion fällt weg: Jede Aktion der bisherigen Seite (Aktionen, Dialoge, Links) ist für jede Rolle auf der
-  neuen Seite erreichbar (Hauptansicht oder „Tagesordnung bearbeiten“). Ausnahmen mit Begründung.
+- Zustände: Entwurf, geplant und eingeladen zeigen diese Seite; laufend zeigt die Sitzungsansicht, abgeschlossen und
+  abgesagt die Seite nach der Sitzung (test_sitzung_protokoll).
+- Alle Aktionen des Vorsitzes stehen auf der Hauptansicht oder unter „Tagesordnung bearbeiten“.
 - Rollen: Vorsitz plant und lädt ein, Mitglieder sehen die Einladung und antworten, Nicht-Vereidigte sehen vom
   nichtöffentlichen Teil nur die Zahl (auch in den Antworten der Aktionen).
 - Versandergebnis je Person: verschickt, ohne nichtöffentlichen Teil, nicht verschickt mit Grund.
@@ -17,7 +15,6 @@ Geprüft wird:
 
 from __future__ import annotations
 
-import json
 import re
 import smtplib
 from datetime import timedelta
@@ -25,7 +22,6 @@ from typing import Any
 from unittest import mock
 
 import pytest
-from django.contrib.messages import get_messages
 from django.urls import reverse
 from django.utils import timezone
 
@@ -36,8 +32,7 @@ from apps.work.notifications.models import Notification, NotificationType
 
 pytestmark = pytest.mark.django_db
 
-NEU = "work/faction/neu/vorbereiten.html"
-ALT = "work/faction/detail.html"
+VORLAGE = "work/faction/neu/vorbereiten.html"
 NOE_TITEL = "Grundstücksangelegenheit Flurstück 12"
 ERKLAERUNG = (
     "Diese Punkte sehen nur vereidigte Mitglieder mit Zugriff auf den nichtöffentlichen Teil. Zugang gibt der Vorsitz."
@@ -46,7 +41,6 @@ ERKLAERUNG = (
 
 @pytest.fixture
 def welt(org: Organization, make_member: Any) -> dict[str, Any]:
-    Organization.objects.filter(pk=org.pk).update(work_new_design=True)
     org.refresh_from_db()
     vorsitz = make_member(org, [], email="vera@example.org", is_admin=True)
     vorsitz.is_sworn_in = True
@@ -121,18 +115,13 @@ def _html(antwort: Any) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Was eine Seite anbietet: Aktionen, Dialoge, Links
+# Was eine Seite anbietet: Aktionen und Dialoge
 # ---------------------------------------------------------------------------
 
 _AKTION_HX = re.compile(r"""["']action["']\s*:\s*["'](\w+)["']""")
 _AKTION_FELD = re.compile(r"""name=["']action["'][^>]*value=["'](\w+)["']""")
-_AKTION_BIND = re.compile(r"""itemMode === 'add' \? '(\w+)' : '(\w+)'""")
-# Dialoge öffnen per $dispatch, im neuen Rahmen auch über Menü und Panel (menue.melden, weiterAn; CSP-Build #172)
+# Dialoge öffnen per $dispatch oder über Menü und Panel (menue.melden, weiterAn; CSP-Build #172)
 _EREIGNIS = re.compile(r"""(?:\$dispatch|melden|weiterAn)\(\s*'(open-[a-z-]+)'""")
-_LINK = re.compile(r"""href=["'](/work/[^"'?#]+)""")
-#: TOP anlegen je Teil: bisher Dialog mit Sichtbarkeit, neu Formular mit festem Feld oder Auswahl
-_ANLEGEN_ALT = re.compile(r"""open-add-item',\s*\{\s*visibility:\s*'(public|internal)'""")
-_ANLEGEN_NEU = re.compile(r"""name="visibility" value="(public|internal)"|<option value="(public|internal)">""")
 
 
 def _inhalt(html: str) -> str:
@@ -141,86 +130,21 @@ def _inhalt(html: str) -> str:
 
 
 def _funktionen(html: str) -> set[str]:
-    """Aktionen (Formulare, hx-vals, Dialoge der Komponente), geöffnete Dialoge und Links der Seite."""
+    """Aktionen (Formulare, hx-vals) und geöffnete Dialoge der Seite."""
     teil = _inhalt(html).replace("&quot;", '"').replace("&#x27;", "'").replace("&#39;", "'")
     funktionen = {f"aktion:{a}" for a in _AKTION_HX.findall(teil)}
     funktionen |= {f"aktion:{a}" for a in _AKTION_FELD.findall(teil)}
-    for paar in _AKTION_BIND.findall(teil):
-        funktionen |= {f"aktion:{a}" for a in paar}
-    funktionen |= {f"dialog:{e}" for e in _EREIGNIS.findall(teil)}
-    funktionen |= {f"link:{pfad}" for pfad in _LINK.findall(teil)}
-    funktionen |= {f"anlegen:{v}" for v in _ANLEGEN_ALT.findall(teil)}
-    funktionen |= {f"anlegen:{a or b}" for a, b in _ANLEGEN_NEU.findall(teil)}
-    return funktionen
+    return funktionen | {f"dialog:{e}" for e in _EREIGNIS.findall(teil)}
 
 
-#: Was die bisherige Seite anders anbot, mit Begründung
-AUSNAHMEN = {
-    # TOP ändern direkt in der Liste (Aktion edit_item) statt über den Dialog
-    "dialog:open-edit-item",
-    # TOP vorschlagen im Formular über der Tagesordnung (Aktion propose) statt über den Dialog
-    "dialog:open-proposal",
-    # Mitglieder: die lesende Tagesordnung lädt sich nach Panel-Aktionen per GET neu statt per refresh_agenda
-    "aktion:refresh_agenda",
-}
-
-
-def _vergleich(welt: dict[str, Any], client_for: Any, rolle: str) -> list[str]:
-    client = client_for(welt[rolle].user)
-    alt = client.get(_adresse(welt), {"ansicht": "bisher"})
-    neu = client.get(_adresse(welt))
-    bearbeiten = client.get(_adresse(welt), {"ansicht": "tagesordnung"})
-    assert alt.status_code == neu.status_code == 200
-    assert ALT in [t.name for t in alt.templates]
-    assert NEU in [t.name for t in neu.templates]
-    vorher = _funktionen(_html(alt))
-    nachher = _funktionen(_html(neu)) | _funktionen(_html(bearbeiten))
-    ausnahmen = set(AUSNAHMEN)
-    # TOP anlegen: Verwaltende über die Zeile „TOP hinzufügen“ je Teil statt über den Dialog. Für Mitglieder gilt die
-    # Ausnahme nur, wenn jeder Teil (öffentlich, nichtöffentlich), den der Dialog bot, als Formular da ist.
-    if rolle == "vorsitz" or {f for f in vorher if f.startswith("anlegen:")} <= nachher:
-        ausnahmen.add("dialog:open-add-item")
-    return sorted(vorher - nachher - ausnahmen)
-
-
-def test_funktionen_erkennen() -> None:
-    html = (
-        '<main><form><input type="hidden" name="action" value="invite"></form>'
-        '<button hx-vals=\'{"action": "move_item"}\'></button>'
-        "<input x-bind:value=\"itemMode === 'add' ? 'add_item' : 'edit_item'\">"
-        "<button @click=\"$dispatch('open-item-panel', { id: '1' })\"></button>"
-        '<a href="/work/x/faction/?time=all">x</a></main>'
-    )
-    assert _funktionen(html) == {
-        "aktion:invite",
-        "aktion:move_item",
-        "aktion:add_item",
-        "aktion:edit_item",
-        "dialog:open-item-panel",
-        "link:/work/x/faction/",
-    }
-
-
-@pytest.mark.parametrize("rolle", ["vorsitz", "rat", "sachkundig"])
-@pytest.mark.parametrize("zustand", ["draft", "planned", "invited"])
-def test_keine_funktion_der_bisherigen_seite_entfaellt(
-    welt: dict[str, Any], client_for: Any, rolle: str, zustand: str
-) -> None:
-    meeting = welt["meeting"]
-    meeting.status = zustand
-    meeting.invitation_sent = zustand == "invited"
-    meeting.invitation_sent_at = timezone.now() if zustand == "invited" else None
-    meeting.rsvp_enabled = True
-    meeting.save()
-    fehlt = _vergleich(welt, client_for, rolle)
-    assert not fehlt, f"{rolle}/{zustand}: {fehlt}"
-
-
-def test_bestand_zeigt_was_der_vergleich_pruefen_soll(welt: dict[str, Any], client_for: Any) -> None:
-    """Die bisherige Seite bietet im Bestand wirklich Einladen, Verschieben, Vorschläge und Löschen an."""
-    alt = _funktionen(_html(_seite(welt, client_for, "vorsitz", ansicht="bisher")))
+def test_vorsitz_hat_alle_aktionen(welt: dict[str, Any], client_for: Any) -> None:
+    funktionen = _funktionen(_html(_seite(welt, client_for, "vorsitz")))
+    funktionen |= _funktionen(_html(_seite(welt, client_for, "vorsitz", ansicht="tagesordnung")))
+    funktionen |= _funktionen(_html(_seite(welt, client_for, "vorsitz", top=str(welt["haupt"].pk))))
     erwartet = {
         "aktion:invite",
+        "aktion:add_item",
+        "aktion:edit_item",
         "aktion:move_item",
         "aktion:accept_proposal",
         "aktion:reject_proposal",
@@ -231,20 +155,20 @@ def test_bestand_zeigt_was_der_vergleich_pruefen_soll(welt: dict[str, Any], clie
         "dialog:open-item-panel",
         "dialog:open-add-sub",
     }
-    assert erwartet <= alt, erwartet - alt
+    assert erwartet <= funktionen, erwartet - funktionen
 
 
 # ---------------------------------------------------------------------------
-# Zustände und Schalter
+# Zustände
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
     "status,vorlage",
     [
-        ("draft", NEU),
-        ("planned", NEU),
-        ("invited", NEU),
+        ("draft", VORLAGE),
+        ("planned", VORLAGE),
+        ("invited", VORLAGE),
         ("ongoing", "work/faction/sitzung/seite.html"),
         ("completed", "work/faction/neu/protokoll.html"),
         ("cancelled", "work/faction/neu/protokoll.html"),
@@ -256,12 +180,6 @@ def test_zustaende(welt: dict[str, Any], client_for: Any, status: str, vorlage: 
     assert vorlage in namen
 
 
-def test_rueckweg_und_schalter(welt: dict[str, Any], client_for: Any) -> None:
-    assert ALT in [t.name for t in _seite(welt, client_for, "vorsitz", ansicht="bisher").templates]
-    Organization.objects.filter(pk=welt["org"].pk).update(work_new_design=False)
-    assert ALT in [t.name for t in _seite(welt, client_for, "vorsitz").templates]
-
-
 # ---------------------------------------------------------------------------
 # Rollen
 # ---------------------------------------------------------------------------
@@ -269,7 +187,7 @@ def test_rueckweg_und_schalter(welt: dict[str, Any], client_for: Any) -> None:
 
 def test_vorsitz_planung(welt: dict[str, Any], client_for: Any) -> None:
     html = _html(_seite(welt, client_for, "vorsitz"))
-    assert 'data-gestaltung="neu"' in html and 'data-modus="planung"' in html
+    assert 'data-modus="planung"' in html
     assert "Noch nicht eingeladen." in html and "Jetzt einladen …" in html
     assert "Tagesordnung" in html and "4 TOPs, davon 1 nichtöffentlich" in html
     assert "Radweg am Musterweg" in html and "Aufnehmen" in html
@@ -309,17 +227,9 @@ def test_nicht_vereidigt_sieht_vom_noe_teil_nur_die_zahl(welt: dict[str, Any], c
     assert 'data-testid="fs-gesperrt"' in html and "Nichtöffentlicher Teil, 1 TOP" in html
     assert "TOP vorschlagen" in html and 'value="propose"' in html
     assert "Ihr Vorschlag „Radweg am Musterweg“ wartet auf Genehmigung." in html
-
-
-def test_bisherige_ansicht_erklaert_den_gesperrten_teil(welt: dict[str, Any], client_for: Any) -> None:
-    """Wie die neue Seite: warum gesperrt und wer Zugang gibt (Issue #855); Vereidigte brauchen die Erklärung nicht."""
-    gesperrt = _html(_seite(welt, client_for, "sachkundig", ansicht="bisher"))
-    assert "Gesperrte Information" in gesperrt and ERKLAERUNG in gesperrt
-    assert NOE_TITEL not in gesperrt
-    vereidigt = _html(_seite(welt, client_for, "rat", ansicht="bisher"))
+    # Vereidigte brauchen die Erklärung nicht (Issue #855)
+    vereidigt = _html(_seite(welt, client_for, "rat"))
     assert NOE_TITEL in vereidigt and ERKLAERUNG not in vereidigt
-    # Dieselbe Erklärung auf der neuen Seite
-    assert ERKLAERUNG in _html(_seite(welt, client_for, "sachkundig"))
 
 
 @pytest.mark.parametrize(
@@ -336,11 +246,9 @@ def test_erklaerung_stimmt_bei_jedem_grund_der_sperre(
     person = make_member(welt["org"], rechte, email="gesperrt@example.org")
     person.is_sworn_in = vereidigt
     person.save(update_fields=["is_sworn_in"])
-    client = client_for(person.user)
-    for anfrage in ({}, {"ansicht": "bisher"}):
-        html = _html(client.get(_adresse(welt), anfrage))
-        assert ERKLAERUNG in html and NOE_TITEL not in html, anfrage
-        assert "keine Vereidigung" not in html and "nachtragen" not in html, anfrage
+    html = _html(client_for(person.user).get(_adresse(welt)))
+    assert ERKLAERUNG in html and NOE_TITEL not in html
+    assert "keine Vereidigung" not in html and "nachtragen" not in html
 
 
 def test_tagesordnung_vererbt_ihren_formularen_keine_aktion(welt: dict[str, Any], client_for: Any) -> None:
@@ -348,13 +256,11 @@ def test_tagesordnung_vererbt_ihren_formularen_keine_aktion(welt: dict[str, Any]
     htmx vererbt hx-vals und lässt es vor Formularfeldern gelten: Am Container schickte „TOP hinzufügen“ refresh_agenda
     statt add_item, der TOP ging verloren (Issue #855). Den Ablauf im Browser prüft tests_e2e/test_fraktion_einladung_ablauf.py.
     """
-    client = client_for(welt["vorsitz"].user)
-    for ansicht in ("tagesordnung", "bisher"):
-        html = _html(client.get(_adresse(welt), {"ansicht": ansicht}))
-        container = re.search(r'<div id="agenda-container"[^>]*>', html)
-        assert container is not None and "hx-" not in container.group(), ansicht
-        ausloeser = re.search(r'<div hidden[^>]*hx-trigger="agenda-refresh from:body"[^>]*>', html)
-        assert ausloeser is not None and 'hx-target="#agenda-container"' in ausloeser.group(), ansicht
+    html = _html(_seite(welt, client_for, "vorsitz", ansicht="tagesordnung"))
+    container = re.search(r'<div id="agenda-container"[^>]*>', html)
+    assert container is not None and "hx-" not in container.group()
+    ausloeser = re.search(r'<div hidden[^>]*hx-trigger="agenda-refresh from:body"[^>]*>', html)
+    assert ausloeser is not None and 'hx-target="#agenda-container"' in ausloeser.group()
 
 
 def test_nicht_vereidigter_vorsitz_auch_in_der_antwort_der_aktion(
@@ -364,26 +270,21 @@ def test_nicht_vereidigter_vorsitz_auch_in_der_antwort_der_aktion(
     client = client_for(verwaltung.user)
     seite = _html(client.get(_adresse(welt)))
     assert 'data-modus="planung"' in seite and NOE_TITEL not in seite and 'data-testid="fs-gesperrt"' in seite
-    antwort = client.post(
-        _aktion(welt), {"action": "refresh_agenda"}, HTTP_HX_REQUEST="true", HTTP_X_WORK_GESTALTUNG="neu"
-    )
+    antwort = client.post(_aktion(welt), {"action": "refresh_agenda"}, HTTP_HX_REQUEST="true")
     assert antwort.status_code == 200
     teil = _html(antwort)
     assert 'class="fs-tops"' in teil and NOE_TITEL not in teil and 'data-testid="fs-gesperrt"' in teil
 
 
-def test_aktion_antwortet_je_seite(welt: dict[str, Any], client_for: Any) -> None:
+def test_aktion_antwortet_mit_der_tagesordnung(welt: dict[str, Any], client_for: Any) -> None:
     client = client_for(welt["vorsitz"].user)
     neu = client.post(
         _aktion(welt),
         {"action": "add_item", "title": "Presse", "visibility": "public", "offen": str(welt["haupt"].pk)},
         HTTP_HX_REQUEST="true",
-        HTTP_X_WORK_GESTALTUNG="neu",
     )
     assert neu.status_code == 200 and "Presse" in _html(neu) and 'class="fs-tops"' in _html(neu)
     assert f'id="d-{welt["haupt"].pk}"' in _html(neu)  # der offene TOP bleibt offen
-    alt = client.post(_aktion(welt), {"action": "refresh_agenda"}, HTTP_HX_REQUEST="true")
-    assert 'class="fs-tops"' not in _html(alt) and "Öffentlicher TOP" in _html(alt)
 
 
 # ---------------------------------------------------------------------------
@@ -432,73 +333,6 @@ def test_versandfehler_mit_grund(welt: dict[str, Any], client_for: Any) -> None:
     assert "2 von 3 Einladungen versendet, eine nicht." in html and "2 von 3 versendet, 1 nicht." in html
     assert "Nicht versendet" in html and "Der Mailserver hat die Adresse klara@example.org abgelehnt." in html
     assert "zugestellt" not in html.lower() and "nicht verschickt" not in html.lower()
-
-
-@pytest.mark.parametrize("schalter", ["ansicht-bisher", "schalter-aus"])
-def test_bisherige_seite_zeigt_versandergebnis_mit_grund(welt: dict[str, Any], client_for: Any, schalter: str) -> None:
-    """
-    Neu angelegte Organisationen starten mit dem Schalter aus (Issue #855): Dort steht dasselbe Ergebnis, auch nach dem
-    Neuladen, und die Meldung verschweigt die abgelehnte Adresse nicht. Mitglieder sehen weder Ergebnis noch Adresse.
-    """
-    anfrage = {"ansicht": "bisher"} if schalter == "ansicht-bisher" else {}
-    if schalter == "schalter-aus":
-        Organization.objects.filter(pk=welt["org"].pk).update(work_new_design=False)
-    fehler = smtplib.SMTPRecipientsRefused({"klara@example.org": (550, b"unbekannt")})
-
-    def senden(**kwargs: Any) -> bool:
-        if kwargs["to"] == ["klara@example.org"]:
-            raise fehler
-        return True
-
-    client = client_for(welt["vorsitz"].user)
-    with mock.patch("apps.common.mail.send", side_effect=senden):
-        erstversand = client.post(_aktion(welt), {"action": "invite"})
-        aktualisierung = client.post(_aktion(welt), {"action": "invite"})
-    assert [str(m) for m in get_messages(erstversand.wsgi_request)] == [
-        "Einladungen an 2 von 3 Mitgliedern versendet, 1 nicht. Den Grund nennt das Versandergebnis."
-    ]
-    assert [str(m) for m in get_messages(aktualisierung.wsgi_request)][-1] == (
-        "Aktualisierte Einladung an 2 von 3 Mitgliedern versendet, 1 nicht. Den Grund nennt das Versandergebnis."
-    )
-
-    seite = client.get(_adresse(welt), anfrage)
-    assert ALT in [t.name for t in seite.templates]
-    html = _html(seite)
-    assert 'data-testid="fs-versand-bisher"' in html and "2 von 3 versendet, 1 nicht." in html
-    assert "Klara Kopie: Nicht versendet." in html
-    assert "Der Mailserver hat die Adresse klara@example.org abgelehnt." in html
-    assert "ohne nichtöffentlichen Teil" not in html.split("fs-versand-fehler")[1].split("</ul>")[0]
-    assert "zugestellt" not in html.lower()
-
-    mitglied = _html(_seite(welt, client_for, "rat", **anfrage))
-    assert "fs-versand-bisher" not in mitglied and "klara@example.org" not in mitglied
-
-
-def test_bisherige_seite_ohne_erfasstes_ergebnis_ohne_abschnitt(welt: dict[str, Any], client_for: Any) -> None:
-    """Versand vor dieser Erfassung: keine Zahlen, die so aussehen, als sei nichts rausgegangen."""
-    FactionMeeting.objects.filter(pk=welt["meeting"].pk).update(invitation_sent=True, status="invited")
-    assert "fs-versand-bisher" not in _html(_seite(welt, client_for, "vorsitz", ansicht="bisher"))
-
-
-def test_bisherige_seite_weist_vor_der_ersten_einladung_auf_die_testmail_hin(
-    welt: dict[str, Any], client_for: Any, make_member: Any
-) -> None:
-    html = _html(_seite(welt, client_for, "vorsitz", ansicht="bisher"))
-    assert 'data-testid="fs-testmail-bisher"' in html and "Ihre erste Einladung über diesen Versandweg." in html
-    assert "Einstellungen › E-Mail-Versand" in html and 'value="test_invitation"' in html
-    # Darf einladen, sieht die Einstellungen nicht: Hinweis ohne den Weg dorthin
-    einladend = make_member(welt["org"], ["faction.view_public", "faction.invite"], email="einladend@example.org")
-    html = _html(client_for(einladend.user).get(_adresse(welt), {"ansicht": "bisher"}))
-    assert "Ihre erste Einladung über diesen Versandweg." in html and "Einstellungen › E-Mail-Versand" not in html
-    # Darf nicht einladen: kein Hinweis
-    assert "fs-testmail-bisher" not in _html(_seite(welt, client_for, "rat", ansicht="bisher"))
-    # Nach der ersten Einladung der Organisation entfällt er, auch für die nächste Sitzung
-    _einladen(welt, client_for)
-    naechste = FactionMeeting.objects.create(
-        organization=welt["org"], title="Nächste Sitzung", start=timezone.now() + timedelta(days=9), status="planned"
-    )
-    adresse = reverse("work:faction_detail", kwargs={"org_slug": welt["org"].slug, "meeting_id": naechste.pk})
-    assert "fs-testmail-bisher" not in _html(client_for(welt["vorsitz"].user).get(adresse, {"ansicht": "bisher"}))
 
 
 def test_rueckmeldungen_nach_muster(welt: dict[str, Any], client_for: Any) -> None:
@@ -687,18 +521,6 @@ def test_vereidigte_schlagen_auch_nichtoeffentlich_vor(welt: dict[str, Any], cli
     assert vorschlag.visibility == "internal" and vorschlag.proposal_status == "proposed"
 
 
-def test_bisherige_ansicht_bietet_den_nichtoeffentlichen_teil_nur_vereidigten(
-    welt: dict[str, Any], client_for: Any
-) -> None:
-    assert 'id="vorschlag-teil"' not in _html(_seite(welt, client_for, "sachkundig", ansicht="bisher"))
-
-    sachkundig = welt["sachkundig"]
-    sachkundig.is_sworn_in = True
-    sachkundig.save(update_fields=["is_sworn_in"])
-    html = _html(_seite(welt, client_for, "sachkundig", ansicht="bisher"))
-    assert 'id="vorschlag-teil"' in html and 'name="visibility"' in html
-
-
 def test_aufnehmen_legt_den_vorschlag_in_den_gewaehlten_teil(welt: dict[str, Any], client_for: Any) -> None:
     """Wer aufnimmt, ordnet ein: Der TOP steht nie, auch nicht kurz, im öffentlichen Teil (Issue #1160)."""
     _einladen(welt, client_for)
@@ -837,12 +659,6 @@ def test_kalenderdatei(welt: dict[str, Any], client_for: Any) -> None:
     assert antwort.status_code == 200 and antwort["Content-Type"].startswith("text/calendar")
     inhalt = antwort.content.decode()
     assert "BEGIN:VEVENT" in inhalt and NOE_TITEL not in inhalt
-
-
-def test_hx_kopfzeile_ist_json(welt: dict[str, Any], client_for: Any) -> None:
-    html = _html(_seite(welt, client_for, "vorsitz"))
-    kopf = re.search(r"hx-headers='([^']+)'", html)
-    assert kopf and json.loads(kopf.group(1)) == {"X-Work-Gestaltung": "neu"}
 
 
 # ---------------------------------------------------------------------------

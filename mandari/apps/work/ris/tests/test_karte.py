@@ -3,7 +3,7 @@
 Karte der Recherche in Work (Issue #853): Seite und Punkte.
 
 - Die Seite lädt keine Kacheln bei fremden Kartendiensten (früher direkt bei tile.openstreetmap.org), sondern über
-  den Kachel-Proxy von mandari, und enthält kein Inline-Skript mehr – im bisherigen wie im neuen Erscheinungsbild.
+  den Kachel-Proxy von mandari, und enthält kein Inline-Skript mehr.
 - Die Punkte kommen je Ausschnitt und Zeitraum, ohne gelöschte Vorgänge und nur aus den Kommunen der Organisation;
   ohne das Recht „RIS ansehen“ gibt es weder Seite noch Punkte.
 """
@@ -51,11 +51,7 @@ def mitglied(org: Any, make_member: Any, kommune: OParlBody) -> Any:
     return make_member(org, ["ris.view"], email="karte@example.org")
 
 
-@pytest.mark.parametrize("neu", [False, True], ids=["bisher", "neu"])
-def test_seite_ohne_fremde_kacheln_und_ohne_inline_skript(org: Any, mitglied: Any, client_for: Any, neu: bool) -> None:
-    org.work_new_design = neu
-    org.save(update_fields=["work_new_design"])
-
+def test_seite_ohne_fremde_kacheln_und_ohne_inline_skript(org: Any, mitglied: Any, client_for: Any) -> None:
     antwort = client_for(mitglied.user).get(reverse("work:ris_map", kwargs={"org_slug": org.slug}))
 
     html = antwort.content.decode()
@@ -65,7 +61,7 @@ def test_seite_ohne_fremde_kacheln_und_ohne_inline_skript(org: Any, mitglied: An
     assert 'x-data="risKarte"' in html and 'id="ris-karte-config"' in html
     # Das Kartenskript lebt im Bundle (frontend/alpine/ris-karte.ts), nicht mehr in der Seite
     assert "L.tileLayer" not in html and "L.geoJSON" not in html
-    template = "work/ris/neu/karte.html" if neu else "work/ris/map.html"
+    template = "work/ris/neu/karte.html"
     assert template in [t.name for t in antwort.templates]
 
 

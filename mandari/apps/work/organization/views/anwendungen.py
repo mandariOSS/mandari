@@ -60,7 +60,6 @@ class OrganizationApplicationsView(WorkViewMixin, oidc.OwnedApplicationsMixin, T
         overrides = {key: kwargs.pop(key) for key in ("form", "neu") if key in kwargs}
         parent: Any = super()
         context: dict[str, Any] = parent.get_context_data(**kwargs)
-        context["active_nav"] = "organization"
         context["active_tab"] = "anwendungen"
         context |= self.oidc_context(**overrides)
         return context

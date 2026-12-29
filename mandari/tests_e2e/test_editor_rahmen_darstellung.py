@@ -44,12 +44,6 @@ LIEGT_OBEN = """([punkt, auswahl]) => {
 }"""
 
 
-@pytest.fixture(autouse=True)
-def neues_design(db: Any, org: Any) -> None:
-    org.work_new_design = True
-    org.save(update_fields=["work_new_design"])
-
-
 @pytest.fixture
 def autorin(db: Any, org: Any, make_member: Any) -> Any:
     membership = make_member(org, PERMISSIONS, email="autorin-darstellung@example.org")

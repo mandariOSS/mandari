@@ -7,7 +7,7 @@
  * `{{ password_requirements|json_script:"password-requirements" }}`; die 2FA-Einrichtung
  * postet an die aktuelle Seite (`action=setup_2fa`).
  *
- * Markup: `templates/work/profile/security.html` und `work/profile/partials/_security_*.html`.
+ * Markup: `templates/work/profile/neu/sicherheit.html` und `neu/_sicherheit_*.html`.
  */
 
 import { defineComponent } from '../js/alpine/component'

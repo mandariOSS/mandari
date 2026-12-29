@@ -15,7 +15,7 @@
  * - `data-after-request="reload|reset|follow-href|notification-read|close-dialog"` nach erfolgreicher Anfrage:
  *   Seite neu laden; Formular zurücksetzen (optional `data-blur="<Selektor>"`); dem eigenen
  *   `href` folgen, sonst `notification:marked-read` auslösen; Benachrichtigung als gelesen
- *   darstellen (Hervorhebung und Punkt im Elternelement `data-parent` entfernen – im neuen Erscheinungsbild
+ *   darstellen (Hervorhebung und Punkt im Elternelement `data-parent` entfernen – in Work
  *   `data-ungelesen` und `[data-ungelesen-punkt]` –, Button entfernen, Glocke über `notification:marked-read`);
  *   das umgebende `<dialog>` schließen.
  */

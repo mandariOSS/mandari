@@ -21,7 +21,7 @@ from insight_core.models import OParlBody, OParlMeeting, OParlOrganization, OPar
 
 pytestmark = pytest.mark.django_db
 
-KEIN_GREMIUM = "Keine Gremien ausgewählt"
+KEIN_GREMIUM = "Sie folgen noch keinen Gremien, und Ihnen sind keine zugewiesen"
 
 
 @pytest.fixture
@@ -97,7 +97,7 @@ def test_ohne_gefolgte_gelten_die_zugewiesenen(org: Any, mitglied: Any, ris: dic
     antwort = _liste(client_for(mitglied.user), org)
 
     assert _sitzungen(antwort) == ["Sitzung Bauausschuss"]
-    assert "Ihre zugewiesenen Gremien" in antwort.content.decode()
+    assert "der Gremien, die Ihnen zugewiesen sind: Bauausschuss" in antwort.content.decode()
 
 
 def test_ohne_gremien_hinweis_und_alle_sitzungen(org: Any, mitglied: Any, ris: dict[str, Any], client_for: Any) -> None:

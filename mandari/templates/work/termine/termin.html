@@ -13,7 +13,6 @@ Person sie sehen darf).
 {% endcomment %}
 
 {% block page_title %}{% if termin %}{{ termin.title }}{% else %}Neuer Termin{% endif %}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
 <c-rahmen.kopfband titel="{% if termin %}{{ termin.title }}{% else %}Neuer Termin{% endif %}" dicht data-testid="termin-kopf"

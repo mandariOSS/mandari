@@ -20,7 +20,6 @@ from apps.accounts.two_factor_policy import two_factor_required
 from apps.common.mixins import WorkViewMixin
 from apps.common.tokens import new_token
 from apps.work.befehle import _dienste, ausfuehren, formulare, profil
-from apps.work.rahmen import NeueVorlageMixin
 
 from .. import selectors, services
 
@@ -28,17 +27,15 @@ from .. import selectors, services
 SESSION_KEY_NEW_FEED_URL = "calendar_feed_url_once"
 
 
-class ProfileView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class ProfileView(WorkViewMixin, TemplateView):
     """User profile within organization context."""
 
-    template_name = "work/profile/index.html"
-    neue_vorlage = "work/profile/neu/profil.html"
+    template_name = "work/profile/neu/profil.html"
     permission_required = "dashboard.view"
     guest_allowed = True  # Konto-Verwaltung auch für Gäste
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = None
 
         user = self.request.user
         is_2fa = TwoFactorService().is_2fa_enabled(user)
@@ -100,17 +97,15 @@ class ProfileView(NeueVorlageMixin, WorkViewMixin, TemplateView):
             messages.error(request, ergebnis.meldung)
 
 
-class SecurityView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class SecurityView(WorkViewMixin, TemplateView):
     """Security settings within organization context."""
 
-    template_name = "work/profile/security.html"
-    neue_vorlage = "work/profile/neu/sicherheit.html"
+    template_name = "work/profile/neu/sicherheit.html"
     permission_required = "dashboard.view"
     guest_allowed = True  # Konto-Sicherheit auch für Gäste
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = None
 
         user = self.request.user
         context["is_2fa_enabled"] = TwoFactorService().is_2fa_enabled(user)

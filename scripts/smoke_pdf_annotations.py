@@ -12,10 +12,8 @@ Prüft:
 - DELETE durch fremden Autor derselben Org -> 403, durch Autor -> Erfolg
 - Zähler-Badge (annotations) im gerenderten Kontext-JSON und in der
   Supplementary-API
-- Vorschau-Container (pdf-preview-panel) + Kommentarspur (annotation-rail)
-  im HTML, file_proxy-Vorschau-URL, "Im neuen Tab öffnen"
-- Reihenfolge im DOM: Position & Ergebnis -> RIS-Dokumente -> Redebeitrag
-- Akzent-Farbklassen der Abschnitte (indigo/sky/violet/amber/emerald)
+- Vorschau der Unterlage und Anmerkungen daneben im HTML, file_proxy-Vorschau-URL,
+  "Im neuen Tab öffnen"
 """
 
 import base64
@@ -330,28 +328,19 @@ check("Anmerkung ist weg, Rest bleibt", resp.status_code == 200 and len(resp.jso
 resp = client.delete(f"{BASE}/annotations/{doc_ann_id}/delete/")
 check("DELETE doc-Anmerkung durch Autor", resp.status_code == 200 and resp.json().get("success"))
 
-# --- 6. prepare.html: Vorschau, Kommentarspur, Reihenfolge, Farben -------------------
-print("=== 6. prepare.html: Vorschau + Farben + Reihenfolge ===")
+# --- 6. Vorbereitung: Vorschau und Anmerkungen ---------------------------------------
+print("=== 6. Vorbereitung: Vorschau und Anmerkungen ===")
 resp = client.get(f"{BASE}/{meeting.id}/prepare/")
 html = resp.content.decode("utf-8")
 check("Seite lädt (200)", resp.status_code == 200, f"status={resp.status_code}")
-check("Vorschau-Container vorhanden", 'id="pdf-preview-panel"' in html)
-check("Kommentarspur vorhanden", 'id="annotation-rail"' in html)
-check("RIS-Sektion vorhanden", 'id="section-ris"' in html)
+check("Vorschau vorhanden", 'id="unterlage-flaeche"' in html)
+check("Anmerkungen neben der Unterlage", 'id="anmerkungen-titel"' in html)
+check("Unterlagen als Reiter", 'aria-label="Unterlagen des TOPs"' in html)
 check("'Im neuen Tab öffnen' in der Vorschau", "Im neuen Tab öffnen" in html)
-check("Anmerkungs-Eingabe (Seitenwahl)", "Anmerkung zu Seite" in html)
+check("Anmerkungs-Eingabe (Seitenwahl)", 'id="anmerkung-neu"' in html and "Zu Seite" in html)
 check("Seitensprung-Anker (#page=N)", "#page=" in bundle)
 # Das iframe legt die Komponente eingebettet erst im Browser an (am iframe keine Alpine-Ausdrücke, CSP-Build #172)
-check("iframe-Vorschau (RIS-Muster)", 'data-quelle="preview.frameSrc"' in html and 'x-data="eingebettet"' in html)
-
-# Reihenfolge im DOM: Position -> RIS-Dokumente -> Redebeitrag -> Anhänge
-pos_i = html.find('id="section-position"')
-ris_i = html.find('id="section-ris"')
-speech_i = html.find('id="section-speech"')
-att_i = html.find('id="section-attachments"')
-check("Reihenfolge: Position vor RIS", 0 < pos_i < ris_i, f"pos={pos_i}, ris={ris_i}")
-check("Reihenfolge: RIS vor Redebeitrag", 0 < ris_i < speech_i, f"ris={ris_i}, speech={speech_i}")
-check("Reihenfolge: Redebeitrag vor Anhängen", 0 < speech_i < att_i, f"speech={speech_i}, att={att_i}")
+check("iframe-Vorschau (RIS-Muster)", 'data-quelle="ersatzVorschau"' in html and 'x-data="eingebettet"' in html)
 
 # Kontext-JSON der RIS-Dateien: Vorschau-URL (file_proxy), isPdf, Zähler-Badge
 check("files-JSON: previewUrl (file_proxy)", "previewUrl" in html and "/preview/" in html)
@@ -359,27 +348,7 @@ check("files-JSON: isPdf erkannt", '"isPdf": true' in html)
 check("files-JSON: Nicht-PDF bleibt isPdf=false", '"isPdf": false' in html)
 check("files-JSON: Zähler-Badge (2 Anmerkungen)", '"annotations": 2' in html)
 check("Badge-Text 'Anmerkungen' im Template", "Anmerkungen" in html)
-check("Vorschau-Button an RIS-Karte", "Vorschau" in html and "openPreview('oparl'" in html)
-
-# Akzentfarben der Abschnitte (inkl. Dark-Mode-Variante)
-for cls in [
-    "border-l-indigo-400",
-    "border-l-sky-400",
-    "border-l-violet-400",
-    "border-l-amber-400",
-    "border-l-emerald-400",
-    "dark:border-l-indigo-600",
-    "dark:border-l-sky-600",
-    "text-indigo-500",
-    "text-sky-500",
-    "text-violet-500",
-    "text-amber-500",
-    "text-emerald-500",
-]:
-    check(f"Farbklasse {cls}", cls in html)
-
-# Legende: Abschnittsfarben konsistent aufgeführt
-check("Legende: Abschnitte-Block", "Abschnitte" in html and "bg-sky-400" in html and "bg-violet-400" in html)
+check("Unterlage öffnen", "waehleUnterlage(ui)" in html)
 
 print()
 print(f"=== Ergebnis: {PASS} OK, {FAIL} FAIL ===")

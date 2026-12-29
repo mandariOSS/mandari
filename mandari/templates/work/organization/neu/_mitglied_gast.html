@@ -1,7 +1,6 @@
 {% comment %}
 Mitglied ist Gast (Issue #951, #77): Zugang erneut senden und „Was sieht dieser Gast?“ mit allen wirksamen Freigaben,
-Herunterladen umschalten und Freigabe entziehen. Formulare, Ziele, versteckte Felder (next mit #guest-shares) und
-Rückfragen wie bisher (partials/_member_guest_access.html). Kontext: member, organization, can_invite_guests,
+Herunterladen umschalten und Freigabe entziehen. Das versteckte Feld next führt zurück zu #guest-shares. Kontext: member, organization, can_invite_guests,
 guest_has_password, guest_document_shares, guest_folder_shares, can_manage_guest_shares.
 {% endcomment %}
 {% load befehle %}
@@ -27,7 +26,7 @@ guest_has_password, guest_document_shares, guest_folder_shares, can_manage_guest
         {% for share in guest_folder_shares %}
         <li class="py-2.5">
             <a href="{% url 'work:documents' org_slug=organization.slug %}?ordner={{ share.folder.id }}" class="font-medium text-gray-900 dark:text-white hover:underline underline-offset-4 wrap-break-word">Ordner {{ share.folder.name }}</a>
-            <p class="text-[0.8125rem] text-gray-600 dark:text-gray-400">Stufe {{ share.get_level_display }}, mit {{ share.subfolder_count }} Unterordnern und derzeit {{ share.document_count }} Dokument{{ share.document_count|pluralize:"en" }}; seit {{ share.created_at|date:"d.m.Y" }}{% if share.created_by %} von {{ share.created_by.get_full_name|default:share.created_by.email }}{% endif %}. Herunterladen (PDF, Word, Anhänge): {{ share.allow_download|yesno:"erlaubt,aus" }}.</p>
+            <p class="text-[0.8125rem] text-gray-600 dark:text-gray-400">Stufe {{ share.get_level_display }}, mit {{ share.subfolder_count }} Unterordner{{ share.subfolder_count|pluralize:"n" }} und derzeit {{ share.document_count }} Dokument{{ share.document_count|pluralize:"en" }}; seit {{ share.created_at|date:"d.m.Y" }}{% if share.created_by %} von {{ share.created_by.get_full_name|default:share.created_by.email }}{% endif %}. Herunterladen (PDF, Word, Anhänge): {{ share.allow_download|yesno:"erlaubt,aus" }}.</p>
             {% if can_manage_guest_shares %}
             <div class="mt-1.5 flex flex-wrap items-center gap-1">
                 <form method="post" action="{% url 'work:document_folder_share_download' org_slug=organization.slug share_id=share.id %}">
