@@ -2198,6 +2198,11 @@ def with_public_agenda(meetings: QuerySet[OParlMeeting]) -> QuerySet[OParlMeetin
     return meetings.filter(Exists(_public_agenda_items_of_meeting()))
 
 
+def with_agenda(meetings: QuerySet[OParlMeeting]) -> QuerySet[OParlMeeting]:
+    """Nur Sitzungen, deren Tagesordnung vorliegt, auch wenn alle Punkte nichtöffentlich sind."""
+    return meetings.filter(Exists(OParlAgendaItem.objects.filter(meeting=OuterRef("pk"), deleted=False)))
+
+
 def public_agenda_items_titled(meetings: QuerySet[OParlMeeting], pattern: str) -> QuerySet[OParlAgendaItem]:
     """
     Öffentliche, nicht gelöschte Tagesordnungspunkte der Sitzungen, deren Titel zum regulären Ausdruck passt (Groß- und

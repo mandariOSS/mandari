@@ -21,6 +21,8 @@ from insight_core.models import OParlBody
         ("Hochsauerlandkreis", "im Hochsauerlandkreis"),
         ("Regionalverband Ruhr", "im Regionalverband Ruhr"),
         ("Regionalrat Köln", "im Regionalrat Köln"),
+        ("Amt Itzstedt", "im Amt Itzstedt"),
+        ("Kreisstadt Homberg (Efze)", "in der Kreisstadt Homberg (Efze)"),
         ("Gemeinde Sittensen", "in der Gemeinde Sittensen"),
         ("Samtgemeinde Sittensen", "in der Samtgemeinde Sittensen"),
         ("Städteregion Aachen", "in der Städteregion Aachen"),

@@ -314,10 +314,20 @@ def _vorlage_detail(
 
 
 def _beratung_detail(eintrag: Mapping[str, Any], now: datetime) -> str:
-    """Detailzeile einer Beratung (``paper_status``) und die Lücke beim Ergebnis, wenn eines fehlen müsste."""
+    """
+    Detailzeile einer Beratung (``paper_status``), bei einer angesetzten öffentlichen mit Uhrzeit und Ort, und die Lücke beim
+    Ergebnis, wenn eines fehlen müsste.
+    """
     teile = [eintrag["detail"]] if eintrag.get("detail") else []
+    oeffentlich = eintrag.get("public", True) is not False
+    if oeffentlich and eintrag.get("date") and eintrag["date"] > now and eintrag.get("state") != "cancelled":
+        uhrzeit = timezone.localtime(eintrag["date"]).strftime("%H:%M")
+        if uhrzeit != "00:00":  # ohne Uhrzeit in der Quelle
+            teile.append(f"{uhrzeit} Uhr")
+        if ort := " ".join((getattr(eintrag.get("meeting"), "location_name", "") or "").split()):
+            teile.append(ort)
     vergangen = eintrag.get("date") and eintrag["date"] <= now and eintrag.get("state") not in ("cancelled",)
-    if vergangen and eintrag.get("public", True) is not False and not _klein(eintrag.get("result")):
+    if vergangen and oeffentlich and not _klein(eintrag.get("result")):
         frisch = now - eintrag["date"] <= timedelta(days=60)
         teile.append("Ergebnis noch nicht veröffentlicht" if frisch else "kein Ergebnis angegeben")
     return ", ".join(teile)

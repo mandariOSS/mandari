@@ -42,8 +42,10 @@ from apps.common.tokens import HashedTokenMixin, unusable_token_hash
 SESSION_OPARL_MARKERS = ("/session/", "/api/oparl/")
 
 # Kommunen, deren Name im Satz einen Artikel braucht: „in der Samtgemeinde Sittensen“, „im Kreis Viersen“
-_NAME_MIT_DER = re.compile(r"(?:(?:samt|verbands|orts)?gemeinde|(?:hanse|landeshaupt)?stadt|(?:städte)?region)\s", re.I)
-_NAME_MIT_IM = re.compile(r"(?:kreis|regionalverband|regionalrat)\b", re.I)
+_NAME_MIT_DER = re.compile(
+    r"(?:(?:samt|verbands|orts)?gemeinde|(?:hanse|kreis|landeshaupt|universitäts)?stadt|(?:städte)?region)\s", re.I
+)
+_NAME_MIT_IM = re.compile(r"^amt\s|(?:kreis|regionalverband|regionalrat)\b", re.I)
 
 #: Gründe einer Löschmarkierung im RIS-Bestand (Issue #524, ADR ``docs/adr/20260929-kanonisches-modell.md``), wie im
 #: Vertrag ``ris.object.depublished``: in der Quelle gelöscht (``deleted``) oder vom Herausgeber zurückgenommen

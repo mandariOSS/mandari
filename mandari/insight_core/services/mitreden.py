@@ -4,8 +4,8 @@ Mitreden im Bürgerportal (Issue #2034): wo man in einer Sitzung fragen und wie 
 
 - ``ist_fragestunde``: Ist der Tagesordnungspunkt eine Einwohnerfragestunde? Einzelne Einwohnerfragen und Fragestunden
   nur für Ratsmitglieder sind keine.
-- ``regeln``: Gremien, in denen die Einwohnerfragestunde üblich ist, gezählt an den Tagesordnungen der letzten 24
-  Monate. Vorberechnet (``schedules.fragestunden_zaehlen``), damit andere Seiten nicht selbst rechnen.
+- ``stand``: Gremien, in denen die Einwohnerfragestunde üblich ist, gezählt an den Tagesordnungen der letzten 24
+  Monate, und ob eine angesetzt ist. Vorberechnet (``schedules.fragestunden_zaehlen``), damit andere Seiten nicht selbst rechnen.
 - ``termine`` und ``der_sitzung``: Einwohnerfragestunden angesetzter Sitzungen. Steht die Tagesordnung fest, gilt nur sie; vorher
   sagt mandari „in der Regel“.
 - ``anregungsweg``: Recht auf Anregungen und Beschwerden nach dem Kommunalrecht des Landes, nur wo der Wortlaut des
@@ -79,8 +79,22 @@ def _schluessel(body_id: Any) -> str:
     return f"insight:mitreden:{_CACHE_FASSUNG}:{body_id}"
 
 
-def berechnen(body: OParlBody, jetzt: datetime | None = None) -> frozenset[uuid.UUID]:
-    """Gremien mit üblicher Einwohnerfragestunde zählen und zwischenspeichern. Zwei Abfragen."""
+@dataclass(frozen=True)
+class Stand:
+    """
+    Vorberechnetes je Kommune: Gremien mit üblicher Einwohnerfragestunde und der Beginn der letzten angesetzten
+    Sitzung, auf deren Tagesordnung eine steht.
+    """
+
+    gremien: frozenset[uuid.UUID] = frozenset()
+    fest_bis: datetime | None = None
+
+    def hat_fragestunden(self, jetzt: datetime) -> bool:
+        return bool(self.gremien) or (self.fest_bis is not None and self.fest_bis > jetzt)
+
+
+def berechnen(body: OParlBody, jetzt: datetime | None = None) -> Stand:
+    """Gremien mit üblicher Einwohnerfragestunde zählen, angesetzte suchen und beides zwischenspeichern."""
     jetzt = jetzt or timezone.now()
     sitzungen = ris_selectors.public_meetings([body]).filter(
         start__gte=jetzt - _ZEITRAUM, start__lt=jetzt, cancelled=False
@@ -95,26 +109,40 @@ def berechnen(body: OParlBody, jetzt: datetime | None = None) -> frozenset[uuid.
         for punkt in ris_selectors.public_agenda_items_titled(sitzungen, VORAUSWAHL)
         if ist_fragestunde(punkt.name)
     }
-    ueblich = frozenset(
+    ueblich = {
         gremium
         for gremium, beginne in je_gremium.items()
         if len(beginne) >= MIN_SITZUNGEN
         and len(mit & beginne.keys()) >= ANTEIL * len(beginne)
         and max(beginne.values()) >= jetzt - _AKTIV
+    }
+    bestehende = ris_selectors.public_organizations([body]).filter(pk__in=ueblich)
+    beginne_fest = [termin.sitzung.start for termin in termine(_kommende(body, jetzt), frozenset(), jetzt)]
+    ergebnis = Stand(
+        gremien=frozenset(bestehende.values_list("pk", flat=True)),
+        fest_bis=max((beginn for beginn in beginne_fest if beginn is not None), default=None),
     )
-    cache.set(_schluessel(body.pk), sorted(str(gremium) for gremium in ueblich), CACHE_SEKUNDEN)
-    return ueblich
+    werte = {
+        "gremien": sorted(str(gremium) for gremium in ergebnis.gremien),
+        "fest_bis": ergebnis.fest_bis.isoformat() if ergebnis.fest_bis else "",
+    }
+    cache.set(_schluessel(body.pk), werte, CACHE_SEKUNDEN)
+    return ergebnis
 
 
-def regeln(body: OParlBody, *, rechnen: bool = True) -> frozenset[uuid.UUID]:
+def stand(body: OParlBody, *, rechnen: bool = True) -> Stand:
     """
-    Gremien, in denen die Einwohnerfragestunde üblich ist. Mit ``rechnen=False`` (Hinweise auf anderen Seiten) ohne
-    Zwischenspeicher leer, statt deren Aufruf aufzuhalten.
+    Vorberechneter Stand der Kommune. Mit ``rechnen=False`` (Hinweise auf anderen Seiten) ohne Zwischenspeicher leer,
+    statt deren Aufruf aufzuhalten.
     """
     werte = cache.get(_schluessel(body.pk))
-    if isinstance(werte, list):
-        return frozenset(uuid.UUID(wert) for wert in werte)
-    return berechnen(body) if rechnen else frozenset()
+    if isinstance(werte, dict):
+        fest_bis = werte["fest_bis"]
+        return Stand(
+            gremien=frozenset(uuid.UUID(wert) for wert in werte["gremien"]),
+            fest_bis=datetime.fromisoformat(fest_bis) if fest_bis else None,
+        )
+    return berechnen(body) if rechnen else Stand()
 
 
 def vorberechnen() -> int:
@@ -129,6 +157,9 @@ def vorberechnen() -> int:
 # =============================================================================
 # Angesetzte Sitzungen
 # =============================================================================
+
+#: Vorschau: so weit voraus
+VORSCHAU: Final = timedelta(days=120)
 
 
 @dataclass(frozen=True)
@@ -170,6 +201,12 @@ def _angesetzt(sitzung: OParlMeeting, jetzt: datetime) -> bool:
     return bool(sitzung.start and sitzung.start > jetzt and not sitzung.cancelled and not sitzung.deleted)
 
 
+def _kommende(body: OParlBody, jetzt: datetime) -> list[OParlMeeting]:
+    """Angesetzte Sitzungen der Vorschau mit ihren Gremien."""
+    kommende = ris_selectors.public_upcoming_meetings([body], since=jetzt).filter(start__lte=jetzt + VORSCHAU)
+    return list(kommende.prefetch_related("organizations"))
+
+
 def termine(
     sitzungen: Sequence[OParlMeeting], gremien: frozenset[uuid.UUID], jetzt: datetime | None = None
 ) -> list[Termin]:
@@ -185,7 +222,8 @@ def termine(
     je_sitzung: dict[uuid.UUID, list[Any]] = defaultdict(list)
     for punkt in ris_selectors.public_agenda_items_titled(bestand, VORAUSWAHL):
         je_sitzung[punkt.meeting_id].append(punkt)
-    mit_tagesordnung = set(ris_selectors.with_public_agenda(bestand).values_list("pk", flat=True))
+    # Auch eine Tagesordnung nur aus nichtöffentlichen Punkten liegt vor: dann gilt sie, nicht die Regel
+    mit_tagesordnung = set(ris_selectors.with_agenda(bestand).values_list("pk", flat=True))
     gefunden = []
     for sitzung in kommende:
         fragestunde = _aus_punkten(je_sitzung.get(sitzung.pk, ()))
@@ -202,7 +240,7 @@ def der_sitzung(sitzung: OParlMeeting, punkte: Sequence[Any], jetzt: datetime | 
         return None
     if punkte:
         return _aus_punkten(punkte)
-    return Fragestunde(fest=False) if _ueblich(sitzung, regeln(sitzung.body, rechnen=False)) else None
+    return Fragestunde(fest=False) if _ueblich(sitzung, stand(sitzung.body, rechnen=False).gremien) else None
 
 
 # =============================================================================
@@ -269,16 +307,15 @@ def anregungsweg(body: OParlBody) -> Anregungsweg | None:
 # Seite und Hinweise
 # =============================================================================
 
-#: Vorschau der Seite: so weit voraus und so viele Sitzungen
-VORSCHAU: Final = timedelta(days=120)
+#: So viele Sitzungen nennt die Seite
 TERMINE_HOECHSTENS: Final = 10
 
 
-def adresse(body: OParlBody | None) -> str:
+def adresse(body: OParlBody | None, jetzt: datetime | None = None) -> str:
     """Adresse der Seite „Mitreden“; leer, wenn die Kommune keine hat. Rechnet nicht selbst."""
     if body is None or not body.slug:
         return ""
-    if anregungsweg(body) is None and not regeln(body, rechnen=False):
+    if anregungsweg(body) is None and not stand(body, rechnen=False).hat_fragestunden(jetzt or timezone.now()):
         return ""
     return reverse("insight_core:insight:portal_participation", kwargs={"slug": body.slug})
 
@@ -299,22 +336,18 @@ class Seite:
 def seite(body: OParlBody, jetzt: datetime | None = None) -> Seite | None:
     """Inhalt der Seite, ``None`` ohne jede Angabe."""
     jetzt = jetzt or timezone.now()
-    ueblich = regeln(body)
-    kommende = list(
-        ris_selectors.public_upcoming_meetings([body], since=jetzt)
-        .filter(start__lte=jetzt + VORSCHAU)
-        .prefetch_related("organizations")
-    )
+    ueblich = stand(body).gremien
     gremien = (
         list(ris_selectors.public_organizations([body]).filter(pk__in=ueblich).order_by("name")) if ueblich else []
     )
-    inhalt = Seite(termine(kommende, ueblich, jetzt)[:TERMINE_HOECHSTENS], gremien, anregungsweg(body))
+    angesetzt = termine(_kommende(body, jetzt), ueblich, jetzt)
+    inhalt = Seite(angesetzt[:TERMINE_HOECHSTENS], gremien, anregungsweg(body))
     return inhalt if inhalt.fragestunden or inhalt.anregung else None
 
 
 @dataclass(frozen=True)
-class AmVorgang:
-    """Hinweis unter dem Verlauf eines Vorgangs: Weg zur Seite und seine nächsten Beratungen mit Fragestunde."""
+class Hinweis:
+    """Hinweis auf einer anderen Seite: Weg zur Seite „Mitreden“ und die angesetzten Sitzungen mit Fragestunde."""
 
     adresse: str
     termine: list[Termin] = field(default_factory=list)
@@ -322,7 +355,7 @@ class AmVorgang:
 
 def am_vorgang(
     body: OParlBody, verlauf: Iterable[Mapping[str, Any]], *, offen: bool, jetzt: datetime | None = None
-) -> AmVorgang | None:
+) -> Hinweis | None:
     """
     Hinweis für einen offenen Vorgang oder einen mit angesetzter öffentlicher Beratung, sonst ``None``. ``verlauf`` ist
     der Beratungsverlauf aus ``hub.ris.selectors.consultation_history`` mit vorgeladenen Gremien.
@@ -337,7 +370,28 @@ def am_vorgang(
     }
     if not (offen or kommende):
         return None
-    ziel = adresse(body)
+    ziel = adresse(body, jetzt)
     if not ziel:
         return None
-    return AmVorgang(ziel, termine(list(kommende.values()), regeln(body, rechnen=False), jetzt))
+    return Hinweis(ziel, termine(list(kommende.values()), stand(body, rechnen=False).gremien, jetzt))
+
+
+def am_gremium(
+    body: OParlBody, gremium: uuid.UUID, sitzungen: Sequence[OParlMeeting], jetzt: datetime | None = None
+) -> Hinweis | None:
+    """
+    Hinweis zu den nächsten Sitzungen eines Gremiums mit vorgeladenen Gremien. Ohne ``termine`` gilt „in der Regel“ für
+    alle; ``None``, wenn keine Fragestunde ansteht und keine üblich ist.
+    """
+    jetzt = jetzt or timezone.now()
+    ueblich = stand(body, rechnen=False).gremien
+    gefunden = termine(sitzungen, ueblich, jetzt)
+    immer = (
+        gremium in ueblich
+        and len(gefunden) == len(sitzungen)
+        and not any(termin.fragestunde.fest for termin in gefunden)
+    )
+    ziel = adresse(body, jetzt)
+    if not ziel or not (gefunden or immer):
+        return None
+    return Hinweis(ziel, [] if immer else gefunden)

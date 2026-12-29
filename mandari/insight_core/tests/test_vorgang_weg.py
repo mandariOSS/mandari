@@ -273,6 +273,26 @@ class TestStationen:
         assert details[tag(2026, 10, 20)] == "TOP 3, Ergebnis noch nicht veröffentlicht"
         assert details[tag(2025, 3, 1)] == "TOP 4, kein Ergebnis angegeben"
 
+    def test_angesetzte_beratung_nennt_uhrzeit_und_ort(self) -> None:
+        """Nur bei öffentlichen, die noch stattfinden; Mitternacht heißt: Die Quelle nennt keine Uhrzeit."""
+        mitternacht = datetime(2026, 12, 9, 0, 0, tzinfo=BERLIN)
+        verlauf = [
+            eintrag(tag(2026, 12, 1), top="3"),
+            eintrag(tag(2026, 12, 2), public=False),
+            eintrag(tag(2026, 12, 3), abgesagt=True),
+            eintrag(mitternacht),
+        ]
+        for beratung in verlauf:
+            beratung["meeting"].location_name = "Rathaus,  Ratssaal"
+        stationen = vorgang_weg.stationen(vorlage(), verlauf, _status(verlauf), now=JETZT)
+        details = {s.datum: s.detail for s in stationen if s.art == vorgang_weg.BERATUNG}
+        assert details == {
+            tag(2026, 12, 1): "TOP 3, 17:00 Uhr, Rathaus, Ratssaal",
+            tag(2026, 12, 2): "nichtöffentlich",
+            tag(2026, 12, 3): "",
+            mitternacht: "Rathaus, Ratssaal",
+        }
+
     def test_langes_ergebnis_ohne_begriff_steht_ausgeschrieben(self) -> None:
         roh = "Die Angelegenheit wird in einer gemeinsamen Sitzung mit dem Fachausschuss weiter erörtert"
         verlauf = [eintrag(tag(2026, 10, 1), ergebnis=roh)]

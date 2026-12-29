@@ -81,12 +81,11 @@ def portal_district(request: HttpRequest, slug: str, stadtteil: str) -> HttpResp
     )
     gremium = stadtteilseiten.bezirksgremium(body, gebiet)
     sitzungen: list[Any] = []
-    fragestunde_ueblich = False
+    hinweis: mitreden.Hinweis | None = None
     if gremium is not None:
-        fragestunde_ueblich = gremium.pk in mitreden.regeln(body, rechnen=False)
-        sitzungen = list(
-            ris_selectors.public_meetings_of_organizations([gremium], starts_from=jetzt, include_cancelled=False)[:3]
-        )
+        naechste = ris_selectors.public_meetings_of_organizations([gremium], starts_from=jetzt, include_cancelled=False)
+        sitzungen = list(naechste.prefetch_related("organizations")[:3])
+        hinweis = mitreden.am_gremium(body, gremium.pk, sitzungen, jetzt)
     seo = get_district_seo(request, body, gebiet.name, inhalt.anzahl)
     if verweis.anzahl < stadtteilseiten.MIN_FUER_INDEX or inhalt.seite.number > 1:
         seo.robots = NOINDEX_FOLLOW
@@ -97,8 +96,8 @@ def portal_district(request: HttpRequest, slug: str, stadtteil: str) -> HttpResp
         "inhalt": inhalt,
         "gremium": gremium,
         "sitzungen": sitzungen,
-        # Einwohnerfragestunde des Gremiums (Issue #2034)
-        "mitreden_adresse": mitreden.adresse(body) if fragestunde_ueblich else "",
+        # Einwohnerfragestunden des Gremiums (Issue #2034)
+        "mitreden": hinweis,
         "zeitraum_monate": vorgangsauswahl.ZEITRAUM_MONATE,
         "karte": {
             "center": [lat, lon],

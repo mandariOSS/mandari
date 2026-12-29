@@ -194,15 +194,65 @@ def test_regel_je_gremium(stadt: Stadt) -> None:
     for tage in (-10, -20):
         stadt.sitzung(neu, tage, [("1", "Einwohnerfragestunde")])
 
-    assert mitreden.berechnen(stadt.body) == {stadt.rat.pk}
-    assert mitreden.regeln(stadt.body, rechnen=False) == {stadt.rat.pk}  # gemerkt
+    assert mitreden.berechnen(stadt.body).gremien == {stadt.rat.pk}
+    assert mitreden.stand(stadt.body, rechnen=False).gremien == {stadt.rat.pk}  # gemerkt
 
 
 @pytest.mark.django_db
 def test_regel_endet_mit_dem_gremium(stadt: Stadt) -> None:
     OParlMeeting.objects.filter(organizations=stadt.rat).update(start=stadt.jetzt - timedelta(days=500))
 
-    assert mitreden.berechnen(stadt.body) == frozenset()
+    assert mitreden.berechnen(stadt.body).gremien == frozenset()
+
+
+@pytest.mark.django_db
+def test_aufgeloestes_gremium_hat_keine_regel(stadt: Stadt, client: Client) -> None:
+    """Sonst führte der Fuß auf eine Seite, die es nicht mehr gibt."""
+    OParlOrganization.objects.filter(pk=stadt.rat.pk).update(end_date=timezone.localdate() - timedelta(days=1))
+
+    assert mitreden.berechnen(stadt.body).gremien == frozenset()
+    assert mitreden.adresse(stadt.body) == "" and client.get(stadt.seite).status_code == 404
+
+
+@pytest.mark.django_db
+def test_angesetzte_fragestunde_genuegt_ohne_regel(stadt: Stadt, client: Client) -> None:
+    """Der Bauausschuss hat sonst keine: Steht sie auf der Tagesordnung, gibt es Seite, Verweis und Hinweis."""
+    OParlMeeting.objects.filter(organizations=stadt.rat).delete()
+    sitzung = stadt.sitzung(stadt.bau, 10, [("4", FRAGESTUNDE)])
+
+    berechnet = mitreden.berechnen(stadt.body)
+
+    assert berechnet == mitreden.stand(stadt.body, rechnen=False) == mitreden.Stand(frozenset(), sitzung.start)
+    assert client.get(stadt.seite).status_code == 200
+    assert "(TOP 4)" in _html(client, "paper_detail", stadt.vorgang(sitzung).pk)
+    assert mitreden.adresse(stadt.body) == stadt.seite
+    assert mitreden.adresse(stadt.body, stadt.jetzt + timedelta(days=11)) == ""  # vorbei
+
+
+@pytest.mark.django_db
+def test_nichtoeffentliche_tagesordnung_liegt_vor(stadt: Stadt) -> None:
+    """Hat die Sitzung nur nichtöffentliche Punkte, gilt „in der Regel“ nicht mehr."""
+    sitzung = stadt.sitzung(stadt.rat, 10, [("1", "Grundstück")])
+    ueblich = mitreden.berechnen(stadt.body).gremien
+    OParlAgendaItem.objects.filter(meeting=sitzung).update(public=False)
+
+    assert mitreden.termine([sitzung], ueblich) == []
+
+
+@pytest.mark.django_db
+def test_hinweis_am_bezirksgremium(stadt: Stadt) -> None:
+    mitreden.berechnen(stadt.body)
+    offen = stadt.sitzung(stadt.rat, 10, [])
+    ohne = stadt.sitzung(stadt.rat, 20, [("1", "Eröffnung")])
+
+    def hinweis(*sitzungen: OParlMeeting) -> mitreden.Hinweis | None:
+        return mitreden.am_gremium(stadt.body, stadt.rat.pk, sitzungen)
+
+    assert hinweis(offen) == mitreden.Hinweis(stadt.seite)  # „in der Regel“ gilt für alle
+    assert hinweis() == mitreden.Hinweis(stadt.seite)
+    gemischt = hinweis(offen, ohne)
+    assert gemischt is not None and [termin.sitzung for termin in gemischt.termine] == [offen]
+    assert hinweis(ohne) is None  # die Tagesordnung steht fest, ohne Fragestunde
 
 
 @pytest.mark.django_db
@@ -260,11 +310,12 @@ def test_ohne_angaben_keine_seite(geo_body: OParlBody, client: Client) -> None:
 @pytest.mark.django_db
 def test_hinweis_am_vorgang(stadt: Stadt, client: Client) -> None:
     mitreden.berechnen(stadt.body)
-    paper = stadt.vorgang(stadt.sitzung(stadt.rat, 10, [("4", FRAGESTUNDE)]))
+    paper = stadt.vorgang(stadt.sitzung(stadt.rat, 10, [("4", FRAGESTUNDE)], location_name="Rathaus"))
 
     html = _html(client, "paper_detail", paper.pk)
 
     assert "Mit Einwohnerfragestunde: Rat am" in html and "(TOP 4)" in html
+    assert "Rathaus" in html  # der Ort steht im Verlauf
     assert stadt.seite in html
 
 

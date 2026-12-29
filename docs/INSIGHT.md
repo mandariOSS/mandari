@@ -447,10 +447,14 @@ Ratsmitglieder zählen nicht.
 - Steht die Tagesordnung fest, gilt nur sie: „Einwohnerfragestunde: TOP 2“ oder nichts.
 - Vorher heißt es „in der Regel“, wenn das Gremium den Punkt in den letzten 24 Monaten in mindestens drei von vier
   Sitzungen hatte (ab drei Sitzungen mit Tagesordnung, die letzte höchstens ein Jahr her).
+- Auch eine Tagesordnung nur aus nichtöffentlichen Punkten liegt vor; dann gilt „in der Regel“ nicht mehr.
 
-`fragestunden_zaehlen` zählt das alle sechs Stunden je Kommune. Andere Seiten lesen nur diesen Stand und zeigen vor dem
-ersten Lauf keinen Hinweis. Wer fragen darf und ob die Frage vorher eingereicht werden muss, regelt die Geschäftsordnung;
-das steht so auf der Seite.
+Rückblickend an Dortmund, Neuss und dem Rhein-Kreis Neuss geprüft: Von 151 Ankündigungen waren 2 falsch, verpasst wurde
+keine. Nur die letzten vier Sitzungen zu zählen, ist nicht genauer.
+
+`fragestunden_zaehlen` rechnet das alle sechs Stunden je Kommune und merkt sich auch, bis wann eine Einwohnerfragestunde
+angesetzt ist. Andere Seiten lesen nur diesen Stand und zeigen vor dem ersten Lauf keinen Hinweis. Wer fragen darf und
+ob die Frage vorher eingereicht werden muss, regelt die Geschäftsordnung; das steht so auf der Seite.
 
 **Anregungen und Beschwerden:** `anregungsweg` wählt den Text nach dem Gemeindeschlüssel, nur für Länder, deren Gesetz im
 Wortlaut geprüft ist: Nordrhein-Westfalen (§ 24 GO, § 21 KrO) und Niedersachsen (§ 34 NKomVG), Stand Dezember 2026.
