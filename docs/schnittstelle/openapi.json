@@ -82645,7 +82645,7 @@
             "title": "Einstellungen",
             "description": "Nur diese Einstellungen speichern (sofort speichern je Abschnitt); ohne Angabe alle.",
             "type": "array",
-            "maxItems": 20,
+            "maxItems": 19,
             "items": {
               "type": "string",
               "enum": [
