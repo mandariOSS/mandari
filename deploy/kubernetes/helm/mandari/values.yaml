@@ -348,7 +348,7 @@ elasticsearch:
   # Volltextsuche. Aus: die Suche fällt auf die Datenbank zurück (langsamer,
   # aber funktionsfähig) – sinnvoll für kleine Installationen.
   enabled: true
-  image: docker.elastic.co/elasticsearch/elasticsearch:8.17.0
+  image: docker.elastic.co/elasticsearch/elasticsearch:8.19.27
   javaOpts: "-Xms512m -Xmx1g"
   storage:
     size: 10Gi
@@ -368,7 +368,7 @@ externalElasticsearch:
 # bekommt alle Dateien mitgeschickt und lädt nichts von außen (--chromium-allow-list nur für /tmp).
 gotenberg:
   enabled: false
-  image: gotenberg/gotenberg:9.10.2-chromium
+  image: gotenberg/gotenberg:9.18.0-chromium
   resources:
     requests:
       cpu: 100m
