@@ -104,7 +104,7 @@ def test_nur_fragmente_aus_der_hervorhebung_auch_wenn_die_quelle_den_text_enthae
 
 
 @pytest.mark.django_db
-def test_work_suche_zeigt_den_kurzen_anfang_statt_des_volltexts(
+def test_work_suche_zeigt_den_treffer_ohne_volltext(
     org: Any, make_member: Any, client_for: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(search_service, "ElasticsearchService", lambda: _dienst()[0])
@@ -119,5 +119,6 @@ def test_work_suche_zeigt_den_kurzen_anfang_statt_des_volltexts(
 
     assert antwort.status_code == 200
     html = antwort.content.decode()
-    assert "Haushaltsplan 2027" in html and WORT.strip() in html
+    # Ohne Fundstelle im Text steht der Treffer mit seinem Namen da; einen Ausschnitt gibt es nur bei Textfunden
+    assert "Haushaltsplan 2027" in html
     assert html.count(WORT.strip()) <= len(VORSCHAU) // len(WORT) + 1

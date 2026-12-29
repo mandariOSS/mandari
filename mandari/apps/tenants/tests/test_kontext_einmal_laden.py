@@ -25,8 +25,8 @@ from apps.tenants.models import Membership
 pytestmark = pytest.mark.django_db
 
 
-def _kontext(request: Any, slug: str) -> OrganizationMixin:
-    ansicht = OrganizationMixin()
+def _kontext(request: Any, slug: str) -> Any:
+    ansicht: Any = OrganizationMixin()
     ansicht.setup_organization_context(request, org_slug=slug)
     return ansicht
 
@@ -46,7 +46,7 @@ def test_seite_laedt_organisation_und_rechte_einmal(
 
 def test_ohne_middleware_fragt_die_ansicht_selbst(org: Any, make_member: Any) -> None:
     mitglied = make_member(org, ["dashboard.view"], email="ohne@example.org")
-    request = RequestFactory().get("/")
+    request: Any = RequestFactory().get("/")
     request.user = mitglied.user
 
     ansicht = _kontext(request, org.slug)
@@ -59,7 +59,7 @@ def test_fremde_mitgliedschaft_wird_nicht_uebernommen(org: Any, make_member: Any
     """Liegt am Aufruf die Mitgliedschaft einer anderen Person, zählt sie nicht."""
     mitglied = make_member(org, ["dashboard.view"], email="eine@example.org")
     andere = make_member(org, ["dashboard.view"], email="andere@example.org")
-    request = RequestFactory().get("/")
+    request: Any = RequestFactory().get("/")
     request.user = andere.user
     request.organization, request.membership = org, mitglied
 
