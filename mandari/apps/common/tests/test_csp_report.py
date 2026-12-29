@@ -107,6 +107,25 @@ def test_meldungen_von_browser_erweiterungen_werden_verworfen(client: Client, ca
     assert not csp.from_extension({"source-file": "https://mandari.example/x.js", "blocked-uri": "eval"})
 
 
+@pytest.mark.parametrize(
+    "quelle", ["moz-extension", "chrome-extension", "user-script", "pptr:evaluate", "sandbox eval code"]
+)
+def test_meldungen_mit_blossem_schema_der_erweiterung_werden_verworfen(client: Client, quelle: str) -> None:
+    """Firefox nennt als Quelle nur noch das Schema, ohne Doppelpunkt und Adresse (Produktion, 24. bis 29.12.2026)."""
+    vorher = _zaehler("script-src-elem")
+    meldung = {"csp-report": {"effective-directive": "script-src-elem", "blocked-uri": "inline", "source-file": quelle}}
+    client.post("/csp-report/", data=json.dumps(meldung), content_type="application/csp-report")
+    assert _zaehler("script-src-elem") == vorher
+
+
+@pytest.mark.parametrize("quelle", ["", "data", "about", "https://mandari.example/static/app.js"])
+def test_eigene_verstoesse_zaehlen_weiter(client: Client, quelle: str) -> None:
+    vorher = _zaehler("script-src-elem")
+    meldung = {"csp-report": {"effective-directive": "script-src-elem", "blocked-uri": "inline", "source-file": quelle}}
+    client.post("/csp-report/", data=json.dumps(meldung), content_type="application/csp-report")
+    assert _zaehler("script-src-elem") == vorher + 1
+
+
 def _meldung(direktive: str) -> str:
     return json.dumps({"csp-report": {**LEGACY["csp-report"], "effective-directive": direktive}})
 
