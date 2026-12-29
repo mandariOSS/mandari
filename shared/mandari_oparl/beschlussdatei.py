@@ -15,8 +15,9 @@ Drei Formen:
 - **Auszug aus der Niederschrift** (alle übrigen Gremien): „Punkt 18: <Titel> (V-Nr. 2026/0289) <Text>“. Nummer und Titel
   (oder die Vorlagennummer hinter dem Titel) müssen zum Punkt passen.
 - **Auszug mit fester Formel** (Castrop-Rauxel, Gladbeck, Mettmann, Regionalverband Ruhr …): „TOP 7. <Titel> … Abstimmungs-
-  ergebnis: einstimmig“ oder „Der Kreistag beschließt einstimmig: …“ (``abstimmungsformel``). Dieselbe Formel steht bei
-  ALLRIS am Ende von ``resolutionText`` (Herzogenrath); ``ergebnistext`` liest auch diesen Text.
+  ergebnis: einstimmig“ oder „Der Kreistag beschließt einstimmig: …“ (``abstimmungsformel``). Ob damit die Sache
+  beschlossen, abgelehnt, vertagt oder verwiesen ist, sagt der Beschluss davor (``entscheidungssatz``). Dieselbe Formel
+  steht bei ALLRIS am Ende von ``resolutionText`` (Herzogenrath); ``ergebnistext`` liest auch diesen Text.
 
 Der Auszug enthält oft die ganze Aussprache. Es zählt deshalb nur ein Satz, der die Entscheidung förmlich feststellt, mit
 den Stimmen dahinter. Lieber kein Ergebnis als ein falsches, leer bleibt deshalb:
@@ -239,7 +240,7 @@ def _aus_formel(text: str, nummer: str, titel: str) -> str | None:
     gleicher_titel = len(anfang) >= _TITEL_MIN and anfang in _kern(text[:_KOPF_MAX])
     if not (gleiche_nummer or gleicher_titel) or _GANZE_NIEDERSCHRIFT.match(text[:_KOPF_MAX]):
         return None
-    return ergebnis_aus_formel(text)
+    return ergebnis_aus_formel(text, titel, nummer)
 
 
 def _aus_beschlussfeld(text: str, tag: date | None) -> str | None:
@@ -385,7 +386,7 @@ def ergebnis_aus_beschlusstext(data: Mapping[str, Any]) -> str | None:
     text = data.get("resolutionText")
     if data.get("result") or data.get("public") is False or not isinstance(text, str) or len(text) > _TEXT_MAX:
         return None
-    return ergebnis_aus_formel(_glatt(text))
+    return ergebnis_aus_formel(_glatt(text), _glatt(str(data.get("name") or "")), str(data.get("number") or ""))
 
 
 def ergebnistext(data: Mapping[str, Any], beginn: date | None = None) -> tuple[Any, bool]:

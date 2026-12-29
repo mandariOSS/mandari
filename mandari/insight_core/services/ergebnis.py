@@ -63,6 +63,7 @@ _ABGESETZT: Final = re.compile(r"\babgesetzt\b|\babsetzung\b|\bvon der tagesordn
 #: „geschoben“ schreibt Münster („ohne Beschlussfassung geschoben“), Moers auch ohne Leerzeichen („Geschobenin den Rat“)
 _VERTAGT: Final = re.compile(
     r"\bvertagt\b|\bzurückgestellt\b|\bnicht behandelt\b|\bvertagung beschlossen\b|\b(?:auf)?geschoben"
+    r"|\bvertagung (?:auf .{1,120} )?empfohlen\b"
 )
 _VERWIESEN: Final = re.compile(r"\b(verwiesen|überwiesen|zurückverwiesen|verweisung|überweisung)\b")
 #: Antrag zum Verfahren (auch „Verweisungsantrag“); wird er abgelehnt, ist über die Sache nichts gesagt
@@ -71,10 +72,10 @@ _VERFAHREN: Final = re.compile(r"\b(absetzung|vertagung|verweisung|überweisung|
 _VERFAHREN_VERNEINT: Final = re.compile(
     r"\b(nicht|keine?)\s+(abgesetzt|vertagt|verwiesen|überwiesen|zurückverwiesen|zurückgestellt)\b"
 )
-#: Verneinte Zustimmung; sie zählt als Ablehnung und nicht als Beschluss
+#: Verneinte Zustimmung und empfohlene Ablehnung; sie zählen als Ablehnung und nicht als Beschluss
 _VERNEINT: Final = re.compile(
     r"\b(nicht|keine?)\s+(beschlossen|zugestimmt|angenommen|empfohlen|genehmigt|bestätigt|zustimmung|mehrheit)\b"
-    r"|\bempfiehlt\b.{0,300}?\bnicht (?:\w+ ){0,3}zuzustimmen\b"
+    r"|\bempfiehlt\b.{0,300}?\bnicht (?:\w+ ){0,3}zuzustimmen\b|\bablehnung (?:wird |wurde )?empfohlen\b"
 )
 #: Empfehlung im Wortlaut („empfiehlt der Stadtverordnetenversammlung, der Vorlage zuzustimmen“) wie „empfohlen“; ohne
 #: „empfiehlt“ beschreibt der Infinitiv nur einen Antrag („Der Antrag, der Vorlage zuzustimmen, wurde zurückgezogen“)

@@ -568,13 +568,30 @@ seit Issue #122; die Kommune muss nichts freischalten.
   „Abstimmungsergebnis: 20 Ja-Stimmen, 12 Nein-Stimmen“, „Der Kreistag
   beschließt einstimmig: …“, „nimmt den Bericht zur Kenntnis“. Sie liest
   `shared/mandari_oparl/abstimmungsformel.py` und gibt einen kurzen Text aus wie
-  „mehrheitlich angenommen (20 Ja-Stimmen, 12 Nein-Stimmen)“. Mehrere
-  Abstimmungen zählen nur, wenn alle gleich ausgehen; Verweisung, Vertagung und
-  Änderungsanträge bleiben ohne Ergebnis. Verglichen mit den eigenen Angaben von
-  Herzogenrath (rund 6.700 Punkte) widersprechen sich 17 Ergebnisse, meist weil
-  die Angabe der Quelle nicht zu ihren Stimmenzahlen passt. In weiteren 6 % steht
-  „zur Kenntnis genommen“ statt „beschlossen“ oder umgekehrt, rund 17 % bleiben
-  leer.
+  „mehrheitlich angenommen (20 Ja-Stimmen, 12 Nein-Stimmen)“.
+  „Einstimmig“ sagt allein nichts über den Ausgang. Was entschieden wurde, liest
+  `shared/mandari_oparl/entscheidungssatz.py` aus dem Beschluss davor:
+
+  | Beschluss und Abstimmung | Ergebnis |
+  | --- | --- |
+  | „Dem Antrag wird nicht zugestimmt.“ einstimmig | einstimmig abgelehnt |
+  | „Der Anregung wird nicht gefolgt.“ 14 Ja, 2 Nein | mehrheitlich abgelehnt (14 Stimmen für die Ablehnung, 2 dagegen) |
+  | „Die Vorlage wird in den Rat verwiesen.“ einstimmig | einstimmig in den Rat verwiesen |
+  | „Der Punkt wird auf die nächste Sitzung verschoben.“ | auf die nächste Sitzung vertagt |
+  | „Der Ausschuss empfiehlt einstimmig, den Antrag abzulehnen.“ | einstimmig Ablehnung empfohlen |
+
+  Ohne Ergebnis bleiben Änderungsanträge, abgelehnte Anträge zu einer Vorlage
+  (die Vorlage selbst ist damit nicht abgelehnt), mehrere Abstimmungen mit
+  verschiedenem Ausgang und Beschlüsse, die teils zustimmen und teils ablehnen.
+  Zurückgewiesene Stellungnahmen zu einem Plan ändern nichts am Beschluss über den
+  Plan. more! rubin liefert Beschlüsse von vor 2014 durchgehend kleingeschrieben;
+  aus ihnen nennt das Ergebnis nur „in den Ausschuss“, nicht dessen Namen.
+
+  In Herzogenrath nennt die Quelle zu rund 6.660 Punkten selbst ein Ergebnis. Der
+  Vergleich: 79 % gleich, 6 % „zur Kenntnis genommen“ statt „beschlossen“ oder
+  umgekehrt, 14 % leer. In 35 Fällen steht dort „beschlossen“ oder „zur Kenntnis
+  genommen“, im Text aber eine Ablehnung: Die Quelle meint den Beschluss, den
+  Antrag abzulehnen. Ihre eigene Angabe geht immer vor.
   Weitere Schreibweisen vor einer Erweiterung am Bestand der Kommune messen. Den
   vorhandenen Bestand trägt ohne einen Abruf nach:
   `manage.py ergebnisse_aus_beschlussdateien --kommune <Kennung>` (vorher mit
