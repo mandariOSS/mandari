@@ -46,6 +46,7 @@ from django.views.decorators.http import require_safe
 from hub.ris import selectors as ris_selectors
 from hub.ris.original import seite_im_ris
 
+from .. import portaldomains
 from ..models import (
     OParlBody,
     OParlMeeting,
@@ -80,9 +81,7 @@ _NAMESPACE: Final = "insight_core:insight"
 
 
 def _basis() -> str:
-    from ..seo import get_site_url
-
-    return str(get_site_url()).rstrip("/")
+    return portaldomains.basis()
 
 
 def _rechte(body: OParlBody | None) -> str:

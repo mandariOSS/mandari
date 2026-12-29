@@ -110,6 +110,7 @@ MODULE: Final[Mapping[str, Modul]] = {
         code=(
             "insight_core.views",
             "insight_core.portal.PortalHostMiddleware",
+            "insight_core.portaldomains.PortalDomainMiddleware",
             "insight_core.publication.PublicationStateMiddleware",
             # MCP-Server des Bürgerportals: Seine Werkzeuge verlinken dessen Seiten
             "insight_ai.mcp",

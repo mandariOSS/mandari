@@ -273,6 +273,9 @@ services:
       # Ziele für die Adressen des Bürgerportals, das erste erreichbare gewinnt (Issue #1593). Vorgabe: die Anwendung
       # wie bisher; mit der Prozessrolle web-public "web-public:8000 mandari:8000" (fällt sie aus, übernimmt mandari)
       PORTAL_UPSTREAMS: ${PORTAL_UPSTREAMS:-mandari:8000}
+      # Eigene Domains der Kommunenportale (Epic #2040, docs/KOMMUNENPORTAL.md): „https://“ nimmt sie an und holt ihre
+      # Zertifikate. Vorgabe: aus (ein Name, den es nicht gibt)
+      PORTAL_DOMAINS: ${PORTAL_DOMAINS:-https://portal-domains.invalid}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data

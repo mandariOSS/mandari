@@ -60,12 +60,61 @@ zählt die Farben nach ihrer Rolle (Knöpfe, Links, Kopf, Fuß), lässt Grautön
 Text. Der Vorschlag ist ein Ausgangspunkt und keine Kopie der Website; übernommen wird er nur in ein Portal, das noch
 nicht freigeschaltet ist. Liefert mandari die Schrift der Website nicht mit, nennt der Vorschlag sie beim Namen.
 
-## 4. Technik
+## 4. Eigene Domain
+
+Das Portal kann unter einer Adresse der Kommune laufen, etwa `ris.musterstadt.de`. Dort gibt es nur ihr Bürgerportal:
+Die Adressen kommen ohne `/k/<slug>/` aus (`https://ris.musterstadt.de/insight/termine/`), andere Kommunen, Work,
+Session, Admin und Schnittstellen antworten mit 404. Konten gelten bei der Installation, deshalb fehlt „Anmelden“;
+gespeicherte Einträge bleiben im Browser.
+
+### Voraussetzung an der Installation, einmal
+
+- **Docker Compose:** `PORTAL_DOMAINS=https://` in die `.env`, dann `docker compose up -d caddy`. Caddy nimmt damit jede
+  Domain an, holt ein Zertifikat aber nur, wenn mandari sie kennt (`on_demand_tls` im `Caddyfile`). Die Ports 80 und 443
+  müssen Caddy direkt erreichen; ein Proxy davor reicht TLS unverändert durch (SNI).
+- **Ziel für das DNS:** ohne weitere Angabe der Host aus `SITE_URL`. Ein eigener Name wie `portale.mandari.example.com`
+  (`PORTAL_DOMAIN_ZIEL`) macht einen späteren Umzug der Installation leichter: Dann ändert sich nur sein Eintrag, nicht
+  das DNS jeder Kommune.
+- **Kubernetes und andere Webserver:** Host und Zertifikat dort je Domain eintragen (im Cluster ein zweiter Ingress auf
+  den Service der Anwendung, das Zertifikat etwa über cert-manager). Der Host-Header geht unverändert durch,
+  `X-Forwarded-Proto` ist gesetzt.
+
+`ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS` und `PORTAL_HOSTS` bleiben, wie sie sind.
+
+### Je Kommune
+
+1. **Eintragen:** im Admin am Kommunenportal unten bei „Eigene Domains“. Der Eintrag ist auch vor der Freischaltung
+   möglich; bis dahin führt die Domain in das gemeinsame Bürgerportal.
+2. **DNS:** Die Kommune legt einen CNAME auf das Ziel an; der Wert steht im Admin unter „Eigene Domains“. Erlaubt ihr
+   CAA-Eintrag nur bestimmte Zertifizierungsstellen, muss Let’s Encrypt dabei sein.
+3. **Prüfung:** mandari prüft neue Domains alle fünf Minuten (oder über „Domains prüfen“) und zeigt den Stand:
+
+| Stand | Bedeutung |
+|---|---|
+| wartet auf das DNS | Der Name fehlt noch oder zeigt (auch) woandershin; der Grund steht daneben |
+| DNS bestätigt | mandari beantwortet die Domain, das Zertifikat ist unterwegs |
+| erreichbar | Sie antwortet mit gültigem Zertifikat und ist die öffentliche Adresse des Portals |
+| gestört | Eine frühere Prüfung war gut, die letzte nicht. Die Domain bleibt an, der Grund steht daneben und im Log |
+
+Ab „erreichbar“ nennen die Seiten der Kommune, auch im gemeinsamen Bürgerportal, die Domain als kanonische Adresse. Ihre
+Sitemap liegt dort und fällt aus dem gemeinsamen Index heraus; Feeds, Kalender, Mails zu Vorgängen und Meldungen an
+Suchmaschinen (IndexNow) verweisen auf sie. **Mehrere Domains:** Die Hauptadresse bleibt, die übrigen leiten auf sie
+weiter.
+
+**Kündigung oder Wechsel:** Ohne „Freigeschaltet“ leitet die Domain in das gemeinsame Bürgerportal, solange ihr DNS
+hierher zeigt. Danach den Eintrag löschen.
+
+## 5. Technik
 
 - `kommunenportal.py`: Stand des Portals je Anfrage (`PortalContext.gestaltung`), Zwischenspeicher, Vorschau-Link.
 - `gestaltung.py`: Angaben werden CSS-Variablen im `<style nonce>` des Seitenkopfs; `static/css/portal-kommune.css` nutzt
   sie.
 - `navigation.py`: `menue` stellt die Einträge zusammen; Seitenleiste, Kopfleiste, Leiste unten und Blatt „Mehr“ zeigen
   dieselben.
+- `portaldomains.py`: Zuordnung Domain zu Portal (im Speicher jedes Prozesses, höchstens 30 Sekunden alt),
+  `PortalDomainMiddleware`, öffentliche Adressen (`basis`, `absolut`, `kanonisch`). Caddy fragt `/_intern/portal-domain/`,
+  bevor es ein Zertifikat holt; von außen führt kein Weg dorthin.
+- `services/portaldomain_pruefung.py`: Prüfung von DNS und HTTPS, Zeitplan `portal_domains_pruefen`. Die Domain weist sich
+  unter `/.well-known/mandari-portal` mit der Kennung ihres Eintrags aus.
 - Vorlagen: `components/portal_kopf.html`, `components/portal_fuss.html`, `partials/portal_logo.html`.
 - Dateien liegen unter `media/bodies/portale/`.

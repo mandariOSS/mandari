@@ -14,6 +14,7 @@ im Ingestor (``insight_sync.daemon.trigger_sync``). ``quelle_synchronisieren`` b
 from __future__ import annotations
 
 import logging
+import uuid
 from collections.abc import Iterable
 from typing import Any, Final
 
@@ -99,6 +100,16 @@ def kommune_loeschen(body_id: str) -> None:
         delete_body_data(body_id)
     finally:
         cache.delete(deletion_lock_key(body_id))
+
+
+@task
+def portaldomain_pruefen(portal_id: str) -> None:
+    """Eigene Domains eines Kommunenportals sofort prüfen (Epic #2040), angestoßen im Admin."""
+    from .models import PortalDomain
+    from .services.portaldomain_pruefung import pruefen
+
+    for domain in PortalDomain.objects.filter(portal_id=uuid.UUID(portal_id)):
+        pruefen(domain)
 
 
 @task

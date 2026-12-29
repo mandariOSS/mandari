@@ -3944,3 +3944,4 @@ class Bearbeitungsstand(models.Model):
 
 # Eigenes Bürgerportal einer Kommune (Epic #2040): eigene Datei, gehört zu dieser App
 from .models_portal import Kommunenportal as Kommunenportal  # noqa: E402
+from .models_portal import PortalDomain as PortalDomain  # noqa: E402

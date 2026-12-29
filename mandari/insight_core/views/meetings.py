@@ -8,7 +8,6 @@ Server-Side Rendering mit Django Templates + HTMX.
 import contextlib
 from datetime import datetime, timedelta
 
-from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db.models import Q
 from django.http import Http404, HttpResponse, JsonResponse
@@ -22,7 +21,7 @@ from hub.live import selectors as live_selectors
 from hub.ris import selectors as ris_selectors
 from hub.ris.original import seite_im_ris
 
-from .. import sitzung_stand
+from .. import portaldomains, sitzung_stand
 from ..models import OParlBody
 from ..services import indexierung, mitreden, ortsschutz, sitzungsabbruch
 from ..services.ergebnis import angekuendigt, ergebnis
@@ -245,7 +244,7 @@ def calendar_feed(request):
     ).annotate(hat_tagesordnung=tagesordnung_vorhanden())
 
     # Dieselbe UID wie die Kalenderdatei je Sitzung (Issue #1274), „angekündigt“ ohne Tagesordnung
-    site_url = getattr(settings, "SITE_URL", "https://mandari.de").rstrip("/")
+    site_url = portaldomains.basis()
     events = [
         ics_ereignis(meeting, site_url, angekuendigt=not meeting.hat_tagesordnung) for meeting in qs if meeting.start
     ]

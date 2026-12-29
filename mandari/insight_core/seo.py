@@ -34,9 +34,8 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any
-from urllib.parse import urlencode, urljoin
+from urllib.parse import urlencode
 
-from django.conf import settings
 from django.core.serializers.json import DjangoJSONEncoder
 from django.http import HttpRequest
 from django.templatetags.static import static
@@ -44,6 +43,7 @@ from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 from django.utils.safestring import SafeString, mark_safe
 
+from . import portaldomains
 from .navigation import AREA_PAGES
 from .services.indexierung import blaetteransicht, liste_der_kommune, stadtseite_url
 from .services.paper_status import NONE as STAND_UNBEKANNT
@@ -157,8 +157,8 @@ class SEOContext:
 
 
 def get_site_url() -> str:
-    """Gibt die konfigurierte Site-URL zurück."""
-    return getattr(settings, "SITE_URL", "https://mandari.de")
+    """Öffentliche Adresse der Seiten: Domain der Kommune in deren Anfragen, sonst ``SITE_URL`` (``portaldomains``)."""
+    return portaldomains.basis()
 
 
 def build_canonical_url(request: HttpRequest, path: str | None = None) -> str:
@@ -172,9 +172,7 @@ def build_canonical_url(request: HttpRequest, path: str | None = None) -> str:
     Returns:
         Vollständige kanonische URL
     """
-    site_url = get_site_url()
-    path = path or request.path
-    return urljoin(site_url, path)
+    return portaldomains.absolut(path or request.path)
 
 
 # =============================================================================
@@ -296,7 +294,7 @@ def _verwaltung(kommune: str, url: str = "") -> dict[str, str] | None:
 
 
 def _absolut(path: str) -> str:
-    return urljoin(get_site_url(), path)
+    return portaldomains.absolut(path)
 
 
 def organisation_ld() -> dict[str, str]:
@@ -304,8 +302,17 @@ def organisation_ld() -> dict[str, str]:
     Betreiber des Bürgerportals als ``Organization`` mit derselben ``@id`` wie auf der Website (``/#organisation``).
 
     Suchmaschinen und KI-Suchen verbinden so jede Seite mit einem Anbieter, statt ihn zu raten: Herausgeber der Seite
-    ist mandari, Urheber der Ratsinformationen die Kommune (``author``).
+    ist mandari, Urheber der Ratsinformationen die Kommune (``author``). Auf der eigenen Domain einer Kommune ist sie
+    selbst Anbieter (Epic #2040).
     """
+    domain = portaldomains.eigene()
+    if domain is not None:
+        return {
+            "@type": "GovernmentOrganization",
+            "@id": f"{domain.basis}/#kommune",
+            "name": domain.kommune,
+            "url": f"{domain.basis}/",
+        }
     basis = _absolut("/")
     return {"@type": "Organization", "@id": f"{basis}#organisation", "name": "mandari", "url": basis}
 
@@ -354,7 +361,9 @@ def brotkrumen(body: Any, name: str, url: str, liste: str = "") -> list[tuple[st
     Bereichs unter ihrer Adresse je Kommune (``/insight/k/<slug>/vorgaenge/``, Issue #939) – nur, wenn es die gibt;
     wie in den sichtbaren Brotkrumen der Kopfzeile.
     """
-    krumen: list[tuple[str, str]] = [("mandari Insight", _absolut(reverse("insight_core:insight:portal_home")))]
+    krumen: list[tuple[str, str]] = []
+    if portaldomains.eigene() is None:  # auf ihrer eigenen Domain ist die Kommune selbst der Anfang
+        krumen.append(("mandari Insight", _absolut(reverse("insight_core:insight:portal_home"))))
     seite = seite_der_kommune(body)
     if seite:
         krumen.append((_kommune(body), seite))
@@ -1085,7 +1094,8 @@ def get_list_seo(request: HttpRequest, liste: str, title: str, description: str,
     if eigene:
         seo.canonical_url = _absolut(eigene)
         seo.breadcrumbs = brotkrumen(body, _LISTEN_NAMEN.get(liste, title), seo.canonical_url)
-        ansicht = blaetteransicht(request, liste) if request.path == eigene else None
+        # Auf der eigenen Domain einer Kommune ist „/insight/vorgaenge/“ schon die Adresse der Liste
+        ansicht = blaetteransicht(request, liste) if _absolut(request.path) == seo.canonical_url else None
         if ansicht:
             seo.canonical_url = f"{seo.canonical_url}?{urlencode(ansicht)}"
     return seo
@@ -1094,10 +1104,11 @@ def get_list_seo(request: HttpRequest, liste: str, title: str, description: str,
 def _insight_ld() -> dict[str, Any]:
     """Das Bürgerportal als ``WebSite`` mit mandari als Herausgeber (Startseite und ``isPartOf`` der Stadtseiten)."""
     adresse = _absolut(reverse("insight_core:insight:portal_home"))
+    domain = portaldomains.eigene()
     return {
         "@type": "WebSite",
         "@id": f"{adresse}#website",
-        "name": "mandari Insight",
+        "name": f"Ratsinformationen {domain.kommune}" if domain is not None else "mandari Insight",
         "url": adresse,
         "inLanguage": "de",
         "publisher": organisation_ld(),
@@ -1158,7 +1169,7 @@ def get_portal_home_seo(request: HttpRequest, body: Any = None) -> SEOContext:
             }
         )
         seite = seite_der_kommune(body)
-        if seite:
+        if seite and portaldomains.eigene() is None:
             breadcrumbs = [("mandari Insight", _insight_ld()["url"]), (name, seite)]
     else:
         title = "Kommune wählen – mandari Insight"

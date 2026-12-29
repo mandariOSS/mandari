@@ -37,6 +37,8 @@ from django.db.models import Q, QuerySet
 from django.http import HttpRequest, HttpResponseBase
 from django.urls import reverse
 
+from .. import portaldomains
+
 #: robots-Wert im Seitenkopf: Seite nicht aufnehmen, ihren Links aber folgen
 NOINDEX_FOLLOW = "noindex, follow"
 #: Kopf ``X-Robots-Tag`` für Teilansichten und Dateien
@@ -143,10 +145,14 @@ def listenseite(view: View) -> View:
         response = view(request, *args, **kwargs)
         if ist_teilansicht(request):
             return ohne_index_kopf(response)
-        # Nur die Adressen je Kommune haben ein ``slug``; im gemeinsamen Portal bleibt jeder Parameter ``noindex``
+        # Nur die Adressen je Kommune haben ein ``slug``; im gemeinsamen Portal bleibt jeder Parameter ``noindex``. Auf
+        # der eigenen Domain einer Kommune ist jede Liste ihre Liste
+        liste = kwargs.get("liste")
+        if portaldomains.eigene() is not None and request.resolver_match is not None:
+            liste = request.resolver_match.url_name
         if (
-            "slug" in kwargs
-            and blaetteransicht(request, kwargs.get("liste")) is not None
+            liste is not None
+            and blaetteransicht(request, liste) is not None
             and _auf_kanonischer_adresse(request, response)
         ):
             return response

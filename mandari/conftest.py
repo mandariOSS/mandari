@@ -85,6 +85,20 @@ def _frische_kanalschicht() -> Iterator[None]:
 
 
 @pytest.fixture(autouse=True)
+def _keine_portaldomains(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Jeder Test beginnt mit einer leeren, frischen Karte der eigenen Domains (insight_core.portaldomains).
+
+    Sie liegt im Speicher des Prozesses: Sonst zählte der erste Test nach ihrem Ablauf eine Abfrage mehr. Tests mit
+    eigenen Domains setzen ``portaldomains._stand`` auf ``None``.
+    """
+    import time
+
+    from insight_core import portaldomains
+
+    monkeypatch.setattr(portaldomains, "_stand", (time.monotonic(), {}))
+
+
+@pytest.fixture(autouse=True)
 def _robots_ohne_netz(request, monkeypatch):
     """Abrufe aus Django fragen vorher die robots.txt des Hosts (insight_core.services.robots).
 

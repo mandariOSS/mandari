@@ -36,6 +36,8 @@ import httpx
 from django.conf import settings
 from django.utils import timezone
 
+from .. import portaldomains
+
 logger = logging.getLogger(__name__)
 
 NAME: Final = "insight.indexnow"
@@ -79,35 +81,40 @@ def schluessel() -> str:
     return wert if SCHLUESSEL_MUSTER.fullmatch(wert) else ""
 
 
-def _basis() -> str:
-    return str(getattr(settings, "SITE_URL", "") or "https://mandari.de").rstrip("/")
-
-
-def schluessel_adresse() -> str:
-    """Adresse der Schlüsseldatei (``keyLocation``)."""
-    return f"{_basis()}/insight/{schluessel()}.txt"
+def schluessel_adresse(basis: str) -> str:
+    """Adresse der Schlüsseldatei (``keyLocation``); sie muss unter demselben Host liegen wie die gemeldeten Seiten."""
+    return f"{basis}/insight/{schluessel()}.txt"
 
 
 def melden(adressen: Iterable[str]) -> int:
     """
-    Meldet ``adressen`` (absolute Adressen unter ``SITE_URL/insight/``) an ``INDEXNOW_ENDPOINT``; gibt zurück, wie
-    viele die Suchmaschine angenommen hat (Antwort 200 oder 202).
+    Meldet ``adressen`` (absolute Adressen des Bürgerportals) an ``INDEXNOW_ENDPOINT``, je Host in eigenen Meldungen:
+    die der Installation und die eigenen Domains der Kommunen (Epic #2040). Gibt zurück, wie viele die Suchmaschine
+    angenommen hat (Antwort 200 oder 202).
 
     Wirft nicht: Netzfehler und jede andere Antwort stehen im Log (siehe Moduldokumentation, „Fehler“).
     """
     aktuell = schluessel()
-    bereich = f"{_basis()}/insight/"
-    liste = list(dict.fromkeys(a for a in adressen if a.startswith(bereich)))
-    if not aktuell or not liste:
+    eigene = {portaldomains.basis(), *(domain.basis for domain in portaldomains.karte().values() if domain.basis)}
+    je_basis: dict[str, dict[str, None]] = {}
+    for adresse in adressen:
+        basis = next((b for b in eigene if adresse.startswith(f"{b}/insight/")), None)
+        if basis is not None:
+            je_basis.setdefault(basis, {})[adresse] = None
+    if not aktuell or not je_basis:
         return 0
     angenommen = 0
+    teile = [
+        (basis, liste[start : start + ADRESSEN_JE_MELDUNG])
+        for basis, liste in ((basis, list(gesammelt)) for basis, gesammelt in je_basis.items())
+        for start in range(0, len(liste), ADRESSEN_JE_MELDUNG)
+    ]
     with httpx.Client(timeout=TIMEOUT, headers={"User-Agent": USER_AGENT}, follow_redirects=False) as client:
-        for start in range(0, len(liste), ADRESSEN_JE_MELDUNG):
-            teil = liste[start : start + ADRESSEN_JE_MELDUNG]
+        for basis, teil in teile:
             daten = {
-                "host": httpx.URL(_basis()).host,
+                "host": httpx.URL(basis).host,
                 "key": aktuell,
-                "keyLocation": schluessel_adresse(),
+                "keyLocation": schluessel_adresse(basis),
                 "urlList": teil,
             }
             try:
@@ -151,7 +158,7 @@ def _freigegebene_kommunen() -> set[str]:
 def seiten(ereignisse: Iterable[Any]) -> list[str]:
     """Adressen der Seiten, die sich mit ``ereignisse`` geändert haben, jede einmal (Reihenfolge der Ereignisse)."""
     kommunen: set[str] | None = None
-    gefunden: dict[tuple[str, uuid.UUID], None] = {}
+    gefunden: dict[tuple[str, uuid.UUID], Any] = {}
     for ereignis in ereignisse:
         if str(ereignis.visibility) != _OEFFENTLICH or ereignis.body_id is None:
             continue
@@ -160,17 +167,17 @@ def seiten(ereignisse: Iterable[Any]) -> list[str]:
         if str(ereignis.body_id) not in kommunen:
             continue
         if ereignis.aggregate_type in PFADE and ereignis.aggregate_id is not None:
-            gefunden.setdefault((ereignis.aggregate_type, ereignis.aggregate_id), None)
+            gefunden.setdefault((ereignis.aggregate_type, ereignis.aggregate_id), ereignis.body_id)
         nutzlast = ereignis.payload if isinstance(ereignis.payload, dict) else {}
         for feld, art in BEZUEGE:
             kennung = _uuid(nutzlast.get(feld))
             if kennung is not None:
-                gefunden.setdefault((art, kennung), None)
+                gefunden.setdefault((art, kennung), ereignis.body_id)
     ohne_index = _personen_ohne_index([kennung for art, kennung in gefunden if art == "Person"])
     ohne_index |= _sitzungen_ohne_index([kennung for art, kennung in gefunden if art == "Meeting"])
     return [
-        f"{_basis()}{PFADE[art]}{kennung}/"
-        for art, kennung in gefunden
+        f"{portaldomains.basis_der_kommune(body_id)}{PFADE[art]}{kennung}/"
+        for (art, kennung), body_id in gefunden.items()
         if not (art in ("Person", "Meeting") and kennung in ohne_index)
     ]
 

@@ -13,7 +13,8 @@ nicht in der Sitzung fest (``betrachten``): Suchmaschinen schicken kein Cookie z
 Sitzung an. Links aus einem solchen Kontext führen über den Einstieg (``PortalContext.url``), der ihn beim Klick
 festhält.
 
-Optional ordnet ``settings.PORTAL_HOSTS`` einem eigenen Hostnamen fest eine Körperschaft zu. Die
+Eigene Domains gebuchter Portale stehen im Admin (Epic #2040, ``insight_core/portaldomains.py``). Daneben ordnet
+``settings.PORTAL_HOSTS`` einem Hostnamen fest eine Körperschaft zu. Die
 Middleware wertet den Host-Header nur über ``request.get_host()`` aus (Prüfung gegen
 ``ALLOWED_HOSTS``) und nur für Hosts, die zusätzlich ausdrücklich in ``ALLOWED_HOSTS`` stehen – ein
 beliebiger Host-Header wählt nie ein Portal. Auf einem solchen Host lässt sich der Kontext nicht
@@ -41,12 +42,12 @@ from django.core import checks
 from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Q
-from django.http import HttpRequest, HttpResponse, HttpResponseNotFound, HttpResponseRedirect
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponseNotFound, HttpResponseRedirect
 from django.http.request import split_domain_port, validate_host
 from django.urls import Resolver404, resolve, reverse
 from django.utils.html import format_html
 
-from insight_core import kommunenportal
+from insight_core import kommunenportal, portaldomains
 from insight_core.farbskala import skala
 from insight_core.navigation import KOMMUNEN_SEITEN
 
@@ -110,6 +111,8 @@ class PortalContext:
     nur_anfrage: bool = False
     #: Erscheinungsbild des gebuchten Portals (Epic #2040); ``None`` für Kommunen ohne eigenes Portal
     gestaltung: Portalgestaltung | None = None
+    #: Anfrage an die eigene Domain der Kommune? Dort gibt es keine Anmeldung, Konten gelten bei der Installation
+    eigene_domain: bool = False
 
     @property
     def titel(self) -> str:
@@ -314,7 +317,13 @@ def withdrawn_state(slug: str) -> BodyState | None:
 
 
 def host_slug(request: HttpRequest) -> str | None:
-    """Portal-Slug zum Host der Anfrage – nur für ausdrücklich zugelassene Hosts (ALLOWED_HOSTS)."""
+    """
+    Portal-Slug zum Host der Anfrage: Domain eines Kommunenportals (``portaldomains``) oder ein ausdrücklich zugelassener
+    Host aus ``PORTAL_HOSTS`` (ALLOWED_HOSTS).
+    """
+    domain = getattr(request, "insight_portal_domain", None)
+    if domain is not None:
+        return str(domain.slug)
     hosts: dict[str, str] = getattr(settings, "PORTAL_HOSTS", {}) or {}
     if not hosts:
         return None
@@ -378,6 +387,7 @@ def build_context(
         logo_attrs=logo_attrs,
         nur_anfrage=nur_anfrage,
         gestaltung=gestaltung,
+        eigene_domain=getattr(request, "insight_portal_domain", None) is not None,
     )
 
 
@@ -476,12 +486,12 @@ def deep_link_target(rest: str) -> str | None:
 
 class PortalHostMiddleware:
     """
-    Eigener Hostname je Körperschaft (``settings.PORTAL_HOSTS``).
+    Eigener Hostname je Körperschaft (``settings.PORTAL_HOSTS`` oder Domain eines Kommunenportals).
 
     Ohne Einträge tut die Middleware nichts (kein Zugriff auf den Host-Header). Sonst markiert sie
-    Anfragen eines zugeordneten, in ``ALLOWED_HOSTS`` stehenden Hosts, leitet ``/`` auf das Portal
-    und antwortet für Portalseiten mit 404, solange die Kommune nicht gelistet ist – ein Portal-Host
-    fällt nie auf das gemeinsame Portal zurück.
+    Anfragen eines zugeordneten Hosts, leitet ``/`` auf das Portal und antwortet für Portalseiten mit 404,
+    solange die Kommune nicht gelistet ist – ein Portal-Host fällt nie auf das gemeinsame Portal zurück. Die
+    Domain eines Kommunenportals beantwortet nur das Bürgerportal (``portaldomains.erlaubt``).
     """
 
     def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
@@ -493,6 +503,8 @@ class PortalHostMiddleware:
         if slug is not None:
             if request.path_info in ("", "/"):
                 return HttpResponseRedirect(reverse("insight_core:insight:portal_home"))
+            if getattr(request, "insight_portal_domain", None) and not portaldomains.erlaubt(request.path_info):
+                raise Http404("Auf der Domain einer Kommune gibt es nur das Bürgerportal")
             if request.path_info.startswith("/insight/"):
                 body = resolve_body(slug)
                 if body is None:
