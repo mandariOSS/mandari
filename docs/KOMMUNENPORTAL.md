@@ -50,7 +50,7 @@ Variablen `--portal-kopf`, `--portal-fuss`, `--portal-streifen`, `--portal-ueber
 **Dateien:** Logos als SVG, PNG, JPEG oder WebP, höchstens 2 MB. Ein SVG mit Skripten oder Verweisen auf fremde Adressen
 nimmt das Formular nicht an.
 
-Der Hinweis auf mandari und der Link auf den Quellcode im Fuß bleiben (AGPL-3.0, Abschnitt 13).
+Der Hinweis auf mandari und der Link auf den Quellcode im Fuß bleiben (AGPL-3.0-or-later, Abschnitt 13).
 
 ## 3. Vorschlag aus der Website
 

@@ -14,7 +14,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("insight_core", "0092_vorgang_abo"),
+        ("insight_core", "0093_ergebnis_aus_beschlussdatei"),
     ]
 
     operations = [
@@ -63,7 +63,7 @@ class Migration(migrations.Migration):
                     models.CharField(
                         blank=True,
                         default="",
-                        help_text="Leer: „<Kommune> transparent“.",
+                        help_text="Leer: Name der Kommune mit „transparent“.",
                         max_length=100,
                         verbose_name="Überschrift der Startseite",
                     ),

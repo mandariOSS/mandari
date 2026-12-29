@@ -157,7 +157,7 @@ class Kommunenportal(models.Model):
         max_length=100,
         blank=True,
         default="",
-        help_text="Leer: „<Kommune> transparent“.",
+        help_text="Leer: Name der Kommune mit „transparent“.",
     )
 
     # Farben und Form
