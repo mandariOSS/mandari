@@ -201,6 +201,8 @@ class TestNeuerEditor:
         antrag.refresh_from_db()
         assert antrag.status == "approved"
 
+        # Die Seite hat neu geladen: erst klicken, wenn ihre Skripte laufen
+        wait_for_bundle(page)
         page.get_by_test_id("ablauf-info").get_by_role("button", name="Einreichen …").click()
         page.get_by_test_id("dialog-einreichen").get_by_role("button", name="Als eingereicht markieren").click()
         expect(page.get_by_test_id("ablauf-info")).to_contain_text("Eingereicht", timeout=15000)
@@ -264,6 +266,66 @@ class TestNeuerEditor:
         axe_sauber(axe, "Neuer Editor am Handy")
         panel.get_by_role("button", name="Schließen").click()
         expect(panel).to_be_hidden()
+
+    @pytest.mark.parametrize(("breite", "hoehe"), [(390, 844), (768, 1024)])
+    def test_schmal_alle_formate_speicheranzeige_und_umfang(
+        self,
+        page: Any,
+        live_server: Any,
+        login: Any,
+        autorin: Any,
+        org: Any,
+        antrag: Motion,
+        axe: Any,
+        screenshot: Any,
+        breite: int,
+        hoehe: int,
+    ) -> None:
+        """Unter 1024 px fehlt die Menüleiste: Formate im Menü „Mehr“, Speichern und Personen in der Ablaufzeile (#1773)."""
+        page.set_viewport_size({"width": breite, "height": hoehe})
+        login(autorin.user.email, PASSWORD)
+        oeffnen(page, f"{live_server.url}/work/{org.slug}/documents/{antrag.id}/")
+        zeile = page.locator(".ke-ablauf-mobil")
+        expect(zeile.get_by_text("Gespeichert", exact=True)).to_be_visible()
+
+        text_markieren(page, "am Musterweg Tempo 30 anzuordnen")
+        mehr = page.get_by_role("button", name="Weitere Werkzeuge")
+        mehr.click()
+        leiste = page.get_by_role("toolbar", name="Weitere Werkzeuge")
+        for name in ("Hervorheben", "Aufgabenliste", "Ausrücken", "Einrücken", "Trennlinie einfügen", "Rot"):
+            expect(leiste.get_by_role("button", name=name)).to_be_visible()
+        screenshot(f"editor-schmal-mehr-{breite}")
+        axe_sauber(axe, f"Weitere Werkzeuge bei {breite} px")
+        leiste.get_by_role("button", name="Durchgestrichen").click()
+        mehr.click()
+        rot = leiste.get_by_role("button", name="Rot")
+        expect(rot).to_have_css("background-color", "rgb(220, 38, 38)")
+        rot.click()
+        expect(page.locator(f"{PROSEMIRROR} s")).to_have_text("am Musterweg Tempo 30 anzuordnen")
+        expect(zeile.get_by_text("Ungespeicherte Änderungen")).to_be_visible()
+
+        # Personen und Verbindung stehen unter der Speicheranzeige
+        page.evaluate(
+            f"() => {{ const e = {ALPINE_EDITOR}; e.collabUserName = 'Anna Beispiel'; e.collabStatus = 'connected';"
+            " e.collabUsers = [{ name: 'Anna Beispiel' }, { name: 'Ben Muster' }]; e.collabEnabled = true }"
+        )
+        expect(zeile).to_contain_text("2 online")
+        screenshot(f"editor-schmal-{breite}")
+        page.get_by_role("button", name="Weitere Aktionen").click()
+        menue = page.get_by_role("menu", name="Weitere Aktionen")
+        expect(menue.get_by_test_id("umfang-mobil")).to_contain_text("Wörter")
+        expect(menue).to_contain_text("Gerade im Dokument: Ben Muster")
+        page.keyboard.press("Escape")
+        page.evaluate(f"() => {{ {ALPINE_EDITOR}.collabStatus = 'disconnected' }}")
+        expect(zeile.get_by_text("Offline")).to_be_visible()
+        page.evaluate(f"() => {{ {ALPINE_EDITOR}.collabEnabled = false }}")
+
+        # Tippen auf die Anzeige speichert
+        zeile.get_by_role("button", name="Ungespeicherte Änderungen").click()
+        expect(zeile.get_by_text("Gespeichert", exact=True)).to_be_visible()
+        gespeichert = inhalt(antrag)
+        assert "<s>" in gespeichert and "rgb(220, 38, 38)" in gespeichert
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
 
 
 # ---- Vorschlagen, Speichern mit Wiederholung, Abnahmebilder ------------------------------------------------------
@@ -495,10 +557,10 @@ class TestSpeichernMitWiederholung:
         page.keyboard.press("End")
         page.keyboard.type(" Trotz Störung gespeichert.")
         page.keyboard.press("Control+s")
-        expect(page.locator(".ke-gespeichert")).to_contain_text("Keine Verbindung, wird wiederholt")
+        expect(page.locator(".ke-titelzeile .ke-gespeichert")).to_contain_text("Keine Verbindung, wird wiederholt")
         # Ohne weiteres Zutun: Der nächste Versuch nach etwa einer Sekunde speichert den Stand
         page.wait_for_function(f"() => {ALPINE_EDITOR}.hasUnsavedChanges() === false", timeout=15000)
-        expect(page.locator(".ke-gespeichert")).to_contain_text("Gespeichert")
+        expect(page.locator(".ke-titelzeile .ke-gespeichert")).to_contain_text("Gespeichert")
         assert versuche["n"] >= 2
         assert "Trotz Störung gespeichert." in inhalt(antrag)
 

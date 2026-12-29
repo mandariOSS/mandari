@@ -484,10 +484,17 @@ input.ke-titel:focus {
 
 /* Ablauf am Handy: Fortschritt, Stufe, Stand */
 .ke-ablauf-mobil {
-  @apply px-3 pb-1.5;
+  @apply flex items-center gap-2 px-3 pb-1.5;
 }
 .ke-ablauf-mobil-knopf {
-  @apply flex items-center gap-3 w-full min-h-[44px] text-left;
+  @apply flex flex-1 items-center gap-3 min-w-0 min-h-[44px] text-left;
+}
+.ke-lage-mobil {
+  @apply flex flex-none flex-col items-end text-xs text-gray-500 dark:text-gray-400;
+  max-width: 50%;
+}
+.ke-gespeichert.ke-gespeichert-mobil span {
+  @apply gap-1 text-xs;
 }
 .ke-ablauf-mobil-knopf small {
   @apply text-xs text-gray-600 dark:text-gray-400;

@@ -68,7 +68,7 @@ AUTOMATISCH_SPEICHERN_RASCH = """
     window.setInterval = (fn, ms, ...rest) => original(fn, ms === 60000 ? 500 : ms, ...rest)
 })()
 """
-GESPEICHERT_ANZEIGE = ".ke-gespeichert"
+GESPEICHERT_ANZEIGE = ".ke-titelzeile .ke-gespeichert"
 #: Schreibt alle 10 ms mit, ob der Editor ungesicherte Änderungen meldet (Millisekunden seit dem Laden). Daran hängt die
 #: Rückfrage „Website verlassen?“; ein echtes beforeunload ließe den Provider sichern und verdeckte den Befund.
 UNGESICHERT_MITSCHREIBEN = """
