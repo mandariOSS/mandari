@@ -1,0 +1,14 @@
+{# Themen und Stadtteile: mobil teilen sich Rückweg und Abo die erste Zeile, ab lg steht das Abo neben dem Titel. #}
+<div class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2">
+    <c-insight.zurueck :href="liste">{{ bereich }}</c-insight.zurueck>
+    <div class="col-span-2 lg:col-span-1 lg:col-start-1 lg:row-start-1">
+        <h1 class="max-w-4xl text-[1.75rem] sm:text-[2.25rem] leading-tight font-semibold tracking-tight text-foreground wrap-break-word">{{ titel }}</h1>
+        <p class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-[0.95rem] text-gray-700 dark:text-gray-300">
+            <span>{{ beschreibung }}</span>
+            <span>{{ inhalt.anzahl }} {% if inhalt.anzahl == 1 %}Vorgang{% else %}Vorgänge{% endif %} in {{ zeitraum_monate }} Monaten</span>
+        </p>
+    </div>
+    <div class="col-start-2 row-start-1">
+        <c-insight.kopf-aktion href="{{ abo_feed.hilfe }}" icon="rss" rel="nofollow" data-testid="{{ name }}-abonnieren">Feed abonnieren</c-insight.kopf-aktion>
+    </div>
+</div>

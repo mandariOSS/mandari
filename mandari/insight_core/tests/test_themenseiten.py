@@ -236,7 +236,8 @@ def test_einstiege_rechnen_nicht_selbst(bestand: Bestand, client: Client) -> Non
     vorgang = bestand.vorgang("Radweg und Buslinie am Wehr")
     detail = reverse("insight_core:insight:paper_detail", args=[vorgang.pk])
     start = reverse("insight_core:insight:portal_entry", args=[bestand.body.slug])
-    assert bestand.seite() not in client.get(detail).content.decode()
+    vorher = client.get(detail).content.decode()
+    assert bestand.seite() not in vorher and bestand.uebersicht not in vorher
 
     assert themenseiten.vorberechnen() == 1
 
@@ -244,7 +245,17 @@ def test_einstiege_rechnen_nicht_selbst(bestand: Bestand, client: Client) -> Non
     # „Bus und Bahn“ hat in dieser Kommune zu wenige Vorgänge für eine Seite
     assert [(t.slug, t.begruendung) for t in antwort.context["themen"]] == [("rad-und-fussverkehr", "Im Titel: Radweg")]
     assert bestand.seite() in antwort.content.decode() and "Im Titel: Radweg" in antwort.content.decode()
-    assert bestand.seite() in client.get(start).content.decode()
+    html = client.get(start).content.decode()
+    assert bestand.seite() in html
+    assert bestand.uebersicht in html.split('aria-label="Kommune entdecken"', 1)[1].split("</nav>", 1)[0]
+    thema = client.get(bestand.seite())
+    assert thema.context["insight_area_more"] and thema.context["insight_area"] == "themen"
+    assert (
+        bestand.uebersicht in thema.content.decode().split('aria-label="Weitere Bereiche"', 1)[1].split("</nav>", 1)[0]
+    )
+    OParlPaper.objects.filter(body=bestand.body).delete()
+    themenseiten.berechnen(bestand.body)
+    assert bestand.uebersicht not in client.get(start).content.decode()
 
 
 @pytest.mark.django_db

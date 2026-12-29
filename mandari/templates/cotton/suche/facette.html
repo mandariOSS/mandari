@@ -10,7 +10,7 @@ Die Felder gehören per form="suche-form" zum Suchformular: Mit HTMX wirkt eine 
 übernimmt „Anwenden“. Mit JavaScript schließt ein Klick daneben die Liste (data-aussen-schliessen, frontend/js/form-behaviors.ts).
 {% endcomment %}
 <c-vars titel="" name="" typ="checkbox" optionen="" adresse="" dicht="" />
-<details class="relative group" data-aussen-schliessen>
+<details class="{% if dicht %}relative{% else %}sm:relative{% endif %} group" data-aussen-schliessen>
     <summary class="list-none inline-flex items-center gap-1.5 {% if dicht %}min-h-8 px-2.5 rounded-md text-sm{% else %}min-h-10 px-3.5 rounded-md text-sm{% endif %} border border-input bg-background dark:bg-white/5 font-medium text-foreground shadow-xs cursor-pointer hover:bg-accent [&::-webkit-details-marker]:hidden">
         {{ titel }}{% for o in optionen %}{% if o.checked and o.value %}<span class="sr-only"> (gewählt: {{ o.label|default:o.value }})</span><span class="w-1.5 h-1.5 rounded-full bg-primary" aria-hidden="true"></span>{% endif %}{% endfor %}
         <i data-lucide="chevron-down" class="w-4 h-4 transition-transform group-open:rotate-180" aria-hidden="true"></i>

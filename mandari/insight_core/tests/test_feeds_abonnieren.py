@@ -692,7 +692,7 @@ class TestSeiten:
 
         assert _alternate(html).endswith(f"/insight/vorgaenge/{antrag.pk}/feed.atom")
         assert 'data-testid="vorgang-abonnieren"' in html
-        assert "Neues zu diesem Vorgang abonnieren" in html
+        assert "Neues zu diesem Vorgang als Feed abonnieren" in html
         assert "/insight/abonnieren/?feed=%2Finsight%2Fvorgaenge%2F" in html
         # Je Vorgang eine eigene Anleitungsadresse (noindex): Suchmaschinen sollen ihr nicht folgen
         assert re.search(r'<a href="/insight/abonnieren/\?feed=[^"]+"[^>]*\brel="nofollow"', html)

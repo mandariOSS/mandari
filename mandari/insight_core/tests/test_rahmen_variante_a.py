@@ -120,7 +120,8 @@ class TestBaender:
         )
         html = _seite(besucher, "portal_home")
         assert "Beispielstadt transparent" in html and "bg-primary-100" in html
-        assert html.count('type="submit"') >= 1 and ">Suchen</button>" in html
+        assert re.search(r'<button type="submit"[^>]*>\s*Suchen\s*</button>', html)
+        assert 'placeholder="Frage, Thema oder Straße"' in html
         assert "Nächste Sitzungen" in html and "Neue Vorgänge" in html and "Radweg am Markt" in html
         assert "Was passiert in Ihrer Nähe?" in html
         assert "Vorgänge in Ihrer Nähe finden" not in html, "ein Weg in die Nachbarschaft genügt (das graue Band)"

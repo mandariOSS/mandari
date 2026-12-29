@@ -14,7 +14,7 @@ Abschnitt beim Austausch aufgeklappt bleibt und HTMX den Fokus auf den Titel zur
 {% endcomment %}
 <div id="sitzung-tagesordnung">
 <section aria-labelledby="tagesordnung-titel" class="abschnitt">
-    <h2 id="tagesordnung-titel" class="abschnitt-titel">Tagesordnung{% if agenda_items %} <span class="font-normal text-gray-600 dark:text-gray-400">({{ agenda_items|length }})</span>{% endif %}</h2>
+    <h2 id="tagesordnung-titel" class="abschnitt-titel">Tagesordnung{% if agenda_items %} <span class="ml-1 font-normal text-muted-foreground">({{ agenda_items|length }})</span>{% endif %}</h2>
     {% if abbruch %}
     <div class="mt-4 max-w-3xl" role="note" data-testid="sitzung-abbruch">
         <p class="text-[1.0625rem] leading-relaxed text-gray-900 dark:text-gray-100"><c-insight.ergebnis :ergebnis="abbruch.ergebnis" klasse="mr-1.5" /> {{ abbruch.satz }}</p>

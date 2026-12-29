@@ -79,9 +79,17 @@ def _schluessel(art: str, body_id: Any) -> str:
     return f"insight:vorgangsauswahl:{_CACHE_FASSUNG}:{art}:{body_id}"
 
 
-def merken(art: str, body_id: Any, stand: Zuordnung) -> None:
+def merken(art: str, body_id: Any, stand: Zuordnung, *, sichtbar: bool) -> None:
     werte = {"vorgaenge": stand.vorgaenge, "anzahl": stand.anzahl, "gesamt": stand.gesamt}
-    cache.set(_schluessel(art, body_id), werte, CACHE_SEKUNDEN)
+    key = _schluessel(art, body_id)
+    # Die Navigation braucht auf jeder Seite nur die Sichtbarkeit, keine Tausende Vorgangskennungen.
+    cache.set_many({key: werte, f"{key}:sichtbar": sichtbar}, CACHE_SEKUNDEN)
+
+
+def bereiche(body: OParlBody) -> set[str]:
+    """Vorberechnete Bereiche der Kommune. Ohne Cache bleibt die Navigation klein."""
+    keys = {f"{_schluessel(art, body.pk)}:sichtbar": art for art in ("themen", "stadtteile")}
+    return {keys[key] for key, sichtbar in cache.get_many(list(keys)).items() if sichtbar}
 
 
 def gemerkt(art: str, body_id: Any) -> Zuordnung | None:

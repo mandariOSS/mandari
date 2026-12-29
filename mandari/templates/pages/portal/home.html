@@ -8,28 +8,45 @@
 {% block meta_description %}{% if active_body %}{{ seo.description }}{% else %}Kommunalpolitische Transparenz: Ratsinformationen durchsuchen und verstehen.{% endif %}{% endblock %}
 
 {% comment %}
-Übersicht einer Kommune (Issue #783, Stufe 2) in Bändern: Kopfband in der Kennfarbe mit Titel, einem Satz und der
-Suche als einziger Aktion; darunter die nächsten Sitzungen und neuen Vorgänge als Listen; im grauen Band der Weg in
+Übersicht einer Kommune (Issue #783) in Bändern: Kopfband mit der Suche und den verfügbaren Wegen in die Kommune,
+darunter die nächsten Sitzungen und neuen Vorgänge als Listen; im grauen Band der Weg in
 die Nachbarschaft. Jede Liste ist eine Karte (.abschnitt, Issue #1967), keine Zählerleiste.
 {% endcomment %}
 {% block page %}
 {% if active_body %}
 <section class="bg-primary-100 dark:bg-primary-950">
-    <div class="max-w-insight mx-auto px-4 sm:px-8 py-8 sm:py-10 grid gap-10{% if active_body.hero_image %} lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] 2xl:grid-cols-[minmax(0,1fr)_minmax(0,32rem)]{% endif %} items-center">
-        <div>
+    <div class="max-w-insight mx-auto px-4 sm:px-8 pt-6 sm:pt-8 {% if insight_entdecken %}pb-3 sm:pb-5{% else %}pb-6 sm:pb-8{% endif %} grid gap-8{% if active_body.hero_image %} lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] 2xl:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]{% endif %} items-center">
+        <div class="min-w-0">
             <h1 class="text-3xl sm:text-4xl font-semibold tracking-tight text-foreground wrap-break-word">{{ active_body.get_display_name }} transparent</h1>
-            <p class="mt-3 max-w-2xl text-base leading-relaxed text-gray-800 dark:text-gray-200">
-                {% if active_body.description %}{{ active_body.description }}{% else %}Alle öffentlichen Ratsinformationen Ihrer Kommune: Sitzungen, Vorgänge, Gremien und die Menschen, die entscheiden.{% endif %}
+            <p class="mt-2 max-w-2xl text-base leading-6 text-foreground">
+                {% if active_body.description %}{{ active_body.description }}{% else %}Was ist geplant? Was wurde entschieden?{% endif %}
             </p>
-            <form action="{% insight_url 'search' %}" method="get" role="search" {% webmcp_werkzeug "ratsinfo_suchen" %} class="mt-6 flex flex-col sm:flex-row gap-2 max-w-2xl">
+            <form action="{% insight_url 'search' %}" method="get" role="search" {% webmcp_werkzeug "ratsinfo_suchen" %} class="mt-4 flex flex-col sm:flex-row gap-2 max-w-2xl">
                 <label for="uebersicht-suche" class="sr-only">Ratsinformationen durchsuchen</label>
                 <span class="relative block w-full sm:w-auto sm:flex-1 min-w-0">
                     <i data-lucide="search" class="absolute left-3.5 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground pointer-events-none" aria-hidden="true"></i>
-                    <input id="uebersicht-suche" type="search" name="q" {% webmcp_feld "ratsinfo_suchen" "q" %} placeholder="Thema oder Straße" autocomplete="off"
+                <input id="uebersicht-suche" type="search" name="q" {% webmcp_feld "ratsinfo_suchen" "q" %} placeholder="Frage, Thema oder Straße" autocomplete="off" enterkeyhint="search"
                         class="h-11 w-full pl-11 pr-4 rounded-md bg-background border border-input text-base text-foreground shadow-xs placeholder:text-muted-foreground focus:border-ring focus:ring-[3px] focus:ring-ring/50 focus:outline-hidden">
                 </span>
-                <button type="submit" class="h-11 px-5 rounded-md bg-primary hover:bg-primary/90 text-primary-foreground text-sm font-medium shadow-xs">Suchen</button>
+                <c-ui.button type="submit" size="lg" class="min-h-11">Suchen</c-ui.button>
             </form>
+            {% if insight_entdecken %}
+            <nav aria-label="Kommune entdecken" class="mt-3 flex flex-wrap items-center gap-x-5 sm:gap-x-8 max-sm:justify-between lg:hidden">
+                {% for ziel in insight_entdecken.values %}
+                <a href="{{ ziel.href }}" class="inline-flex min-h-11 items-center gap-1.5 text-sm sm:text-base font-semibold text-primary-800 dark:text-primary-200 underline underline-offset-4 decoration-current/40 hover:decoration-current">
+                    <i data-lucide="{{ ziel.icon }}" class="hidden min-[23rem]:block size-4" aria-hidden="true"></i>{{ ziel.name }}
+                </a>
+                {% endfor %}
+            </nav>
+            {% endif %}
+            {% if themen %}
+            <nav aria-label="Themen entdecken" class="mt-3 hidden lg:flex flex-wrap items-center gap-x-5">
+                {% for thema in themen|slice:":3" %}
+                <c-ui.textlink href="{% url 'insight_core:insight:portal_topic' slug=active_body.slug thema=thema.slug %}" class="inline-flex min-h-9 items-center underline">{{ thema.name }}</c-ui.textlink>
+                {% endfor %}
+                <c-ui.textlink href="{% url 'insight_core:insight:portal_topic_list' slug=active_body.slug %}" class="inline-flex min-h-9 items-center underline">Alle Themen</c-ui.textlink>
+            </nav>
+            {% endif %}
         </div>
         {% if active_body.hero_image %}
         <figure class="hidden lg:block relative">
@@ -52,10 +69,7 @@ die Nachbarschaft. Jede Liste ist eine Karte (.abschnitt, Issue #1967), keine Z�
             {% if upcoming_meetings %}
             <ul class="liste">
                 {% for meeting in upcoming_meetings %}
-                {% url 'insight_core:insight:meeting_detail' meeting.pk as ziel %}
-                <c-rahmen.eintrag :titel="meeting.get_display_name" :href="ziel" :zeile="meeting.location_name">
-                    <c-slot name="kopf"><time datetime="{{ meeting.start|date:'c' }}">{{ meeting.start|date:"D, d.m." }} · {{ meeting.start|date:"H:i" }} Uhr</time></c-slot>
-                </c-rahmen.eintrag>
+                <c-insight.termin :sitzung="meeting" :titel="meeting.get_display_name" />
                 {% endfor %}
             </ul>
             {% else %}
@@ -110,7 +124,7 @@ die Nachbarschaft. Jede Liste ist eine Karte (.abschnitt, Issue #1967), keine Z�
             <label for="naehe-adresse" class="sr-only">Adresse oder Stadtteil</label>
             <input id="naehe-adresse" type="search" name="q" {% webmcp_feld "umgebung_finden" "q" %} placeholder="Straße oder Stadtteil" autocomplete="off"
                 class="h-11 w-full sm:w-auto sm:flex-1 min-w-0 px-4 rounded-md bg-background border border-input text-base text-foreground shadow-xs placeholder:text-muted-foreground focus:border-ring focus:ring-[3px] focus:ring-ring/50 focus:outline-hidden">
-            <button type="submit" class="h-11 px-5 rounded-md bg-primary hover:bg-primary/90 text-primary-foreground text-sm font-medium shadow-xs">Zeigen</button>
+            <c-ui.button type="submit" size="lg" class="min-h-11">Zeigen</c-ui.button>
         </form>
     </div>
     {% if stadtteile %}

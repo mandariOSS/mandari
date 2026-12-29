@@ -5,11 +5,12 @@ Context Processors für Mandari Insight.
 Stellt globale Context-Variablen für alle Templates bereit.
 """
 
-from typing import Any
+from typing import Any, NamedTuple
 
 from django.apps import apps
 from django.conf import settings
 from django.http import HttpRequest
+from django.urls import reverse
 from django.utils.functional import SimpleLazyObject
 
 from apps.common import module
@@ -18,8 +19,33 @@ from hub.ris import selectors as ris_selectors
 from .models import OParlBody
 from .navigation import KOMMUNEN_SEITEN, breadcrumb_area, more_area_listed, nav_area
 from .publication import DETAIL_PAGES, PORTAL_NAMESPACE, body_id_of
-from .services import mitreden
+from .services import mitreden, vorgangsauswahl
 from .services.neuigkeiten import mandari_version
+
+
+class _Ziel(NamedTuple):
+    name: str
+    icon: str
+    href: str
+
+
+def _entdecken(body: OParlBody | None, beteiligung: str) -> dict[str, _Ziel]:
+    """Dieselben Ziele unter der Suche, in der Seitenleiste und im mobilen Menü."""
+    if not body or not body.slug:
+        return {}
+    bereiche = vorgangsauswahl.bereiche(body)
+    ziele = {}
+    if "themen" in bereiche:
+        ziele["themen"] = _Ziel(
+            "Themen", "layout-grid", reverse("insight_core:insight:portal_topic_list", args=[body.slug])
+        )
+    if "stadtteile" in bereiche:
+        ziele["stadtteile"] = _Ziel(
+            "Stadtteile", "map-pin", reverse("insight_core:insight:portal_district_list", args=[body.slug])
+        )
+    if beteiligung:
+        ziele["mitreden"] = _Ziel("Mitreden", "messages-square", beteiligung)
+    return ziele
 
 
 def navigation_context(request: HttpRequest) -> dict[str, Any]:
@@ -76,8 +102,6 @@ def _offene_daten_url(body: Any) -> str:
         from hub.api.aggregator import directory_url
 
         return directory_url(body.slug if body is not None and body.slug else "")
-    from django.urls import reverse
-
     seite = reverse("insight_core:insight:offene_daten")
     return f"{seite}#kommune-{body.slug or body.pk}" if body is not None else seite
 
@@ -135,8 +159,6 @@ def _bereich_ziel(url_name: str | None, portal: Any, page_body: OParlBody | None
     die Kommune (``nofollow``, Issue #914). Leer auf der Übersicht des Bereichs selbst und außerhalb der Bereiche.
     """
     from urllib.parse import quote
-
-    from django.urls import reverse
 
     from .services.indexierung import liste_der_kommune
 
@@ -264,7 +286,10 @@ def active_body(request: HttpRequest) -> dict[str, Any]:
     # Am Handy liegt der Bereich im Blatt „Mehr“: dann ist „Mehr“ in der Leiste unten hervorgehoben (Stufe 3) – aber
     # nur, wenn das Blatt den Bereich auch zeigt (Ratsfragen und Benachrichtigungen sind bedingt)
     area = nav_area(match.url_name if match is not None and match.namespace == PORTAL_NAMESPACE else None)
-    area_more = more_area_listed(
+    beteiligung = mitreden.adresse(page_body)
+    # Die Navigation gehört wie die übrigen Listen zur Auswahl, auch bei einem Vorgang einer anderen Kommune.
+    entdecken = _entdecken(body, beteiligung if body == page_body else mitreden.adresse(body)) if portal_page else {}
+    area_more = area in entdecken or more_area_listed(
         area,
         questions=bool(getattr(settings, "INSIGHT_QUESTIONS_ENABLED", False)),
         subscriptions=bool(getattr(settings, "INSIGHT_SUBSCRIPTIONS_ENABLED", False)),
@@ -299,7 +324,8 @@ def active_body(request: HttpRequest) -> dict[str, Any]:
         "page_body_oparl": (oparl_body := _oparl_body(page_body)),
         # Ziel von „Offene Daten“ im Fuß: die Übersicht, auf Seiten einer Kommune gleich deren Eintrag (Issue #1309)
         # „Mitreden“ im Fuß (Issue #2034), nur wo die Kommune eine Seite hat; eine Cache-Abfrage, keine Datenbank
-        "page_body_mitreden": mitreden.adresse(page_body),
+        "page_body_mitreden": beteiligung,
+        "insight_entdecken": entdecken,
         "offene_daten_url": _offene_daten_url(page_body if oparl_body else None),
         "available_bodies": bodies,
         "show_all_bodies": show_all_bodies,

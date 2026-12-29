@@ -240,6 +240,19 @@ class PaperDetailView(DetailView):
         )
         # Nächste Beratungen mit Einwohnerfragestunde und der Weg zur Seite „Mitreden“ (Issue #2034)
         context["mitreden"] = mitreden.am_vorgang(paper.body, consultations, offen=context["weg"].offen, jetzt=now)
+        # Nur die tatsächlich nächste öffentliche Beratung hervorheben. Ein späterer Termin mit Fragestunde
+        # gehört in den Verlauf und darf hier nicht der früheren Sitzung zugeordnet werden.
+        if status.upcoming and status.upcoming.get("public") is not False:
+            sitzung = status.upcoming.get("meeting")
+            if sitzung and sitzung.start and sitzung.start > now and not sitzung.cancelled and not sitzung.deleted:
+                context["naechste_sitzung"] = sitzung
+                punkt = status.upcoming.get("agenda_item")
+                if punkt and punkt.meeting_id == sitzung.pk and not punkt.deleted:
+                    context["naechster_punkt"] = punkt
+                if hinweis := context["mitreden"]:
+                    context["naechste_fragestunde"] = next(
+                        (t.fragestunde for t in hinweis.termine if t.sitzung.pk == sitzung.pk), None
+                    )
         # Gremium der Bezugsberatung als Angabe in der Dokumentansicht
         reference = status.upcoming or status.last
         context["viewer_committee"] = reference.get("organization_name") if reference else ""

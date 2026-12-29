@@ -10,7 +10,7 @@ Die Sicherheit steht als Wort da; Farbe nur zusätzlich: Grün gesichert, Bernst
     <div id="paper-map"
          class="mb-4 h-56 rounded-md z-0"
          data-tile-url="{% url 'insight_core:insight:tile_proxy' z=0 x=0 y=0 %}"
-         role="img"
+         role="region"
          aria-label="Karte mit den Orten dieses Vorgangs"></div>
     {{ paper_map_data|json_script:"paper-map-data" }}
     {% if ortsangaben.stadtweit %}

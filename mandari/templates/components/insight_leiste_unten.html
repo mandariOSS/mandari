@@ -28,7 +28,10 @@ Anwendungen“, nur bei eingeschaltetem OIDC-Anbieter (#1215).
 <c-rahmen.blatt art="unten" show="mehrOffen" schliessen="closeMehr()" id="insight-mehr" titel="Mehr" ebene="z-60" class="lg:hidden">
         <nav aria-label="Weitere Bereiche" class="px-2">
             <ul class="space-y-0.5">
-                <li><c-insight.blatt-link href="{% insight_url 'decision_list' %}" icon="gavel" area="beschluesse">Beschlüsse</c-insight.blatt-link></li>
+                {% for bereich, ziel in insight_entdecken.items %}
+                <li><c-insight.blatt-link :href="ziel.href" :icon="ziel.icon" :area="bereich">{{ ziel.name }}</c-insight.blatt-link></li>
+                {% endfor %}
+                <li{% if insight_entdecken %} class="border-t pt-2"{% endif %}><c-insight.blatt-link href="{% insight_url 'decision_list' %}" icon="gavel" area="beschluesse">Beschlüsse</c-insight.blatt-link></li>
                 <li><c-insight.blatt-link href="{% insight_url 'organization_list' %}" icon="landmark" area="gremien">Gremien</c-insight.blatt-link></li>
                 <li><c-insight.blatt-link href="{% insight_url 'person_list' %}" icon="users" area="personen">Personen</c-insight.blatt-link></li>
                 {% if insight_questions_enabled %}

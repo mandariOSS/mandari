@@ -26,11 +26,9 @@ Neutral: nennt Wege, fordert zu nichts auf.
             {% if inhalt.termine %}
             <ul class="liste mt-3">
                 {% for termin in inhalt.termine %}
-                {% url 'insight_core:insight:meeting_detail' termin.sitzung.pk as ziel %}
-                <c-rahmen.eintrag :href="ziel" :titel="termin.gremium">
-                    <c-slot name="kopf"><time datetime="{{ termin.sitzung.start|date:'c' }}">{{ termin.sitzung.start|date:"D, d.m.Y" }} · {{ termin.sitzung.start|date:"H:i" }} Uhr</time></c-slot>
-                    <c-slot name="zeile">{% if termin.fragestunde.fest %}Einwohnerfragestunde{% if termin.fragestunde.nummer %}: TOP {{ termin.fragestunde.nummer }}{% endif %}{% else %}In der Regel mit Einwohnerfragestunde, die Tagesordnung ist noch nicht veröffentlicht{% endif %}</c-slot>
-                </c-rahmen.eintrag>
+                <c-insight.termin :sitzung="termin.sitzung" :titel="termin.gremium">
+                    {% if termin.fragestunde.fest %}<span class="font-medium text-primary-800 dark:text-primary-200">Einwohnerfragestunde{% if termin.fragestunde.nummer %}: TOP {{ termin.fragestunde.nummer }}{% endif %}</span>{% else %}In der Regel mit Einwohnerfragestunde, die Tagesordnung ist noch nicht veröffentlicht{% endif %}
+                </c-insight.termin>
                 {% endfor %}
             </ul>
             {% else %}
