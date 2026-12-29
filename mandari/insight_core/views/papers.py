@@ -22,6 +22,7 @@ from hub.ris import selectors as ris_selectors
 from hub.ris.original import seite_im_ris
 
 from ..models import OParlBody, OParlPaper, VorgangUrheber
+from ..portal import bedeutung_der_vorschau
 from ..services import (
     file_reconcile,
     fraktionskuerzel,
@@ -325,7 +326,7 @@ class PaperDetailView(DetailView):
         # Inhaltlich verwandte Vorgänge aus der Suche nach Bedeutung (Issue #1694); leer, solange sie aus ist
         from ..services import aehnliche_vorgaenge
 
-        aehnliche = aehnliche_vorgaenge.fuer_vorgang(paper)
+        aehnliche = aehnliche_vorgaenge.fuer_vorgang(paper, vorgabe=bedeutung_der_vorschau(self.request, paper.body_id))
         context["aehnliche_vorgaenge"] = aehnliche.vorgaenge
         # Ähnliche Tagesordnungspunkte ohne Vorlage (Berichte, Anfragen), mit Sprung zum Punkt in seiner Sitzung
         context["aehnliche_punkte"] = aehnliche.tagesordnungspunkte

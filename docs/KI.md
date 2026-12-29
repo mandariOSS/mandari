@@ -42,8 +42,8 @@ der Software eingebaut, damit Betreiber sie nicht selbst nachrüsten müssen.
 
 ### Ablauf
 
-1. Der Endpunkt prüft Einwilligung, Nutzungsgrenzen (Gäste 5 am Tag/10 in der Woche, Konten 25/100) und die Filter
-   für personenbezogene Angaben und Anweisungsversuche.
+1. Der Endpunkt prüft Einwilligung, Nutzungsgrenzen (Gäste 5 am Tag/10 in der Woche, im gebuchten Kommunenportal 20/60,
+   Konten 25/100) und die Filter für personenbezogene Angaben und Anweisungsversuche.
 2. Der Systemprompt nennt das heutige Datum (Europe/Berlin), Wochentag, Uhrzeit, Beginn und Ende der laufenden
    Woche und die Kommune. Er verlangt Sie-Form, den Produktnamen „mandari Insight“ und Links auf die
    Insight-Seiten; Verweise auf fremde Kalender sind ausgeschlossen, wenn die Daten in mandari stehen.
@@ -62,6 +62,11 @@ erreicht, geht bis zum nächsten Tag keine Anfrage mehr an den Anbieter; die Sei
 heute ausgeschöpft ist (HTTP 503, `daily_budget_reached`). Die Nutzungsgrenzen je Besucher lassen sich über viele
 Adressen umgehen, die Tagesobergrenze nicht. Eine laufende Antwort kann sie um höchstens eine Antwort überschreiten.
 
+**Gebuchtes Kommunenportal:** Hat eine Kommune ein eigenes Portal ([KOMMUNENPORTAL.md](KOMMUNENPORTAL.md), Abschnitt 5),
+entscheidet dessen Schalter statt `INSIGHT_KI_ASSISTENT`, und statt der gemeinsamen Tagesobergrenze gilt sein Kontingent
+„Antworten am Tag“. Der Verbrauch zählt getrennt (`ChatUsage.kommunenportal`): Das gemeinsame Bürgerportal kann das
+Kontingent einer Kommune nicht aufbrauchen und umgekehrt.
+
 **Modell und Ausweichmodell.** Die Werkzeugrunden setzen nur eine OpenAI-kompatible Schnittstelle mit Function
 Calling voraus (`OpenAIKompatiblerProvider`, dieselbe Klasse wie für die Verortung und für die Zusammenfassungen,
 sofern dort nicht Claude gewählt ist). Ein Planungsschritt mit JSON-Ausgabe ist nicht nötig. Das Ausweichmodell gilt
@@ -79,10 +84,11 @@ nicht.
 
 | Variable | Standard | Wirkung |
 |----------|----------|---------|
+| `INSIGHT_KI_ASSISTENT` | true | Assistent im gemeinsamen Bürgerportal; gebuchte Kommunenportale haben einen eigenen Schalter |
 | `INSIGHT_CHAT_MAX_TOOL_ROUNDS` | 4 | Runden mit Werkzeugen je Antwort |
 | `INSIGHT_CHAT_TIME_LIMIT_SECONDS` | 90 | Zeitlimit je Antwort (mindestens 45) |
-| `INSIGHT_CHAT_DAILY_MAX_CALLS` | 500 | Modellaufrufe aller Antworten zusammen je Tag (Kostenbremse, mindestens 1) |
-| `INSIGHT_CHAT_DAILY_MAX_TOKENS` | 1.000.000 | Token aller Antworten zusammen je Tag (Kostenbremse, mindestens 1) |
+| `INSIGHT_CHAT_DAILY_MAX_CALLS` | 500 | Modellaufrufe aller Antworten zusammen je Tag, ohne gebuchte Kommunenportale (Kostenbremse, mindestens 1) |
+| `INSIGHT_CHAT_DAILY_MAX_TOKENS` | 1.000.000 | Token aller Antworten zusammen je Tag, ohne gebuchte Kommunenportale (Kostenbremse, mindestens 1) |
 | `INSIGHT_CHAT_MAX_CONCURRENT` | 8 | Antworten, die zugleich laufen dürfen; je Besucher läuft ohnehin nur eine (mindestens 1) |
 
 Die Standardwerte der Kostenbremse reichen nach der Messung unten (2 bis 4 Modellaufrufe und 3.000 bis 8.000 Token

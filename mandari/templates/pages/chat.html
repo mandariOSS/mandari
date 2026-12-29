@@ -4,155 +4,61 @@
 {% block title %}KI-Assistent{% endblock %}
 
 {% block content %}
-{% if not ki_endpunkt %}
-{# Ohne freigegebenen KI-Endpunkt kein Chat (Issue #950) #}
-<div class="max-w-2xl mx-auto w-full">
-    <h1 class="text-2xl lg:text-3xl font-semibold tracking-tight text-foreground mb-2 text-center">KI-Assistent</h1>
-    <c-ui.empty-state icon="sparkles" title="Derzeit nicht verfügbar">{% if ki_assistent_aus %}Der KI-Assistent ist derzeit abgeschaltet.{% else %}Der KI-Assistent ist auf dieser Plattform nicht eingerichtet.{% endif %}</c-ui.empty-state>
-</div>
-{% else %}
-{# Verhalten in frontend/alpine/chat-app.ts (#172); Werte als Datenattribute statt Inline-Skript #}
-<div x-data="chatApp" data-adresse="{% url 'insight_core:insight:chat_message' %}" data-einwilligung="{{ has_chat_consent|yesno:'1,0' }}" data-kennung="{{ ki_endpunkt.einwilligungskennung }}" data-angemeldet="{{ user.is_authenticated|yesno:'1,0' }}" class="flex flex-col flex-1 min-h-0">
-
-    {% include "partials/chat_einwilligung.html" %}
-
-    <!-- Chat Interface -->
-    <template x-if="hasConsent">
-        <div class="flex flex-col flex-1 min-h-0 fade-up">
-            <div class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden shadow-xs flex flex-col flex-1 min-h-0">
-                <!-- Chat Header -->
-                <div class="px-6 lg:px-8 py-4 border-b border-gray-100 dark:border-gray-700 flex items-center gap-4 shrink-0">
-                    <div class="w-10 h-10 rounded-xl bg-linear-to-br from-primary-500 to-primary-600 flex items-center justify-center shadow-xs">
-                        <svg class="w-5 h-5 text-white" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/><path d="M4 17v2"/><path d="M5 18H3"/></svg>
-                    </div>
-                    <div class="flex-1 min-w-0">
-                        <h1 class="text-base font-semibold text-gray-900 dark:text-white leading-tight">KI-Assistent</h1>
-                        <p class="text-sm text-gray-400 dark:text-gray-500">Antworten auf Basis öffentlicher Ratsdokumente</p>
-                    </div>
-                </div>
-
-                <!-- Messages -->
-                <div class="flex-1 overflow-y-auto" x-ref="chatMessages">
-                    <div class="max-w-3xl mx-auto px-6 lg:px-8 py-6 space-y-6">
-                        <!-- Welcome State -->
-                        <template x-if="messages.length === 0">
-                            <div class="flex flex-col items-center justify-center py-16">
-                                <div class="relative mb-6">
-                                    <div class="absolute inset-0 rounded-full bg-primary-100 dark:bg-primary-900/30 scale-150 opacity-50"></div>
-                                    <div class="relative w-16 h-16 rounded-full bg-primary-50 dark:bg-primary-900/40 border border-primary-100 dark:border-primary-800/50 flex items-center justify-center">
-                                        <svg class="w-7 h-7 text-primary-500 dark:text-primary-400" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>
-                                    </div>
-                                </div>
-                                <p class="text-xl font-semibold text-gray-900 dark:text-white mb-2">Wie kann ich Ihnen helfen?</p>
-                                <p class="text-sm text-gray-400 dark:text-gray-500 mb-8 text-center max-w-md">Fragen zu Sitzungen, Vorlagen, Gremien und kommunalpolitischen Themen</p>
-                                <div class="grid grid-cols-2 gap-3 w-full max-w-lg">
-                                    <button type="button" @click="sendMessage('Welche Sitzungen finden diese Woche statt?')"
-                                            class="group text-left p-4 bg-gray-50 dark:bg-gray-750 hover:bg-primary-50 dark:hover:bg-primary-900/20 border border-gray-200 dark:border-gray-700 hover:border-primary-300 dark:hover:border-primary-800/50 rounded-xl transition-all">
-                                        <div class="flex items-center gap-2.5 mb-1.5">
-                                            <svg class="w-4 h-4 text-gray-400 group-hover:text-primary-500 transition-colors" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/></svg>
-                                            <span class="text-sm font-semibold text-gray-900 dark:text-white group-hover:text-primary-600 dark:group-hover:text-primary-400 transition-colors">Sitzungen</span>
-                                        </div>
-                                        <span class="text-xs text-gray-400 dark:text-gray-500 leading-relaxed">Diese Woche anstehende Termine</span>
-                                    </button>
-                                    <button type="button" @click="sendMessage('Was sind aktuelle Themen im Stadtrat?')"
-                                            class="group text-left p-4 bg-gray-50 dark:bg-gray-750 hover:bg-primary-50 dark:hover:bg-primary-900/20 border border-gray-200 dark:border-gray-700 hover:border-primary-300 dark:hover:border-primary-800/50 rounded-xl transition-all">
-                                        <div class="flex items-center gap-2.5 mb-1.5">
-                                            <svg class="w-4 h-4 text-gray-400 group-hover:text-primary-500 transition-colors" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><path d="M18 14h-8"/><path d="M15 18h-5"/><path d="M10 6h8v4h-8V6Z"/></svg>
-                                            <span class="text-sm font-semibold text-gray-900 dark:text-white group-hover:text-primary-600 dark:group-hover:text-primary-400 transition-colors">Aktuelle Themen</span>
-                                        </div>
-                                        <span class="text-xs text-gray-400 dark:text-gray-500 leading-relaxed">Themen im Stadtrat</span>
-                                    </button>
-                                    <button type="button" @click="sendMessage('Erkläre mir, wie ein Antrag eingebracht wird')"
-                                            class="group text-left p-4 bg-gray-50 dark:bg-gray-750 hover:bg-primary-50 dark:hover:bg-primary-900/20 border border-gray-200 dark:border-gray-700 hover:border-primary-300 dark:hover:border-primary-800/50 rounded-xl transition-all">
-                                        <div class="flex items-center gap-2.5 mb-1.5">
-                                            <svg class="w-4 h-4 text-gray-400 group-hover:text-primary-500 transition-colors" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M9 15h6"/><path d="M12 18v-6"/></svg>
-                                            <span class="text-sm font-semibold text-gray-900 dark:text-white group-hover:text-primary-600 dark:group-hover:text-primary-400 transition-colors">Anträge</span>
-                                        </div>
-                                        <span class="text-xs text-gray-400 dark:text-gray-500 leading-relaxed">Wie ein Antrag funktioniert</span>
-                                    </button>
-                                    <button type="button" @click="sendMessage('Welche Ausschüsse gibt es?')"
-                                            class="group text-left p-4 bg-gray-50 dark:bg-gray-750 hover:bg-primary-50 dark:hover:bg-primary-900/20 border border-gray-200 dark:border-gray-700 hover:border-primary-300 dark:hover:border-primary-800/50 rounded-xl transition-all">
-                                        <div class="flex items-center gap-2.5 mb-1.5">
-                                            <svg class="w-4 h-4 text-gray-400 group-hover:text-primary-500 transition-colors" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-                                            <span class="text-sm font-semibold text-gray-900 dark:text-white group-hover:text-primary-600 dark:group-hover:text-primary-400 transition-colors">Ausschüsse</span>
-                                        </div>
-                                        <span class="text-xs text-gray-400 dark:text-gray-500 leading-relaxed">Gremien und ihre Aufgaben</span>
-                                    </button>
-                                </div>
+<div class="max-w-3xl mx-auto w-full flex flex-col flex-1">
+    <h1 class="text-2xl font-semibold tracking-tight text-foreground">KI-Assistent</h1>
+    {% if not ki_endpunkt %}
+    {# Ohne freigegebenen KI-Endpunkt kein Chat (Issue #950) #}
+    <p class="mt-2 text-muted-foreground">{% if ki_assistent_aus %}Der KI-Assistent ist derzeit abgeschaltet.{% else %}Der KI-Assistent ist auf dieser Plattform nicht eingerichtet.{% endif %}</p>
+    {% else %}
+    <p class="mt-2 text-muted-foreground">Beantwortet Fragen zu Sitzungen, Vorlagen und Beschlüssen{% if active_body %} von {{ active_body.get_display_name }}{% endif %} und nennt die Quellen.</p>
+    {% comment %}
+    Verhalten in frontend/alpine/chat-app.ts (#172); Werte als Datenattribute statt Inline-Skript. data-frage kommt aus der
+    Suche (?frage=) und steht nur im Feld: Gesendet wird sie erst von Hand.
+    {% endcomment %}
+    <div x-data="chatApp" data-adresse="{% url 'insight_core:insight:chat_message' %}" data-einwilligung="{{ has_chat_consent|yesno:'1,0' }}" data-kennung="{{ ki_endpunkt.einwilligungskennung }}" data-angemeldet="{{ user.is_authenticated|yesno:'1,0' }}" data-frage="{{ frage }}" class="mt-6 flex flex-col flex-1">
+        {% include "partials/chat_einwilligung.html" %}
+        <template x-if="hasConsent">
+            <div class="flex flex-col flex-1">
+                <div class="flex-1 pb-6">
+                    <template x-if="messages.length === 0">
+                        <div data-testid="chat-beispiele">
+                            <h2 class="text-sm font-medium text-foreground">Zum Beispiel</h2>
+                            <div class="mt-3 flex flex-col items-start gap-2">
+                                <c-ui.button variant="secondary" class="text-left" @click="sendMessage('Welche Sitzungen finden diese Woche statt?')">Welche Sitzungen finden diese Woche statt?</c-ui.button>
+                                <c-ui.button variant="secondary" class="text-left" @click="sendMessage('Was steht auf der Tagesordnung der nächsten Ratssitzung?')">Was steht auf der Tagesordnung der nächsten Ratssitzung?</c-ui.button>
+                                <c-ui.button variant="secondary" class="text-left" @click="sendMessage('Welche Vorlagen zum Radverkehr gibt es?')">Welche Vorlagen zum Radverkehr gibt es?</c-ui.button>
+                                <c-ui.button variant="secondary" class="text-left" @click="sendMessage('Welche Ausschüsse gibt es?')">Welche Ausschüsse gibt es?</c-ui.button>
                             </div>
-                        </template>
-
-                        {% include "partials/chat_nachrichten.html" %}
-
-                        <!-- Loading -->
-                        <template x-if="isLoading">
-                            <div class="flex justify-start gap-3">
-                                <div class="w-9 h-9 rounded-xl bg-primary-50 dark:bg-primary-900/30 border border-primary-100 dark:border-primary-800/40 flex items-center justify-center shrink-0 mt-0.5">
-                                    <svg class="w-[18px] h-[18px] text-primary-500 dark:text-primary-400" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/><path d="M4 17v2"/><path d="M5 18H3"/></svg>
-                                </div>
-                                <div class="bg-gray-50 dark:bg-gray-750 border border-gray-100 dark:border-gray-700 rounded-2xl rounded-tl-md px-5 py-4">
-                                    <div class="flex items-center gap-1.5">
-                                        <div class="w-2 h-2 bg-primary-400/60 rounded-full animate-bounce"></div>
-                                        <div class="w-2 h-2 bg-primary-400/60 rounded-full animate-bounce" style="animation-delay: 0.15s"></div>
-                                        <div class="w-2 h-2 bg-primary-400/60 rounded-full animate-bounce" style="animation-delay: 0.3s"></div>
-                                    </div>
-                                </div>
-                            </div>
-                        </template>
-                    </div>
-                </div>
-
-                <!-- Footer: Rate Limit + Input -->
-                <div class="border-t border-gray-100 dark:border-gray-700 shrink-0">
-                    <!-- Rate limit bar -->
-                    <template x-if="remainingToday !== null">
-                        <div class="max-w-3xl mx-auto px-6 lg:px-8 py-2 flex items-center justify-center gap-4 border-b border-gray-100 dark:border-gray-700">
-                            <span class="text-xs text-gray-400 dark:text-gray-500">
-                                Noch <span x-text="remainingToday" class="font-semibold text-gray-500 dark:text-gray-400"></span> Fragen heute
-                                {% if not insight_portal.eigene_domain %}
-                                <template x-if="remainingToday <= 2 && !isRegistered">
-                                    <span class="ml-1">&mdash; <a href="{% url 'accounts:register' %}" class="text-primary-600 dark:text-primary-400 hover:underline font-medium">Konto erstellen</a> für mehr</span>
-                                </template>
-                                {% endif %}
-                            </span>
-                            <span class="text-xs text-gray-300 dark:text-gray-600">&middot;</span>
-                            <span class="text-xs text-gray-400 dark:text-gray-500">
-                                <span x-text="remainingWeek"></span>/Woche
-                            </span>
                         </div>
                     </template>
+                    {% include "partials/chat_nachrichten.html" %}
+                </div>
 
-                    <!-- Input area -->
-                    <div class="max-w-3xl mx-auto px-6 lg:px-8 py-4">
-                        <form @submit.prevent="handleSubmit()" class="flex items-end gap-3">
-                            <div class="flex-1">
-                                <textarea x-model="input"
-                                          x-ref="chatInput"
-                                          @keydown.enter.exact.prevent="handleSubmit()"
-                                          placeholder="Ihre Frage eingeben..."
-                                          :disabled="isLoading"
-                                          rows="1"
-                                          class="w-full px-5 bg-gray-50 dark:bg-gray-750 border border-gray-200 dark:border-gray-700 rounded-xl text-base text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:ring-2 focus:ring-primary-500/20 focus:border-primary-300 dark:focus:border-primary-700 outline-hidden disabled:opacity-50 resize-none overflow-hidden transition-colors"
-                                          @input="autoResize($event.target)"
-                                          style="min-height: 56px; max-height: 140px; padding-top: 16px; padding-bottom: 16px;"></textarea>
-                            </div>
-                            <button type="submit"
-                                    :disabled="!input.trim() || isLoading"
-                                    class="flex items-center justify-center bg-primary hover:bg-primary/90 disabled:bg-gray-100 dark:disabled:bg-gray-700 text-primary-foreground disabled:text-gray-300 dark:disabled:text-gray-500 rounded-xl transition-all disabled:cursor-not-allowed shadow-xs hover:shadow-md disabled:shadow-none shrink-0"
-                                    style="width: 56px; height: 56px;">
-                                <svg class="w-5 h-5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>
-                            </button>
-                        </form>
-                        <p class="text-xs text-gray-400 dark:text-gray-600 mt-2.5 text-center">
-                            Antworten erstellt eine KI aus öffentlichen Ratsdokumenten. Sie können Fehler enthalten.
-                        </p>
-                    </div>
+                {# Bleibt beim Scrollen am unteren Rand, am Handy über der Leiste der Bereiche #}
+                <div class="sticky z-20 bottom-[calc(4rem+env(safe-area-inset-bottom))] lg:bottom-0 -mx-4 px-4 sm:mx-0 sm:px-0 py-3 bg-grund border-t">
+                    <form @submit.prevent="handleSubmit()" class="flex items-end gap-2">
+                        <label for="chat-frage" class="sr-only">Ihre Frage</label>
+                        <textarea id="chat-frage" x-model="input" x-ref="chatInput" @keydown.enter="eingabetaste($event)" @input="autoResize($event.target)" x-init="nachDemEinblenden($el)"
+                            placeholder="Ihre Frage" :disabled="isLoading" rows="1" maxlength="2000"
+                            class="flex-1 min-h-11 max-h-36 px-3 py-2.5 rounded-md border border-input bg-background dark:bg-white/5 text-base text-foreground shadow-xs placeholder:text-muted-foreground focus:border-ring focus:ring-[3px] focus:ring-ring/50 outline-hidden resize-none disabled:opacity-50"></textarea>
+                        <c-ui.button type="submit" size="lg" class="shrink-0 min-h-11" ::disabled="!input.trim() || isLoading">Fragen</c-ui.button>
+                    </form>
+                    <p class="mt-2 text-xs text-muted-foreground">
+                        Antworten erstellt eine KI aus öffentlichen Ratsdokumenten. Sie können Fehler enthalten.
+                        <template x-if="remainingToday !== null">
+                            <span><span x-text="restText()"></span>{% if not insight_portal.gestaltung %}
+                                <template x-if="rest() <= 2 && !isRegistered">
+                                    <span>Mit einem <c-suche.textlink href="{% url 'accounts:register' %}">Konto</c-suche.textlink> sind es mehr.</span>
+                                </template>{% endif %}
+                            </span>
+                        </template>
+                    </p>
                 </div>
             </div>
-        </div>
-    </template>
+        </template>
+    </div>
+    {% endif %}
 </div>
-{% endif %}
 {% endblock %}
 
 {% block extra_scripts %}

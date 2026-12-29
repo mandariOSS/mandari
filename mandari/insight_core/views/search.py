@@ -17,6 +17,7 @@ from django.views.generic import TemplateView
 from hub.ris import selectors as ris_selectors
 
 from ..models import OParlBody
+from ..portal import bedeutung_der_vorschau, get_portal
 from ..services import fraktionskuerzel, personen_sichtbarkeit
 from ..services.search_filters import MAX_QUERY_LENGTH, SearchQuery
 from ._helpers import get_active_body, is_all_bodies_mode, page_number
@@ -90,13 +91,22 @@ class SearchView(TemplateView):
         from .feeds import abo_suche
 
         context["abo_feed"] = abo_suche(params, body)
+        context["ki_frage_ziel"] = _ki_frage_ziel(self.request, params.query)
         try:
             from ..services.search_service import get_search_service
 
             body_ids = None if body else _searchable_body_ids()
             absicht = bool(getattr(settings, "INSIGHT_SEARCH_ABSICHT", True))
             context.update(
-                build_context(get_search_service(), params, body, body_ids, timezone.localdate(), absicht=absicht)
+                build_context(
+                    get_search_service(),
+                    params,
+                    body,
+                    body_ids,
+                    timezone.localdate(),
+                    absicht=absicht,
+                    hybrid=bedeutung_der_vorschau(self.request, body.pk) if body else None,
+                )
             )
             # Kurzfassung „Worum es geht“ statt des Textausschnitts, nur im Bürgerportal (Issue #1271)
             context["mit_kurzfassung"] = _kurzfassungen(context.get("groups") or [])
@@ -111,13 +121,28 @@ class SearchView(TemplateView):
         return context
 
 
+def _ki_frage_ziel(request: HttpRequest, query: str) -> str:
+    """
+    Seite des KI-Assistenten mit der Eingabe als vorausgefüllter Frage; leer, wenn es ihn hier nicht gibt oder die
+    Eingabe eine Vorlagennummer ist.
+    """
+    from hub.ris.vorlagennummer import sieht_wie_nummer_aus
+
+    from .chat import assistent_verfuegbar
+
+    if sieht_wie_nummer_aus(query) or not assistent_verfuegbar(request):
+        return ""
+    portal = get_portal(request)
+    ziel = portal.url("chat") if portal is not None else reverse("insight_core:insight:chat")
+    return f"{ziel}?{urlencode({'frage': query})}"
+
+
 def _link_zur_suche(request: HttpRequest, params: SearchQuery, body: OParlBody | None) -> str:
     """Volle Adresse dieser Suche samt Filtern zum Weitergeben, unter der Adresse der Kommune.
 
     Leer, wenn die Adresse den Bereich nicht festlegt (alle Kommunen, Kommune ohne Stadtseite): Dann entschiede die
     Auswahl des Empfängers, und er sähe andere Treffer.
     """
-    from ..portal import get_portal
     from ..services.indexierung import stadtseite_url
 
     portal = get_portal(request)
@@ -334,13 +359,18 @@ _OTHER_TYPES = (("persons", "person", "Person", "Personen"), ("organizations", "
 
 def _grouped_results(request, search_service, query, body, body_id, body_ids, index_names, search_type, page):
     """Ganze Suchseite: Treffer nach Vorgang gruppiert, mit Kontextzeile, Stand-Satz und ehrlicher Zahl."""
-    from ..portal import get_portal
     from ..services.search_presentation import count_sentence, present_groups
 
     portal = get_portal(request)
     suchadresse = portal.url("search") if portal is not None else reverse("insight_core:insight:search")
     grouped = search_service.search_grouped(
-        query, body_id=body_id, body_ids=body_ids, page=page, page_size=20, index_names=index_names
+        query,
+        body_id=body_id,
+        body_ids=body_ids,
+        page=page,
+        page_size=20,
+        index_names=index_names,
+        hybrid=bedeutung_der_vorschau(request, body.pk) if body else None,
     )
     groups = present_groups(grouped["groups"], body.slug if body else "")
     fraktionskuerzel.treffer_anreichern(groups)

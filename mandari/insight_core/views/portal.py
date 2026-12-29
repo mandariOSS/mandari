@@ -20,7 +20,7 @@ from typing import cast
 
 from django.http import Http404, HttpRequest, HttpResponse, HttpResponsePermanentRedirect, HttpResponseRedirect
 from django.urls import reverse
-from django.utils.http import url_has_allowed_host_and_scheme
+from django.utils.http import url_has_allowed_host_and_scheme, urlencode
 
 from .. import kommunenportal, portal, portaldomains, publication
 from ..models import OParlBody
@@ -130,7 +130,9 @@ def portal_entry(request: HttpRequest, slug: str, rest: str = "") -> HttpRespons
             ziel, allowed_hosts={request.get_host()}, require_https=request.is_secure()
         ):
             raise Http404("Keine Portalseite unter dieser Adresse")
-        return HttpResponseRedirect(ziel)
+        # Frage aus der Suche an den KI-Assistenten (``views.chat``); andere Angaben gehen nicht mit
+        frage = request.GET.get("frage", "")
+        return HttpResponseRedirect(f"{ziel}?{urlencode({'frage': frage})}" if frage else ziel)
     # Die Startseite läuft hier ohne eigene URL-Auflösung an der Middleware vorbei
     antwort = _stand_der_kommune(request, body)
     if antwort is not None:
