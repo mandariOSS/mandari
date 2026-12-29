@@ -368,6 +368,8 @@ class OParlAgendaItem(Base, ModifiedWithEvent):
     name: Mapped[str | None] = mapped_column(Text, nullable=True)
     public: Mapped[bool] = mapped_column(Boolean, default=True)
     result: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # ``result`` stammt aus dem Text der Beschlussdatei (``mandari_oparl.beschlussdatei``), nicht von der Quelle
+    result_from_file: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     resolution_text: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     # Beschlussfassung (Erweiterungen mandari:vote, mandari:rollCall, mandari:resolutionNumber,

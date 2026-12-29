@@ -18,7 +18,6 @@ Stimmengleichheit oder mehr Nein-Stimmen; ohne abgegebene Stimme bleibt es leer.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
 from typing import Any, Final
 
 #: Spalten, die ``derived_agenda_item_columns`` liefert (eigene Liste, weil ältere Datenmigrationen
@@ -125,6 +124,6 @@ def abgeleitetes_ergebnis(text: Any) -> str | None:
     return "approved" if ja > nein else "rejected"
 
 
-def derived_agenda_item_columns(data: Mapping[str, Any]) -> dict[str, Any]:
-    """Abgeleitete Spalten aus einem OParl-``AgendaItem`` (Schlüssel aus ``DERIVED_AGENDA_ITEM_COLUMNS``)."""
-    return {"vote_result_derived": abgeleitetes_ergebnis(data.get("result"))}
+def derived_agenda_item_columns(ergebnistext: Any) -> dict[str, Any]:
+    """Abgeleitete Spalten zum Ergebnistext eines Tagesordnungspunkts (Schlüssel aus ``DERIVED_AGENDA_ITEM_COLUMNS``)."""
+    return {"vote_result_derived": abgeleitetes_ergebnis(ergebnistext)}

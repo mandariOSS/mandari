@@ -217,12 +217,21 @@ def result_as_participle(result: str | None) -> str | None:
     return first[:1].lower() + text[1:]
 
 
+#: Beschlusssatz im Wortlaut („Die Vorlage wird bei Stimmenthaltung der Fraktion A zurückgestellt“, Issue #2041)
+_DEFERRED_SENTENCE: Final = re.compile(
+    r"^(?:Die|Der|Das)\s(?:\w+\s){0,2}\w*(?:vorlage|antrag|punkt)\swird\b(?:(?!\bnicht\b)[^.])*\b(?:zurückgestellt|vertagt)\b",
+    re.IGNORECASE,
+)
+
+
 def _is_deferred(result: str | None) -> bool:
     """Vertagt, wenn ein Teil des Ergebnisses mit der Wendung beginnt oder als kurzer Partizip-Satz auf ihr endet.
 
     „Vertagt in die nächste Sitzung“, „einstimmig vertagt“ und „1. Lesung – vertagt“ zählen, ein
     Beschlussinhalt wie „Maßnahme auf 2027 verschoben“ nicht.
     """
+    if _DEFERRED_SENTENCE.match(_clean(result)):
+        return True
     for part in _RESULT_PARTS.split(_clean(result)):
         words = tuple(word for word in (token.strip(".!?\"'„“‚‘").lower() for token in part.split()) if word)
         for phrase in _DEFERRED_PHRASES:

@@ -29,6 +29,7 @@ from mandari_oparl import (
     parse_date,
     parse_datetime,
 )
+from mandari_oparl.beschlussdatei import ergebnistext
 from mandari_oparl.ergebnistext import derived_agenda_item_columns
 from mandari_oparl.extensions import agenda_item_columns, meeting_columns
 from mandari_oparl.qualitaet import plausibles_ende, sitzungsangaben
@@ -340,7 +341,7 @@ class OParlProcessor:
         # Process nested agenda items
         for ai_data in data.get("agendaItem", []):
             if isinstance(ai_data, dict):
-                ai = self.process_agenda_item(ai_data, body_external_id)
+                ai = self.process_agenda_item(ai_data, body_external_id, beginn=start)
                 ai.meeting_external_id = external_id
                 meeting.nested_entities.append(ai)
 
@@ -487,8 +488,15 @@ class OParlProcessor:
         self,
         data: dict[str, Any],
         body_external_id: str | None = None,
+        *,
+        beginn: datetime | None = None,
     ) -> ProcessedAgendaItem:
-        """Process an OParl AgendaItem."""
+        """
+        Process an OParl AgendaItem.
+
+        Nennt die Quelle kein ``result``, gilt der Beschlusssatz aus dem Text der Beschlussdatei
+        (``mandari_oparl.beschlussdatei``); ``beginn`` ist der Beginn der Sitzung, an dem die Datei hängt.
+        """
         external_id = data.get("id", "")
 
         item = ProcessedAgendaItem(
@@ -503,11 +511,11 @@ class OParlProcessor:
             order=data.get("order"),
             name=data.get("name"),
             public=data.get("public", True),
-            result=data.get("result"),
             resolution_text=data.get("resolutionText"),
             meeting_external_id=data.get("meeting") if isinstance(data.get("meeting"), str) else None,
-            decision={**agenda_item_columns(data), **derived_agenda_item_columns(data)},
+            decision=agenda_item_columns(data),
         )
+        self.set_result(item, beginn)
 
         # Extract consultation reference
         cons = data.get("consultation")
@@ -521,6 +529,15 @@ class OParlProcessor:
         self._extract_files(item, data, body_external_id)
         item.nested_entities = unique_nested(item.nested_entities)
         return item
+
+    @staticmethod
+    def set_result(item: ProcessedAgendaItem, beginn: datetime | None) -> None:
+        """
+        Ergebnis des Punkts mit seiner Herkunft. Ein Punkt aus einer eigenen Liste (OParl 1.1) kommt ohne seine Sitzung;
+        deren Beginn reicht der Lauf vor dem Speichern nach.
+        """
+        item.result, item.result_from_file = ergebnistext(item.raw_json, beginn)
+        item.decision.update(derived_agenda_item_columns(item.result))
 
     def process_file(
         self,

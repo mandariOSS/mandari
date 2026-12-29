@@ -550,6 +550,23 @@ seit Issue #122; die Kommune muss nichts freischalten.
   (`mandari:contentHash` im `raw_json`). Der inkrementelle Lauf upsertet nur
   bei Inhaltsänderung; die Early-Stop-Regel (fünf unveränderte Seiten) greift
   damit wieder.
+- **Ergebnis aus der Beschlussdatei** (Issue #2041): more! rubin füllt
+  `AgendaItem.result` nicht. Nach der Sitzung hängt am Punkt eine
+  Beschlussdatei, deren Text OParl mitliefert (`resolutionFile.text`). Der
+  Ingestor übernimmt daraus den förmlichen Beschlusssatz im Wortlaut als
+  Ergebnis und markiert ihn (`result_from_file`, in der Schnittstelle
+  `mandari:resultFromFile`). Das Datum im Beschlussfeld muss der Sitzungstag
+  sein; ein Auszug aus der Niederschrift muss die Nummer des Punkts nennen und
+  dazu seinen Titel oder eine Vorlagennummer. Teilabstimmungen, Änderungsanträge
+  und Texte mit mehreren Beschlüssen ohne eindeutige Schlussabstimmung bleiben
+  ohne Ergebnis
+  (`shared/mandari_oparl/beschlussdatei.py`). Die Regeln kennen die Textformen
+  aus Darmstadt: am Bestand vom 29.12.2026 gemessen 92 % der Punkte mit Vorlage
+  seit 2014. Andere Mandanten schreiben anders („Abstimmungsergebnis:
+  einstimmig“); vor einer Erweiterung am Bestand der Kommune messen. Den
+  vorhandenen Bestand trägt ohne einen Abruf nach:
+  `manage.py ergebnisse_aus_beschlussdateien --kommune <Kennung>` (vorher mit
+  `--nur-zaehlen`).
 
 ### Grenzen
 

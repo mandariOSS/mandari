@@ -1267,6 +1267,14 @@ class OParlAgendaItem(SourceDeletionModel):
     name = models.TextField(blank=True, null=True)
     public = models.BooleanField(default=True)
     result = models.TextField(blank=True, null=True)
+    # Nennt die Quelle kein Ergebnis, liest der Ingestor den Beschlusssatz aus dem Text der Beschlussdatei, die sie am
+    # Punkt mitliefert (``mandari_oparl.beschlussdatei``, Issue #2041).
+    result_from_file = models.BooleanField(
+        "Ergebnis aus der Beschlussdatei",
+        default=False,
+        db_default=False,
+        help_text="Der Ergebnistext stammt aus dem Text der Beschlussdatei, nicht aus der Angabe der Quelle.",
+    )
     resolution_text = models.TextField(blank=True, null=True)
 
     # Beschlussfassung (Erweiterungen des kanonischen Modells, Issue #525): Beschlussnummer, Abstimmung (eine je

@@ -1022,6 +1022,7 @@ class BestandMapping:
                 "public": item.public,
                 "consultation": self.uris.obj("consultation", consultation_ids[0]) if consultation_ids else None,
                 "result": item.result,
+                "mandari:resultFromFile": True if item.result and item.result_from_file else None,
                 "resolutionText": item.resolution_text,
                 **_timestamps(item),
                 "mandari:originalId": item.external_id,

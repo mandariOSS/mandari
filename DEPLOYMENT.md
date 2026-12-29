@@ -1919,6 +1919,21 @@ docker compose exec -T mandari python manage.py bearbeitungsstand_einlesen
 Der Lauf dauert Sekunden und lässt sich wiederholen, etwa nach einer Änderung der Leseregel. Was der Bericht liefert
 und welche Kommunen lesbar sind, steht in [docs/INSIGHT.md](docs/INSIGHT.md), Abschnitt 6.
 
+### Ergebnisse aus Beschlussdateien (Issue #2041)
+
+Quellen mit more! rubin (`*.gremien.info`, etwa Darmstadt) nennen das Ergebnis eines Tagesordnungspunkts nur in der
+Beschlussdatei. Der Ingestor liest es bei jedem Abgleich mit, einen Schalter gibt es nicht. Was vor dem Update schon im
+Bestand lag, trägt einmalig nach, ohne einen Abruf bei der Kommune:
+
+```bash
+docker compose exec -T mandari python manage.py ergebnisse_aus_beschlussdateien --kommune <Kennung> --nur-zaehlen
+docker compose exec -T mandari python manage.py ergebnisse_aus_beschlussdateien --kommune <Kennung>
+```
+
+Ohne `--kommune` geht der Befehl alle Tagesordnungspunkte durch. Er schreibt nur, was sich ändert, und lässt sich
+wiederholen, etwa nach einer Änderung der Regeln. Suche und Änderungsfeed folgen über das Ereignis
+`ris.agendaitem.changed`. Hintergrund: [docs/SCRAPER_SOURCES.md](docs/SCRAPER_SOURCES.md), Abschnitt 6.
+
 ### Work-Daten nach Neuveröffentlichung im RIS
 
 Veröffentlicht ein RIS eine Tagesordnung oder Vorlage neu (Löschmarkierung und Neuanlage, neue Adressen,
