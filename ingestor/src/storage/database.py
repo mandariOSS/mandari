@@ -1794,7 +1794,7 @@ class DatabaseStorage:
         """
         columns = [model.raw_json, model.deleted, model.deletion_reason]
         if model is OParlAgendaItem:
-            columns += [OParlAgendaItem.meeting_id, OParlAgendaItem.public]
+            columns += [OParlAgendaItem.meeting_id, OParlAgendaItem.public, OParlAgendaItem.result]
         elif model is OParlFile:
             columns += [OParlFile.meeting_id, OParlFile.paper_id, OParlFile.agenda_item_id]
         stmt = select(*columns).where(model.external_id == external_id)
@@ -1813,7 +1813,7 @@ class DatabaseStorage:
                 return None
         stand: dict[str, Any] = {"raw_json": row[0] or {}, "deleted": bool(row[1]), "deletion_reason": row[2]}
         if model is OParlAgendaItem:
-            return ris_events.Prior(**stand, meeting_id=row[3], public=row[4] is not False)
+            return ris_events.Prior(**stand, meeting_id=row[3], public=row[4] is not False, result=row[5])
         if model is OParlFile:
             return ris_events.Prior(**stand, meeting_id=row[3], paper_id=row[4], agenda_item_id=row[5])
         return ris_events.Prior(**stand)
@@ -3314,6 +3314,7 @@ class DatabaseStorage:
                 name=item.name,
                 public=item.public,
                 result=item.result,
+                result_from_file=item.result_from_file,
                 resolution_text=item.resolution_text,
                 oparl_created=item.oparl_created,
                 oparl_modified=item.oparl_modified,
@@ -3330,6 +3331,7 @@ class DatabaseStorage:
                 "name": stmt.excluded.name,
                 "public": stmt.excluded.public,
                 "result": stmt.excluded.result,
+                "result_from_file": stmt.excluded.result_from_file,
                 "resolution_text": stmt.excluded.resolution_text,
                 **{name: getattr(stmt.excluded, name) for name in AGENDA_ITEM_COLUMNS + DERIVED_AGENDA_ITEM_COLUMNS},
                 "oparl_created": stmt.excluded.oparl_created,
@@ -3343,12 +3345,15 @@ class DatabaseStorage:
             emit = await self._events_for(session, body_id)
             prior = await self._prior(session, OParlAgendaItem, item.external_id) if emit and stored is None else None
             emit = emit and not _withheld(prior)
+            # Auch das Ergebnis aus der Beschlussdatei gibt die Schnittstelle als ``result`` aus
+            stand: dict[str, Any] = {
+                "meeting_id": meeting_id,
+                "public": item.public is not False,
+                "result_changed": prior is not None and prior.result != item.result,
+            }
             # Ohne Änderung bleiben ``modified`` und ``updated_at`` stehen (Issue #1229)
             keep = emit and ris_events.unchanged(
-                prior,
-                ris_events.agenda_item_events(
-                    item.id, item.raw_json or {}, prior, meeting_id=meeting_id, public=item.public is not False
-                ),
+                prior, ris_events.agenda_item_events(item.id, item.raw_json or {}, prior, **stand)
             )
             _stamp_update(OParlAgendaItem, update_set, keep=keep)
             _assert_no_enrichment_overwrite(update_set)
@@ -3361,9 +3366,7 @@ class DatabaseStorage:
             row = stored or await self._upserted(session, stmt, "agendaitem", item.external_id)
             item_id = row[0]
             if emit and stored is None:
-                drafts = ris_events.agenda_item_events(
-                    item_id, item.raw_json or {}, prior, meeting_id=meeting_id, public=item.public is not False
-                )
+                drafts = ris_events.agenda_item_events(item_id, item.raw_json or {}, prior, **stand)
                 await self._emit(session, body_id, drafts, item.oparl_modified)
             # Rückverweis: Nennt der Punkt eine Beratung ohne Tagesordnungspunkt, bekommt sie diesen (Issue #1523)
             consultation_ref = agenda_item_consultation_reference(item.raw_json)

@@ -193,6 +193,8 @@ class Prior:
     agenda_item_id: UUID | None = None
     #: Kennzeichen ``public`` eines Tagesordnungspunkts vor dem Upsert
     public: bool = True
+    #: Ergebnis eines Tagesordnungspunkts vor dem Upsert (Spalte, auch aus der Beschlussdatei)
+    result: str | None = None
     #: Grund der Löschmarkierung vor dem Upsert (leer ohne Markierung und bei Markierungen ohne Grund)
     deletion_reason: str | None = None
 
@@ -500,9 +502,20 @@ def paper_events(
 
 
 def agenda_item_events(
-    item_id: UUID, raw: Mapping[str, Any], prior: Prior | None, *, meeting_id: UUID, public: bool
+    item_id: UUID,
+    raw: Mapping[str, Any],
+    prior: Prior | None,
+    *,
+    meeting_id: UUID,
+    public: bool,
+    result_changed: bool = False,
 ) -> list[Draft]:
-    """``ris.agendaitem.changed``; bei Wechsel in den nichtöffentlichen Teil zusätzlich die Rücknahme."""
+    """
+    ``ris.agendaitem.changed``; bei Wechsel in den nichtöffentlichen Teil zusätzlich die Rücknahme.
+
+    ``result_changed``: Das Ergebnis im Bestand ändert sich, auch wenn die Quelle es nicht in ``result`` nennt, sondern
+    nur in der Beschlussdatei (``mandari_oparl.beschlussdatei``). Das zählt als Änderung von ``result``.
+    """
     visibility = OEFFENTLICH if public else NICHTOEFFENTLICH
     payload: dict[str, Any] = {"agenda_item": str(item_id), "meeting": str(meeting_id)}
     if prior is None or prior.deleted or (public and not prior.public):
@@ -512,6 +525,8 @@ def agenda_item_events(
         return [Draft("ris.agendaitem.changed", "AgendaItem", item_id, payload, visibility)]
 
     keys = differing_keys(prior.raw_json, raw, AGENDA_ITEM_BACKREFS)
+    if result_changed and "result" not in keys:
+        keys.append("result")
     moved = prior.meeting_id is not None and prior.meeting_id != meeting_id
     if not keys and not moved:
         return []

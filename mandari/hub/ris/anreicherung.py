@@ -13,6 +13,8 @@ Zusammenfassung, Erkennung der Antragsteller); sie melden sie hier:
 - **Datei:** ``ris.file.changed`` mit ``change: enriched`` und nur der Kennung der Datei (``files``). Den Text selbst
   meldet weiter ``ris.file.text_extracted`` (``intern``). Die einbettenden Objekte findet der Änderungsfeed selbst.
   Dieselbe Nutzlast wie der Ingestor (``ris_events.enriched_events``, ein Vertragstest vergleicht beide).
+- **Tagesordnungspunkt:** ``ris.agendaitem.changed`` mit ``result``, wenn ``manage.py ergebnisse_aus_beschlussdateien``
+  das Ergebnis aus der Beschlussdatei nachträgt (``agenda_items``; im laufenden Abgleich meldet es der Ingestor).
 - **Vorlage:** ``ris.paper.changed`` mit den Namen der geänderten Felder (``papers``; ``SUMMARY_FIELDS``,
   ``ORIGINATOR_FIELDS``, Namensraum mit Unterstrich wie beim Ingestor).
 
@@ -40,7 +42,7 @@ from django.utils import timezone
 from apps.events import CanonicalRef, publish, tenant_ref
 from apps.events.models import Visibility
 from hub.ris.retraction import event_source_id, events_enabled
-from insight_core.models import OParlFile, OParlPaper
+from insight_core.models import OParlAgendaItem, OParlFile, OParlPaper
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +50,7 @@ logger = logging.getLogger(__name__)
 VERSION: Final = 1
 FILE_CHANGED: Final = "ris.file.changed"
 PAPER_CHANGED: Final = "ris.paper.changed"
+AGENDA_ITEM_CHANGED: Final = "ris.agendaitem.changed"
 #: ``change`` eines Datei-Ereignisses: von mandari ergänzte Angaben geändert (Vertrag ``ris.file.changed``)
 ENRICHED: Final = "enriched"
 
@@ -60,6 +63,8 @@ ORIGINATOR_FIELDS: Final = (
     "mandari_originatorName",
     "mandari_originatorSource",
 )
+#: Felder eines Tagesordnungspunkts, die das Ergebnis aus der Beschlussdatei ändert
+RESULT_FIELDS: Final = ("mandari_resultFromFile", "result")
 #: Alle Felder einer Vorlage, die nur mandari ergänzt; ein Ereignis, das nur sie nennt, ändert nichts an der Quelle
 OWN_PAPER_FIELDS: Final = frozenset((*SUMMARY_FIELDS, *ORIGINATOR_FIELDS))
 
@@ -150,4 +155,35 @@ def papers(paper_ids: Iterable[Any], fields: Sequence[str]) -> int:
         PAPER_CHANGED,
         "Paper",
         [(pk, body_id, {"paper": str(pk), "changed": names}) for pk, body_id in rows],
+    )
+
+
+def agenda_items(item_ids: Iterable[Any]) -> int:
+    """
+    Ergebnis der Tagesordnungspunkte aus der Beschlussdatei nachgetragen oder geändert (``RESULT_FIELDS``): je
+    öffentlichem, nicht gelöschtem Punkt ``ris.agendaitem.changed``. Rückgabe: Zahl der Ereignisse.
+    """
+    ids = _ids(item_ids)
+    if not ids or not events_enabled():
+        return 0
+    rows = OParlAgendaItem.objects.filter(pk__in=ids, deleted=False, public=True).values_list(
+        "pk", "meeting__body_id", "meeting_id"
+    )
+    return _publish(
+        OParlAgendaItem,
+        AGENDA_ITEM_CHANGED,
+        "AgendaItem",
+        [
+            (
+                pk,
+                body_id,
+                {
+                    "agenda_item": str(pk),
+                    "meeting": str(meeting_id),
+                    "change": "changed",
+                    "changed": list(RESULT_FIELDS),
+                },
+            )
+            for pk, body_id, meeting_id in rows
+        ],
     )

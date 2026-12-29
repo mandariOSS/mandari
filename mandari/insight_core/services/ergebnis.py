@@ -73,11 +73,13 @@ _VERFAHREN_VERNEINT: Final = re.compile(
 )
 #: Verneinte Zustimmung; sie zählt als Ablehnung und nicht als Beschluss
 _VERNEINT: Final = re.compile(
-    r"\b(nicht|keine?)\s+(beschlossen|zugestimmt|angenommen|empfohlen|genehmigt|bestätigt|zustimmung|mehrheit)\b"
+    r"\b(nicht|keine?)\s+(beschlossen|zugestimmt|zuzustimmen|angenommen|empfohlen|genehmigt|bestätigt|zustimmung|mehrheit)\b"
 )
-_ABGELEHNT: Final = re.compile(r"\babgelehnt\b|\bablehnung\b|\bverworfen\b")
+_ABGELEHNT: Final = re.compile(r"\babgelehnt\b|\babzulehnen\b|\bablehnung\b|\bverworfen\b")
 _BESCHLOSSEN: Final = re.compile(
     r"\bbeschlossen\b|\bbeschluss (gefasst|gemäß|gemäss|wie|nach|laut)\b|\bangenommen\b|\bzugestimmt\b|\bzustimmung\b"
+    # Empfehlung im Wortlaut („empfiehlt der Stadtverordnetenversammlung, der Vorlage zuzustimmen“) wie „empfohlen“
+    r"|\bzuzustimmen\b"
     r"|\bgenehmigt\b|\bempfohlen\b|\bgewählt\b|\bbestätigt\b|\bwie vorgeschlagen\b|\bgemä(ß|ss) (beschluss)?vorschlag\b"
     r"|\bgemä(ß|ss) vorlage\b"
 )

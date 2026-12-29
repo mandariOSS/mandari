@@ -29,6 +29,7 @@ from mandari_oparl import (
     parse_date,
     parse_datetime,
 )
+from mandari_oparl.beschlussdatei import ergebnistext
 from mandari_oparl.ergebnistext import derived_agenda_item_columns
 from mandari_oparl.extensions import agenda_item_columns, meeting_columns
 from mandari_oparl.qualitaet import plausibles_ende, sitzungsangaben
@@ -340,7 +341,7 @@ class OParlProcessor:
         # Process nested agenda items
         for ai_data in data.get("agendaItem", []):
             if isinstance(ai_data, dict):
-                ai = self.process_agenda_item(ai_data, body_external_id)
+                ai = self.process_agenda_item(ai_data, body_external_id, beginn=start)
                 ai.meeting_external_id = external_id
                 meeting.nested_entities.append(ai)
 
@@ -487,9 +488,17 @@ class OParlProcessor:
         self,
         data: dict[str, Any],
         body_external_id: str | None = None,
+        *,
+        beginn: datetime | None = None,
     ) -> ProcessedAgendaItem:
-        """Process an OParl AgendaItem."""
+        """
+        Process an OParl AgendaItem.
+
+        Nennt die Quelle kein ``result``, gilt der Beschlusssatz aus dem Text der Beschlussdatei
+        (``mandari_oparl.beschlussdatei``); ``beginn`` ist der Beginn der Sitzung, an dem die Datei hängt.
+        """
         external_id = data.get("id", "")
+        ergebnis, aus_datei = ergebnistext(data, beginn)
 
         item = ProcessedAgendaItem(
             id=self.generate_uuid(external_id),
@@ -503,10 +512,11 @@ class OParlProcessor:
             order=data.get("order"),
             name=data.get("name"),
             public=data.get("public", True),
-            result=data.get("result"),
+            result=ergebnis,
+            result_from_file=aus_datei,
             resolution_text=data.get("resolutionText"),
             meeting_external_id=data.get("meeting") if isinstance(data.get("meeting"), str) else None,
-            decision={**agenda_item_columns(data), **derived_agenda_item_columns(data)},
+            decision={**agenda_item_columns(data), **derived_agenda_item_columns(ergebnis)},
         )
 
         # Extract consultation reference
