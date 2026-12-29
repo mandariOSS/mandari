@@ -259,3 +259,15 @@ def test_weitere_links_geprueft(zeilen: str) -> None:
     with pytest.raises(ValidationError):
         verweise_pruefen(zeilen)
     verweise_pruefen("Stadtplan | https://karte.example/\n\nBauleitplanung | https://plan.example/")
+
+
+def test_kommune_mit_portal_laesst_sich_nicht_loeschen(kommune: OParlBody) -> None:
+    """Das Löschen bricht vor dem ersten Datensatz ab und nennt das Portal (``PROTECT``, wie bei Abos)."""
+    from insight_core.services.body_deletion import delete_body_data
+
+    portal = Kommunenportal.objects.create(body=kommune)
+    ergebnis = delete_body_data(str(kommune.pk))
+    assert ergebnis["deleted"] == 0
+    assert any("Kommunenportal" in verweis for verweis in ergebnis["blocked_by"])
+    portal.delete()
+    assert "blocked_by" not in delete_body_data(str(kommune.pk))

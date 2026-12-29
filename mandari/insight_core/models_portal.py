@@ -126,7 +126,7 @@ class Kommunenportal(models.Model):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     body = models.OneToOneField(
-        "insight_core.OParlBody", on_delete=models.CASCADE, related_name="kommunenportal", verbose_name="Kommune"
+        "insight_core.OParlBody", on_delete=models.PROTECT, related_name="kommunenportal", verbose_name="Kommune"
     )
     aktiv = models.BooleanField(
         "Freigeschaltet",
