@@ -233,6 +233,7 @@ def process_chat_message(
     tool_context: ToolContext | None = None,
     system_prompt: str | None = None,
     bei_werkzeug: Callable[[str, dict[str, Any]], None] | None = None,
+    bedeutung: bool | None = None,
 ) -> dict[str, Any]:
     """
     Eine Frage beantworten: Werkzeugrunden über die Ratsdaten der Kommune, dann die Antwort.
@@ -250,6 +251,7 @@ def process_chat_message(
         system_prompt: eigener Systemprompt statt dem des Bürgerportals (Work)
         bei_werkzeug: wird nach jedem ausgeführten Werkzeug mit Name und Argumenten aufgerufen (Schritte der
             Recherche in Work, Issue #1823)
+        bedeutung: Suche nach Bedeutung in der Vorschau eines Kommunenportals (``ToolContext.bedeutung``)
 
     Returns:
         ``{"response", "sources", "tokens_used", "prompt_tokens", "completion_tokens", "rounds", "tool_calls"}``
@@ -267,7 +269,9 @@ def process_chat_message(
     time_limit = float(_setting_int("INSIGHT_CHAT_TIME_LIMIT_SECONDS", 90, MIN_TIME_LIMIT_SECONDS))
     deadline = started + time_limit
 
-    ctx = tool_context if tool_context is not None else (context_for(body_id, now=now) if body_id else None)
+    ctx = tool_context
+    if ctx is None and body_id:
+        ctx = context_for(body_id, now=now, bedeutung=bedeutung)
     tools = ctx.werkzeuge() if ctx is not None else None
     werkzeugnamen = frozenset(tool["function"]["name"] for tool in tools) if tools else TOOL_NAMES
 

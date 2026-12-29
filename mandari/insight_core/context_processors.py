@@ -16,6 +16,7 @@ from django.utils.functional import SimpleLazyObject
 from apps.common import module
 from hub.ris import selectors as ris_selectors
 
+from .kommunenportal import assistent_an
 from .models import OParlBody
 from .navigation import KOMMUNEN_SEITEN, Eintrag, breadcrumb_area, menue, nav_area
 from .publication import DETAIL_PAGES, PORTAL_NAMESPACE, body_id_of
@@ -45,7 +46,7 @@ def _ausgeblendet(portal: Any) -> set[str]:
     aus = set(portal.gestaltung.bereiche_aus) if portal is not None and portal.gestaltung is not None else set()
     if not getattr(settings, "INSIGHT_QUESTIONS_ENABLED", False):
         aus.add("ratsfragen")
-    if not getattr(settings, "INSIGHT_KI_ASSISTENT", True):
+    if not assistent_an(portal.gestaltung if portal is not None else None):
         aus.add("ki")
     return aus
 
@@ -71,8 +72,6 @@ def navigation_context(request: HttpRequest) -> dict[str, Any]:
         "insight_subscriptions_enabled": bool(getattr(settings, "INSIGHT_SUBSCRIPTIONS_ENABLED", False)),
         # Ratsfragen (INSIGHT_QUESTIONS_ENABLED, Issue #734): pausiert lesbar, ohne Stellen und Antwortquoten
         "insight_questions_enabled": bool(getattr(settings, "INSIGHT_QUESTIONS_ENABLED", False)),
-        # KI-Assistent (INSIGHT_KI_ASSISTENT, Issue #1767): ausgeschaltet kein Eintrag in der Navigation
-        "insight_ki_assistent": bool(getattr(settings, "INSIGHT_KI_ASSISTENT", True)),
         # Bereich der Seite in der Navigation (Hervorhebung und aria-current, Issue #783)
         "insight_area": nav_area(url_name),
         # Bereich als Brotkrume der Kopfzeile (Stufe 2)

@@ -3194,6 +3194,16 @@ class ChatUsage(models.Model):
     prompt_tokens = models.IntegerField(default=0, db_default=0, verbose_name="Eingabe-Token")
     completion_tokens = models.IntegerField(default=0, db_default=0, verbose_name="Ausgabe-Token")
     rounds = models.PositiveSmallIntegerField(default=0, db_default=0, verbose_name="Modellaufrufe")
+    #: Gebuchtes Portal, dessen Tageskontingent die Antwort zählt; leer im gemeinsamen Bürgerportal (Epic #2040). Mit
+    #: dem Portal gelöscht: Leer gesetzt zählten seine Antworten gegen die Grenzen des gemeinsamen
+    kommunenportal = models.ForeignKey(
+        "insight_core.Kommunenportal",
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="+",
+        verbose_name="Kommunenportal",
+    )
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
 
     class Meta:

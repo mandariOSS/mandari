@@ -208,3 +208,16 @@ def test_platz_rechnet_die_anderen_laufenden_antworten_ein(settings: Any) -> Non
     chat_guard.freigeben([zweiter.schluessel])
     vierter = chat_guard.platz_belegen()
     assert vierter is not None and vierter.schluessel == zweiter.schluessel
+
+
+def test_platz_eines_gebuchten_portals_belastet_nur_die_zahl_der_gleichzeitigen(settings: Any) -> None:
+    settings.INSIGHT_CHAT_MAX_CONCURRENT = 3
+    settings.INSIGHT_CHAT_MAX_TOOL_ROUNDS = 4
+
+    gebucht, gemeinsam = chat_guard.platz_belegen(gebucht=True), chat_guard.platz_belegen()
+    zweiter = chat_guard.platz_belegen()
+
+    assert gebucht is not None and gemeinsam is not None and zweiter is not None
+    assert (gemeinsam.aufrufe_vorbelegt, gemeinsam.token_vorbelegt) == (0, 0)
+    assert zweiter.aufrufe_vorbelegt == 5, "nur die andere Antwort im gemeinsamen Bürgerportal"
+    assert chat_guard.platz_belegen(gebucht=True) is None

@@ -10,6 +10,7 @@ from pathlib import PurePosixPath
 from typing import Any
 
 from django import forms
+from django.conf import settings
 from django.contrib import admin, messages
 from django.core.files.uploadedfile import UploadedFile
 from django.http import HttpRequest, HttpResponse
@@ -26,7 +27,7 @@ from apps.common.uploads import IMAGES, MB, validate_upload
 from . import gestaltung, kommunenportal
 from .farbskala import hex_zu_rgb, kontrast, skala
 from .models import Kommunenportal, PortalDomain
-from .services import designvorschlag, portaldomain_pruefung
+from .services import chat_nutzung, designvorschlag, portaldomain_pruefung
 
 _SCHRIFTDATEI = frozenset({".woff2"})
 _SYMBOL = IMAGES | {".ico"}
@@ -133,6 +134,8 @@ class KommunenportalAdmin(ModelAdmin):  # type: ignore[misc]  # unfold ist nicht
     readonly_fields = [
         "dns_angabe",
         "farbprobe",
+        "ki_stand",
+        "suche_stand",
         "vorschau_link",
         "vorschlag_anzeige",
         "vorschlag_am",
@@ -184,6 +187,10 @@ class KommunenportalAdmin(ModelAdmin):  # type: ignore[misc]  # unfold ist nicht
             },
         ),
         (
+            "KI-Assistent und Suche",
+            {"fields": ("ki_recherche", "ki_antworten_am_tag", "ki_stand", "suche_bedeutung", "suche_stand")},
+        ),
+        (
             "Eigene Domains",
             {
                 "fields": ("dns_angabe",),
@@ -228,6 +235,34 @@ class KommunenportalAdmin(ModelAdmin):  # type: ignore[misc]  # unfold ist nicht
                 for name, farbe, zusatz in proben
             ),
         )
+
+    @admin.display(description="KI-Anbieter")
+    def ki_stand(self, obj: Kommunenportal) -> str:
+        """Wer die Fragen beantwortet und wie viele Antworten es heute waren."""
+        from apps.common.ki_anbieter import endpunkt_fuer_insight
+
+        endpunkt = endpunkt_fuer_insight()
+        if endpunkt is None:
+            return "Noch keiner. Ohne Anbieter in den KI-Einstellungen beantwortet der Assistent keine Fragen."
+        hinweis = endpunkt.hinweis()
+        heute = chat_nutzung.antworten_heute(obj.pk) if obj.pk else 0
+        return f"{hinweis.anzeigename}, {hinweis.verarbeitungsort}. Antworten heute: {heute}."
+
+    @admin.display(description="Stand der Suche")
+    def suche_stand(self, obj: Kommunenportal) -> str:
+        """Ob die Suche nach Bedeutung für diese Kommune schon Daten hat."""
+        from insight_search.vektor import speicher
+        from insight_search.vektor import suche as vektorsuche
+
+        if not vektorsuche.verfuegbar():
+            return "pgvector ist nicht eingerichtet; gesucht wird nur nach Wörtern."
+        if not obj.body_id:
+            return "Erscheint nach dem Speichern."
+        gesamt, offen = speicher.stand_der_kommune(obj.body_id)
+        if not gesamt:
+            return "Noch keine Abschnitte; gesucht wird nur nach Wörtern."
+        zahlen = f"{gesamt:,} Abschnitte, {offen:,} noch ohne Vektor".replace(",", ".")
+        return zahlen if settings.VEKTORSUCHE == "aktiv" else f"{zahlen}. Neues fehlt, solange VEKTORSUCHE aus ist."
 
     @admin.display(description="Eintrag im DNS der Kommune")
     def dns_angabe(self, obj: Kommunenportal) -> str:
