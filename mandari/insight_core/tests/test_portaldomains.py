@@ -6,9 +6,12 @@ Mails und die Prüfung von DNS und Zertifikat.
 
 from __future__ import annotations
 
+import json
+import re
 import socket
 from collections.abc import Callable
 from datetime import timedelta
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
@@ -27,6 +30,7 @@ pytestmark = pytest.mark.django_db
 
 HOST = "ris.beispielstadt.example"
 SITE = "https://mandari.example.org"
+ABMELDEN = "/insight/vorgaenge/abo/abmelden/0b6f2f3e-3d0f-4a53-9d9c-0d8f0f3b8a11/"
 PFLICHT = {
     "impressum_url": "https://www.beispielstadt.example/impressum",
     "datenschutz_url": "https://www.beispielstadt.example/datenschutz",
@@ -105,7 +109,8 @@ class TestEintrag:
         assert _domain(kommune, eingabe).host == host
 
     @pytest.mark.parametrize(
-        "eingabe", ["beispielstadt", "ris.beispiel stadt.de", "ris.de:8000", "1.2.3.4", "*.stadt.de"]
+        "eingabe",
+        ["beispielstadt", "ris.beispiel stadt.de", "ris.de:8000", "1.2.3.4", "*.stadt.de", "https://[ris.stadt.de"],
     )
     def test_kein_hostname(self, kommune: OParlBody, eingabe: str) -> None:
         with pytest.raises(ValidationError):
@@ -124,6 +129,16 @@ class TestEintrag:
 
         erste.refresh_from_db()
         assert not erste.haupt
+
+    def test_teilweises_speichern_waehlt_keine_hauptadresse(self, kommune: OParlBody) -> None:
+        erste, zweite = _domain(kommune), _domain(kommune, "rat.beispielstadt.example")
+        zweite.haupt = True
+        zweite.save()
+
+        erste.save(update_fields=["hinweis"])  # erste.haupt ist hier noch der alte Stand
+
+        zweite.refresh_from_db()
+        assert zweite.haupt
 
     def test_neuer_name_wird_neu_geprueft(self, kommune: OParlBody) -> None:
         domain = _domain(kommune)
@@ -167,19 +182,32 @@ class TestAnfragen:
 
         antwort = Client(HTTP_HOST="rat.beispielstadt.example").get("/insight/termine/?page=2")
 
-        assert antwort.status_code == 301
+        # Nichts, was sich der Browser merkt: Nach einem Wechsel der Hauptadresse liefe es sonst im Kreis
+        assert antwort.status_code == 302 and antwort["Cache-Control"] == "no-store"
         assert antwort["Location"] == f"https://{HOST}/insight/termine/?page=2"
-        assert "max-age=3600" in antwort["Cache-Control"]
 
     def test_hauptadresse_ohne_zertifikat_leitet_noch_nicht(self, kommune: OParlBody) -> None:
         _domain(kommune, erreichbar=False)
         _domain(kommune, "rat.beispielstadt.example")
         assert Client(HTTP_HOST="rat.beispielstadt.example").get("/insight/").status_code == 200
 
-    def test_nicht_freigeschaltetes_portal_fuehrt_ins_gemeinsame(self, client: Client, kommune: OParlBody) -> None:
+    @pytest.mark.parametrize(
+        ("pfad", "ziel"),
+        [
+            ("/", "/insight/k/beispielstadt/"),
+            ("/insight/", "/insight/k/beispielstadt/"),
+            ("/insight/termine/?page=2", "/insight/k/beispielstadt/termine/?page=2"),
+            # Links in schon verschickten Mails führen weiter zu ihrer Seite
+            (ABMELDEN, ABMELDEN),
+            ("/admin/", "/insight/k/beispielstadt/"),
+        ],
+    )
+    def test_nicht_freigeschaltetes_portal_fuehrt_ins_gemeinsame(
+        self, client: Client, kommune: OParlBody, pfad: str, ziel: str
+    ) -> None:
         _domain(kommune, aktiv=False)
-        antwort = client.get("/insight/termine/")
-        assert antwort.status_code == 302 and antwort["Location"] == f"{SITE}/insight/k/beispielstadt/"
+        antwort = client.get(pfad)
+        assert antwort.status_code == 302 and antwort["Location"] == SITE + ziel
 
     def test_kennung_und_zertifikatsfrage(self, client: Client, kommune: OParlBody) -> None:
         domain = _domain(kommune, erreichbar=False)
@@ -189,6 +217,7 @@ class TestAnfragen:
         webserver = Client(HTTP_HOST="mandari:8000")
         assert webserver.get(portaldomains.ZERTIFIKAT_PFAD, {"domain": HOST}).status_code == 200
         assert webserver.get(portaldomains.ZERTIFIKAT_PFAD, {"domain": "fremd.example"}).status_code == 404
+        assert client.get(portaldomains.ZERTIFIKAT_PFAD, {"domain": HOST}).status_code == 404
 
     def test_formular_mit_csrf_schutz(self, kommune: OParlBody) -> None:
         """Die Herkunftsprüfung vergleicht mit dem Host der Anfrage; die Domain braucht keinen Eintrag."""
@@ -256,6 +285,33 @@ class TestAdressen:
         html = client.get("/insight/vorgaenge/?page=2").content.decode()
         assert f'<link rel="canonical" href="https://{HOST}/insight/vorgaenge/?page=2">' in html
         assert "noindex" in client.get("/insight/vorgaenge/?type=antrag").content.decode()
+        # Im gemeinsamen Portal bleibt die Seite im Index und nennt dieselbe Adresse
+        gemeinsam = Client().get("/insight/k/beispielstadt/vorgaenge/?page=2").content.decode()
+        assert f'<link rel="canonical" href="https://{HOST}/insight/vorgaenge/?page=2">' in gemeinsam
+        # Die Beschlussumsetzung hat keine Adresse je Seite
+        assert "noindex" in client.get("/insight/beschluesse/umsetzung/?page=2").content.decode()
+
+    @pytest.mark.parametrize("seite", ["vorgang", "liste", "kommune"])
+    def test_strukturierte_daten_sind_unter_beiden_adressen_gleich(
+        self, client: Client, kommune: OParlBody, seite: str
+    ) -> None:
+        _domain(kommune)
+        vorgang = _vorgang(kommune)
+        eigen, gemeinsam = {
+            "vorgang": (f"/insight/vorgaenge/{vorgang.pk}/", f"/insight/vorgaenge/{vorgang.pk}/"),
+            "liste": ("/insight/vorgaenge/", "/insight/k/beispielstadt/vorgaenge/"),
+            "kommune": ("/insight/", "/insight/k/beispielstadt/"),
+        }[seite]
+
+        def daten(antwort: Any) -> list[Any]:
+            html = antwort.content.decode()
+            return [
+                json.loads(teil) for teil in re.findall(r'<script type="application/ld\+json">(.*?)</script>', html)
+            ]
+
+        erwartet = daten(client.get(eigen))
+        assert erwartet and SITE not in json.dumps(erwartet)
+        assert daten(Client().get(gemeinsam)) == erwartet
 
     def test_strukturierte_daten_nennen_die_kommune(self, client: Client, kommune: OParlBody) -> None:
         _domain(kommune)
@@ -292,9 +348,19 @@ class TestSitemaps:
         assert "/k/beispielstadt/vorgaenge/" not in xml
 
         assert client.get("/sitemap-insight-nachbarstadt.xml").status_code == 404
+        assert client.get(f"/sitemap-insight-{andere.pk}.xml").status_code == 404
+        assert client.get(f"/sitemap-insight-{kommune.pk}.xml")["Location"] == "/sitemap-insight-beispielstadt.xml"
         umleitung = Client().get("/sitemap-insight-beispielstadt.xml")
         assert umleitung.status_code == 301
         assert umleitung["Location"] == f"https://{HOST}/sitemap-insight-beispielstadt.xml"
+
+    def test_ohne_zertifikat_schon_nur_die_eigene_kommune(
+        self, client: Client, kommune: OParlBody, andere: OParlBody
+    ) -> None:
+        _domain(kommune, erreichbar=False)
+        index = client.get("/sitemap-insight-index.xml").content.decode()
+        assert f"{SITE}/sitemap-insight-beispielstadt.xml" in index and "nachbarstadt" not in index
+        assert client.get("/sitemap-insight-nachbarstadt.xml").status_code == 404
 
     def test_robots(self, client: Client, kommune: OParlBody) -> None:
         _domain(kommune)
@@ -311,8 +377,6 @@ def test_indexnow_meldet_je_host(kommune: OParlBody, settings: Any, monkeypatch:
             super().__init__(transport=httpx.MockTransport(self._antwort))
 
         def _antwort(self, anfrage: httpx.Request) -> httpx.Response:
-            import json
-
             gemeldet.append(json.loads(anfrage.content))
             return httpx.Response(200)
 
@@ -372,6 +436,8 @@ class TestPruefung:
         portaldomain_pruefung.pruefen(domain)
         assert domain.stand == "DNS bestätigt"
 
+        assert PortalDomain.objects.get().bestaetigt_am == domain.bestaetigt_am
+
         # Erst wenn alle Webprozesse die Domain kennen, fragt mandari sie selbst ab
         domain.bestaetigt_am = timezone.now() - timedelta(minutes=5)
 
@@ -392,6 +458,39 @@ class TestPruefung:
         https(lambda anfrage: httpx.Response(200, text="Willkommen"))
         portaldomain_pruefung.pruefen(domain)
         assert domain.erreichbar_am is None and "etwas anderes" in domain.hinweis
+
+    def test_aenderung_waehrend_der_pruefung(self, kommune: OParlBody, dns: Any, https: Any) -> None:
+        """Ein Ergebnis gilt nur für den geprüften Namen."""
+        domain = _domain(kommune, erreichbar=False)
+        dns[HOST] = ["203.0.113.10"]
+
+        def umbenannt(anfrage: httpx.Request) -> httpx.Response:
+            eintrag = PortalDomain.objects.get(pk=domain.pk)
+            eintrag.host = "neu.beispielstadt.example"
+            eintrag.save()
+            return httpx.Response(200, text=str(domain.pk))
+
+        https(umbenannt)
+        portaldomain_pruefung.pruefen(domain)
+
+        domain.refresh_from_db()
+        assert domain.host == "neu.beispielstadt.example"
+        assert domain.bestaetigt_am is None and domain.erreichbar_am is None and domain.geprueft_am is None
+
+    def test_lauf_hat_eine_zeitgrenze_und_beginnt_mit_der_aeltesten(
+        self, kommune: OParlBody, dns: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        namen = [HOST, "rat.beispielstadt.example", "neu.beispielstadt.example"]
+        for alter, name in zip((1, 2, None), namen, strict=True):
+            zeit = timezone.now() - timedelta(hours=alter) if alter else None
+            PortalDomain.objects.filter(pk=_domain(kommune, name, erreichbar=False).pk).update(geprueft_am=zeit)
+        uhr = iter([0.0, 0.0, 100.0, 200.0])
+        monkeypatch.setattr(portaldomain_pruefung, "time", SimpleNamespace(monotonic=lambda: next(uhr)))
+        geprueft: list[str] = []
+        monkeypatch.setattr(portaldomain_pruefung, "pruefen", lambda domain: geprueft.append(domain.host))
+
+        assert portaldomain_pruefung.faellige_pruefen() == 2
+        assert geprueft == ["neu.beispielstadt.example", "rat.beispielstadt.example"]
 
     def test_stoerung_schaltet_nicht_ab(self, kommune: OParlBody, dns: Any) -> None:
         domain = _domain(kommune)
@@ -427,6 +526,28 @@ def test_kalender_verweist_auf_die_domain(client: Client, kommune: OParlBody) ->
     OParlMeeting.objects.create(
         external_id="https://ris.example.org/m/1", body=kommune, name="Rat", start=timezone.now() + timedelta(days=3)
     )
-    ics = client.get("/insight/termine/kalender.ics")
-    assert ics.status_code == 200
-    assert f"https://{HOST}/insight/termine/" in ics.content.decode().replace("\r\n ", "")
+    # Auch ein Abo aus dem gemeinsamen Portal nennt die Adresse der Kommune
+    for ics in (
+        client.get("/insight/termine/kalender.ics"),
+        Client().get("/insight/termine/kalender.ics", {"kommune": str(kommune.pk)}),
+    ):
+        assert ics.status_code == 200
+        inhalt = ics.content.decode().replace("\r\n ", "")
+        assert f"https://{HOST}/insight/termine/" in inhalt and SITE not in inhalt
+
+
+def test_feeds_verweisen_auf_die_domain(client: Client, kommune: OParlBody) -> None:
+    vorgang = _vorgang(kommune)
+    einzeln, liste = f"/insight/vorgaenge/{vorgang.pk}/feed.atom", "/insight/vorgaenge/feed.atom"
+    auswahl = {"kommune": str(kommune.pk)}
+    assert f"{SITE}/insight/vorgaenge/{vorgang.pk}/" in Client().get(einzeln).content.decode()
+
+    _domain(kommune)
+
+    # Unter beiden Adressen derselbe Feed, trotz des schon gemerkten mit der alten Adresse
+    feed = Client().get(einzeln).content.decode()
+    assert f"https://{HOST}/insight/vorgaenge/{vorgang.pk}/" in feed and SITE not in feed
+    assert client.get(einzeln).content.decode() == feed
+    feed = Client().get(liste, auswahl).content.decode()
+    assert f'href="https://{HOST}/insight/vorgaenge/"' in feed and SITE not in feed
+    assert client.get(liste).content.decode() == feed

@@ -31,13 +31,10 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
-from urllib.parse import urlsplit
 
 from django.db.models import Q, QuerySet
 from django.http import HttpRequest, HttpResponseBase
 from django.urls import reverse
-
-from .. import portaldomains
 
 #: robots-Wert im Seitenkopf: Seite nicht aufnehmen, ihren Links aber folgen
 NOINDEX_FOLLOW = "noindex, follow"
@@ -103,12 +100,11 @@ def ohne_index_kopf(response: HttpResponseBase) -> HttpResponseBase:
     return response
 
 
-def _auf_kanonischer_adresse(request: HttpRequest, response: HttpResponseBase) -> bool:
-    """Antwortet die Seite unter ihrer kanonischen Adresse? Unter einem Mandanten-Slug verweist sie auf den der Kommune."""
+def _eigene_ansicht(response: HttpResponseBase) -> bool:
+    """Trägt die Seite als Blätteransicht einer Liste je Kommune ihre eigene kanonische Adresse (``seo.get_list_seo``)?"""
     kontext = getattr(response, "context_data", None)
     seo = kontext.get("seo") if isinstance(kontext, dict) else None
-    kanonisch = seo.get("canonical_url", "") if isinstance(seo, dict) else ""
-    return urlsplit(kanonisch).path == request.path
+    return isinstance(seo, dict) and bool(seo.get("eigene_ansicht"))
 
 
 def _robots_im_kopf(response: HttpResponseBase, wert: str) -> bool:
@@ -145,16 +141,7 @@ def listenseite(view: View) -> View:
         response = view(request, *args, **kwargs)
         if ist_teilansicht(request):
             return ohne_index_kopf(response)
-        # Nur die Adressen je Kommune haben ein ``slug``; im gemeinsamen Portal bleibt jeder Parameter ``noindex``. Auf
-        # der eigenen Domain einer Kommune ist jede Liste ihre Liste
-        liste = kwargs.get("liste")
-        if portaldomains.eigene() is not None and request.resolver_match is not None:
-            liste = request.resolver_match.url_name
-        if (
-            liste is not None
-            and blaetteransicht(request, liste) is not None
-            and _auf_kanonischer_adresse(request, response)
-        ):
+        if _eigene_ansicht(response):
             return response
         if hat_ansichtsparameter(request) and not _robots_im_kopf(response, NOINDEX_FOLLOW):
             # Schon fertige Antwort (z. B. Weiterleitung zur Auswahl der Kommune): dann über den Kopf

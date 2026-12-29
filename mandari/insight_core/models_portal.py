@@ -91,7 +91,10 @@ def host_lesen(eingabe: str) -> str:
     """Hostname aus einer Eingabe („https://ris.musterstadt.de/“, „RIS.Müllheim.de“): klein, Umlaute als Punycode."""
     text = eingabe.strip().lower()
     if "://" in text:
-        text = urlsplit(text).hostname or ""
+        try:
+            text = urlsplit(text).hostname or ""
+        except ValueError:  # etwa eine einzelne eckige Klammer
+            return ""
     text = text.rstrip("/.")
     try:
         return text.encode("idna").decode("ascii")
@@ -444,13 +447,12 @@ class PortalDomain(models.Model):
             # Neuer Name: Was für den alten geprüft war, gilt nicht mehr
             self.bestaetigt_am = self.erreichbar_am = self.geprueft_am = None
             self.hinweis = ""
-        geschwister = PortalDomain.objects.filter(portal_id=self.portal_id).exclude(pk=self.pk)
-        if self.haupt:
-            geschwister.filter(haupt=True).update(haupt=False)
-        elif not geschwister.filter(haupt=True).exists():
-            self.haupt = True
-            if felder is not None:
-                kwargs["update_fields"] = {*felder, "haupt"}
+        if felder is None or "haupt" in felder:  # sonst entschiede ein veralteter Stand über die Hauptadresse
+            geschwister = PortalDomain.objects.filter(portal_id=self.portal_id).exclude(pk=self.pk)
+            if self.haupt:
+                geschwister.filter(haupt=True).update(haupt=False)
+            elif not geschwister.filter(haupt=True).exists():
+                self.haupt = True
         super().save(*args, **kwargs)
         from .portaldomains import vergessen
 

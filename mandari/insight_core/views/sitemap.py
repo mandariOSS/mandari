@@ -38,9 +38,8 @@ def _gelistet_unter_dieser_adresse():
     Domain. Jede Seite steht so in genau einem Index, unter ihrer kanonischen Adresse.
     """
     bodies = ris_selectors.listed_bodies().only("id", "slug")
-    domain = portaldomains.eigene()
-    if domain is not None:
-        return [body for body in bodies if str(body.pk) == domain.body_id]
+    if portaldomains.auf_einer_domain():
+        return [body for body in bodies if portaldomains.gehoert_dazu(body.pk)]
     return [body for body in bodies if portaldomains.domain_der_kommune(body.pk) is None]
 
 
@@ -175,22 +174,21 @@ def _kommune_der_sitemap(body_slug, umleitung):
         except ValueError:
             body_id = None
         body = ris_selectors.listed_body_by_id(body_id) if body_id else None
-        if body is not None and body.slug:
-            return None, HttpResponsePermanentRedirect(umleitung(body.slug))
+    if body is not None and not portaldomains.gehoert_dazu(body.pk):
+        raise Http404("Keine Sitemap dieser Kommune auf der Domain einer anderen")
+    if body is not None and body_id is not None and body.slug:
+        return None, HttpResponsePermanentRedirect(umleitung(body.slug))
     if body is None:
         # Dauerhaft zurückgenommen (Issue #618): „nicht mehr verfügbar“ statt „gibt es nicht“
         gone = ris_selectors.body_id_by_reference(body_slug)
         state = publication.body_state(gone)
-        if state is not None and state.withdrawn:
+        if state is not None and state.withdrawn and portaldomains.gehoert_dazu(gone):
             return None, HttpResponse(
                 "Sitemap nicht mehr verfügbar", status=410, content_type="text/plain; charset=utf-8"
             )
         raise Http404("Kommune nicht gefunden")
 
-    eigene = portaldomains.eigene()
-    if eigene is not None and str(body.pk) != eigene.body_id:
-        raise Http404("Keine Sitemap dieser Kommune auf der Domain einer anderen")
-    domain = portaldomains.domain_der_kommune(body.pk) if eigene is None else None
+    domain = None if portaldomains.auf_einer_domain() else portaldomains.domain_der_kommune(body.pk)
     if domain is not None:
         return None, HttpResponsePermanentRedirect(f"{domain.basis}{umleitung(body.slug)}")
 

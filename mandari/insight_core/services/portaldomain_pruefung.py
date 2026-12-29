@@ -17,17 +17,18 @@ from __future__ import annotations
 
 import logging
 import socket
+import time
 from datetime import timedelta
-from typing import Final
+from typing import Any, Final
 from urllib.parse import urlsplit
 
 import httpx
 from django.conf import settings
-from django.db.models import Q
+from django.db.models import F, Q
 from django.utils import timezone
 
 from ..models_portal import PortalDomain
-from ..portaldomains import KARTE_SEKUNDEN, KENNUNG_PFAD
+from ..portaldomains import KARTE_SEKUNDEN, KENNUNG_PFAD, vergessen
 from .robots import USER_AGENT
 from .safe_fetch import guarded_client
 
@@ -39,6 +40,8 @@ ERREICHBAR_JE: Final = timedelta(days=1)
 _BEKANNT_NACH: Final = timedelta(seconds=2 * KARTE_SEKUNDEN)
 #: Das Ausstellen eines Zertifikats dauert einige Sekunden, solange wartet die erste Verbindung
 _TIMEOUT: Final = httpx.Timeout(45.0, connect=45.0)
+#: Danach beginnt ein Lauf keine weitere Prüfung; er bleibt so unter der Laufzeitgrenze des Workers
+_LAUF_SEKUNDEN: Final = 150.0
 
 
 def ziele() -> list[str]:
@@ -87,29 +90,50 @@ def _https_fehler(domain: PortalDomain) -> str:
 
 
 def pruefen(domain: PortalDomain) -> PortalDomain:
-    """Domain prüfen und den Stand festhalten."""
+    """
+    Domain prüfen und den Stand festhalten. Hat der Betrieb den Namen während der Prüfung geändert oder den Eintrag
+    gelöscht, verfällt das Ergebnis: Es gilt nur für den geprüften Namen.
+    """
     jetzt = timezone.now()
-    domain.geprueft_am = jetzt
-    domain.hinweis = _dns_fehler(domain.host)
-    if not domain.hinweis and domain.bestaetigt_am is None:
-        domain.bestaetigt_am = jetzt
-        domain.hinweis = "Das DNS stimmt. Zertifikat und Erreichbarkeit prüft mandari in wenigen Minuten."
+    hinweis = _dns_fehler(domain.host)
+    neu: dict[str, Any] = {}
+    if not hinweis and domain.bestaetigt_am is None:
+        neu["bestaetigt_am"] = jetzt
+        hinweis = "Das DNS stimmt. Zertifikat und Erreichbarkeit prüft mandari in wenigen Minuten."
+    elif not hinweis and domain.bestaetigt_am is not None and jetzt - domain.bestaetigt_am >= _BEKANNT_NACH:
+        hinweis = _https_fehler(domain)
+        if not hinweis and domain.erreichbar_am is None:
+            neu["erreichbar_am"] = jetzt
+    neu |= {"geprueft_am": jetzt, "hinweis": hinweis}
+    if not PortalDomain.objects.filter(pk=domain.pk, host=domain.host).update(**neu):
+        logger.info("Eigene Domain während der Prüfung geändert, Ergebnis verworfen", extra={"host": domain.host})
+        return domain
+    vergessen()
+    for feld, wert in neu.items():
+        setattr(domain, feld, wert)
+    if "bestaetigt_am" in neu:
         logger.info("Eigene Domain bestätigt", extra={"host": domain.host})
-    elif not domain.hinweis and domain.bestaetigt_am is not None and jetzt - domain.bestaetigt_am >= _BEKANNT_NACH:
-        domain.hinweis = _https_fehler(domain)
-        if not domain.hinweis and domain.erreichbar_am is None:
-            domain.erreichbar_am = jetzt
-            logger.info("Eigene Domain erreichbar", extra={"host": domain.host})
-    if domain.hinweis and domain.erreichbar_am is not None:
-        logger.warning("Eigene Domain gestört: %s", domain.hinweis, extra={"host": domain.host})
-    domain.save(update_fields=["geprueft_am", "bestaetigt_am", "erreichbar_am", "hinweis"])
+    if "erreichbar_am" in neu:
+        logger.info("Eigene Domain erreichbar", extra={"host": domain.host})
+    if hinweis and domain.erreichbar_am is not None:
+        logger.warning("Eigene Domain gestört: %s", hinweis, extra={"host": domain.host})
     return domain
 
 
 def faellige_pruefen() -> int:
-    """Alle noch nicht erreichbaren Domains und die, deren letzte Prüfung einen Tag her ist oder fehlschlug."""
+    """
+    Alle noch nicht erreichbaren Domains und die, deren letzte Prüfung einen Tag her ist oder fehlschlug. Am längsten
+    nicht geprüfte zuerst: Reicht die Zeit eines Laufs nicht für alle, kommen die übrigen im nächsten an die Reihe.
+    """
     grenze = timezone.now() - ERREICHBAR_JE
     faellig = PortalDomain.objects.filter(
         Q(erreichbar_am__isnull=True) | ~Q(hinweis="") | Q(geprueft_am__isnull=True) | Q(geprueft_am__lt=grenze)
-    )
-    return len([pruefen(domain) for domain in faellig])
+    ).order_by(F("geprueft_am").asc(nulls_first=True), "angelegt")
+    ende = time.monotonic() + _LAUF_SEKUNDEN
+    geprueft = 0
+    for domain in faellig:
+        if time.monotonic() >= ende:
+            break
+        pruefen(domain)
+        geprueft += 1
+    return geprueft

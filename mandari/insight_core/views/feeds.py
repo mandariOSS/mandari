@@ -80,8 +80,9 @@ FEED_NAMEN: Final = frozenset(
 _NAMESPACE: Final = "insight_core:insight"
 
 
-def _basis() -> str:
-    return portaldomains.basis()
+def _basis(body_id: Any = None) -> str:
+    """Adresse vor den Pfaden eines Feeds: die der Kommune ``body_id``, unter welchem Host er auch abgerufen wird."""
+    return portaldomains.basis_der_kommune(body_id) if body_id else portaldomains.basis()
 
 
 def _rechte(body: OParlBody | None) -> str:
@@ -117,7 +118,7 @@ def _liste_der_kommune(body: OParlBody, abfrage: str) -> str:
     from ..services.indexierung import liste_der_kommune
 
     pfad = liste_der_kommune(body, "paper_list") or reverse(f"{_NAMESPACE}:paper_list")
-    return _basis() + pfad + (f"?{abfrage}" if abfrage else "")
+    return portaldomains.absolut(pfad, body.pk) + (f"?{abfrage}" if abfrage else "")
 
 
 def _abfrage(werte: Mapping[str, str]) -> str:
@@ -172,10 +173,10 @@ def abo_suche(params: Any, body: OParlBody | None) -> dict[str, str]:
 # ---------------------------------------------------------------------------
 
 
-def _adresse(name: str, abfrage: str = "", **kwargs: Any) -> str:
+def _adresse(basis: str, name: str, abfrage: str = "", **kwargs: Any) -> str:
     """Absolute Adresse eines Feeds mit bereinigter Abfrage (``rel="self"``): unbekannte Parameter fallen weg."""
     pfad = reverse(f"{_NAMESPACE}:{name}", kwargs=kwargs or None)
-    return _basis() + pfad + (f"?{abfrage}" if abfrage else "")
+    return basis + pfad + (f"?{abfrage}" if abfrage else "")
 
 
 def _feed(
@@ -194,7 +195,7 @@ def _feed(
         selbst=selbst,
         seite=seite,
         eintraege=eintraege,
-        basis=_basis(),
+        basis=_basis(body.pk if body is not None else None),
         rechte=_rechte(body),
     )
 
@@ -229,22 +230,23 @@ def paper_list_feed(request: HttpRequest) -> HttpResponse:
         raise Http404("Keine Kommune gewählt")
     filter_ = vorgangsfilter(request.GET)
     abfrage = _abfrage(filter_)
+    basis = _basis(body.pk)
 
     def bauen() -> Feed:
         papers = _neueste_und_beratene(vorgaenge_der_auswahl(body, filter_), [body.pk])
         return _feed(
-            _adresse("paper_list_feed", _abfrage({"kommune": str(body.pk), **filter_})),
+            _adresse(basis, "paper_list_feed", _abfrage({"kommune": str(body.pk), **filter_})),
             feeds.kennung("feed", "vorgaenge", body.pk) + (f"?{abfrage}" if abfrage else ""),
             f"Vorgänge {body.ortsangabe}" + (" (Auswahl)" if abfrage else ""),
             f"Neue Vorgänge und Ergebnisse ihrer Beratungen {body.ortsangabe}"
             + (f", Auswahl: {', '.join(v for v in filter_.values() if v)}" if abfrage else "")
             + ".",
             _liste_der_kommune(body, abfrage),
-            ereignisse.vorgaenge_eintraege(papers, ereignisse.Adressen(_basis()), body_slug=body.slug or ""),
+            ereignisse.vorgaenge_eintraege(papers, ereignisse.Adressen(basis), body_slug=body.slug or ""),
             body,
         )
 
-    return feeds.antwort(request, f"vorgaenge|{body.pk}|{abfrage}", bauen)
+    return feeds.antwort(request, f"vorgaenge|{body.pk}|{abfrage}", bauen, basis=basis)
 
 
 def _suchtreffer(params: Any, body: OParlBody | None, body_ids: list[Any]) -> list[OParlPaper]:
@@ -337,14 +339,15 @@ def search_feed(request: HttpRequest) -> HttpResponse:
         raise Http404("Kein Suchbegriff")
     body = _kommune_des_feeds(request)
     abfrage = params.url(sort="relevance").lstrip("?")
+    basis = _basis(body.pk if body is not None else None)
 
     def bauen() -> Feed:
         papers = _suchtreffer(params, body, _searchable_body_ids() if body is None else [])
         wo = f" in {body.get_display_name()}" if body is not None else ""
-        adressen = ereignisse.Adressen(_basis())
+        adressen = ereignisse.Adressen(basis)
         kommune = urlencode({"kommune": str(body.pk) if body is not None else "alle"})
         return _feed(
-            _adresse("search_feed", f"{abfrage}&{kommune}"),
+            _adresse(basis, "search_feed", f"{abfrage}&{kommune}"),
             feeds.kennung("feed", "suche", body.pk if body is not None else "alle") + f"?{abfrage}",
             f"Suche „{params.query}“{wo}",
             f"Neue Vorgänge zur Suche „{params.query}“{wo} und Ergebnisse ihrer Beratungen.",
@@ -357,6 +360,7 @@ def search_feed(request: HttpRequest) -> HttpResponse:
         request,
         f"suche|{body.pk if body is not None else 'alle'}|{abfrage}",
         bauen,
+        basis=basis,
     )
 
 
@@ -370,9 +374,10 @@ def paper_feed(request: HttpRequest, pk: uuid.UUID) -> HttpResponse:
         raise Http404("Vorgang nicht gefunden")
     if paper.withdrawn_by_publisher:
         return withdrawn_response(request, paper)
+    basis = _basis(paper.body_id)
 
     def bauen() -> Feed:
-        adressen = ereignisse.Adressen(_basis())
+        adressen = ereignisse.Adressen(basis)
         slug = paper.body.slug or ""
         vorlage = ereignisse.vorlage_eintrag(
             paper, adressen, body_slug=slug, urheber=urheber_je_vorgang([paper.pk]).get(paper.pk, [])
@@ -382,7 +387,7 @@ def paper_feed(request: HttpRequest, pk: uuid.UUID) -> HttpResponse:
             vorlage = replace(vorlage, original=original)
         zeichen = ereignisse.kennzeichen(paper, slug)
         return _feed(
-            _adresse("paper_feed", pk=paper.pk),
+            _adresse(basis, "paper_feed", pk=paper.pk),
             feeds.kennung("feed", "vorgang", paper.pk),
             f"{zeichen}: {ereignisse.betreff(paper)}" if ereignisse.betreff(paper) else zeichen,
             f"Neues zu diesem Vorgang in {paper.body.get_display_name()}: Dokumente, angesetzte Beratungen, "
@@ -392,7 +397,7 @@ def paper_feed(request: HttpRequest, pk: uuid.UUID) -> HttpResponse:
             paper.body,
         )
 
-    return feeds.antwort(request, f"vorgang|{paper.pk}", bauen)
+    return feeds.antwort(request, f"vorgang|{paper.pk}", bauen, basis=basis)
 
 
 def kommende_sitzungen(gremium: OParlOrganization, jetzt: Any) -> QuerySet[OParlMeeting]:
@@ -415,10 +420,11 @@ def organization_feed(request: HttpRequest, pk: uuid.UUID) -> HttpResponse:
         raise Http404("Gremium nicht gefunden")
     if gremium.withdrawn_by_publisher:
         return withdrawn_response(request, gremium)
+    basis = _basis(gremium.body_id)
 
     def bauen() -> Feed:
         jetzt = timezone.now()
-        adressen = ereignisse.Adressen(_basis())
+        adressen = ereignisse.Adressen(basis)
         body = gremium.body
         sitzungen = list(kommende_sitzungen(gremium, jetzt)[:30])
         punkte = ereignisse.beschluss_punkte(body, jetzt, seit=BESCHLUESSE_SEIT, gremium=gremium)
@@ -431,7 +437,7 @@ def organization_feed(request: HttpRequest, pk: uuid.UUID) -> HttpResponse:
             .order_by("-date", "-oparl_created")[:VORGAENGE_HOECHSTENS]
         )
         return _feed(
-            _adresse("organization_feed", pk=gremium.pk),
+            _adresse(basis, "organization_feed", pk=gremium.pk),
             feeds.kennung("feed", "gremium", gremium.pk),
             f"{gremium.name or 'Gremium'} – {body.get_display_name()}",
             "Kommende Sitzungen, veröffentlichte Tagesordnungen und Beschlüsse"
@@ -445,7 +451,7 @@ def organization_feed(request: HttpRequest, pk: uuid.UUID) -> HttpResponse:
             body,
         )
 
-    return feeds.antwort(request, f"gremium|{gremium.pk}", bauen)
+    return feeds.antwort(request, f"gremium|{gremium.pk}", bauen, basis=basis)
 
 
 def _beschluss_auswahl(request: HttpRequest, body: OParlBody) -> tuple[OParlOrganization | None, str]:
@@ -470,14 +476,17 @@ def decision_feed(request: HttpRequest) -> HttpResponse:
     if body is None:
         raise Http404("Keine Kommune gewählt")
     gremium, abfrage = _beschluss_auswahl(request, body)
+    basis = _basis(body.pk)
 
     def bauen() -> Feed:
-        adressen = ereignisse.Adressen(_basis())
+        adressen = ereignisse.Adressen(basis)
         punkte = ereignisse.beschluss_punkte(body, timezone.now(), seit=BESCHLUESSE_SEIT, gremium=gremium)
         wer = gremium.name if gremium is not None and gremium.name else body.get_display_name()
         return _feed(
             _adresse(
-                "decision_feed", _abfrage({"kommune": str(body.pk), "gremium": str(gremium.pk) if gremium else ""})
+                basis,
+                "decision_feed",
+                _abfrage({"kommune": str(body.pk), "gremium": str(gremium.pk) if gremium else ""}),
             ),
             feeds.kennung("feed", "beschluesse", body.pk) + (f"?{abfrage}" if abfrage else ""),
             f"Beschlüsse – {wer}",
@@ -487,7 +496,7 @@ def decision_feed(request: HttpRequest) -> HttpResponse:
             body,
         )
 
-    return feeds.antwort(request, f"beschluesse|{body.pk}|{abfrage}", bauen)
+    return feeds.antwort(request, f"beschluesse|{body.pk}|{abfrage}", bauen, basis=basis)
 
 
 # ---------------------------------------------------------------------------
@@ -512,7 +521,7 @@ def meeting_ics(request: HttpRequest, pk: uuid.UUID) -> HttpResponse:
         return withdrawn_response(request, meeting)
     if meeting.start is None:
         raise Http404("Die Sitzung hat keinen Termin")
-    ereignis = ics_ereignis(meeting, _basis(), angekuendigt=not hat_tagesordnung(meeting))
+    ereignis = ics_ereignis(meeting, _basis(meeting.body_id), angekuendigt=not hat_tagesordnung(meeting))
     inhalt = build_ics_event(**ereignis)
     response = HttpResponse(inhalt, content_type="text/calendar; charset=utf-8")
     tag = timezone.localtime(meeting.start).strftime("%Y-%m-%d")

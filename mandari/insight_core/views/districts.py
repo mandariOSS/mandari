@@ -125,6 +125,7 @@ def portal_district_feed(request: HttpRequest, slug: str, stadtteil: str) -> Htt
         return kommune
     body = kommune
     gebiet, _ = _stadtteil(body, stadtteil)
+    basis = _basis(body.pk)
 
     def bauen() -> feeds.Feed:
         name = body.get_display_name()
@@ -133,15 +134,15 @@ def portal_district_feed(request: HttpRequest, slug: str, stadtteil: str) -> Htt
             pk__in=vorgangsauswahl.kennungen(stadtteilseiten.zuordnung(body), gebiet.slug)
         )
         return _feed(
-            _basis() + reverse(f"{_NAMESPACE}:portal_district_feed", kwargs=adresse),
+            basis + reverse(f"{_NAMESPACE}:portal_district_feed", kwargs=adresse),
             feeds.kennung("feed", "stadtteil", body.pk, gebiet.slug),
             f"{gebiet.name} – {name}",
             f"Neue Vorgänge aus {gebiet.name} und Ergebnisse ihrer Beratungen {body.ortsangabe}.",
-            _basis() + reverse(f"{_NAMESPACE}:portal_district", kwargs=adresse),
+            basis + reverse(f"{_NAMESPACE}:portal_district", kwargs=adresse),
             ereignisse.vorgaenge_eintraege(
-                _neueste_und_beratene(auswahl, [body.pk]), ereignisse.Adressen(_basis()), body_slug=body.slug or ""
+                _neueste_und_beratene(auswahl, [body.pk]), ereignisse.Adressen(basis), body_slug=body.slug or ""
             ),
             body,
         )
 
-    return feeds.antwort(request, f"stadtteil|{body.pk}|{gebiet.slug}", bauen)
+    return feeds.antwort(request, f"stadtteil|{body.pk}|{gebiet.slug}", bauen, basis=basis)

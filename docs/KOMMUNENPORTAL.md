@@ -96,13 +96,13 @@ gespeicherte Einträge bleiben im Browser.
 | erreichbar | Sie antwortet mit gültigem Zertifikat und ist die öffentliche Adresse des Portals |
 | gestört | Eine frühere Prüfung war gut, die letzte nicht. Die Domain bleibt an, der Grund steht daneben und im Log |
 
-Ab „erreichbar“ nennen die Seiten der Kommune, auch im gemeinsamen Bürgerportal, die Domain als kanonische Adresse. Ihre
-Sitemap liegt dort und fällt aus dem gemeinsamen Index heraus; Feeds, Kalender, Mails zu Vorgängen und Meldungen an
-Suchmaschinen (IndexNow) verweisen auf sie. **Mehrere Domains:** Die Hauptadresse bleibt, die übrigen leiten auf sie
-weiter.
+Ab „erreichbar“ nennen die Seiten der Kommune, auch im gemeinsamen Bürgerportal, die Domain als kanonische Adresse und in
+ihren strukturierten Daten. Ihre Sitemap liegt dort und fällt aus dem gemeinsamen Index heraus; Feeds, Kalender, Mails zu
+Vorgängen und Meldungen an Suchmaschinen (IndexNow) verweisen auf sie, auch bei einem Abo aus dem gemeinsamen
+Bürgerportal. **Mehrere Domains:** Die Hauptadresse bleibt, die übrigen leiten auf sie weiter.
 
-**Kündigung oder Wechsel:** Ohne „Freigeschaltet“ leitet die Domain in das gemeinsame Bürgerportal, solange ihr DNS
-hierher zeigt. Danach den Eintrag löschen.
+**Kündigung oder Wechsel:** Ohne „Freigeschaltet“ leitet jede Seite der Domain auf dieselbe Seite im gemeinsamen
+Bürgerportal, auch die Links in schon verschickten Mails, solange ihr DNS hierher zeigt. Danach den Eintrag löschen.
 
 ## 5. Technik
 
@@ -113,7 +113,7 @@ hierher zeigt. Danach den Eintrag löschen.
   dieselben.
 - `portaldomains.py`: Zuordnung Domain zu Portal (im Speicher jedes Prozesses, höchstens 30 Sekunden alt),
   `PortalDomainMiddleware`, öffentliche Adressen (`basis`, `absolut`, `kanonisch`). Caddy fragt `/_intern/portal-domain/`,
-  bevor es ein Zertifikat holt; von außen führt kein Weg dorthin.
+  bevor es ein Zertifikat holt; von außen führt kein Weg dorthin (`handle /_intern/*` im `Caddyfile`).
 - `services/portaldomain_pruefung.py`: Prüfung von DNS und HTTPS, Zeitplan `portal_domains_pruefen`. Die Domain weist sich
   unter `/.well-known/mandari-portal` mit der Kennung ihres Eintrags aus.
 - Vorlagen: `components/portal_kopf.html`, `components/portal_fuss.html`, `partials/portal_logo.html`.

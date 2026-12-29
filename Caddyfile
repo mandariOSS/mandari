@@ -232,6 +232,11 @@
 	}
 	header ?Permissions-Policy "camera=(), microphone=(), geolocation=(self)"
 
+	# Die Frage vor dem Zertifikat (on_demand_tls oben) stellt nur Caddy selbst, im internen Netz
+	handle /_intern/* {
+		respond 404
+	}
+
 	# Wie oben: das Bürgerportal an PORTAL_UPSTREAMS, alles Übrige (robots.txt, Rückmeldung, statische Dateien) an mandari
 	@portal path /insight/* /public/* /sitemap-insight-*
 	handle @portal {

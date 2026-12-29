@@ -244,7 +244,7 @@ def calendar_feed(request):
     ).annotate(hat_tagesordnung=tagesordnung_vorhanden())
 
     # Dieselbe UID wie die Kalenderdatei je Sitzung (Issue #1274), „angekündigt“ ohne Tagesordnung
-    site_url = portaldomains.basis()
+    site_url = portaldomains.basis_der_kommune(body.pk)
     events = [
         ics_ereignis(meeting, site_url, angekuendigt=not meeting.hat_tagesordnung) for meeting in qs if meeting.start
     ]

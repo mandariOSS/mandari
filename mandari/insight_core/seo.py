@@ -136,6 +136,8 @@ class SEOContext:
     author: str = "mandari"
     breadcrumbs: list[tuple[str, str]] = field(default_factory=list)
     og_title: str = ""
+    #: Blätteransicht mit eigener kanonischer Adresse; sie bleibt im Index (``services.indexierung.listenseite``)
+    eigene_ansicht: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         """Konvertiert zu Dictionary für Template-Rendering."""
@@ -153,6 +155,7 @@ class SEOContext:
             "keywords": ", ".join(k for k in self.keywords if k) if self.keywords else None,
             "robots": self.robots,
             "author": self.author,
+            "eigene_ansicht": self.eigene_ansicht,
         }
 
 
@@ -161,18 +164,19 @@ def get_site_url() -> str:
     return portaldomains.basis()
 
 
-def build_canonical_url(request: HttpRequest, path: str | None = None) -> str:
+def build_canonical_url(request: HttpRequest, path: str | None = None, *, body: Any = None) -> str:
     """
     Baut die kanonische URL für eine Seite.
 
     Args:
         request: Django HttpRequest
         path: Optionaler Pfad (sonst request.path)
+        body: Kommune der Seite; hat sie eine eigene Domain, liegt das Original dort
 
     Returns:
         Vollständige kanonische URL
     """
-    return portaldomains.absolut(path or request.path)
+    return _absolut(path or request.path, body)
 
 
 # =============================================================================
@@ -293,19 +297,19 @@ def _verwaltung(kommune: str, url: str = "") -> dict[str, str] | None:
     return verwaltung
 
 
-def _absolut(path: str) -> str:
-    return portaldomains.absolut(path)
+def _absolut(path: str, body: Any = None) -> str:
+    return portaldomains.absolut(path, getattr(body, "pk", None))
 
 
-def organisation_ld() -> dict[str, str]:
+def organisation_ld(body: Any = None) -> dict[str, str]:
     """
     Betreiber des Bürgerportals als ``Organization`` mit derselben ``@id`` wie auf der Website (``/#organisation``).
 
     Suchmaschinen und KI-Suchen verbinden so jede Seite mit einem Anbieter, statt ihn zu raten: Herausgeber der Seite
-    ist mandari, Urheber der Ratsinformationen die Kommune (``author``). Auf der eigenen Domain einer Kommune ist sie
-    selbst Anbieter (Epic #2040).
+    ist mandari, Urheber der Ratsinformationen die Kommune (``author``). Liegt die Seite von ``body`` auf der eigenen
+    Domain der Kommune, ist sie selbst Anbieter (Epic #2040).
     """
-    domain = portaldomains.eigene()
+    domain = portaldomains.domain_der_seite(getattr(body, "pk", None))
     if domain is not None:
         return {
             "@type": "GovernmentOrganization",
@@ -346,7 +350,7 @@ def seite_der_kommune(body: Any) -> str:
         seite = stadtseite_url(body)
     except NoReverseMatch:  # Slug aus Altbestand, der nicht mehr zum Muster passt
         return ""
-    return _absolut(seite) if seite else ""
+    return _absolut(seite, body) if seite else ""
 
 
 #: URL-Name einer Liste → ihr Name in den Brotkrumen („Vorgänge“)
@@ -362,14 +366,15 @@ def brotkrumen(body: Any, name: str, url: str, liste: str = "") -> list[tuple[st
     wie in den sichtbaren Brotkrumen der Kopfzeile.
     """
     krumen: list[tuple[str, str]] = []
-    if portaldomains.eigene() is None:  # auf ihrer eigenen Domain ist die Kommune selbst der Anfang
+    # Auf ihrer eigenen Domain ist die Kommune selbst der Anfang
+    if portaldomains.domain_der_seite(getattr(body, "pk", None)) is None:
         krumen.append(("mandari Insight", _absolut(reverse("insight_core:insight:portal_home"))))
     seite = seite_der_kommune(body)
     if seite:
         krumen.append((_kommune(body), seite))
         eigene = liste_der_kommune(body, liste) if liste else ""
-        if eigene and _absolut(eigene) != url:
-            krumen.append((_LISTEN_NAMEN.get(liste, ""), _absolut(eigene)))
+        if eigene and _absolut(eigene, body) != url:
+            krumen.append((_LISTEN_NAMEN.get(liste, ""), _absolut(eigene, body)))
     krumen.append((name, url))
     return krumen
 
@@ -513,7 +518,7 @@ def get_paper_seo(
     zusammenfassung = _ki_zusammenfassung(text, beschreibung(kopf_satz, finanzen, stand_satz))
     description = beschreibung(kopf_satz, finanzen, stand_satz, zusammenfassung)
     abstract = f"{KI_ZUSAMMENFASSUNG_PRAEFIX} {' '.join(text.split())}" if text else None
-    canonical = build_canonical_url(request)
+    canonical = build_canonical_url(request, body=body)
     ort = _gebiet(kommune)
 
     json_ld = _ohne_leere(
@@ -531,7 +536,7 @@ def get_paper_seo(
             "spatialCoverage": ort,
             "about": ort,
             "author": _verwaltung(kommune) or {"@type": "Organization", "name": "Kommune"},
-            "publisher": organisation_ld(),
+            "publisher": organisation_ld(body),
             "isPartOf": _stadtseite_ld(body),
             "isBasedOn": original or None,
         }
@@ -584,7 +589,7 @@ def _gremien_der_sitzung(meeting: Any) -> list[dict[str, str]]:
     for org in meeting.organizations.all():
         if org.name and not org.withdrawn_by_publisher:
             seite = reverse("insight_core:insight:organization_detail", kwargs={"pk": org.pk})
-            gremien.append({"@type": "Organization", "name": org.name, "url": _absolut(seite)})
+            gremien.append({"@type": "Organization", "name": org.name, "url": _absolut(seite, meeting.body)})
     return gremien
 
 
@@ -675,7 +680,7 @@ def get_meeting_seo(
         )
     # Nie leer: Der erste Satz nennt mindestens „Sitzung“; der Titel ist nur die Rückfallebene
     description = beschreibung(*teile) or haupt
-    canonical = build_canonical_url(request)
+    canonical = build_canonical_url(request, body=body)
 
     ort = sitzungsort(meeting, body) if meeting.start and not ist_nichtoeffentlich(tagesordnung) else None
     json_ld = None
@@ -755,7 +760,7 @@ def get_organization_seo(
     if naechste_sitzung is not None and getattr(naechste_sitzung, "start", None):
         teile.append(f"Nächste Sitzung am {_datum(naechste_sitzung.start)}.")
     description = beschreibung(*teile)
-    canonical = build_canonical_url(request)
+    canonical = build_canonical_url(request, body=organization.body)
 
     json_ld = _ohne_leere(
         {
@@ -785,7 +790,7 @@ def get_organization_seo(
 def get_district_list_seo(request: HttpRequest, body: Any) -> SEOContext:
     """SEO der Übersicht aller Stadtteile einer Kommune (Issue #2030)."""
     titel = f"Stadtteile {body.ortsangabe}"
-    canonical = build_canonical_url(request)
+    canonical = build_canonical_url(request, body=body)
     return SEOContext(
         title=seitentitel([f"{titel}: Vorhaben und Beschlüsse", titel], titel),
         description=beschreibung(
@@ -801,7 +806,7 @@ def get_topic_list_seo(request: HttpRequest, body: Any) -> SEOContext:
     """SEO der Übersicht aller Themen einer Kommune (Issue #2032)."""
     kommune = _kommune(body)
     titel = f"Themen {body.ortsangabe}"
-    canonical = build_canonical_url(request)
+    canonical = build_canonical_url(request, body=body)
     return SEOContext(
         title=seitentitel([f"{titel}: Vorhaben und Beschlüsse", titel], titel),
         description=beschreibung(
@@ -814,7 +819,7 @@ def get_topic_list_seo(request: HttpRequest, body: Any) -> SEOContext:
 
 def get_participation_seo(request: HttpRequest, body: Any, *, fragestunden: bool, anregung: bool) -> SEOContext:
     """SEO der Seite „Mitreden“ einer Kommune (Issue #2034): „Einwohnerfragestunde und Anregungen, Münster“."""
-    canonical = build_canonical_url(request)
+    canonical = build_canonical_url(request, body=body)
     betreff = "Einwohnerfragestunde" if fragestunden else "Anregungen und Beschwerden"
     varianten = [f"{betreff} und Anregungen", betreff] if fragestunden and anregung else [betreff]
     wege = [
@@ -832,10 +837,10 @@ def get_participation_seo(request: HttpRequest, body: Any, *, fragestunden: bool
 def get_topic_seo(request: HttpRequest, body: Any, name: str, satz: str, anzahl: int) -> SEOContext:
     """SEO der Seite eines Themas (Issue #2032): „Kita und Schule: Vorhaben und Beschlüsse, Münster“."""
     kommune = _kommune(body)
-    canonical = build_canonical_url(request)
+    canonical = build_canonical_url(request, body=body)
     krumen = brotkrumen(body, name, canonical)
     uebersicht = reverse("insight_core:insight:portal_topic_list", kwargs={"slug": body.slug})
-    krumen.insert(-1, ("Themen", _absolut(uebersicht)))
+    krumen.insert(-1, ("Themen", _absolut(uebersicht, body)))
     return SEOContext(
         title=seitentitel([f"{name}: Vorhaben und Beschlüsse", name], name, kommune),
         description=beschreibung(
@@ -850,10 +855,10 @@ def get_topic_seo(request: HttpRequest, body: Any, name: str, satz: str, anzahl:
 def get_district_seo(request: HttpRequest, body: Any, name: str, anzahl: int) -> SEOContext:
     """SEO der Seite eines Stadtteils (Issue #2030): „Hiltrup: Vorhaben und Beschlüsse, Münster“."""
     kommune = _kommune(body)
-    canonical = build_canonical_url(request)
+    canonical = build_canonical_url(request, body=body)
     krumen = brotkrumen(body, name, canonical)
     uebersicht = reverse("insight_core:insight:portal_district_list", kwargs={"slug": body.slug})
-    krumen.insert(-1, ("Stadtteile", _absolut(uebersicht)))
+    krumen.insert(-1, ("Stadtteile", _absolut(uebersicht, body)))
     vorgaenge = "1 Vorgang" if anzahl == 1 else f"{anzahl} Vorgänge"
     return SEOContext(
         title=seitentitel([f"{name}: Vorhaben und Beschlüsse", name], name, kommune),
@@ -922,7 +927,7 @@ def get_person_seo(
     else:
         teile.append("Mitgliedschaften in Gremien und Fraktionen.")
     description = beschreibung(*teile)
-    canonical = build_canonical_url(request)
+    canonical = build_canonical_url(request, body=person.body)
 
     zugehoerig = [_verwaltung(kommune)]
     if fraktion_name:
@@ -981,7 +986,7 @@ def get_decision_seo(
         teile.append(f"Stand der Umsetzung: {status_label}.")
     teile.append(item.resolution_text or "")
     description = beschreibung(*teile)
-    canonical = build_canonical_url(request)
+    canonical = build_canonical_url(request, body=body)
 
     json_ld = _ohne_leere(
         {
@@ -996,7 +1001,7 @@ def get_decision_seo(
             "creativeWorkStatus": status_label,
             "spatialCoverage": _gebiet(kommune),
             "author": _verwaltung(kommune),
-            "publisher": organisation_ld(),
+            "publisher": organisation_ld(body),
             "isPartOf": _stadtseite_ld(body),
         }
     )
@@ -1044,7 +1049,7 @@ def get_question_seo(question: Any, request: HttpRequest) -> SEOContext:
         title=title,
         og_title=og_title,
         description=description[:160],
-        canonical_url=build_canonical_url(request),
+        canonical_url=build_canonical_url(request, body=question.body),
         og_type="article",
         json_ld=json_ld,
         keywords=["Ratsfrage", person.display_name, body_name, question.get_topic_display()],
@@ -1092,26 +1097,31 @@ def get_list_seo(request: HttpRequest, liste: str, title: str, description: str,
     seo = get_page_seo(request, title=title, description=description, body=body)
     eigene = liste_der_kommune(body, liste)
     if eigene:
-        seo.canonical_url = _absolut(eigene)
+        seo.canonical_url = _absolut(eigene, body)
         seo.breadcrumbs = brotkrumen(body, _LISTEN_NAMEN.get(liste, title), seo.canonical_url)
-        # Auf der eigenen Domain einer Kommune ist „/insight/vorgaenge/“ schon die Adresse der Liste
-        ansicht = blaetteransicht(request, liste) if _absolut(request.path) == seo.canonical_url else None
+        # Nur unter der Adresse je Kommune, im gemeinsamen Portal bleibt jeder Parameter ``noindex``. Auf der eigenen
+        # Domain einer Kommune ist „/insight/vorgaenge/“ schon diese Adresse
+        ansicht = blaetteransicht(request, liste) if _absolut(request.path) == _absolut(eigene) else None
+        seo.eigene_ansicht = ansicht is not None
         if ansicht:
             seo.canonical_url = f"{seo.canonical_url}?{urlencode(ansicht)}"
     return seo
 
 
-def _insight_ld() -> dict[str, Any]:
-    """Das Bürgerportal als ``WebSite`` mit mandari als Herausgeber (Startseite und ``isPartOf`` der Stadtseiten)."""
-    adresse = _absolut(reverse("insight_core:insight:portal_home"))
-    domain = portaldomains.eigene()
+def _insight_ld(body: Any = None) -> dict[str, Any]:
+    """
+    Das Bürgerportal als ``WebSite`` mit mandari als Herausgeber (Startseite und ``isPartOf`` der Stadtseiten); mit
+    ``body`` das der Kommune, wenn sie eine eigene Domain hat.
+    """
+    adresse = _absolut(reverse("insight_core:insight:portal_home"), body)
+    domain = portaldomains.domain_der_seite(getattr(body, "pk", None))
     return {
         "@type": "WebSite",
         "@id": f"{adresse}#website",
         "name": f"Ratsinformationen {domain.kommune}" if domain is not None else "mandari Insight",
         "url": adresse,
         "inLanguage": "de",
-        "publisher": organisation_ld(),
+        "publisher": organisation_ld(body),
     }
 
 
@@ -1142,7 +1152,7 @@ def get_portal_home_seo(request: HttpRequest, body: Any = None) -> SEOContext:
     (mandari Insight); die Kommunenauswahl beschreibt das Bürgerportal selbst (``WebSite``).
     """
     og_title = ""
-    canonical = build_canonical_url(request)
+    canonical = build_canonical_url(request, body=body)
     breadcrumbs: list[tuple[str, str]] = []
     if body:
         name = _kommune(body)
@@ -1164,12 +1174,12 @@ def get_portal_home_seo(request: HttpRequest, body: Any = None) -> SEOContext:
                 "inLanguage": "de",
                 "about": _kommune_ld(body),
                 "spatialCoverage": _gebiet(name),
-                "isPartOf": _insight_ld(),
-                "publisher": organisation_ld(),
+                "isPartOf": _insight_ld(body),
+                "publisher": organisation_ld(body),
             }
         )
         seite = seite_der_kommune(body)
-        if seite and portaldomains.eigene() is None:
+        if seite and portaldomains.domain_der_seite(body.pk) is None:
             breadcrumbs = [("mandari Insight", _insight_ld()["url"]), (name, seite)]
     else:
         title = "Kommune wählen – mandari Insight"

@@ -21,13 +21,12 @@ import pytest
 from django.conf import settings
 from django.contrib.sessions.models import Session
 from django.db import connection
-from django.http import HttpResponse
 from django.test import Client, RequestFactory
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
-from insight_core import publication
+from insight_core import publication, seo
 from insight_core.models import (
     OParlBody,
     OParlMeeting,
@@ -37,7 +36,6 @@ from insight_core.models import (
     OParlPerson,
     OParlSource,
 )
-from insight_core.services import indexierung
 from insight_core.views import _helpers
 
 pytestmark = pytest.mark.django_db
@@ -238,15 +236,15 @@ class TestBlaettern:
         html = Client().get("/insight/k/nord/termine/?period=past").content.decode()
         assert "<title>Vergangene Sitzungen |" in html
 
-    def test_blaetteransicht_nur_auf_der_kanonischen_adresse(self) -> None:
+    def test_blaetteransicht_nur_auf_der_kanonischen_adresse(self, kommunen: dict[str, Any]) -> None:
         """Unter einem Mandanten-Slug zeigt die Seite kanonisch auf die Adresse der Kommune: dort bleibt ``noindex``."""
-        anfrage = RequestFactory().get("/insight/k/mandant/vorgaenge/?page=2")
-        antwort = HttpResponse()
-        antwort.context_data = {"seo": {"canonical_url": "https://mandari.de/insight/k/nord/vorgaenge/"}}  # type: ignore[attr-defined]
-        assert not indexierung._auf_kanonischer_adresse(anfrage, antwort)
 
-        antwort.context_data = {"seo": {"canonical_url": "https://mandari.de/insight/k/mandant/vorgaenge/?page=2"}}  # type: ignore[attr-defined]
-        assert indexierung._auf_kanonischer_adresse(anfrage, antwort)
+        def liste(slug: str) -> seo.SEOContext:
+            anfrage = RequestFactory().get(f"/insight/k/{slug}/vorgaenge/?page=2")
+            return seo.get_list_seo(anfrage, "paper_list", "Vorgänge", "Alle Vorgänge", body=kommunen["nord"])
+
+        assert not liste("mandant").eigene_ansicht and liste("mandant").canonical_url.endswith("/k/nord/vorgaenge/")
+        assert liste("nord").eigene_ansicht and liste("nord").canonical_url.endswith("/k/nord/vorgaenge/?page=2")
 
     def test_weitere_seite_im_gemeinsamen_portal_bleibt_noindex(self, kommunen: dict[str, Any]) -> None:
         _vorgaenge(kommunen["nord"], 30)

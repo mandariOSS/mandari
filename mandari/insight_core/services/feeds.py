@@ -221,12 +221,13 @@ def gedrosselt(request: HttpRequest) -> bool:
     )
 
 
-def antwort(request: HttpRequest, schluessel: str, bauen: Callable[[], Feed]) -> HttpResponse:
+def antwort(request: HttpRequest, schluessel: str, bauen: Callable[[], Feed], *, basis: str) -> HttpResponse:
     """
     Feed aus dem Cache oder neu gebaut (``bauen``), mit ETag und Last-Modified.
 
     ``schluessel`` beschreibt die Auswahl vollständig (Art, Kommune, bereinigte Filter): Dieselbe Auswahl teilt sich
-    einen Eintrag im Cache, unbekannte Parameter ändern ihn nicht. Gedrosselt wird nur der Neubau.
+    einen Eintrag im Cache, unbekannte Parameter ändern ihn nicht. Gedrosselt wird nur der Neubau. ``basis`` ist die
+    Adresse vor den Verweisen des Feeds; bekommt die Kommune eine eigene Domain, entsteht er neu.
 
     In den Schlüssel geht der Stand der Rücknahmen ein (``ruecknahme_stand``): Nach einer Rücknahme entsteht der Feed
     neu, statt den zurückgenommenen Datensatz bis zum Ablauf des Eintrags weiter zu nennen. Nachgelagerte Caches fragen
@@ -234,7 +235,7 @@ def antwort(request: HttpRequest, schluessel: str, bauen: Callable[[], Feed]) ->
     """
     from . import ruecknahme_stand
 
-    cache_schluessel = _cache_schluessel(f"{schluessel}|stand={ruecknahme_stand.stand()}")
+    cache_schluessel = _cache_schluessel(f"{basis}|{schluessel}|stand={ruecknahme_stand.stand()}")
     gespeichert = cache.get(cache_schluessel)
     if gespeichert is None:
         if gedrosselt(request):
