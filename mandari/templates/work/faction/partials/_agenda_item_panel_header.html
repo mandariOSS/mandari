@@ -48,7 +48,7 @@
                       class="text-green-500 p-1">
                     <i data-lucide="check-circle" class="w-4 h-4"></i>
                 </span>
-                <button type="button" @click="$dispatch('close-item-panel')"
+                <button type="button" @click="$dispatch('close-item-panel')" aria-label="Schließen"
                         class="p-1.5 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-md transition-colors">
                     <i data-lucide="x" class="w-4 h-4"></i>
                 </button>
@@ -58,7 +58,7 @@
         {# Sichtbarkeit + Badges #}
         <div class="flex items-center gap-2 mt-2">
             {% if can_edit and not item.is_approval_item and meeting.nichtoeffentlich_erlaubt %}
-            <select name="visibility" class="text-xs px-2 py-1 border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 rounded-lg focus:border-primary-500 focus:ring-1 focus:ring-primary-500/20 outline-hidden">
+            <select name="visibility" aria-label="Sichtbarkeit" class="text-xs px-2 py-1 border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 rounded-lg focus:border-primary-500 focus:ring-1 focus:ring-primary-500/20 outline-hidden">
                 <option value="public" {% if item.visibility == 'public' %}selected{% endif %}>Öffentlich</option>
                 <option value="internal" {% if item.visibility == 'internal' %}selected{% endif %}>Nicht-öffentlich</option>
             </select>

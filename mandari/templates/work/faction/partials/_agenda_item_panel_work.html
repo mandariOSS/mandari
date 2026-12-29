@@ -24,7 +24,7 @@
                 {{ task.title }}
             </span>
             {% if task.assigned_to %}
-            <span class="text-xs text-gray-400 shrink-0">{{ task.assigned_to.user.get_display_name }}</span>
+            <span class="text-xs text-gray-500 dark:text-gray-400 shrink-0">{{ task.assigned_to.user.get_display_name }}</span>
             {% endif %}
             <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium shrink-0
                 {% if task.status == 'done' %}bg-green-100 text-green-700
@@ -34,7 +34,7 @@
             </span>
         </div>
         {% empty %}
-        <p class="text-sm text-gray-400 italic py-2">Keine Aufgaben verknüpft</p>
+        <p class="text-sm text-gray-500 dark:text-gray-400 italic py-2">Keine Aufgaben verknüpft</p>
         {% endfor %}
     </div>
 
@@ -47,16 +47,16 @@
               class="space-y-2 bg-gray-50 dark:bg-gray-900/50 rounded-xl p-3">
             {% csrf_token %}
             {% idempotenzschluessel %}
-            <input type="text" name="title" placeholder="Aufgabentitel..." required
+            <input type="text" name="title" aria-label="Aufgabentitel" placeholder="Aufgabentitel..." required
                    class="w-full text-sm px-2 py-1.5 border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 rounded-lg outline-hidden focus:border-primary-500">
             <div class="flex gap-2">
-                <select name="assigned_to" class="text-xs px-2 py-1.5 border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 rounded-lg outline-hidden focus:border-primary-500 flex-1">
+                <select name="assigned_to" aria-label="Zuständig" class="text-xs px-2 py-1.5 border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 rounded-lg outline-hidden focus:border-primary-500 flex-1">
                     <option value="">-- Zuweisen --</option>
                     {% for member in available_members %}
                     <option value="{{ member.id }}">{{ member.user.get_display_name }}</option>
                     {% endfor %}
                 </select>
-                <input type="date" name="due_date"
+                <input type="date" name="due_date" aria-label="Fällig am"
                        class="text-xs px-2 py-1.5 border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 rounded-lg outline-hidden focus:border-primary-500">
             </div>
             <div class="flex justify-end gap-2">
@@ -76,7 +76,7 @@
             <a href="{% url 'work:faction_attachment_download' org_slug=org_slug meeting_id=meeting.id item_id=item.id attachment_id=att.id %}?vorschau" target="_blank" rel="noopener" class="flex-1 min-w-0 truncate text-primary-600 hover:text-primary-700">
                 {{ att.filename }}
             </a>
-            <span class="text-xs text-gray-400 shrink-0">{{ att.size_human }}</span>
+            <span class="text-xs text-gray-500 dark:text-gray-400 shrink-0">{{ att.size_human }}</span>
             {% if can_edit %}
             <form hx-post="{% url 'work:faction_item_panel_action' org_slug=org_slug meeting_id=meeting.id item_id=item.id %}"
                   hx-vals='{"action": "delete_attachment", "attachment_id": "{{ att.id }}"}'
@@ -85,14 +85,14 @@
                   class="opacity-0 group-hover/att:opacity-100 transition-opacity">
                 {% csrf_token %}
                 {% idempotenzschluessel %}
-                <button type="submit" class="p-1 text-gray-400 hover:text-red-600 rounded-sm">
+                <button type="submit" class="p-1 text-gray-400 hover:text-red-600 rounded-sm" aria-label="Anhang löschen">
                     <i data-lucide="trash-2" class="w-3 h-3"></i>
                 </button>
             </form>
             {% endif %}
         </div>
         {% empty %}
-        <p class="text-sm text-gray-400 italic py-2">Keine Anhänge</p>
+        <p class="text-sm text-gray-500 dark:text-gray-400 italic py-2">Keine Anhänge</p>
         {% endfor %}
     </div>
 

@@ -1,12 +1,7 @@
 {# Fraktionssitzung – Modale rund um die Sitzung: TOP vorschlagen, Teilnehmer hinzufügen, Sitzung bearbeiten, löschen #}
 {# Kontext: organization, meeting, available_members, can_delete; Zustand aus x-data="factionDetail" (showProposalModal, showAddAttendeeModal, showEditModal) #}
 
-{# Sitzung endgültig löschen (Issue #897): nur mit faction.delete; Folgen und Eingabe lädt factionDetail.openDeleteMeeting() #}
-{% if can_delete %}
-<c-ui.modal id="delete-meeting-modal" title="Sitzung endgültig löschen" size="sm">
-    <div id="delete-meeting-body"></div>
-</c-ui.modal>
-{% endif %}
+{% include "work/faction/partials/_dialog_sitzung_loeschen.html" %}
 
 {# TOP vorschlagen #}
 <c-ui.alpine-modal show="showProposalModal">
@@ -79,44 +74,4 @@
     </form>
 </c-ui.alpine-modal>
 
-{# Sitzung bearbeiten #}
-<c-ui.alpine-modal show="showEditModal" size="lg" class="py-8" panel_class="max-h-[90vh] overflow-y-auto">
-    <form hx-post="{% url 'work:faction_action' org_slug=organization.slug meeting_id=meeting.id %}"
-          hx-vals='{"action": "update"}'>
-        {% csrf_token %}
-
-        <div class="p-4 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between sticky top-0 bg-white dark:bg-gray-800 z-10">
-            <h3 class="text-lg font-semibold text-gray-900 dark:text-white">Sitzung bearbeiten</h3>
-            <button type="button" @click="showEditModal = false" class="p-1 text-gray-400 hover:text-gray-600 rounded-sm">
-                <i data-lucide="x" class="w-5 h-5"></i>
-            </button>
-        </div>
-
-        <div class="p-4 space-y-4">
-            <c-form.field name="title" label="Titel" :value="meeting.title" required />
-            <div class="grid grid-cols-2 gap-4">
-                <c-form.field name="start_date" label="Datum" type="date" value="{{ meeting.start|date:'Y-m-d' }}" required />
-                <c-form.field name="start_time" label="Uhrzeit" type="time" value="{{ meeting.start|time:'H:i' }}" required />
-            </div>
-            <c-form.field name="location" label="Ort" :value="meeting.location" />
-            <div class="space-y-3" x-data="{ isVirtual: {{ meeting.is_virtual|yesno:'true,false' }} }">
-                <div class="flex items-center gap-2">
-                    <input type="checkbox" name="is_virtual" x-model="isVirtual" class="w-4 h-4 text-primary-600 rounded-sm">
-                    <label class="text-sm text-gray-700 dark:text-gray-300">Online-Teilnahme möglich</label>
-                </div>
-                <c-form.field name="video_link" label="Video-Link" type="url" :value="meeting.video_link"
-                              placeholder="https://meet.example.com/..." x-show="isVirtual" x-transition />
-            </div>
-            <div>
-                <input type="hidden" name="rsvp_field" value="1">
-                <c-form.checkbox name="rsvp_enabled" label="Zu- und Absagen sammeln" :checked="meeting.rsvp_enabled" />
-            </div>
-            <c-form.textarea name="description" label="Beschreibung" rows="3" :value="meeting.description" />
-        </div>
-
-        <div class="p-4 border-t border-gray-200 dark:border-gray-700 flex justify-end gap-2">
-            <c-ui.button variant="ghost" @click="showEditModal = false">Abbrechen</c-ui.button>
-            <c-ui.button type="submit">Speichern</c-ui.button>
-        </div>
-    </form>
-</c-ui.alpine-modal>
+{% include "work/faction/partials/_dialog_sitzung_bearbeiten.html" %}

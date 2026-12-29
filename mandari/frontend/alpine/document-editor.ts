@@ -605,6 +605,8 @@ export const documentEditor = defineComponent(() => {
     kiArbeitet: false,
     /** Gruppen der Werkzeugleiste, die im Menü „Mehr“ stehen (werkzeugBeobachten) */
     wzVerborgen: [] as string[],
+    /** „Mehr“ sichtbar: ausgelagerte Gruppen oder keine Menüleiste (unter 1024 px, dort liegt der Rest von „Format“) */
+    wzMehr: false,
     /** Lage des geöffneten Menüs der Werkzeugleiste (fest über der Seite) */
     menuePos: { top: 0, left: 0 as number | null, right: null as number | null },
     /** Kurzinfo eines Knopfs der Werkzeugleiste */
@@ -2777,9 +2779,11 @@ export const documentEditor = defineComponent(() => {
       }
       const r = knopf.getBoundingClientRect()
       const rechts = r.left + r.width / 2 > window.innerWidth / 2
+      // Am Handy rückt das Menü so weit zur anderen Seite, dass es seine volle Breite (22rem) bekommt
+      const hoechstens = Math.max(8, window.innerWidth - 360)
       this.menuePos = rechts
-        ? { top: r.bottom + 4, left: null, right: Math.max(8, window.innerWidth - r.right) }
-        : { top: r.bottom + 4, left: Math.max(8, r.left), right: null }
+        ? { top: r.bottom + 4, left: null, right: Math.min(hoechstens, Math.max(8, window.innerWidth - r.right)) }
+        : { top: r.bottom + 4, left: Math.min(hoechstens, Math.max(8, r.left)), right: null }
       this.menue = key
       if (event.detail === 0) {
         void this.$nextTick(() => {
@@ -2825,9 +2829,10 @@ export const documentEditor = defineComponent(() => {
         const platz = innen - (rechts?.offsetWidth ?? 0) - 16
         let summe = [...breiten.values()].reduce((a, b) => a + b.breite, 0)
         const verborgen: string[] = []
-        if (summe > platz) {
+        const mehr = 44
+        const ohneMenueleiste = !window.matchMedia(RAND_AB).matches
+        if (summe > (ohneMenueleiste ? platz - mehr : platz)) {
           // Platz für „Mehr“ lassen, dann die Gruppen mit dem niedrigsten Vorrang zuerst auslagern
-          const mehr = 44
           const reihenfolge = [...breiten.entries()].sort((a, b) => b[1].vorrang - a[1].vorrang)
           for (const [name, wert] of reihenfolge) {
             if (summe <= platz - mehr) break
@@ -2836,6 +2841,7 @@ export const documentEditor = defineComponent(() => {
           }
         }
         if (verborgen.join() !== this.wzVerborgen.join()) this.wzVerborgen = verborgen
+        this.wzMehr = ohneMenueleiste || verborgen.length > 0
         this._werkzeugTabstopp(leiste)
       }
       if (typeof ResizeObserver !== 'undefined') {
@@ -2947,6 +2953,15 @@ export const documentEditor = defineComponent(() => {
     ausMenueMelden(name: string, detail?: unknown): void {
       this.menueSchliessen()
       this.$dispatch(name, detail)
+    },
+
+    /** Namen der anderen im Dokument, für das Menü „Weitere“ unter 1024 px (sonst stehen Kürzel in der Kopfzeile) */
+    get mitImDokument(): string {
+      if (!this.collabEnabled) return ''
+      return this.collabUsers
+        .map((person) => person.name)
+        .filter((name) => name !== this.collabUserName)
+        .join(', ')
     },
 
     /** Initialen einer Person in der Leiste der Mitarbeitenden („Anna Beispiel“ → „AB“) */

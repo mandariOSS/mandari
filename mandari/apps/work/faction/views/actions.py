@@ -28,7 +28,7 @@ from apps.work.befehle import fraktionssitzungen as fs
 from apps.work.rahmen import fragment_neu
 from hub.commands.problems import VALIDATION_KIND
 
-from .. import agenda, deletion
+from .. import agenda, deletion, sitzung
 from ..models import (
     FactionAgendaItem,
     FactionAttendance,
@@ -221,7 +221,8 @@ class FactionActionView(WorkViewMixin, View):
     def _agenda_oder_detail(self, request, meeting, meldung=None):
         """HTMX: die neue Tagesordnung; sonst Meldung und Detailseite."""
         meeting.refresh_from_db()
-        if self.is_htmx:
+        # Laufende Sitzung (Issue #1773): Sie hat keine Tagesordnung zum Austauschen, die Sitzungsansicht lädt neu
+        if self.is_htmx and not (fragment_neu(request) and sitzung.zeigt_sitzungsansicht(meeting, None)):
             return _htmx_response(self._render_agenda(request, meeting))
         if meldung:
             messages.success(request, meldung)

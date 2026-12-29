@@ -4,7 +4,6 @@
  * Komponenten (registriert im Editor-Bundle `frontend/editor/index.ts`):
  * - `fraktionssitzung`: Seite – aktueller TOP, Anwesenheit (ab 2200 px als Spalte), Tagesordnung am Handy, Tasten J/K,
  *   Fehlermeldungen, Einblenden des nichtöffentlichen Teils (Zustand im Store `noe`, Issues #1166, #1201)
- * - `sitzungsMenue`: Menü „Weitere Aktionen“ im Kopf
  * - `topKopf`: Kopf des TOPs, „Mehr“ nur, wenn eine Zeile gekürzt ist
  * - `sitzungsUnterlagen`: Reiter der Unterlagen (Überlauf in „n weitere“), Schriftgröße, Pfeiltasten
  * - `unterlageAnhaengen`: Unterlage in der Sitzung anhängen (Datei, RIS-Vorlage, eigenes Dokument)
@@ -19,7 +18,9 @@
  */
 
 import { defineComponent } from '../js/alpine/component'
+import { dialogOeffnen } from '../js/alpine/csp-helfer'
 import { showToast } from '../js/alpine/toast'
+import { autosaveFormular } from '../js/autosave'
 import { csrfTokenAktuell } from '../js/csrf'
 import { readJsonScript } from '../js/json-script'
 import type { NoeStore } from './noe-sichtschutz'
@@ -183,8 +184,11 @@ export const fraktionssitzung = defineComponent(() => ({
     // Feste Fehlermeldungen des Servers (4xx) als Hinweis zeigen; 5xx meldet htmx-setup.ts
     body.addEventListener('htmx:responseError', (event) => {
       const xhr = (event as CustomEvent<HtmxDetail>).detail.xhr
-      if (!xhr || xhr.status >= 500) return
-      const text = xhr.status === 403 ? 'Dafür fehlt Ihnen die Berechtigung.' : xhr.responseText
+      // Automatisches Speichern im Panel des TOPs erklärt den Fehler dort selbst (autosave-anzeige.ts)
+      if (!xhr || xhr.status >= 500 || autosaveFormular(event)) return
+      // Sätze des Servers kommen als text/plain (etwa „enthält Unterpunkte, die Sie nicht sehen dürfen“)
+      const satz = (xhr.getResponseHeader('Content-Type') ?? '').startsWith('text/plain') ? xhr.responseText.trim() : ''
+      const text = xhr.status === 403 ? satz || 'Dafür fehlt Ihnen die Berechtigung.' : xhr.responseText
       showToast(text && text.length < 200 ? text : 'Die Aktion war nicht möglich.', 'error')
     })
   },
@@ -270,8 +274,10 @@ export const fraktionssitzung = defineComponent(() => ({
   /** J: nächster TOP, K: voriger TOP (nicht beim Schreiben) */
   taste(event: KeyboardEvent) {
     if (event.altKey || event.ctrlKey || event.metaKey || tippt(event.target)) return
-    // Offener Dialog (etwa „TOP hinzufügen“): kein TOP-Wechsel dahinter, sonst ginge die Auswahl im Dialog verloren
+    // Offener Dialog (etwa „TOP hinzufügen“): kein TOP-Wechsel dahinter, sonst ginge die Auswahl im Dialog verloren;
+    // ebenso im Panel des TOPs und unter „Sitzung bearbeiten“ (Fokus liegt darin)
     if (document.querySelector('dialog[open]')) return
+    if (event.target instanceof Element && event.target.closest('[role="dialog"]')) return
     const richtung =
       event.key === 'j' || event.key === 'J' ? 'nach' : event.key === 'k' || event.key === 'K' ? 'vor' : ''
     if (!richtung) return
@@ -280,6 +286,13 @@ export const fraktionssitzung = defineComponent(() => ({
       event.preventDefault()
       link.click()
     }
+  },
+
+  /** „Unterpunkt“ im Panel des TOPs: der Dialog „TOP hinzufügen“ mit diesem TOP als Auswahl (Issue #1773) */
+  unterpunktHinzufuegen(detail: { parent_id?: string }) {
+    const auswahl = document.getElementById('fs-top-neu-unter')
+    if (auswahl instanceof HTMLSelectElement) auswahl.value = detail.parent_id ?? ''
+    dialogOeffnen('fs-top-neu', 'fs-top-neu-titel')
   },
 
   /** Knopf in der Abdeckung: einblenden; die Abdeckung verschwindet, der Fokus geht auf die Überschrift des TOPs */
@@ -291,16 +304,6 @@ export const fraktionssitzung = defineComponent(() => ({
   /** Kurzinfo eines Links zu einem NÖ-TOP: mit Titel nur, wenn Nichtöffentliches eingeblendet ist */
   noeTitel(el: HTMLElement): string {
     return (noeStore(this.$store).sichtbar ? el.dataset.noeTitel : el.dataset.noeKurz) ?? ''
-  },
-}))
-
-export const sitzungsMenue = defineComponent(() => ({
-  offen: false,
-  umschalten() {
-    this.offen = !this.offen
-  },
-  schliessen() {
-    this.offen = false
   },
 }))
 

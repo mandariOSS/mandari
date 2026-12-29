@@ -70,10 +70,22 @@ def _oeffnen(page: Any, live_server: Any, login: Any, autorin: Any, org: Any, an
 
 
 def _zweiten_absatz_markieren(page: Any) -> None:
-    page.locator(f"{PROSEMIRROR} p", has_text=ZWEITER).click()
-    page.keyboard.press("Home")
-    page.keyboard.press("Shift+End")
-    page.wait_for_function(f"(t) => {ALPINE_EDITOR}.aiSelectionText.includes(t)", arg=ZWEITER, timeout=5000)
+    # Tasten direkt nach dem Klick gehen auf langsamen Rechnern verloren, solange der Editor den Cursor noch setzt
+    for _ in range(3):
+        page.locator(f"{PROSEMIRROR} p", has_text=ZWEITER).click()
+        page.wait_for_function(
+            "(t) => (document.getSelection()?.anchorNode?.parentElement?.closest('p')?.textContent ?? '').includes(t)",
+            arg=ZWEITER,
+            timeout=5000,
+        )
+        page.keyboard.press("Home")
+        page.keyboard.press("Shift+End")
+        try:
+            page.wait_for_function(f"(t) => {ALPINE_EDITOR}.aiSelectionText.includes(t)", arg=ZWEITER, timeout=3000)
+        except playwright_sync.TimeoutError:
+            continue
+        return
+    raise AssertionError(f"Absatz nicht markiert: {ZWEITER}")
 
 
 def _vorschlag_der_ki(antrag: Motion) -> MotionComment:

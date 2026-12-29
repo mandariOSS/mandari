@@ -32,6 +32,13 @@
     {% if intern %}{% include "work/faction/sitzung/_noe_schalter.html" %}{% endif %}
     <button type="button" class="wf-textlink fs-kopf-mehr" x-show="gekuerzt || offen" x-cloak
             :aria-expanded="offen ? 'true' : 'false'" @click="offen = !offen" x-text="offen ? 'Weniger' : 'Mehr'">Mehr</button>
+    {% if rechte.top_bearbeiten %}
+    {# Titel, Beschreibung, Unterlagen, Links, Einträge und Abstimmung im Panel des TOPs, dort auch Löschen (Issue #1773) #}
+    <button type="button" class="wf-knopf wf-klein wf-leise" aria-haspopup="dialog" aria-controls="fs-top-panel" data-testid="fs-top-bearbeiten"
+            title="Titel, Unterlagen, Links und Einträge dieses TOPs" @click="$dispatch('open-item-panel', { id: '{{ item.pk }}' })">
+        <i data-lucide="pencil" aria-hidden="true"></i>Bearbeiten
+    </button>
+    {% endif %}
     {% if verschieben %}
     {# TOP in der laufenden Sitzung verschieben, auch in den anderen Teil der Tagesordnung (Issue #1436); Kontext: verschieben (sitzung.verschiebbar) #}
     {# Antwort wie ein TOP-Wechsel auf denselben TOP; data-sichern-vorher sichert vorher die Notizen (faction-session.ts) #}

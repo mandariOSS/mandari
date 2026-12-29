@@ -79,6 +79,19 @@ Bedienung (Issue #1584, nach dem Vorbild gängiger Textverarbeitungen):
 <button type="button" class="ke-wz" aria-label="Anlage hinzufügen" data-tipp="Anlage" @click="panelOeffnen('details')"><i data-lucide="paperclip" aria-hidden="true"></i></button>
 {% endpartialdef %}
 
+{# Unter 1024 px fehlt die Menüleiste: was dort nur unter „Format“ und „Einfügen“ steht, liegt im Menü „Mehr“ #}
+{% partialdef gruppe_format %}
+{% for cmd, label, icon, kurz in zeichenformate|slice:"3:" %}
+<button type="button" class="ke-wz" aria-label="{{ label }}" :aria-pressed="(!!formats.{{ cmd }}).toString()" aria-pressed="false"
+        @mousedown.prevent @click="befehl('{{ cmd }}')" :disabled="modus === 'ansehen'"><i data-lucide="{{ icon }}" aria-hidden="true"></i></button>
+{% endfor %}
+<button type="button" class="ke-wz" aria-label="Aufgabenliste" :aria-pressed="(formats.list === 'task').toString()" aria-pressed="false"
+        @mousedown.prevent @click="befehl('taskList')" :disabled="modus === 'ansehen'"><i data-lucide="list-checks" aria-hidden="true"></i></button>
+<button type="button" class="ke-wz" aria-label="Ausrücken" @mousedown.prevent @click="befehl('outdent')" :disabled="modus === 'ansehen'"><i data-lucide="indent-decrease" aria-hidden="true"></i></button>
+<button type="button" class="ke-wz" aria-label="Einrücken" @mousedown.prevent @click="befehl('indent')" :disabled="modus === 'ansehen'"><i data-lucide="indent-increase" aria-hidden="true"></i></button>
+<button type="button" class="ke-wz" aria-label="Trennlinie einfügen" @mousedown.prevent @click="befehl('horizontalRule')" :disabled="modus === 'ansehen'"><i data-lucide="separator-horizontal" aria-hidden="true"></i></button>
+{% endpartialdef %}
+
 {% partialdef gruppen %}
 <span class="ke-wz-gruppe" data-gruppe="verlauf" data-vorrang="4" x-show="!wzVerborgen.includes('verlauf')">{% partial gruppe_verlauf %}</span>
 <span class="ke-wz-gruppe" data-gruppe="absatz" data-vorrang="3" x-show="!wzVerborgen.includes('absatz')">{% partial gruppe_absatz %}</span>
@@ -96,7 +109,7 @@ Bedienung (Issue #1584, nach dem Vorbild gängiger Textverarbeitungen):
      x-init="werkzeugBeobachtenSpaeter($el)" @keydown="werkzeugTaste($event)" @focusin="werkzeugFokus($event)"
      @mouseover="tippZeigen($event)" @mouseout="tippVerbergen()" @focusout="tippVerbergen()">
     <span class="ke-wz-gruppen" data-wz-gruppen>{% partial gruppen %}</span>
-    <span class="ke-wz-gruppe" x-show="wzVerborgen.length" x-cloak>
+    <span class="ke-wz-gruppe" x-show="wzMehr" x-cloak>
         <button type="button" class="ke-wz" data-menue-knopf="mehr" aria-haspopup="menu" :aria-expanded="(menue === 'mehr').toString()" aria-expanded="false"
                 aria-label="Weitere Werkzeuge" data-tipp="Weitere Werkzeuge" @click="menueAmKnopf('mehr', $event)"><i data-lucide="ellipsis" aria-hidden="true"></i></button>
     </span>
@@ -138,6 +151,11 @@ Bedienung (Issue #1584, nach dem Vorbild gängiger Textverarbeitungen):
     <span class="ke-wz-gruppe" x-show="wzVerborgen.includes('ausrichtung')">{% partial gruppe_ausrichtung %}</span>
     <span class="ke-wz-gruppe" x-show="wzVerborgen.includes('kommentar')">{% partial gruppe_kommentar %}</span>
     <span class="ke-wz-gruppe" x-show="wzVerborgen.includes('einfuegen')">{% partial gruppe_einfuegen %}</span>
+    <span class="ke-wz-gruppe lg:hidden">{% partial gruppe_format %}</span>
+    <div class="w-full lg:hidden" x-show="modus !== 'ansehen'">
+        <p class="px-2 pt-1.5 pb-1 text-xs font-medium text-gray-500 dark:text-gray-400" aria-hidden="true">Textfarbe</p>
+        {% include "work/motions/partials/neu/_menues.html#textfarbe" with in_leiste=True %}
+    </div>
 </div>
 
 <div x-show="menue === 'absatz'" x-cloak data-menue="absatz" class="ke-menue ke-menue-fest ke-absatz-menue" :style="menueStil" role="menu" aria-label="Absatzformat">

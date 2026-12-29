@@ -113,11 +113,14 @@ select.wf-auswahl.gewaehlt { border-color: var(--wf-work); background-color: var
   background: var(--popover); border: 1px solid var(--wf-linie); border-radius: calc(var(--radius) - 2px); box-shadow: 0 4px 6px -1px rgb(0 0 0 / .1), 0 2px 4px -2px rgb(0 0 0 / .1);
 }
 .wf-menue.rechts { left: auto; right: 0; }
-.wf-menue > [role^="menuitem"] {
+/* Einträge auch in einem Formular (etwa „Sitzung absagen …“) */
+.wf-menue > form { margin: 0; }
+.wf-menue > [role^="menuitem"], .wf-menue > form > [role^="menuitem"] {
   display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 6px 8px; border: 0; border-radius: calc(var(--radius) - 4px); background: none;
   font-size: var(--text-sm); text-align: left; color: inherit; text-decoration: none; cursor: pointer;
 }
-.wf-menue > [role^="menuitem"]:hover, .wf-menue > [role^="menuitem"]:focus { background: var(--wf-grau-hell); outline: none; }
+.wf-menue > [role^="menuitem"]:hover, .wf-menue > [role^="menuitem"]:focus,
+.wf-menue > form > [role^="menuitem"]:hover, .wf-menue > form > [role^="menuitem"]:focus { background: var(--wf-grau-hell); outline: none; }
 .wf-menue > [aria-checked="true"] { font-weight: 600; }
 .wf-menue svg { width: 16px; height: 16px; color: var(--wf-text3); flex: none; }
 .wf-menue span { overflow: hidden; text-overflow: ellipsis; }

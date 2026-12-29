@@ -21,7 +21,6 @@ import {
   anwesenheitsListe,
   beschlussLeiste,
   fraktionssitzung,
-  sitzungsMenue,
   sitzungsUnterlagen,
   topKopf,
   topNeu,
@@ -477,7 +476,6 @@ Alpine.data('preparationApp', preparationApp)
 Alpine.data('vorbereitung', vorbereitung)
 // Sitzungsansicht der laufenden Fraktionssitzung (Issue #874)
 Alpine.data('fraktionssitzung', fraktionssitzung)
-Alpine.data('sitzungsMenue', sitzungsMenue)
 Alpine.data('topKopf', topKopf)
 Alpine.data('sitzungsUnterlagen', sitzungsUnterlagen)
 Alpine.data('unterlageAnhaengen', unterlageAnhaengen)

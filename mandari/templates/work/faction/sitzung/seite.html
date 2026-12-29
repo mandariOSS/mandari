@@ -4,7 +4,7 @@
 Sitzungsansicht der laufenden Fraktionssitzung (Issue #874, hinter dem Schalter der Organisation).
 Kontext: apps.work.faction.views.session.seiten_kontext. Alpine-Komponenten in frontend/alpine/faction-session.ts
 (Seite, Unterlagen, Beschluss, Anwesenheit) und frontend/alpine/session-notes.ts (Notizen), registriert im
-Editor-Bundle frontend/editor/index.ts.
+Editor-Bundle frontend/editor/index.ts. TOP-Panel, „Sitzung bearbeiten“ und die Löschdialoge stehen in _verwalten.html.
 {% endcomment %}
 
 {% block page_title %}{{ meeting.title }}{% endblock %}
@@ -21,7 +21,8 @@ Editor-Bundle frontend/editor/index.ts.
 {# Sichtschutz für den nichtöffentlichen Teil: Klasse noe-verdeckt am body, ein Zustand für ganz Work (Issues #1166, #1201) #}
 <div class="fs-sitzung wf" x-data="fraktionssitzung" data-aktuell="{{ item.pk|default:'' }}"
      :class="{ 'fs-unt-zu': unterlagenZu }" :style="'--fs-unt-breite: ' + untBreite + '%'"
-     @keydown.window="taste($event)" @keydown.escape.window="schliessen()">
+     @keydown.window="taste($event)" @keydown.escape.window="schliessen()"
+     @open-add-sub.window="unterpunktHinzufuegen($event.detail)">
     {% include "work/faction/sitzung/_kopf.html" %}
     <div class="fs-flaeche">
         {# Echtzeit (Issue #1821): neue, verschobene und besprochene TOPs anderer erscheinen ohne Neuladen #}
@@ -38,7 +39,7 @@ Editor-Bundle frontend/editor/index.ts.
                 <p class="fs-meta">Diese Sitzung hat noch keine Tagesordnung. Den ersten TOP fügen Sie über „TOP hinzufügen“ in der Tagesordnung ein.</p>
                 <button type="button" class="wf-knopf wf-klein fs-mobil-nur" @click="tagesordnungOffen = true" aria-controls="fs-tagesordnung"><i data-lucide="list" aria-hidden="true"></i>Tagesordnung</button>
                 {% else %}
-                <p class="fs-meta">Diese Sitzung hat noch keine Tagesordnung. TOPs tragen Sie in der <c-suche.textlink href="?ansicht=bisher">bisherigen Ansicht</c-suche.textlink> ein.</p>
+                <p class="fs-meta">Diese Sitzung hat noch keine Tagesordnung.</p>
                 {% endif %}
             </div>
         </section>
@@ -48,4 +49,5 @@ Editor-Bundle frontend/editor/index.ts.
     {% if item %}{% include "work/faction/sitzung/_unten.html" %}{% endif %}
     {% if rechte.top_neu %}{% include "work/faction/sitzung/_top_neu.html" %}{% endif %}
 </div>
+{% if rechte.top_bearbeiten or rechte.verwalten or rechte.loeschen %}{% include "work/faction/sitzung/_verwalten.html" %}{% endif %}
 {% endblock %}

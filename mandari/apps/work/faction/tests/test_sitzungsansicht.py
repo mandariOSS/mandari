@@ -1052,7 +1052,9 @@ def test_videolink_im_kopf_nur_bei_online_sitzung(
     sitzung_laeuft.video_link = "https://video.example.org/raum"
     sitzung_laeuft.save(update_fields=["video_link"])
     client = client_for(vorsitz.user)
-    assert "video.example.org" not in client.get(seite(org, sitzung_laeuft)).content.decode()
+    # Der Link steht nur im Formular „Sitzung bearbeiten“ (Issue #1773), nicht als Weg in den Videoraum
+    html = client.get(seite(org, sitzung_laeuft)).content.decode()
+    assert 'href="https://video.example.org' not in html and "Videoraum öffnen" not in html
     sitzung_laeuft.is_virtual = True
     sitzung_laeuft.save(update_fields=["is_virtual"])
     html = client.get(seite(org, sitzung_laeuft)).content.decode()

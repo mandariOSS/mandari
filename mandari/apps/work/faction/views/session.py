@@ -35,13 +35,15 @@ from hub.commands import Ergebnis
 from hub.commands.problems import VALIDATION_KIND
 from hub.ris import selectors as ris
 
-from .. import sitzung, zuruecknehmen
+from .. import agenda, deletion, sitzung, zuruecknehmen
 from ..models import FactionAgendaItem, FactionDecision, FactionMeeting
 from ..quorum import quorum_der_sitzung
 from ..regeln import ABSTIMMUNGEN_AUS
 from ..sitzungsarten import darf_sehen
 from ..visibility import can_view_internal, is_item_internal
-from ._helpers import offene_vorschlaege
+from ._helpers import _can_import_internal, offene_vorschlaege
+from .panel import darf_im_panel_bearbeiten
+from .vorbereiten import _detail_config
 
 if TYPE_CHECKING:
     from apps.tenants.models import Membership, Organization
@@ -142,6 +144,12 @@ def _rechte(membership: Any, meeting: FactionMeeting) -> dict[str, bool]:
         "noe_neu": can_view_internal(membership) and meeting.nichtoeffentlich_erlaubt,
         "abstimmungen": meeting.abstimmungen_erlaubt,
         "abstimmen": meeting.abstimmungen_erlaubt and sitzung.darf_protokollieren(membership, meeting),
+        # Bearbeiten wie vor der Sitzung (Issue #1773): Sitzung ändern und absagen, Panel des TOPs, löschen, Historie
+        "verwalten": agenda.editable_by(meeting, membership),
+        "top_bearbeiten": darf_im_panel_bearbeiten(meeting, membership),
+        "loeschen": deletion.can_delete(membership),
+        "historie": membership.has_permission("faction.view_audit"),
+        "unterlage_einlesen": _can_import_internal(membership, meeting),
     }
 
 
@@ -192,6 +200,7 @@ def seiten_kontext(view: Any, meeting: FactionMeeting, top_id: Any = None) -> di
     zeile = sitzung.aktueller_top(ordnung, top_id)
     kontext = _basis(view, meeting)
     kontext |= _kopf_kontext(meeting, ordnung, kontext["quorum"], kontext["rechte"])
+    kontext["detail_config"] = _detail_config(meeting)
     if zeile is not None:
         kontext |= top_kontext(view, meeting, zeile.item, ordnung=ordnung)
     return kontext
@@ -453,6 +462,7 @@ class FactionSessionActionView(_SitzungsView):
             "notizen": self._notizen,
             "beschluss": self._beschluss,
             "beschluss_aendern": self._beschluss_aendern,
+            "beschluss_entfernen": self._beschluss_entfernen,
             "aufgaben": self._aufgaben,
             "aufgabe_erledigt": self._aufgabe_erledigt,
             "datei": self._datei,
@@ -548,6 +558,16 @@ class FactionSessionActionView(_SitzungsView):
         if not meeting.abstimmungen_erlaubt:
             return HttpResponse(ABSTIMMUNGEN_AUS, status=400)
         return self._render(request, UNTEN, self._top_basis(meeting, item) | {"aendern": True})
+
+    def _beschluss_entfernen(self, request: HttpRequest, meeting: FactionMeeting) -> HttpResponse:
+        """Erfasste Abstimmung wieder entfernen, etwa wenn sie am falschen TOP steht (Issue #1773)."""
+        item = self._top(request, meeting)
+        ergebnis = ausfuehren(request, befehle_tagesordnung.ABSTIMMUNG_ENTFERNEN, {"item": str(item.pk)})
+        if not ergebnis.ok:
+            return _abgelehnt(ergebnis)
+        # Neu laden: Die entfernte Abstimmung hängt noch am geladenen TOP
+        kontext = self._top_basis(meeting, _top_oder_404(self, meeting, item.pk)) | {"oob_zeile": True}
+        return _mit_meldung(self._render(request, UNTEN, kontext), "Abstimmung entfernt")
 
     # -- Aufgaben ----------------------------------------------------------
 
