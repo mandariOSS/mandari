@@ -104,7 +104,7 @@ def test_vorschlag_holen_erst_nach_bestaetigung(
 
     monkeypatch.setattr("apps.events.tasks_backend.journal_backend", Backend)
     url = _url("vorschlag_holen", portal)
-    assert "https://www.beispielstadt.example/" in verwaltung.get(url).content.decode()
+    assert "mandari ruft https://www.beispielstadt.example/ mit" in verwaltung.get(url).content.decode()
     assert eingereiht == []
     assert verwaltung.post(url).status_code == 302
     assert eingereiht == [[str(portal.pk)]]
