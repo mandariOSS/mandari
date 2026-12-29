@@ -17,9 +17,7 @@ from ..models import (
     SessionAgendaItem,
     SessionApplication,
     SessionMeeting,
-    SessionOrganization,
     SessionPaper,
-    SessionPerson,
 )
 from ..permissions import SessionViewMixin
 from ..rahmen import OFFENE_ANTRAEGE
@@ -149,7 +147,6 @@ class DashboardView(SessionViewMixin, TemplateView):
             joint_meeting_service.prefetch_joint(candidates)
             warnings = sorted(candidates, key=lambda m: m.invitation_deadline)
             context["invitation_warnings"] = warnings
-            context["invitation_overdue_count"] = sum(1 for m in warnings if m.invitation_overdue)
 
         # Beschlusskontrolle (Issue #37): überfällige Beschlüsse prominent warnen
         if can_meetings:
@@ -186,15 +183,11 @@ class DashboardView(SessionViewMixin, TemplateView):
             review_papers = papers.filter(status="review")
             context["review_papers"] = review_papers.select_related("main_organization").order_by("created_at")[:5]
 
-        # Statistics – nur Zahlen, die die Person auch in den Listen sähe
+        # Zahlen für den Satz im Kopfband – nur, was die Person auch in den Listen sähe
         stats = {}
         if can_meetings:
-            stats["meetings_total"] = meetings.count()
             stats["meetings_upcoming"] = meetings.filter(start__date__gte=today, cancelled=False).count()
-            stats["organizations_count"] = SessionOrganization.objects.filter(tenant=tenant, is_active=True).count()
-            stats["persons_count"] = SessionPerson.objects.filter(tenant=tenant, is_active=True).count()
         if can_papers:
-            stats["papers_total"] = papers.count()
             stats["papers_draft"] = papers.filter(status="draft").count()
         if can_applications:
             stats["applications_pending"] = open_applications.count()

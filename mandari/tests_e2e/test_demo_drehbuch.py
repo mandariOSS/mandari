@@ -168,7 +168,7 @@ def test_drehbuch(live_server: Any, praesentation: None, neue_seite: Any) -> Non
     wait_for_bundle(verwaltung)
     vorlage = SessionPaper.objects.get(source_application=eingang)
     assert re.fullmatch(r"22-\d{4}", vorlage.reference), vorlage.reference
-    expect(verwaltung.get_by_test_id("vorlagennummer")).to_have_text(f"Drucksache {vorlage.reference}")
+    expect(verwaltung.get_by_test_id("vorlagennummer")).to_contain_text(f"Drucksache {vorlage.reference}")
     bildschirmfoto(verwaltung, "2-drucksache")
 
     # --- 3. Ö → NÖ: Der TOP verschwindet sofort aus dem Bürgerportal --------------------------
@@ -238,9 +238,9 @@ def test_drehbuch(live_server: Any, praesentation: None, neue_seite: Any) -> Non
     sitzungsgeld = f"{basis}/session/{A}/allowances/?from={tag}&to={tag}"
     verwaltung.goto(sitzungsgeld)
     wait_for_bundle(verwaltung)
-    verwaltung.click("button:has-text('Genehmigen (Vier-Augen)')")
+    verwaltung.get_by_test_id("abrechnungslauf").get_by_role("button", name="Genehmigen", exact=True).click()
     wait_for_bundle(verwaltung)
-    expect(verwaltung.locator("body")).to_contain_text("Vier-Augen-Prinzip")
+    expect(verwaltung.locator("body")).to_contain_text("nicht genehmigt — Vier-Augen-Prinzip")
     assert not SessionAllowance.objects.filter(attendance__meeting=beschluss.meeting, status="approved").exists()
 
     # --- 5. Leitstelle: Freigabe und Mandantenwechsel in der Seitenleiste ------------------------
@@ -248,18 +248,18 @@ def test_drehbuch(live_server: Any, praesentation: None, neue_seite: Any) -> Non
     login_via_form(leitstelle, basis, drehbuch.LEITSTELLE["email"], PASSWORT)
     leitstelle.goto(sitzungsgeld)
     wait_for_bundle(leitstelle)
-    leitstelle.click("button:has-text('Genehmigen (Vier-Augen)')")
+    leitstelle.get_by_test_id("abrechnungslauf").get_by_role("button", name="Genehmigen", exact=True).click()
     wait_for_bundle(leitstelle)
     expect(leitstelle.locator("body")).to_contain_text("5 Position(en) genehmigt")
 
     leitstelle.goto(f"{basis}/session/{A}/")
     wait_for_bundle(leitstelle)
-    wechsel = leitstelle.get_by_test_id("mandant-wechseln")
-    wechsel.locator("summary").click()
-    wechsel.get_by_role("link", name=drehbuch.MANDANT_B_NAME).click()
+    umschalter = leitstelle.locator("#session-navigation button[aria-controls=raum-dialog]")
+    umschalter.click()
+    leitstelle.get_by_test_id("mandant-wechseln").get_by_role("link", name=drehbuch.MANDANT_B_NAME).click()
     leitstelle.wait_for_url(re.compile(rf"/session/{B}/$"))
     wait_for_bundle(leitstelle)
-    expect(leitstelle.locator(".session-org-name")).to_have_text(drehbuch.MANDANT_B_NAME)
+    expect(umschalter).to_contain_text(drehbuch.MANDANT_B_NAME)
     bildschirmfoto(leitstelle, "5-mandant-b")
 
     # --- 6. Leitstellen-Übersicht beider Bezirke und gemeinsame Sitzung (Issue #317) ----------
