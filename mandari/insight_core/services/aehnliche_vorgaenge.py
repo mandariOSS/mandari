@@ -27,17 +27,17 @@ class Aehnliche:
     tagesordnungspunkte: list[OParlAgendaItem] = field(default_factory=list)
 
 
-def fuer_vorgang(paper: OParlPaper, anzahl: int = ANZAHL) -> Aehnliche:
+def fuer_vorgang(paper: OParlPaper, anzahl: int = ANZAHL, vorgabe: bool | None = None) -> Aehnliche:
     """
     Bis zu ``anzahl`` ähnliche, nicht gelöschte Vorgänge derselben Kommune und die ähnlichen öffentlichen
     Tagesordnungspunkte ohne Vorlage (nicht gelöscht, Sitzung nicht gelöscht). Ihren Namen zeigt das Bürgerportal über
-    ``titel_oeffentlich`` (ohne Hausnummer, Issue #1269).
+    ``titel_oeffentlich`` (ohne Hausnummer, Issue #1269). ``vorgabe``: Schalter eines Portals in der Vorschau.
     """
     from insight_search.vektor import suche as vektorsuche
 
     if paper.body_id is None:
         return Aehnliche()
-    kennungen = vektorsuche.aehnliche(paper.pk, [str(paper.body_id)], limit=anzahl)
+    kennungen = vektorsuche.aehnliche(paper.pk, [str(paper.body_id)], limit=anzahl, vorgabe=vorgabe)
     ergebnis = Aehnliche()
     if kennungen.vorgaenge:
         gefunden = {str(p.pk): p for p in OParlPaper.objects.filter(pk__in=kennungen.vorgaenge, deleted=False)}

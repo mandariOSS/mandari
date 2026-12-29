@@ -90,6 +90,8 @@ class ToolContext:
     now: datetime
     #: Vor die Links gesetzt: leer im Chat (relative Links), Adresse der Instanz für fremde Werkzeuge (MCP)
     link_base: str = ""
+    #: Suche nach Bedeutung in der Vorschau eines Kommunenportals; ``None`` folgt den Schaltern (``vektor.suche.aktiv``)
+    bedeutung: bool | None = None
     sources: dict[str, Source] = field(default_factory=dict)
     #: Links aus Detailwerkzeugen (Sitzung, Vorgang, Dokumentabschnitt) in der Reihenfolge der Aufrufe
     detail_urls: list[str] = field(default_factory=list)
@@ -118,14 +120,16 @@ class ToolContext:
         (``ZUSATZWERKZEUGE``, Issue #1488), etwa die Vorgänge der eigenen Fraktion. Die Werkzeuge der Suche nach
         Bedeutung nur, wenn sie eingeschaltet ist (``werkzeuge``, Issue #1694).
         """
-        return werkzeuge(self.bodies)
+        return werkzeuge(self.bodies, self.bedeutung)
 
     def zusatzwerkzeug(self, name: str) -> Callable[[ToolContext, Mapping[str, Any]], dict[str, Any]] | None:
         """Ausführung eines Werkzeugs, das nur dieser Kontext anbietet (``werkzeuge``); sonst ``None``."""
         return None
 
 
-def context_for(body_id: object, *, now: datetime, link_base: str = "") -> ToolContext | None:
+def context_for(
+    body_id: object, *, now: datetime, link_base: str = "", bedeutung: bool | None = None
+) -> ToolContext | None:
     """
     Kontext für eine Kommune; ``None``, wenn es sie nicht gibt oder ihre Veröffentlichung abgeschaltet bzw.
     zurückgenommen ist (``insight_core.publication``). Ohne Kontext gibt es keine Werkzeuge.
@@ -138,7 +142,9 @@ def context_for(body_id: object, *, now: datetime, link_base: str = "") -> ToolC
     state = body_state(body.pk)
     if state is not None and (state.paused or state.withdrawn):
         return None
-    return ToolContext(body_id=body.pk, body_name=str(body.get_display_name()), now=now, link_base=link_base)
+    return ToolContext(
+        body_id=body.pk, body_name=str(body.get_display_name()), now=now, link_base=link_base, bedeutung=bedeutung
+    )
 
 
 # =============================================================================
@@ -213,14 +219,14 @@ TOOL_NAMES = frozenset(tool["function"]["name"] for tool in TOOLS)
 BEDEUTUNG_WERKZEUGE = frozenset({"fundstellen_nach_bedeutung", "aehnliche_vorgaenge"})
 
 
-def werkzeuge(bodies: list[uuid.UUID] | None = None) -> list[dict[str, Any]]:
+def werkzeuge(bodies: list[uuid.UUID] | None = None, bedeutung: bool | None = None) -> list[dict[str, Any]]:
     """
-    Die Werkzeuge, die für diese Kommunen gerade nutzbar sind: ohne Suche nach Bedeutung (``SUCHE_HYBRID`` oder
-    gebuchtes Portal der Kommune) ohne deren Werkzeuge.
+    Die Werkzeuge, die für diese Kommunen gerade nutzbar sind: ohne Suche nach Bedeutung (``vektor.suche.aktiv``) ohne
+    deren Werkzeuge.
     """
     from insight_search.vektor import suche as vektorsuche
 
-    if vektorsuche.aktiv(bodies):
+    if vektorsuche.aktiv(bodies, bedeutung):
         return TOOLS
     return [tool for tool in TOOLS if tool["function"]["name"] not in BEDEUTUNG_WERKZEUGE]
 
@@ -792,7 +798,7 @@ def dokumente_suchen(ctx: ToolContext, args: Mapping[str, Any]) -> dict[str, Any
 def _bedeutung_aktiv(ctx: ToolContext) -> Any:
     from insight_search.vektor import suche as vektorsuche
 
-    if not vektorsuche.aktiv(ctx.bodies):
+    if not vektorsuche.aktiv(ctx.bodies, ctx.bedeutung):
         raise ToolError("Die Suche nach Bedeutung ist nicht eingeschaltet; nutzen Sie dokumente_suchen.")
     return vektorsuche
 
@@ -848,7 +854,7 @@ def aehnliche_vorgaenge(ctx: ToolContext, args: Mapping[str, Any]) -> dict[str, 
     paper = ris.public_paper(ctx.bodies, _id_arg(args))
     if paper is None:
         raise ToolError("Vorgang nicht gefunden.")
-    kennungen = vektorsuche.aehnliche_vorgaenge(paper.pk, [str(ctx.body_id)], limit=MAX_PAPERS)
+    kennungen = vektorsuche.aehnliche_vorgaenge(paper.pk, [str(ctx.body_id)], limit=MAX_PAPERS, vorgabe=ctx.bedeutung)
     papers = ris.public_papers_by_ids(ctx.bodies, kennungen)
     auswahl = [papers[pk] for pk in (_as_uuid(k) for k in kennungen) if pk is not None and pk in papers]
     staende = _status_texts(ctx, [p.pk for p in auswahl])

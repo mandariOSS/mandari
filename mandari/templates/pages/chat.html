@@ -46,8 +46,8 @@
                     <p class="mt-2 text-xs text-muted-foreground">
                         Antworten erstellt eine KI aus öffentlichen Ratsdokumenten. Sie können Fehler enthalten.
                         <template x-if="remainingToday !== null">
-                            <span><span x-text="restHeute()"></span>{% if not insight_portal.gestaltung %}
-                                <template x-if="remainingToday <= 2 && !isRegistered">
+                            <span><span x-text="restText()"></span>{% if not insight_portal.gestaltung %}
+                                <template x-if="rest() <= 2 && !isRegistered">
                                     <span>Mit einem <c-suche.textlink href="{% url 'accounts:register' %}">Konto</c-suche.textlink> sind es mehr.</span>
                                 </template>{% endif %}
                             </span>

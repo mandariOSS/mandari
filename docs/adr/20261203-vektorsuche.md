@@ -236,8 +236,8 @@ und die Abschnitte der Art `top` löschen.
 
 ## Nachtrag 2026-12-29: Schalter und Index je Kommune
 
-Ein gebuchtes Kommunenportal (#2040) schaltet die Suche nach Bedeutung für seine Kommune ein, ohne dass
-`SUCHE_HYBRID` für alle gilt. Das betrifft nur Suchen in genau dieser Kommune: Bürgerportal, „Ähnliche Vorgänge“,
+Ein gebuchtes Kommunenportal (#2040) schaltet die Suche nach Bedeutung für seine Kommune ein oder aus, unabhängig von
+`SUCHE_HYBRID`. Das betrifft nur Suchen in genau dieser Kommune: Bürgerportal, „Ähnliche Vorgänge“,
 KI-Assistent und die Recherche von Fraktionen, die nur dieser Kommune zugeordnet sind.
 
 Der gemeinsame HNSW-Index kennt keine Kommunen. Bei einem mittleren Anteil liest PostgreSQL deshalb lieber alle Abschnitte

@@ -344,6 +344,17 @@ def get_portal(request: HttpRequest) -> PortalContext | None:
     return portal
 
 
+def bedeutung_der_vorschau(request: HttpRequest, body_id: Any) -> bool | None:
+    """
+    Schalter „Suche nach Bedeutung“ eines noch nicht freigeschalteten Portals, das die Anfrage in der Vorschau zeigt,
+    für seine Kommune ``body_id``; sonst ``None``: Es entscheiden die Schalter (``insight_search.vektor.suche.aktiv``).
+    """
+    portal = get_portal(request)
+    if portal is None or portal.gestaltung is None or not portal.vorschau or str(portal.body.pk) != str(body_id):
+        return None
+    return portal.gestaltung.suche_bedeutung
+
+
 def _resolve(request: HttpRequest) -> PortalContext | None:
     from hub.ris import selectors as ris_selectors
 

@@ -250,13 +250,22 @@ await test('Absenden: Eingabe gekürzt und geleert; leer oder während des Laden
   assert.equal(k.input, 'Noch eine')
 })
 
-await test('Restzahl in Worten', () => {
+await test('Restzahl in Worten: die knappere Grenze aus Tag und Woche', () => {
   const k = komponente()
-  const texte = [5, 1, 0].map((zahl) => {
-    k.remainingToday = zahl
-    return k.restHeute()
-  })
-  assert.deepEqual(texte, ['Noch 5 Fragen heute.', 'Noch 1 Frage heute.', 'Heute sind keine Fragen mehr möglich.'])
+  const text = (heute, woche) => {
+    k.remainingToday = heute
+    k.remainingWeek = woche
+    return k.restText()
+  }
+  assert.equal(text(5, null), 'Noch 5 Fragen heute.')
+  assert.equal(text(5, 5), 'Noch 5 Fragen heute.')
+  assert.equal(text(1, 9), 'Noch 1 Frage heute.')
+  assert.equal(text(0, 9), 'Heute sind keine Fragen mehr möglich.')
+  assert.equal(text(19, 2), 'Noch 2 Fragen diese Woche.')
+  assert.equal(text(19, 1), 'Noch 1 Frage diese Woche.')
+  assert.equal(text(19, 0), 'Diese Woche sind keine Fragen mehr möglich.')
+  assert.equal(text(0, 0), 'Diese Woche sind keine Fragen mehr möglich.')
+  assert.equal(k.rest(), 0)
 })
 
 await test('Eingabetaste sendet; mit Umschalttaste oder während der Zeicheneingabe nicht', async () => {

@@ -52,6 +52,21 @@ def test_werkzeuge_der_bedeutung_nur_wenn_eingeschaltet(monkeypatch: pytest.Monk
     assert {t["function"]["name"] for t in chat_tools.werkzeuge()} >= chat_tools.BEDEUTUNG_WERKZEUGE
 
 
+def test_werkzeuge_der_bedeutung_in_der_vorschau_eines_portals(
+    stadt: Musterstadt, monkeypatch: pytest.MonkeyPatch, settings: Any
+) -> None:
+    """Der Schalter eines noch nicht freigeschalteten Kommunenportals (Epic #2040) geht ``SUCHE_HYBRID`` vor."""
+    monkeypatch.setattr(vektorsuche, "verfuegbar", lambda: True)
+    monkeypatch.setattr(vektorsuche, "bedeutung", lambda *_, **__: [])
+    for schalter, bedeutung in (("aus", True), ("aktiv", False)):
+        settings.SUCHE_HYBRID = schalter
+        kontext = context_for(stadt.body.pk, now=JETZT, bedeutung=bedeutung)
+        assert kontext is not None
+        namen = {t["function"]["name"] for t in kontext.werkzeuge()}
+        assert (namen >= chat_tools.BEDEUTUNG_WERKZEUGE) is bedeutung
+        assert ("fehler" in rufe(kontext, "fundstellen_nach_bedeutung", text="Schulwege")) is not bedeutung
+
+
 def test_fundstellen_ohne_schalter_mit_hinweis(ctx: ToolContext) -> None:
     assert "fehler" in rufe(ctx, "fundstellen_nach_bedeutung", text="Schulwege")
 
@@ -93,7 +108,7 @@ def test_aehnliche_vorgaenge_als_werkzeug(
     monkeypatch.setattr(
         vektorsuche,
         "aehnliche_vorgaenge",
-        lambda vorgang_id, body_ids, limit=5: [str(stadt.grundstueck.pk), str(stadt.fremde_vorlage.pk)],
+        lambda vorgang_id, body_ids, limit=5, vorgabe=None: [str(stadt.grundstueck.pk), str(stadt.fremde_vorlage.pk)],
     )
 
     ergebnis = rufe(ctx, "aehnliche_vorgaenge", id=str(stadt.vorlage.pk))
@@ -107,7 +122,7 @@ def test_aehnliche_vorgaenge_im_buergerportal(stadt: Musterstadt, monkeypatch: p
     monkeypatch.setattr(
         vektorsuche,
         "aehnliche",
-        lambda vorgang_id, body_ids, limit=5: vektorsuche.Aehnliche(
+        lambda vorgang_id, body_ids, limit=5, vorgabe=None: vektorsuche.Aehnliche(
             vorgaenge=[str(stadt.grundstueck.pk), str(uuid.uuid4())],
             tagesordnungspunkte=[str(stadt.top_eroeffnung.pk), str(stadt.top_nichtoeffentlich.pk), str(uuid.uuid4())],
         ),

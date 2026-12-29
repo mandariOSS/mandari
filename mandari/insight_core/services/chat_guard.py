@@ -10,9 +10,10 @@ einem Schritt:
 - **je Besucher** eine laufende Antwort (``besucher_sperren``): Sitzung, Adresse und Konto. Die Sperre gilt von vor
   der Prüfung der Nutzungsgrenze bis nach dem Buchen; überlappende Anfragen desselben Besuchers laufen damit
   nacheinander durch die Zählung.
-- **einen Platz** (``platz_belegen``): Höchstens ``INSIGHT_CHAT_MAX_CONCURRENT`` Antworten laufen zugleich. Die
-  Tagesobergrenze rechnet jede andere laufende Antwort mit ihrem höchsten möglichen Verbrauch ein (``vorbelegt``),
-  bevor eine weitere beginnt.
+- **einen Platz** (``platz_belegen``): Höchstens ``INSIGHT_CHAT_MAX_CONCURRENT`` Antworten laufen zugleich, in allen
+  Portalen zusammen. Die Tagesobergrenze des gemeinsamen Bürgerportals rechnet jede andere dort laufende Antwort mit
+  ihrem höchsten möglichen Verbrauch ein (``vorbelegt``), bevor eine weitere beginnt; Antworten in gebuchten Portalen
+  zählen gegen deren eigenes Kontingent.
 
 Sperre und Platz verfallen von selbst (Zeitlimit der Antwort plus Reserve), falls ein Prozess mitten in der Antwort
 endet. Der Cache ist dabei nur die Belegung laufender Antworten; der gebuchte Verbrauch steht weiter in der
@@ -34,6 +35,8 @@ from .. import throttle
 RESERVE_SECONDS = 60
 #: Geschätzter Verbrauch eines Modellaufrufs (Verlauf, Werkzeugergebnisse und Antwort)
 TOKEN_JE_AUFRUF = 12_000
+#: Inhalt eines Platzes, den eine Antwort in einem gebuchten Portal belegt; im gemeinsamen Bürgerportal steht ``1``
+_GEBUCHT = "gebucht"
 
 
 def _dauer() -> int:
@@ -76,17 +79,18 @@ def freigeben(schluessel: Iterable[str]) -> None:
 
 @dataclass(frozen=True)
 class Platz:
-    """Belegter Platz einer laufenden Antwort und der Verbrauch, den die anderen laufenden höchstens haben."""
+    """Belegter Platz einer laufenden Antwort und der höchste Verbrauch der anderen im gemeinsamen Bürgerportal."""
 
     schluessel: str
-    #: Modellaufrufe und Token, die die anderen laufenden Antworten höchstens noch buchen
+    #: Modellaufrufe und Token, die die anderen laufenden Antworten dort höchstens noch buchen
     aufrufe_vorbelegt: int
     token_vorbelegt: int
 
 
-def platz_belegen() -> Platz | None:
+def platz_belegen(*, gebucht: bool = False) -> Platz | None:
     """
-    Einen Platz für eine laufende Antwort belegen; ``None``, wenn alle belegt sind.
+    Einen Platz für eine laufende Antwort belegen (``gebucht``: in einem gebuchten Portal); ``None``, wenn alle belegt
+    sind.
 
     Erst belegen, dann zählen: Zwei Anfragen, die zugleich eintreffen, sehen dadurch mindestens die jeweils andere.
     Im ungünstigsten Fall weist die Tagesobergrenze dann beide ab, nie lässt sie beide über die Grenze.
@@ -94,9 +98,11 @@ def platz_belegen() -> Platz | None:
     plaetze = [
         f"insight:chat:platz:{nummer}" for nummer in range(max(1, throttle.setting("INSIGHT_CHAT_MAX_CONCURRENT")))
     ]
-    eigener = next((platz for platz in plaetze if cache.add(platz, 1, timeout=_dauer())), None)
+    inhalt = _GEBUCHT if gebucht else 1
+    eigener = next((platz for platz in plaetze if cache.add(platz, inhalt, timeout=_dauer())), None)
     if eigener is None:
         return None
-    andere = max(0, len(cache.get_many(plaetze)) - 1)
+    belegt = cache.get_many([platz for platz in plaetze if platz != eigener])
+    andere = sum(1 for wert in belegt.values() if wert != _GEBUCHT)
     aufrufe = andere * _aufrufe_je_antwort()
     return Platz(eigener, aufrufe, aufrufe * TOKEN_JE_AUFRUF)

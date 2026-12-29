@@ -67,10 +67,18 @@ export const chatApp = defineComponent(() => ({
     this.$nextTick(() => this.autoResize(el))
   },
 
-  restHeute(): string {
-    const rest = this.remainingToday ?? 0
-    if (rest < 1) return 'Heute sind keine Fragen mehr möglich.'
-    return rest === 1 ? 'Noch 1 Frage heute.' : `Noch ${rest} Fragen heute.`
+  /** Fragen, die noch möglich sind: Es gelten die Grenze des Tages und die der Woche */
+  rest(): number {
+    const heute = this.remainingToday ?? 0
+    return Math.min(heute, this.remainingWeek ?? heute)
+  },
+
+  restText(): string {
+    const rest = this.rest()
+    const woche = this.remainingWeek
+    const dieWoche = woche !== null && (woche < 1 || woche < (this.remainingToday ?? 0))
+    if (rest < 1) return `${dieWoche ? 'Diese Woche' : 'Heute'} sind keine Fragen mehr möglich.`
+    return `Noch ${rest} ${rest === 1 ? 'Frage' : 'Fragen'} ${dieWoche ? 'diese Woche' : 'heute'}.`
   },
 
   /** Die letzte Frage an den oberen Rand holen; darunter steht die Antwort von Anfang an */

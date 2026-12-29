@@ -628,9 +628,9 @@ class ElasticsearchService:
         Gewichte der Rangfusion (Index mit 0 wird nur gezählt), ``kinds`` behält nur Gruppen dieser Arten
         (``paper``, ``meeting``, ``file``, ``person``, ``organization``) – so zählt ein Aufruf für alle Reiter.
         ``boost`` gewichtet nach dem Bezug einer Organisation (Work); die Treffermenge bleibt dieselbe.
-        ``hybrid`` mischt die Treffer nach Bedeutung dazu (Issue #1694); ``None`` folgt ``SUCHE_HYBRID`` und dem
-        gebuchten Portal der Kommune (``vektor.suche.aktiv``), ``True`` erzwingt es für Messungen (``suchqualitaet
-        bedeutung``) und die Vorschau eines Portals, soweit pgvector eingerichtet ist. Filter ohne
+        ``hybrid`` mischt die Treffer nach Bedeutung dazu (Issue #1694); ``None`` folgt dem Schalter am Portal der
+        Kommune bzw. ``SUCHE_HYBRID`` (``vektor.suche.aktiv``), ``True`` und ``False`` gehen ihnen vor: für Messungen
+        (``suchqualitaet bedeutung``) und die Vorschau eines Portals, soweit pgvector eingerichtet ist. Filter ohne
         Gegenstück in den Abschnitten (Gremium, Art) und „Neueste“ bleiben bei Wörtern.
 
         Dateien mit Vorgang stehen unter ihm, auch wenn der Vorgang selbst nicht trifft; Unterlagen ohne

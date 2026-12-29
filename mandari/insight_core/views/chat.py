@@ -25,7 +25,7 @@ from ..kommunenportal import Portalgestaltung, assistent_an
 from ..models import (
     ChatUsage,
 )
-from ..portal import get_portal
+from ..portal import bedeutung_der_vorschau, get_portal
 from ..services import chat_guard, chat_nutzung
 from ._helpers import ActiveBodyRequiredMixin, get_active_body
 
@@ -223,7 +223,7 @@ def _tagesobergrenze_erreicht(aufrufe_vorbelegt: int = 0, token_vorbelegt: int =
     Anfrage mehr an den Anbieter. Die Grenzen je Besucher und Konto (``_check_rate_limit``) lassen sich über viele
     Adressen und Konten umgehen; diese nicht. Eine laufende Antwort kann sie um höchstens eine Antwort überschreiten.
 
-    Gebucht wird erst nach der Antwort. Damit das auch für gleichzeitige Anfragen gilt, zählen die anderen gerade
+    Gebucht wird erst nach der Antwort. Damit das auch für gleichzeitige Anfragen gilt, zählen die anderen dort gerade
     laufenden Antworten mit ihrem höchsten möglichen Verbrauch mit (``aufrufe_vorbelegt``, ``token_vorbelegt`` aus
     ``chat_guard.platz_belegen``).
     """
@@ -401,7 +401,7 @@ def _anfrage_pruefen(
 
     # Platz für die laufende Antwort: Die Kostenbremse rechnet die anderen laufenden Antworten mit ein, und mehr
     # als ``INSIGHT_CHAT_MAX_CONCURRENT`` laufen nicht zugleich
-    platz = chat_guard.platz_belegen()
+    platz = chat_guard.platz_belegen(gebucht=portal is not None)
     if platz is None:
         return JsonResponse(
             {
@@ -486,6 +486,7 @@ def _antworten(
             history=history,
             body_id=body_id,
             endpunkt=endpunkt,
+            bedeutung=bedeutung_der_vorschau(request, body_id),
         )
     except ValueError as e:
         # Anbieter nicht eingerichtet oder ohne Antwort. Liefen schon Modellaufrufe, zählen sie trotzdem

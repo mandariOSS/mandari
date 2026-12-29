@@ -149,7 +149,7 @@ def build_context(
             ``search_absicht``); sichtbar über der Liste, jede Erkennung einzeln abwählbar
         absicht_body: Kommune nur für die Erkennung, wenn ``body`` fehlt (Work sucht über ``body_ids``, Issue #1823);
             Bereich der Suche und Ortsband bleiben bei ``body``
-        hybrid: Treffer nach Bedeutung erzwingen (Vorschau eines Kommunenportals); ``None`` folgt den Schaltern
+        hybrid: Vorgabe für die Treffer nach Bedeutung (Vorschau eines Kommunenportals); ``None`` folgt den Schaltern
     """
     from .search_places import area_band, areas_enabled, detect_area, detect_place, place_band
 
@@ -321,7 +321,9 @@ def build_context(
     if not groups and (gewaehlte_filter or erkannte_filter):
         # „Ohne Filter“: ohne Filter des Inhalts, im selben Bereich (gewählte Kommune bleibt); erkannte Filter auch
         # ab, ihre Wörter suchen wieder mit
-        ohne = service.search_grouped(params.query, page=1, page_size=1, weights=tab[2], kinds=tab[3], **scope)
+        ohne = service.search_grouped(
+            params.query, page=1, page_size=1, weights=tab[2], kinds=tab[3], hybrid=hybrid, **scope
+        )
         context["without_filters_count"] = count_sentence(ohne["counts"])
         zeitraum = ["zeitraum"] if anwendung is not None and anwendung.zeitraum else []
         abgewaehlt = [*params.ohne, "gremium", "art", *zeitraum] if erkannte_filter else params.ohne

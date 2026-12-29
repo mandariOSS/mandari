@@ -20,8 +20,10 @@ from apps.common.models import AISettings
 from insight_ai.services import chat_service
 from insight_core import kommunenportal, portaldomains
 from insight_core.admin_portal import KommunenportalAdmin
-from insight_core.models import ChatUsage, Kommunenportal, OParlBody, OParlSource, PortalDomain
-from insight_core.services import search_service
+from insight_core.models import ChatUsage, Kommunenportal, OParlBody, OParlPaper, OParlSource, PortalDomain
+from insight_core.services import chat_guard, search_service
+from insight_core.tests.test_suche_parameter_und_bezug import _Aufzeichnung
+from insight_search.vektor import suche as vektorsuche
 
 pytestmark = pytest.mark.django_db
 
@@ -140,6 +142,10 @@ def test_kontingent_der_kommune_ist_getrennt_vom_gemeinsamen(kommune: OParlBody,
     ChatUsage.objects.filter(kommunenportal__isnull=True).delete()
     gemeinsam = _besucher(_kommune("nachbarstadt"), "203.0.113.5")
     _einwilligen(gemeinsam)
+    # … auch nicht, solange dort noch eine Antwort läuft oder nachdem das Portal gelöscht ist
+    assert chat_guard.platz_belegen(gebucht=True) is not None
+    portal.delete()
+    assert not ChatUsage.objects.exists()
     assert _senden(gemeinsam, {"message": FRAGE}).status_code == 200
 
 
@@ -186,6 +192,44 @@ def test_vorschau_zeigt_den_assistenten_vor_der_freischaltung(kommune: OParlBody
     assert 'x-data="chatApp"' in client.get(CHAT).content.decode()
 
 
+@pytest.mark.parametrize("an", [True, False])
+def test_vorschau_zeigt_die_suche_nach_bedeutung_vor_der_freischaltung(
+    kommune: OParlBody, an: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Der Schalter gilt in Suche, „Ohne Filter“, „Ähnliche Vorgänge“ und KI-Assistent, nur für diese Kommune."""
+    _portal(kommune, aktiv=False, suche_bedeutung=an)
+    vorgang, fremder = (
+        OParlPaper.objects.create(external_id=f"https://ris.example.org/{b.slug}/v1", body=b, name="Radweg")
+        for b in (kommune, _kommune("nachbarstadt"))
+    )
+    dienst = _Aufzeichnung(treffer=False)
+    vorgaben: dict[str, list[Any]] = {"aehnlich": [], "assistent": []}
+
+    def aehnliche(vorgang_id: Any, body_ids: Any, limit: int = 5, vorgabe: bool | None = None) -> vektorsuche.Aehnliche:
+        vorgaben["aehnlich"].append(vorgabe)
+        return vektorsuche.Aehnliche([], [])
+
+    def antworten(message: str, **angaben: Any) -> dict[str, Any]:
+        vorgaben["assistent"].append(angaben["bedeutung"])
+        return dict(ANTWORT)
+
+    monkeypatch.setattr(search_service, "get_search_service", lambda: dienst)
+    monkeypatch.setattr(vektorsuche, "aehnliche", aehnliche)
+    monkeypatch.setattr(chat_service, "process_chat_message", antworten)
+    vorschau = Client()
+    vorschau.get(kommunenportal.vorschau_pfad(kommune))
+    for client in (vorschau, _besucher(kommune)):
+        client.get(f"/insight/k/{kommune.slug}/suche/", {"q": "radwege", "period": "12m"})
+        for seite in (vorgang, fremder):
+            client.get(reverse("insight_core:insight:paper_detail", args=[seite.pk]))
+    _einwilligen(vorschau)
+    assert _senden(vorschau, {"message": FRAGE}).status_code == 200
+
+    # Suche mit Filter und „Ohne Filter“, erst in der Vorschau, dann ohne sie
+    assert [suche["hybrid"] for suche in dienst.suchen] == [an, an, None, None]
+    assert vorgaben == {"aehnlich": [an, None, None, None], "assistent": [an]}
+
+
 def test_suche_fuehrt_mit_der_eingabe_zum_assistenten(kommune: OParlBody, monkeypatch: pytest.MonkeyPatch) -> None:
     _portal(kommune)
     monkeypatch.setattr(search_service, "get_search_service", lambda: None)  # ohne Suchdienst: Ersatzsuche
@@ -216,11 +260,11 @@ def test_frage_aus_der_adresse_ist_begrenzt_und_maskiert(kommune: OParlBody, fra
 
 def test_speichern_verwirft_den_stand(kommune: OParlBody, django_capture_on_commit_callbacks: Any) -> None:
     portal = _portal(kommune)
-    assert kommunenportal.sucht_nach_bedeutung(kommune.pk)
+    assert kommunenportal.sucht_nach_bedeutung(kommune.pk) is True
     with django_capture_on_commit_callbacks(execute=True):
         portal.suche_bedeutung = False
         portal.save()
-    assert not kommunenportal.sucht_nach_bedeutung(kommune.pk)
+    assert kommunenportal.sucht_nach_bedeutung(kommune.pk) is False
 
 
 def test_admin_nennt_anbieter_und_stand(kommune: OParlBody, settings: Any) -> None:

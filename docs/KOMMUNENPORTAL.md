@@ -130,9 +130,10 @@ Eingabefeld; gesendet wird sie erst von Hand.
 ### Suche nach Bedeutung
 
 Die Suche findet Vorgänge, Sitzungen und Dokumente auch dann, wenn sie das Thema mit anderen Worten nennen, mischt diese
-Treffer unter die wörtlichen und zeigt an Vorgängen ähnliche Vorgänge. Der Schalter am Portal ist ab Werk an und gilt
-nur für diese Kommune, unabhängig von `SUCHE_HYBRID` (auch in Work, wenn eine Fraktion nur dieser Kommune zugeordnet
-ist). Voraussetzung ist die Vektorsuche der Installation (`VEKTORSUCHE`,
+Treffer unter die wörtlichen und zeigt an Vorgängen ähnliche Vorgänge. Der Schalter am Portal ist ab Werk an. Ab der
+Freischaltung entscheidet er für diese Kommune in beide Richtungen, unabhängig von `SUCHE_HYBRID` (auch in Work, wenn eine
+Fraktion nur dieser Kommune zugeordnet ist), vorher nur in der Vorschau. Suchen über mehrere Kommunen folgen
+`SUCHE_HYBRID`. Voraussetzung ist die Vektorsuche der Installation (`VEKTORSUCHE`,
 Einbettungsdienst; [DEPLOYMENT.md](../DEPLOYMENT.md), „Vektorsuche“); der Admin zeigt unter „Stand der Suche“, wie viele
 Abschnitte der Kommune bereit sind. Fehlt die Voraussetzung, sucht das Portal wie bisher nach Wörtern. Für eine Kommune
 mit großem Bestand lohnt sich ein eigener Index: `manage.py vektorindex einrichten --kommune <BODY-UUID>`.
@@ -149,7 +150,8 @@ mit großem Bestand lohnt sich ein eigener Index: `manage.py vektorindex einrich
   bevor es ein Zertifikat holt; von außen führt kein Weg dorthin (`handle /_intern/*` im `Caddyfile`).
 - `services/portaldomain_pruefung.py`: Prüfung von DNS und HTTPS, Zeitplan `portal_domains_pruefen`. Die Domain weist sich
   unter `/.well-known/mandari-portal` mit der Kennung ihres Eintrags aus.
-- `views/chat.py`: Schalter, Kontingent und Grenzen je Portal; `ChatUsage.kommunenportal` trennt den Verbrauch.
+- `views/chat.py`: Schalter, Kontingent und Grenzen je Portal; `ChatUsage.kommunenportal` trennt den Verbrauch und geht
+  mit dem Portal.
 - `insight_search/vektor/suche.py`: `aktiv(kommunen)` entscheidet je Suche, ob die Bedeutung zählt.
 - Vorlagen: `components/portal_kopf.html`, `components/portal_fuss.html`, `partials/portal_logo.html`.
 - Dateien liegen unter `media/bodies/portale/`.

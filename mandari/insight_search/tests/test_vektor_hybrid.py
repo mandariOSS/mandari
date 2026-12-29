@@ -51,6 +51,7 @@ def test_ohne_schalter_nur_woerter() -> None:
     assert "V7" not in [g["key"] for g in gruppen]
 
 
+@pytest.mark.django_db
 def test_bedeutung_ergaenzt_und_hebt_an(bedeutung: list[dict[str, Any]]) -> None:
     dienst, _client = _dienst(_mit_anlage_f9())
 
@@ -170,10 +171,23 @@ def test_gebuchtes_portal_schaltet_die_bedeutung_nur_fuer_seine_kommune_ein(
     assert vektorsuche.aktiv([gebucht.pk]) and not vektorsuche.aktiv([andere.pk]) and not vektorsuche.aktiv()
     assert {w["function"]["name"] for w in werkzeuge([gebucht.pk])} > {w["function"]["name"] for w in werkzeuge()}
 
-    for angaben in ({"suche_bedeutung": False}, {"aktiv": False}):
+    # Der Schalter des freigeschalteten Portals gilt in beide Richtungen, ohne ein solches der der Installation; die
+    # Vorschau geht beidem vor
+    for angaben, mit_aus, mit_aktiv in (
+        ({"suche_bedeutung": True}, True, True),
+        ({"suche_bedeutung": False}, False, False),
+        ({"aktiv": False}, False, True),
+        ({"aktiv": False, "suche_bedeutung": False}, False, True),
+    ):
         Kommunenportal.objects.filter(pk=portal.pk).update(**{"aktiv": True, "suche_bedeutung": True, **angaben})
         cache.clear()
-        assert not vektorsuche.aktiv([gebucht.pk]), angaben
+        stand = []
+        for schalter in ("aus", "aktiv"):
+            settings.SUCHE_HYBRID = schalter
+            stand.append(vektorsuche.aktiv([gebucht.pk]))
+            assert vektorsuche.aktiv([gebucht.pk], True) and not vektorsuche.aktiv([gebucht.pk], False)
+            assert vektorsuche.aktiv([gebucht.pk, andere.pk]) is (schalter == "aktiv"), "über mehrere Kommunen"
+        assert stand == [mit_aus, mit_aktiv], angaben
 
 
 def test_arten_fuer_reiter() -> None:

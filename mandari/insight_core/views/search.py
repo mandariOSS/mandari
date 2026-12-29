@@ -17,6 +17,7 @@ from django.views.generic import TemplateView
 from hub.ris import selectors as ris_selectors
 
 from ..models import OParlBody
+from ..portal import bedeutung_der_vorschau, get_portal
 from ..services import fraktionskuerzel, personen_sichtbarkeit
 from ..services.search_filters import MAX_QUERY_LENGTH, SearchQuery
 from ._helpers import get_active_body, is_all_bodies_mode, page_number
@@ -104,7 +105,7 @@ class SearchView(TemplateView):
                     body_ids,
                     timezone.localdate(),
                     absicht=absicht,
-                    hybrid=_hybrid(self.request),
+                    hybrid=bedeutung_der_vorschau(self.request, body.pk) if body else None,
                 )
             )
             # Kurzfassung „Worum es geht“ statt des Textausschnitts, nur im Bürgerportal (Issue #1271)
@@ -120,19 +121,6 @@ class SearchView(TemplateView):
         return context
 
 
-def _hybrid(request: HttpRequest) -> bool | None:
-    """
-    In der Vorschau eines Portals, das die Suche nach Bedeutung gebucht hat, gilt sie schon vor der Freischaltung;
-    sonst entscheiden die Schalter (``insight_search.vektor.suche.aktiv``).
-    """
-    from ..portal import get_portal
-
-    portal = get_portal(request)
-    if portal is None or portal.gestaltung is None or not portal.vorschau:
-        return None
-    return portal.gestaltung.suche_bedeutung or None
-
-
 def _ki_frage_ziel(request: HttpRequest, query: str) -> str:
     """
     Seite des KI-Assistenten mit der Eingabe als vorausgefüllter Frage; leer, wenn es ihn hier nicht gibt oder die
@@ -140,7 +128,6 @@ def _ki_frage_ziel(request: HttpRequest, query: str) -> str:
     """
     from hub.ris.vorlagennummer import sieht_wie_nummer_aus
 
-    from ..portal import get_portal
     from .chat import assistent_verfuegbar
 
     if sieht_wie_nummer_aus(query) or not assistent_verfuegbar(request):
@@ -156,7 +143,6 @@ def _link_zur_suche(request: HttpRequest, params: SearchQuery, body: OParlBody |
     Leer, wenn die Adresse den Bereich nicht festlegt (alle Kommunen, Kommune ohne Stadtseite): Dann entschiede die
     Auswahl des Empfängers, und er sähe andere Treffer.
     """
-    from ..portal import get_portal
     from ..services.indexierung import stadtseite_url
 
     portal = get_portal(request)
@@ -373,13 +359,18 @@ _OTHER_TYPES = (("persons", "person", "Person", "Personen"), ("organizations", "
 
 def _grouped_results(request, search_service, query, body, body_id, body_ids, index_names, search_type, page):
     """Ganze Suchseite: Treffer nach Vorgang gruppiert, mit Kontextzeile, Stand-Satz und ehrlicher Zahl."""
-    from ..portal import get_portal
     from ..services.search_presentation import count_sentence, present_groups
 
     portal = get_portal(request)
     suchadresse = portal.url("search") if portal is not None else reverse("insight_core:insight:search")
     grouped = search_service.search_grouped(
-        query, body_id=body_id, body_ids=body_ids, page=page, page_size=20, index_names=index_names
+        query,
+        body_id=body_id,
+        body_ids=body_ids,
+        page=page,
+        page_size=20,
+        index_names=index_names,
+        hybrid=bedeutung_der_vorschau(request, body.pk) if body else None,
     )
     groups = present_groups(grouped["groups"], body.slug if body else "")
     fraktionskuerzel.treffer_anreichern(groups)

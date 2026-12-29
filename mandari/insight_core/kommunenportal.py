@@ -102,7 +102,7 @@ class Portalgestaltung:
         return mark_safe(self.css_text)
 
 
-#: Kommunen, deren freigeschaltetes Portal nach Bedeutung sucht (``sucht_nach_bedeutung``)
+#: Schalter „Suche nach Bedeutung“ der freigeschalteten Portale je Kommune (``sucht_nach_bedeutung``)
 _BEDEUTUNG: Final = f"insight_kommunenportale_bedeutung:{FASSUNG}"
 
 
@@ -216,15 +216,18 @@ def assistent_an(portal: Portalgestaltung | None) -> bool:
     return portal.ki_recherche if portal is not None else bool(getattr(settings, "INSIGHT_KI_ASSISTENT", True))
 
 
-def sucht_nach_bedeutung(body_id: Any) -> bool:
-    """Hat die Kommune ein freigeschaltetes Portal mit Suche nach Bedeutung? (``insight_search.vektor.suche.aktiv``)"""
+def sucht_nach_bedeutung(body_id: Any) -> bool | None:
+    """
+    Schalter „Suche nach Bedeutung“ am freigeschalteten Portal der Kommune; ``None`` ohne ein solches Portal
+    (``insight_search.vektor.suche.aktiv``).
+    """
 
-    def lesen() -> list[str]:
-        kennungen = Kommunenportal.objects.filter(aktiv=True, suche_bedeutung=True).values_list("body_id", flat=True)
-        return [str(kennung) for kennung in kennungen]
+    def lesen() -> dict[str, bool]:
+        portale = Kommunenportal.objects.filter(aktiv=True).values_list("body_id", "suche_bedeutung")
+        return {str(kennung): an for kennung, an in portale}
 
-    kommunen: list[str] = _gemerkt(_BEDEUTUNG, _BEDEUTUNG, lesen)
-    return str(body_id) in kommunen
+    schalter: dict[str, bool] = _gemerkt(_BEDEUTUNG, _BEDEUTUNG, lesen)
+    return schalter.get(str(body_id))
 
 
 # ---------------------------------------------------------------------------
