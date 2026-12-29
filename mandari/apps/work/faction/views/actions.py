@@ -95,6 +95,8 @@ class FactionActionView(WorkViewMixin, View):
             "propose": self._propose,
             "accept_proposal": self._accept_proposal,
             "reject_proposal": self._reject_proposal,
+            "accept_proposals": self._accept_proposals,
+            "reject_proposals": self._reject_proposals,
             # Tasks
             "create_task": self._create_task,
             # Partial refresh (z. B. nach Panel-Aktionen)
@@ -831,6 +833,42 @@ class FactionActionView(WorkViewMixin, View):
             inhalt,
             "Keine Berechtigung zum Ablehnen von Vorschlägen.",
             "Vorschlag '{titel}' abgelehnt.",
+        )
+
+    def _vorschlaege_entscheiden(self, request, meeting, name, ohne_recht, einer, mehrere):
+        """Mehrere Vorschläge auf einmal (Issue #1826); ``einer`` und ``mehrere`` sind die Meldungen des Erfolgs."""
+        items = [kennung for kennung in request.POST.getlist("item_ids") if kennung]
+        if not items:
+            return self._fehler(request, meeting, "Wählen Sie mindestens eine Vorlage aus.")
+        ergebnis = self._befehl(request, name, {"meeting": str(meeting.pk), "items": items})
+        if not ergebnis.ok:
+            if _status(ergebnis) == 403 and ergebnis.meldung != tagesordnung.GESPERRT:
+                return self._fehler(request, meeting, ohne_recht)
+            if ergebnis.meldung == tagesordnung.VORSCHLAEGE_ENTSCHIEDEN:
+                return self._fehler(request, meeting, ergebnis.meldung, neu_laden=True)
+            return self._abgelehnt(request, meeting, ergebnis)
+        zahl = int(_daten(ergebnis).get("entschieden") or 0)
+        messages.success(request, einer if zahl == 1 else mehrere.format(zahl=zahl))
+        return self._refresh_or_redirect(request, meeting)
+
+    def _accept_proposals(self, request, meeting):
+        return self._vorschlaege_entscheiden(
+            request,
+            meeting,
+            tagesordnung.MEHRERE_ANNEHMEN,
+            "Keine Berechtigung zum Annehmen von Vorschlägen.",
+            "Eine Vorlage in die Tagesordnung aufgenommen.",
+            "{zahl} Vorlagen in die Tagesordnung aufgenommen.",
+        )
+
+    def _reject_proposals(self, request, meeting):
+        return self._vorschlaege_entscheiden(
+            request,
+            meeting,
+            tagesordnung.MEHRERE_ABLEHNEN,
+            "Keine Berechtigung zum Ablehnen von Vorschlägen.",
+            "Einen Vorschlag abgelehnt.",
+            "{zahl} Vorschläge abgelehnt.",
         )
 
     # -- Task handler --------------------------------------------------

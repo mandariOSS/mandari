@@ -842,6 +842,8 @@ CASES: list[Case] = [
         reason="Nicht jetzt",
         foreign={"vorschlag": {"item_id": "{a_fproposal}"}},
     ),
+    _fraktion("accept_proposals", item_ids="{fproposal}", foreign={"vorschlag": {"item_ids": "{a_fproposal}"}}),
+    _fraktion("reject_proposals", item_ids="{fproposal}", foreign={"vorschlag": {"item_ids": "{a_fproposal}"}}),
     _fraktion("create_task", entry_id="{fentry}", foreign={"eintrag": {"entry_id": "{a_fentry}"}}),
     _top("update", title="TOP neu", description="Beschreibung", visibility="public"),
     Case("faction_item_fields", path=FITEM, data={"title": "TOP neu", "description": "Beschreibung"}, method="json"),

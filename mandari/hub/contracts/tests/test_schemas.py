@@ -303,6 +303,8 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "work.factionmeeting.approve_protocol": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.factionmeeting.confirm_attendance": (COMMAND, "apps.work", frozenset({PB})),
     "work.factionmeeting.import_ris_items": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.factionmeeting.accept_proposals": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.factionmeeting.reject_proposals": (COMMAND, "apps.work", frozenset({NOE})),
     "work.factionattendance.respond": (COMMAND, "apps.work", frozenset({PB})),
     "work.factionattendance.check_in": (COMMAND, "apps.work", frozenset({PB})),
     "work.factionattendance.check_out": (COMMAND, "apps.work", frozenset({PB})),

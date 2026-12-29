@@ -1452,6 +1452,8 @@ class AgendaProposalService:
         from .regeln import pruefe_protokoll_offen
 
         im_abonnement = ereignisse.aktiv()
+        # Aus dem RIS (Issue #1826): Niemand wartet auf die Entscheidung, und es sind viele auf einmal
+        aus_dem_ris = item.proposal_source == FactionAgendaItem.PROPOSAL_SOURCE_RIS
         with transaction.atomic():
             # Sitzung und Vorschlag sperren: gleichzeitige Annahmen erhalten verschiedene Nummern, ein doppelter
             # Klick entscheidet (und benachrichtigt) nur einmal (Issue #872). Dieselbe Sperre wie die Genehmigung
@@ -1485,13 +1487,13 @@ class AgendaProposalService:
                 # Gleicht Altbestand aus, in dem offene oder abgelehnte Vorschläge noch mitgezählt wurden
                 agenda.renumber(item.meeting, current.visibility)
             # Mit WORK_NOTIFICATION_SUBSCRIPTION=aktiv benachrichtigt das Abonnement (Issue #529)
-            if im_abonnement:
+            if im_abonnement and not aus_dem_ris:
                 ereignisse.vorschlag_entschieden(current, reviewed_by, accepted=True)
 
         item.refresh_from_db()
         logger.info(f"Agenda proposal accepted: '{item.title}' by {reviewed_by.user.email}")
         cls._proposal_notices_read(item)
-        if not im_abonnement:
+        if not im_abonnement and not aus_dem_ris:
             vorher = timezone.now()
             cls.notify_proposal_decided(item, reviewed_by, accepted=True)
             # Nur im Schatten geschrieben: nach dem bisherigen Weg, mit dem Zeitpunkt davor
@@ -1517,6 +1519,7 @@ class AgendaProposalService:
         from .models import FactionAgendaItem
 
         im_abonnement = ereignisse.aktiv()
+        aus_dem_ris = item.proposal_source == FactionAgendaItem.PROPOSAL_SOURCE_RIS
         with transaction.atomic():
             # Doppelter Klick oder zwei Genehmigende gleichzeitig: nur eine Entscheidung und eine Benachrichtigung
             current = (
@@ -1525,18 +1528,60 @@ class AgendaProposalService:
             if current is None or not current.reject_proposal(reviewed_by, reason):
                 return False
             # Mit WORK_NOTIFICATION_SUBSCRIPTION=aktiv benachrichtigt das Abonnement (Issue #529)
-            if im_abonnement:
+            if im_abonnement and not aus_dem_ris:
                 ereignisse.vorschlag_entschieden(current, reviewed_by, accepted=False)
 
         item.refresh_from_db()
         logger.info(f"Agenda proposal rejected: '{item.title}' by {reviewed_by.user.email}")
         cls._proposal_notices_read(item)
-        if not im_abonnement:
+        if not im_abonnement and not aus_dem_ris:
             vorher = timezone.now()
             cls.notify_proposal_decided(item, reviewed_by, accepted=False, reason=reason)
             # Nur im Schatten geschrieben: nach dem bisherigen Weg, mit dem Zeitpunkt davor
             ereignisse.vorschlag_entschieden(item, reviewed_by, accepted=False, occurred_at=vorher)
         return True
+
+    @classmethod
+    def decide_many(cls, meeting, items, reviewed_by, *, accepted: bool) -> int:
+        """
+        Mehrere Vorschläge einer Sitzung auf einmal aufnehmen oder ablehnen (Issue #1826), in der Reihenfolge von
+        ``items``. Vorschläge von Mitgliedern gehen den Weg der Einzelentscheidung (die vorschlagende Person bekommt
+        Bescheid); die aus dem RIS bekommen Platz und Nummer in einem Zug. Schon entschiedene zählen nicht mit.
+        """
+        from django.db import transaction
+
+        from . import agenda
+        from .models import FactionAgendaItem
+        from .regeln import pruefe_protokoll_offen
+
+        entscheiden = cls.accept_proposal if accepted else cls.reject_proposal
+        zahl = 0
+        with transaction.atomic():
+            agenda.lock_meeting(meeting)
+            if accepted:
+                pruefe_protokoll_offen(meeting)
+            offen = FactionAgendaItem.objects.select_for_update().filter(meeting=meeting, proposal_status="proposed")
+            je_id = offen.in_bulk([item.pk for item in items])
+            platz = agenda.next_order(meeting)
+            teile = set()
+            for item in (je_id[item.pk] for item in items if item.pk in je_id):
+                item.meeting = meeting
+                if item.proposal_source != FactionAgendaItem.PROPOSAL_SOURCE_RIS:
+                    zahl += bool(entscheiden(item, reviewed_by))
+                    platz = max(platz, agenda.next_order(meeting))
+                    continue
+                if not accepted:
+                    zahl += bool(item.reject_proposal(reviewed_by))
+                    continue
+                item.accept_proposal(reviewed_by)
+                item.order = platz
+                item.save(update_fields=["order"])
+                platz += 1
+                zahl += 1
+                teile.add(item.visibility)
+            for teil in teile:
+                agenda.renumber(meeting, teil)
+        return zahl
 
     @classmethod
     def get_pending_proposals(cls, meeting):

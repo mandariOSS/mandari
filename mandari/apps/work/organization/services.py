@@ -2413,6 +2413,7 @@ FACTION_SETTINGS_FIELDS = frozenset(
         "first_agenda_title_no_previous",
         "first_agenda_description",
         "publish_protocols",
+        "ris_proposals",
     }
 )
 
@@ -2463,6 +2464,11 @@ def _apply_faction_settings(
     _apply_faction_fields(
         faction_settings, form, want, strict, before=faction_settings, meeting_reminder_in_form=meeting_reminder_in_form
     )
+
+    # Vorlagen automatisch vorschlagen (Issue #1826): Standard an, gilt für die ganze Organisation. Ein Formular ohne das
+    # Feld (Schnittstelle, Stand vor 0.16) ändert es nicht.
+    if (wanted is not None and "ris_proposals" in wanted) or (wanted is None and "ris_proposals" in form):
+        faction_settings["ris_proposals"] = form.get("ris_proposals") == "on"
 
     settings["faction"] = faction_settings
     organization.settings = settings
@@ -2611,8 +2617,8 @@ def _protokollkette_ordnen(organization: Organization, meeting_type: FactionMeet
 
 
 #: Felder, die eine Sitzungsart übersteuern kann (Issue #1240): alle der Einstellungsseite außer den öffentlichen
-#: Protokollen, die für die ganze Organisation gelten
-MEETING_TYPE_SETTINGS_FIELDS = FACTION_SETTINGS_FIELDS - {"publish_protocols"}
+#: Protokollen und den Vorschlägen aus dem RIS, die für die ganze Organisation gelten
+MEETING_TYPE_SETTINGS_FIELDS = FACTION_SETTINGS_FIELDS - {"publish_protocols", "ris_proposals"}
 
 
 def save_meeting_type_settings(

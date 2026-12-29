@@ -408,6 +408,18 @@ FAELLE: list[Fall] = [
         lambda w, i: FactionAgendaItem.objects.get(pk=i["item"]).proposal_status == "rejected",
     ),
     Fall(
+        tagesordnung.MEHRERE_ANNEHMEN,
+        lambda w: {**_m(w), "items": [str(_vorschlag(w).pk), str(_vorschlag(w).pk)]},
+        lambda w, i: ("sitzung", {"action": "accept_proposals", "item_ids": i["items"]}),
+        lambda w, i: FactionAgendaItem.objects.filter(pk__in=i["items"], proposal_status="active").count() == 2,
+    ),
+    Fall(
+        tagesordnung.MEHRERE_ABLEHNEN,
+        lambda w: {**_m(w), "items": [str(_vorschlag(w).pk), str(_vorschlag(w).pk)]},
+        lambda w, i: ("sitzung", {"action": "reject_proposals", "item_ids": i["items"]}),
+        lambda w, i: FactionAgendaItem.objects.filter(pk__in=i["items"], proposal_status="rejected").count() == 2,
+    ),
+    Fall(
         tagesordnung.ANTRAG_VERKNUEPFEN,
         _mit_antrag(verknuepft=False),
         _panel("link_motion", motion_id="{motion}"),

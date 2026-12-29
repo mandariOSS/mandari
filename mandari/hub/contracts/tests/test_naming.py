@@ -224,6 +224,8 @@ BEFEHLE = [
     "work.factionmeeting.approve_protocol",
     "work.factionmeeting.confirm_attendance",
     "work.factionmeeting.import_ris_items",
+    "work.factionmeeting.accept_proposals",
+    "work.factionmeeting.reject_proposals",
     "work.factionattendance.respond",
     "work.factionattendance.check_in",
     "work.factionattendance.check_out",

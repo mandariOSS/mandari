@@ -58,24 +58,33 @@ MAX_JE_ART: Final = 300
 REIHE_DAUER_VORGABE: Final = 120
 
 
-def eigene_gremien(organization: Any, membership: Any) -> set[Any]:
+def gremien_der_organisation(organization: Any) -> set[Any]:
     """
-    Gremien, die im Kalender als „eigene“ gelten (Issue #1548): die zugewiesenen Gremien aller aktiven Mitglieder
-    (Einstellungen › Mitglieder), die Gremien, in denen eine mit einem Konto verknüpfte Person derzeit sitzt, die an
-    der Organisation verknüpften Gremien und die Gremien, denen das Mitglied selbst folgt (Profil › Meine Gremien).
-    Vier Abfragen; leer, wenn nichts davon gepflegt ist.
+    Gremien, in denen die Organisation vertreten ist: die zugewiesenen Gremien aller aktiven Mitglieder (Einstellungen
+    › Mitglieder), die Gremien, in denen eine mit einem Konto verknüpfte Person derzeit sitzt, und die an der
+    Organisation verknüpften Gremien. Drei Abfragen; leer, wenn nichts davon gepflegt ist.
     """
     from apps.tenants.models import Membership
     from hub.ris import selectors as ris
 
-    if organization is None or membership is None:
-        return set()
     aktive = Membership.objects.filter(organization=organization, is_active=True, is_guest=False)
     ids: set[Any] = set(
         aktive.filter(oparl_committees__isnull=False).values_list("oparl_committees", flat=True).distinct()
     )
     ids |= ris.current_organization_ids_of_persons(aktive.exclude(oparl_person=None).values("oparl_person"))
     ids |= set(organization.oparl_organizations.values_list("pk", flat=True))
+    return ids
+
+
+def eigene_gremien(organization: Any, membership: Any) -> set[Any]:
+    """
+    Gremien, die im Kalender als „eigene“ gelten (Issue #1548): die der Organisation (:func:`gremien_der_organisation`)
+    und die Gremien, denen das Mitglied selbst folgt (Profil › Meine Gremien). Vier Abfragen; leer, wenn nichts davon
+    gepflegt ist.
+    """
+    if organization is None or membership is None:
+        return set()
+    ids = gremien_der_organisation(organization)
     ids |= set(membership.followed_organizations.values_list("pk", flat=True))
     return ids
 

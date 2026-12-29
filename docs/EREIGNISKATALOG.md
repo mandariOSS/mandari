@@ -420,6 +420,7 @@ die diese Person nennen, im Journal geleert.
 | `work.factionattendance.check_out` | Befehl | 1 | `apps.work` | personenbezogen | Gehen eintragen |
 | `work.factionattendance.record` | Befehl | 1 | `apps.work` | personenbezogen | Anwesenheit in der laufenden Sitzung erfassen |
 | `work.factionattendance.respond` | Befehl | 1 | `apps.work` | personenbezogen | Zur Fraktionssitzung zu- oder absagen |
+| `work.factionmeeting.accept_proposals` | Befehl | 1 | `apps.work` | nichtoeffentlich | Mehrere Vorschläge aufnehmen |
 | `work.factionmeeting.acknowledge_agenda_change` | Befehl | 1 | `apps.work` | intern | Änderung der Tagesordnung ohne E-Mail übernehmen |
 | `work.factionmeeting.approve_protocol` | Befehl | 1 | `apps.work` | intern | Protokoll einer Fraktionssitzung genehmigen |
 | `work.factionmeeting.assign_roles` | Befehl | 1 | `apps.work` | personenbezogen | Sitzungsleitung und Schriftführung festlegen |
@@ -434,6 +435,7 @@ die diese Person nennen, im Journal geleert.
 | `work.factionmeeting.invite` | Befehl | 1 | `apps.work` | intern | Zur Fraktionssitzung einladen |
 | `work.factionmeeting.invited` | Ereignis | 1 | `apps.work` | intern | Einladung zur Fraktionssitzung versendet |
 | `work.factionmeeting.protocol_approved` | Ereignis | 1 | `apps.work` | intern | Protokoll einer Fraktionssitzung genehmigt |
+| `work.factionmeeting.reject_proposals` | Befehl | 1 | `apps.work` | nichtoeffentlich | Mehrere Vorschläge ablehnen |
 | `work.factionmeeting.release_invitations` | Befehl | 1 | `apps.work` | intern | Einladungsversand freigeben |
 | `work.factionmeeting.remind_open` | Befehl | 1 | `apps.work` | intern | Eingeladene ohne Rückmeldung erinnern |
 | `work.factionmeeting.rescheduled` | Ereignis | 1 | `apps.work` | intern | Eingeladene Fraktionssitzung durch die Reihe geändert |
@@ -12604,6 +12606,31 @@ Beispiel 1:
 }
 ```
 
+### work.factionmeeting.accept_proposals v1
+
+**Mehrere Vorschläge aufnehmen.** Nimmt die gewählten Vorschläge einer Fraktionssitzung in der angegebenen Reihenfolge in die Tagesordnung auf, etwa Vorlagen aus dem Ratsinformationssystem. Recht in der Organisation: Tagesordnungspunkte genehmigen. Ein nichtöffentlicher Vorschlag unter ihnen braucht die Vereidigung (sonst 403). Die Quittung nennt die Zahl der entschiedenen Vorschläge (entschieden). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.factionmeeting.accept_proposals/v1.json`](../mandari/hub/contracts/schemas/work.factionmeeting.accept_proposals/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Fraktionssitzung. |
+| `items` | ja | Liste aus Zeichenkette (uuid) (1 bis 500 Einträge) | Kennungen der offenen Vorschläge dieser Sitzung. Unbekannte und schon entschiedene bleiben außer Acht. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "items": [
+    "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d"
+  ]
+}
+```
+
 ### work.factionmeeting.acknowledge_agenda_change v1
 
 **Änderung der Tagesordnung ohne E-Mail übernehmen.** Änderungen der Tagesordnung nach dem Versand gelten ohne Aktualisierung als erledigt, bis zur nächsten Änderung. Recht in der Organisation: Einladungen versenden. Handler: apps.work.
@@ -12937,6 +12964,31 @@ Beispiel 1:
 ```json
 {
   "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c"
+}
+```
+
+### work.factionmeeting.reject_proposals v1
+
+**Mehrere Vorschläge ablehnen.** Lehnt die gewählten Vorschläge einer Fraktionssitzung ab. Abgelehnte Vorlagen aus dem Ratsinformationssystem schlägt Work nicht noch einmal vor. Recht in der Organisation: Tagesordnungspunkte genehmigen. Ein nichtöffentlicher Vorschlag unter ihnen braucht die Vereidigung (sonst 403). Die Quittung nennt die Zahl der entschiedenen Vorschläge (entschieden). Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.factionmeeting.reject_proposals/v1.json`](../mandari/hub/contracts/schemas/work.factionmeeting.reject_proposals/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Fraktionssitzung. |
+| `items` | ja | Liste aus Zeichenkette (uuid) (1 bis 500 Einträge) | Kennungen der offenen Vorschläge dieser Sitzung. Unbekannte und schon entschiedene bleiben außer Acht. |
+
+Beispiel 1:
+
+```json
+{
+  "meeting": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
+  "items": [
+    "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d"
+  ]
 }
 ```
 
@@ -14691,7 +14743,7 @@ Beispiel 1:
 
 | Feld | Pflicht | Typ | Beschreibung |
 |---|---|---|---|
-| `fields` | nein | Liste aus Code: `agenda_reminder_enabled`, `agenda_reminder_hours`, `auto_create_approval_item`, `auto_lock_protocol_on_complete`, `first_agenda_description`, `first_agenda_title_no_previous`, `first_agenda_title_with_previous`, `invitation_dispatch`, `invitation_lead_hours`, `invitation_mode`, `link_previous_meeting`, `meeting_reminder_enabled`, `meeting_reminder_hours`, `protocol_dispatch`, `protocol_dispatch_delay_hours`, `protocol_revision_safe`, `publish_protocols`, `quorum_rule`, `require_protocol_approval` (0 bis 19 Einträge) | Nur diese Einstellungen speichern (sofort speichern je Abschnitt); ohne Angabe alle. |
+| `fields` | nein | Liste aus Code: `agenda_reminder_enabled`, `agenda_reminder_hours`, `auto_create_approval_item`, `auto_lock_protocol_on_complete`, `first_agenda_description`, `first_agenda_title_no_previous`, `first_agenda_title_with_previous`, `invitation_dispatch`, `invitation_lead_hours`, `invitation_mode`, `link_previous_meeting`, `meeting_reminder_enabled`, `meeting_reminder_hours`, `protocol_dispatch`, `protocol_dispatch_delay_hours`, `protocol_revision_safe`, `publish_protocols`, `quorum_rule`, `require_protocol_approval`, `ris_proposals` (0 bis 19 Einträge) | Nur diese Einstellungen speichern (sofort speichern je Abschnitt); ohne Angabe alle. |
 | `invitation_mode` | nein | Code: `opt_in`, `opt_out` | opt_in (Zusage nötig) oder opt_out (Absage nötig). |
 | `invitation_dispatch` | nein | Code: `automatic`, `approval` | automatic oder approval (nach Freigabe). |
 | `invitation_lead_hours` | nein | Ganzzahl (-100000 bis 100000) | Stunden vor Beginn (1 bis 1440). |
@@ -14711,6 +14763,7 @@ Beispiel 1:
 | `first_agenda_title_with_previous` | nein | Zeichenkette (höchstens 500 Zeichen) | Mit Platzhaltern wie {datum_letzte_sitzung}. |
 | `first_agenda_title_no_previous` | nein | Zeichenkette (höchstens 500 Zeichen) | Titel. |
 | `first_agenda_description` | nein | Zeichenkette (höchstens 10000 Zeichen) | Beschreibung. |
+| `ris_proposals` | nein | Wahrheitswert | Vorlagen aus den Gremien der Fraktion als Vorschläge in die nächste Fraktionssitzung legen. Fehlt das Feld ohne fields, bleibt die Einstellung. |
 
 Beispiel 1:
 

@@ -36,6 +36,11 @@ class WorkConfig(AppConfig):
 
         kette.register()
 
+        # Vorlagen aus dem RIS für eine neu angelegte Fraktionssitzung vorschlagen (Issue #1826)
+        from apps.work.faction import ris_vorschlaege
+
+        ris_vorschlaege.register()
+
         # Dokument-Freigaben beim Entfernen einer Mitgliedschaft aufräumen
         from apps.work.motions import signals as motion_signals
 
