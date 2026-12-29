@@ -29,7 +29,7 @@ from hub.ris import selectors as ris_selectors
 
 from ..models import OParlBody
 from ..services import feed_eintraege as ereignisse
-from ..services import feeds, stadtteile, stadtteilseiten, vorgangsauswahl
+from ..services import feeds, mitreden, stadtteile, stadtteilseiten, vorgangsauswahl
 from ..services.indexierung import NOINDEX_FOLLOW
 from ..services.stadtteilseiten import Stadtteil
 from ..services.vorgangsauswahl import Verweis
@@ -81,10 +81,11 @@ def portal_district(request: HttpRequest, slug: str, stadtteil: str) -> HttpResp
     )
     gremium = stadtteilseiten.bezirksgremium(body, gebiet)
     sitzungen: list[Any] = []
+    hinweis: mitreden.Hinweis | None = None
     if gremium is not None:
-        sitzungen = list(
-            ris_selectors.public_meetings_of_organizations([gremium], starts_from=jetzt, include_cancelled=False)[:3]
-        )
+        naechste = ris_selectors.public_meetings_of_organizations([gremium], starts_from=jetzt, include_cancelled=False)
+        sitzungen = list(naechste.prefetch_related("organizations")[:3])
+        hinweis = mitreden.am_gremium(body, gremium.pk, sitzungen, jetzt)
     seo = get_district_seo(request, body, gebiet.name, inhalt.anzahl)
     if verweis.anzahl < stadtteilseiten.MIN_FUER_INDEX or inhalt.seite.number > 1:
         seo.robots = NOINDEX_FOLLOW
@@ -95,6 +96,8 @@ def portal_district(request: HttpRequest, slug: str, stadtteil: str) -> HttpResp
         "inhalt": inhalt,
         "gremium": gremium,
         "sitzungen": sitzungen,
+        # Einwohnerfragestunden des Gremiums (Issue #2034)
+        "mitreden": hinweis,
         "zeitraum_monate": vorgangsauswahl.ZEITRAUM_MONATE,
         "karte": {
             "center": [lat, lon],
@@ -133,7 +136,7 @@ def portal_district_feed(request: HttpRequest, slug: str, stadtteil: str) -> Htt
             _basis() + reverse(f"{_NAMESPACE}:portal_district_feed", kwargs=adresse),
             feeds.kennung("feed", "stadtteil", body.pk, gebiet.slug),
             f"{gebiet.name} – {name}",
-            f"Neue Vorgänge aus {gebiet.name} und Ergebnisse ihrer Beratungen in {name}.",
+            f"Neue Vorgänge aus {gebiet.name} und Ergebnisse ihrer Beratungen {body.ortsangabe}.",
             _basis() + reverse(f"{_NAMESPACE}:portal_district", kwargs=adresse),
             ereignisse.vorgaenge_eintraege(
                 _neueste_und_beratene(auswahl, [body.pk]), ereignisse.Adressen(_basis()), body_slug=body.slug or ""

@@ -20,7 +20,7 @@ from hub.ris import selectors as ris_selectors
 
 from .. import publication
 from ..navigation import KOMMUNEN_LISTEN
-from ..services import sitemaps, stadtteilseiten, themenseiten
+from ..services import mitreden, sitemaps, stadtteilseiten, themenseiten
 
 # =============================================================================
 # SEO: robots.txt und Sitemaps
@@ -214,7 +214,8 @@ class _Urlset:
 def body_sitemap(request, body_slug):
     """
     Grund-Sitemap einer Kommune: Stadtseite, ihre Listen (Sitzungen, Vorgänge, Gremien, Personen; Issue #939),
-    Stadtteile (Issue #2030), Themen (Issue #2032), Gremien, Personen mit laufender Mitgliedschaft und Ratsfragen.
+    Stadtteile (Issue #2030), Themen (Issue #2032), „Mitreden“ (Issue #2034), Gremien, Personen mit laufender
+    Mitgliedschaft und Ratsfragen.
 
     Vorgänge und Sitzungen stehen in eigenen, nummerierten Dateien (``body_sitemap_seite``, Issue #914).
     """
@@ -244,6 +245,8 @@ def body_sitemap(request, body_slug):
         for gebiet in gebiete:
             seite = reverse("insight_core:insight:portal_district", kwargs={**adresse, "stadtteil": gebiet.slug})
             urlset.add(seite, None, "daily", "0.7")
+        if mitreden_seite := mitreden.adresse(body):
+            urlset.add(mitreden_seite, None, "weekly", "0.6")
         gewaehlt = themenseiten.verweise(body, rechnen=False)
         if gewaehlt:
             uebersicht = reverse("insight_core:insight:portal_topic_list", kwargs={"slug": body.slug})

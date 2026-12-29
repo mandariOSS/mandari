@@ -1,4 +1,4 @@
-# Bürgerportal: Kommunenwechsel, Fraktionen, Ratsfragen, Personenfotos, Suche, Stand der Anträge, E-Mail bei Neuem, Stadtteile, Themen
+# Bürgerportal: Kommunenwechsel, Fraktionen, Ratsfragen, Personenfotos, Suche, Stand der Anträge, E-Mail bei Neuem, Stadtteile, Themen, Mitreden
 
 Kleinere Funktionen des Bürgerportals (mandari Insight). Verortung und Karten stehen in [INSIGHT_GEO.md](INSIGHT_GEO.md),
 der KI-Assistent in [KI.md](KI.md), Live-Übertragungen in [LIVE_UEBERTRAGUNG.md](LIVE_UEBERTRAGUNG.md).
@@ -430,3 +430,35 @@ Schalter gibt es nicht.
 **Zeitplan und Suchmaschinen:** wie bei den Stadtteilen. `themen_zuordnen` rechnet stündlich und merkt sich nur Kennungen,
 die Seiten lesen frisch über die öffentlichen Selektoren. In der Sitemap stehen die Themen mit eigener Seite, Folgeseiten
 tragen `noindex`.
+
+## 10. Mitreden
+
+Issue #2034 · Code: `insight_core/services/mitreden.py`, `views/participation.py`
+
+`/insight/k/<slug>/mitreden/` nennt zwei Wege: die nächsten Sitzungen mit Einwohnerfragestunde und das Recht auf
+Anregungen und Beschwerden. Dorthin führen der Seitenfuß der Kommune, eine Sitzung mit Einwohnerfragestunde, der Verlauf
+eines Vorgangs, der in einer solchen Sitzung beraten wird, und die Seite eines Stadtteils. Die Texte nennen Wege und
+fordern zu nichts auf.
+
+**Einwohnerfragestunde:** Es gibt keine gepflegte Angabe, mandari liest sie aus den Tagesordnungen. `ist_fragestunde`
+erkennt den Punkt am Titel; einzelne Einwohnerfragen („Einwohnerfrage: Radweg am Fluss“) und Fragestunden der
+Ratsmitglieder zählen nicht.
+
+- Steht die Tagesordnung fest, gilt nur sie: „Einwohnerfragestunde: TOP 2“ oder nichts.
+- Vorher heißt es „in der Regel“, wenn das Gremium den Punkt in den letzten 24 Monaten in mindestens drei von vier
+  Sitzungen hatte (ab drei Sitzungen mit Tagesordnung, die letzte höchstens ein Jahr her).
+- Auch eine Tagesordnung nur aus nichtöffentlichen Punkten liegt vor; dann gilt „in der Regel“ nicht mehr.
+
+Rückblickend an Dortmund, Neuss und dem Rhein-Kreis Neuss geprüft: Von 151 Ankündigungen waren 2 falsch, verpasst wurde
+keine. Nur die letzten vier Sitzungen zu zählen, ist nicht genauer.
+
+`fragestunden_zaehlen` rechnet das alle sechs Stunden je Kommune und merkt sich auch, bis wann eine Einwohnerfragestunde
+angesetzt ist. Andere Seiten lesen nur diesen Stand und zeigen vor dem ersten Lauf keinen Hinweis. Wer fragen darf und
+ob die Frage vorher eingereicht werden muss, regelt die Geschäftsordnung; das steht so auf der Seite.
+
+**Anregungen und Beschwerden:** `anregungsweg` wählt den Text nach dem Gemeindeschlüssel, nur für Länder, deren Gesetz im
+Wortlaut geprüft ist: Nordrhein-Westfalen (§ 24 GO, § 21 KrO) und Niedersachsen (§ 34 NKomVG), Stand Dezember 2026.
+Für andere Länder fehlt der Abschnitt. **Ein Land ergänzen:** das Gesetz an der amtlichen Fundstelle lesen, Kreis und
+Gemeinde unterscheiden, die Fundstelle verlinken und den Fall in `test_anregungsweg_nach_landesrecht` aufnehmen.
+
+Ohne beide Angaben gibt es die Seite nicht (404), und nichts verlinkt dorthin.

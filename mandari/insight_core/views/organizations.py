@@ -88,8 +88,7 @@ class OrganizationListView(FilterInAdresseMixin, ActiveBodyRequiredMixin, Begren
             "organization_list",
             title="Gremien & Ausschüsse",
             description=(
-                f"Alle Gremien, Ausschüsse und Fraktionen in {body.get_display_name()} mit Mitgliedern und "
-                "Sitzungen im Überblick."
+                f"Alle Gremien, Ausschüsse und Fraktionen {body.ortsangabe} mit Mitgliedern und Sitzungen im Überblick."
                 if body
                 else "Alle Gremien, Ausschüsse und Fraktionen mit Mitgliedern und Sitzungen im Überblick."
             ),

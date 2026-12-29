@@ -23,6 +23,9 @@
                 {% if not insight_portal %}
                 <li><a href="{% url 'insight_core:insight:kommunen' %}" class="hover:text-foreground underline-offset-4 hover:underline">Kommune wählen</a></li>
                 {% endif %}
+                {% if page_body_mitreden %}
+                <li><a href="{{ page_body_mitreden }}" class="hover:text-foreground underline-offset-4 hover:underline">Mitreden</a></li>
+                {% endif %}
                 <li><a href="{% url 'insight_core:insight:saved' %}" class="hover:text-foreground underline-offset-4 hover:underline">Gespeichert</a></li>
                 {% if insight_subscriptions_enabled %}
                 <li><a href="{% url 'insight_core:insight:notifications' %}" class="hover:text-foreground underline-offset-4 hover:underline">Benachrichtigungen</a></li>

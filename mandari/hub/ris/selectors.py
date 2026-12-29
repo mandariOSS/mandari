@@ -2193,6 +2193,30 @@ def _public_agenda_items_of_meeting() -> QuerySet[OParlAgendaItem]:
     return OParlAgendaItem.objects.filter(meeting=OuterRef("pk"), public=True, deleted=False)
 
 
+def with_public_agenda(meetings: QuerySet[OParlMeeting]) -> QuerySet[OParlMeeting]:
+    """Nur Sitzungen mit veröffentlichter Tagesordnung (mindestens ein öffentlicher, nicht gelöschter Punkt)."""
+    return meetings.filter(Exists(_public_agenda_items_of_meeting()))
+
+
+def with_agenda(meetings: QuerySet[OParlMeeting]) -> QuerySet[OParlMeeting]:
+    """Nur Sitzungen, deren Tagesordnung vorliegt, auch wenn alle Punkte nichtöffentlich sind."""
+    return meetings.filter(Exists(OParlAgendaItem.objects.filter(meeting=OuterRef("pk"), deleted=False)))
+
+
+def public_agenda_items_titled(meetings: QuerySet[OParlMeeting], pattern: str) -> QuerySet[OParlAgendaItem]:
+    """
+    Öffentliche, nicht gelöschte Tagesordnungspunkte der Sitzungen, deren Titel zum regulären Ausdruck passt (Groß- und
+    Kleinschreibung gleich), in ihrer Reihenfolge; geladen sind nur Sitzung, Nummer und Titel (Issue #2034).
+    """
+    return (
+        OParlAgendaItem.objects.filter(
+            meeting__in=meetings.order_by().values("pk"), public=True, deleted=False, name__iregex=pattern
+        )
+        .only("meeting_id", "number", "name", "public")
+        .order_by("order", "number")
+    )
+
+
 def public_agenda_item_count() -> Coalesce:
     """Ausdruck je Sitzung: Zahl ihrer öffentlichen, nicht gelöschten Tagesordnungspunkte (0 ohne Punkte)."""
     zahl = _public_agenda_items_of_meeting().order_by().values("meeting").annotate(n=Count("pk")).values("n")[:1]

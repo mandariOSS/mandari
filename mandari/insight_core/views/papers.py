@@ -22,7 +22,15 @@ from hub.ris import selectors as ris_selectors
 from hub.ris.original import seite_im_ris
 
 from ..models import OParlBody, OParlPaper, VorgangUrheber
-from ..services import file_reconcile, fraktionskuerzel, kurzfassung, stadtteilseiten, themenseiten, vorgang_abo
+from ..services import (
+    file_reconcile,
+    fraktionskuerzel,
+    kurzfassung,
+    mitreden,
+    stadtteilseiten,
+    themenseiten,
+    vorgang_abo,
+)
 from ..services.vorgang_dokumente import dokumente_anhaengen
 from ..services.vorgang_urheber import (
     FraktionsAuswahl,
@@ -230,6 +238,8 @@ class PaperDetailView(DetailView):
         context["weg"] = weg_des_vorgangs(
             paper, consultations, status, dateien=context["files"], urheber=context["urheber"], now=now
         )
+        # Nächste Beratungen mit Einwohnerfragestunde und der Weg zur Seite „Mitreden“ (Issue #2034)
+        context["mitreden"] = mitreden.am_vorgang(paper.body, consultations, offen=context["weg"].offen, jetzt=now)
         # Gremium der Bezugsberatung als Angabe in der Dokumentansicht
         reference = status.upcoming or status.last
         context["viewer_committee"] = reference.get("organization_name") if reference else ""

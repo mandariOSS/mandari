@@ -18,6 +18,7 @@ from hub.ris import selectors as ris_selectors
 from .models import OParlBody
 from .navigation import KOMMUNEN_SEITEN, breadcrumb_area, more_area_listed, nav_area
 from .publication import DETAIL_PAGES, PORTAL_NAMESPACE, body_id_of
+from .services import mitreden
 from .services.neuigkeiten import mandari_version
 
 
@@ -297,6 +298,8 @@ def active_body(request: HttpRequest) -> dict[str, Any]:
         # leer für nicht gelistete Kommunen, die das Verzeichnis nicht nennt
         "page_body_oparl": (oparl_body := _oparl_body(page_body)),
         # Ziel von „Offene Daten“ im Fuß: die Übersicht, auf Seiten einer Kommune gleich deren Eintrag (Issue #1309)
+        # „Mitreden“ im Fuß (Issue #2034), nur wo die Kommune eine Seite hat; eine Cache-Abfrage, keine Datenbank
+        "page_body_mitreden": mitreden.adresse(page_body),
         "offene_daten_url": _offene_daten_url(page_body if oparl_body else None),
         "available_bodies": bodies,
         "show_all_bodies": show_all_bodies,

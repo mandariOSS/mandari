@@ -26,4 +26,11 @@ Kontext: weg (WegDesVorgangs).
         </c-insight.timeline-entry>
         {% endfor %}
     </c-insight.timeline>
+    {% if mitreden %}
+    {% comment %}Weg zum Mitreden (Issue #2034): Beratungen mit Einwohnerfragestunde, sonst nur der Verweis{% endcomment %}
+    <p class="mt-4 max-w-3xl text-[0.95rem] leading-relaxed text-gray-700 dark:text-gray-300" data-testid="vorgang-mitreden">
+        {% if mitreden.termine %}Mit Einwohnerfragestunde: {% for termin in mitreden.termine %}{{ termin.gremium }} am {{ termin.sitzung.start|date:"d.m.Y" }}{% if not termin.fragestunde.fest %} (in der Regel){% elif termin.fragestunde.nummer %} (TOP {{ termin.fragestunde.nummer }}){% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}.{% endif %}
+        <c-ui.textlink href="{{ mitreden.adresse }}">So können Sie mitreden</c-ui.textlink>
+    </p>
+    {% endif %}
 </section>
