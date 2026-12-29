@@ -171,7 +171,7 @@ jobs:
           docker run -d --name lasttest-elasticsearch --network host \
             -e discovery.type=single-node -e xpack.security.enabled=false -e xpack.ml.enabled=false \
             -e ES_JAVA_OPTS="-Xms1g -Xmx1g" \
-            docker.elastic.co/elasticsearch/elasticsearch:8.17.0
+            docker.elastic.co/elasticsearch/elasticsearch:8.19.27
 
       - name: Install system dependencies
         run: |

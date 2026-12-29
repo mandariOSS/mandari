@@ -2265,7 +2265,7 @@ spec:
         fsGroup: 1000
       containers:
         - name: elasticsearch
-          image: "docker.elastic.co/elasticsearch/elasticsearch:8.17.0"
+          image: "docker.elastic.co/elasticsearch/elasticsearch:8.19.27"
           imagePullPolicy: IfNotPresent
           env:
             # Ein-Knoten-Betrieb ohne Authentifizierung; nur clusterintern erreichbar.
