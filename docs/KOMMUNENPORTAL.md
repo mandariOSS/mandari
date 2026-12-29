@@ -55,8 +55,8 @@ Der Hinweis auf mandari und der Link auf den Quellcode im Fuß bleiben (AGPL-3.0
 ## 3. Vorschlag aus der Website
 
 `mandari/insight_core/services/designvorschlag.py` holt im Worker die Startseite, höchstens sechs Stylesheets und zwei
-Bilder, mit einer Sekunde Abstand und nur von öffentlichen Adressen. Es zählt die Farben nach ihrer Rolle (Knöpfe,
-Links, Kopf, Fuß), lässt Grautöne und die Vorgabefarben verbreiteter Baukästen weg und sucht die Pflichtlinks nach ihrem
+Bilder, mit einer Sekunde Abstand, samt Weiterleitungen höchstens zwölf Anfragen und nur von öffentlichen Adressen. Es
+zählt die Farben nach ihrer Rolle (Knöpfe, Links, Kopf, Fuß), lässt Grautöne und die Vorgabefarben verbreiteter Baukästen weg und sucht die Pflichtlinks nach ihrem
 Text. Der Vorschlag ist ein Ausgangspunkt und keine Kopie der Website; übernommen wird er nur in ein Portal, das noch
 nicht freigeschaltet ist. Liefert mandari die Schrift der Website nicht mit, nennt der Vorschlag sie beim Namen.
 

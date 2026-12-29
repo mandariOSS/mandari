@@ -61,6 +61,13 @@ export const insightShell = defineComponent(() => ({
     this.$nextTick(() => (this.$refs.mehrButton as HTMLElement | undefined)?.focus())
   },
 
+  /** Escape im Aufklappmenü der Kopfleiste: schließen und den Fokus an „Mehr“ zurückgeben. */
+  closeKopfMehr() {
+    if (!this.kopfMehrOffen) return
+    this.kopfMehrOffen = false
+    this.$nextTick(() => (this.$refs.kopfMehrButton as HTMLElement | undefined)?.focus())
+  },
+
   openCityModal() {
     // Aus dem Blatt „Mehr“ heraus: erst das Blatt schließen, sonst liegen zwei Dialoge übereinander. Den Fokus ins
     // Suchfeld setzt der Kommunenwechsel selbst (frontend/alpine/kommunen-wahl.ts).

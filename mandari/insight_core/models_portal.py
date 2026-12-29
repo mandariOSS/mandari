@@ -347,10 +347,13 @@ class Kommunenportal(models.Model):
             raise ValidationError(fehler)
 
     def save(self, *args: Any, **kwargs: Any) -> None:
-        super().save(*args, **kwargs)
         from .kommunenportal import vergessen
 
-        vergessen(self.body_id)
+        # Wechselt das Portal die Kommune, gilt auch der Stand der bisherigen nicht mehr
+        bisher = type(self).objects.filter(pk=self.pk).values_list("body_id", flat=True).first()
+        super().save(*args, **kwargs)
+        for body_id in {bisher, self.body_id} - {None}:
+            vergessen(body_id)
 
     def delete(self, *args: Any, **kwargs: Any) -> Any:
         from .kommunenportal import vergessen

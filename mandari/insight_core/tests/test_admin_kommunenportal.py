@@ -12,6 +12,7 @@ from django.forms.models import model_to_dict
 from django.test import Client
 from django.urls import reverse
 
+from apps.common.admin_mixins import confirm_before_change
 from apps.common.tests.factories import UserFactory
 from insight_core.admin_portal import KommunenportalForm
 from insight_core.models import Kommunenportal, OParlBody, OParlSource
@@ -126,3 +127,21 @@ def test_vorschlag_uebernehmen_nur_vor_der_freischaltung(verwaltung: Client, por
     verwaltung.post(url)
     portal.refresh_from_db()
     assert portal.farbe == "#a3195b"
+
+
+def test_inzwischen_freigeschaltetes_portal_meldet_sich(
+    verwaltung: Client, portal: Kommunenportal, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Zwischen Prüfung und Übernahme schaltet jemand frei: eine Meldung, kein Serverfehler."""
+    portal.vorschlag = {"felder": {"farbe": "#a3195b"}, "hinweise": []}
+    portal.save()
+
+    def dazwischen_freischalten(*args: Any, **kwargs: Any) -> Any:
+        Kommunenportal.objects.filter(pk=portal.pk).update(aktiv=True)
+        return confirm_before_change(*args, **kwargs)
+
+    monkeypatch.setattr("insight_core.admin_portal.confirm_before_change", dazwischen_freischalten)
+    antwort = verwaltung.post(_url("vorschlag_uebernehmen", portal), follow=True)
+    assert "Das Portal ist inzwischen freigeschaltet" in antwort.content.decode()
+    portal.refresh_from_db()
+    assert portal.farbe == ""

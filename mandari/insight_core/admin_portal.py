@@ -275,6 +275,13 @@ class KommunenportalAdmin(ModelAdmin):  # type: ignore[misc]  # unfold ist nicht
         )
         if bestaetigung is not None:
             return bestaetigung
-        geaendert = designvorschlag.uebernehmen(portal)
+        try:
+            geaendert = designvorschlag.uebernehmen(portal)
+        except (ValueError, forms.ValidationError):
+            messages.error(
+                request,
+                "Nicht übernommen: Das Portal ist inzwischen freigeschaltet, oder der Vorschlag passt nicht mehr.",
+            )
+            return redirect(zurueck)
         messages.success(request, f"{len(geaendert)} Angaben übernommen. Die Vorschau zeigt das Ergebnis.")
         return redirect(zurueck)

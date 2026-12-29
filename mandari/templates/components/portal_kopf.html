@@ -62,8 +62,8 @@ lg; am Handy gelten Kopfzeile und Leiste unten wie im gemeinsamen Portal. Farben
                 <li><a href="{{ ziel.href }}"{% if ziel.rel %} rel="{{ ziel.rel }}"{% endif %} class="portal-bereich"{% if ziel.bereich == insight_area %} aria-current="page"{% endif %}>{{ ziel.name }}</a></li>
                 {% endfor %}
                 {% if insight_menue.kopf_mehr %}
-                <li class="relative" @click.outside="kopfMehrOffen = false" @keydown.escape="kopfMehrOffen = false">
-                    <button type="button" class="portal-bereich" @click="kopfMehrOffen = !kopfMehrOffen" :aria-expanded="kopfMehrOffen.toString()" aria-expanded="false" aria-controls="portal-mehr">
+                <li class="relative" @click.outside="kopfMehrOffen = false" @keydown.escape="closeKopfMehr">
+                    <button type="button" x-ref="kopfMehrButton" class="portal-bereich" @click="kopfMehrOffen = !kopfMehrOffen" :aria-expanded="kopfMehrOffen.toString()" aria-expanded="false" aria-controls="portal-mehr">
                         Mehr<i data-lucide="chevron-down" class="size-4" aria-hidden="true"></i>
                     </button>
                     <ul id="portal-mehr" x-show="kopfMehrOffen" x-cloak class="portal-aufklapper absolute left-0 top-full z-50 min-w-48 rounded-md border bg-popover p-1 shadow-md">

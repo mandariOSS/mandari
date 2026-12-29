@@ -9,12 +9,13 @@ Vorschau. Ein freigeschaltetes Portal ändert er nie.
 
 Abruf: Eine Person stößt ihn im Admin an, der Auftrag läuft im Worker (``insight_core.background_tasks``). Er holt eine
 Seite, höchstens ``MAX_STILE`` Stylesheets und zwei Bilder, mit der Kennung von mandari, höchstens eine Anfrage je
-Sekunde und nur von öffentlichen Adressen (``safe_fetch``, streng). Fremdes HTML und CSS wird nur gelesen, nie
-ausgeliefert; ein SVG-Logo mit aktiven Inhalten fällt weg.
+Sekunde, zusammen mit Weiterleitungen höchstens ``MAX_ANFRAGEN`` und nur von öffentlichen Adressen (``safe_fetch``,
+streng). Fremdes HTML und CSS wird nur gelesen, nie ausgeliefert; ein SVG-Logo mit aktiven Inhalten fällt weg.
 """
 
 from __future__ import annotations
 
+import html
 import logging
 import re
 import time
@@ -23,13 +24,17 @@ from collections.abc import Callable, Collection, Iterator
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from io import BytesIO
+from itertools import islice
 from pathlib import PurePosixPath
 from typing import Any, Final
 from urllib.parse import urldefrag, urljoin, urlsplit
 
 import httpx
+from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
+from django.core.validators import URLValidator
+from django.db import transaction
 from django.utils import timezone
 
 from apps.common import schriften
@@ -37,33 +42,68 @@ from apps.common import schriften
 from ..farbskala import hex_zu_rgb, leuchtdichte
 from ..models_portal import ORDNER, Kommunenportal
 from .robots import USER_AGENT
-from .safe_fetch import TooLargeError, guarded_client
+from .safe_fetch import DeadlineExceededError, TooLargeError, guarded_client
 
 logger = logging.getLogger(__name__)
 
 MAX_STILE: Final = 6
+#: Startseite, Stylesheets und Bilder, dazu Spielraum für Weiterleitungen (etwa auf ``www.``)
+MAX_ANFRAGEN: Final = 12
+MAX_WEITERLEITUNGEN: Final = 5
 MAX_BYTES: Final = 2 * 1024 * 1024
 MAX_BILD_BYTES: Final = 1024 * 1024
 GESAMT_SEKUNDEN: Final = 60.0
 PAUSE_SEKUNDEN: Final = 1.0
-_TIMEOUT: Final = httpx.Timeout(connect=5.0, read=15.0, write=5.0, pool=5.0)
+_TIMEOUTS: Final = {"connect": 5.0, "read": 15.0, "write": 5.0, "pool": 5.0}
+#: Grenzen beim Lesen: Regeln insgesamt und Zeichen je Angabe
+MAX_REGELN: Final = 30_000
+MAX_WERT: Final = 500
 
-_BILDARTEN: Final = {
+#: Bildarten je Verwendung, passend zu den Dateiarten, die das Feld am Portal annimmt
+_LOGOARTEN: Final = {
     "image/svg+xml": ".svg",
     "image/png": ".png",
     "image/jpeg": ".jpg",
     "image/webp": ".webp",
 }
+_SYMBOLARTEN: Final = {
+    "image/svg+xml": ".svg",
+    "image/png": ".png",
+    "image/x-icon": ".ico",
+    "image/vnd.microsoft.icon": ".ico",
+}
 _AKTIVES_SVG: Final = re.compile(
-    rb"<\s*(script|foreignobject|iframe|embed|object|handler)|\son[a-z]+\s*=|javascript:|<!entity|"
-    rb"(?:href|src)\s*=\s*[\"']\s*(?!#|data:image/)",
+    r"<\s*(?:[\w.-]+:)?(script|foreignobject|iframe|embed|object|handler)\b|\son[a-z]+\s*=|javascript:|<!entity|"
+    r"(?:href|src)\s*=\s*[\"']\s*(?!#|data:image/)",
     re.IGNORECASE,
 )
+_KODIERUNG: Final = re.compile(r"\s*<\?xml[^>]*?\sencoding\s*=\s*[\"']([^\"']*)", re.IGNORECASE)
+#: Kodierungen, die die Prüfung genauso liest wie der Browser; ältere Zeichenprogramme schreiben noch ISO-8859-1
+_SVG_KODIERUNGEN: Final = {
+    "utf-8": "utf-8-sig",
+    "us-ascii": "utf-8-sig",
+    "iso-8859-1": "latin-1",
+    "iso-8859-15": "latin-1",
+    "windows-1252": "latin-1",
+}
 
 
 def svg_ist_aktiv(inhalt: bytes) -> bool:
-    """Trägt ein SVG Skripte, eingebettete Dokumente oder Verweise nach außen? Dann ist es kein Logo für das Portal."""
-    return _AKTIVES_SVG.search(inhalt) is not None
+    """
+    Trägt ein SVG Skripte, eingebettete Dokumente oder Verweise nach außen? Dann ist es kein Logo für das Portal.
+
+    Ein SVG in einer anderen Kodierung (etwa UTF-16) gilt ebenfalls als aktiv: Die Prüfung läse sonst einen anderen Text
+    als der Browser.
+    """
+    angabe = _KODIERUNG.match(inhalt.removeprefix(b"\xef\xbb\xbf").decode("latin-1"))
+    kodierung = _SVG_KODIERUNGEN.get(angabe.group(1).strip().lower() if angabe else "utf-8")
+    if kodierung is None or b"\0" in inhalt:
+        return True
+    try:
+        text = inhalt.decode(kodierung)
+    except UnicodeDecodeError:
+        return True
+    return any(_AKTIVES_SVG.search(fassung) is not None for fassung in (text, html.unescape(text)))
 
 
 #: Linktext auf der Website → Feld des Portals
@@ -105,11 +145,9 @@ _LINK: Final = re.compile(r"(^|[\s,>])a(?![\w-])", re.IGNORECASE)
 _GRUNDTEXT: Final = re.compile(r"(^|,)\s*(html|body|:root|\*)\s*(,|$)", re.IGNORECASE)
 _UEBERSCHRIFT: Final = re.compile(r"(^|[\s,])h[1-3](?![\w-])", re.IGNORECASE)
 
-_REGEL: Final = re.compile(r"([^{}]+)\{([^{}]*)\}")
-_KOMMENTAR: Final = re.compile(r"/\*.*?\*/", re.DOTALL)
-_VARIABLE: Final = re.compile(r"var\(\s*(--[\w-]+)\s*(?:,\s*([^()]*))?\)")
-_FARBWERT: Final = re.compile(r"#[0-9a-f]{3,8}\b|rgba?\([^)]*\)", re.IGNORECASE)
-_LAENGE: Final = re.compile(r"^([\d.]+)(px|rem|em|%)?")
+_VARIABLE: Final = re.compile(r"var\(\s*(--[\w-]+)\s*(?:,([^()]*))?\)")
+_FARBWERT: Final = re.compile(r"#[0-9a-f]{3,8}\b|rgba?\([^()]*\)", re.IGNORECASE)
+_LAENGE: Final = re.compile(r"^(\d+(?:\.\d+)?|\.\d+)(px|rem|em|%)?")
 
 
 @dataclass
@@ -225,26 +263,48 @@ def _abstand(a: str, b: str) -> float:
     return min(unterschied, 360 - unterschied)
 
 
+def _ohne_kommentare(css: str) -> str:
+    teile, stelle = [], 0
+    while (anfang := css.find("/*", stelle)) >= 0:
+        teile.append(css[stelle:anfang])
+        ende = css.find("*/", anfang + 2)
+        # Offener Kommentar: wie im Browser gehört der Rest dazu
+        stelle = ende + 2 if ende >= 0 else len(css)
+    return "".join([*teile, css[stelle:]])
+
+
 def _regeln(css: str) -> Iterator[tuple[str, dict[str, str]]]:
-    """Regeln mit ihren Angaben, auch aus ``@media``-Blöcken; ``@font-face`` und Ähnliches bleiben außen vor."""
-    for auswahl, inhalt in _REGEL.findall(_KOMMENTAR.sub("", css)):
-        auswahl = auswahl.strip()
-        if auswahl.startswith("@"):
+    """
+    Regeln mit ihren Angaben, auch aus ``@media``-Blöcken; ``@font-face`` und Ähnliches bleiben außen vor.
+
+    Ein Durchgang über den Text, die Laufzeit wächst also nur mit seiner Länge. Angaben über ``MAX_WERT`` Zeichen
+    (eingebettete Bilder) fallen weg.
+    """
+    for block in _ohne_kommentare(css).split("}"):
+        davor, klammer, inhalt = block.rpartition("{")
+        # Vor der Auswahl können Angaben ohne Block stehen (``@charset "utf-8";``) oder die Klammer von ``@media``
+        auswahl = davor.rpartition("{")[2].rpartition(";")[2].strip()
+        if not klammer or not auswahl or auswahl.startswith("@"):
             continue
         angaben = {}
         for angabe in inhalt.split(";"):
             name, trenner, wert = angabe.partition(":")
-            if trenner:
+            if trenner and len(wert) <= MAX_WERT:
                 angaben[name.strip().lower()] = wert.replace("!important", "").strip()
         yield auswahl, angaben
 
 
 def _aufloesen(wert: str, variablen: dict[str, str]) -> str:
-    """``var(--x)`` durch den Wert der Variablen ersetzen, über höchstens fünf Stufen."""
+    """
+    ``var(--x)`` durch den Wert der Variablen ersetzen, über höchstens fünf Stufen; leer, wenn der Wert dabei über
+    ``MAX_WERT`` Zeichen wächst (Variablen, die sich gegenseitig einsetzen).
+    """
     for _ in range(5):
         if "var(" not in wert:
             break
         wert = _VARIABLE.sub(lambda t: variablen.get(t.group(1), (t.group(2) or "").strip()), wert)
+        if len(wert) > MAX_WERT:
+            return ""
     return wert
 
 
@@ -270,7 +330,7 @@ def _ecken(wert: str) -> str | None:
 
 def css_auswerten(css: str) -> _Funde:
     """Farben nach ihrer Rolle zählen (Marke, Kopf, Fuß), dazu Schriften und die Ecken der Knöpfe."""
-    regeln = list(_regeln(css))
+    regeln = list(islice(_regeln(css), MAX_REGELN))
     variablen = {name: wert for _, angaben in regeln for name, wert in angaben.items() if name.startswith("--")}
     funde = _Funde()
     for name, wert in variablen.items():
@@ -356,22 +416,34 @@ def _schrift(stapel: str) -> tuple[str, str]:
 # ---------------------------------------------------------------------------
 
 
-class _Abruf:
-    """Wenige Abrufe nacheinander, mit Abstand, Größen- und Gesamtzeitgrenze."""
+class AbrufgrenzeError(Exception):
+    """Zu viele Anfragen oder Weiterleitungen für einen Vorschlag."""
 
-    def __init__(self, transport: httpx.BaseTransport | None = None, schlafen: Callable[[float], None] = time.sleep):
+
+#: Womit ein Abruf scheitern kann, ohne dass es ein Fehler in mandari wäre
+ABRUFFEHLER: Final = (httpx.HTTPError, httpx.InvalidURL, TooLargeError, DeadlineExceededError, AbrufgrenzeError)
+
+
+class _Abruf:
+    """Wenige Abrufe nacheinander, mit Abstand, Größen- und Gesamtzeitgrenze; Weiterleitungen zählen mit."""
+
+    def __init__(
+        self,
+        transport: httpx.BaseTransport | None = None,
+        schlafen: Callable[[float], None] = time.sleep,
+        uhr: Callable[[], float] = time.monotonic,
+    ) -> None:
         extra: dict[str, Any] = {"transport": transport} if transport is not None else {}
         self._client = guarded_client(
             strict=True,
-            timeout=_TIMEOUT,
-            follow_redirects=True,
-            max_redirects=5,
+            follow_redirects=False,
             headers={"User-Agent": USER_AGENT, "Accept-Language": "de"},
             **extra,
         )
-        self._ende = time.monotonic() + GESAMT_SEKUNDEN
+        self._uhr = uhr
+        self._ende = uhr() + GESAMT_SEKUNDEN
         self._schlafen = schlafen
-        self._erster = True
+        self._anfragen = 0
 
     def __enter__(self) -> _Abruf:
         return self
@@ -380,39 +452,63 @@ class _Abruf:
         self._client.close()
 
     def holen(self, url: str, max_bytes: int = MAX_BYTES) -> tuple[bytes, str, str]:
-        """Inhalt, Art und endgültige Adresse; wirft ``httpx.HTTPError`` oder ``TooLargeError``."""
-        if not self._erster:
+        """Inhalt, Art und endgültige Adresse; wirft einen Fehler aus ``ABRUFFEHLER``."""
+        for _ in range(MAX_WEITERLEITUNGEN + 1):
+            zeitgrenzen = self._naechste_anfrage()
+            with self._client.stream("GET", url, timeout=zeitgrenzen) as antwort:
+                # Jede Weiterleitung ist eine eigene Anfrage: mit Abstand, gezählt und mit geprüftem Ziel
+                if antwort.next_request is not None:
+                    url = str(antwort.next_request.url)
+                    continue
+                antwort.raise_for_status()
+                puffer = BytesIO()
+                for stueck in antwort.iter_bytes():
+                    puffer.write(stueck)
+                    if puffer.tell() > max_bytes:
+                        raise TooLargeError
+                    self._restzeit()
+                art = antwort.headers.get("content-type", "").split(";")[0].strip().lower()
+                return puffer.getvalue(), art, str(antwort.url)
+        raise AbrufgrenzeError
+
+    def _naechste_anfrage(self) -> httpx.Timeout:
+        """Vor jeder Anfrage: zählen, Abstand halten und die Zeitgrenzen auf den Rest der Gesamtzeit kürzen."""
+        if self._anfragen >= MAX_ANFRAGEN:
+            raise AbrufgrenzeError
+        if self._anfragen:
+            self._restzeit(PAUSE_SEKUNDEN)
             self._schlafen(PAUSE_SEKUNDEN)
-        self._erster = False
-        with self._client.stream("GET", url) as antwort:
-            antwort.raise_for_status()
-            puffer = BytesIO()
-            for stueck in antwort.iter_bytes():
-                puffer.write(stueck)
-                if puffer.tell() > max_bytes or time.monotonic() > self._ende:
-                    raise TooLargeError
-            art = antwort.headers.get("content-type", "").split(";")[0].strip().lower()
-            return puffer.getvalue(), art, str(antwort.url)
+        self._anfragen += 1
+        rest = self._restzeit()
+        return httpx.Timeout(**{name: min(wert, rest) for name, wert in _TIMEOUTS.items()})
+
+    def _restzeit(self, bedarf: float = 0.0) -> float:
+        rest = self._ende - self._uhr()
+        if rest <= bedarf:
+            raise DeadlineExceededError
+        return rest
 
 
 def _versuchen(abruf: _Abruf, url: str, max_bytes: int = MAX_BYTES) -> tuple[bytes, str] | None:
     """Nebensächliches (Stylesheet, Bild) laden; scheitert es, geht es ohne weiter."""
     try:
         inhalt, art, _ = abruf.holen(url, max_bytes)
-    except (httpx.HTTPError, httpx.InvalidURL, TooLargeError) as fehler:
-        logger.info("Designvorschlag: %s nicht geladen (%s)", urlsplit(url).netloc, type(fehler).__name__)
+    except ABRUFFEHLER as fehler:
+        logger.info("Designvorschlag: %s nicht geladen (%s)", urlsplit(url).hostname, type(fehler).__name__)
         return None
     return inhalt, art
 
 
-def _bild_ablegen(abruf: _Abruf, portal: Kommunenportal, zweck: str, kandidaten: list[tuple[int, str]]) -> str:
+def _bild_ablegen(
+    abruf: _Abruf, portal: Kommunenportal, zweck: str, arten: dict[str, str], kandidaten: list[tuple[int, str]]
+) -> str:
     """Bestes Bild laden, prüfen und beim Portal ablegen; Rückgabe: Name in der Ablage oder leer."""
     for _, url in sorted(kandidaten, key=lambda k: -k[0])[:1]:
         geladen = _versuchen(abruf, url, MAX_BILD_BYTES)
         if geladen is None:
             continue
         inhalt, art = geladen
-        endung = _BILDARTEN.get(art)
+        endung = arten.get(art)
         if endung is None or (endung == ".svg" and svg_ist_aktiv(inhalt)):
             continue
         name = PurePosixPath(ORDNER) / "vorschlag" / f"{portal.pk}-{zweck}{endung}"
@@ -420,14 +516,20 @@ def _bild_ablegen(abruf: _Abruf, portal: Kommunenportal, zweck: str, kandidaten:
     return ""
 
 
+_ADRESSE: Final = URLValidator(schemes=["http", "https"])
+
+
 def _http(basis: str, ziel: str) -> str:
-    """Absolute http(s)-Adresse ohne Sprungmarke; leer für ``mailto:``, ``javascript:`` und Ähnliches."""
+    """
+    Absolute http(s)-Adresse ohne Sprungmarke; leer für ``mailto:``, ``javascript:`` und alles, was die Felder des
+    Portals nicht annehmen. Zugangsdaten in der Adresse sind nichts für einen öffentlichen Link.
+    """
     try:
-        url = urldefrag(urljoin(basis, ziel.strip())).url
-        teile = urlsplit(url)
-    except ValueError:
+        url = urldefrag(urljoin(basis, ziel.strip())).url.replace(" ", "%20")
+        _ADRESSE(url)
+        return url if len(url) <= 500 and urlsplit(url).username is None else ""
+    except (ValueError, ValidationError):
         return ""
-    return url if teile.scheme in ("http", "https") and teile.hostname and len(url) <= 500 else ""
 
 
 def erstellen(
@@ -442,7 +544,7 @@ def erstellen(
     try:
         with _Abruf(transport, schlafen) as abruf:
             _auswerten(abruf, portal, adresse, vorschlag)
-    except (httpx.HTTPError, httpx.InvalidURL, TooLargeError) as fehler:
+    except ABRUFFEHLER as fehler:
         logger.warning("Designvorschlag für %s gescheitert: %s", portal.body_id, type(fehler).__name__)
         vorschlag["hinweise"].append(
             "Die Website ließ sich nicht lesen. Bitte Adresse prüfen oder Werte von Hand eintragen."
@@ -480,8 +582,8 @@ def _auswerten(abruf: _Abruf, portal: Kommunenportal, adresse: str, vorschlag: d
         felder[feld] = next(
             (url for text, ziel in seite.links if muster.match(text) and (url := _http(basis, ziel))), ""
         )
-    felder["logo"] = _bild_ablegen(abruf, portal, "logo", _absolut(basis, seite.bilder))
-    felder["favicon"] = _bild_ablegen(abruf, portal, "symbol", _absolut(basis, seite.symbole))
+    felder["logo"] = _bild_ablegen(abruf, portal, "logo", _LOGOARTEN, _absolut(basis, seite.bilder))
+    felder["favicon"] = _bild_ablegen(abruf, portal, "symbol", _SYMBOLARTEN, _absolut(basis, seite.symbole))
     vorschlag["felder"] = {feld: wert for feld, wert in felder.items() if wert}
     if not haupt:
         vorschlag["hinweise"].append(
@@ -512,12 +614,16 @@ UEBERNEHMBAR: Final = (
 _NUR_LEERE: Final = frozenset({"logo", "favicon", *(feld for feld, _ in _LINKFELDER)})
 
 
+@transaction.atomic
 def uebernehmen(portal: Kommunenportal) -> list[str]:
     """
     Vorschlag in ein noch nicht freigeschaltetes Portal übernehmen; Rückgabe: Namen der geänderten Felder.
 
-    Wirft ``ValueError`` bei einem freigeschalteten Portal: Besucher:innen sollen keine ungeprüfte Änderung sehen.
+    Es gilt der Stand in der Datenbank, nicht der übergebene: Bis zur Bestätigung kann jemand das Portal freigeschaltet
+    oder etwas eingetragen haben. Wirft ``ValueError`` bei einem freigeschalteten Portal: Besucher:innen sollen keine
+    ungeprüfte Änderung sehen.
     """
+    portal = Kommunenportal.objects.select_for_update().get(pk=portal.pk)
     if portal.aktiv:
         raise ValueError("Das Portal ist freigeschaltet")
     felder = (portal.vorschlag or {}).get("felder", {})

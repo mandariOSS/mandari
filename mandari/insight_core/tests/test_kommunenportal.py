@@ -12,6 +12,7 @@ import pytest
 from django.core import signing
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
@@ -168,6 +169,44 @@ def test_aenderung_gilt_sofort(client: Client, kommune: OParlBody, ohne_wartezei
     assert "data-kommunenportal" not in _start(client, kommune)
 
 
+def test_gleichzeitig_gelesener_stand_ueberlebt_das_speichern_nicht(
+    kommune: OParlBody, ohne_wartezeit: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    portal = _portal(kommune, titel="Alt")
+    aufbereiten = kommunenportal.aus_portal
+
+    def dazwischen_speichern(gelesen: Kommunenportal, body: OParlBody) -> Any:
+        """Zwischen Lesen und Ablegen speichert jemand im Admin."""
+        monkeypatch.setattr(kommunenportal, "aus_portal", aufbereiten)
+        portal.titel = "Neu"
+        with ohne_wartezeit(execute=True):
+            portal.save()
+        return aufbereiten(gelesen, body)
+
+    monkeypatch.setattr(kommunenportal, "aus_portal", dazwischen_speichern)
+    erster = kommunenportal.laden(kommune)
+    assert erster is not None and erster.titel == "Alt", "diese Anfrage hatte schon gelesen"
+    zweiter = kommunenportal.laden(kommune)
+    assert zweiter is not None and zweiter.titel == "Neu"
+
+
+def test_wechsel_der_kommune_gilt_sofort_fuer_beide(kommune: OParlBody, ohne_wartezeit: Any) -> None:
+    andere = _kommune("Nachbarstadt", "nachbarstadt")
+    portal = _portal(kommune, titel="Ratsinformationen")
+    assert kommunenportal.laden(kommune) is not None and kommunenportal.laden(andere) is None
+    portal.body = andere
+    with ohne_wartezeit(execute=True):
+        portal.save()
+    assert kommunenportal.laden(kommune) is None and kommunenportal.laden(andere) is not None
+
+
+def test_dunkles_logo_auch_ohne_helles(client: Client, kommune: OParlBody, settings: Any, tmp_path: Any) -> None:
+    settings.MEDIA_ROOT = tmp_path
+    _portal(kommune, logo_dunkel=SimpleUploadedFile("weiss.svg", b"<svg/>"))
+    kopf = _start(client, kommune).split('<header class="portal-kopf', 1)[1].split("</header>", 1)[0]
+    assert "weiss" in kopf and "dark:block" in kopf
+
+
 @pytest.mark.parametrize("flaeche", ["#ffffff", "#ffcc00", "#767676", "#808080", "#5f9ea0", "#003366", "#e2001a"])
 def test_schrift_auf_jeder_flaeche_lesbar(flaeche: str) -> None:
     schrift = gestaltung.schrift_auf(flaeche)
@@ -218,6 +257,12 @@ def test_vorschau_link_gilt_nur_fuer_seine_kommune_und_frist(
 def test_vorschau_kommt_nicht_in_den_index(client: Client, kommune: OParlBody) -> None:
     _portal(kommune, aktiv=False)
     assert "noindex" in client.get(kommunenportal.vorschau_pfad(kommune))["X-Robots-Tag"]
+    html = client.get(kommunenportal.vorschau_pfad(kommune), follow=True).content.decode()
+    assert '<meta name="robots" content="noindex, nofollow">' in html and 'rel="canonical"' not in html
+    Kommunenportal.objects.filter(body=kommune).update(aktiv=True)
+    cache.clear()
+    html = _start(client, kommune)
+    assert 'content="noindex' not in html and 'rel="canonical"' in html
 
 
 # --- Prüfungen beim Speichern -----------------------------------------------------------------------------------

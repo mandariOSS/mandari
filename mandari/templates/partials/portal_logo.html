@@ -7,8 +7,8 @@ leer, wenn der Name der Kommune daneben steht. ``klasse``: Höhe und größte Br
 {% if gestaltung.kopf_dunkel %}
 {% if gestaltung.logo_dunkel_url %}<img src="{{ gestaltung.logo_dunkel_url }}" alt="{{ gestaltung.logo_alt }}" class="{{ klasse }} w-auto shrink-0 object-contain object-left">
 {% elif insight_portal.logo_url %}<img {{ insight_portal.logo_attrs }} alt="{{ gestaltung.logo_alt }}" class="{{ klasse }} w-auto shrink-0 rounded-md bg-white object-contain p-1.5">{% endif %}
-{% elif insight_portal.logo_url %}
-<img {{ insight_portal.logo_attrs }} alt="{{ gestaltung.logo_alt }}" class="{{ klasse }} w-auto shrink-0 object-contain object-left{% if gestaltung.logo_dunkel_url %} dark:hidden{% else %} dark:rounded-md dark:bg-white dark:p-1.5{% endif %}">
+{% else %}
+{% if insight_portal.logo_url %}<img {{ insight_portal.logo_attrs }} alt="{{ gestaltung.logo_alt }}" class="{{ klasse }} w-auto shrink-0 object-contain object-left{% if gestaltung.logo_dunkel_url %} dark:hidden{% else %} dark:rounded-md dark:bg-white dark:p-1.5{% endif %}">{% endif %}
 {% if gestaltung.logo_dunkel_url %}<img src="{{ gestaltung.logo_dunkel_url }}" alt="{{ gestaltung.logo_alt }}" class="{{ klasse }} hidden w-auto shrink-0 object-contain object-left dark:block">{% endif %}
 {% endif %}
 {% endwith %}

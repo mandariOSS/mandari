@@ -3,7 +3,9 @@
 Gebuchtes Bürgerportal einer Kommune zur Laufzeit (Epic #2040): Erscheinungsbild, Links und Vorschau.
 
 ``laden`` liefert den fertigen Stand eines Portals (``Portalgestaltung``) aus dem Cache: Jede Seite im Portal einer
-Kommune braucht ihn, geändert wird er selten. Speichern im Admin verwirft ihn sofort (``vergessen``).
+Kommune braucht ihn, geändert wird er selten. Speichern im Admin verwirft ihn sofort (``vergessen``). Jeder Stand trägt
+dafür die Fassung, die beim Lesen der Datenbank galt: Was eine gleichzeitige Anfrage noch aus dem alten Stand ablegt, passt
+nicht mehr dazu und zählt nicht.
 
 **Vorschau:** Ein nicht freigeschaltetes Portal zeigt sein Erscheinungsbild nur, wer den Vorschau-Link hat
 (``/insight/k/<slug>/vorschau/<zeichen>/``). Das Zeichen ist signiert und läuft nach ``VORSCHAU_TAGE`` ab; die Sitzung
@@ -12,6 +14,7 @@ des Browsers merkt sich die Kommune, bis man die Vorschau beendet. Zu sehen sind
 
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Final
 
@@ -32,7 +35,7 @@ if TYPE_CHECKING:
 
 CACHE_SECONDS: Final = 300
 #: Erhöhen, wenn sich die Felder von ``Portalgestaltung`` oder das erzeugte CSS ändern (alte Stände im Cache)
-FASSUNG: Final = 1
+FASSUNG: Final = 2
 #: Im Cache für „diese Kommune hat kein eigenes Portal“ (``None`` heißt dort: nicht bekannt)
 _KEINS: Final = "kein"
 
@@ -96,9 +99,16 @@ def _schluessel(body_id: Any) -> str:
     return f"insight_kommunenportal:{FASSUNG}:{body_id}"
 
 
+def _fassung_schluessel(body_id: Any) -> str:
+    return f"insight_kommunenportal_fassung:{body_id}"
+
+
 def vergessen(body_id: Any) -> None:
     """Zwischengespeicherten Stand nach dem Commit verwerfen."""
-    transaction.on_commit(lambda: cache.delete(_schluessel(body_id)))
+    # Die Fassung muss jeden Stand überleben, der noch die vorige trägt
+    transaction.on_commit(
+        lambda: cache.set(_fassung_schluessel(body_id), uuid.uuid4().hex, 2 * CACHE_SECONDS),
+    )
 
 
 def _adresse(datei: FieldFile) -> str:
@@ -152,12 +162,14 @@ def aus_portal(portal: Kommunenportal, body: OParlBody) -> Portalgestaltung:
 
 def laden(body: OParlBody) -> Portalgestaltung | None:
     """Portal der Kommune, auch ein noch nicht freigeschaltetes; ``None``, wenn sie keines gebucht hat."""
-    schluessel = _schluessel(body.pk)
-    stand = cache.get(schluessel)
-    if stand is None:
+    schluessel, fassung_schluessel = _schluessel(body.pk), _fassung_schluessel(body.pk)
+    werte = cache.get_many([schluessel, fassung_schluessel])
+    fassung = werte.get(fassung_schluessel, "")
+    abgelegt, stand = werte.get(schluessel, (None, None))
+    if stand is None or abgelegt != fassung:
         portal = Kommunenportal.objects.filter(body_id=body.pk).first()
         stand = aus_portal(portal, body) if portal is not None else _KEINS
-        cache.set(schluessel, stand, CACHE_SECONDS)
+        cache.set(schluessel, (fassung, stand), CACHE_SECONDS)
     return stand if isinstance(stand, Portalgestaltung) else None
 
 
