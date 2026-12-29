@@ -258,6 +258,9 @@ Im Einstieg gilt:
   Sitzungen, Vorgänge, Gremien, Personen, Beschlüsse, Ratsfragen, Dokumente, Suche, Karte,
   Nachbarschaft, Merkliste, Benachrichtigungen, Chat). Parameter werden nie weitergegeben.
 
+Eigene Farben, Schrift, Logo, Aufbau und Pflichtlinks bekommt eine Kommune mit einem gebuchten Kommunenportal
+([KOMMUNENPORTAL.md](KOMMUNENPORTAL.md)).
+
 Nicht gelistete Kommunen (z. B. Demo und Piloten) haben keinen Einstieg. Detailseiten anderer
 Kommunen bleiben über ihre direkte Adresse erreichbar, wie im gemeinsamen Portal.
 

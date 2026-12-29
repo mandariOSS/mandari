@@ -17,6 +17,7 @@ from django.views.generic import TemplateView
 from hub.ris import selectors as ris_selectors
 
 from ..models import OParlAgendaItem, OParlBody, OParlPaper
+from ..portal import get_portal
 from ..services import fraktionskuerzel, indexierung, kommunenverzeichnis, stadtteilseiten, themenseiten
 from ..services.paper_status import ENTSCHEIDUNG, OHNE_BESCHLUSS, ist_beschluss
 from ._helpers import get_active_body, is_all_bodies_mode
@@ -127,6 +128,10 @@ class PortalHomeView(TemplateView):
             # Einstieg in die Seiten je Stadtteil (Issue #2030) und je Thema (Issue #2032)
             context["stadtteile"] = stadtteilseiten.einstiege(body)
             context["themen"] = themenseiten.einstiege(body)
+            # Abschnitte, die eine Kommune in ihrem gebuchten Portal nicht zeigen will (Epic #2040)
+            kontext = get_portal(self.request)
+            gestaltung = kontext.gestaltung if kontext is not None else None
+            context["startseite_aus"] = gestaltung.startseite_aus if gestaltung is not None else frozenset()
 
         # SEO-Kontext
         from ..seo import get_portal_home_seo

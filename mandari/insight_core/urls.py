@@ -47,6 +47,9 @@ insight_patterns = [
     path("kommunen/stoebern/", ohne_index(views.kommunen_stoebern), name="kommunen_stoebern"),
     # Bürgerportal je Körperschaft (Issue #317): eigener Einstieg, optional mit Zielseite
     path("k/<slug:slug>/", views.portal_entry, name="portal_entry"),
+    # Vorschau eines gebuchten, noch nicht freigeschalteten Kommunenportals (Epic #2040)
+    path("k/<slug:slug>/vorschau/<str:zeichen>/", ohne_index(views.portal_preview), name="portal_preview"),
+    path("vorschau/beenden/", ohne_index(views.portal_preview_end), name="portal_preview_end"),
     # Listen je Kommune mit eigener Adresse, ohne Sitzung (Issue #939, navigation.KOMMUNEN_LISTEN); vor dem
     # Einstieg mit Pfad, der sonst auf die Liste im gemeinsamen Portal weiterleitet
     path(

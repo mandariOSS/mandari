@@ -3940,3 +3940,7 @@ class Bearbeitungsstand(models.Model):
 
     def __str__(self) -> str:
         return f"{self.get_stand_display()} ({self.berichtet_am:%d.%m.%Y})"
+
+
+# Eigenes Bürgerportal einer Kommune (Epic #2040): eigene Datei, gehört zu dieser App
+from .models_portal import Kommunenportal as Kommunenportal  # noqa: E402

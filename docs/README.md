@@ -44,6 +44,7 @@ auch die passende öffentliche Seite (oder legt im Docs-Repository ein Issue an)
 | Notiz | Inhalt | Öffentliche Seite |
 |-------|--------|-------------------|
 | `SESSION.md` | Nummernkreise, Vier-Augen-Prinzip und Vertretungen, Sitzungscockpit, Erinnerungen, Beschlusskontrolle bis ins Bürgerportal | [Fristen-Erinnerungen](https://docs.mandari.de/session/fristen-erinnerungen/), [Beschlusskontrolle](https://docs.mandari.de/session/beschlusskontrolle/), [Beschlüsse verfolgen](https://docs.mandari.de/insight/beschluesse/) |
+| `KOMMUNENPORTAL.md` | Bürgerportal, das eine Kommune für sich gebucht hat: Erscheinungsbild, Vorschau, Vorschlag aus der Website | – |
 | `SESSION_MANDANTEN.md` | Mandanten anlegen und deaktivieren, Körperschaften, Bürgerportal je Körperschaft, Mandantengruppen mit Leitstelle, gemeinsame Sitzungen | – |
 | `SESSION_STAMMDATEN_IMPORT.md` | Umstieg aus SessionNet und Übernahme der Stammdaten | – |
 | `SESSION_SITZUNGSFORMAT_LANDESRECHT.md` | Sitzungsformate und Landesrecht je Bundesland | – |

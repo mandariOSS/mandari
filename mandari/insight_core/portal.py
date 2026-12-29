@@ -19,6 +19,9 @@ Middleware wertet den Host-Header nur über ``request.get_host()`` aus (Prüfung
 beliebiger Host-Header wählt nie ein Portal. Auf einem solchen Host lässt sich der Kontext nicht
 verlassen.
 
+Hat die Kommune ein eigenes Portal gebucht (Epic #2040), trägt der Kontext dessen Erscheinungsbild und Links
+(``PortalContext.gestaltung``, ``insight_core/kommunenportal.py``).
+
 Der Slug ist der Slug der Kommune im Bürgerportal; für Session-Mandanten funktioniert auch ihr
 Mandanten-Slug (die Kommune ihrer eigenen OParl-Quelle).
 
@@ -43,12 +46,14 @@ from django.http.request import split_domain_port, validate_host
 from django.urls import Resolver404, resolve, reverse
 from django.utils.html import format_html
 
+from insight_core import kommunenportal
 from insight_core.farbskala import skala
 from insight_core.navigation import KOMMUNEN_SEITEN
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from insight_core.kommunenportal import Portalgestaltung
     from insight_core.models import OParlBody
     from insight_core.publication import BodyState
 
@@ -103,6 +108,38 @@ class PortalContext:
     logo_attrs: str = ""
     #: Nur für diese Anfrage, nicht in der Sitzung (Listen je Kommune ohne Einstieg, ``betrachten``)
     nur_anfrage: bool = False
+    #: Erscheinungsbild des gebuchten Portals (Epic #2040); ``None`` für Kommunen ohne eigenes Portal
+    gestaltung: Portalgestaltung | None = None
+
+    @property
+    def titel(self) -> str:
+        """Name des Portals im Kopf und als Name der Website; ohne eigenen Namen der der Kommune."""
+        return self.gestaltung.titel if self.gestaltung is not None else self.name
+
+    @property
+    def zeile(self) -> str:
+        """Zeile unter dem Namen des Portals; neben einem Logo mit dem Namen der Kommune entfällt sie."""
+        return self.gestaltung.kopf_zeile if self.gestaltung is not None else "Bürgerportal"
+
+    @property
+    def kopf_titel(self) -> str:
+        """Name des Portals neben dem Logo."""
+        return self.gestaltung.kopf_titel if self.gestaltung is not None else self.name
+
+    @property
+    def kopf_oben(self) -> bool:
+        """Kopfleiste oben statt Seitenleiste (Aufbau des gebuchten Portals)."""
+        return self.gestaltung is not None and self.gestaltung.kopf_oben
+
+    @property
+    def immer_hell(self) -> bool:
+        """Hat die Kommune den dunklen Modus abgeschaltet?"""
+        return self.gestaltung is not None and not self.gestaltung.dunkler_modus
+
+    @property
+    def vorschau(self) -> bool:
+        """Zeigt die Anfrage ein noch nicht freigeschaltetes Portal?"""
+        return self.gestaltung is not None and not self.gestaltung.aktiv
 
     @property
     def home_url(self) -> str:
@@ -304,7 +341,7 @@ def _resolve(request: HttpRequest) -> PortalContext | None:
     slug = getattr(request, "insight_portal_host_slug", None)
     if slug:
         body = getattr(request, "insight_portal_host_body", None) or resolve_body(slug)
-        return build_context(body, via_host=True, slug=slug) if body is not None else None
+        return build_context(body, via_host=True, slug=slug, request=request) if body is not None else None
     session = getattr(request, "session", None)
     state = session.get(PORTAL_SESSION_KEY) if session is not None else None
     if not isinstance(state, dict) or not state.get("body"):
@@ -314,14 +351,23 @@ def _resolve(request: HttpRequest) -> PortalContext | None:
         # Kommune nicht mehr gelistet (z. B. Mandant deaktiviert): zurück ins gemeinsame Portal
         leave(request)
         return None
-    return build_context(body, via_host=False, slug=str(state.get("slug") or body.slug or ""))
+    return build_context(body, via_host=False, slug=str(state.get("slug") or body.slug or ""), request=request)
 
 
-def build_context(body: OParlBody, *, via_host: bool, slug: str, nur_anfrage: bool = False) -> PortalContext:
+def build_context(
+    body: OParlBody, *, via_host: bool, slug: str, nur_anfrage: bool = False, request: HttpRequest | None = None
+) -> PortalContext:
     fallback = tenant_branding(body)
+    vorschau = request is not None and kommunenportal.in_vorschau(request, body)
+    gestaltung = kommunenportal.fuer_anfrage(body, vorschau=vorschau)
     logo_url = body.logo.url if body.logo else fallback.get("logo_url")
     logo_attrs = body.logo_img_attrs if body.logo else (format_html('src="{}"', logo_url) if logo_url else "")
     accent = body.accent_color if body.accent_color and COLOR_RE.fullmatch(body.accent_color) else None
+    if gestaltung is not None:
+        accent = gestaltung.farbe or accent
+        if gestaltung.logo_url:
+            logo_url = gestaltung.logo_url
+            logo_attrs = format_html('src="{}"', logo_url)
     return PortalContext(
         body=body,
         via_host=via_host,
@@ -331,6 +377,7 @@ def build_context(body: OParlBody, *, via_host: bool, slug: str, nur_anfrage: bo
         accent_color=accent or fallback.get("accent_color"),
         logo_attrs=logo_attrs,
         nur_anfrage=nur_anfrage,
+        gestaltung=gestaltung,
     )
 
 
@@ -374,7 +421,7 @@ def enter(request: HttpRequest, body: OParlBody, slug: str) -> PortalContext:
         request.session[PORTAL_SESSION_KEY] = zustand
     if request.session.get("active_body_id") != str(body.pk):
         request.session["active_body_id"] = str(body.pk)
-    portal = build_context(body, via_host=False, slug=slug)
+    portal = build_context(body, via_host=False, slug=slug, request=request)
     request._insight_portal = portal  # type: ignore[attr-defined]
     return portal
 
@@ -391,7 +438,7 @@ def betrachten(request: HttpRequest, body: OParlBody, slug: str) -> PortalContex
     vorhanden = get_portal(request)
     if vorhanden is not None and (vorhanden.via_host or vorhanden.body.pk == body.pk):
         return vorhanden
-    portal = build_context(body, via_host=False, slug=slug, nur_anfrage=True)
+    portal = build_context(body, via_host=False, slug=slug, nur_anfrage=True, request=request)
     request._insight_portal = portal  # type: ignore[attr-defined]
     return portal
 

@@ -5,7 +5,7 @@ Context Processors für Mandari Insight.
 Stellt globale Context-Variablen für alle Templates bereit.
 """
 
-from typing import Any, NamedTuple
+from typing import Any
 
 from django.apps import apps
 from django.conf import settings
@@ -17,35 +17,37 @@ from apps.common import module
 from hub.ris import selectors as ris_selectors
 
 from .models import OParlBody
-from .navigation import KOMMUNEN_SEITEN, breadcrumb_area, more_area_listed, nav_area
+from .navigation import KOMMUNEN_SEITEN, Eintrag, breadcrumb_area, menue, nav_area
 from .publication import DETAIL_PAGES, PORTAL_NAMESPACE, body_id_of
 from .services import mitreden, vorgangsauswahl
 from .services.neuigkeiten import mandari_version
 
 
-class _Ziel(NamedTuple):
-    name: str
-    icon: str
-    href: str
-
-
-def _entdecken(body: OParlBody | None, beteiligung: str) -> dict[str, _Ziel]:
-    """Dieselben Ziele unter der Suche, in der Seitenleiste und im mobilen Menü."""
+def _entdecken(body: OParlBody | None, beteiligung: str) -> list[Eintrag]:
+    """Dieselben Ziele unter der Suche, in der Navigation und im mobilen Menü."""
     if not body or not body.slug:
-        return {}
+        return []
     bereiche = vorgangsauswahl.bereiche(body)
-    ziele = {}
+    ziele = []
     if "themen" in bereiche:
-        ziele["themen"] = _Ziel(
-            "Themen", "layout-grid", reverse("insight_core:insight:portal_topic_list", args=[body.slug])
-        )
+        themen = reverse("insight_core:insight:portal_topic_list", args=[body.slug])
+        ziele.append(Eintrag("themen", "Themen", "layout-grid", themen))
     if "stadtteile" in bereiche:
-        ziele["stadtteile"] = _Ziel(
-            "Stadtteile", "map-pin", reverse("insight_core:insight:portal_district_list", args=[body.slug])
-        )
+        stadtteile = reverse("insight_core:insight:portal_district_list", args=[body.slug])
+        ziele.append(Eintrag("stadtteile", "Stadtteile", "map-pin", stadtteile))
     if beteiligung:
-        ziele["mitreden"] = _Ziel("Mitreden", "messages-square", beteiligung)
+        ziele.append(Eintrag("mitreden", "Mitreden", "messages-square", beteiligung))
     return ziele
+
+
+def _ausgeblendet(portal: Any) -> set[str]:
+    """Bereiche ohne Eintrag in der Navigation: von der Installation abgeschaltet oder von der Kommune ausgeblendet."""
+    aus = set(portal.gestaltung.bereiche_aus) if portal is not None and portal.gestaltung is not None else set()
+    if not getattr(settings, "INSIGHT_QUESTIONS_ENABLED", False):
+        aus.add("ratsfragen")
+    if not getattr(settings, "INSIGHT_KI_ASSISTENT", True):
+        aus.add("ki")
+    return aus
 
 
 def navigation_context(request: HttpRequest) -> dict[str, Any]:
@@ -288,11 +290,10 @@ def active_body(request: HttpRequest) -> dict[str, Any]:
     area = nav_area(match.url_name if match is not None and match.namespace == PORTAL_NAMESPACE else None)
     beteiligung = mitreden.adresse(page_body)
     # Die Navigation gehört wie die übrigen Listen zur Auswahl, auch bei einem Vorgang einer anderen Kommune.
-    entdecken = _entdecken(body, beteiligung if body == page_body else mitreden.adresse(body)) if portal_page else {}
-    area_more = area in entdecken or more_area_listed(
-        area,
-        questions=bool(getattr(settings, "INSIGHT_QUESTIONS_ENABLED", False)),
-        subscriptions=bool(getattr(settings, "INSIGHT_SUBSCRIPTIONS_ENABLED", False)),
+    entdecken = _entdecken(body, beteiligung if body == page_body else mitreden.adresse(body)) if portal_page else []
+    navigation = menue(portal, entdecken, ausgeblendet=_ausgeblendet(portal))
+    area_more = navigation.im_blatt(
+        area, benachrichtigungen=bool(getattr(settings, "INSIGHT_SUBSCRIPTIONS_ENABLED", False))
     )
 
     page_body_foreign = page_body is not None and portal is None and (body is None or str(page_body.pk) != str(body.pk))
@@ -325,7 +326,8 @@ def active_body(request: HttpRequest) -> dict[str, Any]:
         # Ziel von „Offene Daten“ im Fuß: die Übersicht, auf Seiten einer Kommune gleich deren Eintrag (Issue #1309)
         # „Mitreden“ im Fuß (Issue #2034), nur wo die Kommune eine Seite hat; eine Cache-Abfrage, keine Datenbank
         "page_body_mitreden": beteiligung,
-        "insight_entdecken": entdecken,
+        # Einträge der Navigation, für alle ihre Formen dieselben (``navigation.Menue``)
+        "insight_menue": navigation,
         "offene_daten_url": _offene_daten_url(page_body if oparl_body else None),
         "available_bodies": bodies,
         "show_all_bodies": show_all_bodies,

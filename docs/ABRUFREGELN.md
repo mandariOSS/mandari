@@ -1261,6 +1261,7 @@ nicht möchte, schreibt uns; wir schalten die Quelle dann ab (Umring-Quelle im A
 | Photon | `photon.komoot.io` (`PHOTON_API_URL`) | 1 s; in der Adresssuche höchstens 2 s Wartezeit, sonst keine Vorschläge | Georeferenzierung von Vorgängen für Orte, die das eigene Straßenverzeichnis nicht kennt; Adresssuche nur ohne eigenes Straßenverzeichnis | `georeferencing.py`, `neighborhood.py`, `dienste.PHOTON` |
 | Kartenkacheln | `tile.openstreetmap.org` | 0,05 s (bis zu 20 Kacheln je Sekunde); höchstens 5 s Wartezeit, sonst HTTP 503 mit `Retry-After: 5` | nur Kacheln, die nicht im eigenen Zwischenspeicher liegen; dazu je Besucher-Adresse höchstens 300 und insgesamt 1200 Abrufe je Minute | `mandari/insight_core/views/maps.py`, `dienste.KACHELN` |
 | Kacheln vorab laden | `tile.openstreetmap.org` | 0,5 s | nur von Hand (`prefetch_tiles`) | `prefetch_tiles.py`, `dienste.KACHELN_VORAB` |
+| Vorschlag für ein Kommunenportal | Website der Kommune | 1 s, höchstens zwölf Anfragen samt Weiterleitungen (Startseite, sechs Stylesheets, zwei Bilder) | nur von Hand im Admin („Vorschlag holen“, [KOMMUNENPORTAL.md](KOMMUNENPORTAL.md)) | `mandari/insight_core/services/designvorschlag.py` |
 
 `DIENSTE_DROSSEL` schaltet den Takt dieser Abrufe ab; die Einstellung gibt es nur im Code für Tests
 (`mandari/mandari/settings_test.py`), nicht als Umgebungsvariable.

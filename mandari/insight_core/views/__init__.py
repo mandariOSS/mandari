@@ -96,7 +96,7 @@ from .persons import (
     PersonDetailView,
     PersonListView,
 )
-from .portal import portal_entry, portal_list
+from .portal import portal_entry, portal_list, portal_preview, portal_preview_end
 from .protocols import (
     PublicProtocolDetailView,
     PublicProtocolListView,
@@ -170,6 +170,8 @@ __all__ = [
     "portal_topic_feed",
     "portal_topic_list",
     "portal_entry",
+    "portal_preview",
+    "portal_preview_end",
     "portal_list",
     "PublicProtocolDetailView",
     "PublicProtocolListView",

@@ -1,0 +1,80 @@
+{% load insight_listen webmcp %}
+{% comment %}
+Kopfleiste eines gebuchten Kommunenportals (Epic #2040, Aufbau „Kopfleiste“): wie auf kommunalen Websites oben die
+Wege der Kommune (Website, Leichte Sprache, Gebärdensprache, Kontakt), darunter Logo und Name, dann die Bereiche. Nur ab
+lg; am Handy gelten Kopfzeile und Leiste unten wie im gemeinsamen Portal. Farben: static/css/portal-kommune.css.
+{% endcomment %}
+{% with gestaltung=insight_portal.gestaltung %}
+<header class="portal-kopf hidden lg:block border-b" aria-label="{{ gestaltung.titel }}">
+    <div class="max-w-insight mx-auto px-8">
+        <div class="flex min-h-9 items-center justify-between gap-6 text-[0.8125rem]">
+            <div>
+                {% if gestaltung.website_url %}
+                <a href="{{ gestaltung.website_url }}" class="inline-flex min-h-8 items-center gap-1.5 underline-offset-4 hover:underline"><i data-lucide="arrow-left" class="size-3.5" aria-hidden="true"></i>Website {{ insight_portal.name }}</a>
+                {% endif %}
+            </div>
+            <ul class="flex items-center gap-x-5">
+                {% for verweis in gestaltung.service_links %}
+                <li><a href="{{ verweis.url }}" class="inline-flex min-h-8 items-center underline-offset-4 hover:underline">{{ verweis.titel }}</a></li>
+                {% endfor %}
+                <li><a href="{% insight_url 'saved' %}" rel="{% insight_rel 'saved' %}" class="inline-flex min-h-8 items-center underline-offset-4 hover:underline"{% if insight_area == "gespeichert" %} aria-current="page"{% endif %}>Gespeichert</a></li>
+                {% if insight_subscriptions_enabled %}
+                <li><a href="{% insight_url 'notifications' %}" rel="{% insight_rel 'notifications' %}" class="inline-flex min-h-8 items-center underline-offset-4 hover:underline"{% if insight_area == "benachrichtigungen" %} aria-current="page"{% endif %}>Benachrichtigungen</a></li>
+                {% endif %}
+                {% if request.user.is_authenticated %}
+                <li class="flex items-center gap-2"><span class="max-w-48 truncate">{{ request.user.get_full_name|default:request.user.email }}</span><a href="{% url 'accounts:logout' %}" class="inline-flex min-h-8 items-center underline underline-offset-4">Abmelden</a></li>
+                {% else %}
+                <li><a href="{% url 'accounts:login' %}" class="inline-flex min-h-8 items-center underline-offset-4 hover:underline">Anmelden</a></li>
+                {% endif %}
+                {% if gestaltung.dunkler_modus %}
+                <li>
+                    <button type="button" @click="darkMode=!darkMode" class="inline-flex size-8 items-center justify-center rounded-md hover:bg-accent"
+                        :aria-label="darkMode ? 'Zum hellen Modus wechseln' : 'Zum dunklen Modus wechseln'" aria-label="Zum dunklen Modus wechseln" :aria-pressed="darkMode.toString()">
+                        <i x-show="!darkMode" data-lucide="moon" class="size-4" aria-hidden="true"></i>
+                        <i x-show="darkMode" data-lucide="sun" class="size-4" aria-hidden="true" x-cloak></i>
+                    </button>
+                </li>
+                {% endif %}
+            </ul>
+        </div>
+        <div class="flex items-center justify-between gap-8 pt-2 pb-4">
+            <a href="{{ insight_portal.home_url }}" class="flex min-w-0 items-center gap-4">
+                {% include "partials/portal_logo.html" with klasse="h-14 max-w-72" %}
+                <span class="min-w-0">
+                    <span class="portal-titel block truncate text-xl font-semibold leading-tight">{{ gestaltung.kopf_titel }}</span>
+                    {% if gestaltung.kopf_zeile %}<span class="block truncate text-sm">{{ gestaltung.kopf_zeile }}</span>{% endif %}
+                </span>
+            </a>
+            {% if insight_area != "uebersicht" and insight_area != "suche" %}
+            <form action="{% insight_url 'search' %}" method="get" role="search" {% webmcp_werkzeug "ratsinfo_suchen" %} class="w-80 shrink-0">
+                <label for="portal-suche" class="sr-only">Ratsinformationen durchsuchen</label>
+                <span class="relative block">
+                    <i data-lucide="search" class="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-gray-600 pointer-events-none" aria-hidden="true"></i>
+                    <input id="portal-suche" type="search" name="q" {% webmcp_feld "ratsinfo_suchen" "q" %} placeholder="Vorgänge, Sitzungen, Personen …" autocomplete="off"
+                        class="h-10 w-full pl-9 pr-3 rounded-md border border-input bg-background text-sm text-foreground text-ellipsis placeholder:text-muted-foreground focus:outline-hidden focus:border-ring focus:ring-[3px] focus:ring-ring/50">
+                </span>
+            </form>
+            {% endif %}
+        </div>
+        <nav aria-label="Bereiche" class="-mx-3">
+            <ul class="flex flex-wrap items-center">
+                {% for ziel in insight_menue.kopf %}
+                <li><a href="{{ ziel.href }}"{% if ziel.rel %} rel="{{ ziel.rel }}"{% endif %} class="portal-bereich"{% if ziel.bereich == insight_area %} aria-current="page"{% endif %}>{{ ziel.name }}</a></li>
+                {% endfor %}
+                {% if insight_menue.kopf_mehr %}
+                <li class="relative" @click.outside="kopfMehrOffen = false" @keydown.escape="closeKopfMehr">
+                    <button type="button" x-ref="kopfMehrButton" class="portal-bereich" @click="kopfMehrOffen = !kopfMehrOffen" :aria-expanded="kopfMehrOffen.toString()" aria-expanded="false" aria-controls="portal-mehr">
+                        Mehr<i data-lucide="chevron-down" class="size-4" aria-hidden="true"></i>
+                    </button>
+                    <ul id="portal-mehr" x-show="kopfMehrOffen" x-cloak class="portal-aufklapper absolute left-0 top-full z-50 min-w-48 rounded-md border bg-popover p-1 shadow-md">
+                        {% for ziel in insight_menue.kopf_mehr %}
+                        <li><a href="{{ ziel.href }}"{% if ziel.rel %} rel="{{ ziel.rel }}"{% endif %} class="flex min-h-9 items-center rounded-sm px-3 text-sm hover:bg-accent"{% if ziel.bereich == insight_area %} aria-current="page"{% endif %}>{{ ziel.name }}</a></li>
+                        {% endfor %}
+                    </ul>
+                </li>
+                {% endif %}
+            </ul>
+        </nav>
+    </div>
+</header>
+{% endwith %}

@@ -8,10 +8,9 @@ Anwendungen“, nur bei eingeschaltetem OIDC-Anbieter (#1215).
 {% endcomment %}
 <nav aria-label="Hauptbereiche" class="lg:hidden fixed inset-x-0 bottom-0 z-40 bg-background/95 backdrop-blur-xs border-t pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
     <ul class="grid grid-cols-5 max-w-xl mx-auto">
-        <li><c-insight.tab href="{% if insight_portal %}{{ insight_portal.home_url }}{% else %}{% url 'insight_core:insight:portal_home' %}{% endif %}" icon="house" area="uebersicht">Start</c-insight.tab></li>
-        <li><c-insight.tab href="{% insight_url 'meeting_list' %}" icon="calendar-days" area="sitzungen">Sitzungen</c-insight.tab></li>
-        <li><c-insight.tab href="{% insight_url 'paper_list' %}" icon="file-text" area="vorgaenge">Vorgänge</c-insight.tab></li>
-        <li><c-insight.tab href="{% insight_url 'map' %}" rel="{% insight_rel 'map' %}" icon="map" area="karte">Karte</c-insight.tab></li>
+        {% for ziel in insight_menue.leiste %}
+        <li><c-insight.tab :href="ziel.href" :rel="ziel.rel" :icon="ziel.icon" :area="ziel.bereich">{{ ziel.name }}</c-insight.tab></li>
+        {% endfor %}
         <li>
             <button type="button" x-ref="mehrButton" @click="openMehr()" aria-haspopup="dialog" aria-controls="insight-mehr"
                 :aria-expanded="mehrOffen.toString()" aria-expanded="false"
@@ -28,18 +27,12 @@ Anwendungen“, nur bei eingeschaltetem OIDC-Anbieter (#1215).
 <c-rahmen.blatt art="unten" show="mehrOffen" schliessen="closeMehr()" id="insight-mehr" titel="Mehr" ebene="z-60" class="lg:hidden">
         <nav aria-label="Weitere Bereiche" class="px-2">
             <ul class="space-y-0.5">
-                {% for bereich, ziel in insight_entdecken.items %}
-                <li><c-insight.blatt-link :href="ziel.href" :icon="ziel.icon" :area="bereich">{{ ziel.name }}</c-insight.blatt-link></li>
+                {% for ziel in insight_menue.entdecken %}
+                <li><c-insight.blatt-link :href="ziel.href" :icon="ziel.icon" :area="ziel.bereich">{{ ziel.name }}</c-insight.blatt-link></li>
                 {% endfor %}
-                <li{% if insight_entdecken %} class="border-t pt-2"{% endif %}><c-insight.blatt-link href="{% insight_url 'decision_list' %}" icon="gavel" area="beschluesse">Beschlüsse</c-insight.blatt-link></li>
-                <li><c-insight.blatt-link href="{% insight_url 'organization_list' %}" icon="landmark" area="gremien">Gremien</c-insight.blatt-link></li>
-                <li><c-insight.blatt-link href="{% insight_url 'person_list' %}" icon="users" area="personen">Personen</c-insight.blatt-link></li>
-                {% if insight_questions_enabled %}
-                <li><c-insight.blatt-link href="{% insight_url 'question_portal' %}" rel="{% insight_rel 'question_portal' %}" icon="message-circle-question" area="ratsfragen">Ratsfragen</c-insight.blatt-link></li>
-                {% endif %}
-                {% if insight_ki_assistent %}
-                <li><c-insight.blatt-link href="{% insight_url 'chat' %}" rel="{% insight_rel 'chat' %}" icon="sparkle" area="ki">KI-Assistent</c-insight.blatt-link></li>
-                {% endif %}
+                {% for ziel in insight_menue.blatt %}
+                <li{% if forloop.first and insight_menue.entdecken %} class="border-t pt-2"{% endif %}><c-insight.blatt-link :href="ziel.href" :rel="ziel.rel" :icon="ziel.icon" :area="ziel.bereich">{{ ziel.name }}</c-insight.blatt-link></li>
+                {% endfor %}
                 <li><c-insight.blatt-link href="{% insight_url 'saved' %}" rel="{% insight_rel 'saved' %}" icon="bookmark" area="gespeichert">Gespeichert</c-insight.blatt-link></li>
                 {% if insight_subscriptions_enabled %}
                 <li><c-insight.blatt-link href="{% insight_url 'notifications' %}" rel="{% insight_rel 'notifications' %}" icon="bell" area="benachrichtigungen">Benachrichtigungen</c-insight.blatt-link></li>
@@ -59,6 +52,7 @@ Anwendungen“, nur bei eingeschaltetem OIDC-Anbieter (#1215).
             {% elif insight_portal.can_leave %}
             <li><c-insight.blatt-link href="{% url 'insight_core:insight:clear_body' %}" icon="layout-grid">Alle Kommunen im Bürgerportal</c-insight.blatt-link></li>
             {% endif %}
+            {% if not insight_portal.immer_hell %}
             <li>
                 <button type="button" @click="darkMode=!darkMode" :aria-pressed="darkMode.toString()" aria-pressed="false"
                     class="w-full flex items-center gap-4 min-h-12 px-3 rounded-md text-left text-base font-medium text-foreground hover:bg-accent">
@@ -67,6 +61,7 @@ Anwendungen“, nur bei eingeschaltetem OIDC-Anbieter (#1215).
                     <span class="flex-1 min-w-0">Dunkler Modus</span>
                 </button>
             </li>
+            {% endif %}
             {% if request.user.is_authenticated %}
             {% if oidc_provider_enabled %}<li><c-insight.blatt-link href="{% url 'accounts:connected_applications' %}?next={{ request.path|urlencode }}" icon="plug">Verbundene Anwendungen</c-insight.blatt-link></li>{% endif %}
             {% if not request.user.email_verified %}<li><c-insight.blatt-link href="{% url 'accounts:adresse_bestaetigen' %}?next={{ request.get_full_path|urlencode }}" icon="mail-check">E-Mail-Adresse bestätigen</c-insight.blatt-link></li>{% endif %}
