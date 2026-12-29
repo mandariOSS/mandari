@@ -31,6 +31,7 @@ from .decisions import (  # noqa: F401
     confirm_decision_subscription,
     unsubscribe_decision,
 )
+from .districts import portal_district, portal_district_feed, portal_district_list
 from .feedback import page_feedback
 from .feeds import (
     decision_feed,
@@ -159,6 +160,9 @@ __all__ = [
     "kommunen_seite",
     "kommunen_stoebern",
     "kommunen_vorschlaege",
+    "portal_district",
+    "portal_district_feed",
+    "portal_district_list",
     "portal_entry",
     "portal_list",
     "PublicProtocolDetailView",

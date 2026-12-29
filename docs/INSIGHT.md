@@ -1,4 +1,4 @@
-# Bürgerportal: Kommunenwechsel, Fraktionen, Ratsfragen, Personenfotos, Suche, Stand der Anträge, E-Mail bei Neuem
+# Bürgerportal: Kommunenwechsel, Fraktionen, Ratsfragen, Personenfotos, Suche, Stand der Anträge, E-Mail bei Neuem, Stadtteile
 
 Kleinere Funktionen des Bürgerportals (mandari Insight). Verortung und Karten stehen in [INSIGHT_GEO.md](INSIGHT_GEO.md),
 der KI-Assistent in [KI.md](KI.md), Live-Übertragungen in [LIVE_UEBERTRAGUNG.md](LIVE_UEBERTRAGUNG.md).
@@ -367,3 +367,33 @@ der Klick auf der Seite dahinter, damit Mail-Scanner niemanden an- oder abmelden
 
 **Schutz vor Missbrauch:** Drosselung je IP-Adresse und je Empfängeradresse wie bei den übrigen Formularen
 (`insight_core/throttle.py`). Die Antwort ist dieselbe, ob eine Adresse schon eingetragen ist oder nicht.
+
+## 8. Seiten je Stadtteil
+
+Issue #2030 · Code: `insight_core/services/stadtteilseiten.py`, `views/districts.py`
+
+`/insight/k/<slug>/stadtteile/` nennt die Stadtteile einer Kommune nach Stadtbezirk, `/insight/k/<slug>/stadtteile/<name>/`
+zeigt einen davon: angesetzte Beratungen, die Vorgänge der letzten 24 Monate mit ihrem Ergebnis, eine Karte mit den Orten
+und die nächsten Sitzungen der Bezirksvertretung oder des Ortsbeirats. Unter `…/feed.atom` gibt es den Feed dazu. Dorthin
+führen die Startseite der Kommune, das Ortsband der Suche, die Nachbarschaft und die Angaben am Vorgang.
+
+**Voraussetzung:** geladene Stadtteilflächen ([INSIGHT_GEO.md](INSIGHT_GEO.md), `import_stadtteile`). Seiten gibt es erst ab
+60 zugeordneten Vorgängen in mindestens drei Stadtteilen, sonst antworten sie mit 404 und nichts verlinkt dorthin. Einen
+Schalter gibt es nicht.
+
+**Zuordnung** (`zuordnen`), der erste Treffer gilt:
+
+1. Der Titel nennt den Stadtteil. „Porz-Eil“ meint Eil, „Bezirksvertretung Porz“ keinen Stadtteil. Sehr kurze Namen
+   („Weiß“, „Poll“) zählen nur nach „Köln-“, „in“ und Ähnlichem, Namen wie „Mitte“ oder „Nord“ nie.
+2. Ein verlässlicher Ort liegt darin: Straße im Titel, Angabe der Kommune, amtlicher Umring, von Hand oder von der
+   KI-Prüfung bestätigt. Vorlagen mit 20 oder mehr Orten zählen nicht.
+3. Ein Ort, der nur im Dokument steht, wenn auch das Bezirksgremium des Stadtteils beraten hat. Bei drei oder mehr Bezirken
+   gilt der Vorgang als stadtweit. Gibt es keine Bezirksgremien, müssen alle Orte in einem Stadtteil liegen.
+4. Ein Name im Titel, der auch der des Stadtbezirks ist („Radwege in Porz“).
+
+**Zeitplan:** `stadtteile_zuordnen` rechnet stündlich je Kommune und merkt sich nur Kennungen. Titel, Ergebnisse und Orte
+liest jeder Aufruf frisch über die öffentlichen Selektoren; was eine Kommune zurücknimmt, verschwindet sofort. Nach dem
+ersten Laden der Flächen erscheinen die Verweise auf den anderen Seiten mit dem nächsten Lauf.
+
+**Suchmaschinen:** In der Sitemap stehen Stadtteile ab drei Vorgängen, alle anderen Seiten und die Folgeseiten tragen
+`noindex`.

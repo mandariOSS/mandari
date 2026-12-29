@@ -264,6 +264,16 @@ def _umkreis(gebiet: Gebiet) -> int:
     return next((r for r in _KARTE_UMKREISE if r >= weiteste), _KARTE_UMKREISE[-1])
 
 
+def _seite_des_stadtteils(body: OParlBody, name: str) -> str:
+    """Adresse der Seite zum Stadtteil (Issue #2030), leer ohne Seite."""
+    from .stadtteilseiten import seite_zum_namen
+
+    verweis = seite_zum_namen(body, name)
+    if verweis is None:
+        return ""
+    return reverse("insight_core:insight:portal_district", kwargs={"slug": body.slug, "stadtteil": verweis.slug})
+
+
 def area_band(body: OParlBody, gebiet: Gebiet, service: Any) -> dict[str, Any] | None:
     """
     Inhalt des Ortsbands für einen Stadtteil oder ``None`` (nichts im Stadtteil). Die Vorgänge kommen aus dem
@@ -337,6 +347,7 @@ def area_band(body: OParlBody, gebiet: Gebiet, service: Any) -> dict[str, Any] |
         "total": int(ergebnis["total"]),
         "map_url": reverse("insight_core:insight:neighborhood") + "?" + urlencode({**ort, "radius": str(umkreis)}),
         "abo_url": "",
+        "seite_url": _seite_des_stadtteils(body, gebiet.name),
         "map_data": {
             "center": [lat, lon],
             "radius": 0,

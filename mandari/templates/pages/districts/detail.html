@@ -1,0 +1,102 @@
+{% extends "base_insight.html" %}
+{% load static insight_listen %}
+
+{% block title %}{{ seo.title }}{% endblock %}
+{% block title_suffix %}{% include "partials/titel_marke.html" %}{% endblock %}
+
+{% block extra_head %}
+<!-- Karte des Stadtteils (Leaflet lokal): frontend/js/search-place-map.ts liest #suche-ort-daten wie im Ortsband der Suche -->
+<link rel="stylesheet" href="{% static 'vendor/leaflet/leaflet.css' %}" />
+<script src="{% static 'vendor/leaflet/leaflet.js' %}"></script>
+{% endblock %}
+
+{% block brotkrumen_aktuell %}{% url 'insight_core:insight:portal_district_list' slug=kommune.slug as stadtteile_url %}<c-rahmen.brotkrume href="{{ stadtteile_url }}">Stadtteile</c-rahmen.brotkrume><c-insight.brotkrume>{{ stadtteil.name }}</c-insight.brotkrume>{% endblock %}
+
+{% block content %}
+{% comment %}
+Seite eines Stadtteils (Issue #2030): links „Das steht an“ (nur mit angesetzten Beratungen) und „Zuletzt“, rechts die
+Karte mit Fläche und Orten und die nächsten Sitzungen des Bezirksgremiums. Am Handy steht die Karte unter den Listen:
+Wer hierher kommt, will zuerst wissen, was passiert. Kontext: views/districts.py, Auswahl: services/stadtteilseiten.py.
+{% endcomment %}
+<header>
+    <c-insight.zurueck href="{% url 'insight_core:insight:portal_district_list' slug=kommune.slug %}">Stadtteile</c-insight.zurueck>
+    <div class="flex flex-col sm:flex-row sm:items-start gap-4">
+        <div class="flex-1 min-w-0">
+            <h1 class="max-w-4xl text-[1.75rem] sm:text-[2.25rem] leading-tight font-semibold tracking-tight text-foreground wrap-break-word">{{ stadtteil.name }}</h1>
+            <p class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-[0.95rem] text-gray-700 dark:text-gray-300">
+                <span>{% if stadtteil.bezirk_text %}{{ stadtteil.bezirk_text }}{% else %}Stadtteil in {{ kommune.get_display_name }}{% endif %}</span>
+                <span>{{ inhalt.anzahl }} {% if inhalt.anzahl == 1 %}Vorgang{% else %}Vorgänge{% endif %} in {{ zeitraum_monate }} Monaten</span>
+            </p>
+        </div>
+        <div class="shrink-0 flex flex-wrap items-center gap-2">
+            <c-insight.kopf-aktion href="{{ abo_feed.hilfe }}" icon="rss" rel="nofollow" data-testid="stadtteil-abonnieren">Abonnieren</c-insight.kopf-aktion>
+        </div>
+    </div>
+</header>
+
+<div class="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_23rem]">
+    <div class="min-w-0 flex flex-col gap-4">
+        {% if inhalt.mit_kurzfassung %}<c-insight.ki-hinweis />{% endif %}
+        {% if inhalt.angesetzt %}
+        <section aria-labelledby="stadtteil-angesetzt" class="abschnitt" data-testid="stadtteil-angesetzt">
+            <h2 id="stadtteil-angesetzt" class="abschnitt-titel">Das steht an</h2>
+            <ul class="liste">
+                {% for eintrag in inhalt.angesetzt %}{% include "pages/districts/_eintrag.html" with uhrzeit=True %}{% endfor %}
+            </ul>
+            {% if inhalt.weitere %}
+            <details>
+                <summary class="inline-flex min-h-11 cursor-pointer items-center font-medium text-primary-700 dark:text-primary-300 underline-offset-4 hover:underline">{{ inhalt.weitere|length }} weitere anzeigen</summary>
+                <ul class="liste">
+                    {% for eintrag in inhalt.weitere %}{% include "pages/districts/_eintrag.html" with uhrzeit=True %}{% endfor %}
+                </ul>
+            </details>
+            {% endif %}
+        </section>
+        {% endif %}
+
+        <section aria-labelledby="stadtteil-zuletzt" class="abschnitt" data-testid="stadtteil-zuletzt">
+            <h2 id="stadtteil-zuletzt" class="abschnitt-titel">Zuletzt</h2>
+            {% if inhalt.zuletzt %}
+            <ul class="liste">
+                {% for eintrag in inhalt.zuletzt %}{% include "pages/districts/_eintrag.html" %}{% endfor %}
+            </ul>
+            {% else %}
+            <p class="text-gray-700 dark:text-gray-300">In den letzten {{ zeitraum_monate }} Monaten wurde hier noch nichts beraten.</p>
+            {% endif %}
+            <c-liste.seiten :seite="inhalt.seite" />
+        </section>
+
+        <p class="max-w-3xl text-[0.875rem] leading-relaxed text-gray-600 dark:text-gray-400">
+            Hier stehen Vorgänge, deren Titel {{ stadtteil.name }} nennt oder deren Ort im Stadtteil liegt. Die Orte ermitteln wir automatisch, einzelne können fehlen.
+            <a href="{% insight_url 'search' %}?q={{ stadtteil.name|urlencode }}" rel="nofollow" class="font-medium text-primary-700 dark:text-primary-300 underline underline-offset-4">Alles zu {{ stadtteil.name }} suchen</a>
+        </p>
+    </div>
+
+    <aside class="min-w-0 space-y-4" aria-label="Karte und Sitzungen">
+        <div>
+            <div id="suche-ortskarte" class="h-64 lg:h-72 rounded-xl overflow-hidden border border-border bg-gray-200 dark:bg-gray-800 z-0"
+                 data-tile-url="{% url 'insight_core:insight:tile_proxy' z=0 x=0 y=0 %}"
+                 role="region" aria-label="Karte: {{ stadtteil.name }} mit den Orten der Vorgänge auf dieser Seite"></div>
+            {{ karte|json_script:"suche-ort-daten" }}
+        </div>
+        {% if gremium %}
+        <section aria-labelledby="stadtteil-gremium" class="abschnitt">
+            <h2 id="stadtteil-gremium" class="text-base font-semibold text-foreground wrap-break-word">{{ gremium.name }}</h2>
+            {% if sitzungen %}
+            <ul class="liste">
+                {% for meeting in sitzungen %}
+                {% url 'insight_core:insight:meeting_detail' meeting.pk as ziel %}
+                <c-rahmen.eintrag :href="ziel" :zeile="meeting.location_name">
+                    <c-slot name="titel"><time datetime="{{ meeting.start|date:'c' }}">{{ meeting.start|date:"l, d.m." }} · {{ meeting.start|date:"H:i" }} Uhr</time></c-slot>
+                </c-rahmen.eintrag>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="text-[0.95rem] text-gray-700 dark:text-gray-300">Zurzeit ist keine Sitzung angesetzt.</p>
+            {% endif %}
+            <p class="mt-3 text-[0.9rem]"><a href="{% url 'insight_core:insight:organization_detail' gremium.pk %}" class="font-medium text-primary-700 dark:text-primary-300 hover:underline underline-offset-4">Mitglieder und alle Sitzungen</a></p>
+        </section>
+        {% endif %}
+    </aside>
+</div>
+{% endblock %}

@@ -773,6 +773,41 @@ def get_organization_seo(
     )
 
 
+def get_district_list_seo(request: HttpRequest, body: Any) -> SEOContext:
+    """SEO der Übersicht aller Stadtteile einer Kommune (Issue #2030)."""
+    kommune = _kommune(body)
+    titel = f"Stadtteile in {kommune}"
+    canonical = build_canonical_url(request)
+    return SEOContext(
+        title=seitentitel([f"{titel}: Vorhaben und Beschlüsse", titel], titel),
+        description=beschreibung(
+            f"Was wird in Ihrem Stadtteil beraten? Alle Stadtteile in {kommune} mit angesetzten Beratungen, "
+            "Beschlüssen und Karte."
+        ),
+        canonical_url=canonical,
+        breadcrumbs=brotkrumen(body, "Stadtteile", canonical),
+    )
+
+
+def get_district_seo(request: HttpRequest, body: Any, name: str, anzahl: int) -> SEOContext:
+    """SEO der Seite eines Stadtteils (Issue #2030): „Hiltrup: Vorhaben und Beschlüsse, Münster“."""
+    kommune = _kommune(body)
+    canonical = build_canonical_url(request)
+    krumen = brotkrumen(body, name, canonical)
+    uebersicht = reverse("insight_core:insight:portal_district_list", kwargs={"slug": body.slug})
+    krumen.insert(-1, ("Stadtteile", _absolut(uebersicht)))
+    vorgaenge = "1 Vorgang" if anzahl == 1 else f"{anzahl} Vorgänge"
+    return SEOContext(
+        title=seitentitel([f"{name}: Vorhaben und Beschlüsse", name], name, kommune),
+        description=beschreibung(
+            f"Was steht in {mit_kommune(name, kommune)} an, was wurde beschlossen?",
+            f"{vorgaenge} aus den letzten zwei Jahren mit Karte und Sitzungsterminen.",
+        ),
+        canonical_url=canonical,
+        breadcrumbs=krumen,
+    )
+
+
 def _gremien_der_person(mitgliedschaften: Iterable[Any]) -> list[str]:
     """Namen der laufenden Gremien einer Person, Hauptorgan zuerst, ohne Fraktion und ohne Dopplungen."""
     from .services.personen_liste import ist_fraktion, ist_hauptorgan
