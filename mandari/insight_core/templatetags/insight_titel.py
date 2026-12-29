@@ -4,18 +4,19 @@
 Detailseiten und Stadtseiten bauen ihren Titel schon passend (``seo.seitentitel``). Der Filter sichert den Rest ab –
 Listen im Bürgerportal einer Kommune mit langem Namen, Suchanfragen, Rückfälle ohne SEO-Kontext.
 
-Dazu ``vorschaubild`` für ``og:image`` und ``twitter:image`` im Seitenkopf: immer eine absolute Adresse (Issue #1259).
+Dazu ``kanonisch`` für die kanonische Adresse einer Kommune mit eigener Domain und ``vorschaubild`` für ``og:image`` und ``twitter:image`` im Seitenkopf: immer eine absolute Adresse (Issue #1259).
 """
 
 from __future__ import annotations
 
 import html
+from typing import Any
 
 from django import template
 from django.utils.html import escape
 from django.utils.safestring import SafeString
 
-from .. import seo
+from .. import portaldomains, seo
 from ..seo import TITEL_MAX, kuerzen
 
 register = template.Library()
@@ -34,6 +35,12 @@ def seitentitel(gerendert: str) -> SafeString:
     if len(text) > TITEL_MAX and ZUSATZ_TRENNER in text:
         text = text.rsplit(ZUSATZ_TRENNER, 1)[0]
     return escape(kuerzen(text, TITEL_MAX))
+
+
+@register.filter
+def kanonisch(adresse: str, body: Any) -> str:
+    """Kanonische Adresse; für die Seite einer Kommune mit eigener Domain liegt das Original dort (Epic #2040)."""
+    return portaldomains.kanonisch(adresse, body)
 
 
 @register.simple_tag

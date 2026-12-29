@@ -39,6 +39,8 @@ Zeitpläne des Bürgerportals (``apps.events.schedule``, Issue #515).
   gelistete Kommune.
 - ``fragestunden_zaehlen``: alle sechs Stunden zählen, in welchen Gremien die Einwohnerfragestunde üblich ist (Issue
   #2034, ``services.mitreden``), je gelistete Kommune.
+- ``portal_domains_pruefen``: alle fünf Minuten die eigenen Domains der Kommunenportale prüfen, die noch nicht erreichbar
+  oder gestört sind, die übrigen einmal am Tag (Epic #2040, ``services.portaldomain_pruefung``).
 """
 
 from __future__ import annotations
@@ -53,6 +55,7 @@ from .services.georef_runner import run_auto_georef_pass
 from .services.kommunenverzeichnis_import import aus_koerperschaften
 from .services.page_feedback import purge_expired
 from .services.portal_stats import api_stand
+from .services.portaldomain_pruefung import faellige_pruefen
 from .services.sitemaps import aufteilungen_erneuern
 
 
@@ -104,6 +107,13 @@ def themen_zuordnen() -> int:
 def fragestunden_zaehlen() -> int:
     """Gremien mit üblicher Einwohnerfragestunde neu zählen (Issue #2034); Rückgabe: Zahl der Kommunen."""
     return mitreden.vorberechnen()
+
+
+@every(minutes=5)
+@task
+def portal_domains_pruefen() -> int:
+    """DNS, Zertifikat und Erreichbarkeit eigener Domains prüfen (Epic #2040); Rückgabe: Zahl der geprüften."""
+    return faellige_pruefen()
 
 
 @every(minutes=30)

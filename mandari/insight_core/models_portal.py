@@ -16,7 +16,9 @@ import re
 import uuid
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlsplit
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import FileExtensionValidator, RegexValidator, URLValidator
 from django.db import models
@@ -80,6 +82,24 @@ def verweise_pruefen(wert: str) -> None:
         if not gelesen:
             raise ValidationError(f"Je Zeile „Titel | https://…“ angeben, nicht „{zeile.strip()}“.", code="format")
         pruefen(gelesen[0].url)
+
+
+_HOST = re.compile(r"\A(?=.{4,253}\Z)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]\Z")
+
+
+def host_lesen(eingabe: str) -> str:
+    """Hostname aus einer Eingabe („https://ris.musterstadt.de/“, „RIS.Müllheim.de“): klein, Umlaute als Punycode."""
+    text = eingabe.strip().lower()
+    if "://" in text:
+        try:
+            text = urlsplit(text).hostname or ""
+        except ValueError:  # etwa eine einzelne eckige Klammer
+            return ""
+    text = text.rstrip("/.")
+    try:
+        return text.encode("idna").decode("ascii")
+    except UnicodeError:
+        return text
 
 
 def schrift_auswahl() -> list[tuple[str, Any]]:
@@ -347,6 +367,7 @@ class Kommunenportal(models.Model):
             raise ValidationError(fehler)
 
     def save(self, *args: Any, **kwargs: Any) -> None:
+        from . import portaldomains
         from .kommunenportal import vergessen
 
         # Wechselt das Portal die Kommune, gilt auch der Stand der bisherigen nicht mehr
@@ -354,11 +375,92 @@ class Kommunenportal(models.Model):
         super().save(*args, **kwargs)
         for body_id in {bisher, self.body_id} - {None}:
             vergessen(body_id)
+        portaldomains.vergessen()
 
     def delete(self, *args: Any, **kwargs: Any) -> Any:
+        from . import portaldomains
         from .kommunenportal import vergessen
 
         body_id = self.body_id
         ergebnis = super().delete(*args, **kwargs)
         vergessen(body_id)
+        portaldomains.vergessen()
+        return ergebnis
+
+
+class PortalDomain(models.Model):
+    """
+    Eigene Adresse eines Kommunenportals, z. B. ``ris.musterstadt.de``.
+
+    Die Kommune zeigt mit ihrem DNS auf diese Installation; mandari prüft das (``services/portaldomain_pruefung.py``) und
+    beantwortet die Adresse ab ``bestaetigt_am`` (``portaldomains.py``). Erst wenn sie mit gültigem Zertifikat antwortet
+    (``erreichbar_am``), wird sie zur Adresse des Portals für Suchmaschinen, Feeds und Mails.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    portal = models.ForeignKey(
+        Kommunenportal, on_delete=models.CASCADE, related_name="domains", verbose_name="Kommunenportal"
+    )
+    host = models.CharField(
+        "Domain",
+        max_length=253,
+        unique=True,
+        help_text="Nur der Name, z. B. ris.musterstadt.de. Umlaute sind erlaubt.",
+    )
+    haupt = models.BooleanField(
+        "Hauptadresse",
+        default=False,
+        help_text="Weitere Domains des Portals leiten auf diese weiter.",
+    )
+    bestaetigt_am = models.DateTimeField("DNS bestätigt", blank=True, null=True, editable=False)
+    erreichbar_am = models.DateTimeField("Erreichbar seit", blank=True, null=True, editable=False)
+    geprueft_am = models.DateTimeField("Zuletzt geprüft", blank=True, null=True, editable=False)
+    hinweis = models.TextField("Ergebnis der letzten Prüfung", blank=True, default="", editable=False)
+    angelegt = models.DateTimeField("Angelegt", auto_now_add=True)
+
+    class Meta:
+        db_table = "insight_portaldomain"
+        verbose_name = "Eigene Domain"
+        verbose_name_plural = "Eigene Domains"
+        ordering = ["-haupt", "angelegt"]
+
+    def __str__(self) -> str:
+        return self.host
+
+    @property
+    def stand(self) -> str:
+        if self.erreichbar_am is not None:
+            return "gestört" if self.hinweis else "erreichbar"
+        return "DNS bestätigt" if self.bestaetigt_am is not None else "wartet auf das DNS"
+
+    def clean(self) -> None:
+        super().clean()
+        self.host = host_lesen(self.host)
+        if not _HOST.match(self.host):
+            raise ValidationError({"host": "Bitte nur den Namen angeben, z. B. ris.musterstadt.de."})
+        if self.host == (urlsplit(settings.SITE_URL).hostname or "") or self.host in settings.PORTAL_HOSTS:
+            raise ValidationError({"host": "Diese Adresse nutzt die Installation schon selbst."})
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        felder = kwargs.get("update_fields")
+        if felder is None and not PortalDomain.objects.filter(pk=self.pk, host=self.host).exists():
+            # Neuer Name: Was für den alten geprüft war, gilt nicht mehr
+            self.bestaetigt_am = self.erreichbar_am = self.geprueft_am = None
+            self.hinweis = ""
+        if felder is None or "haupt" in felder:  # sonst entschiede ein veralteter Stand über die Hauptadresse
+            geschwister = PortalDomain.objects.filter(portal_id=self.portal_id).exclude(pk=self.pk)
+            if self.haupt:
+                geschwister.filter(haupt=True).update(haupt=False)
+            elif not geschwister.filter(haupt=True).exists():
+                self.haupt = True
+        super().save(*args, **kwargs)
+        from .portaldomains import vergessen
+
+        vergessen()
+
+    def delete(self, *args: Any, **kwargs: Any) -> Any:
+        from .portaldomains import vergessen
+
+        ergebnis = super().delete(*args, **kwargs)
+        vergessen()
         return ergebnis

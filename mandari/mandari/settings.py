@@ -94,6 +94,10 @@ PORTAL_HOSTS: dict[str, str] = {
     if host.strip() and slug.strip()
 }
 
+# Eigene Domains der Kommunenportale (Epic #2040, docs/KOMMUNENPORTAL.md): Namen bzw. Adressen, auf die ihr DNS zeigen
+# muss, kommagetrennt, der erste ist das CNAME-Ziel für die Kommune. Leer: Host aus SITE_URL.
+PORTAL_DOMAIN_ZIEL = [z.strip().lower() for z in os.environ.get("PORTAL_DOMAIN_ZIEL", "").split(",") if z.strip()]
+
 # Module der Installation (Issue #1594, apps/common/module.py): MODUL_SESSION, MODUL_WORK und MODUL_PORTAL, je an oder
 # aus (Standard an). Ein abgeschaltetes Modul hat keine Adressen, Menüeinträge, Zeitpläne, Abonnements und Bereiche
 # der Schnittstelle; seine Apps und Tabellen bleiben installiert.
@@ -204,6 +208,8 @@ MIDDLEWARE = [
     "apps.common.db_connections.ReleaseDatabaseConnectionsMiddleware",
     # Direkt danach, damit die gemessene Antwortzeit den gesamten Middleware-Stapel umfasst (apps/common/metrics.py)
     "apps.common.metrics.RequestMetricsMiddleware",
+    # Eigene Domains der Kommunenportale (Epic #2040): vor SecurityMiddleware, der ersten, die request.get_host() aufruft
+    "insight_core.portaldomains.PortalDomainMiddleware",
     "django.middleware.security.SecurityMiddleware",
     # Content-Security-Policy (Django 6): erzwungen, mit Rückweg auf Report-Only, siehe Block CSP_RICHTLINIE
     "django.middleware.csp.ContentSecurityPolicyMiddleware",

@@ -43,7 +43,7 @@ from apps.common.feldverschluesselung import Unlesbar
 from apps.common.mail import ereignisse as mailereignisse
 from hub.ris import selectors as ris_selectors
 
-from .. import publication
+from .. import portaldomains, publication
 from ..models import OParlPaper, VorgangAbo, abo_email_index
 from . import benachrichtigung, feed_eintraege
 from .feeds import Eintrag, text
@@ -86,24 +86,24 @@ def abonnierbar(paper: OParlPaper | None) -> bool:
     return paper is not None and not paper.deleted and publication.body_state(paper.body_id) is None
 
 
-def _basis() -> str:
-    from ..seo import get_site_url
+def _basis(paper: OParlPaper | None = None) -> str:
+    """Adresse des Portals in Mails: die eigene Domain der Kommune des Vorgangs, sonst die der Installation."""
+    return portaldomains.basis_der_kommune(paper.body_id if paper is not None else None)
 
-    return str(get_site_url()).rstrip("/")
 
-
-def _link(name: str, token: uuid.UUID) -> str:
-    return _basis() + reverse(f"insight_core:insight:{name}", kwargs={"token": token})
+def _link(name: str, token: uuid.UUID, paper: OParlPaper) -> str:
+    return _basis(paper) + reverse(f"insight_core:insight:{name}", kwargs={"token": token})
 
 
 def _alle_link(email_index: str) -> str:
+    # Gilt für alle Vorgänge der Adresse, auch in anderen Kommunen: deshalb bei der Installation
     kennung = signing.dumps(email_index, salt=_ALLE_SALT)
     return _basis() + reverse("insight_core:insight:vorgang_abo_alle_abmelden", kwargs={"kennung": kennung})
 
 
 def _ereignisse(paper: OParlPaper) -> list[Eintrag]:
     return feed_eintraege.neues_zum_vorgang(
-        paper, feed_eintraege.Adressen(_basis()), body_slug=(paper.body.slug or "") if paper.body else ""
+        paper, feed_eintraege.Adressen(_basis(paper)), body_slug=(paper.body.slug or "") if paper.body else ""
     )
 
 
@@ -145,8 +145,8 @@ def bestaetigung_senden(abo: VorgangAbo, paper: OParlPaper, *, idempotency_key: 
     kontext = {
         "betreff": feed_eintraege.betreff(paper),
         "kommune": paper.body.get_display_name() if paper.body else "",
-        "confirm_url": _link("vorgang_abo_bestaetigen", abo.token),
-        "vorgang_url": feed_eintraege.Adressen(_basis()).vorgang(paper.pk),
+        "confirm_url": _link("vorgang_abo_bestaetigen", abo.token, paper),
+        "vorgang_url": feed_eintraege.Adressen(_basis(paper)).vorgang(paper.pk),
         "tage": UNBESTAETIGT_TAGE,
     }
     html, klartext = render_email("emails/vorgang/bestaetigen.html", kontext)
@@ -209,10 +209,10 @@ def _neues(abo: VorgangAbo, paper: OParlPaper, ereignisse: Sequence[Eintrag], se
         abo=abo,
         betreff=feed_eintraege.betreff(paper) or feed_eintraege.kennzeichen(paper),
         kommune=paper.body.get_display_name() if paper.body else "",
-        adresse=feed_eintraege.Adressen(_basis()).vorgang(paper.pk),
+        adresse=feed_eintraege.Adressen(_basis(paper)).vorgang(paper.pk),
         ereignisse=neu[:JE_VORGANG],
         weitere=max(0, len(neu) - JE_VORGANG),
-        abmelden=_link("vorgang_abo_abmelden", abo.token),
+        abmelden=_link("vorgang_abo_abmelden", abo.token, paper),
     )
 
 

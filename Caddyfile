@@ -23,6 +23,12 @@
 	# ohne ACME_EMAIL leer, dann ohne Adresse. Caddy setzt {$…} vor dem Einlesen ein, auch als ganze Zeile.
 	# Keine Platzhalter wie admin@example.com: Let's Encrypt lehnt sie ab (Issue #962).
 	{$ACME_EMAIL_OPTION}
+
+	# Eigene Domains der Kommunenportale (docs/KOMMUNENPORTAL.md): Vor jedem Zertifikat fragt Caddy die Anwendung, ob die
+	# Domain dazugehört. Ohne diese Frage könnte jeder Name, dessen DNS hierher zeigt, Zertifikate auslösen.
+	on_demand_tls {
+		ask http://mandari:8000/_intern/portal-domain/
+	}
 }
 
 # =============================================================================
@@ -197,6 +203,59 @@
 			roll_size 10mb
 			roll_keep 5
 			roll_keep_for 336h   # 14 Tage: Zugriffslogs enthalten IP-Adressen (docs/PROTOKOLLIERUNG.md#12-systemprotokolle-der-installation, #263)
+		}
+	}
+}
+
+# =============================================================================
+# Eigene Domains der Kommunenportale (docs/KOMMUNENPORTAL.md, „Eigene Domain“), z. B. ris.musterstadt.de
+# =============================================================================
+# Ab Werk aus: Der Platzhalter ist ein Name, den es nie gibt. Mit PORTAL_DOMAINS=https:// nimmt Caddy jede Domain an und
+# holt beim ersten Aufruf ein Zertifikat, sofern die Anwendung sie kennt (on_demand_tls oben). DOMAIN behält ihren
+# eigenen Block. Welche Seiten es auf einer solchen Domain gibt, entscheidet die Anwendung (insight_core/portaldomains.py).
+# =============================================================================
+{$PORTAL_DOMAINS:https://portal-domains.invalid} {
+	tls {
+		on_demand
+	}
+
+	encode gzip zstd
+
+	header {
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "SAMEORIGIN"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		# Ohne includeSubDomains: Über weitere Namen unter ihrer Domain entscheidet die Kommune
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+		-X-Powered-By
+	}
+	header ?Permissions-Policy "camera=(), microphone=(), geolocation=(self)"
+
+	# Die Frage vor dem Zertifikat (on_demand_tls oben) stellt nur Caddy selbst, im internen Netz
+	handle /_intern/* {
+		respond 404
+	}
+
+	# Wie oben: das Bürgerportal an PORTAL_UPSTREAMS, alles Übrige (robots.txt, Rückmeldung, statische Dateien) an mandari
+	@portal path /insight/* /public/* /sitemap-insight-*
+	handle @portal {
+		reverse_proxy {$PORTAL_UPSTREAMS:mandari:8000} {
+			lb_policy first
+			import anwendung
+		}
+	}
+	handle {
+		reverse_proxy mandari:8000 {
+			import anwendung
+		}
+	}
+
+	log {
+		output file /data/access-portale.log {
+			roll_size 10mb
+			roll_keep 5
+			roll_keep_for 336h   # 14 Tage wie oben
 		}
 	}
 }

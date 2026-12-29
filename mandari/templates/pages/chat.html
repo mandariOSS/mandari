@@ -109,9 +109,11 @@
                         <div class="max-w-3xl mx-auto px-6 lg:px-8 py-2 flex items-center justify-center gap-4 border-b border-gray-100 dark:border-gray-700">
                             <span class="text-xs text-gray-400 dark:text-gray-500">
                                 Noch <span x-text="remainingToday" class="font-semibold text-gray-500 dark:text-gray-400"></span> Fragen heute
+                                {% if not insight_portal.eigene_domain %}
                                 <template x-if="remainingToday <= 2 && !isRegistered">
                                     <span class="ml-1">&mdash; <a href="{% url 'accounts:register' %}" class="text-primary-600 dark:text-primary-400 hover:underline font-medium">Konto erstellen</a> für mehr</span>
                                 </template>
+                                {% endif %}
                             </span>
                             <span class="text-xs text-gray-300 dark:text-gray-600">&middot;</span>
                             <span class="text-xs text-gray-400 dark:text-gray-500">

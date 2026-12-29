@@ -16,7 +16,7 @@ from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.utils.html import format_html, format_html_join
-from unfold.admin import ModelAdmin
+from unfold.admin import ModelAdmin, TabularInline
 from unfold.decorators import action
 from unfold.widgets import UnfoldAdminCheckboxSelectMultipleWidget
 
@@ -25,8 +25,8 @@ from apps.common.uploads import IMAGES, MB, validate_upload
 
 from . import gestaltung, kommunenportal
 from .farbskala import hex_zu_rgb, kontrast, skala
-from .models import Kommunenportal
-from .services import designvorschlag
+from .models import Kommunenportal, PortalDomain
+from .services import designvorschlag, portaldomain_pruefung
 
 _SCHRIFTDATEI = frozenset({".woff2"})
 _SYMBOL = IMAGES | {".ico"}
@@ -109,6 +109,19 @@ def _lesen(datei: UploadedFile[Any], anzahl: int = -1) -> bytes:
     return inhalt
 
 
+class PortalDomainInline(TabularInline):  # type: ignore[misc]  # unfold ist nicht typisiert
+    """Eigene Domains mit dem Stand der Prüfung."""
+
+    model = PortalDomain
+    extra = 0
+    fields = ["host", "haupt", "stand", "hinweis", "geprueft_am"]
+    readonly_fields = ["stand", "hinweis", "geprueft_am"]
+
+    @admin.display(description="Stand")
+    def stand(self, obj: PortalDomain) -> str:
+        return obj.stand if obj.pk else ""
+
+
 @admin.register(Kommunenportal)
 class KommunenportalAdmin(ModelAdmin):  # type: ignore[misc]  # unfold ist nicht typisiert
     form = KommunenportalForm
@@ -117,8 +130,17 @@ class KommunenportalAdmin(ModelAdmin):  # type: ignore[misc]  # unfold ist nicht
     list_select_related = ["body"]
     search_fields = ["body__name", "body__display_name", "titel"]
     autocomplete_fields = ["body"]
-    readonly_fields = ["farbprobe", "vorschau_link", "vorschlag_anzeige", "vorschlag_am", "angelegt", "geaendert"]
-    actions_detail = ["vorschau_oeffnen", "vorschlag_holen", "vorschlag_uebernehmen"]
+    readonly_fields = [
+        "dns_angabe",
+        "farbprobe",
+        "vorschau_link",
+        "vorschlag_anzeige",
+        "vorschlag_am",
+        "angelegt",
+        "geaendert",
+    ]
+    inlines = [PortalDomainInline]
+    actions_detail = ["vorschau_oeffnen", "vorschlag_holen", "vorschlag_uebernehmen", "domains_pruefen"]
     fieldsets = (
         (None, {"fields": ("body", "aktiv", "vorschau_link")}),
         ("Texte", {"fields": ("titel", "zeile", "startseite_titel")}),
@@ -161,6 +183,16 @@ class KommunenportalAdmin(ModelAdmin):  # type: ignore[misc]  # unfold ist nicht
                 )
             },
         ),
+        (
+            "Eigene Domains",
+            {
+                "fields": ("dns_angabe",),
+                "description": (
+                    "Die Domains stehen unten in der Tabelle. mandari prüft neue alle fünf Minuten; sobald das DNS "
+                    "stimmt, folgt das Zertifikat von selbst."
+                ),
+            },
+        ),
         ("Eigene CSS-Regeln", {"fields": ("eigene_regeln",), "classes": ("collapse",)}),
         ("Zeitstempel", {"fields": ("angelegt", "geaendert"), "classes": ("collapse",)}),
     )
@@ -195,6 +227,18 @@ class KommunenportalAdmin(ModelAdmin):  # type: ignore[misc]  # unfold ist nicht
                 )
                 for name, farbe, zusatz in proben
             ),
+        )
+
+    @admin.display(description="Eintrag im DNS der Kommune")
+    def dns_angabe(self, obj: Kommunenportal) -> str:
+        """Was die Kommune in ihrem DNS einträgt, zum Weitergeben."""
+        ziele = portaldomain_pruefung.ziele()
+        if not ziele:
+            return "Dafür braucht die Installation SITE_URL oder PORTAL_DOMAIN_ZIEL."
+        return format_html(
+            "<code>ris.musterstadt.de. CNAME {}.</code><br>Statt „ris.musterstadt.de“ der Name aus der Tabelle. Ein CAA-"
+            "Eintrag der Kommune muss Let’s Encrypt zulassen.",
+            ziele[0],
         )
 
     @admin.display(description="Vorschau-Link")
@@ -285,3 +329,17 @@ class KommunenportalAdmin(ModelAdmin):  # type: ignore[misc]  # unfold ist nicht
             return redirect(zurueck)
         messages.success(request, f"{len(geaendert)} Angaben übernommen. Die Vorschau zeigt das Ergebnis.")
         return redirect(zurueck)
+
+    @action(description="Domains prüfen", url_path="domains-pruefen", permissions=["change"])  # type: ignore[untyped-decorator]
+    def domains_pruefen(self, request: HttpRequest, object_id: str) -> HttpResponse:
+        from apps.events.tasks_backend import journal_backend
+
+        from .background_tasks import portaldomain_pruefen
+
+        portal = get_object_or_404(Kommunenportal, pk=object_id)
+        if not portal.domains.exists():
+            messages.error(request, "Bitte zuerst unten eine Domain eintragen und speichern.")
+            return redirect(self._zurueck(object_id))
+        journal_backend().enqueue(portaldomain_pruefen, [str(portal.pk)], {})
+        messages.success(request, "mandari prüft die Domains im Hintergrund. Das Ergebnis steht gleich in der Tabelle.")
+        return redirect(self._zurueck(object_id))

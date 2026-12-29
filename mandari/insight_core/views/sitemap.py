@@ -18,7 +18,7 @@ from django.views.decorators.http import require_safe
 from apps.common import module
 from hub.ris import selectors as ris_selectors
 
-from .. import publication
+from .. import portaldomains, publication
 from ..navigation import KOMMUNEN_LISTEN
 from ..services import mitreden, sitemaps, stadtteilseiten, themenseiten
 
@@ -28,9 +28,19 @@ from ..services import mitreden, sitemaps, stadtteilseiten, themenseiten
 
 
 def _site_url():
-    from django.conf import settings
+    """Adresse der Installation oder, in Anfragen an die Domain einer Kommune, diese (Epic #2040)."""
+    return portaldomains.basis()
 
-    return getattr(settings, "SITE_URL", "https://mandari.de")
+
+def _gelistet_unter_dieser_adresse():
+    """
+    Kommunen des Sitemap-Index: auf der Domain einer Kommune nur sie, im gemeinsamen Bürgerportal alle ohne eigene
+    Domain. Jede Seite steht so in genau einem Index, unter ihrer kanonischen Adresse.
+    """
+    bodies = ris_selectors.listed_bodies().only("id", "slug")
+    if portaldomains.auf_einer_domain():
+        return [body for body in bodies if portaldomains.gehoert_dazu(body.pk)]
+    return [body for body in bodies if portaldomains.domain_der_kommune(body.pk) is None]
 
 
 @require_safe
@@ -129,7 +139,7 @@ def sitemap_index(request):
             xml_parts.append(f"    <lastmod>{_w3c(lastmod)}</lastmod>")
         xml_parts.append("  </sitemap>")
 
-    bodies = list(ris_selectors.listed_bodies().only("id", "slug"))
+    bodies = _gelistet_unter_dieser_adresse()
     dateien = sitemaps.index_dateien(body.pk for body in bodies)
     for body in bodies:
         kennung = _sitemap_key(body)
@@ -153,7 +163,7 @@ def _kommune_der_sitemap(body_slug, umleitung):
     Kommune einer Sitemap – oder die Antwort, die an ihre Stelle tritt.
 
     Kommunen mit Slug haben nur die Adresse mit Slug, die ID leitet dauerhaft um (``umleitung`` baut das Ziel
-    aus dem Slug). Dauerhaft zurückgenommen: 410, vorübergehend abgeschaltet: 503 mit Retry-After (Issue #618).
+    aus dem Slug). Hat die Kommune eine eigene Domain, liegt ihre Sitemap dort. Dauerhaft zurückgenommen: 410, vorübergehend abgeschaltet: 503 mit Retry-After (Issue #618).
     """
     body = ris_selectors.listed_body_by_slug(body_slug)
     body_id = None
@@ -164,17 +174,23 @@ def _kommune_der_sitemap(body_slug, umleitung):
         except ValueError:
             body_id = None
         body = ris_selectors.listed_body_by_id(body_id) if body_id else None
-        if body is not None and body.slug:
-            return None, HttpResponsePermanentRedirect(umleitung(body.slug))
+    if body is not None and not portaldomains.gehoert_dazu(body.pk):
+        raise Http404("Keine Sitemap dieser Kommune auf der Domain einer anderen")
+    if body is not None and body_id is not None and body.slug:
+        return None, HttpResponsePermanentRedirect(umleitung(body.slug))
     if body is None:
         # Dauerhaft zurückgenommen (Issue #618): „nicht mehr verfügbar“ statt „gibt es nicht“
         gone = ris_selectors.body_id_by_reference(body_slug)
         state = publication.body_state(gone)
-        if state is not None and state.withdrawn:
+        if state is not None and state.withdrawn and portaldomains.gehoert_dazu(gone):
             return None, HttpResponse(
                 "Sitemap nicht mehr verfügbar", status=410, content_type="text/plain; charset=utf-8"
             )
         raise Http404("Kommune nicht gefunden")
+
+    domain = None if portaldomains.auf_einer_domain() else portaldomains.domain_der_kommune(body.pk)
+    if domain is not None:
+        return None, HttpResponsePermanentRedirect(f"{domain.basis}{umleitung(body.slug)}")
 
     # Vorübergehend abgeschaltet (Issue #618): wie die Seiten 503 mit Retry-After, Suchmaschinen
     # behalten die Adressen. Archiv: unverändert, der Bestand bleibt lesbar.
@@ -194,6 +210,7 @@ class _Urlset:
 
     def __init__(self):
         self.site_url = _site_url()
+        self.eigene_domain = portaldomains.eigene() is not None
         self.xml_parts = ['<?xml version="1.0" encoding="UTF-8"?>']
         self.xml_parts.append('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">')
 
@@ -201,9 +218,13 @@ class _Urlset:
         # Ein Teil je Eintrag statt je Zeile: Bei 10.000 Einträgen hält die Liste ein Sechstel der Objekte
         zeitpunkt = f"\n    <lastmod>{_w3c(lastmod)}</lastmod>" if lastmod else ""
         self.xml_parts.append(
-            f"  <url>\n    <loc>{self.site_url}{loc}</loc>{zeitpunkt}\n"
+            f"  <url>\n    <loc>{self.adresse(loc)}</loc>{zeitpunkt}\n"
             f"    <changefreq>{changefreq}</changefreq>\n    <priority>{priority}</priority>\n  </url>"
         )
+
+    def adresse(self, pfad):
+        # Nur auf der Domain einer Kommune weicht der Pfad ab; bei 10.000 Einträgen zählt die Abkürzung
+        return portaldomains.absolut(pfad) if self.eigene_domain else f"{self.site_url}{pfad}"
 
     def antwort(self):
         self.xml_parts.append("</urlset>")

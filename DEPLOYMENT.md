@@ -3158,7 +3158,8 @@ gesund, läuft das Update weiter, und `mandari` beantwortet das Portal.
 
 **Eigene Hosts (`PORTAL_HOSTS`):** Einen ganzen Host eines Portals nicht an `web-public` schicken, sondern wie im
 mitgelieferten Caddyfile nur dessen Portal-Adressen: `/robots.txt`, `/feedback/` oder das Manifest beantwortet nur
-`mandari`.
+`mandari`. Für eigene Domains der Kommunenportale (`PORTAL_DOMAINS`, `docs/KOMMUNENPORTAL.md`) macht das der
+mitgelieferte Caddyfile schon so.
 
 **Mehrere Server:** `web-public` läuft mit `deploy/roles/web.yml` auf den web-Servern, mit denselben Verbindungen
 wie `mandari` (`DATA_HOST`, `DATA_PG_PORT`); auf data- und worker-Servern ist er aus. Im Verbindungsbudget zählen

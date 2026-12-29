@@ -266,8 +266,9 @@ Kommunen bleiben über ihre direkte Adresse erreichbar, wie im gemeinsamen Porta
 
 ### Eigener Host
 
-Optional ordnet die Umgebungsvariable `PORTAL_HOSTS` einem eigenen Hostnamen fest eine
-Körperschaft zu:
+Gebuchte Kommunenportale bekommen ihre Domain im Admin, mit Prüfung und Zertifikat
+([KOMMUNENPORTAL.md](KOMMUNENPORTAL.md), Abschnitt 4). Für Körperschaften ohne Kommunenportal ordnet die
+Umgebungsvariable `PORTAL_HOSTS` einem eigenen Hostnamen fest eine Körperschaft zu:
 
 ```bash
 PORTAL_HOSTS=ratsinfo.portal-a.example=portal-a,ratsinfo.portal-b.example=portal-b

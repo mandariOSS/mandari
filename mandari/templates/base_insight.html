@@ -24,7 +24,7 @@
     <!-- Canonical URL -->
     {# Nicht neben noindex: Beides zusammen widerspricht sich, und Google kann das noindex auf die kanonische Seite übertragen (Search Console „Alternative Seite mit richtigem kanonischen Tag“, 18.11.2026) #}
     {% if seo.canonical_url and not insight_portal.vorschau and "noindex" not in seo.robots|default:"" %}
-    <link rel="canonical" href="{{ seo.canonical_url }}">
+    <link rel="canonical" href="{{ seo.canonical_url|kanonisch:page_body }}">
     {% endif %}
     {# Feed der Seite für Feed-Reader und Browser (Issue #1274, views/feeds.py: abo) #}
     {% if abo_feed %}<link rel="alternate" type="application/atom+xml" title="{{ abo_feed.titel }}" href="{{ abo_feed.url }}">{% endif %}
@@ -33,7 +33,7 @@
     <meta property="og:title" content="{% block og_title %}{% firstof seo.og_title seo.title "mandari Insight" %}{% endblock %}">
     <meta property="og:description" content="{% block og_description %}{% if seo.description %}{{ seo.description }}{% else %}Kommunalpolitische Transparenz{% endif %}{% endblock %}">
     <meta property="og:type" content="{% if seo.og_type %}{{ seo.og_type }}{% else %}website{% endif %}">
-    <meta property="og:url" content="{% if seo.canonical_url %}{{ seo.canonical_url }}{% else %}{{ request.build_absolute_uri }}{% endif %}">
+    <meta property="og:url" content="{% if seo.canonical_url %}{{ seo.canonical_url|kanonisch:page_body }}{% else %}{{ request.build_absolute_uri }}{% endif %}">
     {# Vorschaubild immer als absolute Adresse (Issue #1259); Maße nur für das Standardbild #}
     <meta property="og:image" content="{% block og_image %}{% firstof seo.og_image insight_portal.gestaltung.vorschaubild_url as teilbild %}{% vorschaubild teilbild %}{% endblock %}">
     {% if not seo.og_image %}<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">{% endif %}

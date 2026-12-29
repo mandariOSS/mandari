@@ -18,6 +18,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.work.faction.models import FactionAgendaItem, FactionMeeting, FactionProtocolEntry
+from insight_core import portaldomains
 from insight_core.models import OParlAgendaItem, OParlBody, OParlMeeting, OParlSource
 
 pytestmark = pytest.mark.django_db
@@ -127,3 +128,23 @@ def test_tops_mit_bezug_zu_nichtoeffentlichem_ris_top_fehlen(client: Client, sei
     for text in (RIS_NOE, RIS_NOE_UNTERPUNKT, RIS_NOE_EINTRAG):
         assert text not in html, text
     assert RIS_OE in html
+
+
+@pytest.mark.parametrize(("eigene", "erwartet"), [(True, 200), (False, 404)])
+def test_domain_einer_kommune_zeigt_nur_ihre_protokolle(
+    client: Client, seite: str, eigene: bool, erwartet: int
+) -> None:
+    """Auf der eigenen Domain einer Kommune (Epic #2040) fehlen Liste und Protokolle der anderen."""
+    body = OParlBody.objects.get(slug="stadt-test")
+    domain = portaldomains.Domain(
+        kennung="1",
+        host="ris.example.org",
+        body_id=str(body.pk) if eigene else "andere",
+        slug="stadt",
+        kommune="Stadt",
+        aktiv=True,
+        haupt="",
+    )
+    with portaldomains.anfrage_an(domain):
+        assert client.get(seite).status_code == erwartet
+        assert client.get(reverse("insight_core:public_protocols", args=[body.slug])).status_code == erwartet

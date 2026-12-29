@@ -18,11 +18,11 @@ from __future__ import annotations
 
 from typing import cast
 
-from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponsePermanentRedirect, HttpResponseRedirect
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 
-from .. import kommunenportal, portal, publication
+from .. import kommunenportal, portal, portaldomains, publication
 from ..models import OParlBody
 from .decisions import DecisionListView
 from .home import PortalHomeView
@@ -86,6 +86,19 @@ def _kommune_ohne_sitzung(request: HttpRequest, slug: str) -> OParlBody | HttpRe
     return _stand_der_kommune(request, body) or body
 
 
+def _kurze_adresse(request: HttpRequest, seite: str) -> HttpResponse | None:
+    """
+    Auf der eigenen Domain einer Kommune gilt die Adresse ohne ``/k/<slug>/`` (Epic #2040): dorthin umleiten.
+
+    Das Ziel entsteht aus dem Namen der Seite, nicht aus dem Pfad der Anfrage; aus ihr kommt nur die Abfrage nach „?“.
+    """
+    if portaldomains.eigene() is None or request.method not in ("GET", "HEAD"):
+        return None
+    ziel = portaldomains.basis() + reverse(f"insight_core:insight:{seite}")
+    abfrage = request.META.get("QUERY_STRING", "")
+    return HttpResponsePermanentRedirect(ziel + "?" + abfrage if abfrage else ziel)
+
+
 def portal_list(request: HttpRequest, slug: str, liste: str) -> HttpResponse:
     """
     Liste einer Kommune unter eigener Adresse (``/insight/k/<slug>/vorgaenge/``, Issue #939).
@@ -97,6 +110,8 @@ def portal_list(request: HttpRequest, slug: str, liste: str) -> HttpResponse:
     body = _kommune_ohne_sitzung(request, slug)
     if isinstance(body, HttpResponse):
         return body
+    if (kurz := _kurze_adresse(request, liste)) is not None:
+        return kurz
     return cast(HttpResponse, LISTEN_VIEWS[liste](request))
 
 
@@ -106,6 +121,8 @@ def portal_entry(request: HttpRequest, slug: str, rest: str = "") -> HttpRespons
         return body
     if not getattr(request, "insight_portal_host_slug", None):
         portal.enter(request, body, slug)
+    if not rest and (kurz := _kurze_adresse(request, "portal_home")) is not None:
+        return kurz
     if rest:
         ziel = portal.deep_link_target(rest)
         # Zweite Schutzschicht: nur relative Ziele auf dem eigenen Host (CodeQL py/url-redirection)

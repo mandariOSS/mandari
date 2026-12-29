@@ -23,7 +23,7 @@ lg; am Handy gelten Kopfzeile und Leiste unten wie im gemeinsamen Portal. Farben
                 {% endif %}
                 {% if request.user.is_authenticated %}
                 <li class="flex items-center gap-2"><span class="max-w-48 truncate">{{ request.user.get_full_name|default:request.user.email }}</span><a href="{% url 'accounts:logout' %}" class="inline-flex min-h-8 items-center underline underline-offset-4">Abmelden</a></li>
-                {% else %}
+                {% elif not insight_portal.eigene_domain %}
                 <li><a href="{% url 'accounts:login' %}" class="inline-flex min-h-8 items-center underline-offset-4 hover:underline">Anmelden</a></li>
                 {% endif %}
                 {% if gestaltung.dunkler_modus %}

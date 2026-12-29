@@ -13,7 +13,7 @@ from django.views.generic import TemplateView
 from apps.common.feldverschluesselung import treffer_im_speicher
 from hub.ris import selectors as ris_selectors
 
-from .. import throttle
+from .. import portaldomains, throttle
 from ._helpers import get_active_body
 
 # =============================================================================
@@ -76,6 +76,8 @@ class PublicProtocolListView(TemplateView):
         body = ris_selectors.body_by_slug(body_slug) if body_slug else get_active_body(self.request)
         if body_slug and body is None:
             raise Http404("Kommune nicht gefunden")
+        if body is not None and not portaldomains.gehoert_dazu(body.pk):
+            raise Http404("Keine Protokolle dieser Kommune auf der Domain einer anderen")
 
         if not body:
             context["protocols"] = []
@@ -171,10 +173,13 @@ class PublicProtocolDetailView(TemplateView):
             organization__publish_protocols=True,
             meeting_type__visibility="public",  # Sitzungsarten (Issue #1239)
         )
+        body = meeting.organization.get_primary_body() if meeting.organization else None
+        if not portaldomains.gehoert_dazu(body.pk if body is not None else None):
+            raise Http404("Kein Protokoll dieser Kommune auf der Domain einer anderen")
 
         context["meeting"] = meeting
         context["organization"] = meeting.organization
-        context["body"] = meeting.organization.get_primary_body() if meeting.organization else None
+        context["body"] = body
 
         # Only show public agenda items; Unterpunkte erben den nichtöffentlichen Teil vom übergeordneten TOP
         # Abstimmungsergebnis aus FactionDecision (recorded_decision), nicht aus der Kopie am TOP
