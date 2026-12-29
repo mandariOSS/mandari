@@ -2,10 +2,10 @@
 """
 Ergebnisse aus den Beschlussdateien für den vorhandenen Bestand nachtragen (Issue #2041).
 
-Nennt eine Quelle das Ergebnis nur in der Beschlussdatei des Tagesordnungspunkts (more! rubin, etwa Darmstadt), liest der
-Abgleich es seit dieser Fassung mit (``mandari_oparl.beschlussdatei``). Unveränderte Punkte schreibt er aber erst beim
-nächsten Vollabgleich. Dieser Befehl zieht sie einmal nach, aus den gespeicherten Rohdaten und ohne einen Abruf bei der
-Kommune, etwa nach dem Update oder nach einer Änderung der Regeln.
+Nennt eine Quelle das Ergebnis nur in der Beschlussdatei des Tagesordnungspunkts (more! rubin, etwa Darmstadt) oder am
+Ende von ``resolutionText`` (ALLRIS, Herzogenrath), liest der Abgleich es mit (``mandari_oparl.beschlussdatei``).
+Unveränderte Punkte schreibt er aber erst beim nächsten Vollabgleich. Dieser Befehl zieht sie einmal nach, aus den
+gespeicherten Rohdaten und ohne einen Abruf bei der Kommune, etwa nach dem Update oder nach einer Änderung der Regeln.
 
 Er liest in Blöcken nach Kennung (ohne serverseitigen Cursor, geht also auch über PgBouncer) und schreibt nur Punkte,
 deren Wert sich ändert. Eine Angabe der Quelle bleibt unberührt. Geänderte Punkte meldet er wie der Abgleich als
@@ -32,11 +32,11 @@ from insight_core.models import OParlAgendaItem
 
 BLOCK = 500
 #: Teile der Rohdaten, aus denen das Ergebnis folgt; die übrigen Rohdaten bleiben in der Datenbank
-TEILE = ("result", "public", "number", "name", "consultation", "resolutionFile")
+TEILE = ("result", "public", "number", "name", "consultation", "resolutionFile", "resolutionText")
 
 
 class Command(BaseCommand):
-    help = "Trägt Ergebnisse aus den Beschlussdateien der Tagesordnungspunkte nach (Issue #2041)."
+    help = "Trägt Ergebnisse aus Beschlussdatei und Beschlusstext der Tagesordnungspunkte nach (Issue #2041)."
 
     def add_arguments(self, parser: CommandParser) -> None:
         parser.add_argument("--kommune", default="", help="Nur Punkte dieser Kommune (Kennung der Körperschaft).")
@@ -78,8 +78,8 @@ class Command(BaseCommand):
 
         verb = "geändert" if schreiben else "würden sich ändern"
         self.stdout.write(f"Tagesordnungspunkte gelesen: {zahlen['gelesen']}")
-        self.stdout.write(f"Mit Beschlussdatei ohne Angabe der Quelle: {zahlen['mit_datei']}")
-        self.stdout.write(f"Ergebnis aus der Beschlussdatei: {zahlen['erkannt']}, davon {verb}: {zahlen['neu']}")
+        self.stdout.write(f"Mit Beschlusstext ohne Angabe der Quelle: {zahlen['mit_datei']}")
+        self.stdout.write(f"Ergebnis aus dem Beschlusstext: {zahlen['erkannt']}, davon {verb}: {zahlen['neu']}")
         self.stdout.write(f"Zurückgenommen: {zahlen['zurueck']}")
 
     @staticmethod
@@ -89,7 +89,9 @@ class Command(BaseCommand):
             roh = {teil: zeile[f"roh_{teil}"] for teil in TEILE}
             text, aus_datei = ergebnistext(roh, zeile["beginn"])
             zahlen["gelesen"] += 1
-            zahlen["mit_datei"] += int(isinstance(roh["resolutionFile"], dict) and not roh["result"])
+            zahlen["mit_datei"] += int(
+                not roh["result"] and (isinstance(roh["resolutionFile"], dict) or bool(roh["resolutionText"]))
+            )
             zahlen["erkannt"] += int(aus_datei)
             if not aus_datei and not zeile["result_from_file"]:
                 continue  # Angabe der Quelle oder nichts: nicht Sache dieses Befehls

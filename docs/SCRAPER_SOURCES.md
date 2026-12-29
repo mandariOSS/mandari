@@ -560,10 +560,20 @@ seit Issue #122; die Kommune muss nichts freischalten.
   dazu seinen Titel oder eine Vorlagennummer. Teilabstimmungen, Änderungsanträge
   und Texte mit mehreren Beschlüssen ohne eindeutige Schlussabstimmung bleiben
   ohne Ergebnis
-  (`shared/mandari_oparl/beschlussdatei.py`). Die Regeln kennen die Textformen
-  aus Darmstadt: am Bestand vom 29.12.2026 gemessen 92 % der Punkte mit Vorlage
-  seit 2014. Andere Mandanten schreiben anders („Abstimmungsergebnis:
-  einstimmig“); vor einer Erweiterung am Bestand der Kommune messen. Den
+  (`shared/mandari_oparl/beschlussdatei.py`). In Darmstadt gelingt das bei 92 %
+  der Punkte mit Vorlage seit 2014 (Bestand vom 29.12.2026).
+  Die übrigen Mandanten (Castrop-Rauxel, Gladbeck, Mettmann, Ochtrup, Altenbeken,
+  Kreis Recklinghausen, Regionalverband Ruhr) und Herzogenrath (ALLRIS, dort in
+  `resolutionText`) nennen das Ergebnis in einer festen Formel:
+  „Abstimmungsergebnis: 20 Ja-Stimmen, 12 Nein-Stimmen“, „Der Kreistag
+  beschließt einstimmig: …“, „nimmt den Bericht zur Kenntnis“. Sie liest
+  `shared/mandari_oparl/abstimmungsformel.py` und gibt einen kurzen Text aus wie
+  „mehrheitlich angenommen (20 Ja-Stimmen, 12 Nein-Stimmen)“. Mehrere
+  Abstimmungen zählen nur, wenn alle gleich ausgehen; Verweisung, Vertagung und
+  Änderungsanträge bleiben ohne Ergebnis. Verglichen mit den eigenen Angaben von
+  Herzogenrath (rund 6.700 Punkte) weicht die Entscheidung in weniger als 0,5 %
+  der Fälle ab, meist durch einen Fehler der Quelle.
+  Weitere Schreibweisen vor einer Erweiterung am Bestand der Kommune messen. Den
   vorhandenen Bestand trägt ohne einen Abruf nach:
   `manage.py ergebnisse_aus_beschlussdateien --kommune <Kennung>` (vorher mit
   `--nur-zaehlen`).

@@ -1921,8 +1921,8 @@ und welche Kommunen lesbar sind, steht in [docs/INSIGHT.md](docs/INSIGHT.md), Ab
 
 ### Ergebnisse aus Beschlussdateien (Issue #2041)
 
-Quellen mit more! rubin (`*.gremien.info`, etwa Darmstadt) nennen das Ergebnis eines Tagesordnungspunkts nur in der
-Beschlussdatei. Der Ingestor liest es bei jedem Abgleich mit, einen Schalter gibt es nicht. Was vor dem Update schon im
+Quellen mit more! rubin (`*.gremien.info`, etwa Darmstadt, dazu der Regionalverband Ruhr) nennen das Ergebnis eines
+Tagesordnungspunkts nur in der Beschlussdatei, Herzogenrath (ALLRIS) teils nur im Beschlusstext. Der Ingestor liest es bei jedem Abgleich mit, einen Schalter gibt es nicht. Was vor dem Update schon im
 Bestand lag, trägt einmalig nach, ohne einen Abruf bei der Kommune:
 
 ```bash
