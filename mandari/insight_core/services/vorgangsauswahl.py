@@ -206,14 +206,15 @@ def _eintrag(
     vorgaenge: Mapping[uuid.UUID, OParlPaper],
     verlaeufe: Mapping[uuid.UUID, Sequence[ris_selectors.ConsultationStep]],
 ) -> Eintrag:
-    """Eintrag aus Vorgängen gleichen Titels: der mit Ergebnis vertritt die übrigen."""
+    """Eintrag aus Vorgängen gleichen Titels: die Beratung mit Ergebnis vertritt die übrigen zum selben Beginn."""
     schritte = [
-        (kennung, next((s for s in verlaeufe.get(kennung, ()) if s.date == beginn and not s.cancelled), None))
+        (kennung, schritt)
         for kennung, beginn in zeilen
-        if beginn is not None
+        for schritt in verlaeufe.get(kennung, ())
+        if beginn is not None and schritt.date == beginn and not schritt.cancelled
     ]
     kennung, schritt = next(
-        ((k, s) for k, s in schritte if s is not None and s.result), schritte[0] if schritte else (zeilen[0][0], None)
+        ((k, s) for k, s in schritte if s.result), schritte[0] if schritte else (zeilen[0][0], None)
     )
     return Eintrag(
         vorgang=vorgaenge[kennung],

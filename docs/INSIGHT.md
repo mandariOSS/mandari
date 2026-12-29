@@ -412,7 +412,8 @@ meisten Nennungen zuerst, und die Wörter, die dafür sprechen. Diese stehen als
 Nicht zählen:
 
 - Straßennamen („Schulstraße“, „Kanalstraße 12“)
-- Namen von Gremien, Ämtern und Fraktionen („Ausschuss für Umwelt“, „Tierschutzpartei“)
+- Namen von Ausschüssen, Ämtern und Fraktionen („Schulausschuss“, „Amt für Umwelt“, „Tierschutzpartei“). Fachämter und
+  Beiräte zählen („KI im Jugendamt“, „Einrichtung eines Inklusionsbeirates“), dort geht es meist um die Sache selbst
 - Formalien („Umbesetzung im Schulausschuss“, Niederschriften, Tagesordnungen)
 
 Ein Vorgang ohne passendes Wort hat kein Thema; an 34.000 Titeln aus 16 Kommunen gemessen betrifft das rund vier von zehn,
@@ -422,8 +423,9 @@ darunter Formalien, reine Ortsangaben und Titel ohne Sachwort. Er bleibt über S
 `test_themen_im_titel` aufnehmen und die Regel an echten Titeln mehrerer Kommunen prüfen. Kurze Wortanfänge treffen
 schnell Fremdes: „ring“ steckt in „Monitoring“, „nachhaltig“ sagt nichts über das Klima.
 
-**Seiten:** Ein Thema hat ab fünf Vorgängen eine Seite, eine Kommune ab drei solchen Themen eine Übersicht. Alles andere
-antwortet mit 404, und nichts verlinkt dorthin. Einen Schalter gibt es nicht.
+**Seiten:** Eine Kommune hat Themenseiten samt Übersicht, sobald mindestens drei Themen je fünf Vorgänge haben; mit
+weniger Themen gibt es auch keine einzelnen Seiten. Alles andere antwortet mit 404, und nichts verlinkt dorthin. Einen
+Schalter gibt es nicht.
 
 **Zeitplan und Suchmaschinen:** wie bei den Stadtteilen. `themen_zuordnen` rechnet stündlich und merkt sich nur Kennungen,
 die Seiten lesen frisch über die öffentlichen Selektoren. In der Sitemap stehen die Themen mit eigener Seite, Folgeseiten

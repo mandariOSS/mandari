@@ -242,11 +242,14 @@ _KEINE_STRASSE: Final = re.compile(
     r"|(?:rad|geh|fuß|schul|feld|wander|wirtschafts|rettungs)wege?s?$|(?:bürger|bahn|geh)steig$|rheinufer$",
     re.IGNORECASE,
 )
-#: Namen von Gremien und Ämtern: bis zum nächsten Satzzeichen, wenn „für“ folgt, sonst die großgeschriebenen Wörter
+#: Namen von Gremien und Ämtern: bis zum nächsten Satzzeichen, wenn „für“ folgt, sonst die großgeschriebenen Wörter.
+#: Steckt das Thema im Namen des Ausschusses („Schul- und Sportausschuss“), nur der Name: dahinter steht oft die Sache.
+#: Fachämter und Beiräte zählen („KI im Jugendamt“, „Einrichtung eines Inklusionsbeirates“): Da geht es um die Sache.
 _GREMIUM: Final = re.compile(
     r"\b(?i:(?:fach|unter|betriebs|haupt|rats)?ausschuss(?:es)?|ausschüsse|beirat(?:e?s)?|kommission|dezernat|amt(?:es)?"
     r"|fachbereichs?|geschäftsbereichs?)\b(?:\s+\d+)?"
     r"(?:\s+(?:für|des|der)\s[^:;.(–\"„]*|(?:\s+(?:und\s+)?[A-ZÄÖÜ][^\s:;.(–\"„,]*,?)+)?"
+    r"|\b(?i:(?:[^\W\d_]+-(?:,\s*|\s+(?:und|u\.)\s+))*[^\W\d_]+(?:ausschuss(?:es)?|ausschüssen?))\b"
 )
 #: Eigennamen, die ein Thema vortäuschen
 _NAMEN: Final = re.compile(
@@ -255,7 +258,8 @@ _NAMEN: Final = re.compile(
 )
 #: Formalien und Personalien der Gremien: kein Thema
 _FORMALIE: Final = re.compile(
-    r"\b(?:(?:um|nach)besetzung\w*|besetzung|bestellung (?:von|des|der|eines|einer|weiter\w*|stellv\w*)|schriftführ\w*"
+    r"\b(?:(?:um|nach)besetzung\w*|besetzung|schriftführ\w*"
+    r"|bestellung (?:von(?! (?:\w+ )?\w*(?:fahrzeug|gerät|material|möbel|software))|des|der|eines|einer|weiter\w*|stellv\w*)"
     r"|entsendung|sitzungstermin\w*|niederschrift\w*|einführung (?:von|des|der|eines|einer) (?:rats|bezirks|sachk|mitgl)\w*"
     r"|nachfolge|wahl (?:der|des|einer|eines|von)|zusammensetzung|tagesordnung\w*|geschäftsordnung|abberufung"
     r"|benennung (?:(?:von|eines|einer|der|des) )?(?:mitgl|vertret|sachk|beis)\w*|vertret(?:er|ung|erin)\w* (?:der|des|in)"
@@ -299,7 +303,8 @@ def finde(titel: str | None) -> list[Fund]:
     if not titel or _FORMALIE.search(titel):
         return []
     text = _GREMIUM.sub(" ", titel)
-    ohne_namen = _NAMEN.sub(" ", text)
+    # Gleich lang ersetzen: die Stellen der Wörter und der Wendungen bleiben vergleichbar
+    ohne_namen = _NAMEN.sub(lambda name: " " * len(name.group()), text)
     stellen: dict[str, int] = {}
     woerter: dict[str, dict[str, None]] = {}
 

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import timedelta
 
 import pytest
@@ -18,6 +19,7 @@ from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
+from hub.ris import selectors as ris_selectors
 from insight_core.models import OParlBody, OParlConsultation, OParlMeeting, OParlOrganization, OParlPaper
 from insight_core.services import themen, themenseiten, vorgangsauswahl
 
@@ -58,7 +60,14 @@ def _slugs(titel: str) -> list[str]:
         ("Anfrage der Tierschutzpartei zur Beantwortung im Ausschuss für Umwelt, Klima und Verkehr", []),
         ("Verfügungsmittel der Bezirksvertretung Innenstadt", []),
         ("Fest in Kinderhaus", []),
+        ("Berufung hinzugewählter Mitglieder für den Schul- und Sportausschuss", []),
+        # Hinter dem Namen des Ausschusses zählt die Sache, ein Fachamt oder ein Beirat kann selbst die Sache sein
+        ("Bericht des Schulausschusses: Radweg am Fluss", ["rad-und-fussverkehr"]),
+        ("Einsatz von KI im Jugendamt", ["digitales-und-buergerservice", "kinder-und-jugend"]),
+        ("Antrag zur Einrichtung eines Inklusionsbeirates", ["soziales-und-gesundheit"]),
         # Formalien
+        ("Bestellung von Ombudspersonen nach dem Wohn- und Teilhabegesetz", []),
+        ("Bestellung von Feuerwehrfahrzeugen", ["sicherheit-und-feuerwehr"]),
         ("Umbesetzung im Schulausschuss", []),
         ("Bestellung der Schriftführung für den Sportausschuss", []),
         ("", []),
@@ -80,6 +89,14 @@ def test_hoechstens_drei_themen_mit_begruendung() -> None:
     assert funde[0].thema.slug == "rad-und-fussverkehr"  # die meisten Nennungen zuerst
     assert funde[0].begruendung == "Im Titel: Radweg, Fahrradstraße, Zebrastreifen"
     assert [fund.thema.slug for fund in funde[1:]] == ["kita-und-schule", "sport-und-baeder"]  # dann nach der Stelle
+
+
+def test_ausgeschlossene_namen_aendern_die_reihenfolge_nicht() -> None:
+    titel = "Tempo 30, Kita, Oper und Sport"
+    themen_ohne_namen = _slugs(titel)
+
+    assert themen_ohne_namen == ["strassen-und-parken", "kita-und-schule", "kultur-und-geschichte"]
+    assert _slugs(f"Bürgerzentrum Alte Feuerwache: {titel}") == themen_ohne_namen
 
 
 def test_adressen_der_themen_sind_eindeutig() -> None:
@@ -157,6 +174,25 @@ def test_seite_und_uebersicht(bestand: Bestand, client: Client) -> None:
     assert bestand.seite("kita-und-schule") in text  # weitere Themen
     assert bestand.seite() in uebersicht and bestand.seite("bus-und-bahn") not in uebersicht
     assert "sessionid" not in antwort.cookies
+
+
+@pytest.mark.django_db
+def test_mehrere_beratungen_zum_selben_beginn_zeigen_das_ergebnis(
+    bestand: Bestand, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Gemeinsame Sitzung zweier Gremien: die Beratung mit Ergebnis steht in der Liste, egal in welcher Reihenfolge."""
+    vorgang = bestand.vorgang("Radweg am Wehr", beratung_in=-9)
+    (schritt,) = ris_selectors.public_consultation_history([vorgang.pk])[vorgang.pk]
+    ausschuss = replace(schritt, organization_name="Ausschuss")
+    rat = replace(schritt, organization_name="Rat", result="beschlossen")
+
+    for schritte in ([ausschuss, rat], [rat, ausschuss]):
+        monkeypatch.setattr(
+            ris_selectors, "public_consultation_history", lambda _, schritte=schritte: {vorgang.pk: schritte}
+        )
+        inhalt = vorgangsauswahl.inhalt(bestand.body, themenseiten.zuordnung(bestand.body), "rad-und-fussverkehr")
+        erster = inhalt.zuletzt[0]
+        assert erster.vorgang.pk == vorgang.pk and erster.gremium == "Rat" and erster.ergebnis is not None
 
 
 @pytest.mark.django_db
