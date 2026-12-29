@@ -128,9 +128,10 @@ _BERICHTET: Final = re.compile(
 _TAGESORDNUNGSTEIL: Final = re.compile(r"\bin\s+(?:den\s+)?(?:Teil\s+I|nicht-?\s?öffentlichen Teil)")
 #: Antrag zum Verfahren: Wird „der Antrag, die Vorlage zurückzustellen“, abgelehnt, ist über die Sache nichts gesagt
 _VERFAHRENSANTRAG: Final = re.compile(
-    r"\bAntrag\b[^.]{0,200}\b(?:zurückzustellen|abzusetzen|zu vertagen|zu verweisen|zurückzuverweisen)\b"
-    r"|\bAntrag\w*\s+(?:auf|zur)\s+(?:\w+\s+)?(?:Zurückstellung|Absetzung|Vertagung|Verweisung|Geschäftsordnung|Schluss|Ende)\b"
+    r"\bAntrag\w*\s+(?:auf|zur)\s+(?:\w+\s+)?(?:Zurückstellung|Absetzung|Vertagung|Verweisung|Geschäftsordnung|Schluss|Ende)\b"
 )
+_ANTRAG_WORT: Final = re.compile(r"\bAntrag\b")
+_VERFAHREN: Final = re.compile(r"\b(?:zurückzustellen|abzusetzen|zu vertagen|zu verweisen|zurückzuverweisen)\b")
 #: Vorspann eines Satzes, der zum Beschluss gehört („Bei Stimmenthaltung der SPD …“)
 _STIMMEN_VORAUS: Final = re.compile(r"\b(?:Bei|Gegen|Mit|Einstimmig|Mehrheitlich|Auf|Nach)\b")
 #: Teil der Sache: „Punkt 2“, „Nr. 25“, „den ersten Absatz“, „Produktbereich 1“, „in Teilen zugestimmt“
@@ -161,6 +162,11 @@ _ANTRAG_VON: Final = re.compile(
 _ANTRAG: Final = re.compile(r"\b(\w*[Aa]ntr(?:ag|ages|ags|äge|ägen))\b")
 #: Titel eines Punkts, der selbst ein Antrag ist
 _TITEL_ANTRAG: Final = re.compile(r"\b\w*(?:[Aa]ntrag|[Aa]nträge|[Vv]orschlag|[Rr]esolution)\b")
+#: Abgestimmt wird über einen Änderungsantrag („wird der Änderungsantrag für die Vorlage abgelehnt“), nicht über die
+#: Vorlage „in der Fassung des Änderungsantrags“
+_UEBER_AENDERUNG: Final = re.compile(
+    r"\b(?:[Dd](?:er|em|ie|en)|[Ee]in|[Ee]inem)\s+(?:\w+\s+){0,2}(?:Änderungs|Ergänzungs|Zusatz)antr(?:ag|äge|ägen)\b"
+)
 _AENDERUNG: Final = re.compile(r"(?:Änderungs|Ergänzungs|Geschäftsordnungs|Ursprungs|Zusatz)antr", re.IGNORECASE)
 
 
@@ -241,6 +247,14 @@ def _ohne_wortmeldung(satz: str) -> str:
     return satz[: treffer.start()].rstrip(" ,;") if treffer is not None else satz
 
 
+def _verfahrensantrag(satz: str) -> bool:
+    """Geht es um einen Antrag zum Verfahren („Der Antrag der Fraktion A, die Vorlage zurückzustellen, …“)?"""
+    antrag = _ANTRAG_WORT.search(satz)
+    if antrag is not None and _VERFAHREN.search(satz, antrag.end()) is not None:
+        return True
+    return _VERFAHRENSANTRAG.search(satz) is not None
+
+
 def _beschluesse(text: str) -> list[str]:
     """Förmliche Beschlusssätze des Textes, je mit den Stimmen dahinter."""
     saetze = _saetze(text)
@@ -250,7 +264,7 @@ def _beschluesse(text: str) -> list[str]:
         satz = saetze[stelle]
         stelle += 1
         treffer = _FOERMLICH.search(satz)
-        if treffer is None or any(regel.search(satz) for regel in (_BERICHTET, _TAGESORDNUNGSTEIL, _VERFAHRENSANTRAG)):
+        if treffer is None or _BERICHTET.search(satz) or _TAGESORDNUNGSTEIL.search(satz) or _verfahrensantrag(satz):
             continue
         # Hinter der Feststellung nur noch Stimmen und Begründung, keine anschließende Wortmeldung
         beginn = (
@@ -268,8 +282,9 @@ def _gilt_der_sache(satz: str, titel: str) -> bool:
     """Entscheidet der Satz über den Punkt selbst und ganz, nicht über einen Teil oder einen fremden Antrag?"""
     if _TEIL.search(satz):
         return False
-    if _VORLAGE_SELBST.search(satz):
-        return True
+    vorlage, aenderung = _VORLAGE_SELBST.search(satz), _UEBER_AENDERUNG.search(satz)
+    if vorlage is not None:
+        return aenderung is None or vorlage.start() <= aenderung.start()
     antrag = _ANTRAG.search(satz)
     if antrag is None:
         return True

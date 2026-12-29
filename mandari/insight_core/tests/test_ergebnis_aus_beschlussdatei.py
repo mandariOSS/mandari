@@ -179,6 +179,8 @@ def test_schnittstelle_kennzeichnet_die_herkunft(vorgang: dict[str, Any]) -> Non
         ("Der Ausschuss empfiehlt der Stadtverordnetenversammlung, den Antrag abzulehnen", vokabular.ABGELEHNT),
         ("Der Ausschuss empfiehlt der Stadtverordnetenversammlung, der Vorlage nicht zuzustimmen", vokabular.ABGELEHNT),
         ("Der Ausschuss empfiehlt, den Antrag nicht abzulehnen", vokabular.NEUTRAL),
+        ("Der Ausschuss empfiehlt, den Antrag nicht erneut abzulehnen", vokabular.NEUTRAL),
+        ("Der Ausschuss empfiehlt, der Vorlage nicht erneut zuzustimmen", vokabular.ABGELEHNT),
         # Der Infinitiv allein beschreibt nur den Antrag
         ("Der Antrag, der Vorlage zuzustimmen, wurde zurückgezogen", vokabular.NEUTRAL),
         ("Der Antrag, die Vorlage abzulehnen, wurde zurückgezogen", vokabular.NEUTRAL),
@@ -201,9 +203,9 @@ def test_etikett_fuer_den_wortlaut(text: str, erwartet: str) -> None:
             "Ein neuer Termin ist nicht bekannt.",
         ),
         (
-            "Die Vorlage wird nicht zurückgestellt, sondern beschlossen",
+            "Die Vorlage wird nicht erneut zurückgestellt, sondern beschlossen",
             DECIDED,
-            "Ergebnis: Die Vorlage wird nicht zurückgestellt, sondern beschlossen.",
+            "Ergebnis: Die Vorlage wird nicht erneut zurückgestellt, sondern beschlossen.",
         ),
     ],
 )

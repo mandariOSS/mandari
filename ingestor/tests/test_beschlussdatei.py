@@ -98,6 +98,11 @@ def test_der_sitzungstag_gilt_vor_ort() -> None:
             "Der Vorlage wird mit Mehrheit zugestimmt. Gegenstimmen: Fraktion A Stimmenthaltung: Fraktion B 2026/0289",
             "Der Vorlage wird mit Mehrheit zugestimmt. Gegenstimmen: Fraktion A Stimmenthaltung: Fraktion B",
         ),
+        # Die Vorlage samt Ergänzung, nicht die Ergänzung allein
+        (
+            "Der Ausschuss empfiehlt, der Vorlage einschließlich Ergänzungsantrag zuzustimmen.",
+            "Der Ausschuss empfiehlt, der Vorlage einschließlich Ergänzungsantrag zuzustimmen",
+        ),
         # Silbentrennung am Zeilenende
         ("Die Vorlage wird zurückge- stellt.", "Die Vorlage wird zurückgestellt"),
         # Nach der Aussprache zählt der förmliche Satz
@@ -122,9 +127,14 @@ def test_auszug_aus_der_niederschrift(text: str, erwartet: str) -> None:
         # Antrag zu dieser Vorlage, nicht die Vorlage
         "Der Änderungsantrag zur Vorlage wird abgelehnt.",
         "Der Änderungsantrag zu der Vorlage wird abgelehnt.",
+        "Der Änderungsantrag für die Vorlage wird abgelehnt.",
+        "Bei Stimmenthaltung der Fraktion B wird der Änderungsantrag, die Vorlage zu ergänzen, abgelehnt.",
         "Der Änderungsantrag der Fraktion A wird abgelehnt.",
         # Antrag zum Verfahren: über die Sache ist nichts gesagt
         "Der Antrag, die Vorlage zurückzustellen, wird mit Mehrheit abgelehnt.",
+        "Der Antrag der Fraktion A, "
+        + "wegen der offenen Fragen " * 10
+        + "die Vorlage zurückzustellen, wird abgelehnt.",
         # Nur die Reihenfolge der Tagesordnung
         "Die Vorlage wird zur Behandlung in Teil I verwiesen.",
         # Möglichkeit statt Feststellung
