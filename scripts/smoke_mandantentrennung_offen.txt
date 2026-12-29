@@ -65,6 +65,7 @@ work/<slug:org_slug>/faction/<uuid:meeting_id>/nichtoeffentlich/<uuid:motion_id>
 work/<slug:org_slug>/faction/<uuid:meeting_id>/niederschrift/<slug:variant>.pdf
 work/<slug:org_slug>/faction/<uuid:meeting_id>/sitzung/teil/<slug:teil>/
 work/<slug:org_slug>/faction/<uuid:meeting_id>/sitzung/top/<uuid:item_id>/unterlage/<str:schluessel>/
+work/<slug:org_slug>/meetings/<uuid:meeting_id>/position/<uuid:item_id>/<str:aktion>/
 work/<slug:org_slug>/meetings/annotations/<str:anchor_type>/<uuid:file_id>/
 work/<slug:org_slug>/meetings/annotations/<uuid:annotation_id>/delete/
 work/<slug:org_slug>/meetings/documents/<uuid:link_id>/delete/

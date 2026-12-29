@@ -101,7 +101,7 @@ def test_abweichendes_ergebnis_bestaetigen(
     screenshot("durchlauf-abweichung")
     befunde = axe()
     assert not befunde.failing, befunde.describe()
-    zeile.get_by_role("button", name="Zur Kenntnis genommen").click()
+    zeile.get_by_role("button", name="Hinweis ausblenden").click()
     expect(zeile).to_have_count(0)
     assert AgendaItemPosition.objects.get(agenda_item=welt["vorher"]).deviation == "acknowledged"
     problems.assert_clean("Abweichung")

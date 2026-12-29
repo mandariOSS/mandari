@@ -613,7 +613,7 @@ Fraktionssitzungen, „Vorlagen aus dem Ratsinformationssystem“, einzeln absch
 | Zuständigkeit (`auto_position_tasks`) | Ein vorgeschlagener TOP wird aufgenommen | Aufgabe „Position vorschlagen“ für ein Mitglied aus dem beratenden Gremium, fällig am Tag vor der Fraktionssitzung | Das Mitglied trägt die Position ein, die Aufgabe ist damit erledigt |
 | Rede (`auto_speech_tasks`) | In der Vorbereitung steht unter „Rede“, wer redet | Aufgabe „Rede vorbereiten“, fällig am Tag vor der Sitzung; sie geht mit, wenn jemand anderes redet | Die Person erledigt sie selbst |
 | Position (`carry_positions`) | Die Vorlage kommt ins nächste Gremium | Die Vorbereitung schlägt Position, Begründung und Redenotizen der letzten Beratung vor, mit Gremium und Datum | „Übernehmen“ oder „Verwerfen“ |
-| Ergebnis (`ris_outcomes`) | Das RIS veröffentlicht das Ergebnis | Das Ergebnis steht an der Position; weicht es ab, gibt es einen Hinweis und je Sitzung eine Nachricht an die Zuständigen | „Zur Kenntnis genommen“ oder „Kommentieren“ |
+| Ergebnis (`ris_outcomes`) | Das RIS veröffentlicht das Ergebnis | Das Ergebnis steht an der Position; weicht es ab, gibt es einen Hinweis und je Sitzung eine Nachricht an die Zuständigen | „Hinweis ausblenden“ oder „Kommentieren“ |
 
 **Wer zuständig ist:** die Mitglieder, die dem Gremium zugeordnet sind oder laut RIS darin sitzen. Eine Person steht vorn,
 nämlich die mit den wenigsten offenen Aufgaben dieser Art, die übrigen sind weitere Zuständige. Sitzt niemand im Gremium,

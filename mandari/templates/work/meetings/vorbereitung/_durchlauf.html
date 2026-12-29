@@ -17,7 +17,7 @@ aus dem RIS, das von der eigenen Position abweicht, zur Kenntnis nehmen oder in 
         <div class="vb-weg-zeile abweichung" data-testid="vb-abweichung">
             <p>Das Gremium hat anders entschieden als die Fraktion: <b x-text="ergebnisText"></b>, unsere Position war <b x-text="posText(selectedItem)"></b>.</p>
             <span class="vb-weg-knoepfe">
-                <button type="button" class="wf-knopf wf-klein" @click="durchlaufEntscheiden('kenntnis')" :disabled="durchlaufSendet">Zur Kenntnis genommen</button>
+                <button type="button" class="wf-knopf wf-klein" @click="durchlaufEntscheiden('kenntnis')" :disabled="durchlaufSendet">Hinweis ausblenden</button>
                 <button type="button" class="wf-textlink" @click="reiterWaehlen('diskussion')">Kommentieren</button>
             </span>
         </div>
