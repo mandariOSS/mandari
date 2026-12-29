@@ -377,7 +377,7 @@ def berechnen(body: OParlBody) -> Zuordnung:
         _lagen(body, seit, gremien),
         mit_bezirksgremien=bool(gremien),
     )
-    vorgangsauswahl.merken(_ART, body.pk, stand)
+    vorgangsauswahl.merken(_ART, body.pk, stand, sichtbar=genug(stand))
     return stand
 
 

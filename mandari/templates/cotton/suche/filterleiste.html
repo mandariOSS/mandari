@@ -17,7 +17,7 @@ Datumsfelder des eigenen Zeitraums, nur wenn er gewählt ist), dicht (Maße eine
 {% endcomment %}
 <c-vars adresse="" zeitraum="" art="" stand="" gremium_facette="" sortierung="" gremien="" kommunen="" frei="" dicht="" />
 {% if not adresse %}{% url 'insight_core:insight:search' as adresse %}{% endif %}
-<div class="{% if dicht %}mt-3 flex flex-wrap items-center gap-2{% else %}mt-4 flex flex-wrap items-center gap-3{% endif %} 2xl:mt-0 2xl:block">
+<div class="{% if dicht %}mt-3 flex flex-wrap items-center gap-2{% else %}relative mt-3 sm:mt-4 flex flex-wrap items-center gap-2 sm:gap-3{% endif %} 2xl:mt-0 2xl:block">
     {# Ab 2xl stehen die Filter als offene Listen in der Spalte; die Felder hier tragen dann nur den Stand (Issue #841) #}
     <div class="contents 2xl:hidden">
         {% if zeitraum %}<c-suche.facette titel="Zeitraum" name="period" typ="radio" :optionen="zeitraum" adresse="{{ adresse }}" :dicht="dicht" />{% endif %}
@@ -43,7 +43,7 @@ Datumsfelder des eigenen Zeitraums, nur wenn er gewählt ist), dicht (Maße eine
     {# Sortierung neben den Filtern; ab 2xl klebt sie mit, dann nach dem Austausch an den Anfang (Anker #suche-anfang, Issue #841) #}
     {% if sortierung %}
     <div class="flex items-center gap-2">
-        <label for="suche-sortierung" class="text-sm font-medium text-foreground">Sortieren</label>
+        <label for="suche-sortierung" class="text-sm font-medium text-foreground{% if not dicht %} max-sm:sr-only{% endif %}">Sortieren</label>
         <select id="suche-sortierung" name="sort" form="suche-form"
                 hx-get="{{ adresse }}" hx-trigger="change" hx-target="#suchergebnis"
                 hx-swap="innerHTML show:#suche-anfang:top" hx-push-url="true"

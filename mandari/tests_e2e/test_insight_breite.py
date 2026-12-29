@@ -435,6 +435,22 @@ def _am_anfang_der_liste(lage: dict[str, Any], was: str) -> None:
         )
 
 
+@pytest.mark.parametrize("breite", [320, 390])
+def test_suchfilter_am_handy_bleiben_im_bild(
+    page: Any, goto: Any, monkeypatch: pytest.MonkeyPatch, breite: int
+) -> None:
+    welt = _mit_suche(monkeypatch)
+    goto(f"/insight/kommune/{welt['body'].pk}/")
+    page.set_viewport_size({"width": breite, "height": 844})
+    goto("/insight/suche/?q=Stadtpark")
+    # Das zweite Menü darf auf kleinen Geräten nicht rechts aus dem Bildschirm ragen.
+    art = page.locator("#suchergebnis details").filter(has=page.locator("summary", has_text="Art"))
+    art.locator("summary").click()
+    feld = art.locator("fieldset").bounding_box()
+    assert feld and feld["x"] >= 0 and feld["x"] + feld["width"] <= breite, feld
+    assert page.evaluate("document.documentElement.scrollWidth") <= breite
+
+
 def test_filterspalte_mit_tastatur(page: Any, goto: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     """Enter auf einer Option: Der Fokus bleibt auf der Option, statt an den Seitenanfang zu fallen (WCAG 2.4.3)."""
     welt = _mit_suche(monkeypatch)

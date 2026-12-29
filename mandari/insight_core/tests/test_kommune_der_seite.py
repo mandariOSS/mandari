@@ -105,6 +105,22 @@ class TestErstbesuchUeberSuchmaschine:
 
 
 class TestFremdeKommune:
+    def test_entdecken_bleibt_bei_der_auswahl(
+        self, client: Client, kommunen: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from insight_core.services import vorgangsauswahl
+
+        a, b = kommunen["a"], kommunen["b"]
+        OParlBody.objects.filter(pk=a.pk).update(slug="beispielstadt")
+        OParlBody.objects.filter(pk=b.pk).update(slug="musterhausen")
+        monkeypatch.setattr(vorgangsauswahl, "bereiche", lambda body: {"themen", "stadtteile"})
+        _waehlen(client, a)
+        html = _html(client, reverse("insight_core:insight:paper_detail", args=[kommunen["vorgang_b"].pk]))
+        for menue in (_seitenleiste(html), html.split('aria-label="Weitere Bereiche"', 1)[1].split("</nav>", 1)[0]):
+            for seite in ("portal_topic_list", "portal_district_list"):
+                assert reverse(f"insight_core:insight:{seite}", args=["beispielstadt"]) in menue
+                assert reverse(f"insight_core:insight:{seite}", args=["musterhausen"]) not in menue
+
     def test_vorgang_von_b_bei_gewaehlter_kommune_a(self, client: Client, kommunen: dict[str, Any]) -> None:
         _waehlen(client, kommunen["a"])
         html = _html(client, reverse("insight_core:insight:paper_detail", args=[kommunen["vorgang_b"].pk]))

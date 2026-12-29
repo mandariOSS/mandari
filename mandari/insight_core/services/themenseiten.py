@@ -38,7 +38,7 @@ def berechnen(body: OParlBody) -> Zuordnung:
         (kennung, [fund.thema.slug for fund in themen.finde(titel)])
         for kennung, titel in vorgangsauswahl.vorgaenge_im_zeitraum(body, seit).iterator()
     )
-    vorgangsauswahl.merken(_ART, body.pk, stand)
+    vorgangsauswahl.merken(_ART, body.pk, stand, sichtbar=bool(_verweise(body, stand)))
     return stand
 
 

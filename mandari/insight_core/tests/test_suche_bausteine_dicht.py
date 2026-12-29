@@ -49,7 +49,9 @@ def test_buergerportal_behaelt_seine_masse() -> None:
     )
     eingabe = _klassen(feld, '<input id="suche-eingabe"')
     assert eingabe.startswith("w-full min-h-11 pl-11 pr-10 rounded-md border") and "text-base" in eingabe
-    assert "min-h-11 px-5 rounded-md" in _klassen(feld, '<button type="submit"')
+    knopf = _klassen(feld, '<button type="submit"').split()
+    assert {"min-h-11", "max-sm:px-3", "rounded-md"} <= set(knopf)
+    assert '<span class="max-sm:sr-only">Suchen</span>' in feld
     assert 'class="flex gap-3 max-w-3xl"' in feld and "autofocus" not in feld
     assert 'hx-get="/insight/suche/" hx-target="#suchergebnis"' in feld
 

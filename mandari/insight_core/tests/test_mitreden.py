@@ -310,13 +310,52 @@ def test_ohne_angaben_keine_seite(geo_body: OParlBody, client: Client) -> None:
 @pytest.mark.django_db
 def test_hinweis_am_vorgang(stadt: Stadt, client: Client) -> None:
     mitreden.berechnen(stadt.body)
-    paper = stadt.vorgang(stadt.sitzung(stadt.rat, 10, [("4", FRAGESTUNDE)], location_name="Rathaus"))
+    sitzung = stadt.sitzung(stadt.rat, 10, [("4", FRAGESTUNDE), ("5", "Neubau der Brücke")], location_name="Rathaus")
+    paper = stadt.vorgang(sitzung)
+    punkt = OParlAgendaItem.objects.get(meeting=sitzung, number="5")
+    frage = OParlAgendaItem.objects.get(meeting=sitzung, number="4")
+    OParlConsultation.objects.filter(paper=paper).update(agenda_item_external_id=punkt.external_id)
 
     html = _html(client, "paper_detail", paper.pk)
 
     assert "Mit Einwohnerfragestunde: Rat am" in html and "(TOP 4)" in html
-    assert "Rathaus" in html  # der Ort steht im Verlauf
+    kopf = html.split('data-testid="vorgang-stand"', 1)[1].split("</header>", 1)[0]
+    assert "Rathaus" in kopf and "Fragestunde · TOP 4" in kopf and f"#top-{frage.pk}" in kopf
+    assert "Zur Sitzung · TOP 5" in kopf and f"#top-{punkt.pk}" in kopf
     assert stadt.seite in html
+
+
+@pytest.mark.django_db
+def test_nichtoeffentlicher_punkt_hat_keinen_einstieg_im_kopf(stadt: Stadt, client: Client) -> None:
+    sitzung = stadt.sitzung(stadt.rat, 10, [("5", "Neubau der Brücke")], location_name="Rathaus")
+    punkt = OParlAgendaItem.objects.get(meeting=sitzung)
+    punkt.public = False
+    punkt.save(update_fields=["public"])
+    paper = stadt.vorgang(sitzung)
+    OParlConsultation.objects.filter(paper=paper).update(agenda_item_external_id=punkt.external_id)
+    html = _html(client, "paper_detail", paper.pk)
+    kopf = html.split('data-testid="vorgang-stand"', 1)[1].split("</header>", 1)[0]
+    assert "Rathaus" not in kopf and "Zur Sitzung" not in kopf and "#top-" not in kopf
+
+
+@pytest.mark.django_db
+def test_kopf_nennt_nur_die_naechste_sitzung(stadt: Stadt, client: Client) -> None:
+    frueh = stadt.sitzung(stadt.bau, 5, [("1", "Eröffnung")], location_name="Schule")
+    spaet = stadt.sitzung(stadt.rat, 10, [("4", FRAGESTUNDE)], location_name="Rathaus")
+    paper = stadt.vorgang(spaet)
+    OParlConsultation.objects.create(
+        external_id=f"{BASIS}/consultations/{uuid.uuid4()}",
+        body=stadt.body,
+        paper=paper,
+        paper_external_id=paper.external_id,
+        meeting_external_id=frueh.external_id,
+    )
+    mitreden.berechnen(stadt.body)
+    html = _html(client, "paper_detail", paper.pk)
+    kopf = html.split('data-testid="vorgang-stand"', 1)[1].split("</header>", 1)[0]
+    assert str(frueh.pk) in kopf and "Schule" in kopf
+    assert "Rathaus" not in kopf and "#top-" not in kopf and "Fragestunde" not in kopf
+    assert "Mit Einwohnerfragestunde: Rat am" in html
 
 
 @pytest.mark.django_db

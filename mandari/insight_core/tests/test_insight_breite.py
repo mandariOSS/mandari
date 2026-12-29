@@ -5,7 +5,7 @@ Insight auf breiten Bildschirmen (Issue #841): fließende Breite, Zusatzspalten,
 - Die Spalte „Funktion“ der Personenliste kommt aus den laufenden Mitgliedschaften – auch wenn das Hauptorgan nicht
   „Rat“ heißt und das RIS andere Rollennamen führt (vorher stand bei allen Personen nur „—“).
 - Spalten, für die keine Zeile einen Wert hat, entfallen (Personen, Gremien, Sitzungen, Vorgänge, Mitgliedschaften).
-- Die Übersicht trägt eine dritte Liste „Zuletzt beschlossen“, nur mit Ergebnissen.
+- Die Übersicht trägt eine dritte Liste „Zuletzt entschieden“, nur mit Ergebnissen.
 - Bänder, Kopfbänder, Inhaltsrahmen und Fuß nutzen die fließende Obergrenze statt fester 72rem.
 """
 
@@ -289,7 +289,7 @@ class TestUebersicht:
             agenda_item_external_id=top.external_id,
         )
         html = _client(rat["body"]).get("/insight/").content.decode()
-        assert "Zuletzt beschlossen" in html
+        assert "Zuletzt entschieden" in html
         assert "Spielplatz am Park" in html and "einstimmig beschlossen" in html
         assert "Ohne Ergebnis" not in html
         assert f"/insight/vorgaenge/{paper.pk}/" in html
@@ -300,7 +300,7 @@ class TestUebersicht:
 
     def test_ohne_ergebnisse_keine_dritte_spalte(self, rat: dict[str, Any]) -> None:
         html = _client(rat["body"]).get("/insight/").content.decode()
-        assert "Zuletzt beschlossen" not in html
+        assert "Zuletzt entschieden" not in html
         karten = html[html.index('class="karten-gleich"') : html.index('id="in-ihrer-naehe"')]
         assert karten.count('class="abschnitt"') == 2
 

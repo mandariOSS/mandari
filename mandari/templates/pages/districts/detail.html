@@ -19,19 +19,23 @@ Karte mit Fläche und Orten und die nächsten Sitzungen des Bezirksgremiums. Am 
 Wer hierher kommt, will zuerst wissen, was passiert. Kontext: views/districts.py, Auswahl: services/stadtteilseiten.py.
 {% endcomment %}
 <header>
-    <c-insight.zurueck href="{% url 'insight_core:insight:portal_district_list' slug=kommune.slug %}">Stadtteile</c-insight.zurueck>
-    <div class="flex flex-col sm:flex-row sm:items-start gap-4">
-        <div class="flex-1 min-w-0">
-            <h1 class="max-w-4xl text-[1.75rem] sm:text-[2.25rem] leading-tight font-semibold tracking-tight text-foreground wrap-break-word">{{ stadtteil.name }}</h1>
-            <p class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-[0.95rem] text-gray-700 dark:text-gray-300">
-                <span>{% if stadtteil.bezirk_text %}{{ stadtteil.bezirk_text }}{% else %}Stadtteil {{ kommune.ortsangabe }}{% endif %}</span>
-                <span>{{ inhalt.anzahl }} {% if inhalt.anzahl == 1 %}Vorgang{% else %}Vorgänge{% endif %} in {{ zeitraum_monate }} Monaten</span>
-            </p>
-        </div>
-        <div class="shrink-0 flex flex-wrap items-center gap-2">
-            <c-insight.kopf-aktion href="{{ abo_feed.hilfe }}" icon="rss" rel="nofollow" data-testid="stadtteil-abonnieren">Abonnieren</c-insight.kopf-aktion>
-        </div>
-    </div>
+    {% url 'insight_core:insight:portal_district_list' slug=kommune.slug as liste %}
+    {% with standard="Stadtteil "|add:kommune.ortsangabe %}
+    {% include "partials/vorgangsauswahl_kopf.html" with name="stadtteil" bereich="Stadtteile" titel=stadtteil.name beschreibung=stadtteil.bezirk_text|default:standard %}
+    {% endwith %}
+    {# Unter lg folgen Karte und Bezirksvertretung erst hinter bis zu 30 Vorgängen. #}
+    <nav aria-label="Im Stadtteil" class="mt-3 flex flex-wrap items-center gap-x-5 lg:hidden">
+        {% if sitzungen %}
+        <a href="#stadtteil-gremium" class="flex w-full items-center gap-2 min-h-11 text-sm font-medium text-primary-700 dark:text-primary-300 underline underline-offset-4">
+            <i data-lucide="calendar-days" class="size-4 shrink-0" aria-hidden="true"></i>
+            Nächste Sitzung · {{ sitzungen.0.start|date:"D, d.m." }}{% if sitzungen.0.start|date:"H:i" != "00:00" %} · {{ sitzungen.0.start|date:"H:i" }} Uhr{% endif %}
+        </a>
+        {% elif gremium %}
+        <c-ui.textlink href="#stadtteil-gremium" class="inline-flex items-center min-h-11 underline">{{ gremium.name }}</c-ui.textlink>
+        {% endif %}
+        <c-ui.textlink href="#suche-ortskarte" class="inline-flex items-center min-h-11 underline">Zur Karte</c-ui.textlink>
+        {% if mitreden %}<c-ui.textlink href="{{ mitreden.adresse }}" class="inline-flex items-center min-h-11 underline">Mitreden</c-ui.textlink>{% endif %}
+    </nav>
 </header>
 
 <div class="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_23rem]">
@@ -53,7 +57,7 @@ Wer hierher kommt, will zuerst wissen, was passiert. Kontext: views/districts.py
         </div>
         {% if gremium %}
         <section aria-labelledby="stadtteil-gremium" class="abschnitt">
-            <h2 id="stadtteil-gremium" class="text-base font-semibold text-foreground wrap-break-word">{{ gremium.name }}</h2>
+            <h2 id="stadtteil-gremium" tabindex="-1" class="text-base font-semibold text-foreground wrap-break-word">{{ gremium.name }}</h2>
             {% if sitzungen %}
             <ul class="liste">
                 {% for meeting in sitzungen %}

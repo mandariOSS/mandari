@@ -8,6 +8,30 @@
    Kennfarbe), popover (Menü, Dialog); dazu muted (gedämpft) und accent (überfahren). Eine Ebene je Inhalt: Ein
    Abschnitt in einem Abschnitt, einem Dialog oder der Nebenspalte verliert Rahmen und Fläche. */
 
+/* ---------- Bürgerportal ---------- */
+/* Fixer Kopf und mobile Leiste dürfen beim Tabben kein Ziel verdecken. */
+html[data-portal="insight"] {
+  scroll-padding-block: calc(4rem + env(safe-area-inset-top)) calc(4.5rem + env(safe-area-inset-bottom));
+}
+@media (min-width: 64rem) {
+  html[data-portal="insight"] {
+    scroll-padding-bottom: 1rem;
+  }
+}
+
+/* Im Bürgerportal alle Trefferarten sichtbar halten. Auf schmalen Geräten reicht eine Zeile nicht. */
+@media (width < 64rem) {
+  [data-portal="insight"] #suchergebnis .umschalter.gross {
+    flex-wrap: wrap;
+  }
+  [data-portal="insight"] #suchergebnis .umschalter.gross a {
+    padding-inline: 0.625rem;
+  }
+  [data-portal="insight"] nav[aria-label="Hauptbereiche"] a {
+    padding-inline: 0;
+  }
+}
+
 /* ---------- Farben ---------- */
 :root {
   --radius: 0.625rem;
