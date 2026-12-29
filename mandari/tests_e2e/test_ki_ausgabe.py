@@ -152,7 +152,7 @@ class TestKiAssistent:
         page.locator("textarea").fill("Was beschließt der Rat?")
         page.locator("form:has(textarea) button[type=submit]").click()
 
-        antwort = page.locator(".prose").last
+        antwort = page.locator("[data-ai-generated]").last
         expect(antwort.locator("strong")).to_have_text("fett")
         assert _ki_ausgefuehrt(page) is None
         assert antwort.locator("img, svg, script, iframe").count() == 0
