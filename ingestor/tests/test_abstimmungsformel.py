@@ -196,3 +196,62 @@ def test_laufzeit_bleibt_begrenzt() -> None:
     beginn = time.perf_counter()
     ergebnis_aus_formel(text)
     assert time.perf_counter() - beginn < 5
+
+
+@pytest.mark.parametrize(
+    "zeile",
+    [
+        "einstimmig dagegen",
+        "einstimmig vertagt",
+        "einstimmig in den Rat verwiesen",
+        "mehrheitlich zurückgestellt",
+        "einstimmig ohne Beschlussempfehlung",
+        "einstimmig bei 3 Gegenstimmen",
+        "12 Ja-Stimmen, 3 Enthaltungen, 15 Nein-Stimmen",
+        "9 Stimmen dafür 1 Enthaltung 3 Stimmen dagegen",
+    ],
+)
+def test_zeile_mit_verfahren_oder_gegenrichtung_bleibt_offen(zeile):
+    assert ergebnis_aus_formel(f"Beschluss: Der Rat stimmt der Satzung zu. Abstimmungsergebnis: {zeile}") is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Der Rat beschließt einstimmig, den Antrag abzulehnen.",
+        "Der Rat beschließt mehrheitlich, dem Antrag nicht zuzustimmen.",
+        "Der Ausschuss empfiehlt einstimmig, den Antrag abzulehnen.",
+        "Der Ausschuss stimmt einstimmig gegen den Antrag.",
+        "Der Ausschuss stimmt dem Antrag mehrheitlich nicht zu.",
+        "Der Rat beschließt einstimmig, die Beratung zu schließen.",
+        "Der Rat beschließt einstimmig, den Punkt von der Tagesordnung zu nehmen.",
+        "Der Rat beschließt einstimmig die Satzung. Der Antrag der Fraktion B wird mehrheitlich abgelehnt.",
+        "Der Ausschuss nimmt die Vorlage nicht zur Kenntnis.",
+        "Beschluss: Der Antrag findet keine Mehrheit. Abstimmungsergebnis: 5 Ja-Stimmen",
+        "Beschluss: Dem Antrag wird nicht zugestimmt. Abstimmungsergebnis: einstimmig",
+        "Beschluss: Der Anregung wird nicht gefolgt. Abstimmungsergebnis: 14 Ja-Stimmen 2 Nein-Stimmen",
+        "Beschluss: Der Antrag wird zurückgewiesen. Abstimmungsergebnis: einstimmig",
+    ],
+)
+def test_abgewiesenes_anliegen_gilt_nicht_als_beschlossen(text):
+    assert ergebnis_aus_formel(text) is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # Erst die Anregungen, dann die Satzung: in einer Abstimmung und in zweien
+        "Beschluss: Der Anregung wird nicht gefolgt. Der Bebauungsplan wird als Satzung beschlossen. "
+        "Abstimmungsergebnis: einstimmig",
+        "Beschluss: Der Anregung wird nicht gefolgt. Abstimmungsergebnis: einstimmig "
+        "Beschluss: Der Bebauungsplan wird als Satzung beschlossen. Abstimmungsergebnis: einstimmig",
+        # Der Änderungsantrag davor ist abgelehnt, die Sache selbst beschlossen
+        "Der Antrag der Fraktion B wird mehrheitlich abgelehnt. Der Rat der Stadt beschließt einstimmig die Satzung.",
+    ],
+)
+def test_vorabstimmung_aendert_den_beschluss_nicht(text):
+    assert ergebnis_aus_formel(text) == "einstimmig beschlossen"
+
+
+def test_grosse_mehrheit_heisst_mehrheitlich():
+    assert ergebnis_aus_formel("Abstimmungsergebnis: mit Mehrheit abgelehnt") == "mehrheitlich abgelehnt"
