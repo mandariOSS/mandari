@@ -223,9 +223,7 @@ def test_wiederherstellen_ohne_meldung_an_anderer_stelle_gespeichert(
     assert "anderer Stelle" not in meldungen, meldungen
 
 
-def test_mandantenliste_im_sitzungsdienst_rollt(
-    page: Any, live_server: Any, session_user: tuple[Any, str]
-) -> None:
+def test_mandantenliste_im_sitzungsdienst_rollt(page: Any, live_server: Any, session_user: tuple[Any, str]) -> None:
     mitglied, passwort = session_user
     for nummer in range(40):
         raum = SessionTenant.objects.create(name=f"Kommune {nummer:02d}", slug=f"kommune-{nummer:02d}")
