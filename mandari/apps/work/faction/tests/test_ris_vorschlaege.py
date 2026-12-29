@@ -212,6 +212,16 @@ def test_ereignis_gleicht_nur_betroffene_kommunen_ab(welt: SimpleNamespace) -> N
     assert len(_vorschlaege(welt.org)) == 1
 
 
+def test_doppelte_zustellung_schlaegt_einmal_vor(welt: SimpleNamespace) -> None:
+    welt.ris.beraten(welt.ris.vorlage("Radweg"), welt.ausschuss)
+    ereignis = SimpleNamespace(body_id=welt.ris.body.pk)
+    ris_vorschlaege.aus_dem_ris([ereignis])
+    erster = [punkt.pk for punkt in _vorschlaege(welt.org)]
+    ris_vorschlaege.aus_dem_ris([ereignis])
+    assert len(erster) == 1
+    assert [punkt.pk for punkt in _vorschlaege(welt.org)] == erster
+
+
 def test_stuendlicher_lauf_und_neue_sitzung(welt: SimpleNamespace, django_capture_on_commit_callbacks: Any) -> None:
     FactionMeeting.objects.filter(pk=welt.sitzung.pk).delete()
     welt.ris.beraten(welt.ris.vorlage("Radweg"), welt.ausschuss)
@@ -425,7 +435,7 @@ def test_einsortieren_ohne_termin_ans_ende() -> None:
     def beratung(wann: datetime) -> Fraktionsberatung:
         return Fraktionsberatung(wann, "Fraktionssitzung", "1", False, "", "", "", "", "/")
 
-    zeiten = [verlauf._zeitpunkt(jetzt - timedelta(days=5)), verlauf._zeitpunkt(jetzt.date()), None]
+    zeiten = [verlauf._zeitpunkt(jetzt - timedelta(days=5)), verlauf._zeitpunkt(timezone.localdate(jetzt)), None]
     stationen: list[dict[str, Any]] = [{"gremium": "A"}, {"gremium": "B"}, {"gremium": "C"}]
     folge = verlauf._einsortieren(stationen, zeiten, [beratung(jetzt), beratung(jetzt + timedelta(days=3))])
     assert [s["gremium"] for s in folge] == ["A", "Fraktionssitzung", "B", "Fraktionssitzung", "C"]
