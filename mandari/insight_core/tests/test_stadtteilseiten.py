@@ -29,7 +29,7 @@ from insight_core.models import (
     PaperLocation,
     Stadtteilflaeche,
 )
-from insight_core.services import search_places, stadtteile, stadtteilseiten
+from insight_core.services import search_places, stadtteile, stadtteilseiten, vorgangsauswahl
 from insight_core.services.stadtteile import Flaeche
 from insight_core.services.stadtteilseiten import Lage, Titelsuche, zuordnen
 from insight_core.tests.conftest import CENTER_LAT, CENTER_LON
@@ -293,7 +293,7 @@ def test_zuordnung_aus_dem_bestand(stadt: Stadt) -> None:
 
     assert {str(p.pk) for p in (mit_bv, bestaetigt, im_titel)} <= auental
     assert not {str(p.pk) for p in (ohne_bv, versteckt, alt)} & auental
-    assert stand.genug and stand.anzahl["auental"] == stadtteilseiten.MIN_VORGAENGE // 3 + 3
+    assert stadtteilseiten.genug(stand) and stand.anzahl["auental"] == stadtteilseiten.MIN_VORGAENGE // 3 + 3
     assert [b.name for b in stadtteilseiten.uebersicht(stadt.body)] == ["Stadtbezirk Westend"]
 
 
@@ -308,15 +308,16 @@ def test_inhalt_trennt_angesetztes_und_beratenes(stadt: Stadt) -> None:
     gebiet = stadtteilseiten.gliederung(stadt.body.pk).nach_slug("auental")
     assert gebiet is not None
 
-    inhalt = stadtteilseiten.inhalt(stadt.body, gebiet, stadt.jetzt)
+    stand = stadtteilseiten.zuordnung(stadt.body)
+    inhalt = vorgangsauswahl.inhalt(stadt.body, stand, gebiet.slug, stadt.jetzt)
 
     assert [e.vorgang.pk for e in inhalt.angesetzt] == [kommt.pk]
     assert inhalt.angesetzt[0].gremium == "Bezirksvertretung Westend"
     erste, zweite = inhalt.zuletzt[:2]
     assert erste.vorgang.pk in {p.pk for p in doppelt} and erste.gleiche == 2 and erste.zeitpunkt is None
     assert zweite.vorgang.pk == war.pk
-    assert len(inhalt.zuletzt) == stadtteilseiten.ZULETZT_JE_SEITE and inhalt.seite.has_next()
-    weiter = stadtteilseiten.inhalt(stadt.body, gebiet, stadt.jetzt, seite="2")
+    assert len(inhalt.zuletzt) == vorgangsauswahl.ZULETZT_JE_SEITE and inhalt.seite.has_next()
+    weiter = vorgangsauswahl.inhalt(stadt.body, stand, gebiet.slug, stadt.jetzt, seite="2")
     assert weiter.angesetzt == [] and weiter.zuletzt[0].vorgang.pk not in {e.vorgang.pk for e in inhalt.zuletzt}
     gremium = stadtteilseiten.bezirksgremium(stadt.body, gebiet)
     assert gremium is not None and gremium.pk == stadt.bv.pk
@@ -324,15 +325,15 @@ def test_inhalt_trennt_angesetztes_und_beratenes(stadt: Stadt) -> None:
 
 @pytest.mark.django_db
 def test_viele_angesetzte_beratungen_stehen_vollstaendig_da(stadt: Stadt, client: Client) -> None:
-    for i in range(stadtteilseiten.ANGESETZT_OFFEN + 2):
+    for i in range(vorgangsauswahl.ANGESETZT_OFFEN + 2):
         stadt.beratung(stadt.vorgang(f"Bauvorhaben {i:02} Auental"), stadt.jetzt + timedelta(days=9))
 
     antwort = client.get(stadt.seite())
     text = antwort.content.decode()
 
-    assert len(antwort.context["inhalt"].angesetzt) == stadtteilseiten.ANGESETZT_OFFEN
+    assert len(antwort.context["inhalt"].angesetzt) == vorgangsauswahl.ANGESETZT_OFFEN
     assert "2 weitere anzeigen" in text
-    assert all(f"Bauvorhaben {i:02} Auental" in text for i in range(stadtteilseiten.ANGESETZT_OFFEN + 2))
+    assert all(f"Bauvorhaben {i:02} Auental" in text for i in range(vorgangsauswahl.ANGESETZT_OFFEN + 2))
 
 
 @pytest.mark.django_db
@@ -443,6 +444,7 @@ def test_einstiege_rechnen_nicht_selbst(stadt: Stadt, client: Client) -> None:
 
 @pytest.mark.django_db
 def test_sitemap_nennt_stadtteile_mit_genug_vorgaengen(stadt: Stadt, client: Client) -> None:
+    stadtteilseiten.vorberechnen()
     text = client.get(reverse("insight_core:body_sitemap", args=["beispielstadt"])).content.decode()
 
     assert stadt.seite() in text

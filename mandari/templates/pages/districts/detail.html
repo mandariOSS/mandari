@@ -36,39 +36,11 @@ Wer hierher kommt, will zuerst wissen, was passiert. Kontext: views/districts.py
 
 <div class="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_23rem]">
     <div class="min-w-0 flex flex-col gap-4">
-        {% if inhalt.mit_kurzfassung %}<c-insight.ki-hinweis />{% endif %}
-        {% if inhalt.angesetzt %}
-        <section aria-labelledby="stadtteil-angesetzt" class="abschnitt" data-testid="stadtteil-angesetzt">
-            <h2 id="stadtteil-angesetzt" class="abschnitt-titel">Das steht an</h2>
-            <ul class="liste">
-                {% for eintrag in inhalt.angesetzt %}{% include "pages/districts/_eintrag.html" with uhrzeit=True %}{% endfor %}
-            </ul>
-            {% if inhalt.weitere %}
-            <details>
-                <summary class="inline-flex min-h-11 cursor-pointer items-center font-medium text-primary-700 dark:text-primary-300 underline-offset-4 hover:underline">{{ inhalt.weitere|length }} weitere anzeigen</summary>
-                <ul class="liste">
-                    {% for eintrag in inhalt.weitere %}{% include "pages/districts/_eintrag.html" with uhrzeit=True %}{% endfor %}
-                </ul>
-            </details>
-            {% endif %}
-        </section>
-        {% endif %}
-
-        <section aria-labelledby="stadtteil-zuletzt" class="abschnitt" data-testid="stadtteil-zuletzt">
-            <h2 id="stadtteil-zuletzt" class="abschnitt-titel">Zuletzt</h2>
-            {% if inhalt.zuletzt %}
-            <ul class="liste">
-                {% for eintrag in inhalt.zuletzt %}{% include "pages/districts/_eintrag.html" %}{% endfor %}
-            </ul>
-            {% else %}
-            <p class="text-gray-700 dark:text-gray-300">In den letzten {{ zeitraum_monate }} Monaten wurde hier noch nichts beraten.</p>
-            {% endif %}
-            <c-liste.seiten :seite="inhalt.seite" />
-        </section>
+        {% include "partials/vorgangsauswahl_listen.html" with name="stadtteil" %}
 
         <p class="max-w-3xl text-[0.875rem] leading-relaxed text-gray-600 dark:text-gray-400">
             Hier stehen Vorgänge, deren Titel {{ stadtteil.name }} nennt oder deren Ort im Stadtteil liegt. Die Orte ermitteln wir automatisch, einzelne können fehlen.
-            <a href="{% insight_url 'search' %}?q={{ stadtteil.name|urlencode }}" rel="nofollow" class="font-medium text-primary-700 dark:text-primary-300 underline underline-offset-4">Alles zu {{ stadtteil.name }} suchen</a>
+            <c-ui.textlink href="{% insight_url 'search' %}?q={{ stadtteil.name|urlencode }}" rel="nofollow" class="underline">Alles zu {{ stadtteil.name }} suchen</c-ui.textlink>
         </p>
     </div>
 

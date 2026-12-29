@@ -17,7 +17,7 @@ from django.views.generic import TemplateView
 from hub.ris import selectors as ris_selectors
 
 from ..models import OParlAgendaItem, OParlBody, OParlPaper
-from ..services import fraktionskuerzel, indexierung, kommunenverzeichnis, stadtteilseiten
+from ..services import fraktionskuerzel, indexierung, kommunenverzeichnis, stadtteilseiten, themenseiten
 from ..services.paper_status import ENTSCHEIDUNG, OHNE_BESCHLUSS, ist_beschluss
 from ._helpers import get_active_body, is_all_bodies_mode
 
@@ -124,8 +124,9 @@ class PortalHomeView(TemplateView):
                 [*context["recent_papers"], *(punkt.vorgang for punkt in context["recent_decisions"])]
             )
 
-            # Einstieg in die Seiten je Stadtteil (Issue #2030)
+            # Einstieg in die Seiten je Stadtteil (Issue #2030) und je Thema (Issue #2032)
             context["stadtteile"] = stadtteilseiten.einstiege(body)
+            context["themen"] = themenseiten.einstiege(body)
 
         # SEO-Kontext
         from ..seo import get_portal_home_seo

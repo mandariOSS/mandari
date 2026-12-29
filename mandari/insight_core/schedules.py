@@ -35,6 +35,8 @@ Zeitpläne des Bürgerportals (``apps.events.schedule``, Issue #515).
   ``services.vorgang_abo``), nur mit ``INSIGHT_VORGANG_MAILS_ENABLED``; unbestätigte Anmeldungen löscht er immer.
 - ``stadtteile_zuordnen``: stündlich die Vorgänge der letzten 24 Monate den Stadtteilen zuordnen (Issue #2030,
   ``services.stadtteilseiten``), je gelistete Kommune mit Flächen. Seiten, Feeds und Einstiege lesen diesen Stand.
+- ``themen_zuordnen``: stündlich dieselben Vorgänge den Themen zuordnen (Issue #2032, ``services.themenseiten``), je
+  gelistete Kommune.
 """
 
 from __future__ import annotations
@@ -44,7 +46,7 @@ from django.tasks import task
 
 from apps.events.schedule import Catchup, cron, every
 
-from .services import stadtteilseiten, vorgang_abo
+from .services import stadtteilseiten, themenseiten, vorgang_abo
 from .services.georef_runner import run_auto_georef_pass
 from .services.kommunenverzeichnis_import import aus_koerperschaften
 from .services.page_feedback import purge_expired
@@ -86,6 +88,13 @@ def kommunenverzeichnis_abgleichen() -> int:
 def stadtteile_zuordnen() -> int:
     """Vorgänge je Stadtteil neu zuordnen (Issue #2030); Rückgabe: Zahl der Kommunen mit Stadtteilen."""
     return stadtteilseiten.vorberechnen()
+
+
+@every(hours=1)
+@task
+def themen_zuordnen() -> int:
+    """Vorgänge je Thema neu zuordnen (Issue #2032); Rückgabe: Zahl der Kommunen."""
+    return themenseiten.vorberechnen()
 
 
 @every(minutes=30)

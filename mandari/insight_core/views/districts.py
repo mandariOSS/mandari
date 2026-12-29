@@ -27,25 +27,16 @@ from django.views.decorators.http import require_safe
 
 from hub.ris import selectors as ris_selectors
 
-from .. import portal
 from ..models import OParlBody
 from ..services import feed_eintraege as ereignisse
-from ..services import feeds, stadtteile, stadtteilseiten
+from ..services import feeds, stadtteile, stadtteilseiten, vorgangsauswahl
 from ..services.indexierung import NOINDEX_FOLLOW
-from ..services.stadtteilseiten import Stadtteil, Verweis
+from ..services.stadtteilseiten import Stadtteil
+from ..services.vorgangsauswahl import Verweis
 from .feeds import _basis, _feed, _neueste_und_beratene, abo
-from .portal import _kommune_des_einstiegs, _stand_der_kommune
+from .portal import _kommune_ohne_sitzung
 
 _NAMESPACE = "insight_core:insight"
-
-
-def _kommune(request: HttpRequest, slug: str) -> OParlBody | HttpResponse:
-    """Kommune der Adresse als Kontext dieser Anfrage oder die Antwort an ihrer Stelle (404, 410, 503)."""
-    body = _kommune_des_einstiegs(request, slug)
-    if isinstance(body, HttpResponse):
-        return body
-    portal.betrachten(request, body, slug)
-    return _stand_der_kommune(request, body) or body
 
 
 def _stadtteil(body: OParlBody, slug: str) -> tuple[Stadtteil, Verweis]:
@@ -61,7 +52,7 @@ def portal_district_list(request: HttpRequest, slug: str) -> HttpResponse:
     """Übersicht der Stadtteile einer Kommune, nach Stadtbezirk."""
     from ..seo import get_district_list_seo
 
-    body = _kommune(request, slug)
+    body = _kommune_ohne_sitzung(request, slug)
     if isinstance(body, HttpResponse):
         return body
     bezirke = stadtteilseiten.uebersicht(body)
@@ -80,12 +71,14 @@ def portal_district(request: HttpRequest, slug: str, stadtteil: str) -> HttpResp
     """Seite eines Stadtteils: angesetzte und zuletzt beratene Vorgänge, Karte, Bezirksvertretung."""
     from ..seo import get_district_seo
 
-    body = _kommune(request, slug)
+    body = _kommune_ohne_sitzung(request, slug)
     if isinstance(body, HttpResponse):
         return body
     gebiet, verweis = _stadtteil(body, stadtteil)
     jetzt = timezone.now()
-    inhalt = stadtteilseiten.inhalt(body, gebiet, jetzt, seite=request.GET.get("page", "1"))
+    inhalt = vorgangsauswahl.inhalt(
+        body, stadtteilseiten.zuordnung(body), gebiet.slug, jetzt, seite=request.GET.get("page", "1")
+    )
     gremium = stadtteilseiten.bezirksgremium(body, gebiet)
     sitzungen: list[Any] = []
     if gremium is not None:
@@ -102,13 +95,13 @@ def portal_district(request: HttpRequest, slug: str, stadtteil: str) -> HttpResp
         "inhalt": inhalt,
         "gremium": gremium,
         "sitzungen": sitzungen,
-        "zeitraum_monate": stadtteilseiten.ZEITRAUM_MONATE,
+        "zeitraum_monate": vorgangsauswahl.ZEITRAUM_MONATE,
         "karte": {
             "center": [lat, lon],
             "radius": 0,
             "name": gebiet.name,
             "points": [],
-            "places": inhalt.orte,
+            "places": stadtteilseiten.orte(gebiet, inhalt.vorgaenge),
             "area": stadtteile.karte(gebiet.flaechen),
         },
         "abo_feed": abo(
@@ -124,7 +117,7 @@ def portal_district(request: HttpRequest, slug: str, stadtteil: str) -> HttpResp
 @require_safe
 def portal_district_feed(request: HttpRequest, slug: str, stadtteil: str) -> HttpResponse:
     """Feed eines Stadtteils: neue Vorgänge und Ergebnisse ihrer Beratungen."""
-    kommune = _kommune(request, slug)
+    kommune = _kommune_ohne_sitzung(request, slug)
     if isinstance(kommune, HttpResponse):
         return kommune
     body = kommune
@@ -133,7 +126,9 @@ def portal_district_feed(request: HttpRequest, slug: str, stadtteil: str) -> Htt
     def bauen() -> feeds.Feed:
         name = body.get_display_name()
         adresse = {"slug": body.slug, "stadtteil": gebiet.slug}
-        auswahl = ris_selectors.public_papers([body]).filter(pk__in=stadtteilseiten.vorgang_ids(body, gebiet))
+        auswahl = ris_selectors.public_papers([body]).filter(
+            pk__in=vorgangsauswahl.kennungen(stadtteilseiten.zuordnung(body), gebiet.slug)
+        )
         return _feed(
             _basis() + reverse(f"{_NAMESPACE}:portal_district_feed", kwargs=adresse),
             feeds.kennung("feed", "stadtteil", body.pk, gebiet.slug),

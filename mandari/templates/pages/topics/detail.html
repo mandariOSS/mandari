@@ -1,0 +1,51 @@
+{% extends "base_insight.html" %}
+{% load insight_listen %}
+
+{% block title %}{{ seo.title }}{% endblock %}
+{% block title_suffix %}{% include "partials/titel_marke.html" %}{% endblock %}
+
+{% block brotkrumen_aktuell %}{% url 'insight_core:insight:portal_topic_list' slug=kommune.slug as themen_url %}<c-rahmen.brotkrume href="{{ themen_url }}">Themen</c-rahmen.brotkrume><c-insight.brotkrume>{{ thema.name }}</c-insight.brotkrume>{% endblock %}
+
+{% block content %}
+{% comment %}
+Seite eines Themas (Issue #2032): Listen wie auf der Seite eines Stadtteils, rechts die übrigen Themen der Kommune.
+Kontext: views/topics.py, Regeln: services/themen.py.
+{% endcomment %}
+<header>
+    <c-insight.zurueck href="{% url 'insight_core:insight:portal_topic_list' slug=kommune.slug %}">Themen</c-insight.zurueck>
+    <div class="flex flex-col sm:flex-row sm:items-start gap-4">
+        <div class="flex-1 min-w-0">
+            <h1 class="max-w-4xl text-[1.75rem] sm:text-[2.25rem] leading-tight font-semibold tracking-tight text-foreground wrap-break-word">{{ thema.name }}</h1>
+            <p class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-[0.95rem] text-gray-700 dark:text-gray-300">
+                <span>{{ thema.satz }}</span>
+                <span>{{ inhalt.anzahl }} Vorgänge in {{ zeitraum_monate }} Monaten</span>
+            </p>
+        </div>
+        <div class="shrink-0 flex flex-wrap items-center gap-2">
+            <c-insight.kopf-aktion href="{{ abo_feed.hilfe }}" icon="rss" rel="nofollow" data-testid="thema-abonnieren">Abonnieren</c-insight.kopf-aktion>
+        </div>
+    </div>
+</header>
+
+<div class="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_23rem]">
+    <div class="min-w-0 flex flex-col gap-4">
+        {% include "partials/vorgangsauswahl_listen.html" with name="thema" %}
+
+        <p class="max-w-3xl text-[0.875rem] leading-relaxed text-gray-600 dark:text-gray-400">
+            Feste Regeln ordnen die Vorgänge nach Wörtern im Titel zu, ohne KI. Einzelne können fehlen.
+            <c-ui.textlink href="{% insight_url 'search' %}" rel="nofollow" class="underline">Selbst suchen</c-ui.textlink>
+        </p>
+    </div>
+
+    <aside class="min-w-0">
+        <nav aria-labelledby="weitere-themen" class="abschnitt">
+            <h2 id="weitere-themen" class="abschnitt-titel">Weitere Themen</h2>
+            <ul class="text-[0.95rem]">
+                {% for eintrag in andere %}
+                <li><a href="{% url 'insight_core:insight:portal_topic' slug=kommune.slug thema=eintrag.slug %}" class="flex items-center min-h-9 pointer-coarse:min-h-11 font-medium text-gray-900 dark:text-gray-100 hover:text-primary-700 dark:hover:text-primary-300 hover:underline underline-offset-4">{{ eintrag.name }}</a></li>
+                {% endfor %}
+            </ul>
+        </nav>
+    </aside>
+</div>
+{% endblock %}

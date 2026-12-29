@@ -1868,6 +1868,33 @@ def public_consultation_history(paper_ids: Iterable[object]) -> dict[uuid.UUID, 
     return history
 
 
+def public_consultation_dates(paper_ids: Iterable[object]) -> dict[uuid.UUID, list[datetime]]:
+    """
+    Beginn der nicht abgesagten Beratungen je Vorlage, chronologisch; dieselben Beratungen wie
+    ``public_consultation_history``, ohne die übrigen Angaben. Zum Sortieren vieler Vorlagen in einer Abfrage.
+    """
+    ids = [pk for pk in (_uuid(value) for value in paper_ids) if pk is not None]
+    if not ids:
+        return {}
+    sitzungen = OParlMeeting.objects.filter(
+        meeting_in_consultation_source(), external_id=OuterRef("meeting_external_id"), deleted=False
+    )
+    termine: dict[uuid.UUID, list[datetime]] = {}
+    for paper_id, beginn, abgesagt in (
+        OParlConsultation.objects.filter(paper_id__in=ids, deleted=False)
+        .annotate(
+            sitzung_beginn=Subquery(sitzungen.values("start")[:1]),
+            sitzung_abgesagt=Subquery(sitzungen.values("cancelled")[:1]),
+        )
+        .values_list("paper_id", "sitzung_beginn", "sitzung_abgesagt")
+    ):
+        if beginn is not None and not abgesagt:
+            termine.setdefault(paper_id, []).append(beginn)
+    for beginne in termine.values():
+        beginne.sort()
+    return termine
+
+
 def _public_files(bodies: Bodies) -> QuerySet[OParlFile]:
     """Dateien der Kommunen, die das Bürgerportal zeigt: nicht gelöscht, in der Quelle abrufbar, Vorgang/Sitzung da."""
     return (

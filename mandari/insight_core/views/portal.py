@@ -73,6 +73,18 @@ def _stand_der_kommune(request: HttpRequest, body: OParlBody) -> HttpResponse | 
     return publication.state_response(request, state)
 
 
+def _kommune_ohne_sitzung(request: HttpRequest, slug: str) -> OParlBody | HttpResponse:
+    """
+    Kommune der Adresse als Kontext nur dieser Anfrage (``portal.betrachten``) oder die Antwort an ihrer Stelle: nicht
+    gelistete wie die Stadtseite (404, 410), abgeschaltete 503.
+    """
+    body = _kommune_des_einstiegs(request, slug)
+    if isinstance(body, HttpResponse):
+        return body
+    portal.betrachten(request, body, slug)
+    return _stand_der_kommune(request, body) or body
+
+
 def portal_list(request: HttpRequest, slug: str, liste: str) -> HttpResponse:
     """
     Liste einer Kommune unter eigener Adresse (``/insight/k/<slug>/vorgaenge/``, Issue #939).
@@ -81,13 +93,9 @@ def portal_list(request: HttpRequest, slug: str, liste: str) -> HttpResponse:
     diese Anfrage (``portal.betrachten``). Nicht gelistete Kommunen antworten wie die Stadtseite (404, 410),
     abgeschaltete mit 503.
     """
-    body = _kommune_des_einstiegs(request, slug)
+    body = _kommune_ohne_sitzung(request, slug)
     if isinstance(body, HttpResponse):
         return body
-    portal.betrachten(request, body, slug)
-    antwort = _stand_der_kommune(request, body)
-    if antwort is not None:
-        return antwort
     return cast(HttpResponse, LISTEN_VIEWS[liste](request))
 
 

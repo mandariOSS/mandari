@@ -1,6 +1,7 @@
 {% load insight_listen %}
 {% comment %}
-Ein Vorgang auf der Seite eines Stadtteils (Issue #2030). Parameter: eintrag (stadtteilseiten.Eintrag), uhrzeit
+Ein Vorgang auf der Seite eines Stadtteils oder Themas (Issues #2030, #2032). Parameter: eintrag
+(vorgangsauswahl.Eintrag), uhrzeit
 (angesetzte Beratung: Termin mit Wochentag und Uhrzeit). Ohne Beratung steht vorn das Datum der Vorlage.
 {% endcomment %}
 {% with paper=eintrag.vorgang %}

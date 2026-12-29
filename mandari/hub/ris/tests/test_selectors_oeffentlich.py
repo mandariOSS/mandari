@@ -67,6 +67,16 @@ def test_beratungsfolge_ohne_nichtoeffentliche_ergebnisse(stadt: Musterstadt) ->
     assert ris.public_consultation_history([]) == {}
 
 
+def test_termine_der_beratungen_wie_im_verlauf(stadt: Musterstadt) -> None:
+    termine = ris.public_consultation_dates([stadt.vorlage.pk, "keine-kennung"])
+    assert termine == {stadt.vorlage.pk: [stadt.vergangene_sitzung.start, stadt.rat_sitzung.start]}
+
+    stadt.vergangene_sitzung.mark_deleted()
+    OParlMeeting.objects.filter(pk=stadt.rat_sitzung.pk).update(cancelled=True)
+    assert ris.public_consultation_dates([stadt.vorlage.pk]) == {}
+    assert ris.public_consultation_dates([]) == {}
+
+
 def test_beratung_in_geloeschter_sitzung_ohne_termin(stadt: Musterstadt) -> None:
     stadt.vergangene_sitzung.mark_deleted()
     radweg = ris.public_consultation_history([stadt.vorlage.pk])[stadt.vorlage.pk]
