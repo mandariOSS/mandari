@@ -15,6 +15,9 @@ erst dann entsteht der TOP. „Vorlagen importieren“ (``ratssitzung.py``, Issu
 - **Nicht doppelt:** Eine Vorlage, die in einer Fraktionssitzung der Organisation schon einmal TOP oder Vorschlag war
   (auch abgelehnt), kommt nicht noch einmal. Ein offener Vorschlag, dessen Sitzung vorbei oder abgesagt ist, zieht in
   die nächste um, solange die Beratung noch ansteht.
+- **Noch einmal:** Hat die Fraktion die Vorlage schon beraten und steht sie nun im nächsten Gremium, kommt sie nur wieder,
+  wenn es eine neue Fassung gibt oder das Ergebnis von der Position abweicht (``apps.work.durchlauf.position``, Issue
+  #1839); der Grund steht dann in der Beschreibung des Vorschlags.
 - **Bezug nachtragen:** Steht eine Vorlage erst später auf einer Tagesordnung, bekommt der vorhandene TOP den Ratspunkt.
 - **Nichtöffentliche Ratspunkte** werden nichtöffentliche Vorschläge (nur Vereidigte sehen sie) und nur in
   Sitzungsarten mit nichtöffentlichem Teil vorgeschlagen.
@@ -158,6 +161,7 @@ def abgleichen(organization: Organization, *, jetzt: datetime | None = None) -> 
     dieselbe Vorlage nicht doppelt vorschlagen.
     """
     from apps.tenants.models import Organization as Organisation
+    from apps.work.durchlauf.position import neu_zu_beraten
     from apps.work.meetings.selectors import organization_bodies
     from hub.ris import recherche
 
@@ -178,6 +182,7 @@ def abgleichen(organization: Organization, *, jetzt: datetime | None = None) -> 
     )
     if not beratungen:
         return ergebnis
+    erneut = neu_zu_beraten(organization, jetzt=jetzt)
     with transaction.atomic():
         # FOR NO KEY UPDATE: andere Anlagen in der Organisation (Fremdschlüssel) laufen weiter
         list(Organisation.objects.select_for_update(no_key=True).filter(pk=organization.pk).values_list("pk"))
@@ -186,7 +191,8 @@ def abgleichen(organization: Organization, *, jetzt: datetime | None = None) -> 
         for gruppe in _gruppen(beratungen):
             erste = gruppe[0]
             vorhanden = [item for b in gruppe for item in je_vorlage.get(b.paper.pk, [])]
-            if vorhanden:
+            grund = erneut.get(erste.agenda_item.pk, "") if erste.agenda_item is not None else ""
+            if vorhanden and not (grund and _abgeschlossen(vorhanden, jetzt)):
                 ergebnis.verknuepft += _bezug_nachtragen(vorhanden, erste, punkte)
                 ergebnis.umgezogen += _umziehen(vorhanden, erste, sitzungen, jetzt)
                 continue
@@ -194,10 +200,17 @@ def abgleichen(organization: Organization, *, jetzt: datetime | None = None) -> 
                 continue
             ziel = _ziel(sitzungen, erste)
             if ziel is not None:
-                ergebnis.vorgeschlagen.append(_vorschlagen(ziel, gruppe, jetzt))
+                ergebnis.vorgeschlagen.append(_vorschlagen(ziel, gruppe, jetzt, grund))
     if ergebnis.vorgeschlagen:
         transaction.on_commit(partial(_melden, organization, [item.pk for item in ergebnis.vorgeschlagen]))
     return ergebnis
+
+
+def _abgeschlossen(items: list[FactionAgendaItem], jetzt: datetime) -> bool:
+    """Hat die Fraktion die Vorlage beraten, und steht sie in keiner kommenden Sitzung (auch nicht als Vorschlag)?"""
+    return any(item.proposal_status == "active" for item in items) and all(
+        item.meeting.start <= jetzt or item.meeting.status == "cancelled" for item in items
+    )
 
 
 def _bekannte(organization: Organization, vorlagen: list[Any]) -> dict[Any, list[FactionAgendaItem]]:
@@ -280,11 +293,14 @@ def _umziehen(
     )
 
 
-def _vorschlagen(sitzung: FactionMeeting, gruppe: list[Beratung], jetzt: datetime) -> FactionAgendaItem:
+def _vorschlagen(
+    sitzung: FactionMeeting, gruppe: list[Beratung], jetzt: datetime, grund: str = ""
+) -> FactionAgendaItem:
+    """Vorschlag anlegen; ``grund`` steht als Beschreibung am TOP, wenn die Fraktion erneut berät (Issue #1839)."""
     from .models import FactionAgendaItem
 
     erste = gruppe[0]
-    item = FactionAgendaItem.objects.create(
+    item = FactionAgendaItem(
         meeting=sitzung,
         title=_titel(erste),
         visibility="internal" if _nichtoeffentlich(erste) else "public",
@@ -294,6 +310,9 @@ def _vorschlagen(sitzung: FactionMeeting, gruppe: list[Beratung], jetzt: datetim
         order=PLATZ,
         related_agenda_item=erste.agenda_item,
     )
+    if grund:
+        cast(Any, item).set_description_encrypted(grund)
+    item.save()
     item.related_papers.add(*[b.paper for b in gruppe])
     return item
 

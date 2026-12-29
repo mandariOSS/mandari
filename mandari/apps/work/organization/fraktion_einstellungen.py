@@ -20,6 +20,7 @@ from typing import Any
 from django.utils import timezone
 
 from apps.common import formatting
+from apps.work.durchlauf import SCHALTER
 from apps.work.faction import liste
 
 #: Abschnitt der Seite → Felder, die er sofort speichert (alle aus services.FACTION_SETTINGS_FIELDS)
@@ -42,7 +43,7 @@ ABSCHNITT_FELDER: dict[str, tuple[str, ...]] = {
         "first_agenda_description",
     ),
     "ablauf": ("link_previous_meeting", "quorum_rule"),
-    "vorschlaege": ("ris_proposals",),
+    "vorschlaege": ("ris_proposals", *SCHALTER),
 }
 
 
@@ -78,6 +79,7 @@ EINSTELLUNG_HAKEN = (
     "meeting_reminder_enabled",
     "publish_protocols",
     "ris_proposals",
+    *SCHALTER,
 )
 EINSTELLUNG_STUNDEN = (
     "invitation_lead_hours",

@@ -41,6 +41,7 @@ from apps.tenants.models import (
     Role,
     UserInvitation,
 )
+from apps.work.durchlauf import SCHALTER as DURCHLAUF_SCHALTER
 
 from . import audit, emails, selectors
 from . import ereignisse as mitglieder_ereignisse
@@ -2394,6 +2395,8 @@ FACTION_SETTINGS_SWITCHES = (
     "auto_lock_protocol_on_complete",
     "require_protocol_approval",
 )
+#: Vorlagen aus dem RIS vorschlagen und durch die Gremien weiterführen (Issues #1826, #1839): Standard an, für alle Arten
+FACTION_RIS_SWITCHES = ("ris_proposals", *DURCHLAUF_SCHALTER)
 #: Felder, die die Einstellungsseite einzeln speichert (Issue #1071, sofort speichern); ``publish_protocols`` nur mit
 #: ``protocols.publish``
 FACTION_SETTINGS_FIELDS = frozenset(
@@ -2413,7 +2416,7 @@ FACTION_SETTINGS_FIELDS = frozenset(
         "first_agenda_title_no_previous",
         "first_agenda_description",
         "publish_protocols",
-        "ris_proposals",
+        *FACTION_RIS_SWITCHES,
     }
 )
 
@@ -2465,10 +2468,11 @@ def _apply_faction_settings(
         faction_settings, form, want, strict, before=faction_settings, meeting_reminder_in_form=meeting_reminder_in_form
     )
 
-    # Vorlagen automatisch vorschlagen (Issue #1826): Standard an, gilt für die ganze Organisation. Ein Formular ohne das
-    # Feld (Schnittstelle, Stand vor 0.16) ändert es nicht.
-    if (wanted is not None and "ris_proposals" in wanted) or (wanted is None and "ris_proposals" in form):
-        faction_settings["ris_proposals"] = form.get("ris_proposals") == "on"
+    # Vorlagen aus dem RIS (Issues #1826, #1839): Standard an, gilt für die ganze Organisation. Ein Formular ohne das Feld
+    # (Schnittstelle, Stand vor 0.16) ändert es nicht.
+    for schalter in FACTION_RIS_SWITCHES:
+        if (wanted is not None and schalter in wanted) or (wanted is None and schalter in form):
+            faction_settings[schalter] = form.get(schalter) == "on"
 
     settings["faction"] = faction_settings
     organization.settings = settings
@@ -2618,7 +2622,7 @@ def _protokollkette_ordnen(organization: Organization, meeting_type: FactionMeet
 
 #: Felder, die eine Sitzungsart übersteuern kann (Issue #1240): alle der Einstellungsseite außer den öffentlichen
 #: Protokollen und den Vorschlägen aus dem RIS, die für die ganze Organisation gelten
-MEETING_TYPE_SETTINGS_FIELDS = FACTION_SETTINGS_FIELDS - {"publish_protocols", "ris_proposals"}
+MEETING_TYPE_SETTINGS_FIELDS = FACTION_SETTINGS_FIELDS - {"publish_protocols", *FACTION_RIS_SWITCHES}
 
 
 def save_meeting_type_settings(

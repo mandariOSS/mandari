@@ -1,17 +1,20 @@
 {% load member_tags work_wege %}
 {% comment %}
 Angaben zur Herkunft im Aufgaben-Panel (Issue #951): angelegt von und am, erledigt am, Verknüpfungen mit Sitzung,
-Dokument und interner Sitzung als Textlinks (neues Fenster wie bisher). Ohne Recht auf das Ziel steht der Name als Text
+Vorbereitung ihres TOPs, Dokument und interner Sitzung als Textlinks (neues Fenster wie bisher). Ohne Recht auf das Ziel steht der Name als Text
 (Wege ohne Recht, apps/work/wege.py). Steht in c-ui.angaben. Kontext: task, organization.
 {% endcomment %}
 <dt>Angelegt</dt>
-<dd>{{ task.created_by|member_name }}, {{ task.created_at|date:"d.m.Y, H:i" }}{% if task.completed_at %}<span class="text-gray-600 dark:text-gray-400">; erledigt am {{ task.completed_at|date:"d.m.Y" }}</span>{% endif %}</dd>
+<dd>{% if task.anlass and not task.created_by %}automatisch{% else %}{{ task.created_by|member_name }}{% endif %}, {{ task.created_at|date:"d.m.Y, H:i" }}{% if task.completed_at %}<span class="text-gray-600 dark:text-gray-400">; erledigt am {{ task.completed_at|date:"d.m.Y" }}</span>{% endif %}</dd>
 {% if task.related_meeting or task.related_motion or task.related_faction_meeting %}
 <dt class="self-start">Verknüpft</dt>
 <dd>
     <ul class="space-y-1">
         {% if task.related_meeting %}{% url 'work:meeting_detail' org_slug=organization.slug meeting_id=task.related_meeting.id as ziel %}{% weg_frei ziel as frei %}
         <li>Sitzung: {% if frei %}<c-ui.textlink href="{{ ziel }}" extern>{{ task.related_meeting.name|truncatechars:60 }}</c-ui.textlink>{% else %}{{ task.related_meeting.name|truncatechars:60 }}{% endif %}</li>
+        {% endif %}
+        {% if task.related_meeting and task.related_agenda_item %}{% url 'work:meeting_prepare' org_slug=organization.slug meeting_id=task.related_meeting.id as ziel %}{% weg_frei ziel as frei %}
+        {% if frei %}<li><c-ui.textlink href="{{ ziel }}#top-{{ task.related_agenda_item.id }}" extern>Vorbereitung{% if task.related_agenda_item.number %}, TOP {{ task.related_agenda_item.number }}{% endif %}</c-ui.textlink></li>{% endif %}
         {% endif %}
         {% if task.related_motion %}{% url 'work:document_editor' org_slug=organization.slug motion_id=task.related_motion.id as ziel %}{% weg_frei ziel as frei %}
         <li>Dokument: {% if frei %}<c-ui.textlink href="{{ ziel }}" extern>{{ task.related_motion.title|truncatechars:60 }}</c-ui.textlink>{% else %}{{ task.related_motion.title|truncatechars:60 }}{% endif %}</li>

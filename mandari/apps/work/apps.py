@@ -41,6 +41,11 @@ class WorkConfig(AppConfig):
 
         ris_vorschlaege.register()
 
+        # Durchlauf der Vorlage (Issue #1839): Aufgaben „Position vorschlagen“ folgen Beschluss und Wegfall des TOPs
+        from apps.work.durchlauf import zustaendigkeit
+
+        zustaendigkeit.register()
+
         # Dokument-Freigaben beim Entfernen einer Mitgliedschaft aufräumen
         from apps.work.motions import signals as motion_signals
 

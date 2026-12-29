@@ -1447,6 +1447,8 @@ class AgendaProposalService:
         """
         from django.db import transaction
 
+        from apps.work.durchlauf import zustaendigkeit
+
         from . import agenda, ereignisse
         from .models import FactionAgendaItem
         from .regeln import pruefe_protokoll_offen
@@ -1489,6 +1491,8 @@ class AgendaProposalService:
             # Mit WORK_NOTIFICATION_SUBSCRIPTION=aktiv benachrichtigt das Abonnement (Issue #529)
             if im_abonnement and not aus_dem_ris:
                 ereignisse.vorschlag_entschieden(current, reviewed_by, accepted=True)
+            # Aufgabe „Position vorschlagen“ an die Zuständigen (Issue #1839)
+            zustaendigkeit.angenommen([current])
 
         item.refresh_from_db()
         logger.info(f"Agenda proposal accepted: '{item.title}' by {reviewed_by.user.email}")
@@ -1550,6 +1554,8 @@ class AgendaProposalService:
         """
         from django.db import transaction
 
+        from apps.work.durchlauf import zustaendigkeit
+
         from . import agenda
         from .models import FactionAgendaItem
         from .regeln import pruefe_protokoll_offen
@@ -1564,6 +1570,7 @@ class AgendaProposalService:
             je_id = offen.in_bulk([item.pk for item in items])
             platz = agenda.next_order(meeting)
             teile = set()
+            aufgenommen = []
             for item in (je_id[item.pk] for item in items if item.pk in je_id):
                 item.meeting = meeting
                 if item.proposal_source != FactionAgendaItem.PROPOSAL_SOURCE_RIS:
@@ -1579,8 +1586,10 @@ class AgendaProposalService:
                 platz += 1
                 zahl += 1
                 teile.add(item.visibility)
+                aufgenommen.append(item)
             for teil in teile:
                 agenda.renumber(meeting, teil)
+            zustaendigkeit.angenommen(aufgenommen)
         return zahl
 
     @classmethod

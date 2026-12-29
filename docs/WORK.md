@@ -577,7 +577,8 @@ Work bringt Vorlagen selbst in die Fraktionssitzung und ihr Ergebnis zurück in 
    der Seite der Sitzung einzeln oder gesammelt auf oder lehnt ab. Erst dann entsteht der TOP. Der Import nimmt einen
    offenen Vorschlag auf, statt die Vorlage doppelt anzulegen.
 
-Jede Vorlage kommt höchstens einmal, auch wenn sie abgelehnt wurde. Fällt die Sitzung aus, zieht der offene Vorschlag
+Jede Vorlage kommt höchstens einmal, auch wenn sie abgelehnt wurde; ein zweites Mal nur, wenn die Fraktion neu beraten
+muss (siehe „Position ins nächste Gremium mitnehmen“). Fällt die Sitzung aus, zieht der offene Vorschlag
 in die nächste um, solange die Beratung noch ansteht. Gibt es noch keine passende Fraktionssitzung, wartet die Vorlage.
 Steht sie erst später auf einer Tagesordnung, bekommt der vorhandene TOP den Ratspunkt nachgetragen.
 
@@ -600,3 +601,35 @@ Fraktionssitzung selbst sehen darf; nichtöffentliche TOPs fehlen für alle, die
 | Geändert angenommen | Mit Änderungsantrag |
 
 Von selbst ändert Work die Position nicht. Code: `apps/work/faction/rueckfluss.py`, `apps/work/meetings/verlauf.py`.
+
+### Durchlauf einer Vorlage
+
+Zwischen Vorschlag und Ergebnis führen vier Abläufe die Vorlage weiter (#1839). Jeder lässt sich unter Einstellungen ›
+Fraktionssitzungen, „Vorlagen aus dem Ratsinformationssystem“, einzeln abschalten (Standard: alle an). Kein Ablauf
+überschreibt, was jemand eingetragen hat, und nichts verlässt die Organisation.
+
+| Ablauf (Einstellung) | Auslöser | Was Work tut | Wer entscheidet |
+|---|---|---|---|
+| Zuständigkeit (`auto_position_tasks`) | Ein vorgeschlagener TOP wird aufgenommen | Aufgabe „Position vorschlagen“ für ein Mitglied aus dem beratenden Gremium, fällig am Tag vor der Fraktionssitzung | Das Mitglied trägt die Position ein, die Aufgabe ist damit erledigt |
+| Rede (`auto_speech_tasks`) | In der Vorbereitung steht unter „Rede“, wer redet | Aufgabe „Rede vorbereiten“, fällig am Tag vor der Sitzung; sie geht mit, wenn jemand anderes redet | Die Person erledigt sie selbst |
+| Position (`carry_positions`) | Die Vorlage kommt ins nächste Gremium | Die Vorbereitung schlägt Position, Begründung und Redenotizen der letzten Beratung vor, mit Gremium und Datum | „Übernehmen“ oder „Verwerfen“ |
+| Ergebnis (`ris_outcomes`) | Das RIS veröffentlicht das Ergebnis | Das Ergebnis steht an der Position; weicht es ab, gibt es einen Hinweis und je Sitzung eine Nachricht an die Zuständigen | „Zur Kenntnis genommen“ oder „Kommentieren“ |
+
+**Wer zuständig ist:** die Mitglieder, die dem Gremium zugeordnet sind oder laut RIS darin sitzen. Eine Person steht vorn,
+nämlich die mit den wenigsten offenen Aufgaben dieser Art, die übrigen sind weitere Zuständige. Sitzt niemand im Gremium,
+übernehmen Vorstand und Vorsitz. Zu nichtöffentlichen TOPs sind nur Vereidigte zuständig, Nachrichten dazu nennen keinen
+Titel.
+
+**Neu beraten** muss die Fraktion, wenn die Vorlage seit der letzten Beratung eine neue Fassung oder einen
+Änderungsantrag bekommen hat oder das Gremium anders entschieden hat als die Fraktion. Dann schlägt die Vorbereitung keine
+Position vor, und die Vorlage kommt mit dem Grund noch einmal als Vorschlag in die Fraktionssitzung. Eine Position wandert
+bis zu einem Jahr nach der Beratung mit.
+
+**Ergebnisse** kommen bis zu einem Jahr nach der Sitzung nach, weil Niederschriften oft spät erscheinen. Berichtigt das
+RIS ein Ergebnis, zieht es mit; trägt ein Mitglied es ein, gilt dessen Eintrag. Hinweise auf abweichende Ergebnisse gibt
+es nur für Sitzungen der letzten 60 Tage. Wie einzelne Fraktionen abgestimmt haben, liefert kein RIS.
+
+Von Hand Geändertes bleibt: Eine weitergegebene oder gelöschte Aufgabe legt Work nicht wieder an. Den Takt geben die
+Ereignisse der Datendrehscheibe (Abonnement `work.durchlauf`) und stündlich der Erzeugungslauf der Sitzungsreihen. Über
+die Schnittstelle: `work.agenda_item_position.adopt_previous`, `.dismiss_previous` und `.acknowledge_outcome`; wer redet,
+setzt `work.agenda_item_position.save` mit `speaker`. Code: `apps/work/durchlauf/`.

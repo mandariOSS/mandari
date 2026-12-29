@@ -206,6 +206,15 @@ VERMERKE: tuple[Vermerk, ...] = (
         lambda o: f"{o.agenda_item}: {o.get_position_display()}",
         select=("agenda_item",),
     ),
+    Vermerk(
+        "AgendaItemPosition.speaker",
+        "Sitzungsvorbereitung",
+        "Rede im Gremium vorgesehen",
+        "organization",
+        "updated_at",
+        lambda o: str(o.agenda_item),
+        select=("agenda_item",),
+    ),
     # Dokumente
     Vermerk(
         "MotionRevision.changed_by",

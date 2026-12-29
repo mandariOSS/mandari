@@ -162,6 +162,14 @@ body:has(.vb-leiste) #demo-hinweis { bottom: 60px; }
 
 /* Arbeit der Fraktion: Reiter wie die Unterlagen (.wf-reiter), hier mit Kennfarbe und Rollen in schmalen Spalten */
 .vb-feld { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--wf-flaeche); }
+/* Weg der Vorlage durch die Gremien (#1839): eine Zeile über den Reitern, nur wenn etwas zu entscheiden ist */
+.vb-weg-zeile { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 8px 16px 8px 20px; font-size: 13px; background: var(--wf-work-flaeche); border-bottom: 1px solid var(--wf-linie); }
+.vb-weg-zeile.abweichung { background: var(--wf-warn-flaeche); }
+.vb-weg-zeile p { flex: 1 1 18rem; min-width: 0; margin: 0; }
+.vb-weg-zeile .wf-punkt { margin-right: 5px; }
+.vb-weg-knoepfe { display: flex; align-items: center; gap: 12px; }
+.vb-redner { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 13px; }
+.vb-redner select { min-width: 12rem; }
 .vb-reiter { flex: none; display: flex; gap: 18px; min-height: 40px; padding: 0 16px 0 20px; border-bottom: 1px solid var(--wf-linie); background: var(--kopf); overflow-x: auto; scrollbar-width: none; }
 .vb-reiter [role="tab"] { font-size: var(--text-sm); }
 /* Punkt und Zahl im Reiter: Abstand kommt aus dem gap des Reiters (.wf-reiter [role="tab"]) */

@@ -82,7 +82,7 @@ from apps.work.faction.models import (
     FactionSuspensionRule,
 )
 from apps.work.meetings import services as meeting_services
-from apps.work.meetings.models import AgendaItemNote, FileAnnotation
+from apps.work.meetings.models import AgendaItemNote, AgendaItemPosition, FileAnnotation
 from apps.work.motions.models import (
     DocumentFolder,
     FolderGuestShare,
@@ -357,6 +357,15 @@ CASES: list[Case] = [
     ),
     Case("meeting_prepare", "notizen", path={"meeting_id": "ris_meeting"}, data={"notes": "Notizen"}, method="json"),
     Case("meeting_position_api", path=RIS_ITEM, data={"position": "for", "reasoning": "Begründung"}, method="json"),
+    # Abläufe einer Vorlage (Issue #1839): mitgewanderte Position ablehnen, abweichendes Ergebnis zur Kenntnis nehmen
+    *(
+        Case(
+            "meeting_position_entscheidung",
+            aktion,
+            path={"meeting_id": "ris_meeting", "item_id": "ris_item_paper", "aktion": f"={aktion}"},
+        )
+        for aktion in ("uebernehmen", "verwerfen", "kenntnis")
+    ),
     Case("meeting_notes_api", path=RIS_ITEM, data={"content": "Beitrag", "visibility": "organization"}, method="json"),
     Case("meeting_note_delete", path={"note_id": "note"}, method="delete"),
     Case("meeting_private_note_api", path=RIS_ITEM, data={"content": "Private Notiz"}, method="json"),
@@ -1436,6 +1445,20 @@ class _Builder:
         )
         oparl_file = OParlFile.objects.create(external_id=f"{base}/file/1", body=body, paper=paper, name="Vorlage")
 
+        # Position, die aus der vorigen Beratung mitwandert, samt abweichendem Ergebnis (Issue #1839)
+        ris_item_vorher = OParlAgendaItem.objects.create(
+            external_id=f"{base}/agenda/0", meeting=ris_meeting, number="0", name="Spielplatz, Vorberatung", order=0
+        )
+        AgendaItemPosition.objects.create(
+            organization=org,
+            agenda_item=ris_item_paper,
+            carried_from=AgendaItemPosition.objects.create(
+                organization=org, agenda_item=ris_item_vorher, position="for"
+            ),
+            carry_state="open",
+            deviation="open",
+        )
+
         # Sitzungsvorbereitung: Thread-Notiz, Vorlagen-Kommentar, ergänzendes Dokument, Anmerkung
         meeting_services.create_thread_note(org, ris_meeting, ris_item, admin, {"content": "Notiz"})
         note = AgendaItemNote.objects.get(organization=org, agenda_item=ris_item)
@@ -1657,6 +1680,7 @@ class _Builder:
             "person": person,
             "ris_meeting": ris_meeting,
             "ris_item": ris_item,
+            "ris_item_paper": ris_item_paper,
             "ris_uebernahme": ris_uebernahme,
             "paper": paper,
             "paper2": paper2,

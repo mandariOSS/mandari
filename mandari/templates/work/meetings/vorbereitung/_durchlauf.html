@@ -1,0 +1,25 @@
+{% comment %}
+Weg der Vorlage durch die Gremien (#1839, apps.work.durchlauf), eine Zeile über den Reitern und nur, wenn es etwas zu
+entscheiden gibt: die Position aus der letzten Beratung derselben Vorlage übernehmen oder verwerfen, oder ein Ergebnis
+aus dem RIS, das von der eigenen Position abweicht, zur Kenntnis nehmen oder in der Diskussion kommentieren.
+{% endcomment %}
+<div class="vb-weg" role="status">
+    <template x-if="selectedItem && selectedItem.carried">
+        <div class="vb-weg-zeile" data-testid="vb-vorschlag">
+            <p>Vorschlag aus der letzten Beratung: <span class="wf-punkt" :class="positionsKlasse(selectedItem.carried.position)" aria-hidden="true"></span><b x-text="selectedItem.carried.position_display"></b>, <span x-text="selectedItem.carried.source"></span><span x-show="selectedItem.carried.reasoning" x-text="vorschlagBegruendung"></span></p>
+            <span class="vb-weg-knoepfe">
+                <button type="button" class="wf-knopf wf-klein" @click="durchlaufEntscheiden('uebernehmen')" :disabled="durchlaufSendet">Übernehmen</button>
+                <button type="button" class="wf-textlink" @click="durchlaufEntscheiden('verwerfen')" :disabled="durchlaufSendet">Verwerfen</button>
+            </span>
+        </div>
+    </template>
+    <template x-if="selectedItem && selectedItem.deviation">
+        <div class="vb-weg-zeile abweichung" data-testid="vb-abweichung">
+            <p>Das Gremium hat anders entschieden als die Fraktion: <b x-text="ergebnisText"></b>, unsere Position war <b x-text="posText(selectedItem)"></b>.</p>
+            <span class="vb-weg-knoepfe">
+                <button type="button" class="wf-knopf wf-klein" @click="durchlaufEntscheiden('kenntnis')" :disabled="durchlaufSendet">Zur Kenntnis genommen</button>
+                <button type="button" class="wf-textlink" @click="reiterWaehlen('diskussion')">Kommentieren</button>
+            </span>
+        </div>
+    </template>
+</div>

@@ -96,6 +96,15 @@ class Task(Mandantenbezug, models.Model):
         ("done", "Erledigt"),
     ]
 
+    #: Von Work angelegt (Issue #1839, ``apps.work.durchlauf``); leer: von einem Mitglied. Je TOP höchstens eine
+    ANLASS_POSITION = "position"
+    ANLASS_REDE = "rede"
+    ANLASS_CHOICES = [
+        ("", "Von einem Mitglied"),
+        (ANLASS_POSITION, "Position vorschlagen"),
+        (ANLASS_REDE, "Rede vorbereiten"),
+    ]
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
 
     organization = models.ForeignKey(
@@ -206,6 +215,15 @@ class Task(Mandantenbezug, models.Model):
         related_name="created_tasks",
         verbose_name="Protokolleintrag",
     )
+    anlass = models.CharField(
+        max_length=20,
+        blank=True,
+        default="",
+        db_default="",
+        choices=ANLASS_CHOICES,
+        verbose_name="Anlass",
+        help_text="Leer: von einem Mitglied angelegt, sonst der Ablauf, aus dem Work die Aufgabe angelegt hat",
+    )
 
     # Labels (M2M)
     labels = models.ManyToManyField(TaskLabel, blank=True, related_name="tasks", verbose_name="Labels")
@@ -228,6 +246,19 @@ class Task(Mandantenbezug, models.Model):
             models.Index(fields=["assigned_to", "is_completed"]),
             models.Index(fields=["due_date"]),
             models.Index(fields=["status", "position"]),
+        ]
+        constraints = [
+            # Doppelt zugestellte Ereignisse und gleichzeitige Läufe legen keine zweite Aufgabe an (Issue #1839)
+            models.UniqueConstraint(
+                fields=["related_faction_agenda_item"],
+                condition=models.Q(anlass="position"),
+                name="task_position_je_fraktionstop",
+            ),
+            models.UniqueConstraint(
+                fields=["organization", "related_agenda_item"],
+                condition=models.Q(anlass="rede"),
+                name="task_rede_je_ratspunkt",
+            ),
         ]
 
     def __str__(self):
@@ -585,9 +616,14 @@ class TaskActivity(Mandantenbezug, models.Model):
         return bool(self.e2e_inhalt)
 
     @property
+    def wer(self) -> str:
+        """Name der Person; „Work“, wenn sich die Aufgabe von selbst geändert hat (``details["auto"]``, Issue #1839)."""
+        return "Work" if self.actor is None and (self.details or {}).get("auto") else member_name(self.actor)
+
+    @property
     def description(self) -> str:
         """Menschenlesbare Beschreibung der Aktivität."""
-        actor_name = member_name(self.actor)
+        actor_name = self.wer
         details = self.details or {}
 
         filename = details.get("filename", "Datei")

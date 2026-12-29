@@ -46,6 +46,7 @@ from django.tasks import task
 
 from apps.events.schedule import every
 
+from .durchlauf.abgleich import alle_abgleichen as durchlauf_abgleichen
 from .faction.generation import run_faction_schedule_pass
 from .faction.invitations import run_faction_invitation_pass
 from .faction.protocol_dispatch import run_faction_protocol_pass
@@ -77,8 +78,12 @@ def fraktionseinladungen_senden() -> None:
 @every(minutes=_minuten("FACTION_SCHEDULE_INTERVAL_MINUTES", 60))
 @task
 def fraktionssitzungen_erzeugen() -> None:
-    """Erzeugt Fraktionssitzungen aus Sitzungsreihen und schlägt ihnen Vorlagen aus dem RIS vor (Issue #1826)."""
+    """
+    Erzeugt Fraktionssitzungen aus Sitzungsreihen, führt die Vorlagen durch die Gremien weiter (Ergebnis, mitwandernde
+    Position, Issue #1839) und schlägt den Sitzungen Vorlagen aus dem RIS vor (Issue #1826).
+    """
     run_faction_schedule_pass()
+    durchlauf_abgleichen()
     alle_abgleichen()
 
 
