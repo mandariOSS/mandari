@@ -17264,7 +17264,7 @@
       "post": {
         "operationId": "befehl_session_two_factor_policy_save_v1",
         "summary": "Zwei-Faktor-Pflicht einstellen",
-        "description": "Die Verwaltung schaltet die Zwei-Faktor-Pflicht für alle Personen des Mandanten ein oder aus. Für Administratoren und Personen mit Verwaltungsrechten gilt sie immer. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "description": "Die Verwaltung schaltet die Zwei-Faktor-Pflicht für alle Personen des Mandanten ein oder aus. Für Administratoren und Personen mit Verwaltungsrechten gilt sie immer. Dazu die Zeit ohne Eingabe, nach der diese Personen abgemeldet werden. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
         "x-mandari-command": "session.two_factor_policy.save",
         "security": [
           {
@@ -34558,7 +34558,7 @@
       "post": {
         "operationId": "befehl_work_organization_update_security_v1",
         "summary": "Anmeldesicherheit ändern",
-        "description": "Schaltet die Zwei-Faktor-Pflicht für alle Mitglieder ein oder aus. Die Administration, Mitglieder mit Verwaltungsrechten und Rollen mit Zwei-Faktor-Pflicht melden sich unabhängig davon immer mit zweitem Faktor an. Recht in der Organisation: Organisation ansehen und Organisationseinstellungen bearbeiten; fehlt das zweite, kommt 403 mit dem Satz der Seite. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "description": "Schaltet die Zwei-Faktor-Pflicht für alle Mitglieder ein oder aus und legt fest, wann Mitglieder mit Verwaltungsrechten ohne Eingabe abgemeldet werden. Die Administration, Mitglieder mit Verwaltungsrechten und Rollen mit Zwei-Faktor-Pflicht melden sich unabhängig davon immer mit zweitem Faktor an. Recht in der Organisation: Organisation ansehen und Organisationseinstellungen bearbeiten; fehlt das zweite, kommt 403 mit dem Satz der Seite. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
         "x-mandari-command": "work.organization.update_security",
         "security": [
           {
@@ -73723,7 +73723,7 @@
       },
       "befehl.session.two_factor_policy.save.v1": {
         "title": "Zwei-Faktor-Pflicht einstellen",
-        "description": "Die Verwaltung schaltet die Zwei-Faktor-Pflicht für alle Personen des Mandanten ein oder aus. Für Administratoren und Personen mit Verwaltungsrechten gilt sie immer. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+        "description": "Die Verwaltung schaltet die Zwei-Faktor-Pflicht für alle Personen des Mandanten ein oder aus. Für Administratoren und Personen mit Verwaltungsrechten gilt sie immer. Dazu die Zeit ohne Eingabe, nach der diese Personen abgemeldet werden. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
         "x-kind": "command",
         "x-owner": "apps.session",
         "x-visibility": "intern",
@@ -73737,6 +73737,20 @@
             "title": "Pflicht für alle",
             "description": "Zwei-Faktor-Authentifizierung für alle Personen des Mandanten verpflichtend.",
             "type": "boolean"
+          },
+          "admin_idle_minutes": {
+            "title": "Verwaltung abmelden nach",
+            "description": "Minuten ohne Eingabe, nach denen Personen mit Verwaltungsrechten abgemeldet werden. Ohne Angabe bleibt die Einstellung.",
+            "type": "integer",
+            "enum": [
+              30,
+              60,
+              120,
+              240,
+              480,
+              1440,
+              10080
+            ]
           }
         },
         "examples": [
@@ -83800,7 +83814,7 @@
       },
       "befehl.work.organization.update_security.v1": {
         "title": "Anmeldesicherheit ändern",
-        "description": "Schaltet die Zwei-Faktor-Pflicht für alle Mitglieder ein oder aus. Die Administration, Mitglieder mit Verwaltungsrechten und Rollen mit Zwei-Faktor-Pflicht melden sich unabhängig davon immer mit zweitem Faktor an. Recht in der Organisation: Organisation ansehen und Organisationseinstellungen bearbeiten; fehlt das zweite, kommt 403 mit dem Satz der Seite. Handler: apps.work.",
+        "description": "Schaltet die Zwei-Faktor-Pflicht für alle Mitglieder ein oder aus und legt fest, wann Mitglieder mit Verwaltungsrechten ohne Eingabe abgemeldet werden. Die Administration, Mitglieder mit Verwaltungsrechten und Rollen mit Zwei-Faktor-Pflicht melden sich unabhängig davon immer mit zweitem Faktor an. Recht in der Organisation: Organisation ansehen und Organisationseinstellungen bearbeiten; fehlt das zweite, kommt 403 mit dem Satz der Seite. Handler: apps.work.",
         "x-kind": "command",
         "x-owner": "apps.work",
         "x-visibility": "intern",
@@ -83814,6 +83828,20 @@
             "title": "Zwei-Faktor-Pflicht",
             "description": "Alle Mitglieder melden sich mit zweitem Faktor an.",
             "type": "boolean"
+          },
+          "admin_idle_minutes": {
+            "title": "Verwaltung abmelden nach",
+            "description": "Minuten ohne Eingabe, nach denen Mitglieder mit Verwaltungsrechten abgemeldet werden. Ohne Angabe bleibt die Einstellung.",
+            "type": "integer",
+            "enum": [
+              30,
+              60,
+              120,
+              240,
+              480,
+              1440,
+              10080
+            ]
           }
         },
         "examples": [

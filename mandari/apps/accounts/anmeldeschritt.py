@@ -20,10 +20,46 @@ from __future__ import annotations
 import time
 from typing import Any, Final
 
+#: Warum die Person sich neu anmelden muss: ein Kürzel in der Sitzung, die Anmeldeseite zeigt den Satz einmal
+HINWEIS_KEY: Final = "anmeldehinweis"
+HINWEIS_BESTAETIGUNG: Final = "bestaetigung"
+HINWEIS_LEERLAUF: Final = "leerlauf"
+HINWEISE: Final[dict[str, str]] = {
+    HINWEIS_BESTAETIGUNG: "Zu viele falsche Eingaben. Zur Sicherheit wurde die Sitzung beendet, bitte melde dich neu an.",
+    HINWEIS_LEERLAUF: "Du warst längere Zeit nicht aktiv und wurdest zur Sicherheit abgemeldet.",
+}
+
 PENDING_2FA_SESSION_KEY: Final = "auth_2fa_pending"
 PENDING_2FA_MAX_AGE_SECONDS: Final = 300
 ANMELDUNG_BIS: Final = "anmeldung_bis"
 ANMELDEGRUND: Final = "anmeldegrund"
+
+
+def hinweis_merken(request: Any, kuerzel: str) -> None:
+    """Nach dem Abmelden durch mandari: Die Anmeldeseite erklärt es einmal."""
+    request.session[HINWEIS_KEY] = kuerzel
+
+
+def beenden(request: Any, kuerzel: str) -> None:
+    """Sitzung durch mandari beenden (Fehlversuche, Leerlauf); die Anmeldeseite nennt den Grund."""
+    from django.contrib.auth import logout
+
+    from .services import SessionService
+
+    SessionService.forget(request.session.session_key)
+    request.abmeldegrund = kuerzel
+    logout(request)
+    hinweis_merken(request, kuerzel)
+
+
+def hinweis_abholen(request: Any) -> str:
+    """
+    Gemerkter Satz für die Anmeldeseite (danach vergessen); sonst leer. Abfragen im Hintergrund, die auf die
+    Anmeldeseite umgeleitet werden, lassen ihn stehen: Sonst sähe ihn niemand.
+    """
+    if request.headers.get("Sec-Fetch-Mode", "navigate") != "navigate":
+        return ""
+    return HINWEISE.get(str(request.session.pop(HINWEIS_KEY, "")), "")
 
 
 def abgelaufen(sitzung: Any) -> bool:

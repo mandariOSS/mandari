@@ -25,6 +25,9 @@ from .views import (
     TwoFactorEnrollView,
 )
 from .views_adresse import AdresseBestaetigenLinkView, AdresseBestaetigenView
+from .views_bestaetigung import BestaetigenView
+from .views_leerlauf import AktivView
+from .views_neues_geraet import MailNeuesGeraetView, NichtIchView
 from .views_webauthn import (
     LoginOptionsView,
     LoginVerifyView,
@@ -58,6 +61,13 @@ urlpatterns = [
     path("login/link/", LoginLinkRequestView.as_view(), name="login_link_request"),
     path("login/link/gesendet/", LoginLinkSentView.as_view(), name="login_link_sent"),
     path("login/link/<uidb64>/<bindung>/<token>/", LoginLinkConfirmView.as_view(), name="login_link_confirm"),
+    # Erneute Bestätigung vor heiklen Schritten (Issue #1885)
+    path("bestaetigen/", BestaetigenView.as_view(), name="bestaetigen"),
+    # Leerlauf-Grenze für Verwaltungsrollen: Meldung der offenen Seite (Issue #1885)
+    path("aktiv/", AktivView.as_view(), name="aktiv"),
+    # Mail bei neuem Gerät: „Das war ich nicht“ und der Schalter dazu (Issue #1885)
+    path("nicht-ich/<str:token>/", NichtIchView.as_view(), name="nicht_ich"),
+    path("neues-geraet/", MailNeuesGeraetView.as_view(), name="mail_neues_geraet"),
     # E-Mail-Adresse nachträglich bestätigen (Issue #1923)
     path("adresse-bestaetigen/", AdresseBestaetigenView.as_view(), name="adresse_bestaetigen"),
     path("adresse-bestaetigen/<str:token>/", AdresseBestaetigenLinkView.as_view(), name="adresse_bestaetigen_link"),

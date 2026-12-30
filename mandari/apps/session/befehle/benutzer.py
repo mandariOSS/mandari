@@ -77,7 +77,7 @@ GRUND_DEAKTIVIERT: Final = "Zugang deaktiviert"
 # =============================================================================
 
 
-@befehl(EINLADEN, recht=RECHT)
+@befehl(EINLADEN, recht=RECHT, bestaetigung=lambda inhalt: bool(inhalt.get("roles")))
 def einladen(kontext: Kontext) -> HandlerResult:
     """
     Person per E-Mail einladen; sie tritt erst mit der Annahme bei.
@@ -263,7 +263,7 @@ def annehmen(command: Command) -> HandlerResult:
 # =============================================================================
 
 
-@befehl(ROLLEN_ZUWEISEN, recht=RECHT, nur_person=True)
+@befehl(ROLLEN_ZUWEISEN, recht=RECHT, nur_person=True, bestaetigung=True)
 def rollen_zuweisen(kontext: Kontext) -> HandlerResult:
     """Rollen einer Person ersetzen; jede hinzugefügte oder entzogene Rolle liegt im eigenen Umfang."""
     ziel = kontext.hole(SessionUser, kontext.inhalt["user"], meldung=PERSON_UNBEKANNT, sperren=True)

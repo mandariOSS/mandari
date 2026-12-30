@@ -3,7 +3,8 @@
 Mitglieder und Rechte › Anmeldesicherheit (Issue #951, Rollenliste seit Issue #1230): Zwei-Faktor-Pflicht für alle
 Mitglieder (Formular update_security), ohne organization.edit nur der Stand; darunter jede Rolle mit ihrer Pflicht
 (selectors.roles_two_factor), mit organization.manage_roles verlinkt auf das Rollenformular mit „2FA erforderlich“.
-Kontext: organization, can_edit, rollen_zweiter_faktor, can_manage_roles.
+Dazu die Leerlauf-Grenze für die Verwaltung (Issue #1885, apps/accounts/leerlauf.py).
+Kontext: organization, can_edit, leerlauf_auswahl, rollen_zweiter_faktor, can_manage_roles.
 {% endcomment %}
 <div class="max-w-3xl space-y-4">
     <c-rahmen.abschnitt titel="Alle Mitglieder" titel_id="anmeldesicherheit-titel">
@@ -14,10 +15,14 @@ Kontext: organization, can_edit, rollen_zweiter_faktor, can_manage_roles.
             {% idempotenzschluessel %}
             <input type="hidden" name="action" value="update_security">
             {% include "work/organization/neu/_haken.html" with name="require_2fa" id="require_2fa" label="Zweiten Faktor für alle Mitglieder verlangen" an=organization.require_2fa hilfe="Wer noch keinen zweiten Faktor hat, richtet ihn bei der nächsten Anmeldung ein." %}
+            <c-form.select name="admin_idle_minutes" id="admin_idle_minutes" label="Verwaltung ohne Eingabe abmelden nach" dicht class="max-w-xs" help="Gilt für alle, die immer einen zweiten Faktor verwenden müssen. Alle anderen bleiben 30 Tage angemeldet.">
+                {% for minuten, text in leerlauf_auswahl %}<option value="{{ minuten }}"{% if minuten == organization.admin_idle_minutes %} selected{% endif %}>{{ text }}</option>
+                {% endfor %}
+            </c-form.select>
             <c-ui.button type="submit" size="sm">Speichern</c-ui.button>
         </form>
         {% else %}
-        <p class="mt-3 text-sm text-gray-800 dark:text-gray-200">{% include "work/organization/neu/_status.html" with an=organization.require_2fa %}{% if organization.require_2fa %}Für alle Mitglieder verpflichtend.{% else %}Für Mitglieder ohne Verwaltungsrechte empfohlen, aber freiwillig.{% endif %}</p>
+        <p class="mt-3 text-sm text-gray-800 dark:text-gray-200">{% include "work/organization/neu/_status.html" with an=organization.require_2fa %}{% if organization.require_2fa %}Für alle Mitglieder verpflichtend.{% else %}Für Mitglieder ohne Verwaltungsrechte empfohlen, aber freiwillig.{% endif %} Die Verwaltung wird ohne Eingabe nach {{ organization.get_admin_idle_minutes_display }} abgemeldet.</p>
         {% endif %}
     </c-rahmen.abschnitt>
 

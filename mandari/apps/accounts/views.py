@@ -55,7 +55,9 @@ from . import (
     adressbestaetigung,
     anmeldelink,
     anmeldeschritt,
+    bestaetigung,
     known_device,
+    neues_geraet,
     security_audit,
     security_notifications,
     webauthn_service,
@@ -161,10 +163,12 @@ def complete_login(request, user, remember: bool, *, second_factor: bool = False
     Faktor (Code, Backup-Code oder Sicherheitsschlüssel); geschützte Scopes des OpenID-Connect-Anbieters verlangen das
     (#565). Das Einrichten eines Faktors bei der Anmeldung zählt nicht dazu.
 
-    Ist die Adresse des Kontos noch nicht bestätigt, weist die nächste Seite einmal darauf hin (#1923).
+    Ist die Adresse des Kontos noch nicht bestätigt, weist die nächste Seite einmal darauf hin (#1923). Kennt das Konto
+    den Browser noch nicht, erfährt die Person es per E-Mail (``neues_geraet.py``, #1885).
     """
     from .oidc import reauth as oidc_reauth
 
+    erste_anmeldung = user.last_login is None
     auth_login(request, user)
     if second_factor:
         oidc_reauth.mark_second_factor(request)
@@ -173,6 +177,8 @@ def complete_login(request, user, remember: bool, *, second_factor: bool = False
     if request.session.session_key:
         SessionService.create_session(user, request, request.session.session_key)
     adressbestaetigung.hinweis_merken(request, user)
+    if not erste_anmeldung:
+        neues_geraet.melden(request, user)
 
 
 def zweiter_schritt(request, user, remember: bool, next_url: str, *, grund: str = "", passkey: bool = False) -> str:
@@ -270,6 +276,7 @@ class LoginView(View):
                 "invitation": invitation,
                 "anmeldelink": anmeldelink.aktiv(),
                 "hinweis": LOGIN_HINTS.get(request.GET.get("hinweis", ""), ""),
+                "abgemeldet": anmeldeschritt.hinweis_abholen(request),
             },
         )
 
@@ -582,7 +589,11 @@ class TwoFactorEnrollView(View):
         return redirect("accounts:login_2fa")
 
     def _setup(self, request, user) -> dict:
-        """Secret und Backup-Codes dieser Einrichtung (bleiben beim Neuladen erhalten)."""
+        """
+        Secret und Backup-Codes dieser Einrichtung (bleiben beim Neuladen erhalten). In einer offenen Sitzung erst nach
+        frischer Anmeldung oder Bestätigung (#1885); bei ausstehender Anmeldung ist niemand angemeldet.
+        """
+        bestaetigung.fuer_neuen_faktor(request)
         setup = request.session.get(ENROLL_SETUP_SESSION_KEY)
         if isinstance(setup, dict) and setup.get("user_id") == str(user.pk):
             return setup
@@ -1095,7 +1106,8 @@ class RegisterView(View):
 
             # Redirect to accept invitation
             messages.success(request, f"Willkommen, {user.first_name}! Ihr Konto wurde erstellt.")
-            return redirect("work:accept_invitation", token=invitation_token)
+            antwort = redirect("work:accept_invitation", token=invitation_token)
+            return known_device.remember(request, antwort, user.email)
 
         return render(
             request,

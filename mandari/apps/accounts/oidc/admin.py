@@ -35,7 +35,7 @@ from oauth2_provider.forms import ApplicationForm
 from oauth2_provider.models import revoke_access_token
 from unfold.admin import ModelAdmin
 
-from apps.common.admin_mixins import GeheimtextSucheMixin, ReadOnlyAdminMixin
+from apps.common.admin_mixins import BestaetigungAdminMixin, GeheimtextSucheMixin, ReadOnlyAdminMixin
 
 from . import audit, catalog, services
 from .models import ALLOWED_GRANT_TYPES, DEFAULT_PAGE_SIZE, DEFAULT_RATE_LIMIT, OAuthApplication
@@ -142,7 +142,7 @@ class OAuthApplicationForm(ApplicationForm):  # type: ignore[misc]  # Bibliothek
         return DEFAULT_PAGE_SIZE if value is None else int(value)
 
 
-class OAuthApplicationAdmin(ApplicationAdmin, ModelAdmin):  # type: ignore[misc]  # Bibliothek ohne Typen
+class OAuthApplicationAdmin(BestaetigungAdminMixin, ApplicationAdmin, ModelAdmin):  # type: ignore[misc]  # Bibliothek ohne Typen
     form = OAuthApplicationForm
     list_display = (
         "name",

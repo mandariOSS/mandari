@@ -9206,7 +9206,7 @@ Beispiel 2:
 
 ### session.two_factor_policy.save v1
 
-**Zwei-Faktor-Pflicht einstellen.** Die Verwaltung schaltet die Zwei-Faktor-Pflicht für alle Personen des Mandanten ein oder aus. Für Administratoren und Personen mit Verwaltungsrechten gilt sie immer. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+**Zwei-Faktor-Pflicht einstellen.** Die Verwaltung schaltet die Zwei-Faktor-Pflicht für alle Personen des Mandanten ein oder aus. Für Administratoren und Personen mit Verwaltungsrechten gilt sie immer. Dazu die Zeit ohne Eingabe, nach der diese Personen abgemeldet werden. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
 
 - Art: Befehl
 - Eigentümer: `apps.session`
@@ -9216,6 +9216,7 @@ Beispiel 2:
 | Feld | Pflicht | Typ | Beschreibung |
 |---|---|---|---|
 | `required` | ja | Wahrheitswert | Zwei-Faktor-Authentifizierung für alle Personen des Mandanten verpflichtend. |
+| `admin_idle_minutes` | nein | Code: `30`, `60`, `120`, `240`, `480`, `1440`, `10080` | Minuten ohne Eingabe, nach denen Personen mit Verwaltungsrechten abgemeldet werden. Ohne Angabe bleibt die Einstellung. |
 
 Beispiel 1:
 
@@ -15059,7 +15060,7 @@ Beispiel 1:
 
 ### work.organization.update_security v1
 
-**Anmeldesicherheit ändern.** Schaltet die Zwei-Faktor-Pflicht für alle Mitglieder ein oder aus. Die Administration, Mitglieder mit Verwaltungsrechten und Rollen mit Zwei-Faktor-Pflicht melden sich unabhängig davon immer mit zweitem Faktor an. Recht in der Organisation: Organisation ansehen und Organisationseinstellungen bearbeiten; fehlt das zweite, kommt 403 mit dem Satz der Seite. Handler: apps.work.
+**Anmeldesicherheit ändern.** Schaltet die Zwei-Faktor-Pflicht für alle Mitglieder ein oder aus und legt fest, wann Mitglieder mit Verwaltungsrechten ohne Eingabe abgemeldet werden. Die Administration, Mitglieder mit Verwaltungsrechten und Rollen mit Zwei-Faktor-Pflicht melden sich unabhängig davon immer mit zweitem Faktor an. Recht in der Organisation: Organisation ansehen und Organisationseinstellungen bearbeiten; fehlt das zweite, kommt 403 mit dem Satz der Seite. Handler: apps.work.
 
 - Art: Befehl
 - Eigentümer: `apps.work`
@@ -15069,6 +15070,7 @@ Beispiel 1:
 | Feld | Pflicht | Typ | Beschreibung |
 |---|---|---|---|
 | `require_2fa` | ja | Wahrheitswert | Alle Mitglieder melden sich mit zweitem Faktor an. |
+| `admin_idle_minutes` | nein | Code: `30`, `60`, `120`, `240`, `480`, `1440`, `10080` | Minuten ohne Eingabe, nach denen Mitglieder mit Verwaltungsrechten abgemeldet werden. Ohne Angabe bleibt die Einstellung. |
 
 Beispiel 1:
 

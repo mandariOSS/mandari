@@ -233,9 +233,8 @@ class TestParteienUndSicherheit:
         assert antwort.json()["data"] == {"require_2fa": False}
         assert _org(org).require_2fa is False
         # Die Schnittstelle mit der Browser-Sitzung gilt als Oberfläche (hub.api.befehle)
-        assert {"bereich": "sicherheit", "zwei_faktor_pflicht": False, "weg": "oberflaeche"} in [
-            eintrag.changes for eintrag in _eintraege(org)
-        ]
+        erwartet = {"zwei_faktor_pflicht": False, "verwaltung_abmelden_minuten": 10080, "weg": "oberflaeche"}
+        assert {"bereich": "sicherheit", **erwartet} in [eintrag.changes for eintrag in _eintraege(org)]
 
     def test_zwei_faktor_pflicht_ohne_angabe_422(self, org: Any, verwaltung: Any) -> None:
         assert api(verwaltung.user, org, stammdaten.SICHERHEIT, {}).status_code == 422

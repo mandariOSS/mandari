@@ -29,6 +29,9 @@ MUSTER_PRUEFUNG = re.compile(r"from apps\.common\.uploads import [^\n]*validate_
 
 #: Module, die die Datei ungeprüft an eine prüfende Stelle weiterreichen.
 DELEGIERT: dict[str, str] = {
+    "accounts/views_bestaetigung.py": (
+        "nimmt keine Datei an: erkennt nur, ob eine dabei ist, und verlangt dann die Bestätigung vor dem Hochladen"
+    ),
     "work/faction/views/internal_import.py": (
         "reicht als Anlage an den Befehl work.factionmeeting.upload_internal_document weiter (validate_upload)"
     ),

@@ -75,6 +75,11 @@
     </div>
     {% endif %}
 
+    <section aria-labelledby="neues-geraet-titel">
+        <h2 id="neues-geraet-titel" class="text-sm font-medium text-gray-900 dark:text-white">Neue Geräte</h2>
+        {% include "accounts/_mail_neues_geraet.html" %}
+    </section>
+
     <p class="text-center text-sm">
         <a href="{% if next %}{{ next }}{% else %}/{% endif %}" class="font-medium text-primary-600 hover:underline dark:text-primary-400">{% if next %}Zurück{% else %}Zur Startseite{% endif %}</a>
     </p>

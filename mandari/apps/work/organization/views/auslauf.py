@@ -19,6 +19,7 @@ from django.shortcuts import redirect
 from django.views import View
 from django.views.generic import TemplateView
 
+from apps.accounts import bestaetigung
 from apps.common.mixins import WorkViewMixin
 from apps.tenants.models import Membership, Organization
 
@@ -77,6 +78,7 @@ class MembershipExpiryExportDownloadView(_AuslaufMixin, View):
     """Fertigen Export der eigenen Mitgliedschaft herunterladen (auch im Auslauf)."""
 
     def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        bestaetigung.verlangen(request)
         return export_file_response(self.org, self.member, kwargs["export_id"])
 
 

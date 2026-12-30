@@ -166,6 +166,7 @@ def befehl(
     eines_von: Sequence[str] = (),
     version: int = 1,
     nur_person: bool | str = False,
+    bestaetigung: channel.Bestaetigungsregel = False,
     systemauftrag: str | Sequence[str] = "",
 ) -> Callable[[Fachfunktion], Fachfunktion]:
     """
@@ -178,6 +179,9 @@ def befehl(
 
     ``nur_person``: Nur die Person selbst sendet den Befehl, nie eine Anwendung mit Access-Token in ihrem Namen
     (eigene Meldung als Text statt ``True``; Zugänge, Rollen, Sicherheit, Löschläufe; ``hub.commands.channel.NUR_PERSON``).
+
+    ``bestaetigung``: Heikler Schritt, der mit Browser-Sitzung eine frische Anmeldung oder Bestätigung der Person
+    braucht (``apps.accounts.bestaetigung``, Issue #1885); eine Funktion statt ``True`` entscheidet am Inhalt.
 
     ``systemauftrag``: Auch dieser technische Auslöser sendet den Befehl (genau ``system:<systemauftrag>``, nur im
     Prozess, nie über die Schnittstelle), etwa ein Ausgangsadapter der Drehscheibe mit seiner Rückmeldung
@@ -195,6 +199,8 @@ def befehl(
 
     if nur_person:
         channel.nur_person(name)
+    if bestaetigung:
+        channel.bestaetigung(name, bestaetigung)
 
     def decorate(fachfunktion: Fachfunktion) -> Fachfunktion:
         @functools.wraps(fachfunktion)

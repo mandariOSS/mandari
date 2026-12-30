@@ -15,15 +15,18 @@ OpenID-Connect-Anbieters), damit sich nachvollziehen lässt, welche Anwendung im
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
-from typing import Final
+from typing import Any, Final
 
 OBERFLAECHE: Final = "oberflaeche"
 SCHNITTSTELLE: Final = "schnittstelle"
 INTERN: Final = "intern"
+
+#: Immer (``True``) oder je nach Inhalt des Befehls
+type Bestaetigungsregel = bool | Callable[[Mapping[str, Any]], bool]
 
 
 @dataclass(frozen=True)
@@ -73,6 +76,23 @@ NUR_PERSON_MELDUNG: Final = (
 def nur_person(name: str) -> None:
     """Befehl ``name`` nur für die Person selbst freigeben (siehe ``NUR_PERSON``)."""
     NUR_PERSON.add(name)
+
+
+#: Befehle, die mit Browser-Sitzung eine frische Anmeldung oder Bestätigung der Person brauchen (Issue #1885,
+#: ``apps.accounts.bestaetigung``): Rollen und Rechte, Zugänge und Token, Sicherheitseinstellungen. Die Module tragen
+#: sie über ``befehl(…, bestaetigung=True)`` ein; mit einer Funktion statt ``True`` hängt es am Inhalt des Befehls.
+BESTAETIGUNG: Final[dict[str, Bestaetigungsregel]] = {}
+
+
+def bestaetigung(name: str, regel: Bestaetigungsregel) -> None:
+    """Befehl ``name`` nur nach frischer Anmeldung oder Bestätigung zulassen (siehe ``BESTAETIGUNG``)."""
+    BESTAETIGUNG[name] = regel
+
+
+def braucht_bestaetigung(name: str, inhalt: Mapping[str, Any]) -> bool:
+    """Verlangt der Befehl mit diesem Inhalt eine Bestätigung?"""
+    regel = BESTAETIGUNG.get(name, False)
+    return regel if isinstance(regel, bool) else regel(inhalt)
 
 
 def von_anwendung() -> bool:

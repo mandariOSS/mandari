@@ -103,18 +103,26 @@ def parteien(kontext: Kontext) -> HandlerResult:
     raise verweigert(PARTEIEN_ZENTRAL)
 
 
-@befehl(SICHERHEIT, recht=SEITE, nur_person=True)
+@befehl(SICHERHEIT, recht=SEITE, nur_person=True, bestaetigung=True)
 def sicherheit(kontext: Kontext) -> HandlerResult:
-    """Zwei-Faktor-Pflicht für alle Mitglieder ein- oder ausschalten."""
+    """Zwei-Faktor-Pflicht für alle Mitglieder und Leerlauf-Grenze für Verwaltungsrechte (``apps.accounts.leerlauf``)."""
     _darf_bearbeiten(kontext)
     organisation = kontext.organization
     pflicht = bool(kontext.inhalt["require_2fa"])
-    services.update_two_factor_requirement(organisation, required=pflicht)
-    kontext.protokoll("update", organisation, bereich="sicherheit", zwei_faktor_pflicht=pflicht)
+    services.update_sign_in_security(
+        organisation, required=pflicht, idle_minutes=kontext.inhalt.get("admin_idle_minutes")
+    )
+    kontext.protokoll(
+        "update",
+        organisation,
+        bereich="sicherheit",
+        zwei_faktor_pflicht=pflicht,
+        verwaltung_abmelden_minuten=organisation.admin_idle_minutes,
+    )
     return kontext.quittung(organisation, require_2fa=pflicht)
 
 
-@befehl(VERSCHLUESSELUNG, recht=SEITE, nur_person=True)
+@befehl(VERSCHLUESSELUNG, recht=SEITE, nur_person=True, bestaetigung=True)
 def verschluesselung(kontext: Kontext) -> HandlerResult:
     """
     Ende-zu-Ende-Verschlüsselung der Kommentare ein- oder ausschalten (Issue #1697). Eingeschaltet nimmt mandari

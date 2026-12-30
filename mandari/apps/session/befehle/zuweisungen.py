@@ -66,7 +66,7 @@ def _angaben(zuweisung: SessionRoleAssignment, anlass: str) -> dict[str, Any]:
     return angaben
 
 
-@befehl(ANLEGEN, recht=RECHT, nur_person=True)
+@befehl(ANLEGEN, recht=RECHT, nur_person=True, bestaetigung=True)
 def anlegen(kontext: Kontext) -> HandlerResult:
     """Rolle mit Geltungsbereich oder Frist zuweisen (siehe Moduldokumentation)."""
     if not kontext.tenant.scoped_permissions_enabled:

@@ -243,7 +243,8 @@ def on_user_logged_in(sender: Any, request: Any = None, user: Any = None, **kwar
 
 def on_user_logged_out(sender: Any, request: Any = None, user: Any = None, **kwargs: Any) -> None:
     if user is not None and getattr(user, "is_authenticated", False):
-        record("logout", request, user=user)
+        # Beendet mandari die Sitzung selbst (Leerlauf, Fehlversuche), nennt ``anmeldeschritt.beenden`` den Grund
+        record("logout", request, user=user, reason=str(getattr(request, "abmeldegrund", "") or ""))
 
 
 def on_user_login_failed(sender: Any, credentials: Any = None, request: Any = None, **kwargs: Any) -> None:

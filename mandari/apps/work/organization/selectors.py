@@ -21,6 +21,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 from apps.accounts.models import EmailVerificationToken, TwoFactorDevice, User, UserSession
+from apps.accounts.two_factor_policy import WORK_VERWALTUNGSRECHTE
 from apps.common.feldverschluesselung import erster_mit, filtern, sortiert, treffer_im_speicher
 from apps.tenants.models import (
     AdministrationContact,
@@ -54,6 +55,12 @@ REVIEW_PERMISSIONS = ("members.edit", "organization.manage_roles")
 # ---------------------------------------------------------------------------
 # Typisierte Hüllen um untypisierte Helfer
 # ---------------------------------------------------------------------------
+
+
+def verwaltende_rollen(kennungen: list[str]) -> QuerySet[Role]:
+    """Die Rollen unter ``kennungen``, mit denen jemand die Organisation verwaltet (``WORK_VERWALTUNGSRECHTE``)."""
+    verwaltend = Q(is_admin=True) | Q(permissions__codename__in=WORK_VERWALTUNGSRECHTE)
+    return Role.objects.filter(verwaltend, pk__in=kennungen).distinct()
 
 
 def organization_bodies(organization: Organization) -> QuerySet[OParlBody]:
