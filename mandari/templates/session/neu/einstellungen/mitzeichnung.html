@@ -1,16 +1,14 @@
 {% extends "session/base_session.html" %}
 {% load befehle verschluesselung %}
 {% comment %}
-Einstellungen › Vorlagen › Mitzeichnung und Ämter im neuen Rahmen (Issues #43, #944): links die Mitzeichnungsregeln als
-geordnete Liste (Reihenfolge, Amt, Vorlagenart), Löschen als Symbolknopf mit Rückfrage, „Hinzufügen“ am Ende; ohne Ämter
-statt des Formulars ein Satz mit dem Weg zu „Gremien → Neu“. Rechts die Amts-Zuordnungen der Benutzer als Liste: Ämter
-als Text mit Entfernen (statt farbiger Etiketten), daneben „Zuordnen“; ohne das Recht, Benutzer zu verwalten, nur
-lesend wie bisher. Formulare und Felder wie session/settings/cosign.html (cosign_rule_manage,
-department_assignment); Kontext CosignSettingsView.
+Einstellungen › Vorlagen › Mitzeichnung und Ämter (Issues #43, #944): links die Mitzeichnungsregeln als geordnete
+Liste (Reihenfolge, Amt, Vorlagenart), Löschen als Symbolknopf mit Rückfrage, „Hinzufügen“ am Ende; ohne Ämter statt
+des Formulars ein Satz mit dem Weg zu „Gremien → Neu“. Rechts die Amts-Zuordnungen der Benutzer als Liste: Ämter als
+Text mit Entfernen (statt farbiger Etiketten), daneben „Zuordnen“; ohne das Recht, Benutzer zu verwalten, nur lesend
+wie bisher. Kontext CosignSettingsView.
 {% endcomment %}
 
 {% block page_title %}Mitzeichnung und Ämter{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
 <c-rahmen.kopfband titel="Mitzeichnung und Ämter" text="Mitzeichnungsregeln legen fest, welche Ämter eine Vorlage vor der Freigabe der Reihe nach mitzeichnen müssen, und die Zuordnungen, wer für welches Amt mitzeichnen darf." dicht />

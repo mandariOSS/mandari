@@ -1,8 +1,8 @@
 {% load befehle %}
 {% comment %}
 Offene Einladungen in Einstellungen › Benutzer und Rechte › Benutzer (Issue #944, Teil 2b): Liste mit Linien statt
-Kasten, je Einladung Adresse und Gültigkeit, „Erneut senden“ und „Zurückziehen“ als Textknöpfe. Formulare wie
-session/settings/users.html (invitation_resend, invitation_cancel). Kontext: pending_invitations, tenant_slug.
+Kasten, je Einladung Adresse und Gültigkeit, „Erneut senden“ und „Zurückziehen“ als Textknöpfe. Kontext:
+pending_invitations, tenant_slug.
 {% endcomment %}
 <c-rahmen.abschnitt titel="Offene Einladungen" titel_id="einladungen-titel" zusatz="{{ pending_invitations|length }}" data-testid="offene-einladungen">
     <c-rahmen.liste class="mt-2">

@@ -232,7 +232,7 @@ resp = admin.get(f"{base}/search/?q=ortsdurchfahrt&kind=papers")
 html = resp.content.decode("utf-8")
 check(
     "Filter Trefferart: nur Vorlagen",
-    "PAPER-ORTSDURCHFAHRT" in html and "MEETING-ORTSDURCHFAHRT (" not in html and "Sitzungen (" not in html,
+    "PAPER-ORTSDURCHFAHRT" in html and "MEETING-ORTSDURCHFAHRT" not in html,
 )
 
 resp = admin.get(f"{base}/search/?q=ortsdurchfahrt&kind=meetings&organization={org.id}")
@@ -243,7 +243,7 @@ html = resp.content.decode("utf-8")
 check(
     "Filter Gremium: NÖ-Sitzung des Bauausschusses",
     "NP-MEETING-ORTSDURCHFAHRT" in html
-    and "MEETING-ORTSDURCHFAHRT (" not in html.replace("NP-MEETING-ORTSDURCHFAHRT", ""),
+    and "MEETING-ORTSDURCHFAHRT" not in html.replace("NP-MEETING-ORTSDURCHFAHRT", ""),
 )
 
 year = (now - timedelta(days=30)).year

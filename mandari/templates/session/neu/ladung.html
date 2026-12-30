@@ -1,19 +1,18 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Ladung einer Sitzung im neuen Rahmen (Issues #29, #225, #944): Kopfband mit der Ladungsfrist als Punkt mit Text in einem
-Satz statt farbigem Kasten, daneben „Rückmeldungen“, sobald etwas versandt ist. Links der Versand (Versandart, Betreff,
+Ladung einer Sitzung (Issues #29, #225, #944): Kopfband mit der Ladungsfrist als Punkt mit Text in einem Satz statt
+farbigem Kasten, daneben „Rückmeldungen“, sobald etwas versandt ist. Links der Versand (Versandart, Betreff,
 Anschreiben; „An … Empfänger senden“ als die eine Hauptaktion, gesperrt ohne zustellbare Empfänger, bei abgesagter
 Sitzung nur der Grund) und das Versandprotokoll als Liste je Versand mit den Empfängern zum Aufklappen. Rechts der
-Empfängerkreis aus der Besetzung und die Vorschau (Einladungs-PDF, Nachtrags-PDF, ICS). Formular, Optionen und Links
-wie session/meetings/invitation.html (bleibt die bisherige Seite); Kontext wie MeetingInvitationView. Echtzeit
-(Issue #1821): Kopfband, Versand und Versandprotokoll laden über die Seite nach, sobald jemand lädt oder sich eine
-Zustellung ändert (gremiensitzung.<sitzung>); ein begonnenes Anschreiben hält den Austausch an.
+Empfängerkreis aus der Besetzung und die Vorschau (Einladungs-PDF, Nachtrags-PDF, ICS). Kontext wie
+MeetingInvitationView. Echtzeit (Issue #1821): Kopfband, Versand und Versandprotokoll laden über die Seite nach,
+sobald jemand lädt oder sich eine Zustellung ändert (gremiensitzung.<sitzung>); ein begonnenes Anschreiben hält den
+Austausch an.
 {% endcomment %}
 
 {% block page_title %}Ladung: {{ meeting.name }}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
-{# Weg zurück zur Sitzung (wie die bisherige Seite) #}
+{# Weg zurück zur Sitzung #}
 {% block brotkrumen_aktuell %}{% include "session/rahmen/_krume_sitzung.html" %}<c-rahmen.brotkrume>Ladung</c-rahmen.brotkrume>{% endblock %}
 
 {% block session_header %}

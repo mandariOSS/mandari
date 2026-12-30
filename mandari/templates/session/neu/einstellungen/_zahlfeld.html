@@ -1,7 +1,7 @@
 {% comment %}
-Zahlenfeld der Einstellungen im neuen Erscheinungsbild (Issue #944, Teil 2b) mit den Grenzen der bisherigen Seiten:
-c-form.field kennt min und max nicht (weitere Attribute landen dort am Rahmen). Maße wie c-form.field dicht (36 px,
-14 px), Ziffern gleich breit; wie work/organization/neu/_zahl.html (Issue #951). Immer mit ``only`` einbinden:
+Zahlenfeld der Einstellungen (Issue #944, Teil 2b): c-form.field kennt min und max nicht (weitere Attribute landen
+dort am Rahmen). Maße wie c-form.field dicht (36 px, 14 px), Ziffern gleich breit; wie
+work/organization/neu/_zahl.html (Issue #951). Immer mit ``only`` einbinden:
   {% include "session/neu/einstellungen/_zahlfeld.html" with name="order" id="top-reihenfolge" label="Reihenfolge" value=0 min=0 max=9999 class="w-28" only %}
 Optional: ``platzhalter``, ``hilfe`` (Satz darunter), ``titel`` (Tooltip an der Beschriftung), ``pflicht``.
 {% endcomment %}

@@ -1,11 +1,10 @@
 {% comment %}
-Eine Person der Anwesenheitsliste zum Erfassen, im neuen Rahmen (Issues #30, #139, #944): eine Zeile mit Name und
-Funktion, Stand (und Teilnahmeart, wenn die Spalte „Teilnahme“ gilt), „Speichern“, „Zeiten und Notiz“, Störung
-vermerken (nur Zugeschaltete) und Entfernen. Ankunft, Abgang und Notiz klappen unter der Zeile auf; eingetragene Werte
-stehen auch zugeklappt als Text unter dem Namen und gehen beim Speichern mit. Am Handy brechen die Knöpfe unter den
-Namen um. Gespeichert wird per htmx wie bisher (session/partials/attendance_row.html: dieselben Felder, hx-post,
-Bestätigungen); die Antwort ist wieder diese Zeile (AttendanceUpdateView wählt sie im neuen Erscheinungsbild).
-Kontext: attendance, mode_column, form (Fehler), tenant_slug.
+Eine Person der Anwesenheitsliste zum Erfassen (Issues #30, #139, #944): eine Zeile mit Name und Funktion, Stand (und
+Teilnahmeart, wenn die Spalte „Teilnahme“ gilt), „Speichern“, „Zeiten und Notiz“, Störung vermerken (nur
+Zugeschaltete) und Entfernen. Ankunft, Abgang und Notiz klappen unter der Zeile auf; eingetragene Werte stehen auch
+zugeklappt als Text unter dem Namen und gehen beim Speichern mit. Am Handy brechen die Knöpfe unter den Namen um.
+Gespeichert wird per htmx wie bisher; die Antwort ist wieder diese Zeile (AttendanceUpdateView wählt sie). Kontext:
+attendance, mode_column, form (Fehler), tenant_slug.
 {% endcomment %}
 <li class="py-2" x-data="{ zeiten: {% if form.errors %}true{% else %}false{% endif %} }" data-testid="anwesenheit-zeile">
     <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">

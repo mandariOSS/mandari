@@ -1,10 +1,9 @@
 {% load befehle %}
 {% comment %}
-Formular einer Station der Beratungsfolge im neuen Rahmen (Issues #34, #944): klappt unter der Station auf („Bearbeiten“
-in session/neu/_beratungsfolge.html). Rolle, Zielsitzung (fest, solange ein TOP existiert), Ergebnis von Hand (nur ohne
-TOP, sonst kommt es aus der Sitzung; vor der Freigabe der Vorlage sind die Ergebnisse gesperrt, consultation_result_blocker)
-und „entscheidend“; Felder wie session/papers/consultation_section.html.
-Kontext: station und der Kontext der Beratungsfolge.
+Formular einer Station der Beratungsfolge (Issues #34, #944): klappt unter der Station auf („Bearbeiten“ in
+session/neu/_beratungsfolge.html). Rolle, Zielsitzung (fest, solange ein TOP existiert), Ergebnis von Hand (nur ohne
+TOP, sonst kommt es aus der Sitzung; vor der Freigabe der Vorlage sind die Ergebnisse gesperrt,
+consultation_result_blocker) und „entscheidend“. Kontext: station und der Kontext der Beratungsfolge.
 {% endcomment %}
 <form id="station-{{ station.id }}" method="post" action="{% url 'session:consultation_update' tenant_slug=tenant_slug consultation_id=station.id %}"
       x-show="bearbeiten" x-cloak class="col-start-2 col-span-full flex flex-wrap items-end gap-2">

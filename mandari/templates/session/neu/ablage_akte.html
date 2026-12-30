@@ -1,18 +1,17 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Eine Akte im neuen Rahmen (Issue #154): Kopfband mit Art und Aktenzeichen, rechts der Weg zum Objekt der Akte. Links
-die Dokumente als Liste (Name zum Herunterladen, Dokumentart, Status, Vertraulichkeit, Fassung, Aufbewahrung und
-Führungsstatus als Text, „Im DMS öffnen“ nur mit https-Adresse aus dem DMS); „Einordnen“ klappt je Dokument ein ruhiges
-Formular auf (details, ohne Skript), nicht bei schreibgeschützten Kopien. Rechts die Angaben zur Akte, das Formular für
-Aktenplan und Frist, die Übergaben an das DMS mit „An das DMS übergeben“ (Paket 5b), das Aussonderungspaket für das
-Archiv (Recht „Einstellungen verwalten“, nur wer alle Dokumente sieht), „Dokument ablegen“ (nur Gremienakte und Ordner)
-und „Ordner löschen“ (nur leere Ordner). Formulare an ablage_akte mit aktion=akte|ablegen|einordnen|loeschen|uebergeben;
+Eine Akte (Issue #154): Kopfband mit Art und Aktenzeichen, rechts der Weg zum Objekt der Akte. Links die Dokumente als
+Liste (Name zum Herunterladen, Dokumentart, Status, Vertraulichkeit, Fassung, Aufbewahrung und Führungsstatus als
+Text, „Im DMS öffnen“ nur mit https-Adresse aus dem DMS); „Einordnen“ klappt je Dokument ein ruhiges Formular auf
+(details, ohne Skript), nicht bei schreibgeschützten Kopien. Rechts die Angaben zur Akte, das Formular für Aktenplan
+und Frist, die Übergaben an das DMS mit „An das DMS übergeben“ (Paket 5b), das Aussonderungspaket für das Archiv
+(Recht „Einstellungen verwalten“, nur wer alle Dokumente sieht), „Dokument ablegen“ (nur Gremienakte und Ordner) und
+„Ordner löschen“ (nur leere Ordner). Formulare an ablage_akte mit aktion=akte|ablegen|einordnen|loeschen|uebergeben;
 Kontext AkteView.
 {% endcomment %}
 
 {% block page_title %}{{ titel|default:"Akte" }}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
 <c-rahmen.kopfband titel="{{ titel|default:'Ohne Titel' }}" text="{{ akte.get_art_display }}{% if eintrag %} · Aktenzeichen {{ eintrag.kennzeichen }} {{ eintrag.titel }}{% endif %}" dicht>

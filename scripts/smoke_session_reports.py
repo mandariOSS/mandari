@@ -178,14 +178,14 @@ check("Berichte -> 200", resp.status_code == 200, f"got {resp.status_code}")
 check("Anwesenheit: Personen gelistet", "PRAESENT" in html and "ENTSCHULDIGT" in html)
 check("Anwesenheit: Quote 100 %", "100 %" in html)
 check("Sitzungsstatistik: Gremien", "Rat" in html and "Sozialausschuss" in html)
-check("Sitzungsgeld für Admin sichtbar", "Sitzungsgeld-Jahresbericht" in html)
+check("Sitzungsgeld für Admin sichtbar", "Sitzungsgeld und Pauschalen" in html)
 check("Sitzungsgeld: Summe ohne Storno", "60" in html.replace("60.00", "60"), "")
-check("Durchlaufzeit-Kachel", "Vorlagen-Durchlaufzeit" in html)
+check("Durchlaufzeit der Vorlagen", "Durchlaufzeit der Vorlagen" in html)
 
 resp = viewer.get(f"{base}/reports/?year={year}")
 html_v = resp.content.decode("utf-8")
 check("Viewer -> 200", resp.status_code == 200, f"got {resp.status_code}")
-check("Viewer: kein Sitzungsgeld-Bericht", "Sitzungsgeld-Jahresbericht" not in html_v)
+check("Viewer: kein Sitzungsgeld-Bericht", "Sitzungsgeld und Pauschalen" not in html_v)
 check("Viewer: NÖ-Anwesenheit nicht mitgezählt", ">2<" in html_v or "PRAESENT" in html_v)
 
 # Gremium-Filter: nur Rat -> beide Personen, NÖ-Sitzung außen vor

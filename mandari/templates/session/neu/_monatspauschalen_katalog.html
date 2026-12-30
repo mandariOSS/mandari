@@ -1,9 +1,9 @@
 {% load befehle %}
 {% comment %}
-Katalog und Zuordnungen der monatlichen Pauschalen im neuen Rahmen (Issues #38, #944): je Pauschale eine Zeile mit
-Betrag und Rechtsgrundlage, „Bearbeiten“ klappt das Formular auf (Betrag anpassen, deaktivieren), Löschen als Knopf mit
-32 px; darunter das Anlegen. Die Erläuterung zur EntschVO NRW steht aufklappbar. Zuordnungen Person → Pauschale als
-Liste mit Entfernen und einer Zeile zum Zuordnen. Formulare und Felder wie session/allowances/monthly.html.
+Katalog und Zuordnungen der monatlichen Pauschalen (Issues #38, #944): je Pauschale eine Zeile mit Betrag und
+Rechtsgrundlage, „Bearbeiten“ klappt das Formular auf (Betrag anpassen, deaktivieren), Löschen als Knopf mit 32 px;
+darunter das Anlegen. Die Erläuterung zur EntschVO NRW steht aufklappbar. Zuordnungen Person → Pauschale als Liste mit
+Entfernen und einer Zeile zum Zuordnen.
 {% endcomment %}
 <div class="grid gap-4 xl:grid-cols-2">
     <c-rahmen.abschnitt titel="Katalog" titel_id="katalog-titel" zusatz="{{ rates|length }}" data-testid="pauschalen-katalog">

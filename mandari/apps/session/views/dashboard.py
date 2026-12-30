@@ -17,12 +17,10 @@ from ..models import (
     SessionAgendaItem,
     SessionApplication,
     SessionMeeting,
-    SessionOrganization,
     SessionPaper,
-    SessionPerson,
 )
 from ..permissions import SessionViewMixin
-from ..rahmen import OFFENE_ANTRAEGE, neues_design
+from ..rahmen import OFFENE_ANTRAEGE
 from ..services import audit_log_service, joint_meeting_service
 
 # =============================================================================
@@ -66,7 +64,7 @@ def _anzahl(zahl: int, einzahl: str, mehrzahl: str) -> str:
 
 def start_satz(stats: dict, review_count: int | None) -> str:
     """
-    Ein Satz zum Stand für das Kopfband des neuen Starts (Issue #944) statt Zählerkacheln: nur Zahlen, die die Person
+    Ein Satz zum Stand für das Kopfband des Starts (Issue #944) statt Zählerkacheln: nur Zahlen, die die Person
     auch in den Listen sähe (``stats`` aus der Ansicht, ``review_count`` nur mit dem Prüfrecht).
     """
     teile = []
@@ -88,14 +86,8 @@ def start_satz(stats: dict, review_count: int | None) -> str:
 class DashboardView(SessionViewMixin, TemplateView):
     """Main dashboard for Session RIS."""
 
-    template_name = "session/dashboard.html"
+    template_name = "session/neu/start.html"
     permission_required = "view_dashboard"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); der bisherige Start bleibt unverändert
-        if neues_design(self.session_tenant):
-            return ["session/neu/start.html"]
-        return [self.template_name]
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -155,7 +147,6 @@ class DashboardView(SessionViewMixin, TemplateView):
             joint_meeting_service.prefetch_joint(candidates)
             warnings = sorted(candidates, key=lambda m: m.invitation_deadline)
             context["invitation_warnings"] = warnings
-            context["invitation_overdue_count"] = sum(1 for m in warnings if m.invitation_overdue)
 
         # Beschlusskontrolle (Issue #37): überfällige Beschlüsse prominent warnen
         if can_meetings:
@@ -192,22 +183,16 @@ class DashboardView(SessionViewMixin, TemplateView):
             review_papers = papers.filter(status="review")
             context["review_papers"] = review_papers.select_related("main_organization").order_by("created_at")[:5]
 
-        # Statistics – nur Zahlen, die die Person auch in den Listen sähe
+        # Zahlen für den Satz im Kopfband – nur, was die Person auch in den Listen sähe
         stats = {}
         if can_meetings:
-            stats["meetings_total"] = meetings.count()
             stats["meetings_upcoming"] = meetings.filter(start__date__gte=today, cancelled=False).count()
-            stats["organizations_count"] = SessionOrganization.objects.filter(tenant=tenant, is_active=True).count()
-            stats["persons_count"] = SessionPerson.objects.filter(tenant=tenant, is_active=True).count()
         if can_papers:
-            stats["papers_total"] = papers.count()
             stats["papers_draft"] = papers.filter(status="draft").count()
         if can_applications:
             stats["applications_pending"] = open_applications.count()
         context["stats"] = stats
-        if neues_design(tenant):
-            context["start_satz"] = start_satz(
-                stats, context.get("papers_review_count", 0) if "approve_papers" in permissions else None
-            )
-
+        context["start_satz"] = start_satz(
+            stats, context.get("papers_review_count", 0) if "approve_papers" in permissions else None
+        )
         return context

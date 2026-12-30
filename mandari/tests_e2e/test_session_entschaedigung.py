@@ -2,7 +2,7 @@
 """
 Entschädigung 2.0 im Browser (Issue #152).
 
-Mit den Demo-Daten und eingeschaltetem neuen Rahmen: Sitzungsgelder (mit einer Regel), Fraktionssitzungen und die
+Mit den Demo-Daten: Sitzungsgelder (mit einer Regel), Fraktionssitzungen und die
 Personenseite mit dem Entschädigungsprofil laufen am Handy, am Tablet und am Desktop nicht seitlich über und zeigen
 keine Fehler im Browser. Eine Fraktionssitzung lässt sich mit den Mitgliedern der gewählten Fraktion melden und
 anerkennen; im Profil erscheinen die Angaben zum Arbeitgeber nur bei „Erstattung an den Arbeitgeber“.
@@ -70,12 +70,11 @@ def test_seiten_am_handy_tablet_und_desktop(
             antwort = page.goto(f"{live_server.url}{entschaedigung[name]}")
             assert antwort is not None and antwort.ok, f"{name}: {antwort.status if antwort else 'keine Antwort'}"
             wait_for_bundle(page)
-            expect(page.locator("main#inhalt")).to_have_attribute("data-gestaltung", "neu")
             masse = page.evaluate(UEBERLAUF)
             assert masse["scroll"] <= masse["breite"] + 1, f"{name} bei {breite} px läuft seitlich über: {masse}"
             if breite in (390, 1920):
                 screenshot(f"session-entschaedigung-{name}-{breite}")
-    problems.assert_clean("Entschädigung im neuen Rahmen")
+    problems.assert_clean("Entschädigung")
 
 
 def test_fraktionssitzung_melden_und_profil(

@@ -1,8 +1,8 @@
 {
   "inline_scripts": 0,
   "inline_styles": 7,
-  "templates_over_300": 4,
+  "templates_over_300": 1,
   "on_handlers": 0,
-  "style_attrs": 59,
-  "duplicate_class_chains": 41
+  "style_attrs": 53,
+  "duplicate_class_chains": 8
 }

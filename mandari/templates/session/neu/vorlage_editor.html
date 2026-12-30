@@ -9,7 +9,6 @@ eine Werkzeugleiste, links die Gliederung mit den Pflichtabschnitten. Alpine-Kom
 {% endcomment %}
 
 {% block page_title %}{{ paper.name }}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 {% block brotkrumen_aktuell %}<c-rahmen.brotkrume href="{% url 'session:paper_detail' tenant_slug=tenant_slug paper_id=paper.id %}">{{ paper.display_reference|default:paper.name|truncatechars:60 }}</c-rahmen.brotkrume><c-rahmen.brotkrume>Dokument</c-rahmen.brotkrume>{% endblock %}
 
 {% block extra_head %}

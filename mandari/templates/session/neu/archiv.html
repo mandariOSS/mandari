@@ -1,15 +1,14 @@
 {% extends "session/base_session.html" %}
 {% comment %}
-Archiv nach Wahlperioden im neuen Rahmen (Issues #39, #944; Bereich Sitzungen, Reiter „Archiv“): Kopfband mit einem Satz
-und „Perioden verwalten“ als Nebenaktion (nur mit manage_settings). Darunter je Wahlperiode eine Zeile mit Name,
-Zeitraum und, für die laufende, „Aktuell“ als Punkt mit Text; die Zahlen stehen in einem Satz statt in Zählerkacheln,
-Sitzungen, Vorlagen (nur mit view_papers) und Gremien führen wie bisher in die nach Periode gefilterten Listen.
-Die Links im Satz sind schlichte Links statt c-ui.textlink: Der Baustein hängt einen Zeilenumbruch an (Leerzeichen vor
-Komma und Punkt). Kontext: ArchiveView; die bisherige Seite bleibt session/archive.html.
+Archiv nach Wahlperioden (Issues #39, #944; Bereich Sitzungen, Reiter „Archiv“): Kopfband mit einem Satz und „Perioden
+verwalten“ als Nebenaktion (nur mit manage_settings). Darunter je Wahlperiode eine Zeile mit Name, Zeitraum und, für
+die laufende, „Aktuell“ als Punkt mit Text; die Zahlen stehen in einem Satz statt in Zählerkacheln, Sitzungen,
+Vorlagen (nur mit view_papers) und Gremien führen wie bisher in die nach Periode gefilterten Listen. Die Links im Satz
+sind schlichte Links statt c-ui.textlink: Der Baustein hängt einen Zeilenumbruch an (Leerzeichen vor Komma und Punkt).
+Kontext: ArchiveView.
 {% endcomment %}
 
 {% block page_title %}Archiv{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
 <c-rahmen.kopfband titel="Archiv" text="Sitzungen{% if can_view_papers %}, Vorlagen{% endif %} und Gremienbesetzungen je Wahlperiode, die neueste zuerst." dicht>

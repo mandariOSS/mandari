@@ -1,16 +1,15 @@
 {% extends "session/base_session.html" %}
 {% comment %}
-Jahresübersicht Sitzungsgeld und Pauschalen im neuen Rahmen (Issues #38, #944; Verwaltung › Sitzungsgelder): Kopfband
-mit einem Satz zum Zweck (Grundlage der Jahressteuerbescheinigung) und dem CSV-Export ohne Füllfarbe, am Handy der Weg
-zurück zu den Sitzungsgeldern. Darunter das Jahr und die Übersicht je Person als ruhige Tabelle mit Linien statt Kasten:
+Jahresübersicht Sitzungsgeld und Pauschalen (Issues #38, #944; Verwaltung › Sitzungsgelder): Kopfband mit einem Satz
+zum Zweck (Grundlage der Jahressteuerbescheinigung) und dem CSV-Export ohne Füllfarbe, am Handy der Weg zurück zu den
+Sitzungsgeldern. Darunter das Jahr und die Übersicht je Person als ruhige Tabelle mit Linien statt Kasten:
 Sitzungsgeld und Monatspauschalen mit Zahl der Positionen, Stand der Auszahlung und Gesamt, Summen im Fuß. Die Tabelle
-bleibt eine Tabelle (Beträge im Spaltenvergleich), am Handy waagerecht verschiebbar mit stehender Namensspalte; die Seite
-selbst läuft nicht über. Die Erläuterung zur Zuordnung der Jahre steht als Satz darunter. Alle Ziele der bisherigen
-Seite bleiben; Kontext wie AllowanceYearView. Die bisherige Seite bleibt session/allowances/year.html.
+bleibt eine Tabelle (Beträge im Spaltenvergleich), am Handy waagerecht verschiebbar mit stehender Namensspalte; die
+Seite selbst läuft nicht über. Die Erläuterung zur Zuordnung der Jahre steht als Satz darunter. Kontext wie
+AllowanceYearView.
 {% endcomment %}
 
 {% block page_title %}Jahresübersicht Sitzungsgeld und Pauschalen{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 {% block brotkrumen_aktuell %}<c-rahmen.brotkrume>Jahresübersicht</c-rahmen.brotkrume>{% endblock %}
 
 {% block session_header %}

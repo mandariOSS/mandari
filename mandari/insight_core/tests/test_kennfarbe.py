@@ -96,7 +96,6 @@ class TestToken:
         "vorlage",
         [
             "work/base_work.html",
-            "session/base_session.html",
             "base.html",
         ],
     )
@@ -107,7 +106,7 @@ class TestToken:
         assert "--primary-" not in text
 
     def test_session_setzt_petrol(self) -> None:
-        text = (BASIS / "templates" / "session" / "base_session_neu.html").read_text(encoding="utf-8")
+        text = (BASIS / "templates" / "session" / "base_session.html").read_text(encoding="utf-8")
         assert 'data-portal="session"' in text
         assert '<meta name="theme-color" content="#0f5e8c">' in text
         assert "--primary-" not in text

@@ -1,15 +1,14 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Einstellungen › Datenschutz und Zugänge › Finanzverfahren (Issue #593), nur im neuen Rahmen. Links die Anbindung an
-SAP S/4HANA (einschalten, Adresse, Buchungskreis, Belegart, Kontierung, Kommunikationsbenutzer; abweichende Kontierung
-je Postenart zugeklappt), darunter der Stand mit „Verbindung prüfen“; rechts, was die Übergabe tut, und der Stand der
+Einstellungen › Datenschutz und Zugänge › Finanzverfahren (Issue #593), nur. Links die Anbindung an SAP S/4HANA
+(einschalten, Adresse, Buchungskreis, Belegart, Kontierung, Kommunikationsbenutzer; abweichende Kontierung je
+Postenart zugeklappt), darunter der Stand mit „Verbindung prüfen“; rechts, was die Übergabe tut, und der Stand der
 letzten Übergabe. Formulare an settings_finanzverfahren mit aktion=speichern|pruefen; Kontext
 FinanzverfahrenEinstellungenView. Das Kennwort erscheint nie.
 {% endcomment %}
 
 {% block page_title %}Finanzverfahren{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
 <c-rahmen.kopfband titel="Finanzverfahren" text="Genehmigte Entschädigungen gehen als Kreditorenbeleg je Person an SAP S/4HANA; als ausgezahlt gelten sie erst nach dem Ausgleich dort." dicht />

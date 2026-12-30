@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Finanzverfahren in der Oberfläche (Issue #593, ADR 20261209, Teil A5), nur im neuen Rahmen.
+Finanzverfahren in der Oberfläche (Issue #593, ADR 20261209, Teil A5).
 
 - ``UebergabeView``: Sitzungsgelder › „An das Finanzverfahren übergeben“ (Recht „Sitzungsgeld verwalten“).
 - ``FinanzverfahrenEinstellungenView``: Einstellungen › Datenschutz und Zugänge › Finanzverfahren.

@@ -1,14 +1,13 @@
 {% extends "session/base_session.html" %}
 {% comment %}
-Gremien im neuen Rahmen (Issue #944, Bereich Gremien): Kopfband mit der Zahl im Satz und der einen Hauptaktion
-„Neues Gremium“ (nur mit manage_organizations), Filter in einer Zeile wie bisher (Typ, Wahlperiode, Körperschaft, nur
-aktive; Parameter type, term, body, active, page), darunter die Gremien als Liste mit Linien statt Karten mit farbigen
-Symbolkacheln: Name, Art und Körperschaft, die Zahl der Mitglieder und, falls inaktiv, der Stand als Punkt mit Text.
-Kontext: OrganizationListView; die bisherige Seite bleibt session/organizations/list.html.
+Gremien (Issue #944, Bereich Gremien): Kopfband mit der Zahl im Satz und der einen Hauptaktion „Neues Gremium“ (nur
+mit manage_organizations), Filter in einer Zeile wie bisher (Typ, Wahlperiode, Körperschaft, nur aktive; Parameter
+type, term, body, active, page), darunter die Gremien als Liste mit Linien statt Karten mit farbigen Symbolkacheln:
+Name, Art und Körperschaft, die Zahl der Mitglieder und, falls inaktiv, der Stand als Punkt mit Text. Kontext:
+OrganizationListView.
 {% endcomment %}
 
 {% block page_title %}Gremien{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
 <c-rahmen.kopfband titel="Gremien" text="{{ paginator.count }} Gremi{{ paginator.count|pluralize:'um,en' }}{% if request.GET.type or request.GET.active or request.GET.term or request.GET.body %} für die gewählten Filter{% endif %}, nach Namen sortiert." dicht>

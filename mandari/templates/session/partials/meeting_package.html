@@ -104,15 +104,8 @@ Erwarteter Kontext: meeting, tenant_slug, entries (VariantOverview), polling, po
             {% endfor %}
         </div>
     {% endpartialdef %}
-    {% if session_neues_design %}
-    {# Neues Erscheinungsbild (Issue #944): Abschnitt ohne Kasten in der rechten Spalte der Sitzung #}
     <c-rahmen.abschnitt titel="Sitzungsmappe" titel_id="sitzungsmappe-titel">
         <p class="mt-0.5 mb-3 text-sm text-gray-600 dark:text-gray-400">Gesamt-PDF mit Inhaltsverzeichnis und ZIP-Paket aller Unterlagen</p>
         {% partial fassungen %}
     </c-rahmen.abschnitt>
-    {% else %}
-    <c-ui.card title="Sitzungsmappe" subtitle="Gesamt-PDF mit Inhaltsverzeichnis und ZIP-Paket aller Unterlagen" padding="sm">
-        {% partial fassungen %}
-    </c-ui.card>
-    {% endif %}
 </div>

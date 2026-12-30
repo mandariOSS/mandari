@@ -169,9 +169,7 @@ def test_gremienformular_behaelt_daten_und_uhrzeit_nach_einem_fehler(
     seite = antwort.content.decode()
     assert 'name="start_date" id="id_start_date" value="2024-07-01"' in seite
     assert 'name="end_date" id="id_end_date" value="2029-06-30"' in seite
-    assert 'id="id_default_meeting_start_time"\n                               value="18:30"' in seite.replace(
-        "\r\n", "\n"
-    )
+    assert 'id="id_default_meeting_start_time" value="18:30"' in seite
 
 
 def test_sitzungsformular_behaelt_beginn_und_ende_nach_einem_fehler(
@@ -191,9 +189,9 @@ def test_sitzungsformular_behaelt_beginn_und_ende_nach_einem_fehler(
     antwort = admin.post(_url(tenant, f"/meetings/{sitzung.pk}/edit/"), daten)
     assert antwort.status_code == 200
     assert "Das Ende muss nach dem Beginn" in antwort.content.decode()
-    seite = antwort.content.decode().replace("\r\n", "\n")
-    assert 'name="start" id="id_start"\n                           value="2026-11-05T18:00"' in seite
-    assert 'name="end" id="id_end"\n                           value="2026-11-05T17:00"' in seite
+    seite = antwort.content.decode()
+    assert 'name="start" id="id_start" value="2026-11-05T18:00"' in seite
+    assert 'name="end" id="id_end" value="2026-11-05T17:00"' in seite
 
 
 def test_sitzungsformular_zeigt_beginn_in_ortszeit(
@@ -201,8 +199,8 @@ def test_sitzungsformular_zeigt_beginn_in_ortszeit(
 ) -> None:
     beginn = datetime(2026, 11, 5, 18, 0, tzinfo=BERLIN)
     sitzung = SessionMeeting.objects.create(tenant=tenant, name="12. Sitzung", organization=gremium, start=beginn)
-    seite = admin.get(_url(tenant, f"/meetings/{sitzung.pk}/edit/")).content.decode().replace("\r\n", "\n")
-    assert 'name="start" id="id_start"\n                           value="2026-11-05T18:00"' in seite
+    seite = admin.get(_url(tenant, f"/meetings/{sitzung.pk}/edit/")).content.decode()
+    assert 'name="start" id="id_start" value="2026-11-05T18:00"' in seite
 
 
 # =============================================================================
@@ -402,7 +400,7 @@ def test_dashboard_weist_rollen_ohne_fachkacheln_den_weg(tenant: SessionTenant) 
 def test_dashboard_ohne_jeden_bereich_nennt_den_grund(tenant: SessionTenant) -> None:
     nur_dashboard = _nutzer(tenant, "nur-dashboard", "view_dashboard")
     seite = _client(nur_dashboard).get(_url(tenant, "/")).content.decode()
-    assert "Noch keine Bereiche" in seite
+    assert "Ihrer Rolle sind keine Sitzungen, Vorlagen, Anträge oder Verwaltungsbereiche zugeordnet." in seite
 
 
 def test_dashboard_mit_fachrechten_bleibt_wie_bisher(tenant: SessionTenant, admin: Client) -> None:

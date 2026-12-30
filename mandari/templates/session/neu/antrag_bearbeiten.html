@@ -1,16 +1,14 @@
 {% extends "session/base_session.html" %}
 {% load befehle verschluesselung %}
 {% comment %}
-Antrag bearbeiten im neuen Rahmen (Issue #944): Kopfband mit dem Antrag (Eingangsnummer, Titel, Stand als Punkt mit
-Text, Einreicher, Art, Eingang) statt Karte mit Symbolkachel, darunter das Formular in einer ruhigen Spalte: Status mit
-dem Verlauf als Zeile, zuständiges Gremium, Bearbeitungsnotizen; Fehler am Feld wie bisher. Speichern ist die eine
-Hauptaktion, Abbrechen ein Textlink. Felder, Optionen und Ziel wie session/applications/process.html (bleibt die
-bisherige Seite); Kontext wie ApplicationProcessView (GET und POST mit Fehlern).
+Antrag bearbeiten (Issue #944): Kopfband mit dem Antrag (Eingangsnummer, Titel, Stand als Punkt mit Text, Einreicher,
+Art, Eingang) statt Karte mit Symbolkachel, darunter das Formular in einer ruhigen Spalte: Status mit dem Verlauf als
+Zeile, zuständiges Gremium, Bearbeitungsnotizen; Fehler am Feld wie bisher. Speichern ist die eine Hauptaktion,
+Abbrechen ein Textlink. Kontext wie ApplicationProcessView (GET und POST mit Fehlern).
 {% endcomment %}
 
 {% block page_title %}Antrag bearbeiten{% endblock %}
-{% block gestaltung %}neu{% endblock %}
-{# Weg zurück zum Antrag (wie die bisherige Seite) #}
+{# Weg zurück zum Antrag #}
 {% block brotkrumen_aktuell %}<c-rahmen.brotkrume href="{% url 'session:application_detail' tenant_slug=tenant_slug application_id=object.id %}">{{ object.reference }}</c-rahmen.brotkrume><c-rahmen.brotkrume>Bearbeiten</c-rahmen.brotkrume>{% endblock %}
 
 {% block session_header %}

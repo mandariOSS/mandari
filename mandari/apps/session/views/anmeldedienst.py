@@ -23,7 +23,6 @@ from ..befehle import anmeldedienst as befehle
 from ..befehle import ausfuehren
 from ..models import SessionAnmeldedienst, SessionRole, SessionTenant
 from ..permissions import SessionViewMixin
-from ..rahmen import neues_design
 from ..sso import einstellungen, konten, netz
 from ..sso.views import adressen
 
@@ -57,17 +56,12 @@ def gruppen_text(dienst: SessionAnmeldedienst | None, rollen: list[SessionRole])
 
 
 class AnmeldedienstEinstellungenView(SessionViewMixin, TemplateView):
-    template_name = "session/settings/anmeldedienst.html"
+    template_name = "session/neu/einstellungen/anmeldedienst.html"
     permission_required = "manage_settings"
 
     @property
     def tenant(self) -> SessionTenant:
         return cast(SessionTenant, self.session_tenant)
-
-    def get_template_names(self) -> list[str]:
-        if neues_design(self.session_tenant):
-            return ["session/neu/einstellungen/anmeldedienst.html"]
-        return [self.template_name]
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         context: dict[str, Any] = cast(Any, super()).get_context_data(**kwargs)

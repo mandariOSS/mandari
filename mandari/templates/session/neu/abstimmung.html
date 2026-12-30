@@ -1,17 +1,14 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Abstimmung zu einem TOP erfassen im neuen Rahmen (Issues #139, #318, #754, #944): Kopfband mit dem TOP und dem Weg
-zurück zur Sitzung, darunter ein ruhiges Formular ohne Kästen: Abstimmungsart, Ergebnis und Wahl, bei geheimer
-Abstimmung bzw. „Nur Summen“ die Summen, sonst die Einzelstimmen der stimmberechtigt Anwesenden als Liste mit Linien
-(je Person eine Zeile mit den Stimmen als Optionsfelder). Zugeschaltete ohne Stimme sowie Beratende und Gäste stehen
-als eigene Abschnitte darunter. „Abstimmung speichern“ ist die eine Hauptaktion am Formularende. Felder, versteckte
-Werte des geladenen Stands, Alpine-Umschaltung (method) und Sperre nach genehmigter Niederschrift wie
-session/voting/capture.html; Kontext wie VotingCaptureView. Die bisherige Seite bleibt session/voting/capture.html.
+Abstimmung zu einem TOP erfassen (Issues #139, #318, #754, #944): Kopfband mit dem TOP und dem Weg zurück zur Sitzung,
+darunter ein ruhiges Formular ohne Kästen: Abstimmungsart, Ergebnis und Wahl, bei geheimer Abstimmung bzw. „Nur
+Summen“ die Summen, sonst die Einzelstimmen der stimmberechtigt Anwesenden als Liste mit Linien (je Person eine Zeile
+mit den Stimmen als Optionsfelder). Zugeschaltete ohne Stimme sowie Beratende und Gäste stehen als eigene Abschnitte
+darunter. „Abstimmung speichern“ ist die eine Hauptaktion am Formularende. Kontext wie VotingCaptureView.
 {% endcomment %}
 
 {% block page_title %}Abstimmung TOP {{ item.number }}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 {% block brotkrumen_aktuell %}{% include "session/rahmen/_krume_sitzung.html" %}<c-rahmen.brotkrume>Abstimmung TOP {{ item.number }}</c-rahmen.brotkrume>{% endblock %}
 
 {% block session_header %}

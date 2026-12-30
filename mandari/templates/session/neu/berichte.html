@@ -1,16 +1,14 @@
 {% extends "session/base_session.html" %}
 {% comment %}
-Berichte im neuen Rahmen (Issues #84, #944; Verwaltung › Berichte): Kopfband mit einem Satz, darunter Jahr und Gremium
-als Filter in einer Zeile (das Gremium gilt wie bisher nur für die Anwesenheit). Links die Anwesenheit je Person und,
-nur mit dem Recht für Sitzungsgelder, das Sitzungsgeld je Person als ruhige Tabellen mit Linien (Zahlen in Spalten,
-Summen im Fuß, am Handy waagerecht verschiebbar) mit dem CSV-Export am Abschnitt. Rechts die Sitzungen je Gremium als
-Liste mit je einem Satz und die Durchlaufzeit der Vorlagen als Satz statt Zählerkacheln; am Handy stehen diese beiden
-Übersichten zuerst. Alle Ziele der bisherigen Seite bleiben; Kontext wie ReportsView. Die bisherige Seite bleibt
-session/reports/index.html.
+Berichte (Issues #84, #944; Verwaltung › Berichte): Kopfband mit einem Satz, darunter Jahr und Gremium als Filter in
+einer Zeile (das Gremium gilt wie bisher nur für die Anwesenheit). Links die Anwesenheit je Person und, nur mit dem
+Recht für Sitzungsgelder, das Sitzungsgeld je Person als ruhige Tabellen mit Linien (Zahlen in Spalten, Summen im Fuß,
+am Handy waagerecht verschiebbar) mit dem CSV-Export am Abschnitt. Rechts die Sitzungen je Gremium als Liste mit je
+einem Satz und die Durchlaufzeit der Vorlagen als Satz statt Zählerkacheln; am Handy stehen diese beiden Übersichten
+zuerst. Kontext wie ReportsView.
 {% endcomment %}
 
 {% block page_title %}Berichte{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
 <c-rahmen.kopfband titel="Berichte {{ year }}" text="Sitzungen, Anwesenheit{% if can_view_allowances %}, Sitzungsgelder{% endif %} und Durchlaufzeiten der Vorlagen im gewählten Jahr." dicht />

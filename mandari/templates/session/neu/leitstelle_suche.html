@@ -1,15 +1,13 @@
 {% extends "session/base_session.html" %}
 {% comment %}
-Suche der Leitstelle über Titel und Nummern aller Mandanten der Gruppe im neuen Rahmen (Issues #317, #944): Kopfband
-mit Titel, einem Satz und dem Suchfeld samt „Suchen“ als einziger Hauptaktion; Treffer je Art als Listen
-(session/neu/_leitstelle_zeilen.html) statt Karten. Nichtöffentliches nur aus Mandanten, in denen die Person selbst das
-Sichtrecht hat; Links nur bei eigener Mitgliedschaft. Kontext wie LeitstelleSearchView; die bisherige Seite bleibt
-session/leitstelle/search.html.
+Suche der Leitstelle über Titel und Nummern aller Mandanten der Gruppe (Issues #317, #944): Kopfband mit Titel, einem
+Satz und dem Suchfeld samt „Suchen“ als einziger Hauptaktion; Treffer je Art als Listen
+(session/neu/_leitstelle_zeilen.html) statt Karten. Nichtöffentliches nur aus Mandanten, in denen die Person selbst
+das Sichtrecht hat; Links nur bei eigener Mitgliedschaft. Kontext wie LeitstelleSearchView.
 {% endcomment %}
 
 {% block page_title %}Suche · Leitstelle {{ group.name }}{% endblock %}
 {% block meta_description %}Leitstelle {{ group.name }}: Suche{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
 <c-rahmen.kopfband titel="Suche in allen Mandanten" text="{{ group.name }} · Titel und Nummern von Vorlagen, Sitzungen und Tagesordnungspunkten" dicht>

@@ -221,11 +221,8 @@ def _schliessen(w: Welt, top: SessionAgendaItem) -> None:
 class TestVorherErfassteStimme:
     """Stimme 18:12 Uhr im Abstimmungsfenster (offen ab 18:00 Uhr), Störung ab 18:14 Uhr."""
 
-    @pytest.mark.parametrize("neu", [False, True], ids=["bisher", "neues-design"])
-    def test_nach_dem_schliessen(self, neu: bool) -> None:
+    def test_nach_dem_schliessen(self) -> None:
         w, zeile, top = _welt(stoerung=(time(18, 14), time(18, 20)))  # geschlossen 18:15
-        w.tenant.session_new_design = neu
-        w.tenant.save(update_fields=["session_new_design"])
         _stimme(w, top, "Buche", "yes", time(18, 12))
         _stimme(w, top, "Amsel", "no", time(18, 12))
         voting_service.recompute_sums(top)

@@ -221,7 +221,7 @@ Größe und Virenprüfung; nicht Angenommenes meldet die Quittung als Stelle und
 - Work-Views: `apps/work/motions/views/ris.py`, `apps/work/organization/views/ris_settings.py`
 - Session-Views: `apps/session/views/api_tokens.py`
 - Templates: `work/motions/neu/einreichen.html`, `work/organization/neu/einreichung.html`,
-  `session/settings/api_tokens.html`
+  `session/neu/einstellungen/zugaenge.html`
 - Tests: `scripts/smoke_ris_submission.py` (Fraktion → Verwaltung → Rückmeldung, Rechte, Sperren),
   `apps/work/motions/tests/test_verwaltung_rueckmeldung.py` (Ende-zu-Ende, Ö/NÖ, Idempotenz, Admin,
   Organisationstrennung), `apps/session/tests/test_antrag_rueckmeldung.py` (Aufbereitung, API),

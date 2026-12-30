@@ -460,12 +460,12 @@ html[data-leiste="schmal"] .rahmen-leiste .rahmen-eintrag[aria-current] {
   hyphens: auto;
   hyphenate-limit-chars: 14 6 6;
 }
-.eintrag-titel::after {
+a.eintrag-titel::after {
   content: "";
   position: absolute;
   inset: 0;
 }
-.eintrag-titel:hover {
+a.eintrag-titel:hover {
   text-decoration-line: underline;
 }
 .eintrag-fuss {

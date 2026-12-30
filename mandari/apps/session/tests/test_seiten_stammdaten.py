@@ -170,7 +170,7 @@ FREMDE_SEITEN = [
 #: Links des Bereichs in der Seitenleiste (Präfixe relativ zum Mandanten)
 BEREICH_IN_DER_SEITENLEISTE = ("/organizations/", "/persons/", "/settings/", "/devices/", "/audit/")
 
-NAV_RE = re.compile(r'<nav class="flex-1 py-4[^"]*">(.*?)</nav>', re.S)
+NAV_RE = re.compile(r'<(?:aside|div)[^>]* id="session-navigation"[^>]*>(.*?)<main ', re.S)
 HREF_RE = re.compile(r'href="([^"]+)"')
 
 

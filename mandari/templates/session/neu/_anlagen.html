@@ -1,13 +1,13 @@
 {% load befehle %}
 {% comment %}
-Anlagen von Vorlage und Sitzung im neuen Rahmen (Issues #25, #944): Abschnitt ohne Kasten, je Anlage eine Zeile mit dem
-Namen als Link zum Herunterladen, Größe, Fassung und Sichtbarkeit als Text, rechts Sichtbarkeit umstellen, Ersetzen
-(klappt unter der Zeile auf) und Löschen als Knöpfe mit 32 px. Hochladen kompakt in einer Zeile: Dateifeld (mehrere
-Dateien, auch per Ziehen auf das Feld), „Öffentlich“ und ein Knopf ohne Füllfarbe. Formulare und Felder wie
-session/partials/file_section.html; Kontext ebenso (files, file_target_type, file_target_id, file_can_edit,
-file_content_locked, file_content_locked_message, tenant_slug). Echtzeit (Issue #1821): Ein aufgeklapptes Ersetzen hält
-den Austausch an (data-echtzeit-halt). Phasenmodell der Ablage (Issue #154): Liegt das Original im DMS, ist die Kopie
-schreibgeschützt (kein Löschen, „Im DMS öffnen“ nur mit https); während der Übergabe auch kein Ersetzen.
+Anlagen von Vorlage und Sitzung (Issues #25, #944): Abschnitt ohne Kasten, je Anlage eine Zeile mit dem Namen als Link
+zum Herunterladen, Größe, Fassung und Sichtbarkeit als Text, rechts Sichtbarkeit umstellen, Ersetzen (klappt unter der
+Zeile auf) und Löschen als Knöpfe mit 32 px. Hochladen kompakt in einer Zeile: Dateifeld (mehrere Dateien, auch per
+Ziehen auf das Feld), „Öffentlich“ und ein Knopf ohne Füllfarbe. Kontext: files, file_target_type, file_target_id,
+file_can_edit, file_content_locked, file_content_locked_message, tenant_slug. Echtzeit (Issue #1821): Ein
+aufgeklapptes Ersetzen hält den Austausch an (data-echtzeit-halt). Phasenmodell der Ablage (Issue #154): Liegt das
+Original im DMS, ist die Kopie schreibgeschützt (kein Löschen, „Im DMS öffnen“ nur mit https); während der Übergabe
+auch kein Ersetzen.
 {% endcomment %}
 <c-rahmen.abschnitt titel="Anlagen" titel_id="anlagen-titel" zusatz="{% if files %}{{ files|length }}{% endif %}" data-testid="anlagen">
     {% if files %}

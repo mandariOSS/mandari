@@ -8,7 +8,6 @@ Befehl session.paperkind.update; Kontext PaperKindEditView (apps/session/views/v
 {% endcomment %}
 
 {% block page_title %}{{ art.label }}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 {% block brotkrumen_aktuell %}<c-rahmen.brotkrume href="{% url 'session:settings_paper_kinds' tenant_slug=tenant_slug %}">Vorlagenarten</c-rahmen.brotkrume><c-rahmen.brotkrume>{{ art.label }}</c-rahmen.brotkrume>{% endblock %}
 
 {% block session_header %}

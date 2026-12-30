@@ -31,7 +31,6 @@ from ..models import (
     SessionPaper,
 )
 from ..permissions import SessionViewMixin
-from ..rahmen import neues_design
 from ..services.application_service import (
     conversion_blocker,
     default_paper_type,
@@ -47,14 +46,10 @@ class ApplicationListView(SessionViewMixin, ListView):
     """List of applications from parties."""
 
     model = SessionApplication
-    template_name = "session/applications/list.html"
+    template_name = "session/neu/antraege.html"
     context_object_name = "applications"
     paginate_by = 20
     permission_required = "view_applications"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
-        return ["session/neu/antraege.html"] if neues_design(self.session_tenant) else [self.template_name]
 
     def get_queryset(self):
         qs = super().get_queryset()
@@ -93,14 +88,10 @@ class ApplicationDetailView(SessionViewMixin, DetailView):
     """Application detail view."""
 
     model = SessionApplication
-    template_name = "session/applications/detail.html"
+    template_name = "session/neu/antrag.html"
     context_object_name = "application"
     pk_url_kwarg = "application_id"
     permission_required = "view_applications"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
-        return ["session/neu/antrag.html"] if neues_design(self.session_tenant) else [self.template_name]
 
     def get_queryset(self):
         qs = super().get_queryset()
@@ -131,7 +122,7 @@ class ApplicationProcessView(SessionViewMixin, UpdateView):
     """Antrag bearbeiten (Status, zuständiges Gremium, Notizen): Formular lesen, Befehl aufrufen, Ergebnis zeigen."""
 
     model = SessionApplication
-    template_name = "session/applications/process.html"
+    template_name = "session/neu/antrag_bearbeiten.html"
     fields = [
         "status",
         "target_organization",
@@ -139,10 +130,6 @@ class ApplicationProcessView(SessionViewMixin, UpdateView):
     ]
     pk_url_kwarg = "application_id"
     permission_required = "process_applications"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944), auch für die Fehleransicht nach POST
-        return ["session/neu/antrag_bearbeiten.html"] if neues_design(self.session_tenant) else [self.template_name]
 
     def post(self, request, *args, **kwargs):
         # Prüfen, sperren und speichern tut der Befehl; bei einer Ablehnung zeigt die Seite das Formular mit Fehlern
@@ -196,13 +183,9 @@ def _bearbeitung(application: SessionApplication, daten: QueryDict) -> dict[str,
 class ApplicationConvertView(SessionViewMixin, TemplateView):
     """Antrag in eine Vorlage umwandeln: Formular lesen, Befehl aufrufen, zur Vorlage weiterleiten."""
 
-    template_name = "session/applications/convert.html"
+    template_name = "session/neu/antrag_umwandeln.html"
     permission_required = ["process_applications", "create_papers"]
     permission_require_all = True
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
-        return ["session/neu/antrag_umwandeln.html"] if neues_design(self.session_tenant) else [self.template_name]
 
     def get(self, request, *args, **kwargs):
         application = self._application()

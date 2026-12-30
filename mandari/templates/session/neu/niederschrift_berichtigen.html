@@ -1,17 +1,14 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Niederschrift berichtigen im neuen Rahmen (Issues #222, #318, #944): Kopfband mit dem Gegenstand (TOP oder allgemeiner
-Teil), darunter ein Formular in einer Spalte: geänderte Werte, Einzelstimmen (nur bei Einzelabstimmung) und der Grund.
-Betrifft die Berichtigung den öffentlichen Teil, warnt ein Hinweis vor nichtöffentlichen Inhalten im Grund; sonst sagt
-ein Satz, wie der Grund gespeichert wird und wann die Berichtigung wirkt. Felder wie
-session/protocols/correction_form.html; Rechte und Kontext wie ProtocolCorrectionView. Die bisherige Seite bleibt
-session/protocols/correction_form.html.
+Niederschrift berichtigen (Issues #222, #318, #944): Kopfband mit dem Gegenstand (TOP oder allgemeiner Teil), darunter
+ein Formular in einer Spalte: geänderte Werte, Einzelstimmen (nur bei Einzelabstimmung) und der Grund. Betrifft die
+Berichtigung den öffentlichen Teil, warnt ein Hinweis vor nichtöffentlichen Inhalten im Grund; sonst sagt ein Satz,
+wie der Grund gespeichert wird und wann die Berichtigung wirkt. Rechte und Kontext wie ProtocolCorrectionView.
 {% endcomment %}
 
 {% block page_title %}Niederschrift berichtigen: {{ meeting.name }}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
-{# Weg zurück zur Sitzung und zur Niederschrift (wie die bisherige Seite) #}
+{# Weg zurück zur Sitzung und zur Niederschrift #}
 {% block brotkrumen_aktuell %}{% include "session/rahmen/_krume_sitzung.html" %}<c-rahmen.brotkrume href="{% url 'session:meeting_protocol' tenant_slug=tenant_slug meeting_id=meeting.id %}">Niederschrift</c-rahmen.brotkrume><c-rahmen.brotkrume>Berichtigung</c-rahmen.brotkrume>{% endblock %}
 
 {% block session_header %}

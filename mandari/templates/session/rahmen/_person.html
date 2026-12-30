@@ -1,7 +1,7 @@
 {% comment %}
 Person unten in der Leiste (Issue #944, wie Work): Name und Rollen im Mandanten, Menü mit E-Mail-Adresse, Verbundene
-Anwendungen (nur bei eingeschaltetem OIDC-Anbieter, #1215) und Abmelden (wie das bisherige Benutzermenü). Escape und
-Klick daneben schließen das Menü (Komponente workPerson).
+Anwendungen (nur bei eingeschaltetem OIDC-Anbieter, #1215) und Abmelden. Escape und Klick daneben schließen das Menü
+(Komponente workPerson).
 {% endcomment %}
 <div x-data="workPerson" class="relative" @keydown.escape="schliessen()" @click.outside="schliessen(false)">
     <button type="button" x-ref="knopf" @click="umschalten()" aria-haspopup="menu" aria-controls="person-menue" :aria-expanded="offen.toString()" aria-expanded="false"

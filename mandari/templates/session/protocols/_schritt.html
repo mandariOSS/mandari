@@ -1,5 +1,5 @@
 {% load befehle %}
-{% comment %}Ein Arbeitsschritt der Niederschrift als Knopf (Issues #31, #318), im neuen und im bisherigen Rahmen. Erwartet: tenant_slug, meeting, schritt (submit, publish, unpublish), icon, text; optional variant.{% endcomment %}
+{% comment %}Ein Arbeitsschritt der Niederschrift als Knopf (Issues #31, #318). Erwartet: tenant_slug, meeting, schritt (submit, publish, unpublish), icon, text; optional variant.{% endcomment %}
 <form method="post" action="{% url 'session:meeting_protocol_action' tenant_slug=tenant_slug meeting_id=meeting.id action=schritt %}">
     {% csrf_token %}
     {% idempotenzschluessel %}

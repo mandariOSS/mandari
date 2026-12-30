@@ -1,71 +1,34 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Rahmen des Sitzungsdienstes: Schalter für das neue Erscheinungsbild und die Navigation des neuen Rahmens (Issue #944).
-
-Schalter: ``neues_design(tenant)`` sagt, ob ein Mandant den neuen Rahmen nutzt (Feld
-``SessionTenant.session_new_design``, Standard aus, auch in der Demo). ``SessionMixin.get_context_data`` gibt den Wert
-als ``session_neues_design`` an alle Seiten des Mandanten; ``session/base_session.html`` erweitert damit entweder den
-neuen (``session/base_session_neu.html``) oder den bisherigen Rahmen (``session/base_session_alt.html``). Seiten mit
-eigener neuer Ansicht wählen damit ihre Vorlage. Der bisherige Rahmen bleibt unverändert, bis Sven den neuen freigibt.
-Gesetzt wird der Schalter im Betrieb nur über :func:`setzen` (Verwaltungsbefehl ``session_neues_design``, Admin).
+Navigation des Sitzungsdienstes (Issue #944): Bereiche, Reiter und Brotkrumen für ``session/base_session.html``.
 
 Navigation: derselbe Rahmen wie Work (Seitenleiste auf grauer Fläche, Kopfzeile mit Brotkrumen und Suche, Leiste
 unten am Handy) mit den Bereichen des Sitzungsdienstes: Start, Sitzungen, Vorlagen, Anträge, Beschlüsse, Gremien und
 Personen, darunter Leitstellen, Verwaltung (aufklappbar: Sitzungsgelder, Endgeräte, Berichte, Audit-Log) und
-Einstellungen. Jeder Eintrag erscheint nur mit dem Recht, das auch die Seite verlangt (wie die bisherige Seitenleiste
-``session/partials/nav_items.html``); alle bisherigen Ziele bleiben erreichbar, einige als Reiter über ihrer Liste
+Einstellungen. Jeder Eintrag erscheint nur mit dem Recht, das auch die Seite verlangt; einige Ziele stehen als Reiter
+über ihrer Liste
 (Sitzungen: Liste, Kalender, Jahresplanung, Archiv; Vorlagen: Alle, Zu prüfen, Meine Mitzeichnungen; Beschlüsse:
 Beschlussregister, Umlaufbeschlüsse). Welcher Bereich aktiv ist, folgt aus dem Namen der aufgerufenen Adresse.
 
 Brotkrumen: Mandant › Bereich › Reiter › Seite. Kennt der Rahmen die Seite nicht selbst (Detail- und Formularseiten),
-ergänzt ``session/base_session_neu.html`` ihren Titel als letzte Krume. Unterseiten mit einer Elternseite dazwischen
+ergänzt ``session/base_session.html`` ihren Titel als letzte Krume. Unterseiten mit einer Elternseite dazwischen
 (Ladung, Niederschrift oder Abstimmung einer Sitzung, Fassungen einer Vorlage, Verlauf einer Anlage) setzen den Weg
 zurück selbst im Block ``brotkrumen_aktuell`` (z. B. ``session/rahmen/_krume_sitzung.html``).
 """
 
 from __future__ import annotations
 
-import logging
 import re
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from typing import Any
 
-from django.db import transaction
 from django.urls import NoReverseMatch, reverse
 
-logger = logging.getLogger(__name__)
-
-#: Feld des Schalters am Mandanten (Issue #944)
-FELD = "session_new_design"
 #: Farbe des Raumzeichens, wenn der Mandant keine gültige Farbe hat (Indigo 600 wie Work)
 STANDARD_FARBE = "#4f46e5"
 _HEX_FARBE = re.compile(r"^#[0-9a-fA-F]{6}$")
 _WORT = re.compile(r"[^\W\d_]+")
-
-
-def neues_design(tenant: Any) -> bool:
-    """True, wenn der Mandant das neue Erscheinungsbild des Sitzungsdienstes eingeschaltet hat (Issue #944)."""
-    return bool(tenant is not None and getattr(tenant, FELD, False))
-
-
-def setzen(tenant: Any, an: bool) -> bool:
-    """
-    Schalter setzen; liefert, ob sich etwas geändert hat.
-
-    Liest den Stand unter Sperre neu und schreibt nur die eine Spalte (ohne ``save()``: keine Signale, kein neues
-    ``updated_at``, keine veralteten Werte anderer Felder aus der übergebenen Instanz).
-    """
-    from apps.session.models import SessionTenant
-
-    with transaction.atomic():
-        bisher = SessionTenant.objects.select_for_update().filter(pk=tenant.pk).values_list(FELD, flat=True).get()
-        setattr(tenant, FELD, an)
-        if bool(bisher) == an:
-            return False
-        SessionTenant.objects.filter(pk=tenant.pk).update(**{FELD: an})
-    logger.info("Session-Design umgeschaltet (mandant=%s, neues_design=%s)", tenant.pk, an)
-    return True
 
 
 @dataclass(frozen=True)
@@ -274,9 +237,8 @@ def navigation(
     zaehler: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """
-    Alles, was der neue Rahmen zum Zeichnen braucht: Bereiche der Seitenleiste und der Leiste unten, Reiter,
-    Brotkrumen, Raumzeichen und Mandanten. Rechte wie in der bisherigen Seitenleiste: Jeder Eintrag nur mit dem Recht
-    seiner Seite. ``raeume`` und ``leitstellen`` kommen aus dem Zwischenspeicher der Anmeldung (keine Abfrage).
+    Alles, was der Rahmen zum Zeichnen braucht: Bereiche der Seitenleiste und der Leiste unten, Reiter,
+    Brotkrumen, Raumzeichen und Mandanten. Jeder Eintrag steht nur mit dem Recht seiner Seite da. ``raeume`` und ``leitstellen`` kommen aus dem Zwischenspeicher der Anmeldung (keine Abfrage).
     """
     slug = tenant.slug
     bereich, reiter_key, seite = einordnen(url_name)
@@ -362,18 +324,6 @@ def navigation(
     }
 
 
-def neues_design_gruppe(group: Any) -> bool:
-    """
-    True, wenn die Leitstelle einer Mandantengruppe im neuen Rahmen steht (Teil 2b): Sie hat keinen eigenen Schalter
-    und folgt ihren Mandanten – erst wenn alle aktiven Mandanten der Gruppe das neue Erscheinungsbild eingeschaltet
-    haben (mindestens einer), sonst bleibt sie im bisherigen Rahmen.
-    """
-    if group is None:
-        return False
-    schalter = list(group.tenants.filter(is_active=True).values_list(FELD, flat=True))
-    return bool(schalter) and all(schalter)
-
-
 def leitstelle_navigation(
     group: Any,
     sieht_vorraete: bool,
@@ -383,7 +333,7 @@ def leitstelle_navigation(
     leitstellen: Iterable[dict[str, str]] = (),
 ) -> dict[str, Any]:
     """
-    Navigation des neuen Rahmens für die Leitstelle einer Mandantengruppe (Issue #317, Teil 2b): Bereiche „Übersicht“
+    Navigation des Rahmens für die Leitstelle einer Mandantengruppe (Issue #317, Teil 2b): Bereiche „Übersicht“
     und – nur für die Gruppenrolle „Leitstelle“ (``sieht_vorraete``) – „Suche“, unten die übrigen Leitstellen. Die
     Kopfsuche sucht in allen Mandanten der Gruppe (nur mit Suchrecht), der Raum-Dialog wechselt in einen Mandanten des
     Kontos. Gleiche Form wie :func:`navigation`, damit derselbe Rahmen sie zeichnet; ``raum_name`` und ``raum_art``
@@ -469,7 +419,7 @@ def brotkrumen(
 ) -> list[dict[str, Any]]:
     """
     Mandant › Bereich › Reiter › Seite; der letzte Eintrag ist die aktuelle Seite, sofern der Rahmen sie kennt. Sonst
-    (Detail- und Formularseiten) ergänzt ``session/base_session_neu.html`` den Seitentitel als letzte Krume. Die Seiten
+    (Detail- und Formularseiten) ergänzt ``session/base_session.html`` den Seitentitel als letzte Krume. Die Seiten
     der Verwaltung stehen unter „Verwaltung“ (ohne eigene Seite, nur Text).
     """
     krumen: list[dict[str, Any]] = [{"label": tenant.name, "url": _url(BEREICHE[0], tenant.slug), "aktuell": False}]
@@ -507,19 +457,17 @@ def brotkrumen(
 def rahmen_kontext(view: Any, kontext: dict[str, Any]) -> dict[str, Any]:
     """
     Kontext des Rahmens für eine Seite des Sitzungsdienstes (aufgerufen aus ``SessionMixin.get_context_data``):
-    ``session_neues_design`` immer, ``session_rahmen`` mit der Navigation nur, wenn der Schalter an ist. Rechte,
-    Mandanten, Leitstellen und Zahlen stammen aus dem schon berechneten Seitenkontext – keine weitere Abfrage.
+    ``session_rahmen`` mit der Navigation. Rechte, Mandanten, Leitstellen und Zahlen stammen aus dem schon berechneten
+    Seitenkontext – keine weitere Abfrage.
     """
     tenant = kontext.get("session_tenant")
-    aktiv = neues_design(tenant)
-    ergebnis: dict[str, Any] = {"session_neues_design": aktiv}
-    if not aktiv:
-        return ergebnis
+    if tenant is None:
+        return {}
     match = getattr(getattr(view, "request", None), "resolver_match", None)
     url_name = match.url_name if match is not None and match.namespace == "session" else ""
     checker = kontext.get("permission_checker")
     rechte: Collection[str] = checker.permissions if checker is not None else set()
-    ergebnis["session_rahmen"] = navigation(
+    rahmen = navigation(
         tenant,
         rechte,
         url_name or "",
@@ -527,9 +475,9 @@ def rahmen_kontext(view: Any, kontext: dict[str, Any]) -> dict[str, Any]:
         leitstellen=kontext.get("user_leitstellen") or (),
         zaehler=kontext,
     )
-    if ergebnis["session_rahmen"]["bereich"] == "einstellungen":
+    if rahmen["bereich"] == "einstellungen":
         # Reiter und Unterpunkte der Einstellungen (Teil 2b): session/neu/einstellungen/_reiter.html
         from .einstellungen import navigation as einstellungen_navigation
 
-        ergebnis["session_rahmen"]["einstellungen"] = einstellungen_navigation(tenant, rechte, url_name or "")
-    return ergebnis
+        rahmen["einstellungen"] = einstellungen_navigation(tenant, rechte, url_name or "")
+    return {"session_rahmen": rahmen}

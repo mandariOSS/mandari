@@ -1,14 +1,12 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Neues Erscheinungsbild des Sitzungsdienstes, Teil 2b: Endgeräte (Issue #944).
+Seiten des Sitzungsdienstes, Teil 2b: Endgeräte (Issues #944, #1773).
 
-Geprüft: Die Seite „Verwaltung › Endgeräte“ hat mit eingeschaltetem Schalter eine eigene neue Vorlage, ohne Schalter
-bleibt die bisherige. Keine Funktion entfällt und keine kommt hinzu: Jede Aktion der bisherigen Seite (Gerät aufnehmen,
-Ausgeben mit Personenauswahl, Übergabeprotokoll, Zurücknehmen, Defekt, Wieder einsatzbereit, Ausmustern mit Rückfrage,
-Zuschuss erfassen, genehmigen, auszahlen, stornieren mit Rückfrage, CSV) steht mit denselben Feldern, Optionen und
-Rückfragen auf der neuen und umgekehrt – für alle sechs Standardrollen (nur mit ``manage_devices`` erreichbar), mit
-Geräten in jedem Stand, Zuschüssen in jedem Stand und leerem Bestand. Der Bestand steht als Zahl im Satz statt in
-Zählerkacheln, der Stand als Punkt mit Text.
+Geprüft: Die Seite „Verwaltung › Endgeräte“ bietet mit ``manage_devices`` alle Aktionen an (Gerät aufnehmen, Ausgeben mit
+Personenauswahl, Übergabeprotokoll, Zurücknehmen, Defekt, Wieder einsatzbereit, Ausmustern mit Rückfrage, Zuschuss
+erfassen, genehmigen, auszahlen, stornieren mit Rückfrage, CSV), mit Geräten und Zuschüssen in jedem Stand und mit
+leerem Bestand; ohne das Recht antwortet sie mit 403. Der Bestand steht als Zahl im Satz statt in Zählerkacheln, der
+Stand als Punkt mit Text.
 """
 
 from __future__ import annotations
@@ -29,12 +27,11 @@ from apps.session.models import (
     SessionPerson,
     SessionTenant,
 )
-from apps.session.tests.gleichstand import gezeigt, reiter_ausnahmen, rollen, vergleichen
-from apps.session.tests.test_neues_design import _client, _mandant, _vorlagen
+from apps.session.tests.angebot import _client, angebot_je_rolle, gezeigt, rollen
+from apps.session.tests.test_neues_design import _mandant, _vorlagen
 
 pytestmark = pytest.mark.django_db
 
-BISHER = "session/devices/index.html"
 NEU = "session/neu/endgeraete.html"
 DATEIEN = ("endgeraete.html", "_endgeraet.html", "_endgeraet_zuschuss.html")
 
@@ -105,54 +102,43 @@ def _welt_endgeraete(tenant: SessionTenant) -> dict[str, Any]:
     }
 
 
-def test_seite_waehlt_ihre_vorlage_nach_dem_schalter() -> None:
-    tenant = _mandant("geraete2b", neu=False)
+def test_seite_im_rahmen() -> None:
+    tenant = _mandant("geraete2b")
     welt = _welt_endgeraete(tenant)
-    client = _client(tenant, "Administrator")
-    alt = client.get(welt["seite"])
-    assert alt.status_code == 200
-    assert BISHER in _vorlagen(alt) and "session/base_session_alt.html" in _vorlagen(alt) and NEU not in _vorlagen(alt)
-    SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=True)
-    neu = client.get(welt["seite"])
-    assert neu.status_code == 200
-    assert {NEU, "session/base_session_neu.html"} <= _vorlagen(neu) and BISHER not in _vorlagen(neu)
-    assert 'data-gestaltung="neu"' in neu.content.decode()
+    antwort = _client(tenant, "Administrator").get(welt["seite"])
+    assert antwort.status_code == 200
+    assert {NEU, "session/base_session.html"} <= _vorlagen(antwort)
 
 
-def test_gleichstand_fuer_alle_rollen() -> None:
+def test_seite_bietet_alle_aktionen_nur_mit_recht() -> None:
     """
-    Alle Aktionen mit Feldern, Optionen (Personen, auch der leere Eintrag) und Rückfragen in beide Richtungen; ohne
-    ``manage_devices`` antworten beide Seiten gleich (403). Ausnahme nur die Reiter des Rahmens.
+    Alle Aktionen mit Feldern, Optionen (Personen, auch der leere Eintrag) und Rückfragen; ohne ``manage_devices``
+    antwortet die Seite mit 403.
     """
-    tenant = _mandant("geraetegleich2b", neu=False)
+    tenant = _mandant("geraetegleich2b")
     welt = _welt_endgeraete(tenant)
-    fehlt, gesehen = vergleichen(tenant, {"endgeraete": welt["seite"]}, ausnahmen=reiter_ausnahmen(tenant))
+    fehlt, gesehen = angebot_je_rolle(tenant, {"endgeraete": welt["seite"]})
     assert not fehlt, "\n".join(fehlt)
     assert welt["erwartet"] <= gezeigt(gesehen), sorted(welt["erwartet"] - gezeigt(gesehen))
-    # Rückfragen wörtlich wie bisher
     merkmale = {merkmal for werte in gesehen.values() for merkmal in werte}
     assert {"data-confirm=Gerät wirklich ausmustern?", "data-confirm=Zuschuss wirklich stornieren?"} <= merkmale
     # Nur wer Endgeräte verwalten darf, erreicht die Seite
-    SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=True)
     for rolle in rollen():
         status = _client(tenant, rolle).get(welt["seite"]).status_code
         assert status == (200 if rolle == "Administrator" else 403), rolle
 
 
-def test_gleichstand_bei_leerem_bestand() -> None:
-    tenant = _mandant("geraeteleer2b", neu=False)
+def test_leerer_bestand() -> None:
+    tenant = _mandant("geraeteleer2b")
     seite = _adresse(tenant, "devices")
-    fehlt, _ = vergleichen(
-        tenant, {"endgeraete": seite}, rollen_liste=["Administrator"], ausnahmen=reiter_ausnahmen(tenant)
-    )
+    fehlt, _ = angebot_je_rolle(tenant, {"endgeraete": seite}, rollen_liste=["Administrator"])
     assert not fehlt, "\n".join(fehlt)
-    SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=True)
     html = _client(tenant, "Administrator").get(seite).content.decode()
     assert "Noch keine Geräte erfasst." in html and "Noch keine Zuschüsse." in html
 
 
 def test_bestand_als_satz_und_stand_als_punkt() -> None:
-    tenant = _mandant("geraetesatz2b", neu=True)
+    tenant = _mandant("geraetesatz2b")
     welt = _welt_endgeraete(tenant)
     html = _client(tenant, "Administrator").get(welt["seite"]).content.decode()
     # Eine Zählung: alle erfassten Geräte im Satz und an der Liste, „im Bestand“ nur als Teilmenge wie der Stand je Gerät
@@ -181,7 +167,7 @@ def test_bestand_als_satz_und_stand_als_punkt() -> None:
 
 
 def test_keine_gefuellten_knoepfe_und_nicht_in_12_px() -> None:
-    tenant = _mandant("geraeteknoepfe2b", neu=True)
+    tenant = _mandant("geraeteknoepfe2b")
     welt = _welt_endgeraete(tenant)
     html = _client(tenant, "Administrator").get(welt["seite"]).content.decode()
     inhalt = html[html.index('class="work-page-content"') : html.index("</main>")]

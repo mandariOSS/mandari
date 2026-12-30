@@ -21,7 +21,6 @@ from django.utils import timezone
 
 from apps.common.echtzeit import hinweise, themen
 from apps.session import echtzeit as session_echtzeit
-from apps.session import rahmen
 from apps.session.models import (
     SessionMeeting,
     SessionMeetingPackage,
@@ -212,10 +211,8 @@ def _bereiche(html: str) -> dict[str, dict[str, str | None]]:
     return leser.bereiche
 
 
-@pytest.mark.parametrize("neu", [True, False])
-def test_listen_tragen_ihre_themen(neu: bool) -> None:
+def test_listen_tragen_ihre_themen() -> None:
     tenant, _rat, _sitzung, _vorlage = _welt()
-    rahmen.setzen(tenant, neu)
     leser = nutzer(tenant, "leser", "view_meetings", "view_papers")
     noe = nutzer(tenant, "noe", "view_meetings", "view_papers", "view_non_public_meetings", "view_non_public_papers")
     sitzungen = session_echtzeit.sitzungsliste(tenant.pk)
@@ -223,8 +220,8 @@ def test_listen_tragen_ihre_themen(neu: bool) -> None:
     vorlagen = session_echtzeit.vorlagenliste(tenant.pk)
     vorlagen_noe = session_echtzeit.vorlagenliste(tenant.pk, oeffentlich=False)
     kennungen = {
-        "meetings": ["sitzungen-kopf", "sitzungen-liste"] if neu else ["sitzungen-liste-alt"],
-        "papers": ["vorlagen-kopf", "vorlagen-liste"] if neu else ["vorlagen-liste-alt"],
+        "meetings": ["sitzungen-kopf", "sitzungen-liste"],
+        "papers": ["vorlagen-kopf", "vorlagen-liste"],
     }
 
     for pfad, erwartet_leser, erwartet_noe in (
@@ -240,10 +237,8 @@ def test_listen_tragen_ihre_themen(neu: bool) -> None:
                 assert bereiche[kennung].get("data-echtzeit-seite") == "1"
 
 
-@pytest.mark.parametrize("neu", [True, False])
-def test_sitzungsmappe_laedt_ihren_teil(neu: bool) -> None:
+def test_sitzungsmappe_laedt_ihren_teil() -> None:
     tenant, _rat, sitzung, _vorlage = _welt()
-    rahmen.setzen(tenant, neu)
     leser = nutzer(tenant, "leser", "view_meetings", "view_papers")
 
     antwort = client(leser).get(f"/session/{tenant.slug}/meetings/{sitzung.pk}/mappe/")

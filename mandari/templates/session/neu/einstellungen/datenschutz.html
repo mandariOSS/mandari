@@ -1,16 +1,15 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Einstellungen › Datenschutz und Zugänge › Datenschutz im neuen Rahmen (Issues #43, #221, #944): links ein Formular in
-drei Abschnitten ohne Karten (Aufbewahrungsfristen je Datenart, Protokollierung von Lesezugriffen, Text der öffentlichen
-Hinweisseite), rechts der Anonymisierungs- und Löschlauf (Probelauf, Löschlauf mit Rückfrage wie bisher), die
-Betroffenenauskunft nach Art. 15 DSGVO (Formular mit data-submit-to) und die Muster-Unterlagen. Keine farbigen Knöpfe,
-keine Symbolkacheln. Formulare und Felder wie session/settings/privacy.html; Kontext PrivacySettingsView.
+Einstellungen › Datenschutz und Zugänge › Datenschutz (Issues #43, #221, #944): links ein Formular in drei Abschnitten
+ohne Karten (Aufbewahrungsfristen je Datenart, Protokollierung von Lesezugriffen, Text der öffentlichen Hinweisseite),
+rechts der Anonymisierungs- und Löschlauf (Probelauf, Löschlauf mit Rückfrage wie bisher), die Betroffenenauskunft
+nach Art. 15 DSGVO (Formular mit data-submit-to) und die Muster-Unterlagen. Keine farbigen Knöpfe, keine
+Symbolkacheln. Kontext PrivacySettingsView.
 {% endcomment %}
 {% load hilfe_tags %}
 
 {% block page_title %}Datenschutz{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
 <c-rahmen.kopfband titel="Datenschutz" text="Wie lange personenbezogene Daten aufbewahrt werden, ob Lesezugriffe protokolliert werden und was die öffentliche Hinweisseite zum Datenschutz im Ratsinformationssystem sagt." dicht />

@@ -1,16 +1,14 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Antrag in Vorlage umwandeln im neuen Rahmen (Issue #944): Kopfband mit der Wirkung der Umwandlung in einem Satz statt
-Hinweiskasten. Links das Formular „Neue Vorlage“ in einer ruhigen Spalte (Titel, Vorlagentyp mit Nummernkreis,
-federführendes Gremium; was übernommen wird, als ein Satz), „In Vorlage umwandeln“ als die eine Hauptaktion, Abbrechen
-als Textlink. Rechts die Antragsdaten mit Begründung und Beschlussvorschlag. Felder, Optionen und Ziel wie
-session/applications/convert.html (bleibt die bisherige Seite); Kontext wie ApplicationConvertView.
+Antrag in Vorlage umwandeln (Issue #944): Kopfband mit der Wirkung der Umwandlung in einem Satz statt Hinweiskasten.
+Links das Formular „Neue Vorlage“ in einer ruhigen Spalte (Titel, Vorlagentyp mit Nummernkreis, federführendes
+Gremium; was übernommen wird, als ein Satz), „In Vorlage umwandeln“ als die eine Hauptaktion, Abbrechen als Textlink.
+Rechts die Antragsdaten mit Begründung und Beschlussvorschlag. Kontext wie ApplicationConvertView.
 {% endcomment %}
 
 {% block page_title %}Antrag in Vorlage umwandeln{% endblock %}
-{% block gestaltung %}neu{% endblock %}
-{# Weg zurück zum Antrag (wie die bisherige Seite) #}
+{# Weg zurück zum Antrag #}
 {% block brotkrumen_aktuell %}<c-rahmen.brotkrume href="{% url 'session:application_detail' tenant_slug=tenant_slug application_id=application.id %}">{{ application.reference }}</c-rahmen.brotkrume><c-rahmen.brotkrume>In Vorlage umwandeln</c-rahmen.brotkrume>{% endblock %}
 
 {% block session_header %}

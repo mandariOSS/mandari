@@ -26,7 +26,6 @@ from ..befehle import personen as befehle
 from ..befehle.personen import SessionPersonForm
 from ..models import PERSONENGRUPPEN, SessionEntschaedigungsprofil, SessionPerson
 from ..permissions import SessionViewMixin
-from ..rahmen import neues_design
 from ..services import entschaedigung_service
 from ..visibility import meeting_q
 
@@ -39,14 +38,10 @@ class PersonListView(SessionViewMixin, ListView):
     """List of persons."""
 
     model = SessionPerson
-    template_name = "session/persons/list.html"
+    template_name = "session/neu/personen.html"
     context_object_name = "persons"
     paginate_by = 50
     permission_required = "view_meetings"  # Basic access
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
-        return ["session/neu/personen.html"] if neues_design(self.session_tenant) else [self.template_name]
 
     def get_queryset(self):
         qs = super().get_queryset()
@@ -67,14 +62,10 @@ class PersonDetailView(SessionViewMixin, DetailView):
     """Person detail view."""
 
     model = SessionPerson
-    template_name = "session/persons/detail.html"
+    template_name = "session/neu/person.html"
     context_object_name = "person"
     pk_url_kwarg = "person_id"
     permission_required = "view_meetings"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
-        return ["session/neu/person.html"] if neues_design(self.session_tenant) else [self.template_name]
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -123,12 +114,8 @@ class PersonFormMixin:
 
     model = SessionPerson
     form_class = SessionPersonForm
-    template_name = "session/persons/form.html"
+    template_name = "session/neu/person_formular.html"
     permission_required = "manage_organizations"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
-        return ["session/neu/person_formular.html"] if neues_design(self.session_tenant) else [self.template_name]
 
     def get_form_kwargs(self):
         kwargs = super().get_form_kwargs()

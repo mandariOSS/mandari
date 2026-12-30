@@ -1,18 +1,16 @@
 {% extends "session/base_session.html" %}
 {% comment %}
-Leitstelle einer Mandantengruppe im neuen Rahmen (Issues #317, #944): Kopfband mit Gruppe, Zahl der Mandanten, Stand
-und dem Hinweis zu Sichtbarkeit und Protokoll in einem Satz; die vier Zählerkacheln werden ein Satz. Darunter die
-Kennzahlen je Mandant als ruhige Tabelle mit Linien (echte Zahlentabelle, am Handy waagerecht verschiebbar) mit den
-Links in die Mandanten, dann – nur für die Gruppenrolle „Leitstelle“ – Vorlagen in Prüfung, offene Mitzeichnungen,
-Ladungs- und Vorlagenfristen und die nächsten Sitzungen als Listen (session/neu/_leitstelle_zeilen.html).
-Navigation, übrige Leitstellen und Mandantenwechsel trägt der Rahmen (apps/session/rahmen.py,
-leitstelle_navigation). Kontext wie LeitstelleOverviewView; die bisherige Seite bleibt
-session/leitstelle/overview.html.
+Leitstelle einer Mandantengruppe (Issues #317, #944): Kopfband mit Gruppe, Zahl der Mandanten, Stand und dem Hinweis
+zu Sichtbarkeit und Protokoll in einem Satz; die vier Zählerkacheln werden ein Satz. Darunter die Kennzahlen je
+Mandant als ruhige Tabelle mit Linien (echte Zahlentabelle, am Handy waagerecht verschiebbar) mit den Links in die
+Mandanten, dann – nur für die Gruppenrolle „Leitstelle“ – Vorlagen in Prüfung, offene Mitzeichnungen, Ladungs- und
+Vorlagenfristen und die nächsten Sitzungen als Listen (session/neu/_leitstelle_zeilen.html). Navigation, übrige
+Leitstellen und Mandantenwechsel trägt der Rahmen (apps/session/rahmen.py, leitstelle_navigation). Kontext wie
+LeitstelleOverviewView.
 {% endcomment %}
 
 {% block page_title %}Leitstelle {{ group.name }}{% endblock %}
 {% block meta_description %}Leitstelle {{ group.name }}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
 <c-rahmen.kopfband titel="Leitstelle {{ group.name }}" dicht

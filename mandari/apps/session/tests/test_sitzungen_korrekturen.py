@@ -842,7 +842,7 @@ def test_formularfelder_im_sitzungsdienst_haben_einen_rahmen() -> None:
 
 
 def test_anlagenzeile_bricht_um_statt_ueberzulaufen() -> None:
-    text = (TEMPLATES / "session/partials/file_section.html").read_text(encoding="utf-8")
+    text = (TEMPLATES / "session/neu/_anlagen.html").read_text(encoding="utf-8")
     metazeile = re.search(r'<p class="([^"]*)">\s*<span class="whitespace-nowrap">\{\{ file.size_human', text)
     assert metazeile and "flex-wrap" in metazeile.group(1).split()
 

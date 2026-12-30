@@ -1,19 +1,17 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Sitzungsgelder im neuen Rahmen (Issues #38, #944, #152): Kopfband mit einem Satz zum Zeitraum (Summe und Stand der
-Positionen statt Zählerkacheln), daneben Fraktionssitzungen, Monatliche Pauschalen und Jahresübersicht. Darunter der Zeitraum
-als Filter, der Abrechnungslauf als nummerierte Schritte (Erzeugen, Genehmigen nach dem Vier-Augen-Prinzip, SEPA-Datei;
+Sitzungsgelder (Issues #38, #944, #152): Kopfband mit einem Satz zum Zeitraum (Summe und Stand der Positionen statt
+Zählerkacheln), daneben Fraktionssitzungen, Monatliche Pauschalen und Jahresübersicht. Darunter der Zeitraum als
+Filter, der Abrechnungslauf als nummerierte Schritte (Erzeugen, Genehmigen nach dem Vier-Augen-Prinzip, SEPA-Datei;
 Knöpfe ohne Füllfarbe direkt neben ihrer Erläuterung, nicht am rechten Rand), die Positionen als Liste und die
 Einstellungen (Regeln, Entschädigungssätze, Auftraggeberkonto; session/neu/_sitzungsgelder_einstellungen.html). Jede
 Position nennt Person, Art, Anlass und Prüfhinweise (Nachweis fehlt, keine IBAN, mehrere Sitzungsgelder am Tag);
-„Posten hinzufügen“ erfasst Belege von Hand (Issue #152). Zeitraum und
-Zahl der Positionen stehen nur im Satz des Kopfbands. Alle Aktionen der bisherigen Seite bleiben erreichbar; Rechte und
-Kontext wie AllowanceListView. Die bisherige Seite bleibt session/allowances/index.html.
+„Posten hinzufügen“ erfasst Belege von Hand (Issue #152). Zeitraum und Zahl der Positionen stehen nur im Satz des
+Kopfbands. Rechte und Kontext wie AllowanceListView.
 {% endcomment %}
 
 {% block page_title %}Sitzungsgelder{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
 <c-rahmen.kopfband titel="Sitzungsgelder" dicht>

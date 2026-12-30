@@ -1,16 +1,13 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Monatliche Pauschalen im neuen Rahmen (Issues #38, #944): Kopfband mit einem Satz, Weg zurück zu den Sitzungsgeldern.
-Zuerst die Abrechnung des gewählten Monats (Monat wählen, Monatslauf erzeugen, genehmigen, CSV, SEPA; Knöpfe ohne
-Füllfarbe) mit den Posten als Liste, darunter Katalog und Zuordnungen (session/neu/_monatspauschalen_katalog.html). Die
-Erläuterung zur EntschVO NRW steht aufklappbar beim Katalog statt als Hinweiskasten. Alle Aktionen der bisherigen Seite
-bleiben erreichbar; Rechte und Kontext wie MonthlyAllowanceView. Die bisherige Seite bleibt
-session/allowances/monthly.html.
+Monatliche Pauschalen (Issues #38, #944): Kopfband mit einem Satz, Weg zurück zu den Sitzungsgeldern. Zuerst die
+Abrechnung des gewählten Monats (Monat wählen, Monatslauf erzeugen, genehmigen, CSV, SEPA; Knöpfe ohne Füllfarbe) mit
+den Posten als Liste, darunter Katalog und Zuordnungen (session/neu/_monatspauschalen_katalog.html). Die Erläuterung
+zur EntschVO NRW steht aufklappbar beim Katalog statt als Hinweiskasten. Rechte und Kontext wie MonthlyAllowanceView.
 {% endcomment %}
 
 {% block page_title %}Monatliche Pauschalen{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
 <c-rahmen.kopfband titel="Monatliche Pauschalen" text="Aufwandsentschädigung und Funktionszulagen nach EntschVO NRW: Katalog pflegen, Personen zuordnen, Monatslauf erzeugen, genehmigen und exportieren." dicht>

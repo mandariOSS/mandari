@@ -1,15 +1,14 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Umlaufbeschlüsse im neuen Rahmen (Issues #41, #944, Bereich Beschlüsse, Reiter „Umlaufbeschlüsse“): Kopfband mit dem
-Verfahren und der Zahl in einem Satz, links die Umlaufbeschlüsse als Liste mit Linien (Nummer, Gremium und Frist über
-dem Betreff, Stand als Punkt mit Text, „Frist verstrichen“ und „Nichtöffentlich“), rechts mit dem Recht zum Bearbeiten
-von Sitzungen „Umlaufbeschluss anlegen“ als die eine Hauptaktion der Seite (Formular wie bisher, Ziel circular_create).
-Kontext wie CircularListView; die bisherige Seite bleibt session/voting/circular_list.html.
+Umlaufbeschlüsse (Issues #41, #944, Bereich Beschlüsse, Reiter „Umlaufbeschlüsse“): Kopfband mit dem Verfahren und der
+Zahl in einem Satz, links die Umlaufbeschlüsse als Liste mit Linien (Nummer, Gremium und Frist über dem Betreff, Stand
+als Punkt mit Text, „Frist verstrichen“ und „Nichtöffentlich“), rechts mit dem Recht zum Bearbeiten von Sitzungen
+„Umlaufbeschluss anlegen“ als die eine Hauptaktion der Seite (Formular wie bisher, Ziel circular_create). Kontext wie
+CircularListView.
 {% endcomment %}
 
 {% block page_title %}Umlaufbeschlüsse{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
 <c-rahmen.kopfband titel="Umlaufbeschlüsse" text="Beschlussfassung im schriftlichen Verfahren ohne Sitzung{% if circulars %}: {{ circulars|length }} {{ circulars|length|pluralize:'Umlaufbeschluss,Umlaufbeschlüsse' }}, die neuesten zuerst{% endif %}." dicht />

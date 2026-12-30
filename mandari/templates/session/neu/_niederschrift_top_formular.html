@@ -1,9 +1,8 @@
 {% comment %}
-Ein Tagesordnungspunkt im Formular der Niederschrift, neuer Rahmen (Issues #31, #41, #140, #944): Nummer und Titel,
-Abstimmungsart als Text, „Abstimmung erfassen“ als Textlink; Ergebnis und Stimmen (bei Einzelstimmen nur die Summen),
-Beschlusstext, Protokolltext und der nichtöffentliche Protokolltext (nur mit dem NÖ-Recht). Felder 36 px, Unterpunkte
-folgen eingerückt. Feldnamen und versteckte Felder wie session/protocols/partial_top_form.html.
-Kontext: item, vote_choices, can_view_np, is_sub (optional).
+Ein Tagesordnungspunkt im Formular der Niederschrift (Issues #31, #41, #140, #944): Nummer und Titel, Abstimmungsart
+als Text, „Abstimmung erfassen“ als Textlink; Ergebnis und Stimmen (bei Einzelstimmen nur die Summen), Beschlusstext,
+Protokolltext und der nichtöffentliche Protokolltext (nur mit dem NÖ-Recht). Felder 36 px, Unterpunkte folgen
+eingerückt. Kontext: item, vote_choices, can_view_np, is_sub (optional).
 {% endcomment %}
 <li class="py-4 space-y-3 {% if is_sub %}pl-8 sm:pl-10{% endif %}" data-testid="niederschrift-top-formular">
     <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">

@@ -11,6 +11,7 @@ Sitzungsformat (präsent, hybrid, digital) und Landesprofil je Mandant (Issue #1
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import date
 from io import StringIO
@@ -523,7 +524,7 @@ def test_einstellungen_warnen_bei_nicht_eingeordnetem_haupt_und_finanzausschuss(
     welt.haupt.save()
     inhalt = welt.client.get("/session/muster/settings/meeting-formats/").content.decode()
     assert "Noch kein Ausschuss eingeordnet" not in inhalt
-    assert "Haupt- und Finanzausschuss: Hauptausschuss" in inhalt
+    assert re.search(r"Haupt- und Finanzausschuss <span[^>]*>· Hauptausschuss</span>", inhalt)
 
     # Länder ohne ausgenommene Ausschussarten zeigen die Liste nicht
     welt.tenant.state_profile = _profile("NI")

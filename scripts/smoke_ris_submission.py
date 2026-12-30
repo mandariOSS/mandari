@@ -151,8 +151,11 @@ motion.save()
 # =============================================================================
 print()
 print("=== 1. Verwaltung: Einreichungs-Zugang erstellen ===")
+# Einstellungen › Datenschutz und Zugänge › Einreichungs-Zugänge
 resp = c_clerk.get(f"{SESSION}/settings/")
-check("Einstellungen verlinken Einreichungs-Zugänge", resp.status_code == 200 and "Einreichungs-Zugänge" in html(resp))
+check("Einstellungen führen zu Datenschutz und Zugänge", resp.status_code == 200 and "/settings/privacy/" in html(resp))
+resp = c_clerk.get(f"{SESSION}/settings/privacy/")
+check("Dort stehen die Einreichungs-Zugänge", resp.status_code == 200 and "/settings/api-tokens/" in html(resp))
 resp = c_clerk.get(f"{SESSION}/settings/api-tokens/")
 check("Token-Seite -> 200, noch leer", resp.status_code == 200 and "Noch keine Zugänge" in html(resp))
 resp = c_clerk.post(

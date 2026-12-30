@@ -1,18 +1,16 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Eine Fassung einer Vorlage im neuen Rahmen (Issues #226, #944): Kopfband mit Nummer, Betreff und Anlass der Fassung,
-beschlossene und nichtöffentliche Fassung als Text; daneben „Mit Fassung n vergleichen“ und „Wiederherstellen“ (mit
-Rückfrage, die eine Hauptaktion der Seite) bzw. der Grund, warum Wiederherstellen gerade nicht geht. Darunter Sachverhalt
-und Beschlussvorschlag als ruhiges Dokument (15 px, Zeilenhöhe 1,5) und die Anlagen dieser Fassung als Liste (Name zum
+Eine Fassung einer Vorlage (Issues #226, #944): Kopfband mit Nummer, Betreff und Anlass der Fassung, beschlossene und
+nichtöffentliche Fassung als Text; daneben „Mit Fassung n vergleichen“ und „Wiederherstellen“ (mit Rückfrage, die eine
+Hauptaktion der Seite) bzw. der Grund, warum Wiederherstellen gerade nicht geht. Darunter Sachverhalt und
+Beschlussvorschlag als ruhiges Dokument (15 px, Zeilenhöhe 1,5) und die Anlagen dieser Fassung als Liste (Name zum
 Herunterladen, Datenschutz-Löschung über session/neu/_fassung_inhalt_loeschen.html); rechts die Angaben der Fassung.
-Formulare und Links wie session/papers/versions/detail.html; Rechte und Kontext wie PaperVersionDetailView. Die
-bisherige Seite bleibt session/papers/versions/detail.html.
+Rechte und Kontext wie PaperVersionDetailView.
 {% endcomment %}
 
 {% block page_title %}Fassung {{ version.number }} – {{ paper.name }}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
-{# Weg zurück zur Vorlage und zu ihren Fassungen (wie die bisherige Seite) #}
+{# Weg zurück zur Vorlage und zu ihren Fassungen #}
 {% block brotkrumen_aktuell %}<c-rahmen.brotkrume href="{% url 'session:paper_detail' tenant_slug=tenant_slug paper_id=paper.id %}">{{ paper.display_reference|default:paper.name|truncatechars:60 }}</c-rahmen.brotkrume><c-rahmen.brotkrume href="{% url 'session:paper_versions' tenant_slug=tenant_slug paper_id=paper.id %}">Fassungen</c-rahmen.brotkrume><c-rahmen.brotkrume>Fassung {{ version.number }}</c-rahmen.brotkrume>{% endblock %}
 
 {% block session_header %}

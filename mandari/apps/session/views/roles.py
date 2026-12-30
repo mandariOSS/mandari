@@ -26,7 +26,6 @@ from django.views.generic import TemplateView
 from ..befehle import ausfuehren, rollen
 from ..models import SessionRole, SessionUser
 from ..permissions import SessionViewMixin
-from ..rahmen import neues_design
 from ..rechte.rollen import ist_administration
 from ..services.role_service import permission_fields
 
@@ -43,12 +42,8 @@ def _get_role(view, raw_id):
 class RoleListView(SessionViewMixin, TemplateView):
     """Rollenübersicht mit Rechte-Matrix zum Bearbeiten."""
 
-    template_name = "session/settings/roles.html"
+    template_name = "session/neu/einstellungen/rollen.html"
     permission_required = "manage_users"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944, Teil 2b); die bisherige Seite bleibt unverändert
-        return ["session/neu/einstellungen/rollen.html"] if neues_design(self.session_tenant) else [self.template_name]
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)

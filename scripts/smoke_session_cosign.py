@@ -289,8 +289,8 @@ check("Offene Station gelistet", "V-NOFIN" in html)
 import re as _re  # noqa: E402
 
 check(
-    "Badge in Navigation",
-    "Mitzeichnungen" in html and _re.search(r"nav-badge[^>]*>\s*1\s*<", html) is not None,
+    "Zahl der offenen Mitzeichnungen am Reiter",
+    _re.search(r"Meine Mitzeichnungen\s*(<[^>]*>|,|\s)*1\s*(<[^>]*>|\s)*offen", html) is not None,
 )
 
 resp = kaem_client.get(f"{base}/cosignatures/")
@@ -301,7 +301,7 @@ print()
 print("=== Phase F: Detail-Ansicht + Sitzungs-Auswahl ===")
 resp = editor.get(f"{base}/papers/{paper_fin.id}/")
 html = resp.content.decode("utf-8")
-check("Detail: Mitzeichnungslauf sichtbar", "Mitzeichnung & finanzielle Auswirkungen" in html)
+check("Detail: Mitzeichnungslauf sichtbar", "Mitzeichnung und finanzielle Auswirkungen" in html)
 check("Detail: Finanzvermerk sichtbar", "50.000" in html)
 check("Detail: beide Stationen", "AMT-RECHTSAMT" in html and "AMT-KAEMMEREI" in html)
 

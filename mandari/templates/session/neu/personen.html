@@ -1,14 +1,12 @@
 {% extends "session/base_session.html" %}
 {% comment %}
-Personen im neuen Rahmen (Issue #944, Bereich Personen): Kopfband mit der Zahl im Satz und der einen Hauptaktion
-„Neue Person“ (nur mit manage_organizations), Suche und „Inaktive anzeigen“ in einer Zeile wie bisher (Parameter q,
-active=0, page), darunter die Personen als Liste mit Linien ohne Farbverlauf-Kreise und Pfeile: Name (mit Titel), ab
-768 px E-Mail in einer eigenen Spalte, inaktive mit Punkt und Text. Kontext: PersonListView; die bisherige Seite bleibt
-session/persons/list.html.
+Personen (Issue #944, Bereich Personen): Kopfband mit der Zahl im Satz und der einen Hauptaktion „Neue Person“ (nur
+mit manage_organizations), Suche und „Inaktive anzeigen“ in einer Zeile wie bisher (Parameter q, active=0, page),
+darunter die Personen als Liste mit Linien ohne Farbverlauf-Kreise und Pfeile: Name (mit Titel), ab 768 px E-Mail in
+einer eigenen Spalte, inaktive mit Punkt und Text. Kontext: PersonListView.
 {% endcomment %}
 
 {% block page_title %}Personen{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
 <c-rahmen.kopfband titel="Personen" text="{{ paginator.count }} {% if request.GET.active != '0' %}aktive {% endif %}Person{{ paginator.count|pluralize:'en' }}{% if request.GET.q %} für die Suche{% endif %}, nach Nachnamen sortiert." dicht>

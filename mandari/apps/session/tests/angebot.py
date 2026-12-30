@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Gleichstand der Seiten im neuen Erscheinungsbild des Sitzungsdienstes, Teil 2b (Issue #944).
+Was die Seiten des Sitzungsdienstes je Rolle anbieten (Issues #944, #1773).
 
-Wie ``test_neues_design._aktionen`` liest der Vergleich, was eine Seite anbietet: Links, Formulare mit Methode, Ziel und
+Dieses Modul liest, was eine Seite anbietet: Links, Formulare mit Methode, Ziel und
 Feldern, htmx-Aufrufe, Adressen für Skripte. Darüber hinaus gehören zur Aktion:
 
-- feste Werte (versteckte Felder, Knöpfe mit ``name``/``value``) wie bisher, dazu die **Optionen** von Auswahlfeldern
+- feste Werte (versteckte Felder, Knöpfe mit ``name``/``value``), dazu die **Optionen** von Auswahlfeldern
   (``<select>``) und die Werte von Options- und Ankreuzfeldern als ``name∈a|b|c``
 
-und je Aktion die Merkmale, die die neue Seite mindestens genauso tragen muss:
+und je Aktion ihre Merkmale:
 
 - Rückfrage: ``data-confirm``, ``data-confirm-*`` und ``hx-confirm`` mit ihrem Text (Leerraum zusammengefasst)
 - ``data-prompt`` mit dem Feld, in das die Antwort geht
@@ -16,25 +16,141 @@ und je Aktion die Merkmale, die die neue Seite mindestens genauso tragen muss:
 - ``disabled`` an einem Absendeknopf des Formulars bzw. am Element selbst (gesperrte Aktion)
 - htmx: ``hx-target``, ``hx-include``, ``hx-swap`` mit Wert
 
-Eine Aktion der bisherigen Seite gilt als erhalten, wenn die neue Seite dieselbe Aktion mit mindestens denselben
-Merkmalen anbietet. In der **Umkehrrichtung** darf die neue Seite keine Aktion anbieten, die die bisherige nicht hatte –
-außer Links, die für die Rolle erreichbar sind (Reiter, Unterpunkte, Weg zurück), und begründeten Ausnahmen. So kommt
-weder eine Funktion hinzu, die bisher fehlte, noch ein Knopf, der auf eine verbotene Seite führt.
+``angebot_je_rolle`` ruft Seiten für jede Rolle ab und prüft, dass jeder Link für sie erreichbar ist: kein Knopf führt
+auf eine verbotene oder fehlende Seite. Was der Bestand zeigen muss, prüfen die Testdateien selbst (``gezeigt``).
 
-Kein Testmodul (kein ``test_``-Präfix); die Testdateien von Teil 2b importieren daraus.
+Kein Testmodul (kein ``test_``-Präfix); die Testdateien zu den Seiten importieren daraus.
 """
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Callable, Iterable
-from typing import Any
+from html.parser import HTMLParser
+from typing import Any, cast
 from urllib.parse import parse_qsl, urlsplit
 
 from django.test import Client
 
-from apps.session.models import SessionRole, SessionTenant
-from apps.session.tests.test_neues_design import _HX, _SKRIPT_ADRESSE, Aktion, _Aktionen, _client, _hx_werte, _intern
+from apps.common.api.idempotency import FORM_FIELD
+from apps.common.feldverschluesselung import pks_wo
+from apps.common.tests.factories import UserFactory
+from apps.session.models import (
+    SessionRole,
+    SessionTenant,
+    SessionTenantGroup,
+    SessionTenantGroupMembership,
+    SessionUser,
+)
+
+#: Eine Aktion: Methode (GET, POST, … oder SKRIPT), Adresse und Felder
+Aktion = tuple[str, str, tuple[str, ...]]
+_HX = ("get", "post", "put", "patch", "delete")
+#: Felder mit festem Wert: der Wert gehört zur Aktion (``restore=1`` hebt eine Absetzung auf, ``reason`` setzt ab)
+_FESTE_WERTE = {"hidden", "submit", "button"}
+_SKRIPT_ADRESSE = re.compile(r"""["'](/session/[^"'\s]+)["']""")
+
+
+def _intern(adresse: str) -> bool:
+    """Adresse dieser Anwendung (auch nur Anfrageparameter wie ``?page=2``), keine Dateien aus static/media."""
+    return adresse.startswith("?") or (
+        adresse.startswith("/") and not adresse.startswith(("//", "/static/", "/media/"))
+    )
+
+
+def _hx_werte(roh: str) -> tuple[str, ...]:
+    try:
+        werte = json.loads(roh) if roh else {}
+    except ValueError:
+        return (roh,)
+    return tuple(sorted(f"{k}={v}" for k, v in werte.items())) if isinstance(werte, dict) else (roh,)
+
+
+#: Felder, die jede Darstellung neu füllt (CSRF, Idempotenzschlüssel eines Befehls, #1588); sie zählen nicht zum Vergleich
+SCHUTZFELDER = frozenset({"csrfmiddlewaretoken", FORM_FIELD})
+
+
+class _Aktionen(HTMLParser):
+    """
+    Was eine Seite anbietet, als Menge von Aktionen: Links (GET), Formulare mit Methode, Ziel und Feldern (feste Werte
+    mit Wert, Eingaben nur mit Namen), htmx-Aufrufe mit Methode und ``hx-vals`` sowie Adressen für Skripte (``data-*``,
+    Adressen in Skripten). So unterscheiden sich etwa „Absetzen“ und „Absetzung aufheben“ (dieselbe Adresse).
+    """
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.aktionen: set[Aktion] = set()
+        self._formular: tuple[str, str] | None = None
+        self._felder: set[str] = set()
+        self._im_skript = False
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        a = {name: wert or "" for name, wert in attrs}
+        hx = next(((verb.upper(), a[f"hx-{verb}"]) for verb in _HX if a.get(f"hx-{verb}")), None)
+        if tag == "a" and _intern(a.get("href", "")):
+            self.aktionen.add(("GET", a["href"], ()))
+        if hx and tag != "form" and _intern(hx[1]):
+            self.aktionen.add((hx[0], hx[1], _hx_werte(a.get("hx-vals", ""))))
+        for name, wert in a.items():
+            if name.startswith("data-") and wert.startswith("/session/"):
+                self.aktionen.add(("SKRIPT", wert, ()))
+        if tag == "form":
+            self._formular = hx or (a.get("method", "get").upper(), a.get("action", ""))
+            self._felder = set()
+        elif self._formular and tag in ("input", "select", "textarea", "button") and a.get("name"):
+            name = a["name"]
+            typ = a.get("type", "submit" if tag == "button" else "text").lower()
+            if name not in SCHUTZFELDER:
+                fest = tag in ("input", "button") and typ in _FESTE_WERTE
+                self._felder.add(f"{name}={a.get('value', '')}" if fest else name)
+        self._im_skript = tag == "script"
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "form" and self._formular:
+            self.aktionen.add((*self._formular, tuple(sorted(self._felder))))
+            self._formular = None
+        if tag == "script":
+            self._im_skript = False
+
+    def handle_data(self, data: str) -> None:
+        if self._im_skript:
+            self.aktionen.update(("SKRIPT", adresse, ()) for adresse in _SKRIPT_ADRESSE.findall(data))
+
+
+def _aktionen(antwort: Any) -> set[Aktion]:
+    leser = _Aktionen()
+    leser.feed(antwort.content.decode())
+    leser.close()
+    return leser.aktionen
+
+
+def _client(
+    tenant: SessionTenant,
+    rolle: str | None,
+    *,
+    auch: tuple[SessionTenant, ...] = (),
+    leitstelle: SessionTenantGroup | None = None,
+) -> Client:
+    """Angemeldetes Konto mit ``rolle`` im Mandanten; ``auch`` und ``leitstelle`` für Mandantenwechsel und Leitstelle."""
+    user = cast(Any, UserFactory)()
+    for raum in (tenant, *auch):
+        session_user = SessionUser.objects.create(user=user, tenant=raum)
+        if rolle:
+            session_user.roles.add(
+                SessionRole.objects.get(
+                    pk__in=pks_wo(SessionRole.objects.filter(tenant=raum), "name", lambda w: w == (rolle))
+                )
+            )
+    if leitstelle is not None:
+        SessionTenantGroupMembership.objects.create(group=leitstelle, user=user)
+    client = Client()
+    client.force_login(user)
+    return client
+
+
+#: Antworten eines erreichbaren Links; 204: nichts Neues seit dem gezeigten Stand (Cockpit)
+ERREICHBAR = (200, 204, 301, 302)
 
 #: Merkmal einer Aktion, etwa ``data-confirm=Wirklich löschen?`` oder ``hx-target=closest li``
 Merkmal = str
@@ -166,103 +282,45 @@ def aktionen(html: str | bytes | Any) -> Aktionen:
     return leser.merkmale
 
 
-def fehlende(alt: Aktionen, neu: Aktionen, ausnahmen: Iterable[Aktion | tuple[Aktion, Merkmal]] = ()) -> list[str]:
-    """
-    Was die bisherige Seite anbietet und die neue nicht – oder nicht mit denselben Merkmalen. ``ausnahmen`` enthält
-    Aktionen, die entfallen dürfen, oder Paare (Aktion, Merkmal) für ein Merkmal, das sich begründet ändert (etwa
-    ``hx-target`` einer Tabellenzeile, die jetzt ein Listeneintrag ist).
-    """
-    frei_aktion = {_gleich(a) for a in ausnahmen if len(a) == 3}
-    frei_merkmal = {(_gleich(a[0]), a[1]) for a in ausnahmen if len(a) == 2}
-    fehlt: list[str] = []
-    for aktion, merkmale in sorted(alt.items()):
-        if aktion in frei_aktion:
-            continue
-        if aktion not in neu:
-            fehlt.append(f"fehlt {aktion}")
-            continue
-        ohne = sorted(m for m in merkmale - neu[aktion] if (aktion, m) not in frei_merkmal)
-        if ohne:
-            fehlt.append(f"ohne {ohne}: {aktion}")
-    return fehlt
-
-
-def neue(alt: Aktionen, neu: Aktionen, ausnahmen: Iterable[Aktion] = ()) -> list[Aktion]:
-    """Aktionen, die nur die neue Seite anbietet (Umkehrrichtung), ohne die begründeten Ausnahmen."""
-    frei = {_gleich(a) for a in ausnahmen}
-    return sorted(a for a in neu if a not in alt and a not in frei)
-
-
-def vergleichen(
+def angebot_je_rolle(
     tenant: SessionTenant,
     seiten: dict[str, str],
     *,
     rollen_liste: Iterable[str] | None = None,
-    ausnahmen: Iterable[Aktion | tuple[Aktion, Merkmal]] = (),
-    neu_erlaubt: Iterable[Aktion] = (),
     client_fuer: Callable[[SessionTenant, str], Client] = _client,
     vorher: Callable[[str, str], None] | None = None,
 ) -> tuple[list[str], Aktionen]:
     """
-    Jede Seite aus ``seiten`` (Name → Adresse) für jede Rolle einmal ohne und einmal mit Schalter abrufen und in beide
-    Richtungen vergleichen:
+    Jede Seite aus ``seiten`` (Name → Adresse) für jede Rolle abrufen. Eine Seite antwortet mit 200 oder verweigert den
+    Zugriff (403, 404); jeder Link darauf ist für dieselbe Rolle erreichbar (``ERREICHBAR``).
 
-    - Jede Aktion der bisherigen Seite steht mit denselben Merkmalen auf der neuen (``fehlende``; ``ausnahmen``).
-    - Die neue Seite bietet nichts an, was die bisherige nicht hatte (``neue``; ``neu_erlaubt``). Neue Links sind
-      erlaubt, wenn sie für die Rolle erreichbar sind (Antwort 200 oder Weiterleitung, kein 403/404).
-
-    Liefert die Fehlstellen („Rolle/Seite: …“) und alles, was die bisherigen Seiten gezeigt haben (für die Prüfung,
-    dass der Bestand die erwarteten Aktionen wirklich zeigt). ``vorher(rolle, name)`` kann den Bestand vor jedem Abruf
-    in einen bestimmten Zustand bringen.
+    Liefert die Fehlstellen („Rolle/Seite: …“) und alles, was die Seiten gezeigt haben (für die Prüfung, dass der
+    Bestand die erwarteten Aktionen wirklich zeigt). ``vorher(rolle, name)`` kann den Bestand vor jedem Abruf in einen
+    bestimmten Zustand bringen.
     """
     fehlt: list[str] = []
     gesehen: Aktionen = {}
-    erlaubt = list(neu_erlaubt)
     for rolle in rollen_liste or rollen():
         client = client_fuer(tenant, rolle)
         erreichbar: dict[str, bool] = {}
         for name, adresse in seiten.items():
             if vorher is not None:
                 vorher(rolle, name)
-            SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=False)
-            alt = client.get(adresse)
-            SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=True)
-            neu = client.get(adresse)
-            if alt.status_code != neu.status_code:
-                fehlt.append(f"{rolle}/{name}: Status {alt.status_code} → {neu.status_code}")
+            antwort = client.get(adresse)
+            if antwort.status_code != 200:
+                if antwort.status_code not in (403, 404):
+                    fehlt.append(f"{rolle}/{name}: Status {antwort.status_code}")
                 continue
-            if alt.status_code != 200:
-                continue
-            bisher, jetzt = aktionen(alt), aktionen(neu)
-            for aktion, merkmale in bisher.items():
+            for aktion, merkmale in aktionen(antwort).items():
                 gesehen.setdefault(aktion, set()).update(merkmale)
-            fehlt.extend(f"{rolle}/{name}: {f}" for f in fehlende(bisher, jetzt, ausnahmen))
-            for methode, ziel, felder in neue(bisher, jetzt, erlaubt):
-                if methode == "GET" and not felder and not ziel.startswith("?"):
-                    if ziel not in erreichbar:
-                        erreichbar[ziel] = client.get(ziel).status_code in (200, 301, 302)
-                    if erreichbar[ziel]:
-                        continue
-                    fehlt.append(f"{rolle}/{name}: neuer Link nicht erreichbar {ziel}")
+                methode, ziel, felder = aktion
+                if methode != "GET" or felder or ziel.startswith("?"):
                     continue
-                if methode == "GET" and ziel.startswith("?"):
-                    continue  # Seitenwahl und Filter derselben Seite
-                fehlt.append(f"{rolle}/{name}: neu {(methode, ziel, felder)}")
+                if ziel not in erreichbar:
+                    erreichbar[ziel] = client.get(ziel).status_code in ERREICHBAR
+                if not erreichbar[ziel]:
+                    fehlt.append(f"{rolle}/{name}: Link nicht erreichbar {ziel}")
     return fehlt, gesehen
-
-
-def reiter_ausnahmen(tenant: SessionTenant) -> set[Aktion]:
-    """
-    Die vier Seiten, die die bisherige Seitenleiste direkt verlinkte und die im neuen Rahmen als Reiter über ihrer Liste
-    stehen (Kalender, Zu prüfen, Meine Mitzeichnungen, Umlaufbeschlüsse) – wie in #988 und Teil 2a eine Änderung des
-    Rahmens, nicht der Seite.
-    """
-    from django.urls import reverse
-
-    return {
-        ("GET", reverse(f"session:{name}", kwargs={"tenant_slug": tenant.slug}), ())
-        for name in ("meeting_calendar", "papers_review", "my_cosignatures", "circulars")
-    }
 
 
 def gezeigt(gesehen: Aktionen) -> set[tuple[str, str]]:

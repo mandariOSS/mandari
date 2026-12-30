@@ -1,15 +1,13 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Neues Erscheinungsbild des Sitzungsdienstes, Teil 2b: Abläufe (Issue #944).
+Seiten des Sitzungsdienstes, Teil 2b: Abläufe (Issues #944, #1773).
 
 Geprüft: Umlaufbeschlüsse, Umlaufbeschluss, Anträge, Antrag bearbeiten, In Vorlage umwandeln, Ladung und Rückmeldungen
-haben mit eingeschaltetem Schalter eine eigene neue Vorlage, ohne Schalter bleiben die bisherigen. Keine Funktion
-entfällt und keine kommt hinzu: Jede Aktion der bisherigen Seite (Links, Formulare mit Methode, Feldern und Optionen,
-Rückfragen, Sperren) steht auch auf der neuen, für jede Standardrolle und in jedem Zustand des Bestands: Umläufe offen
-mit Stimmen, abgelaufen und nichtöffentlich, angenommen mit Vorlage, abgebrochen; Anträge in allen Status mit Filtern,
-Suche ohne Treffer und zweiter Seite; Sitzungen vor dem Versand (Frist offen, verstrichen), nach Ladung und Nachladung
-mit Zusage, Absage mit Grund und Vertretung, offener Antwort, Brief und Fehlschlag, abgesagt und ohne Empfänger;
-Erinnerungen an und aus. Die Fehleransicht von „Antrag bearbeiten“ nach POST steht ebenfalls im neuen Erscheinungsbild.
+bieten je Standardrolle nur erreichbare Links und alle Aktionen samt Rückfragen und Sperren an, in jedem Zustand des
+Bestands: Umläufe offen mit Stimmen, abgelaufen und nichtöffentlich, angenommen mit Vorlage, abgebrochen; Anträge in
+allen Status mit Filtern, Suche ohne Treffer und zweiter Seite; Sitzungen vor dem Versand (Frist offen, verstrichen),
+nach Ladung und Nachladung mit Zusage, Absage mit Grund und Vertretung, offener Antwort, Brief und Fehlschlag, abgesagt
+und ohne Empfänger; Erinnerungen an und aus. „Antrag bearbeiten“ zeigt Fehler nach POST am Feld.
 """
 
 from __future__ import annotations
@@ -41,8 +39,8 @@ from apps.session.models import (
     SessionUser,
 )
 from apps.session.services import invitation_response_service, invitation_service
-from apps.session.tests.gleichstand import aktionen, fehlende, gezeigt, neue, reiter_ausnahmen, vergleichen
-from apps.session.tests.test_neues_design import _client, _mandant, _volle_welt, _vorlagen
+from apps.session.tests.angebot import _client, aktionen, angebot_je_rolle, gezeigt
+from apps.session.tests.test_neues_design import _mandant, _volle_welt, _vorlagen
 
 pytestmark = pytest.mark.django_db
 
@@ -282,7 +280,7 @@ def _erinnerung(tenant: SessionTenant) -> Any:
 
 
 #: Alle Seiten des Bestands für den Gleichstand (Name → Schlüssel in der Welt)
-VERGLEICH = (
+ABLAEUFE = (
     "umlaufbeschluesse",
     "umlauf_offen",
     "umlauf_abgelaufen",
@@ -312,20 +310,14 @@ VERGLEICH = (
 # =============================================================================
 
 
-def test_seiten_waehlen_ihre_vorlage_nach_dem_schalter() -> None:
-    tenant = _mandant("ablaeufe2b", neu=False)
+def test_seiten_im_rahmen() -> None:
+    tenant = _mandant("ablaeufe2b")
     welt = _welt_2b(tenant)
     client = _client(tenant, "Administrator")
     for name, vorlage in SEITEN.items():
-        SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=False)
-        alt = client.get(welt[name])
-        assert alt.status_code == 200, name
-        assert vorlage not in _vorlagen(alt) and "session/base_session_alt.html" in _vorlagen(alt), name
-        SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=True)
         neu = client.get(welt[name])
         assert neu.status_code == 200, name
-        assert {vorlage, "session/base_session_neu.html"} <= _vorlagen(neu), name
-        assert 'data-gestaltung="neu"' in neu.content.decode(), name
+        assert {vorlage, "session/base_session.html"} <= _vorlagen(neu), name
 
 
 # =============================================================================
@@ -333,24 +325,20 @@ def test_seiten_waehlen_ihre_vorlage_nach_dem_schalter() -> None:
 # =============================================================================
 
 
-def test_gleichstand_der_ablaeufe_fuer_alle_rollen() -> None:
+def test_ablaeufe_bieten_je_rolle_nur_erreichbares() -> None:
     """
-    Jede Aktion der bisherigen Seiten steht mit denselben Merkmalen (Rückfrage, Sperre, Optionen) auf der neuen, für
-    alle sechs Standardrollen und jeden Zustand des Bestands; die neue Seite bietet nichts an, was die bisherige nicht
-    hatte (außer erreichbaren Links wie „Filter zurücksetzen“ und dem Weg zurück). Einzige Ausnahme wie in Teil 1 und
-    2a: die vier Seiten, die die bisherige Seitenleiste direkt verlinkte und die jetzt als Reiter über ihrer Liste
-    stehen – eine Änderung des Rahmens, nicht der Seiten.
+    Jeder Link ist für die Rolle erreichbar, der er gezeigt wird, für alle sechs Standardrollen und jeden Zustand des
+    Bestands. Alle erwarteten Aktionen stehen da, samt Rückfragen und Sperren.
     """
-    tenant = _mandant("gleich2b", neu=False)
+    tenant = _mandant("gleich2b")
     welt = _welt_2b(tenant)
-    fehlt, gesehen = vergleichen(
+    fehlt, gesehen = angebot_je_rolle(
         tenant,
-        {name: welt[name] for name in VERGLEICH},
-        ausnahmen=reiter_ausnahmen(tenant),
+        {name: welt[name] for name in ABLAEUFE},
         vorher=_erinnerung(tenant),
     )
     assert not fehlt, "\n".join(fehlt)
-    # Der Bestand zeigt wirklich, was er prüfen soll (sonst wäre der Vergleich leer)
+    # Der Bestand zeigt wirklich, was er prüfen soll
     assert welt["erwartet_2b"] <= gezeigt(gesehen), sorted(welt["erwartet_2b"] - gezeigt(gesehen))
     # … samt den Merkmalen: Rückfrage beim Abbrechen und Erinnern, gesperrter Versand ohne Empfänger
     merkmale = {(methode, adresse): m for (methode, adresse, _), m in gesehen.items()}
@@ -369,29 +357,24 @@ def test_gleichstand_der_ablaeufe_fuer_alle_rollen() -> None:
     assert any("disabled" in m for m in versand), "Versand ohne zustellbare Empfänger muss gesperrt bleiben"
 
 
-def test_fehleransicht_nach_post_im_neuen_erscheinungsbild() -> None:
+def test_fehleransicht_nach_post() -> None:
     """
     „Antrag bearbeiten“ mit ungültigem Status (umwandeln geht nur über die Umwandlung) zeigt das Formular mit dem
-    Fehler am Feld – im neuen Erscheinungsbild mit denselben Aktionen wie bisher und den eingegebenen Werten.
+    Fehler am Feld, den eingegebenen Werten und demselben Formular wie beim Aufruf.
     """
-    tenant = _mandant("fehler2b", neu=False)
+    tenant = _mandant("fehler2b")
     welt = _welt_2b(tenant)
     antrag = welt["antraege_obj"]["submitted"]
     client = _client(tenant, "Sachbearbeiter")
     daten = {"status": "converted", "target_organization": "", "processing_notes": "Rückfrage beim Einreicher"}
-    SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=False)
-    alt = client.post(welt["antrag_bearbeiten"], daten)
-    SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=True)
+    aufruf = client.get(welt["antrag_bearbeiten"])
     neu = client.post(welt["antrag_bearbeiten"], daten)
-    assert alt.status_code == neu.status_code == 200
+    assert aufruf.status_code == neu.status_code == 200
     assert "session/neu/antrag_bearbeiten.html" in _vorlagen(neu)
     html = neu.content.decode()
     assert 'aria-invalid="true"' in html and "id_status-error" in html
     assert "Rückfrage beim Einreicher" in html
-    bisher, jetzt = aktionen(alt), aktionen(neu)
-    ausnahmen = reiter_ausnahmen(tenant)
-    assert not fehlende(bisher, jetzt, ausnahmen)
-    assert not [a for a in neue(bisher, jetzt, ausnahmen) if a[0] != "GET"]
+    assert set(aktionen(neu)) == set(aktionen(aufruf))
     assert SessionApplication.objects.get(pk=antrag.pk).status == "submitted"
 
 
@@ -401,7 +384,7 @@ def test_fehleransicht_nach_post_im_neuen_erscheinungsbild() -> None:
 
 
 def test_zaehler_werden_saetze_und_listen_ersetzen_tabellen() -> None:
-    tenant = _mandant("saetze2b", neu=True)
+    tenant = _mandant("saetze2b")
     welt = _welt_2b(tenant)
     client = _client(tenant, "Administrator")
 
@@ -429,7 +412,7 @@ def test_zaehler_werden_saetze_und_listen_ersetzen_tabellen() -> None:
 
 
 def test_nichtoeffentlicher_umlauf_nur_mit_recht() -> None:
-    tenant = _mandant("noe2b", neu=True)
+    tenant = _mandant("noe2b")
     welt = _welt_2b(tenant)
     lesen = _client(tenant, "Lesezugriff")
     assert "Grundstückstausch" not in lesen.get(welt["umlaufbeschluesse"]).content.decode()
@@ -443,12 +426,12 @@ def test_hoechstens_ein_gefuellter_knopf_und_nur_wo_vorgesehen() -> None:
     Auf den neuen Seiten trägt höchstens ein Knopf die Füllfarbe: die Hauptaktion im Kopfband oder, wo das Absenden
     eines Formulars die Hauptaktion ist (Umlauf starten, Speichern, Umwandeln, Versenden), dessen Knopf.
     """
-    tenant = _mandant("knoepfe2b", neu=True)
+    tenant = _mandant("knoepfe2b")
     welt = _welt_2b(tenant)
     client = _client(tenant, "Administrator")
-    for name in VERGLEICH:
+    for name in ABLAEUFE:
         html = client.get(welt[name]).content.decode()
-        seite = html[html.index('data-gestaltung="neu"') : html.index("</main>")]
+        seite = html[html.index('<main id="inhalt"') : html.index("</main>")]
         inhalt = html[html.index('class="work-page-content"') : html.index("</main>")]
         assert seite.count("bg-primary text-primary-foreground") <= 1, f"{name}: mehr als ein gefüllter Knopf"
         erlaubt = 1 if name.startswith(FORMULAR_ALS_HAUPTAKTION) else 0
@@ -466,9 +449,9 @@ def test_listen_nicht_in_12_px() -> None:
         assert "c-ui.kpi-tile" not in text and "c-ui.badge" not in text and "c-ui.card" not in text, datei
 
 
-def test_versand_und_rueckmeldung_wirken_wie_bisher() -> None:
+def test_versand_und_rueckmeldung_wirken() -> None:
     """Die neuen Seiten senden an dieselben Ziele: Versand der Ladung und Eintrag einer Rückmeldung wirken."""
-    tenant = _mandant("wirkung2b", neu=True)
+    tenant = _mandant("wirkung2b")
     welt = _welt_2b(tenant)
     client = _client(tenant, "Administrator")
     vorher = SessionInvitationDispatch.objects.filter(meeting=welt["sitzung_obj"]).count()

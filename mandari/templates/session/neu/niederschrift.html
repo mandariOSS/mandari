@@ -1,18 +1,17 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Niederschrift einer Sitzung im neuen Rahmen (Issues #31, #318, #944). Kopfband mit der Sitzung, dem Stand als Punkt mit
-Text und dem jeweils nächsten Arbeitsschritt als einziger Hauptaktion (session/neu/_niederschrift_arbeitsschritt.html).
-Darunter die Niederschrift als ruhiges Dokument: allgemeiner Teil (nichtöffentlich nur mit dem NÖ-Recht),
-Berichtigungen (session/neu/_niederschrift_berichtigungen.html) und die Tagesordnungspunkte als Liste mit Linien
+Niederschrift einer Sitzung (Issues #31, #318, #944). Kopfband mit der Sitzung, dem Stand als Punkt mit Text und dem
+jeweils nächsten Arbeitsschritt als einziger Hauptaktion (session/neu/_niederschrift_arbeitsschritt.html). Darunter
+die Niederschrift als ruhiges Dokument: allgemeiner Teil (nichtöffentlich nur mit dem NÖ-Recht), Berichtigungen
+(session/neu/_niederschrift_berichtigungen.html) und die Tagesordnungspunkte als Liste mit Linien
 (session/neu/_niederschrift_top.html); rechts Ablauf, Fassungen als PDF und Teilnehmerverzeichnis
 (session/neu/_niederschrift_seite.html). Ohne Niederschrift nur „Protokoll anlegen“. Rechte und Kontext wie
-ProtocolDetailView; die bisherige Seite bleibt session/protocols/detail.html.
+ProtocolDetailView.
 {% endcomment %}
 
 {% block page_title %}Niederschrift: {{ meeting.name }}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
-{# Weg zurück zur Sitzung (wie die bisherige Seite) #}
+{# Weg zurück zur Sitzung #}
 {% block brotkrumen_aktuell %}{% include "session/rahmen/_krume_sitzung.html" %}<c-rahmen.brotkrume>Niederschrift</c-rahmen.brotkrume>{% endblock %}
 
 {% block session_header %}

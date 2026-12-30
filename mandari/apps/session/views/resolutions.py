@@ -34,7 +34,6 @@ from .. import audit
 from ..befehle import ausfuehren, beschluesse
 from ..models import SessionAgendaItem, SessionMeeting, SessionOrganization
 from ..permissions import SessionViewMixin
-from ..rahmen import neues_design
 from ..services import resolution_service
 from .nexturl import safe_next_url
 
@@ -111,12 +110,8 @@ def _register_years(qs):
 class ResolutionRegisterView(SessionViewMixin, TemplateView):
     """Beschlussregister: alle gefassten Beschlüsse mit Nummer und Filtern."""
 
-    template_name = "session/resolutions/register.html"
+    template_name = "session/neu/beschlussregister.html"
     permission_required = "view_meetings"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
-        return ["session/neu/beschlussregister.html"] if neues_design(self.session_tenant) else [self.template_name]
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)

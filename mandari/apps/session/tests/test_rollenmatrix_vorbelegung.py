@@ -44,7 +44,8 @@ def admin_client(tenant: SessionTenant) -> Client:
 
 
 def _angekreuzt(html: str) -> set[str]:
-    return set(re.findall(r'data-perm="(can_\w+)" checked', html))
+    felder = re.findall(r'<input type="checkbox" name="(can_\w+)"([^>]*)', html)
+    return {name for name, angaben in felder if " checked" in angaben}
 
 
 def test_bearbeitete_rolle_zeigt_ihre_rechte(tenant: SessionTenant, admin_client: Client) -> None:

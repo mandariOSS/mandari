@@ -1,10 +1,10 @@
 {% load befehle %}
 {% comment %}
-Offene Vorschläge eines angebundenen Protokolldienstes in der Niederschrift (docs/PROTOKOLLDIENST.md), im neuen und im
-bisherigen Rahmen. Je TOP Entwurf, Beschlusstext und Ergebnis mit „Übernehmen“ und „Verwerfen“ (nur mit dem Recht,
-die Niederschrift zu bearbeiten, solange sie im Entwurf oder in der Prüfung ist). Die Texte entstehen mit KI beim
-Protokolldienst und werden erst mit der Übernahme Teil der Niederschrift (docs/KI.md). Kontext ProtocolDetailView:
-vorschlaege (protokolldienst.vorschlaege.Anzeige), vorschlaege_editierbar, meeting, tenant_slug.
+Offene Vorschläge eines angebundenen Protokolldienstes in der Niederschrift (docs/PROTOKOLLDIENST.md). Je TOP Entwurf,
+Beschlusstext und Ergebnis mit „Übernehmen“ und „Verwerfen“ (nur mit dem Recht, die Niederschrift zu bearbeiten,
+solange sie im Entwurf oder in der Prüfung ist). Die Texte entstehen mit KI beim Protokolldienst und werden erst mit
+der Übernahme Teil der Niederschrift (docs/KI.md). Kontext ProtocolDetailView: vorschlaege
+(protokolldienst.vorschlaege.Anzeige), vorschlaege_editierbar, meeting, tenant_slug.
 {% endcomment %}
 {% if vorschlaege %}
 <c-rahmen.abschnitt titel="Vorschläge des Protokolldienstes" titel_id="vorschlaege-titel" zusatz="{{ vorschlaege|length }}" data-testid="niederschrift-vorschlaege">
