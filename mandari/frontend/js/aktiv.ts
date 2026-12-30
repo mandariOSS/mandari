@@ -79,7 +79,8 @@ function ueberwachen(dialog: HTMLDialogElement): void {
       window.location.reload()
       return
     }
-    if (abgemeldet) tokenErneuern()
+    // Immer: Die Person kann sich in einem anderen Tab ab- und wieder angemeldet haben, ohne dass diese Seite es sah
+    tokenErneuern()
     abgemeldet = false
     // Die Grenze gilt für das Konto nicht mehr
     if (stand.rest === null) {

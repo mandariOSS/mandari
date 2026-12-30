@@ -63,6 +63,17 @@ def verwaltende_rollen(kennungen: list[str]) -> QuerySet[Role]:
     return Role.objects.filter(verwaltend, pk__in=kennungen).distinct()
 
 
+def mitgliedschaft_verwaltet(mandant: str, **auswahl: Any) -> bool:
+    """
+    Verwaltet die ausgewählte Mitgliedschaft die Organisation ``mandant`` (``org:<uuid>``)? Es zählen die wirksamen
+    Rechte, auch an einer deaktivierten Mitgliedschaft.
+    """
+    from apps.accounts.two_factor_policy import verwaltet_organisation
+
+    mitgliedschaften = Membership.objects.filter(organization_id=mandant.removeprefix("org:"), **auswahl)
+    return any(verwaltet_organisation(eine) for eine in mitgliedschaften.select_related("organization"))
+
+
 def organization_bodies(organization: Organization) -> QuerySet[OParlBody]:
     """Alle verknüpften Körperschaften der Organisation (kann leer sein)."""
     return cast("QuerySet[OParlBody]", cast(Any, organization).get_all_bodies())

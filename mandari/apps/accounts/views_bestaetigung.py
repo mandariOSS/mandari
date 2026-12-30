@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import HttpRequest, HttpResponse, HttpResponseBase, JsonResponse
@@ -33,7 +33,8 @@ def _herkunft(request: HttpRequest) -> str:
     ziel = safe_next_url(request, request.headers.get("HX-Current-URL") or request.META.get("HTTP_REFERER"))
     teile = urlsplit(ziel)
     if teile.path == reverse("accounts:bestaetigen"):
-        return ""
+        # Nach einer falschen Eingabe auf der eigenständigen Seite: ihr Ziel, nicht sie selbst
+        return safe_next_url(request, parse_qs(teile.query).get("next", [""])[0])
     return f"{teile.path}?{teile.query}" if teile.query else teile.path
 
 

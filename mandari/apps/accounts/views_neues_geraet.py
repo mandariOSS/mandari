@@ -37,10 +37,10 @@ class NichtIchView(View):
         )
 
     def post(self, request: HttpRequest, token: str) -> HttpResponse:
-        hinweis = neues_geraet.einloesen(token)
+        hinweis = neues_geraet.sperren(request, token)
         if hinweis is None:
             return render(request, self.template_name, {"ungueltig": True}, status=410)
-        user = neues_geraet.sperren(request, hinweis)
+        user = hinweis.user
         if str(request.session.get(SESSION_KEY, "")) == str(user.pk):
             # Die eigene Sitzung ist eben mit geendet; ohne Leeren scheiterte das Speichern an der gelöschten Zeile
             request.session.flush()

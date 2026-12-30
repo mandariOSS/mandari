@@ -26,7 +26,7 @@ SCHNITTSTELLE: Final = "schnittstelle"
 INTERN: Final = "intern"
 
 #: Immer (``True``) oder je nach Inhalt des Befehls
-type Bestaetigungsregel = bool | Callable[[Mapping[str, Any]], bool]
+type Bestaetigungsregel = bool | Callable[[Mapping[str, Any], str], bool]
 
 
 @dataclass(frozen=True)
@@ -80,7 +80,8 @@ def nur_person(name: str) -> None:
 
 #: Befehle, die mit Browser-Sitzung eine frische Anmeldung oder Bestätigung der Person brauchen (Issue #1885,
 #: ``apps.accounts.bestaetigung``): Rollen und Rechte, Zugänge und Token, Sicherheitseinstellungen. Die Module tragen
-#: sie über ``befehl(…, bestaetigung=True)`` ein; mit einer Funktion statt ``True`` hängt es am Inhalt des Befehls.
+#: sie über ``befehl(…, bestaetigung=True)`` ein; mit einer Funktion statt ``True`` hängt es am Befehl: Sie
+#: bekommt seinen Inhalt und den Mandanten (``org:<uuid>``, ``session:<uuid>``).
 BESTAETIGUNG: Final[dict[str, Bestaetigungsregel]] = {}
 
 
@@ -89,10 +90,10 @@ def bestaetigung(name: str, regel: Bestaetigungsregel) -> None:
     BESTAETIGUNG[name] = regel
 
 
-def braucht_bestaetigung(name: str, inhalt: Mapping[str, Any]) -> bool:
-    """Verlangt der Befehl mit diesem Inhalt eine Bestätigung?"""
+def braucht_bestaetigung(name: str, inhalt: Mapping[str, Any], mandant: str) -> bool:
+    """Verlangt der Befehl mit diesem Inhalt für diesen Mandanten eine Bestätigung?"""
     regel = BESTAETIGUNG.get(name, False)
-    return regel if isinstance(regel, bool) else regel(inhalt)
+    return regel if isinstance(regel, bool) else regel(inhalt, mandant)
 
 
 def von_anwendung() -> bool:

@@ -301,8 +301,6 @@ class SessionBodyInline(TabularInline):
 class SessionTenantAdmin(BestaetigungAdminMixin, GeheimtextSucheMixin, GeheimtextNichtSortierbarMixin, ModelAdmin):
     """Admin for Session tenants."""
 
-    bestaetigung_nur_loeschen = True
-
     inlines = [SessionBodyInline]
 
     list_display = [
@@ -519,6 +517,8 @@ class SessionTenantAdmin(BestaetigungAdminMixin, GeheimtextSucheMixin, Geheimtex
         """
         from .admin_provisioning import actor_for
 
+        # Eigene Adresse, an den Ansichten von ``BestaetigungAdminMixin`` vorbei
+        self.bestaetigen(request)
         tenant = get_object_or_404(self.model, pk=object_id)
         context = {**self.admin_site.each_context(request), "opts": self.model._meta, "tenant": tenant}
         form = TokenErzeugenForm(request.POST if request.method == "POST" else None)

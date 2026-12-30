@@ -25,12 +25,11 @@ apps/accounts/leerlauf.py) über denselben Weg.
     <form method="post" action="{% url 'session:settings_two_factor' tenant_slug=tenant_slug %}" class="mt-4 flex flex-wrap items-end gap-2" data-testid="leerlauf-verwaltung">
         {% csrf_token %}
         {% idempotenzschluessel %}
-        <input type="hidden" name="require_2fa" value="{% if session_tenant.require_2fa %}1{% else %}0{% endif %}">
         <c-form.select name="admin_idle_minutes" id="leerlauf-verwaltung" label="Verwaltung ohne Eingabe abmelden nach" dicht class="w-64">
             {% for minuten, text in leerlauf_auswahl %}<option value="{{ minuten }}"{% if minuten == session_tenant.admin_idle_minutes %} selected{% endif %}>{{ text }}</option>
             {% endfor %}
         </c-form.select>
         <c-ui.button type="submit" variant="secondary" size="sm" icon="save">Speichern</c-ui.button>
     </form>
-    <c-rahmen.satz eng>Gilt für alle, die immer einen zweiten Faktor verwenden müssen. Alle anderen bleiben 30 Tage angemeldet.</c-rahmen.satz>
+    <c-rahmen.satz eng>Gilt für Administratoren und Nutzer mit Rechten für Benutzer- oder Einstellungsverwaltung. Alle anderen bleiben 30 Tage angemeldet.</c-rahmen.satz>
 </c-rahmen.abschnitt>

@@ -15,8 +15,10 @@ der Eigentümer überträgt die Eigentümerschaft), prüfen die Dienste mit der 
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any, Final
 
+from apps.common.params import uuid_param
 from hub.commands import HandlerResult
 
 from ..organization import auslauf, selectors, services
@@ -120,7 +122,16 @@ def deaktivieren(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(mitglied)
 
 
-@befehl(REAKTIVIEREN, recht=SEITE, nur_person=True)
+def rueckkehr_mit_verwaltungsrechten(inhalt: Mapping[str, Any], mandant: str) -> bool:
+    """
+    Kehrt mit dieser Mitgliedschaft jemand zurück, der die Organisation verwalten darf? Das ist so heikel, wie die Rolle
+    neu zu vergeben.
+    """
+    kennung = uuid_param(str(inhalt.get("membership", "")))
+    return kennung is not None and selectors.mitgliedschaft_verwaltet(mandant, pk=kennung)
+
+
+@befehl(REAKTIVIEREN, recht=SEITE, nur_person=True, bestaetigung=rueckkehr_mit_verwaltungsrechten)
 def reaktivieren(kontext: Kontext) -> HandlerResult:
     """Deaktivierte Mitgliedschaft wieder aktivieren und die Person per Mail informieren."""
     mitglied = _mitglied(kontext)

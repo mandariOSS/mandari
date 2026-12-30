@@ -42,28 +42,26 @@ class ImmutableAdminMixin(ReadOnlyAdminMixin):
 class BestaetigungAdminMixin:
     """
     Speichern und Löschen brauchen eine frische Anmeldung oder Bestätigung (``apps.accounts.bestaetigung``, #1885): für
-    Konten, Rollen, Zugänge und alles, was sich nicht zurückholen lässt.
+    Konten, Rollen, Zugänge und alles, was sich nicht zurückholen lässt. Aktionen mit eigener Adresse (``@action`` von
+    Unfold) gehen an diesen Ansichten vorbei; was heikel ist, ruft dort :meth:`bestaetigen` selbst auf.
     """
 
-    #: Nur das Löschen ist heikel, gewöhnliche Änderungen sind frei
-    bestaetigung_nur_loeschen = False
-
-    def _bestaetigen(self, request: HttpRequest, *, loeschen: bool) -> None:
+    def bestaetigen(self, request: HttpRequest) -> None:
         from apps.accounts.bestaetigung import verlangen
 
-        if request.method == "POST" and (loeschen or not self.bestaetigung_nur_loeschen):
+        if request.method == "POST":
             verlangen(request)
 
     def changeform_view(self, request: HttpRequest, *args: Any, **kwargs: Any) -> Any:
-        self._bestaetigen(request, loeschen=False)
+        self.bestaetigen(request)
         return super().changeform_view(request, *args, **kwargs)  # type: ignore[misc]
 
     def delete_view(self, request: HttpRequest, *args: Any, **kwargs: Any) -> Any:
-        self._bestaetigen(request, loeschen=True)
+        self.bestaetigen(request)
         return super().delete_view(request, *args, **kwargs)  # type: ignore[misc]
 
     def changelist_view(self, request: HttpRequest, *args: Any, **kwargs: Any) -> Any:
-        self._bestaetigen(request, loeschen=request.POST.get("action") == "delete_selected")
+        self.bestaetigen(request)
         return super().changelist_view(request, *args, **kwargs)  # type: ignore[misc]
 
 

@@ -166,7 +166,8 @@ class TwoFactorPolicyView(SessionViewMixin, View):
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug):
-        required = request.POST.get("require_2fa") == "1"
+        # Das Formular der Leerlauf-Grenze nennt die Pflicht nicht: Sie bleibt, wie sie gerade ist
+        required = request.POST.get("require_2fa", "1" if self.session_tenant.require_2fa else "0") == "1"
         inhalt: dict[str, Any] = {"required": required}
         leerlauf_gewaehlt = "admin_idle_minutes" in request.POST
         with contextlib.suppress(KeyError, ValueError):

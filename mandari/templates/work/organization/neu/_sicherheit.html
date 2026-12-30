@@ -15,7 +15,7 @@ Kontext: organization, can_edit, leerlauf_auswahl, rollen_zweiter_faktor, can_ma
             {% idempotenzschluessel %}
             <input type="hidden" name="action" value="update_security">
             {% include "work/organization/neu/_haken.html" with name="require_2fa" id="require_2fa" label="Zweiten Faktor für alle Mitglieder verlangen" an=organization.require_2fa hilfe="Wer noch keinen zweiten Faktor hat, richtet ihn bei der nächsten Anmeldung ein." %}
-            <c-form.select name="admin_idle_minutes" id="admin_idle_minutes" label="Verwaltung ohne Eingabe abmelden nach" dicht class="max-w-xs" help="Gilt für alle, die immer einen zweiten Faktor verwenden müssen. Alle anderen bleiben 30 Tage angemeldet.">
+            <c-form.select name="admin_idle_minutes" id="admin_idle_minutes" label="Verwaltung ohne Eingabe abmelden nach" dicht class="max-w-xs" help="Gilt für die Administration und alle, die Mitglieder, Rollen, Einstellungen oder API-Zugänge verwalten dürfen. Alle anderen bleiben 30 Tage angemeldet.">
                 {% for minuten, text in leerlauf_auswahl %}<option value="{{ minuten }}"{% if minuten == organization.admin_idle_minutes %} selected{% endif %}>{{ text }}</option>
                 {% endfor %}
             </c-form.select>

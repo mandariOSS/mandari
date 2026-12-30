@@ -548,19 +548,21 @@ class TwoFactorEnrollView(View):
     template_name = "accounts/two_factor_enroll.html"
 
     def _subject(self, request):
-        """Konto und ausstehende Anmeldung (``None``, wenn bereits angemeldet)."""
-        if request.user.is_authenticated:
-            return request.user, None
+        """
+        Konto und ausstehende Anmeldung (``None``, wenn bereits angemeldet). Wer sich in einer offenen Sitzung noch einmal
+        angemeldet hat, schließt diese Anmeldung ab: Sonst gälte weiter die alte, und die verlangt wieder eine Anmeldung.
+        """
+        angemeldet = (request.user, None) if request.user.is_authenticated else (None, None)
         data = request.session.get(PENDING_2FA_SESSION_KEY)
         if not isinstance(data, dict) or not data.get("enroll"):
-            return None, None
+            return angemeldet
         if int(time.time()) - int(data.get("started", 0)) > PENDING_ENROLL_MAX_AGE_SECONDS:
             request.session.pop(PENDING_2FA_SESSION_KEY, None)
-            return None, None
+            return angemeldet
+        if request.user.is_authenticated and str(data.get("user_id")) != str(request.user.pk):
+            return angemeldet
         user = _pending_user(request, data)
-        if user is None:
-            return None, None
-        return user, data
+        return angemeldet if user is None else (user, data)
 
     @staticmethod
     def _own_setup(request, user, service) -> dict | None:
@@ -588,12 +590,13 @@ class TwoFactorEnrollView(View):
         request.session[PENDING_2FA_SESSION_KEY] = pending
         return redirect("accounts:login_2fa")
 
-    def _setup(self, request, user) -> dict:
+    def _setup(self, request, user, pending) -> dict:
         """
         Secret und Backup-Codes dieser Einrichtung (bleiben beim Neuladen erhalten). In einer offenen Sitzung erst nach
-        frischer Anmeldung oder Bestätigung (#1885); bei ausstehender Anmeldung ist niemand angemeldet.
+        frischer Anmeldung oder Bestätigung (#1885); eine ausstehende Anmeldung ist frisch.
         """
-        bestaetigung.fuer_neuen_faktor(request)
+        if pending is None:
+            bestaetigung.fuer_neuen_faktor(request)
         setup = request.session.get(ENROLL_SETUP_SESSION_KEY)
         if isinstance(setup, dict) and setup.get("user_id") == str(user.pk):
             return setup
@@ -651,7 +654,7 @@ class TwoFactorEnrollView(View):
                 # Inzwischen anderweitig eingerichtet: regulärer Code-Schritt
                 return self._to_code_step(request, pending)
             return redirect(LoginView().get_success_url(request, self._next(request, pending) or None))
-        return self._render_scan(request, user, pending, self._setup(request, user))
+        return self._render_scan(request, user, pending, self._setup(request, user, pending))
 
     def post(self, request):
         user, pending = self._subject(request)
@@ -683,7 +686,7 @@ class TwoFactorEnrollView(View):
             # Deaktivieren geht nur mit Passwort im Profil. Die Seite zeigt dann Codes oder leitet weiter.
             return self.get(request)
 
-        setup = self._setup(request, user)
+        setup = self._setup(request, user, pending)
         result = confirm_setup(request, user, request.POST.get("code", ""))
         if result == LOCKED:
             if pending is not None:
