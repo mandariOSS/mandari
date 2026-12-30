@@ -5,8 +5,8 @@ Stand: 2026-12-30 (Issue #1899). Vorbereitet für docs.mandari.de unter `session
 
 Mandatstragende arbeiten nicht im Sitzungsdienst, sollen aber die Unterlagen ihrer Gremien lesen. Dafür verknüpft der
 Sitzungsdienst jede Person einmal mit ihrem Konto bei mandari. Dieses **Mandatskonto** bekommt keinen Zugang zum
-Sitzungsdienst und keine Rolle. Die Verknüpfung allein öffnet auch noch keine Unterlagen: Sie ist die Grundlage, auf
-der die Rechte aus der Besetzung aufbauen (Issue #761).
+Sitzungsdienst und keine Rolle. Was die Person damit an Nichtöffentlichem liest, folgt aus ihrer Besetzung und steht in
+[Mandatsrechte](mandatsrechte.md).
 
 ## Einladen
 

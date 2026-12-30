@@ -418,14 +418,21 @@ ALLE_REITER = [
     "Datenschutz und Zugänge",
     "Ablage und DMS",
 ]
-ALLE_UNTERPUNKTE = ["Benutzer", "Mandatskonten", "Rollen und Rechte", "Vertretungen", "Vier-Augen-Prinzip"]
+ALLE_UNTERPUNKTE = [
+    "Benutzer",
+    "Mandatskonten",
+    "Mandatsrechte",
+    "Rollen und Rechte",
+    "Vertretungen",
+    "Vier-Augen-Prinzip",
+]
 
 
 def test_reiter_und_unterpunkte_nach_recht_mit_aria_current() -> None:
     """
     Verwaltung: sechs Reiter, unter „Benutzer und Rechte“ vier Unterpunkte. Nur „Benutzer verwalten“: „Allgemein“ und
-    „Benutzer und Rechte“ ohne Vier-Augen-Prinzip. Nur „Einstellungen verwalten“: unter „Benutzer und Rechte“ nur das
-    Vier-Augen-Prinzip, also keine Unterpunkte. Die geöffnete Seite trägt aria-current="page", ihr Reiter "page" nur
+    „Benutzer und Rechte“ ohne Mandatsrechte und Vier-Augen-Prinzip. Nur „Einstellungen verwalten“: unter „Benutzer und
+    Rechte“ nur diese beiden. Die geöffnete Seite trägt aria-current="page", ihr Reiter "page" nur
     auf seiner ersten Seite, sonst "true"; Unterseiten (Einladen, Veröffentlichung beenden) tragen "true".
     """
     tenant = _mandant_2b("reiter2b")
@@ -442,7 +449,7 @@ def test_reiter_und_unterpunkte_nach_recht_mit_aria_current() -> None:
         (NUR_BENUTZER, s["allgemein_veroeffentlicht"], [("Allgemein", "page")], []),
         (NUR_BENUTZER, s["benutzer"], [("Benutzer und Rechte", "page")], [("Benutzer", "page")]),
         (NUR_BENUTZER, s["rollen"], [("Benutzer und Rechte", "true")], [("Rollen und Rechte", "page")]),
-        (NUR_EINSTELLUNGEN, s["vier_augen"], [("Benutzer und Rechte", "page")], []),
+        (NUR_EINSTELLUNGEN, s["vier_augen"], [("Benutzer und Rechte", "true")], [("Vier-Augen-Prinzip", "page")]),
     ]
     sichtbar = {
         "Administrator": (ALLE_REITER, ALLE_UNTERPUNKTE),
@@ -450,7 +457,7 @@ def test_reiter_und_unterpunkte_nach_recht_mit_aria_current() -> None:
             ["Allgemein", "Benutzer und Rechte"],
             ["Benutzer", "Mandatskonten", "Rollen und Rechte", "Vertretungen"],
         ),
-        NUR_EINSTELLUNGEN: (ALLE_REITER, []),
+        NUR_EINSTELLUNGEN: (ALLE_REITER, ["Mandatsrechte", "Vier-Augen-Prinzip"]),
     }
     clients = {rolle: _client(tenant, rolle) for rolle in sichtbar}
     for rolle, adresse, reiter_aktiv, unterpunkt_aktiv in faelle:

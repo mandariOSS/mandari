@@ -47,6 +47,9 @@ def registrieren(ziel: ScheduleRegistry | None = None) -> None:
     )
     # Änderungsfeed der Ablage nach zwölf Monaten aufräumen; ältere Cursor gelten nicht mehr (Issue #154)
     befehl_als_zeitplan("ablage_feed_aufraeumen", crontab="45 4 * * *", zeitgrenze=1800, ziel=ziel)
+    # Rechte aus dem Mandat: begonnene und abgelaufene Besetzungen kurz nach Mitternacht festhalten (Issue #761). Die
+    # Rechte selbst folgen bei jedem Abruf aus der Besetzung und brauchen diesen Lauf nicht.
+    befehl_als_zeitplan("session_mandatsrechte", crontab="10 0 * * *", zeitgrenze=1800, ziel=ziel)
     # Zahlstand aus dem Finanzverfahren (SAP S/4HANA) zurückmelden: ausgeglichene Belege gelten als ausgezahlt (#593)
     befehl_als_zeitplan("finanzverfahren_abgleich", crontab="20 6 * * *", zeitgrenze=1800, ziel=ziel)
     # Weitergeleitete Anfragen abholen (Issue #1488, Schritt 5); ohne Postfach räumt er nur täglich auf. Die Plattform

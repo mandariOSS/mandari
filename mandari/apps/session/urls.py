@@ -25,6 +25,7 @@ from .views import gesamtexport as gesamtexport_views
 from .views import invitation_responses as invitation_response_views
 from .views import leitstelle as leitstelle_views
 from .views import mandatskonten as mandatskonten_views
+from .views import mandatsrechte as mandatsrechte_views
 from .views import protokolldienst as protokolldienst_views
 from .views import vertraulichkeit as vertraulichkeit_views
 from .views import vorlagen_einstellungen as vorlagen_einstellungen_views
@@ -490,6 +491,12 @@ urlpatterns = [
         "<slug:tenant_slug>/persons/<uuid:person_id>/",
         views.PersonDetailView.as_view(),
         name="person_detail",
+    ),
+    # Zugewiesene Einsicht für Personen ohne Mandat (Issue #761)
+    path(
+        "<slug:tenant_slug>/persons/<uuid:person_id>/einsicht/",
+        mandatsrechte_views.PersonAccessView.as_view(),
+        name="person_access",
     ),
     path(
         "<slug:tenant_slug>/persons/<uuid:person_id>/edit/",
@@ -1142,6 +1149,12 @@ urlpatterns = [
             befehl="session.mandate_account.unlink", erfolg="Die Verknüpfung mit dem Konto ist gelöst."
         ),
         name="settings_mandate_unlink",
+    ),
+    # Rechte aus dem Mandat (Issue #761)
+    path(
+        "<slug:tenant_slug>/settings/mandatsrechte/",
+        mandatsrechte_views.MandateRulesView.as_view(),
+        name="settings_mandate_rules",
     ),
     # Vier-Augen-Prinzip und Vertretungen (Issue #222)
     path(

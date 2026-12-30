@@ -1,0 +1,57 @@
+{% extends "session/base_session.html" %}
+{% load befehle %}
+{% comment %}
+Einsicht zuweisen (Issue #761): befristeter Lesezugang zu einzelnen Gremien für eine Person ohne Mandat, etwa Prüfung
+oder Beratung. Ein Formular: Gremien (ab der zweiten Körperschaft gruppiert), Zeitraum, Verpflichtung zur
+Verschwiegenheit mit Nachweis. Kontext: PersonAccessView (gruppen: [(Körperschaft, Gremien)], gewaehlt: Kennungen).
+{% endcomment %}
+
+{% block page_title %}Einsicht zuweisen{% endblock %}
+{% block brotkrumen_aktuell %}<c-rahmen.brotkrume href="{% url 'session:person_detail' tenant_slug=tenant_slug person_id=person.pk %}">{{ person.display_name }}</c-rahmen.brotkrume><c-rahmen.brotkrume>Einsicht zuweisen</c-rahmen.brotkrume>{% endblock %}
+
+{% block session_header %}
+<c-rahmen.kopfband titel="Einsicht zuweisen" text="{{ person.display_name }} sieht damit die nichtöffentlichen Unterlagen der ausgewählten Gremien, auch ohne Mandat. Vertrauliches bleibt ausgenommen." dicht>
+    <c-slot name="oben"><c-insight.zurueck href="{% url 'session:person_detail' tenant_slug=tenant_slug person_id=person.pk %}">{{ person.display_name }}</c-insight.zurueck></c-slot>
+</c-rahmen.kopfband>
+{% endblock %}
+
+{% block page_content %}
+<div class="max-w-3xl">
+    {% if not darf_festlegen %}
+    <c-rahmen.satz>{{ ohne_noe }}</c-rahmen.satz>
+    {% else %}
+    <form method="post" class="space-y-4" data-testid="einsicht-zuweisen">
+        {% include "session/neu/_formular_fehler.html" %}
+        <c-rahmen.abschnitt titel="Gremien" titel_id="gremien-titel">
+            {% for koerperschaft, gremien in gruppen %}
+            <fieldset class="mt-3">
+                <legend class="{% if koerperschaft %}text-sm font-medium text-foreground{% else %}sr-only{% endif %}">{{ koerperschaft|default:"Gremien" }}</legend>
+                <div class="{% if koerperschaft %}mt-2 {% endif %}grid gap-2 sm:grid-cols-2">
+                    {% for gremium in gremien %}
+                    {% with kennung=gremium.pk|stringformat:"s" %}
+                    <c-form.checkbox name="organizations" id="gremium-{{ kennung }}" value="{{ kennung }}" label="{{ gremium.name }}" checked="{% if kennung in gewaehlt %}1{% endif %}" dicht />
+                    {% endwith %}
+                    {% endfor %}
+                </div>
+            </fieldset>
+            {% endfor %}
+            {% include "session/neu/_formular_feldfehler.html" with feld=form.organizations %}
+        </c-rahmen.abschnitt>
+
+        <c-rahmen.abschnitt titel="Zeitraum und Verpflichtung" titel_id="zeitraum-titel">
+            <div class="mt-3 grid gap-4 sm:grid-cols-2">
+                <c-form.field :field="form.valid_from" label="Von" type="date" required dicht />
+                <c-form.field :field="form.valid_until" label="Bis" type="date" help="Höchstens fünf Jahre" required dicht />
+                <c-form.field :field="form.obligation_date" label="Zur Verschwiegenheit verpflichtet am" type="date" required dicht />
+                <c-form.field :field="form.obligation_evidence" label="Nachweis" placeholder="z. B. Niederschrift vom 12.03., Aktenzeichen" required dicht />
+            </div>
+        </c-rahmen.abschnitt>
+
+        {% url 'session:person_detail' tenant_slug=tenant_slug person_id=person.pk as zur_person %}
+        {% include "session/neu/_formular_aktionen.html" with knopf="Einsicht zuweisen" abbrechen=zur_person %}
+        {% csrf_token %}
+        {% idempotenzschluessel %}
+    </form>
+    {% endif %}
+</div>
+{% endblock %}

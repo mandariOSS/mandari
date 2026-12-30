@@ -323,11 +323,11 @@ def test_reiter_und_unterpunkte_je_rolle() -> None:
         "Textbausteine und Standard-TOPs",
     ]
 
-    # Ohne Benutzerverwaltung bleibt unter „Benutzer und Rechte“ nur das Vier-Augen-Prinzip
+    # Ohne Benutzerverwaltung bleibt unter „Benutzer und Rechte“ nur Mandatsrechte und Vier-Augen-Prinzip
     client = _client(tenant, NUR_EINSTELLUNGEN)
     teil = _navi(client.get(formate))
     benutzer = next(r for r in teil["reiter"] if r["key"] == "benutzer")
-    assert benutzer["url"] == _adresse(tenant, "settings_four_eyes")
+    assert benutzer["url"] == _adresse(tenant, "settings_mandate_rules")
     for name in ("nummernkreise", "mitzeichnung"):
         navi = _navi(client.get(welt["seiten"][name]))
         assert [u["label"] for u in navi["unterpunkte"]] == [

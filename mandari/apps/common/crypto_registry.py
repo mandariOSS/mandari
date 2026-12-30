@@ -528,6 +528,8 @@ ENCRYPTED_FIELDS += (
     *_text("tenants.UserInvitation", "email", paths=_ORG),
     *_text("session.SessionInvitation", "email", paths=_SESSION),
     *_text("session.SessionMandateInvitation", "email", paths=_SESSION),
+    # Nachweis der Verpflichtung zur Verschwiegenheit bei zugewiesener Einsicht (Issue #761)
+    *_text("session.SessionMandateAccess", "obligation_evidence", paths=_SESSION),
 )
 
 # --- Verwaltung: Organisationsdaten (Issue #1695, Schritt 2f); die Organisation mit ihrem eigenen Schlüssel ----------

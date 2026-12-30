@@ -1,0 +1,92 @@
+{% extends "session/base_session.html" %}
+{% load befehle %}
+{% comment %}
+Einstellungen › Benutzer und Rechte › Mandatsrechte (Issue #761): was Mandatstragende außerhalb ihrer eigenen Gremien an
+Nichtöffentlichem sehen, je Körperschaft (Auswahl erst ab der zweiten). Oben die Regeln, darunter die Ausnahmen je
+Gremium (zugeklappt, solange es keine gibt), zuletzt ein eigenes kleines Formular für den Abruf über Anwendungen. Die
+leere Auswahl nennt immer, was dann gilt. Ohne eigenen Zugang zum Nichtöffentlichen sind die Felder nur zum Lesen.
+Kontext: MandateRulesView.
+{% endcomment %}
+
+{% block page_title %}Mandatsrechte{% endblock %}
+
+{% block session_header %}
+<c-rahmen.kopfband titel="Mandatsrechte" text="Wer ein Mandat und ein Mandatskonto hat, darf die nichtöffentlichen Unterlagen der eigenen Gremien lesen, sobald die Einladung versandt ist. Hier legen Sie fest, was darüber hinaus gilt." dicht />
+{% include "session/neu/einstellungen/_reiter.html" %}
+{% endblock %}
+
+{% block page_content %}
+<div class="lg:flex lg:gap-6">
+    {% include "session/neu/einstellungen/_unterpunkte.html" %}
+    <div class="min-w-0 flex-1 max-w-4xl space-y-4">
+        {% if koerperschaften|length > 1 %}
+        <form method="get" data-testid="mandatsrechte-koerperschaft">
+            <c-form.select name="koerperschaft" id="koerperschaft" label="Körperschaft" class="max-w-sm" dicht data-autosubmit>
+                {% for eintrag in koerperschaften %}<option value="{{ eintrag.slug }}"{% if eintrag.pk == body.pk %} selected{% endif %}>{{ eintrag.name }}</option>{% endfor %}
+            </c-form.select>
+        </form>
+        {% endif %}
+
+        <form method="post" class="space-y-4" data-testid="mandatsrechte">
+            {% include "session/neu/_formular_fehler.html" %}
+            <fieldset class="min-w-0 space-y-4"{% if not darf_festlegen %} disabled{% endif %}>
+                <legend class="sr-only">Mandatsrechte: {{ body.name }}</legend>
+                <c-rahmen.abschnitt titel="Andere Gremien" titel_id="andere-titel" text="{% if land %}Ohne eigene Auswahl gilt die Vorgabe für {{ land }}. Was Ihre Hauptsatzung oder Geschäftsordnung anders regelt, stellen Sie hier ein.{% else %}Für Ihr Land hinterlegt mandari keine Vorgabe. Ohne Auswahl sehen Mandatstragende nur die eigenen Gremien.{% endif %}">
+                    <div class="mt-3 grid gap-4 sm:grid-cols-2">
+                        <c-form.select :field="form.committees" label="Ausschüsse und Hauptausschuss" help="Für Mitglieder der Vertretung, die dem Gremium nicht angehören" dicht />
+                        <c-form.select :field="form.special_committees" label="Ausschüsse nach besonderen Rechtsvorschriften" help="Etwa Jugendhilfe-, Schul- und Betriebsausschuss" dicht />
+                        <c-form.select :field="form.local_councils" label="Ortsräte und Stadtbezirksräte" help="Vorlagen, die ihre Ortschaft betreffen, sehen Ortsratsmitglieder immer" dicht />
+                        <c-form.select :field="form.faction_chair" label="Fraktionsvorsitz sieht Gremien, in denen die Fraktion vertreten ist" dicht />
+                        <c-form.select :field="form.advisory_non_public" label="Beratende Mitglieder sehen die Unterlagen ihres Gremiums" help="Auch Mitglieder mit Grundmandat" dicht />
+                    </div>
+                </c-rahmen.abschnitt>
+
+                <c-rahmen.abschnitt titel="Fristen" titel_id="fristen-titel">
+                    <div class="mt-3 grid gap-4 sm:grid-cols-2">
+                        <c-form.field :field="form.grace_days" label="Nach dem Ende des Mandats (Tage)" type="number" placeholder="{{ vorgabe.nachlauf }}" help="So lange bleiben die Sitzungen aus der eigenen Amtszeit lesbar" dicht />
+                        <c-form.field :field="form.substitute_days" label="Nach einer Vertretung (Tage)" type="number" placeholder="{{ vorgabe.vertretung }}" help="Persönliche Stellvertretungen sehen nur die Sitzung, in der sie vertreten" dicht />
+                    </div>
+                </c-rahmen.abschnitt>
+
+                {% if gremien %}
+                <c-rahmen.abschnitt titel="Ausnahmen je Gremium" titel_id="ausnahmen-titel" data-testid="mandatsrechte-ausnahmen">
+                    <details class="mt-2"{% if mit_ausnahmen %} open{% endif %}>
+                        <summary class="cursor-pointer text-sm text-foreground">Für einzelne Gremien etwas anderes festlegen</summary>
+                        <c-rahmen.liste class="mt-2">
+                            {% for gremium, stufe in gremien %}
+                            <li class="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 py-2">
+                                <label for="ausnahme-{{ gremium.pk }}" class="min-w-0 text-sm text-foreground wrap-break-word">{{ gremium.name }}{% if not gremium.is_active %} <span class="text-muted-foreground">(inaktiv)</span>{% endif %}</label>
+                                <c-form.select name="ausnahme-{{ gremium.pk }}" id="ausnahme-{{ gremium.pk }}" class="w-full sm:w-72" dicht>
+                                    {% for wert, text in stufen %}<option value="{{ wert }}"{% if wert == stufe %} selected{% endif %}>{{ text }}</option>{% endfor %}
+                                </c-form.select>
+                            </li>
+                            {% endfor %}
+                        </c-rahmen.liste>
+                    </details>
+                </c-rahmen.abschnitt>
+                {% endif %}
+            </fieldset>
+
+            {% if darf_festlegen %}
+            <c-ui.button type="submit" size="sm">Speichern</c-ui.button>
+            {% else %}
+            <c-rahmen.satz eng>{{ ohne_noe }}</c-rahmen.satz>
+            {% endif %}
+            {% csrf_token %}
+            {% idempotenzschluessel %}
+        </form>
+
+        <c-rahmen.abschnitt titel="Anwendungen für Mandatskonten" titel_id="anwendungen-titel" data-testid="mandatsrechte-anwendungen">
+            <form method="post">
+                {% csrf_token %}
+                {% idempotenzschluessel %}
+                <c-rahmen.satz eng>{% if session_tenant.mandate_api_access %}Mandatstragende dürfen ihre Unterlagen mit Anwendungen abrufen, die Ihr Haus freigegeben hat.{% else %}Gesperrt: Andere Anwendungen bekommen mit einem Mandatskonto nichts Nichtöffentliches.{% endif %}</c-rahmen.satz>
+                {% if session_tenant.mandate_api_access or darf_festlegen %}
+                <input type="hidden" name="anwendungen" value="{% if session_tenant.mandate_api_access %}0{% else %}1{% endif %}">
+                <div class="mt-3"><c-ui.button type="submit" variant="secondary" size="sm">{% if session_tenant.mandate_api_access %}Sperren{% else %}Zulassen{% endif %}</c-ui.button></div>
+                {% endif %}
+            </form>
+        </c-rahmen.abschnitt>
+    </div>
+</div>
+{% endblock %}

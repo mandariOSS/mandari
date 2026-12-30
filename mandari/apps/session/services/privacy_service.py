@@ -29,6 +29,8 @@ from django.utils import timezone
 
 from apps.common.feldverschluesselung import sortiert
 
+from . import mandatsrechte
+
 logger = logging.getLogger(__name__)
 
 # Defaults (Jahre); 0 = deaktiviert. Orientierung: gängige kommunale
@@ -107,6 +109,12 @@ def _anonymize_person(person) -> list[str]:
         plain.update(account=None, account_linked_at=None)
         einladungen.delete()
         cleared.append("Verknüpfung mit dem Konto")
+    # Zugewiesene Einsicht (Issue #761): Der Nachweis der Verpflichtung ist freier Text; Gremien und Zeitraum stehen im
+    # Prüfprotokoll
+    einsichten = person.mandate_accesses.all()
+    if einsichten.exists():
+        einsichten.delete()
+        cleared.append("Zugewiesene Einsicht")
     encrypted = False
     if person.get_phone_decrypted():
         person.set_phone_encrypted("")
@@ -131,6 +139,10 @@ def _anonymize_person(person) -> list[str]:
         type(person).objects.filter(pk=person.pk).update(**plain, updated_at=timezone.now())
         for name, value in plain.items():
             setattr(person, name, value)
+        if "account" in plain:
+            # ``update()`` löst kein Signal aus: Ende der Rechte aus dem Mandat hier festhalten (Issue #761)
+            mandatsrechte.abgleichen(person.pk)
+            person.mandate_grants.update(account=None)
     if encrypted:
         person.save()
 
@@ -305,6 +317,7 @@ def run_privacy_purge(
                     or person.get_bank_account_holder_decrypted()
                     or person.account_id is not None
                     or person.mandate_invitations.exists()
+                    or person.mandate_accesses.exists()
                 )
                 if has_data:
                     stats["persons_anonymized"] += 1
@@ -545,6 +558,8 @@ def subject_access_export(tenant, person, *, include_bank=False, permissions=Non
             ],
         },
     }
+
+    data["mandatsrechte"] = mandatsrechte.auskunft(person)
 
     if include_bank:
         data["bankdaten"] = {

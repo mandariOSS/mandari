@@ -29,6 +29,7 @@ from ..models import PERSONENGRUPPEN, SessionEntschaedigungsprofil, SessionPerso
 from ..permissions import SessionViewMixin
 from ..services import entschaedigung_service, mandatskonten
 from ..visibility import meeting_q
+from .mandatsrechte import kontext_der_person
 
 # =============================================================================
 # PERSONS
@@ -86,6 +87,8 @@ class PersonDetailView(SessionViewMixin, DetailView):
         if self.has_permission("manage_users"):
             context["mandatskonto"] = mandatskonten.zeile(person)
             context["darf_einladen"] = befehle_mandatskonten.darf_einladen(self.session_permissions)
+            # Was die Person kraft Mandats sieht, und zugewiesene Einsicht (Issue #761)
+            context.update(kontext_der_person(person))
 
         # Bankdaten nur für Berechtigte entschlüsseln (Sitzungsgeld-Verwaltung)
         context["can_manage_persons"] = self.has_permission("manage_organizations")

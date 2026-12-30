@@ -25,7 +25,13 @@ from typing import Any
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.validators import RegexValidator, URLValidator, validate_email, validate_ipv46_address
+from django.core.validators import (
+    MaxValueValidator,
+    RegexValidator,
+    URLValidator,
+    validate_email,
+    validate_ipv46_address,
+)
 from django.db import models
 from django.utils import timezone
 from django.utils.text import slugify
@@ -508,6 +514,14 @@ class SessionTenant(models.Model):
         verbose_name="Rechte mit Geltungsbereich",
         help_text="Befristete Rollenzuweisungen und Zuweisungen für Körperschaften, Gremien oder Ämter wirken lassen",
     )
+    # Rechte aus dem Mandat (Issue #761) auch über Anwendungen in der nichtöffentlichen Ausgabe (#565): aus, bis die
+    # Verwaltung es erlaubt. Gilt für Mandatskonten ohne Zugang zum Sitzungsdienst.
+    mandate_api_access = models.BooleanField(
+        default=False,
+        db_default=False,
+        verbose_name="Mandatstragende dürfen Anwendungen nutzen",
+        help_text="Mandatskonten rufen ihre Unterlagen auch über freigegebene Anwendungen ab",
+    )
 
     # Ereignisse an die Datendrehscheibe (Issue #533, apps.session.hub_events): leer = wie die Installation
     # (SESSION_EVENTS). DB-Default für den Rückfall per Image.
@@ -803,6 +817,18 @@ class SessionTenant(models.Model):
 # =============================================================================
 
 
+#: Was Personen, die einem Gremium nicht angehören, kraft Mandats davon sehen (Issue #761, ``rechte.mandat``)
+MANDATE_DOCUMENTS = "documents"
+MANDATE_AGENDA = "agenda"
+MANDATE_NONE = "none"
+MANDATE_ACCESS_CHOICES = [
+    ("", "Vorgabe"),
+    (MANDATE_DOCUMENTS, "Tagesordnung und Unterlagen"),
+    (MANDATE_AGENDA, "Nur Ladung und Tagesordnung"),
+    (MANDATE_NONE, "Nichts Nichtöffentliches"),
+]
+
+
 class SessionBody(Mandantenbezug, models.Model):
     """
     Körperschaft im Mandanten: die rechtliche Einheit, deren Gremien tagen (Issue #756).
@@ -886,6 +912,47 @@ class SessionBody(Mandantenbezug, models.Model):
         blank=True,
         default=dict,
         verbose_name="Ortsrecht (Hauptsatzung und Geschäftsordnung)",
+    )
+    # Rechte aus dem Mandat (Issue #761): Regeln je Körperschaft, ausgewertet nur in ``rechte.mandat``. Leer heißt
+    # „Vorgabe“; sie hängt vom Land des Mandanten ab. DB-seitige Defaults für ein älteres Image.
+    mandate_committees = models.CharField(
+        max_length=10,
+        choices=MANDATE_ACCESS_CHOICES,
+        blank=True,
+        default="",
+        db_default="",
+        verbose_name="Mitglieder der Vertretung: Ausschüsse und Hauptausschuss",
+    )
+    mandate_special_committees = models.CharField(
+        max_length=10,
+        choices=MANDATE_ACCESS_CHOICES,
+        blank=True,
+        default="",
+        db_default="",
+        verbose_name="Mitglieder der Vertretung: Ausschüsse nach besonderen Rechtsvorschriften",
+    )
+    mandate_local_councils = models.CharField(
+        max_length=10,
+        choices=MANDATE_ACCESS_CHOICES,
+        blank=True,
+        default="",
+        db_default="",
+        verbose_name="Mitglieder der Vertretung: Ortsräte und Stadtbezirksräte",
+    )
+    mandate_advisory_non_public = models.BooleanField(
+        null=True, blank=True, verbose_name="Beratende Mitglieder und Grundmandat sehen Nichtöffentliches"
+    )
+    mandate_faction_chair = models.BooleanField(
+        null=True, blank=True, verbose_name="Fraktionsvorsitz sieht Gremien, in denen die Fraktion vertreten ist"
+    )
+    mandate_grace_days = models.PositiveSmallIntegerField(
+        null=True, blank=True, validators=[MaxValueValidator(365)], verbose_name="Nachlauf nach Mandatsende (Tage)"
+    )
+    mandate_substitute_days = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        validators=[MaxValueValidator(365)],
+        verbose_name="Vertretungsfall: Tage nach der Sitzung",
     )
     is_active = models.BooleanField(default=True, verbose_name="Aktiv")
     created_at = models.DateTimeField(auto_now_add=True)
@@ -1981,6 +2048,17 @@ class SessionOrganization(Mandantenbezug, models.Model):
         help_text="Datum, Uhrzeit und Gremium erscheinen in der OParl-Schnittstelle und im Bürgerportal, ohne "
         "Tagesordnung, Ort und Unterlagen",
     )
+    # Rechte aus dem Mandat (Issue #761): Abweichung für dieses Gremium von der Regel der Körperschaft. Sie gilt für
+    # alle, die dem Gremium nicht angehören (Mitglieder der Vertretung, Fraktionsvorsitz), nie für seine Mitglieder.
+    mandate_access = models.CharField(
+        max_length=10,
+        choices=MANDATE_ACCESS_CHOICES,
+        blank=True,
+        default="",
+        db_default="",
+        verbose_name="Einsicht für Mandatstragende anderer Gremien",
+        help_text="Was Mitglieder der Vertretung und der Fraktionsvorsitz sehen, wenn sie dem Gremium nicht angehören",
+    )
 
     # Settings
     default_meeting_location = VerschluesseltesTextfeld(
@@ -2395,22 +2473,23 @@ class SessionOrganizationMembership(models.Model):
     ROLE_MUNICIPAL_DIRECTOR = "municipal_director"
     #: Funktionen ohne Stimmrecht nach dem Gesetz – das Häkchen „stimmberechtigt“ gilt für sie nicht
     ROLES_WITHOUT_VOTE = frozenset({ROLE_BASIC_MANDATE, ROLE_CO_OPTED})
+    ROLE_CHOICES = [
+        ("member", "Mitglied"),
+        ("chair", "Vorsitzende/r"),
+        ("deputy_chair", "Stellv. Vorsitzende/r"),
+        ("expert_citizen", "Sachkundige/r Bürger/in"),
+        ("advisor", "Beratendes Mitglied"),
+        (ROLE_HVB, "Hauptverwaltungsbeamtin/-beamter (kraft Amtes)"),
+        (ROLE_HVB_DEPUTY, "Ehrenamtliche Stellvertretung des HVB"),
+        (ROLE_BASIC_MANDATE, "Grundmandat (beratend)"),
+        (ROLE_CO_OPTED, "Hinzugewählt (ohne Stimmrecht)"),
+        (ROLE_LOCAL_MAYOR, "Ortsvorsteher/in"),
+        (ROLE_MUNICIPAL_DIRECTOR, "Gemeindedirektor/in"),
+        ("guest", "Gast"),
+    ]
     role = models.CharField(
         max_length=100,
-        choices=[
-            ("member", "Mitglied"),
-            ("chair", "Vorsitzende/r"),
-            ("deputy_chair", "Stellv. Vorsitzende/r"),
-            ("expert_citizen", "Sachkundige/r Bürger/in"),
-            ("advisor", "Beratendes Mitglied"),
-            (ROLE_HVB, "Hauptverwaltungsbeamtin/-beamter (kraft Amtes)"),
-            (ROLE_HVB_DEPUTY, "Ehrenamtliche Stellvertretung des HVB"),
-            (ROLE_BASIC_MANDATE, "Grundmandat (beratend)"),
-            (ROLE_CO_OPTED, "Hinzugewählt (ohne Stimmrecht)"),
-            (ROLE_LOCAL_MAYOR, "Ortsvorsteher/in"),
-            (ROLE_MUNICIPAL_DIRECTOR, "Gemeindedirektor/in"),
-            ("guest", "Gast"),
-        ],
+        choices=ROLE_CHOICES,
         default="member",
         verbose_name="Funktion",
     )
@@ -3830,6 +3909,16 @@ class SessionPaper(EncryptionMixin, models.Model):
     )
 
     # Ämterstruktur und Mitzeichnung (Issue #81)
+    # Angelegenheit einer Ortschaft (Issue #761, z. B. § 94 NKomVG): Ortsrat und Ortsvorsteher sehen die Unterlage
+    # kraft Mandats, auch wenn sie nicht auf ihrer eigenen Tagesordnung steht
+    local_councils = models.ManyToManyField(
+        SessionOrganization,
+        blank=True,
+        related_name="local_papers",
+        limit_choices_to={"organization_type": SessionOrganization.TYPE_LOCAL_COUNCIL},
+        verbose_name="Betrifft Ortschaft",
+        help_text="Ortsrat bzw. Ortsvorsteherin oder Ortsvorsteher sehen die Unterlage, sobald sie beraten wird",
+    )
     lead_department = models.ForeignKey(
         SessionOrganization,
         on_delete=models.SET_NULL,
@@ -6239,6 +6328,129 @@ class SessionConfidentialAccess(Mandantenbezug, models.Model):
                 ),
                 name="session_confidential_one_grantee",
             ),
+        ]
+
+    def __str__(self) -> str:
+        return str(self.pk)
+
+
+# =============================================================================
+# RECHTE AUS DEM MANDAT (Issue #761)
+# =============================================================================
+
+
+class SessionMandateAccess(Mandantenbezug, models.Model):
+    """
+    Ausdrücklich zugewiesene Einsicht für Personen ohne Mandat (Issue #761), etwa Mitarbeitende einer Fraktion oder
+    Gruppe: einzelne Gremien, immer befristet und nur mit dokumentierter Verpflichtung zur Verschwiegenheit
+    (z. B. § 57 Abs. 4 NKomVG). Ausgewertet nur in ``rechte.mandat``.
+    """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "tenant"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    tenant = models.ForeignKey(
+        SessionTenant, on_delete=models.CASCADE, related_name="mandate_accesses", verbose_name="Mandant"
+    )
+    person = models.ForeignKey(
+        SessionPerson, on_delete=models.CASCADE, related_name="mandate_accesses", verbose_name="Person"
+    )
+    organizations = models.ManyToManyField(SessionOrganization, related_name="mandate_accesses", verbose_name="Gremien")
+    valid_from = models.DateField(verbose_name="Von")
+    valid_until = models.DateField(verbose_name="Bis (einschließlich)")
+    obligation_date = models.DateField(verbose_name="Zur Verschwiegenheit verpflichtet am")
+    obligation_evidence = VerschluesseltesTextfeld(
+        max_length=255,
+        verbose_name="Nachweis der Verpflichtung",
+        help_text="z. B. „Niederschrift der Verpflichtung, abgelegt in der Fraktionsakte“",
+        einzeilig=True,
+    )
+    revoked_at = models.DateTimeField(null=True, blank=True, verbose_name="Aufgehoben am")
+    created_by = models.ForeignKey(
+        SessionUser, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", verbose_name="Zugewiesen von"
+    )
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Zugewiesen am")
+
+    class Meta:
+        db_table = "session_mandate_accesses"
+        verbose_name = "Zugewiesene Einsicht"
+        verbose_name_plural = "Zugewiesene Einsichten"
+        ordering = ["-created_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(valid_until__gte=models.F("valid_from")), name="session_mandate_access_period"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(obligation_date__lte=models.F("valid_from")),
+                name="session_mandate_access_obligation_first",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return str(self.pk)
+
+
+class SessionMandateGrant(models.Model):
+    """
+    Nachweis: Beginn und Ende der Rechte aus einem Mandat (Issue #761), je Besetzung und je Gremium einer zugewiesenen
+    Einsicht eine Zeile. Sie gewährt nichts; welche Rechte gelten, berechnet ``rechte.mandat`` bei jedem Abruf.
+    Der Abgleich (``services.mandatsrechte``) schreibt damit genau einmal ins Prüfprotokoll und als Ereignis.
+    """
+
+    SOURCE_MEMBERSHIP = "mandat"
+    SOURCE_ACCESS = "zuweisung"
+    SOURCE_CHOICES = [(SOURCE_MEMBERSHIP, "Besetzung"), (SOURCE_ACCESS, "Ausdrückliche Zuweisung")]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    tenant = models.ForeignKey(
+        SessionTenant, on_delete=models.CASCADE, related_name="mandate_grants", verbose_name="Mandant"
+    )
+    person = models.ForeignKey(
+        SessionPerson, on_delete=models.CASCADE, related_name="mandate_grants", verbose_name="Person"
+    )
+    account = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="session_mandate_grants",
+        verbose_name="Konto",
+    )
+    source = models.CharField(max_length=10, choices=SOURCE_CHOICES, verbose_name="Quelle")
+    #: Kennung der Besetzung bzw. der zugewiesenen Einsicht; ohne Fremdschlüssel, der Nachweis überlebt sie
+    source_id = models.UUIDField(verbose_name="Kennung der Quelle")
+    organization = models.ForeignKey(
+        SessionOrganization,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="mandate_grants",
+        verbose_name="Gremium",
+    )
+    role = models.CharField(
+        max_length=100,
+        choices=SessionOrganizationMembership.ROLE_CHOICES,
+        blank=True,
+        default="",
+        verbose_name="Funktion",
+    )
+    valid_until = models.DateField(null=True, blank=True, verbose_name="Gilt bis (einschließlich)")
+    started_at = models.DateTimeField(auto_now_add=True, verbose_name="Begonnen am")
+    ended_at = models.DateTimeField(null=True, blank=True, verbose_name="Beendet am")
+
+    class Meta:
+        db_table = "session_mandate_grants"
+        verbose_name = "Recht aus dem Mandat"
+        verbose_name_plural = "Rechte aus dem Mandat"
+        ordering = ["-started_at"]
+        constraints = [
+            # Je Quelle, Gremium und Konto läuft höchstens ein Nachweis: zwei gleichzeitige Abgleiche melden nicht doppelt
+            models.UniqueConstraint(
+                fields=["source", "source_id", "organization", "account"],
+                condition=models.Q(ended_at__isnull=True),
+                name="session_mandate_grant_running",
+            )
         ]
 
     def __str__(self) -> str:

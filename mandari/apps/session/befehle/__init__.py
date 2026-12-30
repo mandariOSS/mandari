@@ -342,6 +342,7 @@ def register() -> None:
         koerperschaften,
         ladung,
         mandatskonten,
+        mandatsrechte,
         mitzeichnung,
         niederschriften,
         nummernkreise,

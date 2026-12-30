@@ -58,6 +58,7 @@ from apps.session.models import (
     SessionFile,
     SessionMeeting,
     SessionOrganization,
+    SessionOrganizationMembership,
     SessionPaper,
     SessionPerson,
     SessionRole,
@@ -383,6 +384,53 @@ class TestPersonOhneRecht:
         session_user.roles.update(can_access_api=True)
         assert abruf(f"{NOE}meeting/{welt['noe_sitzung'].pk}/", raw).status_code == 200
         assert len(protokoll(welt["tenant"])) == 1
+
+
+class TestMandatskonto:
+    """Konto ohne Zugang zum Sitzungsdienst, aber mit verknüpftem Mandat (Issue #761)."""
+
+    def _mandat(self, welt: dict[str, Any], *, freigegeben: bool = True, geladen: bool = True) -> tuple[Any, str]:
+        tenant = welt["tenant"]
+        SessionTenant.objects.filter(pk=tenant.pk).update(mandate_api_access=freigegeben)
+        if geladen:
+            SessionMeeting.objects.filter(tenant=tenant).update(invitation_sent_at=timezone.now() - timedelta(days=1))
+        user = cast(User, UserFactory())  # type: ignore[no-untyped-call]
+        enable_2fa(user)
+        person = SessionPerson.objects.create(tenant=tenant, given_name="Ada", family_name="Mandat", account=user)
+        mandat = SessionOrganizationMembership.objects.create(
+            organization=welt["finanzen"],
+            person=person,
+            role="member",
+            start_date=timezone.localdate() - timedelta(days=30),
+        )
+        return mandat, token_fuer(user)
+
+    def test_ab_werk_gesperrt(self, welt: dict[str, Any]) -> None:
+        assert SessionTenant._meta.get_field("mandate_api_access").get_default() is False
+        _, raw = self._mandat(welt, freigegeben=False)
+        for pfad in ("meetings/", f"meeting/{welt['noe_sitzung'].pk}/", f"file/{welt['anlage_geheim'].pk}/download/"):
+            antwort = abruf(f"{NOE}{pfad}", raw)
+            assert antwort.status_code == 403, pfad
+            assert b"PERSONAL" not in antwort.content
+            privat(antwort)
+        assert protokoll(welt["tenant"]) == []
+
+    def test_freigegeben_nur_das_eigene_gremium(self, welt: dict[str, Any]) -> None:
+        mandat, raw = self._mandat(welt)
+        assert namen(abruf(f"{NOE}meetings/", raw)) == {"Finanzausschuss", "PERSONALSITZUNG"}
+        assert abruf(f"{NOE}meeting/{welt['bau_sitzung'].pk}/", raw).status_code == 404
+        assert abruf(f"{NOE}file/{welt['anlage_geheim'].pk}/download/", raw).status_code == 200
+        assert protokoll(welt["tenant"])
+
+        # Mit dem Mandat endet die Einsicht, ab dem nächsten Abruf mit demselben Token
+        mandat.end_date = timezone.localdate() - timedelta(days=1)
+        mandat.save()
+        assert abruf(f"{NOE}meeting/{welt['noe_sitzung'].pk}/", raw).status_code == 404
+
+    def test_erst_ab_versandter_ladung(self, welt: dict[str, Any]) -> None:
+        _, raw = self._mandat(welt, geladen=False)
+        assert namen(abruf(f"{NOE}meetings/", raw)) == {"Finanzausschuss"}
+        assert abruf(f"{NOE}meeting/{welt['noe_sitzung'].pk}/", raw).status_code == 404
 
 
 class TestGeltungsbereichUndVertretung:

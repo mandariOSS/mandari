@@ -6,8 +6,8 @@ Die Einstellungsseiten stehen unter sechs Reitern (wie Work, Issue #951: höchst
 Seiten zeigt sie als Unterpunkte:
 
 - **Allgemein**: Übersicht mit Mandant und Kontakt, Anmeldesicherheit, Erinnerungen, Bürgerportal und OParl-Schnittstelle
-- **Benutzer und Rechte**: Benutzer (mit Einladen), Mandatskonten (Issue #1899), Rollen und Rechte, Vertretungen,
-  Vier-Augen-Prinzip
+- **Benutzer und Rechte**: Benutzer (mit Einladen), Mandatskonten (Issue #1899), Mandatsrechte (Issue #761), Rollen und
+  Rechte, Vertretungen, Vier-Augen-Prinzip
 - **Sitzungen**: Sitzungsformate und Landesprofil (mit Ortsrecht je Körperschaft), Körperschaften, Wahlperioden,
   Textbausteine und Standard-TOPs
 - **Vorlagen**: Vorlagenarten, Hausvorlagen (Issue #150), Nummernkreise, Mitzeichnung und Ämter
@@ -61,6 +61,7 @@ REITER: tuple[Reiter, ...] = (
         (
             Seite("benutzer", "Benutzer", "users", USERS),
             Seite("mandatskonten", "Mandatskonten", "settings_mandate_accounts", USERS),
+            Seite("mandatsrechte", "Mandatsrechte", "settings_mandate_rules", SETTINGS),
             Seite("rollen", "Rollen und Rechte", "settings_roles", USERS),
             Seite("vertretungen", "Vertretungen", "settings_delegations", USERS),
             Seite("vier_augen", "Vier-Augen-Prinzip", "settings_four_eyes", SETTINGS),
