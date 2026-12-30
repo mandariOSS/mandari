@@ -156,7 +156,10 @@ class AblageDokumentOut(Schema):
     fassung: int = Field(description="Nummer der aktuellen Fassung")
     dokumentart: str = Field(description="vorlage, anlage, einladung, niederschrift, beschlussauszug, …")
     status: Literal["entwurf", "endgueltig"]
-    vertraulichkeit: Literal["oeffentlich", "nichtoeffentlich", "vertraulich"]
+    vertraulichkeit: Literal["oeffentlich", "nichtoeffentlich"]
+    vertraulich: bool = Field(
+        False, description="Nur ein benannter Kreis darf das Dokument sehen; vertraulichkeit ist dann nichtoeffentlich"
+    )
     aufbewahrung_jahre: int | None = Field(None, description="Aufbewahrungsfrist (Dokument, sonst Akte, sonst Plan)")
     fuehrung: Literal["mandari", "uebergabe", "dms"] = Field(
         description="mandari führt, Übergabe an das DMS läuft, oder das Original liegt im DMS"
@@ -366,7 +369,7 @@ def _dokument(
     regelwerk: akten.Regelwerk,
     pruefsummen: dict[UUID, str],
 ) -> dict[str, Any]:
-    tenant = datei.tenant
+    tenant, stufe = datei.tenant, akten.vertraulichkeit(datei)
     return {
         "id": datei.pk,
         "akte": akte.pk if akte is not None else None,
@@ -377,7 +380,9 @@ def _dokument(
         "fassung": datei.version,
         "dokumentart": akten.dokumentart(datei),
         "status": akten.status(datei),
-        "vertraulichkeit": akten.vertraulichkeit(datei),
+        # Kein neuer Wert in vertraulichkeit: Anwendungen, die „vertraulich“ nicht kennen, behandeln es wie nichtöffentlich
+        "vertraulichkeit": "oeffentlich" if stufe == "oeffentlich" else "nichtoeffentlich",
+        "vertraulich": stufe == "vertraulich",
         "aufbewahrung_jahre": regelwerk.aufbewahrung(akte, datei) if akte is not None else datei.aufbewahrung_jahre,
         "fuehrung": datei.fuehrung,
         "dms_kennung": datei.dms_kennung or None,

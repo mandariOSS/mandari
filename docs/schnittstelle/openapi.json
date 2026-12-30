@@ -55844,11 +55844,16 @@
           "vertraulichkeit": {
             "enum": [
               "oeffentlich",
-              "nichtoeffentlich",
-              "vertraulich"
+              "nichtoeffentlich"
             ],
             "title": "Vertraulichkeit",
             "type": "string"
+          },
+          "vertraulich": {
+            "default": false,
+            "description": "Nur ein benannter Kreis darf das Dokument sehen; vertraulichkeit ist dann nichtoeffentlich",
+            "title": "Vertraulich",
+            "type": "boolean"
           },
           "aufbewahrung_jahre": {
             "anyOf": [

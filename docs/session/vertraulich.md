@@ -60,6 +60,9 @@ Zwei Stellen führen den vollständigen Bestand, weil sie sonst unvollständig w
 Angabe „vertraulich“, und der [Gesamtexport](../EXPORTFORMAT.md) der Kommune. Den Zugriff im DMS regelt das DMS; wer
 Vertrauliches ablegt, richtet dort die passenden Rechte ein.
 
+Anwendungen, die Dokumente über die Schnittstelle der Ablage abholen, sehen `"vertraulich": true`; `vertraulichkeit` steht
+dann auf `nichtoeffentlich`, damit auch Anwendungen richtig handeln, die das neue Feld noch nicht kennen.
+
 ## Wenn niemand mehr herankommt
 
 Einstellungen › Datenschutz und Zugänge › **Vertrauliches** zeigt der Administration alle vertraulichen Unterlagen mit
