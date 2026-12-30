@@ -21,6 +21,7 @@ from apps.session.models import (
     SessionAttendanceDisruption,
     SessionBody,
     SessionConsultation,
+    SessionDocumentTemplate,
     SessionEntschaedigungsprofil,
     SessionEntschaedigungsregel,
     SessionFile,
@@ -494,6 +495,20 @@ post_delete.connect(
     meeting_package_post_delete,
     sender=SessionMeetingPackage,
     dispatch_uid="session_meeting_package_files_post_delete",
+)
+
+
+def document_template_post_delete(sender: Any, instance: Any, **kwargs: Any) -> None:
+    """Word-Hausvorlage (Issue #1902): Die Datei geht mit ihrer Zeile, auch mit Körperschaft oder Mandant."""
+    if instance.file:
+        name, storage = instance.file.name, instance.file.storage
+        transaction.on_commit(lambda: storage.delete(name))
+
+
+post_delete.connect(
+    document_template_post_delete,
+    sender=SessionDocumentTemplate,
+    dispatch_uid="session_document_template_file_post_delete",
 )
 
 

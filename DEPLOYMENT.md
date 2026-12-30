@@ -1054,6 +1054,11 @@ GOTENBERG_URL=http://gotenberg:3000
 # GOTENBERG_MEM_LIMIT=1g
 ```
 
+Das Image enthält auch LibreOffice. Damit gibt der Sitzungsdienst Einladungen, Niederschriften und Beschlussauszüge
+aus der eigenen Word-Vorlage der Verwaltung als PDF aus (Issue #1902, `docs/session/hausvorlagen.md`). LibreOffice
+startet bei der ersten Umwandlung und endet nach zehn Minuten ohne Auftrag. Beide zusammen brauchten in der Messung
+rund 250 MB. Mit dem kleineren Image `gotenberg/gotenberg:<Version>-chromium` bleiben diese PDFs im Layout von mandari.
+
 Der Dienst bekommt alle Dateien mit und lädt nichts von außen (`--chromium-allow-list` nur für die hochgeladenen
 Dateien). Ohne `GOTENBERG_URL` oder bei einem Fehler entsteht das PDF wie bisher (xhtml2pdf). Bei mehreren Servern
 läuft Gotenberg auf den web-Servern. Worker auf einem anderen Server erreichen ihn nur über eine Freigabe im privaten

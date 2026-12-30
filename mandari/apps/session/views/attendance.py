@@ -13,7 +13,7 @@ from typing import Any
 
 from django import forms
 from django.contrib import messages
-from django.http import Http404
+from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.views import View
 
@@ -22,7 +22,7 @@ from apps.common.params import uuid_param
 from ..befehle import ausfuehren, ladung
 from ..models import SessionAttendance, SessionAttendanceDisruption, SessionMeeting, SessionPerson
 from ..permissions import SessionViewMixin
-from ..services import participation_service, protocol_lock
+from ..services import anwesenheitsliste, participation_service, protocol_lock
 from ..visibility import meeting_q
 
 #: Meldung, wenn in einer Präsenzsitzung jemand zugeschaltet werden soll (Issue #139)
@@ -77,6 +77,20 @@ def _locked(view, meeting):
         return None
     messages.error(view.request, protocol_lock.MESSAGE_ATTENDANCE)
     return _done(view, meeting)
+
+
+class AttendanceListPdfView(SessionViewMixin, View):
+    """Anwesenheits- und Unterschriftenliste zum Ausdrucken (Issue #1902)."""
+
+    permission_required = "manage_attendance"
+    http_method_names = ["get"]
+
+    def get(self, request: HttpRequest, tenant_slug: str, meeting_id: Any) -> HttpResponse:
+        antwort = HttpResponse(
+            anwesenheitsliste.als_pdf(_get_meeting(self, meeting_id)), content_type="application/pdf"
+        )
+        antwort["Content-Disposition"] = 'inline; filename="anwesenheitsliste.pdf"'
+        return antwort
 
 
 class AttendanceGenerateView(SessionViewMixin, View):

@@ -41,6 +41,7 @@ implementation_choices, session_tenant, request.
         </div>
         <div class="flex flex-wrap items-start gap-x-4 gap-y-1 text-sm md:justify-end">
             <c-ui.textlink href="{% url 'session:resolution_extract_pdf' tenant_slug=tenant_slug item_id=item.id %}" class="inline-flex items-center gap-1 min-h-8"><i data-lucide="file-down" class="w-4 h-4" aria-hidden="true"></i>Auszug (PDF)</c-ui.textlink>
+            <c-ui.textlink href="{% url 'session:resolution_extract_pdf' tenant_slug=tenant_slug item_id=item.id %}?format=word" class="inline-flex items-center min-h-8" aria-label="Auszug als Word-Datei">Word</c-ui.textlink>
             {% if can_manage %}
             <c-ui.text-button dicht @click="bearbeiten = !bearbeiten" ::aria-expanded="bearbeiten.toString()" aria-expanded="false" aria-controls="beschluss-{{ item.id }}">
                 Bearbeiten<span class="sr-only">: TOP {{ item.number }}, {{ item.meeting.name }}</span>

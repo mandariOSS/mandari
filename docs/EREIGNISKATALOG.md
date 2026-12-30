@@ -147,6 +147,8 @@ die diese Person nennen, im Journal geleert.
 | `session.device_grant.pay` | Befehl | 1 | `apps.session` | intern | Zuschuss als ausgezahlt markieren |
 | `session.dms_connection.check` | Befehl | 1 | `apps.session` | intern | Anbindung an das DMS prüfen |
 | `session.dms_connection.configure` | Befehl | 1 | `apps.session` | intern | Anbindung an das DMS einrichten |
+| `session.documenttemplate.delete` | Befehl | 1 | `apps.session` | intern | Word-Hausvorlage entfernen |
+| `session.documenttemplate.save` | Befehl | 1 | `apps.session` | intern | Word-Hausvorlage hinterlegen |
 | `session.faction_meeting.delete` | Befehl | 1 | `apps.session` | intern | Fraktionssitzung löschen |
 | `session.faction_meeting.recognize` | Befehl | 1 | `apps.session` | intern | Fraktionssitzung anerkennen |
 | `session.faction_meeting.reject` | Befehl | 1 | `apps.session` | intern | Fraktionssitzung ablehnen |
@@ -5317,6 +5319,59 @@ Beispiel 1:
   "open_url": "https://dms.example.org/dokument/{id}",
   "user": "mandari",
   "password": "geheim"
+}
+```
+
+### session.documenttemplate.delete v1
+
+**Word-Hausvorlage entfernen.** Die eigene Word-Vorlage eines Dokuments wird entfernt; danach gilt wieder das Layout von mandari. Ohne hinterlegte Vorlage 404. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.documenttemplate.delete/v1.json`](../mandari/hub/contracts/schemas/session.documenttemplate.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `kind` | ja | Code: `invitation`, `protocol`, `resolution_extract` | Einladung, Niederschrift oder Beschlussauszug. |
+| `body` | nein | Zeichenkette (uuid) | Kennung der Körperschaft, deren Gremien die Vorlage gilt; ohne Angabe die Standardkörperschaft. |
+
+Beispiel 1:
+
+```json
+{
+  "kind": "invitation"
+}
+```
+
+### session.documenttemplate.save v1
+
+**Word-Hausvorlage hinterlegen.** Eine Word-Datei (.docx) mit Platzhaltern in geschweiften Klammern wird zum Layout von Einladung, Niederschrift oder Beschlussauszug einer Körperschaft; sie ersetzt die bisherige. Unbekannte oder fehlende Platzhalter, Makros, eingebettete Dateien, verknüpfte Bilder, Kommentare und nachverfolgte Änderungen lehnt der Befehl mit 422 ab, jeder Grund als Satz in detail. Die Quittung nennt in data.warnings, wie viele empfohlene Platzhalter fehlen. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.documenttemplate.save/v1.json`](../mandari/hub/contracts/schemas/session.documenttemplate.save/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `kind` | ja | Code: `invitation`, `protocol`, `resolution_extract` | Einladung, Niederschrift oder Beschlussauszug. |
+| `body` | nein | Zeichenkette (uuid) | Kennung der Körperschaft, deren Gremien die Vorlage gilt; ohne Angabe die Standardkörperschaft. |
+| `upload` | ja, Inhalt | Objekt | Name, Größe in Bytes und SHA-256 (hexadezimal) der Datei. Die Datei selbst geht als Anlage des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data; ohne Datei 422. Geprüft werden Größe und Hash, Dateityp, Höchstgröße und Virenscan. |
+| `upload.name` | ja | Zeichenkette (höchstens 255 Zeichen) |  |
+| `upload.size` | ja | Ganzzahl (0 bis …) |  |
+| `upload.sha256` | ja | Zeichenkette (Muster `^[0-9a-f]{64}$`) |  |
+
+Beispiel 1:
+
+```json
+{
+  "kind": "invitation",
+  "upload": {
+    "name": "Einladung Musterstadt.docx",
+    "size": 48213,
+    "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+  }
 }
 ```
 

@@ -300,6 +300,8 @@ BEFEHLE = [
     "session.protocol_approval.configure",
     "session.delegation.create",
     "session.delegation.revoke",
+    "session.documenttemplate.save",
+    "session.documenttemplate.delete",
     "session.file.upload",
     "session.file.update",
     "session.file.replace",

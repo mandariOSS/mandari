@@ -64,6 +64,9 @@ spec:
             # Kein Abruf fremder Adressen über den Dienst: weder Rückruf (webhook) noch downloadFrom
             - --webhook-disable
             - --api-disable-download-from
+            # LibreOffice (Word-Hausvorlagen, Issue #1902) nach zehn Minuten ohne Auftrag beenden, ohne Netzzugriff
+            - --libreoffice-idle-shutdown-timeout=10m
+            - --libreoffice-outbound-deny=all
             - --log-level=warn
           ports:
             - name: http

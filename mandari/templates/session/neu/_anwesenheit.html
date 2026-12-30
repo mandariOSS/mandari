@@ -11,9 +11,12 @@ Seite nach (gremiensitzung.<sitzung>); eine Auswahl mit dem Fokus und ungespeich
                    data-echtzeit="gremiensitzung.{{ meeting.id }}" data-echtzeit-seite="1">
     {% if attendance_can_manage %}
     <c-slot name="link">
+        <span class="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <c-ui.textlink href="{% url 'session:attendance_list_pdf' tenant_slug=tenant_slug meeting_id=meeting.id %}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 min-h-8" data-testid="anwesenheitsliste-pdf"><i data-lucide="printer" class="w-4 h-4" aria-hidden="true"></i>Unterschriftenliste</c-ui.textlink>
         <button type="submit" form="anwesenheit-erzeugen" class="inline-flex items-center gap-1 min-h-8 font-medium text-primary-700 dark:text-primary-300 hover:underline underline-offset-4">
             <i data-lucide="user-plus" class="w-4 h-4" aria-hidden="true"></i>{% if attendances %}Besetzung nachziehen{% else %}Liste aus Besetzung erzeugen{% endif %}
         </button>
+        </span>
     </c-slot>
     {% endif %}
     {% if attendance_can_manage %}

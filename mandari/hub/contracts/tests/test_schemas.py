@@ -657,6 +657,8 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "work.change_request.withdraw": (COMMAND, "apps.work", frozenset({PB})),
     "work.change_request.approve": (COMMAND, "apps.work", frozenset({PB})),
     "work.change_request.reject": (COMMAND, "apps.work", frozenset({PB})),
+    "session.documenttemplate.save": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.documenttemplate.delete": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.housetemplate.create": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.housetemplate.delete": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.housetemplate.update": (COMMAND, "apps.session", frozenset({INTERN})),
@@ -829,6 +831,7 @@ INHALTSFELDER: dict[str, list[str]] = {
     "session.cosignature.sign": ["#/properties/comment"],
     "session.cosignature.reject": ["#/properties/comment"],
     "session.file.upload": ["#/properties/upload"],
+    "session.documenttemplate.save": ["#/properties/upload"],
     # Ablage (Issue #154)
     "session.file_plan.create": ["#/properties/kennzeichen", "#/properties/titel"],
     "session.file_plan.update": ["#/properties/kennzeichen", "#/properties/titel"],
@@ -1233,6 +1236,11 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
     "session.cosignature.sign": {"#/properties/comment": 5000},
     "session.cosignature.reject": {"#/properties/comment": 5000},
     "session.file.upload": {
+        "#/properties/upload/properties/name": 255,
+        "#/properties/upload/properties/size": None,
+        "#/properties/upload/properties/sha256": None,
+    },
+    "session.documenttemplate.save": {
         "#/properties/upload/properties/name": 255,
         "#/properties/upload/properties/size": None,
         "#/properties/upload/properties/sha256": None,

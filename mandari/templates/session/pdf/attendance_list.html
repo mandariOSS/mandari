@@ -1,0 +1,50 @@
+{% extends "session/pdf/base_pdf.html" %}
+{% comment %}
+Anwesenheits- und Unterschriftenliste einer Sitzung (Issue #1902): je Gruppe eine Tabelle mit Platz für Unterschrift,
+Kommen und Gehen; der Tabellenkopf wiederholt sich auf jeder Seite. Ab der zweiten Gruppe bleibt die Überschrift bei
+ihrer Tabelle; die erste beginnt immer oben, auch wenn sie über mehrere Seiten geht. Kontext: services/anwesenheitsliste.py.
+{% endcomment %}
+
+{% block extra_style %}
+    table.liste { width: 100%; border-collapse: collapse; margin-top: 2pt; }
+    table.liste th { font-size: 9pt; font-weight: bold; text-align: left; padding: 3pt 4pt; border: 0.5pt solid #888888; background-color: #f1f1f1; }
+    table.liste td { font-size: 10pt; height: 10.5mm; padding: 2pt 4pt 1pt 4pt; border: 0.5pt solid #888888; vertical-align: top; }
+    .angabe { width: 22mm; }
+    table.liste th.name { width: 65mm; }
+    table.liste th.zeit { width: 18mm; }
+    .klein { font-size: 8pt; color: #444444; }
+    h2.folgt { -pdf-keep-with-next: true; }
+{% endblock %}
+
+{% block content %}
+<h1>Anwesenheitsliste</h1>
+<table class="meta-table">
+    <tr><td class="angabe"><strong>Sitzung:</strong></td><td>{{ meeting.name }}</td></tr>
+    <tr><td><strong>Gremium:</strong></td><td>{{ meeting.organizations_label }}</td></tr>
+    <tr><td><strong>Termin:</strong></td><td>{{ meeting.start|date:"l, d.m.Y, H:i" }} Uhr</td></tr>
+    {% if meeting.location or meeting.room %}<tr><td><strong>Ort:</strong></td><td>{{ meeting.location }}{% if meeting.location and meeting.room %}, {% endif %}{{ meeting.room }}</td></tr>{% endif %}
+</table>
+
+{% for gruppe in gruppen %}
+<h2{% if not forloop.first %} class="folgt"{% endif %}>{{ gruppe.titel }}</h2>
+<table class="liste" repeat="1">
+    <tr>
+        <th class="name">Name</th>
+        <th>Unterschrift</th>
+        <th class="zeit">Kommen</th>
+        <th class="zeit">Gehen</th>
+    </tr>
+    {% for zeile in gruppe.zeilen %}
+    <tr>
+        <td>{{ zeile.name }}{% if zeile.funktion or zeile.vermerk %}<br><span class="klein">{{ zeile.funktion }}{% if zeile.funktion and zeile.vermerk %}, {% endif %}{{ zeile.vermerk }}</span>{% endif %}</td>
+        <td>{% if zeile.zugeschaltet %}<span class="klein">zugeschaltet</span>{% else %}&nbsp;{% endif %}</td>
+        <td>{{ zeile.kommen|date:"H:i"|default:"&nbsp;" }}</td>
+        <td>{{ zeile.gehen|date:"H:i"|default:"&nbsp;" }}</td>
+    </tr>
+    {% endfor %}
+    {% for _ in gruppe.frei %}
+    <tr><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td></tr>
+    {% endfor %}
+</table>
+{% endfor %}
+{% endblock %}

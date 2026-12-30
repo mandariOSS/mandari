@@ -37,7 +37,7 @@ from apps.session.models import (
     SessionTenant,
 )
 from apps.session.rechte.kreis import Kreis, kreis_von
-from apps.session.services import agenda_service, four_eyes_service, voting_service
+from apps.session.services import agenda_service, dokumentvorlagen, four_eyes_service, voting_service
 
 logger = logging.getLogger(__name__)
 
@@ -510,15 +510,29 @@ def correction_notes(
 
 
 def build_protocol_pdf(
-    protocol: SessionProtocol,
-    *,
-    internal: bool,
-    permissions: Any = None,
-    umwandler: Callable[[str], bytes] | None = None,
-    kreis: Kreis | None = None,
+    protocol: SessionProtocol, *, umwandler: Callable[[str], bytes] | None = None, **angaben: Any
 ) -> bytes:
     """
-    Niederschrift-PDF erzeugen.
+    Niederschrift-PDF: aus der Hausvorlage der Körperschaft (Issue #1902), sonst im Layout von mandari. ``umwandler``
+    setzt das HTML statt ``html_to_pdf``, etwa als PDF/A für das Archiv, und damit immer im Layout von mandari. Weitere
+    Angaben wie bei :func:`protokoll_kontext`.
+    """
+    context = protokoll_kontext(protocol, **angaben)
+    if umwandler is None and (pdf := dokumentvorlagen.als_pdf(dokumentvorlagen.NIEDERSCHRIFT, context)) is not None:
+        return pdf
+    return (umwandler or html_to_pdf)(render_to_string("session/pdf/protocol.html", context))
+
+
+def build_protocol_docx(protocol: SessionProtocol, **angaben: Any) -> bytes:
+    """Niederschrift als Word-Datei (Issue #1902); Angaben wie bei :func:`protokoll_kontext`."""
+    return dokumentvorlagen.als_word(dokumentvorlagen.NIEDERSCHRIFT, protokoll_kontext(protocol, **angaben))
+
+
+def protokoll_kontext(
+    protocol: SessionProtocol, *, internal: bool, permissions: Any = None, kreis: Kreis | None = None
+) -> dict[str, Any]:
+    """
+    Inhalt der Niederschrift für PDF und Word: Was hier fehlt, steht in keiner Fassung.
 
     Args:
         protocol: das Protokoll
@@ -526,12 +540,11 @@ def build_protocol_pdf(
                   False = Ö-Fassung (NÖ-Inhalte erscheinen niemals; nichts wird entschlüsselt)
         permissions: Rechte der abrufenden Person; eine nichtöffentliche Vorlage nennt auch die
             interne Fassung nur mit dem NÖ-Recht für Vorlagen (wie Beschlussauszug und Tagesordnung)
-        umwandler: setzt das HTML statt ``html_to_pdf``, etwa als PDF/A für das Archiv
         kreis: wessen vertrauliche TOPs mit Inhalt dastehen (Issue #774); ohne Angabe die der abrufenden Person
             (``permissions``), ohne beide nur Platzhalter. Die Ablage übergibt ``kreis.ALLE``.
 
     Returns:
-        bytes: PDF-Inhalt
+        dict: Kontext der Vorlage ``session/pdf/protocol.html``
     """
     from apps.session.oparl_publication import UNVEROEFFENTLICHT
     from apps.session.visibility import paper_visible
@@ -565,7 +578,7 @@ def build_protocol_pdf(
                 add_votes(sub)
         return items
 
-    context = {
+    return {
         "tenant": tenant,
         "meeting": meeting,
         "protocol": protocol,
@@ -581,5 +594,3 @@ def build_protocol_pdf(
         "generated_at": timezone.localtime(),
         "address_lines": [line for line in (tenant.address or "").splitlines() if line.strip()],
     }
-    html = render_to_string("session/pdf/protocol.html", context)
-    return (umwandler or html_to_pdf)(html)

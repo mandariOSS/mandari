@@ -19,6 +19,7 @@ from .views import anmeldedienst as anmeldedienst_views
 from .views import approvals as approval_views
 from .views import bodies as body_views
 from .views import cockpit as cockpit_views
+from .views import dokumentvorlagen as dokumentvorlagen_views
 from .views import entschaedigung as entschaedigung_views
 from .views import finanzverfahren as finanzverfahren_views
 from .views import gesamtexport as gesamtexport_views
@@ -1069,6 +1070,27 @@ urlpatterns = [
         vorlagen_einstellungen_views.HouseTemplatePreviewView.as_view(),
         name="settings_house_template_preview",
     ),
+    # Word-Vorlagen für Einladung, Niederschrift und Beschlussauszug (Issue #1902)
+    path(
+        "<slug:tenant_slug>/settings/hausvorlagen/dokumente/<slug:art>/",
+        dokumentvorlagen_views.DocumentTemplateView.as_view(),
+        name="settings_document_template",
+    ),
+    path(
+        "<slug:tenant_slug>/settings/hausvorlagen/dokumente/<slug:art>/datei/",
+        dokumentvorlagen_views.DocumentTemplateFileView.as_view(),
+        name="settings_document_template_file",
+    ),
+    path(
+        "<slug:tenant_slug>/settings/hausvorlagen/dokumente/<slug:art>/vorschau/",
+        dokumentvorlagen_views.DocumentTemplatePreviewView.as_view(),
+        name="settings_document_template_preview",
+    ),
+    path(
+        "<slug:tenant_slug>/settings/hausvorlagen/dokumente/<slug:art>/entfernen/",
+        dokumentvorlagen_views.DocumentTemplateDeleteView.as_view(),
+        name="settings_document_template_delete",
+    ),
     # Textbausteine und Standard-TOPs (Issue #85)
     path(
         "<slug:tenant_slug>/settings/textblocks/",
@@ -1243,6 +1265,11 @@ urlpatterns = [
         name="file_content_purge",
     ),
     # Anwesenheit (Issue #30)
+    path(
+        "<slug:tenant_slug>/meetings/<uuid:meeting_id>/anwesenheitsliste.pdf",
+        views.AttendanceListPdfView.as_view(),
+        name="attendance_list_pdf",
+    ),
     path(
         "<slug:tenant_slug>/meetings/<uuid:meeting_id>/attendance/generate/",
         views.AttendanceGenerateView.as_view(),

@@ -1,0 +1,104 @@
+{% extends "session/base_session.html" %}
+{% load befehle %}
+{% comment %}
+Einstellungen › Vorlagen › Hausvorlagen › Einladung, Niederschrift oder Beschlussauszug (Issue #1902): eigenes
+Word-Dokument als Layout. Oben der Stand mit Hochladen und Vorschau, darunter die Platzhalter. Ohne eigene Vorlage
+beginnt man mit dem Muster. Bei mehreren Körperschaften gilt die Vorlage für die gewählte.
+Kontext: DocumentTemplateView (apps/session/views/dokumentvorlagen.py).
+{% endcomment %}
+
+{% block page_title %}{{ art.titel }}: Vorlage{% endblock %}
+
+{% block session_header %}
+<c-rahmen.kopfband titel="Vorlage: {{ art.titel }}" text="Laden Sie Ihr eigenes Word-Dokument mit Platzhaltern hoch. mandari setzt die Angaben der Sitzung ein und gibt das Dokument als Word und PDF aus." dicht>
+    <c-slot name="oben"><c-insight.zurueck href="{% url 'session:settings_house_templates' tenant_slug=tenant_slug %}">Hausvorlagen</c-insight.zurueck></c-slot>
+</c-rahmen.kopfband>
+{% include "session/neu/einstellungen/_reiter.html" %}
+{% endblock %}
+
+{% block page_content %}
+<div class="lg:flex lg:gap-6">
+    {% include "session/neu/einstellungen/_unterpunkte.html" %}
+    <div class="min-w-0 flex-1 max-w-4xl space-y-4">
+        {% if koerperschaften|length > 1 %}
+        <form method="get" data-testid="dokumentvorlage-koerperschaft">
+            <c-form.select name="koerperschaft" id="koerperschaft" label="Körperschaft" class="max-w-sm" dicht data-autosubmit>
+                {% for eintrag in koerperschaften %}<option value="{{ eintrag.slug }}"{% if eintrag.pk == body.pk %} selected{% endif %}>{{ eintrag.name }}</option>{% endfor %}
+            </c-form.select>
+        </form>
+        {% endif %}
+
+        <c-rahmen.abschnitt titel="Eigene Vorlage" titel_id="vorlage-titel" data-testid="dokumentvorlage">
+            {% if vorlage %}
+            <div class="mt-3 flex flex-wrap items-start justify-between gap-x-6 gap-y-1">
+                <div class="min-w-0 flex-1 basis-64">
+                    <p class="text-sm font-medium text-foreground wrap-break-word">{{ vorlage.name }}</p>
+                    <p class="text-[0.8125rem] text-muted-foreground">Hochgeladen am <span class="tabular-nums">{{ vorlage.updated_at|date:"d.m.Y" }}</span>{% if vorlage.uploaded_by %} von {{ vorlage.uploaded_by.user.get_display_name }}{% endif %}</p>
+                </div>
+                <div class="flex shrink-0 items-center gap-1 text-muted-foreground">
+                    <c-ui.symbolknopf href="{{ url_datei }}" icon="download" titel="Herunterladen" label="{{ vorlage.name }} herunterladen" />
+                    <form method="post" action="{{ url_entfernen }}" data-confirm="Eigene Vorlage entfernen? Neue Dokumente erscheinen danach wieder im Layout von mandari.">
+                        {% csrf_token %}
+                        {% idempotenzschluessel %}
+                        <c-ui.symbolknopf type="submit" icon="trash-2" titel="Entfernen" label="Eigene Vorlage entfernen" ton="gefahr" />
+                    </form>
+                </div>
+            </div>
+            {% if hinweise %}
+            <div class="mt-3 space-y-1 text-[0.8125rem] text-amber-800 dark:text-amber-300" data-testid="dokumentvorlage-hinweise">
+                {% for hinweis in hinweise %}<p>{{ hinweis }}</p>{% endfor %}
+            </div>
+            {% endif %}
+            {% else %}
+            <c-rahmen.satz>Noch keine eigene Vorlage; das Dokument erscheint im Layout von mandari. Am schnellsten geht es mit dem <c-ui.textlink href="{{ url_muster }}">Muster in Word</c-ui.textlink>: Briefkopf und Schrift anpassen, wieder hochladen.</c-rahmen.satz>
+            {% endif %}
+
+            <form method="post" enctype="multipart/form-data" class="mt-4" data-testid="dokumentvorlage-hochladen">
+                {% csrf_token %}
+                {% idempotenzschluessel %}
+                <label for="vorlage-datei" class="block text-sm font-medium text-foreground">{% if vorlage %}Durch eine neue Fassung ersetzen{% else %}Word-Datei hochladen{% endif %}</label>
+                <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-2">
+                    <input type="file" name="datei" id="vorlage-datei" required accept=".docx"{% if fehler %} aria-invalid="true" aria-describedby="vorlage-fehler"{% endif %}
+                           class="min-w-0 max-w-full text-sm text-gray-700 dark:text-gray-300 file:mr-3 file:h-8 file:px-3 file:rounded-md file:border file:border-solid file:border-gray-300 dark:file:border-gray-700 file:bg-band-hell file:text-sm file:font-medium file:text-gray-800 dark:file:text-gray-200">
+                    <c-ui.button type="submit" size="sm" icon="upload">Hochladen</c-ui.button>
+                </div>
+                {% if fehler %}
+                <div id="vorlage-fehler" role="alert" class="mt-2 space-y-1 text-sm text-red-700 dark:text-red-400" data-testid="dokumentvorlage-fehler">
+                    <p class="font-medium">Die Datei wurde nicht übernommen.</p>
+                    {% for satz in fehler %}<p>{{ satz }}</p>{% endfor %}
+                </div>
+                {% endif %}
+            </form>
+
+            <div class="mt-4 flex flex-wrap items-center gap-2">
+                {% if pdf_dienst %}<c-ui.button variant="secondary" size="sm" icon="eye" href="{{ url_pdf }}" target="_blank" rel="noopener">Vorschau als PDF</c-ui.button>{% endif %}
+                <c-ui.button variant="secondary" size="sm" icon="file-text" href="{{ url_word }}">Vorschau in Word</c-ui.button>
+                {% if vorlage %}<c-ui.button variant="secondary" size="sm" icon="file-down" href="{{ url_muster }}">Muster herunterladen</c-ui.button>{% endif %}
+            </div>
+            {% if not pdf_dienst %}
+            <p class="mt-2 text-[0.8125rem] text-muted-foreground" data-testid="dokumentvorlage-ohne-pdf">Auf dieser Installation fehlt der PDF-Dienst. Ihre Vorlage gilt für die Ausgabe in Word, PDFs bleiben im Layout von mandari.</p>
+            {% endif %}
+        </c-rahmen.abschnitt>
+
+        <c-rahmen.abschnitt titel="Platzhalter" titel_id="platzhalter-titel" text="Schreiben Sie die Namen in geschweiften Klammern an die gewünschte Stelle, etwa {sitzung_datum}. Schrift und Größe übernimmt mandari aus dem Dokument. Zeilen ohne Angabe entfallen." data-testid="dokumentvorlage-platzhalter">
+            {% for titel, text, platzhalter in gruppen %}
+            <h3 id="gruppe-{{ forloop.counter }}" class="mt-4 text-sm font-semibold text-foreground">{{ titel }}</h3>
+            {% if text %}<p class="mt-1 max-w-prose text-sm text-muted-foreground">{{ text }}</p>{% endif %}
+            <div class="mt-1 overflow-x-auto"><table class="w-full text-sm" aria-labelledby="gruppe-{{ forloop.counter }}">
+                <thead class="text-left text-[0.8125rem] text-muted-foreground">
+                    <tr><th scope="col" class="w-36 sm:w-56 py-1.5 pr-3 font-medium">Platzhalter</th><th scope="col" class="py-1.5 font-medium">Inhalt</th></tr>
+                </thead>
+                <tbody class="divide-y divide-gray-200 dark:divide-gray-700">
+                    {% for eintrag in platzhalter %}
+                    <tr>
+                        <th scope="row" class="py-1.5 pr-3 text-left align-top font-mono text-[0.8125rem] font-normal text-foreground">{{ '{' }}{{ eintrag.schluessel }}{{ '}' }}</th>
+                        <td class="py-1.5 align-top text-foreground">{{ eintrag.titel }}{% if eintrag.pflicht %} <span class="text-muted-foreground">(muss vorkommen)</span>{% endif %}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table></div>
+            {% endfor %}
+        </c-rahmen.abschnitt>
+    </div>
+</div>
+{% endblock %}

@@ -3691,6 +3691,62 @@ class SessionHouseTemplate(Mandantenbezug, models.Model):
         return str(self.name)
 
 
+class SessionDocumentTemplate(Mandantenbezug, models.Model):
+    """
+    Word-Hausvorlage für Einladung, Niederschrift oder Beschlussauszug (Issue #1902), je Körperschaft und Art höchstens
+    eine. Ohne sie gilt das Layout von mandari (``services/dokumentvorlagen.py``).
+    """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "tenant"
+
+    KIND_CHOICES = [
+        ("invitation", "Einladung"),
+        ("protocol", "Niederschrift"),
+        ("resolution_extract", "Beschlussauszug"),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    tenant = models.ForeignKey(
+        SessionTenant,
+        on_delete=models.CASCADE,
+        related_name="document_templates",
+        verbose_name="Mandant",
+    )
+    body = models.ForeignKey(
+        SessionBody,
+        on_delete=models.CASCADE,
+        related_name="document_templates",
+        verbose_name="Körperschaft",
+    )
+    kind = models.CharField(max_length=30, choices=KIND_CHOICES, verbose_name="Dokument")
+    name = VerschluesseltesTextfeld(max_length=255, verbose_name="Dateiname", einzeilig=True)
+    file = VerschluesseltesDateifeld(upload_to=Zufallsname("session/files/hausvorlagen/%Y/%m/"), verbose_name="Datei")
+    file_schluessel = models.BinaryField(null=True, blank=True, editable=False, verbose_name="Datenschlüssel (Datei)")
+    uploaded_by = models.ForeignKey(
+        SessionUser,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        verbose_name="Hochgeladen von",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "session_document_templates"
+        verbose_name = "Word-Hausvorlage"
+        verbose_name_plural = "Word-Hausvorlagen"
+        ordering = ["kind", "created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["body", "kind"], name="uniq_session_document_template"),
+        ]
+
+    def __str__(self) -> str:
+        return str(self.get_kind_display())
+
+
 class SessionPaperKind(Mandantenbezug, models.Model):
     """
     Vorlagenart eines Mandanten (Issue #150): Kürzel, Bezeichnung, Nummernkreis, Hausvorlage, Gliederung,

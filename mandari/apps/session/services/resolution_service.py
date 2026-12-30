@@ -139,21 +139,39 @@ def touch_published_implementations(tenant) -> int:
     )
 
 
-def build_extract_pdf(
-    items: list, *, internal: bool, permissions=None, umwandler: Callable[[str], bytes] | None = None
-) -> bytes:
+def build_extract_pdf(items: list, *, umwandler: Callable[[str], bytes] | None = None, **angaben: Any) -> bytes:
     """
-    Beschlussauszug-PDF erzeugen (ein oder mehrere TOPs, je TOP eine Seite).
+    Beschlussauszug-PDF: aus der Hausvorlage der Körperschaft (Issue #1902), sonst im Layout von mandari. ``umwandler``
+    setzt das HTML statt ``html_to_pdf``, etwa als PDF/A für das Archiv, und damit immer im Layout von mandari. Weitere
+    Angaben wie bei :func:`auszug_kontext`.
+    """
+    from apps.session.services import dokumentvorlagen
+
+    context = auszug_kontext(items, **angaben)
+    if umwandler is None and (pdf := dokumentvorlagen.als_pdf(dokumentvorlagen.BESCHLUSSAUSZUG, context)) is not None:
+        return pdf
+    return (umwandler or html_to_pdf)(render_to_string("session/pdf/resolution_extract.html", context))
+
+
+def build_extract_docx(items: list, **angaben: Any) -> bytes:
+    """Beschlussauszug als Word-Datei (Issue #1902); Angaben wie bei :func:`auszug_kontext`."""
+    from apps.session.services import dokumentvorlagen
+
+    return dokumentvorlagen.als_word(dokumentvorlagen.BESCHLUSSAUSZUG, auszug_kontext(items, **angaben))
+
+
+def auszug_kontext(items: list, *, internal: bool, permissions: Any = None) -> dict[str, Any]:
+    """
+    Inhalt der Beschlussauszüge für PDF und Word (ein oder mehrere TOPs, je TOP eine Seite).
 
     Args:
         items: Liste von SessionAgendaItems (bereits nach Sichtrecht gefiltert, auch nach dem Kreis für Vertrauliches!)
         internal: True = interne Ausfertigung inkl. NÖ-Beschlusstexten
         permissions: Rechte der abrufenden Person; eine nichtöffentliche Vorlage nennt auch die
             interne Ausfertigung nur mit dem NÖ-Recht für Vorlagen (das Sitzungsrecht genügt nicht)
-        umwandler: setzt das HTML statt ``html_to_pdf``, etwa als PDF/A für das Archiv
 
     Returns:
-        bytes: PDF-Inhalt
+        dict: Kontext der Vorlage ``session/pdf/resolution_extract.html``
     """
     if not items:
         raise ValueError("Keine Beschlüsse für die Ausfertigung übergeben.")
@@ -194,7 +212,7 @@ def build_extract_pdf(
         item.roll_call_votes = votes.roll_call
         item.excluded_persons = votes.excluded
 
-    context = {
+    return {
         "tenant": tenant,
         "items": items,
         "internal": internal,
@@ -204,5 +222,3 @@ def build_extract_pdf(
         "generated_at": timezone.localtime(),
         "address_lines": [line for line in (tenant.address or "").splitlines() if line.strip()],
     }
-    html = render_to_string("session/pdf/resolution_extract.html", context)
-    return (umwandler or html_to_pdf)(html)

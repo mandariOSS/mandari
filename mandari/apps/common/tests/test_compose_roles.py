@@ -660,6 +660,10 @@ def test_gotenberg_optional_und_ohne_zugriff_nach_aussen() -> None:
     assert dienst["networks"] == ["mandari"]
     assert "no-new-privileges:true" in dienst["security_opt"]
     assert "--chromium-allow-list=^file:///tmp/.*" in dienst["command"]
-    assert dienst["image"].startswith("gotenberg/gotenberg:") and dienst["image"].endswith("-chromium")
+    assert "--libreoffice-outbound-deny=all" in dienst["command"]
+    # Image mit LibreOffice: Word-Hausvorlagen des Sitzungsdienstes als PDF (Issue #1902)
+    assert dienst["image"].startswith("gotenberg/gotenberg:") and "-" not in dienst["image"].rpartition(":")[2]
+    werte = (modul.BASIS.parent / "deploy/kubernetes/helm/mandari/values.yaml").read_text(encoding="utf-8")
+    assert f"  image: {dienst['image']}\n" in werte
     for rolle in ("data", "worker"):
         assert modul._lade(modul.ROLLEN[rolle])["services"]["gotenberg"]["profiles"] == ["aus"]

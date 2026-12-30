@@ -416,9 +416,12 @@ services:
   # gleich um. Einschalten mit COMPOSE_PROFILES=pdf und GOTENBERG_URL=http://gotenberg:3000 in der .env;
   # ohne bleibt der bisherige Weg (xhtml2pdf). Der Dienst bekommt alle Dateien mitgeschickt und lädt
   # nichts von außen (--chromium-allow-list nur für die hochgeladenen Dateien).
+  # Das Image enthält auch LibreOffice: Es setzt die Word-Hausvorlagen des Sitzungsdienstes als PDF (Issue #1902),
+  # startet erst bei Bedarf und führt keine Makros aus. Das Image mit der Endung -chromium läuft auch, dann bleiben
+  # diese PDFs im Layout von mandari.
   # ===========================================================================
   gotenberg:
-    image: gotenberg/gotenberg:9.18.0-chromium
+    image: gotenberg/gotenberg:9.18.1
     container_name: ${COMPOSE_PROJECT_NAME:-mandari}-gotenberg
     restart: unless-stopped
     profiles: ["pdf"]
@@ -429,6 +432,9 @@ services:
       # Kein Abruf fremder Adressen über den Dienst: weder Rückruf (webhook) noch downloadFrom
       - --webhook-disable
       - --api-disable-download-from
+      # LibreOffice nach zehn Minuten ohne Auftrag beenden; auch von dort kein Abruf fremder Adressen
+      - --libreoffice-idle-shutdown-timeout=10m
+      - --libreoffice-outbound-deny=all
       - --log-level=warn
     networks:
       - mandari

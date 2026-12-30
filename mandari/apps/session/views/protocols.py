@@ -22,7 +22,7 @@ from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.http import Http404, HttpResponse
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.views import View
@@ -50,6 +50,7 @@ from ..services import (
     protocol_service,
     voting_service,
 )
+from .dokumentvorlagen import dokument, will_word
 
 #: Formularfelder: Protokolltext je TOP (``protocol_note_<TOP>``) und Einzelstimmen einer Berichtigung
 NOTE_FIELD = "protocol_note_"
@@ -545,7 +546,7 @@ def _berichtigungswert(feld, raw):
 
 class ProtocolPdfView(SessionViewMixin, TemplateView):
     """
-    Niederschrift-PDF.
+    Niederschrift als PDF, mit ``?format=word`` als Word-Datei (Issue #1902).
 
     - Ö-Fassung (Standard): nur öffentliche Inhalte, für view_protocols
     - Interne NÖ-Fassung (?fassung=intern): zusätzlich view_non_public_meetings
@@ -564,9 +565,9 @@ class ProtocolPdfView(SessionViewMixin, TemplateView):
         if internal and not self.session_permissions.sieht_noe_niederschrift(meeting):
             raise PermissionDenied("Fehlende Berechtigung für die interne Fassung")
 
-        pdf_bytes = protocol_service.build_protocol_pdf(
-            protocol, internal=internal, permissions=self.session_permissions
-        )
+        word = will_word(request)
+        erzeugen = protocol_service.build_protocol_docx if word else protocol_service.build_protocol_pdf
+        daten = erzeugen(protocol, internal=internal, permissions=self.session_permissions)
         if internal:
             # Interne Fassung enthält den nichtöffentlichen Teil (Issue #221)
             audit.log_read(
@@ -575,9 +576,6 @@ class ProtocolPdfView(SessionViewMixin, TemplateView):
                 tenant=self.session_tenant,
                 user=self.session_user,
                 action="download",
-                changes={"dokument": "Niederschrift, interne Fassung (PDF)"},
+                changes={"dokument": f"Niederschrift, interne Fassung ({'Word' if word else 'PDF'})"},
             )
-        filename = "niederschrift-intern.pdf" if internal else "niederschrift.pdf"
-        response = HttpResponse(pdf_bytes, content_type="application/pdf")
-        response["Content-Disposition"] = f'attachment; filename="{filename}"'
-        return response
+        return dokument(daten, "niederschrift-intern" if internal else "niederschrift", word=word)
