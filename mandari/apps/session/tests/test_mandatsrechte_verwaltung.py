@@ -444,7 +444,7 @@ def test_einsicht_ueber_die_seite(b: Bestand, leitung: SessionUser) -> None:
     assert einsicht.revoked_at is not None
 
 
-@pytest.mark.parametrize("kennung", ["kein-uuid", str(uuid.uuid4())])
+@pytest.mark.parametrize("kennung", ["kein-uuid", "0b1f6a52-6f0c-4d0e-9a53-6a4b7c1d2e3f"])
 def test_aufheben_nur_eigene_einsicht_der_person(b: Bestand, leitung: SessionUser, kennung: str) -> None:
     ziel = _adresse(b, "person_access", person_id=b.person().pk)
     assert _client(leitung).post(ziel, {"access": kennung}).status_code == 404
