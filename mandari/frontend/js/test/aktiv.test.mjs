@@ -228,6 +228,16 @@ await test('Ohne Antwort abgemeldet: Seite verdeckt, nach neuer Anmeldung weiter
   assert.equal(neuGeladen, 0)
 })
 
+await test('Im anderen Tab ab- und wieder angemeldet, hier unbemerkt: trotzdem das neue Token', async () => {
+  seite()
+  await vorspulen(20 * MINUTE)
+  server.zuletzt = jetzt
+  assert.equal(felder[0].value, 'alt')
+  await vorspulen(8 * MINUTE)
+  assert.equal(dialog.open, false)
+  assert.equal(felder[0].value, 'neu')
+})
+
 await test('Danach ein anderes Konto: Seite neu laden', async () => {
   seite()
   await vorspulen(31 * MINUTE)

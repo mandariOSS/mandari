@@ -196,8 +196,6 @@ class OrganizationAdmin(BestaetigungAdminMixin, ModelAdmin):
       Work portal, then return here to set the owner
     """
 
-    bestaetigung_nur_loeschen = True
-
     form = OrganizationAdminForm
 
     list_display = [

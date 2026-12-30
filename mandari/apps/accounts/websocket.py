@@ -65,12 +65,12 @@ def session_valid(consumer: Any, user: Any) -> bool:
 
     if abgelaufen(store):
         return False
-    # Verwaltungsrollen nach längerer Zeit ohne Eingabe (Issue #1885)
-    if leerlauf.ueberschritten(store):
-        return False
     stored_hash = str(store.get(HASH_SESSION_KEY, ""))
     current = get_user_model()._default_manager.filter(pk=user.pk, is_active=True).first()
     if not stored_hash or current is None:
+        return False
+    # Verwaltungsrollen nach längerer Zeit ohne Eingabe (Issue #1885)
+    if leerlauf.ueberschritten(store, current):
         return False
     # Wie django.contrib.auth.get_user: der aktuelle Schlüssel und die aus SECRET_KEY_FALLBACKS
     hashes = (current.get_session_auth_hash(), *current.get_session_auth_fallback_hash())

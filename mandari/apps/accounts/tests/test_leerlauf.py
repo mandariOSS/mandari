@@ -255,6 +255,25 @@ class TestMeldungDerSeite:
         _zurueck(client, 61)
         assert not session_valid(verbindung, user)
 
+    def test_websocket_mit_inzwischen_kuerzerer_grenze(self) -> None:
+        """Bleibt nur die Verbindung offen, schreibt niemand den Stand der Sitzung fort."""
+        user = _konto()
+        org = _organisation(user, 240)
+        client = _browser(user, 0)
+        client.get(AKTIV)
+        _zurueck(client, 90)
+        verbindung = SimpleNamespace(scope={"session": client.session})
+        assert session_valid(verbindung, user)
+
+        org.admin_idle_minutes = 60
+        org.save()
+        assert session_valid(verbindung, user), "der gemerkte Stand gilt noch einen Moment"
+        sitzung = client.session
+        sitzung[leerlauf.GRENZE_KEY]["at"] -= leerlauf.GRENZE_SEKUNDEN
+        sitzung.save()
+        cache.clear()
+        assert not session_valid(SimpleNamespace(scope={"session": client.session}), user)
+
 
 class TestEinstellen:
     def test_work_auf_der_seite(self) -> None:
@@ -297,6 +316,11 @@ class TestEinstellen:
         client.post(adresse, {"admin_idle_minutes": "7"})
         tenant.refresh_from_db()
         assert tenant.admin_idle_minutes == 60
+        # Die Zwei-Faktor-Pflicht steht nicht in diesem Formular und bleibt, auch wenn sie inzwischen jemand gesetzt hat
+        SessionTenant.objects.filter(pk=tenant.pk).update(require_2fa=True)
+        client.post(adresse, {"admin_idle_minutes": "120"})
+        tenant.refresh_from_db()
+        assert (tenant.admin_idle_minutes, tenant.require_2fa) == (120, True)
 
 
 def test_protokoll_nennt_den_grund() -> None:

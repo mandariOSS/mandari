@@ -77,7 +77,7 @@ GRUND_DEAKTIVIERT: Final = "Zugang deaktiviert"
 # =============================================================================
 
 
-@befehl(EINLADEN, recht=RECHT, bestaetigung=lambda inhalt: bool(inhalt.get("roles")))
+@befehl(EINLADEN, recht=RECHT, bestaetigung=lambda inhalt, mandant: bool(inhalt.get("roles")))
 def einladen(kontext: Kontext) -> HandlerResult:
     """
     Person per E-Mail einladen; sie tritt erst mit der Annahme bei.
@@ -315,7 +315,7 @@ def deaktivieren(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(ziel, status="deaktiviert", zurueckgezogen=sorted(zurueckgezogen))
 
 
-@befehl(REAKTIVIEREN, recht=RECHT, nur_person=True)
+@befehl(REAKTIVIEREN, recht=RECHT, nur_person=True, bestaetigung=True)
 def reaktivieren(kontext: Kontext) -> HandlerResult:
     """Zugang mit seinen bisherigen Rollen reaktivieren."""
     ziel = _zugang(kontext)

@@ -77,7 +77,7 @@ class UserAdmin(BestaetigungAdminMixin, GeheimtextNichtSortierbarMixin, BaseUser
 
     def user_change_password(self, request, id, form_url=""):
         """Passwort eines Kontos setzen: wie Speichern nur nach frischer Anmeldung oder Bestätigung (#1885)."""
-        self._bestaetigen(request, loeschen=False)
+        self.bestaetigen(request)
         return super().user_change_password(request, id, form_url)
 
     # Liste zeigt nur minimale Infos

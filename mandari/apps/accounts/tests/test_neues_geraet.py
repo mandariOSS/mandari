@@ -19,8 +19,9 @@ from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
-from apps.accounts import known_device, neues_geraet
+from apps.accounts import known_device, neues_geraet, security_notifications
 from apps.accounts.models import SecurityNotification, User, UserSession, WebAuthnCredential
+from apps.accounts.services import SessionService
 
 from .test_login_2fa import current_code, enable_2fa
 
@@ -115,6 +116,15 @@ class TestMeldung:
         anmelden(ip=8)
         assert len(mail.outbox) == 2
 
+    def test_zweiter_browser_hinter_derselben_adresse(self, konto: User, anmelden: Callable[..., Client]) -> None:
+        """Im Büronetz teilen sich alle Rechner eine IP-Adresse, oft auch das Betriebssystem."""
+        for kennung in (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0",
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36",
+        ):
+            anmelden(Client(HTTP_USER_AGENT=kennung))
+        assert len(_hinweise(konto)) == 2
+
     def test_erst_nach_dem_zweiten_faktor(
         self, konto: User, anmelden: Callable[..., Client], django_capture_on_commit_callbacks: Rueckrufe
     ) -> None:
@@ -154,8 +164,11 @@ class TestMeldung:
         def kaputt(*_a: Any, **_k: Any) -> None:
             raise RuntimeError("Cache nicht erreichbar")
 
-        monkeypatch.setattr(cache, "add", kaputt)
-        assert "_auth_user_id" in anmelden().session
+        with monkeypatch.context() as gestoert:
+            gestoert.setattr(cache, "add", kaputt)
+            assert "_auth_user_id" in anmelden().session
+        monkeypatch.setattr(security_notifications, "notify", kaputt)
+        assert "_auth_user_id" in anmelden(ip=8).session
 
 
 def _leere_antwort() -> Any:
@@ -245,6 +258,35 @@ class TestNichtIch:
             assert "nicht mehr gültig" in antwort.content.decode()
         konto.refresh_from_db()
         assert konto.check_password(NEUES_PASSWORT)
+
+    def test_link_an_die_alte_adresse_gilt_nicht_mehr(self, konto: User, anmelden: Callable[..., Client]) -> None:
+        anmelden()
+        link = _link()
+        konto.email = "neue-adresse@example.org"
+        konto.save()
+        assert Client().post(link).status_code == 410
+        konto.refresh_from_db()
+        assert konto.check_password(PASSWORT)
+
+    def test_alles_oder_nichts(
+        self, konto: User, anmelden: Callable[..., Client], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Enden die Sitzungen nicht, bleibt auch das Passwort: Sonst gälte der Link nicht mehr, der Fremde bliebe."""
+        anmelden()
+        link = _link()
+
+        def kaputt(*_a: Any, **_k: Any) -> None:
+            raise RuntimeError("Widerruf gescheitert")
+
+        with monkeypatch.context() as gestoert:
+            gestoert.setattr(SessionService, "end_sessions_after_security_event", kaputt)
+            assert Client(raise_request_exception=False).post(link).status_code == 500
+        konto.refresh_from_db()
+        assert konto.check_password(PASSWORT)
+
+        assert Client().post(link).status_code == 302
+        konto.refresh_from_db()
+        assert not konto.check_password(PASSWORT)
 
     def test_abgelaufen_veraendert_oder_unbekannt(
         self, konto: User, anmelden: Callable[..., Client], monkeypatch: pytest.MonkeyPatch

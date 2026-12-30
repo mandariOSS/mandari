@@ -14,7 +14,7 @@ Der Hinweis steht immer auf der Sicherheitsseite des Kontos, die Mail lässt sic
 rufen Links vorab auf). Dann enden alle Sitzungen samt verbundener Anwendungen, das bisherige Passwort gilt nicht mehr,
 und die Person setzt ein neues: Der Link kam an ihr Postfach, wie bei „Passwort vergessen“. Passkeys, die seit der
 gemeldeten Anmeldung dazukamen, melden nicht mehr allein an. Gelöscht wird kein zweiter Faktor: Wer nur das Postfach
-hat, soll darüber keinen loswerden. Der Link gilt sieben Tage und nur, bis sich das Passwort ändert.
+hat, soll darüber keinen loswerden. Der Link gilt sieben Tage und nur, bis sich Passwort oder Adresse ändern.
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ from django.db import transaction
 from django.urls import reverse
 from django.utils.crypto import constant_time_compare, salted_hmac
 
-from . import einstellungen, known_device, security_notifications
+from . import device_names, einstellungen, known_device, security_notifications
 from .models import SecurityNotification, TwoFactorDevice, User, WebAuthnCredential
 
 logger = logging.getLogger(__name__)
@@ -64,42 +64,50 @@ def melden(request: Any, user: Any) -> None:
         if known_device.device_id(request, user.email) or demo_zugang(user):
             return
         ip_address, geraet = security_notifications.herkunft(request)
-        merkmal = hashlib.sha256(f"{user.pk}|{ip_address}|{geraet}".encode()).hexdigest()
+        browser = device_names.browser_name(request)
+        merkmal = hashlib.sha256(f"{user.pk}|{ip_address}|{geraet}|{browser}".encode()).hexdigest()
         if not cache.add(f"neues-geraet:{merkmal}", 1, ABSTAND):
             return
+        security_notifications.notify(
+            user,
+            security_notifications.NEW_LOGIN,
+            "Anmeldung an einem neuen Gerät",
+            "Mit deinem Konto hat sich jemand in einem Browser angemeldet, den wir noch nicht kennen.",
+            request=request,
+            mail=mail_eingeschaltet(user),
+        )
     except Exception:
-        logger.exception("Anmeldung an einem neuen Gerät konnte nicht geprüft werden")
-        return
-    security_notifications.notify(
-        user,
-        security_notifications.NEW_LOGIN,
-        "Anmeldung an einem neuen Gerät",
-        "Mit deinem Konto hat sich jemand in einem Browser angemeldet, den wir noch nicht kennen.",
-        request=request,
-        mail=mail_eingeschaltet(user),
-    )
+        logger.exception("Anmeldung an einem neuen Gerät konnte nicht gemeldet werden")
 
 
-def _passwortstand(user: Any) -> str:
-    return salted_hmac(SALT, str(user.password)).hexdigest()[:32]
+def _stand(user: Any) -> str:
+    """Passwort und Adresse: Ändert sich eines davon, gilt der Link nicht mehr (er kam an die alte Adresse)."""
+    return salted_hmac(SALT, f"{user.password}|{user.email}").hexdigest()[:32]
 
 
 def link(notification: SecurityNotification) -> str:
     """Adresse von „Das war ich nicht“ zu einem Hinweis (für die Mail)."""
-    token = signing.dumps({"hinweis": str(notification.pk), "stand": _passwortstand(notification.user)}, salt=SALT)
+    token = signing.dumps({"hinweis": str(notification.pk), "stand": _stand(notification.user)}, salt=SALT)
     basis = str(getattr(settings, "SITE_URL", "")).rstrip("/")
     return f"{basis}{reverse('accounts:nicht_ich', args=[token])}"
 
 
-def einloesen(token: str) -> SecurityNotification | None:
-    """Hinweis zu einem Link; ``None``, wenn er abgelaufen, verändert oder durch ein neues Passwort erledigt ist."""
+def einloesen(token: str, *, sperren: bool = False) -> SecurityNotification | None:
+    """
+    Hinweis zu einem Link; ``None``, wenn er abgelaufen, verändert oder durch ein neues Passwort bzw. eine neue Adresse
+    erledigt ist. ``sperren`` hält das Konto bis zum Ende der Transaktion fest.
+    """
     try:
         angaben = signing.loads(token, salt=SALT, max_age=GUELTIG_TAGE * 24 * 60 * 60)
         hinweis = SecurityNotification.objects.select_related("user").filter(pk=angaben["hinweis"]).first()
         stand = str(angaben["stand"])
     except (signing.BadSignature, KeyError, TypeError, ValueError):
         return None
-    if hinweis is None or not hinweis.user.is_active or not constant_time_compare(stand, _passwortstand(hinweis.user)):
+    if hinweis is None:
+        return None
+    if sperren:
+        hinweis.user = User.objects.select_for_update().get(pk=hinweis.user_id)
+    if not hinweis.user.is_active or not constant_time_compare(stand, _stand(hinweis.user)):
         return None
     return hinweis
 
@@ -113,22 +121,26 @@ def neue_faktoren(hinweis: SecurityNotification) -> bool:
     )
 
 
-def sperren(request: Any, hinweis: SecurityNotification) -> User:
+def sperren(request: Any, token: str) -> SecurityNotification | None:
     """
     „Das war ich nicht“: bisheriges Passwort ungültig, neue Passkeys nur noch als zweiter Schritt, alle Sitzungen und
-    verbundenen Anwendungen beendet.
+    verbundenen Anwendungen beendet. ``None``, wenn der Link nicht mehr gilt. Alles zusammen oder gar nicht: Scheitert
+    ein Teil, gilt der Link weiter.
     """
     from .oidc import audit as oidc_audit
     from .services import SessionService
 
-    user: User = hinweis.user
     with transaction.atomic():
+        hinweis = einloesen(token, sperren=True)
+        if hinweis is None:
+            return None
+        user: User = hinweis.user
         if user.has_usable_password():
             # Zufällig statt „kein Passwort“: Konten ohne Passwort bekommen keinen Link „Passwort vergessen“
             user.set_password(secrets.token_urlsafe(32))
             user.save(update_fields=["password"])
         WebAuthnCredential.objects.filter(user=user, created_at__gte=hinweis.created_at).update(standalone_login=False)
-    SessionService.end_sessions_after_security_event(user, by=oidc_audit.BY_PASSWORD_CHANGE, request=request)
+        SessionService.end_sessions_after_security_event(user, by=oidc_audit.BY_PASSWORD_CHANGE, request=request)
     security_notifications.notify(
         user,
         security_notifications.SESSION_REVOKED,
@@ -136,4 +148,4 @@ def sperren(request: Any, hinweis: SecurityNotification) -> User:
         "Alle Sitzungen wurden beendet, das bisherige Passwort gilt nicht mehr.",
         request=request,
     )
-    return user
+    return hinweis

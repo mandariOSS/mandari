@@ -28,6 +28,7 @@ from apps.accounts.models import LoginAttempt, SecurityAuditLog, TwoFactorDevice
 from apps.accounts.oidc import reauth
 from apps.accounts.services import TwoFactorService
 from apps.accounts.two_factor_policy import client_ip
+from apps.accounts.views import ENROLL_SETUP_SESSION_KEY
 from apps.common import demo, mail
 
 pytestmark = pytest.mark.django_db
@@ -227,6 +228,26 @@ class TestPasskey:
         assert not angemeldet(client), "das bisherige Konto ist abgemeldet"
         assert client.session[anmeldeschritt.PENDING_2FA_SESSION_KEY]["user_id"] == str(anderes.pk)
         assert client.get(reverse("accounts:two_factor_enroll")).status_code == 200
+
+    def test_einrichtung_trotz_alter_sitzung_desselben_kontos(self, client: Client, monkeypatch: Any) -> None:
+        """Pflicht ohne App, die Sitzung ist noch offen: Der Passkey eben zählt als Bestätigung, keine Schleife."""
+        user = konto(is_staff=True)
+        client.force_login(user)
+        sitzung = client.session
+        sitzung[reauth.LOGIN_TIME_KEY] = int(time.time()) - 24 * 60 * 60
+        sitzung.save()
+        pruefung_gelingt(monkeypatch)
+
+        antwort = vorlegen(client, passkey(user))
+
+        einrichten = reverse("accounts:two_factor_enroll")
+        assert antwort.json()["redirect"] == einrichten
+        assert client.get(einrichten).status_code == 200
+        secret = client.session[ENROLL_SETUP_SESSION_KEY]["secret"]
+        client.post(einrichten, {"code": aktueller_code(secret)})
+        client.post(einrichten, {"action": "finish"})
+        assert angemeldet(client)
+        assert client.session[reauth.LOGIN_TIME_KEY] > time.time() - 60, "die neue Anmeldung gilt"
 
     def test_einrichtung_nach_dem_passkey_behaelt_dessen_weg(self, client: Client, monkeypatch: Any) -> None:
         """Pflicht ohne App: Richtet das Konto sie inzwischen anderswo ein, folgt ihr Code; ein Schlüssel gilt nicht."""

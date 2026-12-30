@@ -189,7 +189,7 @@ def ausfuehren(
     ``mandant`` ist der Mandant wie in der Ereignishülle (``session:<uuid>``, ``org:<uuid>``). ``client`` ist sonst
     der ``InProcessClient``; derselbe Befehl über HTTP liefe durch denselben Dispatcher.
     """
-    if braucht_bestaetigung(name, inhalt):
+    if braucht_bestaetigung(name, inhalt, mandant):
         # Fehlt sie, zeigt die Middleware die Bestätigungsseite und sendet dieselben Angaben danach erneut
         verlangen(request)
     user = getattr(request, "user", None)

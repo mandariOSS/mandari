@@ -105,12 +105,12 @@ Schritt mit den abgeschickten Angaben weiter, nichts muss neu eingegeben werden.
 
 | Bereich | Schritte |
 |---|---|
-| Rollen und Rechte | Rollen anlegen, ändern, löschen, zurücksetzen; Rollen und Einzelrechte vergeben; Eigentümerschaft übertragen; Einladungen mit einer Rolle, die verwalten darf |
+| Rollen und Rechte | Rollen anlegen, ändern, löschen, zurücksetzen; Rollen und Einzelrechte vergeben; Eigentümerschaft übertragen; Einladungen mit einer Rolle, die verwalten darf; deaktivierte Personen mit solchen Rechten zurückholen (in Session jeden Zugang) |
 | Zugänge | API-Token, eigene Anwendungen und ihre Geheimnisse, Token der öffentlichen API, Kalendergeräte |
 | Sicherheit | Zwei-Faktor-Pflicht und Leerlauf-Grenze, Anmeldedienst, Ende-zu-Ende-Verschlüsselung |
 | Daten | Export der eigenen Daten (Art. 15 und 20 DSGVO) anlegen und herunterladen |
 | Eigenes Konto | zweiten Faktor einrichten (hat das Konto schon einen Sicherheitsschlüssel: neu anmelden) |
-| Django-Admin | Konten, Passwörter, Rollen, Mitgliedschaften und Anwendungen speichern oder löschen |
+| Django-Admin | Organisationen, Mandanten, Konten, Passwörter, Rollen, Mitgliedschaften und Anwendungen speichern oder löschen, API-Token erzeugen |
 
 - **Wo es steht:** am Befehl (`befehl(…, bestaetigung=True)` oder eine Funktion, die den
   Inhalt prüft), in Ansichten `bestaetigung.verlangen(request)`, im Admin
@@ -118,7 +118,9 @@ Schritt mit den abgeschickten Angaben weiter, nichts muss neu eingegeben werden.
 - **Schnittstelle:** Gilt für Befehle mit Browser-Sitzung (403 `bestaetigung-noetig`).
   Zugriffe mit Token brauchen keine Bestätigung; das Token hat die Person ausgestellt.
 - **Fünf falsche Eingaben** beenden die Sitzung. Die Versuche stehen im
-  Sicherheitsprotokoll und zählen in die Sperre je Konto.
+  Sicherheitsprotokoll. Falsche Codes zählen zusätzlich in die Sperre des zweiten
+  Faktors für das Konto, falsche Passwörter nur für die Sitzung: Wer eine fremde
+  Sitzung hat, soll damit nicht die Person selbst aussperren.
 - Konten ohne Passwort und ohne App (Anmeldedienst, nur Passkey) melden sich neu an.
 - Einen Passkey hinzufügen verlangt weiter eine frische Anmeldung (siehe unten).
 

@@ -13,7 +13,9 @@ import re
 import time
 import uuid
 from collections.abc import Callable, Iterator
+from datetime import timedelta
 from html import unescape
+from pathlib import Path
 from typing import Any, cast
 from urllib.parse import urlencode
 
@@ -23,13 +25,15 @@ from django.contrib.messages import get_messages
 from django.core.cache import cache
 from django.test import Client
 from django.urls import reverse
+from django.utils import timezone
 
 from apps.accounts import bestaetigung
 from apps.accounts.models import LoginAttempt, SecurityAuditLog, TwoFactorDevice, User, WebAuthnCredential
 from apps.accounts.oidc import reauth
-from apps.common.tests.factories import MembershipFactory, RoleFactory, UserFactory
-from apps.session.models import SessionTenant
+from apps.common.tests.factories import MembershipFactory, OrganizationFactory, RoleFactory, UserFactory
+from apps.session.models import SessionAPIToken, SessionTenant
 from apps.tenants.models import Membership, Role, UserInvitation
+from apps.work.organization.models import DataExport
 from hub.commands import channel, get_dispatcher
 
 from .test_login_2fa import current_code, enable_2fa
@@ -47,6 +51,7 @@ IMMER = {
     "session.role_assignment.create",
     "session.scoped_permissions.save",
     "session.user.assign_roles",
+    "session.user.reactivate",
     "work.membership.assign_roles",
     "work.membership.update_permissions",
     "work.organization.transfer_ownership",
@@ -71,8 +76,13 @@ IMMER = {
     # Export der eigenen Daten
     "work.data_export.create",
 }
-#: Nur, wenn die eingeladene Person damit verwalten darf
-JE_NACH_INHALT = {"session.invitation.create", "work.invitation.create"}
+#: Nur, wenn die Person damit verwalten darf
+JE_NACH_INHALT = {
+    "session.invitation.create",
+    "work.invitation.create",
+    "work.membership.approve_registration",
+    "work.membership.reactivate",
+}
 
 
 @pytest.fixture(autouse=True)
@@ -290,6 +300,100 @@ class TestOberflaeche:
         assert einladen("personal@example.org", maechtig).status_code == 403
         assert UserInvitation.objects.count() == 1
 
+    @pytest.mark.parametrize("befehl", ["work.invitation.create", "work.membership.reactivate"])
+    def test_verwaltung_zurueckholen_ist_heikel(
+        self, befehl: str, org: Any, make_member: Any, verwaltung: Membership
+    ) -> None:
+        """Eine deaktivierte Mitgliedschaft lebt mit ihren alten Rechten auf, auch bei einer Einladung ohne Rollen."""
+        frueher = {
+            "verwaltung": make_member(org, permissions=["members.view", "organization.manage_roles"]),
+            "lesend": make_member(org, permissions=["dashboard.view"]),
+        }
+        # Was die Person anderswo durfte, spielt keine Rolle und bleibt unerwähnt
+        andere = make_member(cast(Any, OrganizationFactory)(), permissions=["organization.manage_roles"])
+        Membership.objects.filter(pk=andere.pk).update(user=frueher["lesend"].user)
+        Membership.objects.filter(pk__in=[eine.pk for eine in (*frueher.values(), andere)]).update(is_active=False)
+        client = _alte_sitzung(verwaltung.user)
+        antworten = {}
+        for name, eine in frueher.items():
+            inhalt = (
+                {"email": eine.user.email, "roles": []}
+                if befehl == "work.invitation.create"
+                else {"membership": str(eine.pk)}
+            )
+            antworten[name] = client.post(
+                f"/api/mandari/v1/work/{org.slug}/befehle/{befehl}/v1",
+                data=json.dumps(inhalt),
+                content_type="application/json",
+                headers={"Idempotency-Key": str(uuid.uuid4())},
+            )
+        assert antworten["verwaltung"].status_code == 403
+        assert antworten["verwaltung"].json()["type"].endswith("bestaetigung-noetig")
+        assert not str(antworten["lesend"].json().get("type", "")).endswith("bestaetigung-noetig")
+        frueher["verwaltung"].refresh_from_db()
+        assert not frueher["verwaltung"].is_active
+
+    @pytest.mark.parametrize("rollen", [None, 1, "x"])
+    def test_ungueltiger_inhalt_bleibt_eine_absage_des_vertrags(
+        self, rollen: Any, org: Any, verwaltung: Membership
+    ) -> None:
+        antwort = _alte_sitzung(verwaltung.user).post(
+            f"/api/mandari/v1/work/{org.slug}/befehle/work.invitation.create/v1",
+            data=json.dumps({"email": "neu@example.org", "roles": rollen}),
+            content_type="application/json",
+            headers={"Idempotency-Key": str(uuid.uuid4())},
+        )
+        assert antwort.status_code == 422
+
+    def test_gleichzeitige_eingaben_pruefen_nicht_oefter(
+        self, org: Any, verwaltung: Membership, rolle: Role, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Die Eingabe zählt vor der Prüfung: Ist die Grenze erreicht, hilft auch das richtige Passwort nicht mehr."""
+        client = _alte_sitzung(verwaltung.user)
+        cache.set(f"bestaetigung-fehlversuche:{client.session.session_key}", bestaetigung.MAX_FEHLVERSUCHE)
+        geprueft: list[str] = []
+
+        def pruefen(_user: User, passwort: str) -> bool:
+            geprueft.append(passwort)
+            return True
+
+        monkeypatch.setattr(User, "check_password", pruefen)
+        antwort = client.post(self._loeschen(org, rolle), {bestaetigung.PASSWORT_FELD: PASSWORT})
+        assert antwort["Location"] == reverse("accounts:login")
+        assert geprueft == []
+        assert Role.objects.filter(pk=rolle.pk).exists()
+
+    def test_falsche_eingabe_behaelt_das_ziel(self, org: Any, verwaltung: Membership) -> None:
+        client = _alte_sitzung(verwaltung.user)
+        herkunft = reverse("work:roles", kwargs={"org_slug": org.slug})
+        url = f"{reverse('accounts:bestaetigen')}?next={herkunft}"
+        falsch = client.post(
+            url, {bestaetigung.PASSWORT_FELD: "falsch"}, headers={"Referer": f"http://testserver{url}"}
+        )
+        assert falsch.status_code == 403
+        assert f'href="{herkunft}"' in falsch.content.decode()
+
+    @pytest.mark.parametrize("weg", ["work:export_download", "work:membership_expiry_download"])
+    def test_export_herunterladen(
+        self, weg: str, org: Any, verwaltung: Membership, settings: Any, tmp_path: Path
+    ) -> None:
+        settings.MEDIA_ROOT = tmp_path
+        if weg == "work:membership_expiry_download":
+            Membership.objects.filter(pk=verwaltung.pk).update(
+                is_active=False, deletion_scheduled_at=timezone.now() + timedelta(days=30)
+            )
+        export = DataExport.objects.create(
+            organization=org, membership=verwaltung, status="completed", file_path="exports/daten.json"
+        )
+        (tmp_path / "exports").mkdir()
+        (tmp_path / "exports" / "daten.json").write_text("{}", encoding="utf-8")
+        client = _alte_sitzung(verwaltung.user)
+        url = reverse(weg, kwargs={"org_slug": org.slug, "export_id": export.pk})
+        antwort = client.get(url)
+        assert antwort.status_code == 302 and antwort["Location"].startswith(reverse("accounts:bestaetigen"))
+        client.post(antwort["Location"], {bestaetigung.PASSWORT_FELD: PASSWORT})
+        assert client.get(url).status_code == 200
+
 
 class TestZweiterFaktor:
     def test_einrichten_im_profil(self, org: Any, verwaltung: Membership) -> None:
@@ -344,6 +448,23 @@ class TestAdmin:
         auswahl = {"action": "delete_selected", "_selected_action": str(org.pk), "post": "yes"}
         assert client.post(liste, auswahl).status_code == 403
         org.refresh_from_db()
+
+    def test_organisation_mandant_und_token(self, org: Any) -> None:
+        tenant = SessionTenant.objects.create(name="Stadt", slug="stadt")
+        client = _alte_sitzung(self._admin())
+        adressen = [
+            reverse("admin:tenants_organization_change", args=[org.pk]),
+            reverse("admin:session_sessiontenant_change", args=[tenant.pk]),
+            f"/admin/session/sessiontenant/{tenant.pk}/generate-token/",
+        ]
+        for adresse in adressen:
+            # Ansehen geht, geändert oder erzeugt wird erst nach der Bestätigung
+            assert client.get(adresse).status_code == 200, adresse
+            assert client.post(adresse, {"name": "Fraktion A"}).status_code == 403, adresse
+        assert not SessionAPIToken.objects.exists()
+        client.post(reverse("accounts:bestaetigen"), {bestaetigung.PASSWORT_FELD: PASSWORT})
+        assert client.post(adressen[-1], {"name": "Fraktion A"}).status_code == 200
+        assert SessionAPIToken.objects.filter(tenant=tenant).count() == 1
 
 
 class TestAusnahmen:

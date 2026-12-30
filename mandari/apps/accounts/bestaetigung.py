@@ -131,15 +131,18 @@ def pruefen(request: Any, passwort: str, code: str) -> str:
     Eingabe der Bestätigungsseite prüfen; leer: bestätigt, sonst die Meldung für die Seite.
 
     Falsche Codes zählen zusätzlich in die gemeinsame Sperre des zweiten Faktors (``apps.accounts.second_factor``).
-    Nach :data:`MAX_FEHLVERSUCHE` meldet der Aufrufer die Sitzung ab (:func:`erschoepft`).
+    Nach :data:`MAX_FEHLVERSUCHE` meldet der Aufrufer die Sitzung ab (:func:`erschoepft`). Gezählt wird vor der Prüfung:
+    Gleichzeitige Anfragen prüfen so zusammen nicht öfter.
     """
     from . import second_factor, security_audit
     from .services import TwoFactorService
 
     user = request.user
+    if code and second_factor.is_locked(user):
+        return "Zu viele falsche Codes. Bitte warte 15 Minuten oder nimm das Passwort."
+    if _zaehlen(request) > MAX_FEHLVERSUCHE:
+        return "Zu viele falsche Eingaben."
     if code:
-        if second_factor.is_locked(user):
-            return "Zu viele falsche Codes. Bitte warte 15 Minuten oder nimm das Passwort."
         gueltig = TwoFactorService().verify_2fa(user, code)
         if not gueltig:
             second_factor.log_attempt(request, user, success=False)
@@ -154,7 +157,6 @@ def pruefen(request: Any, passwort: str, code: str) -> str:
         return ""
     if not code:
         security_audit.record("login_failed", request, user=user, reason=GRUND_FEHLVERSUCH)
-    _zaehlen(request)
     return fehler
 
 
@@ -168,11 +170,13 @@ def _zaehler(request: Any) -> str:
     return f"bestaetigung-fehlversuche:{request.session.session_key}"
 
 
-def _zaehlen(request: Any) -> None:
+def _zaehlen(request: Any) -> int:
+    """Diese Eingabe zählen; liefert ihre Nummer."""
     schluessel = _zaehler(request)
     if cache.add(schluessel, 1, timeout=MINUTEN * 60):
-        return
+        return 1
     try:
-        cache.incr(schluessel)
+        return int(cache.incr(schluessel))
     except ValueError:  # zwischenzeitlich abgelaufen
         cache.add(schluessel, 1, timeout=MINUTEN * 60)
+        return 1
