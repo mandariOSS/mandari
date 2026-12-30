@@ -157,7 +157,9 @@ admin_b = _administration(org_b, tenant_b, "b")
 def _fertige_exporte() -> None:
     """Abrufbare Pakete in B: Gesamtexporte (Issue #1795) und der Export der eigenen Daten; die Demo legt keine an."""
     jetzt = timezone.now()
-    for paket in (Gesamtexport(organization=org_b), SessionGesamtexport(tenant=tenant_b)):
+    # Session ohne Prüfprotokoll: Die Administration der Demo hat das Recht dafür nicht (Funktionstrennung)
+    pakete = (Gesamtexport(organization=org_b), SessionGesamtexport(tenant=tenant_b, includes_audit_log=False))
+    for paket in pakete:
         paket.status, paket.completed_at, paket.expires_at = paket.Status.FERTIG, jetzt, jetzt + timedelta(days=7)
         paket.file.save("paket.zip", ContentFile(b"Paket aus B"), save=False)
         paket.save()
