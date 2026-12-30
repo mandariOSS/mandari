@@ -92,6 +92,10 @@ STORAGES = {
 
 # 2FA-Pflicht und Admin-Netze in Tests aus; die Durchsetzung testet apps/accounts/tests/test_two_factor_policy.py
 TWO_FACTOR_ENFORCEMENT = False
+# Erneute Bestätigung vor heiklen Schritten auch bei DEBUG prüfen (#1885); eine Testanmeldung ist immer frisch
+HEIKLE_SCHRITTE_BESTAETIGEN = True
+# Leerlauf-Grenze wie in der Produktion (#1885); Abfragen je Sitzung sind fünf Minuten zwischengespeichert
+LEERLAUF_ABMELDEN = True
 # Wartungsmodus in Tests aus (keine Einstellungsabfrage je Anfrage); geprüft in apps/common/tests/test_wartungsmodus.py
 MAINTENANCE_MODE_ENFORCEMENT = False
 ADMIN_ALLOWED_NETWORKS = []

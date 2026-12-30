@@ -30,6 +30,7 @@ from unfold.decorators import action
 from unfold.widgets import UnfoldAdminTextInputWidget
 
 from apps.common.admin_mixins import (
+    BestaetigungAdminMixin,
     GeheimtextNichtSortierbarMixin,
     GeheimtextSucheMixin,
     ImmutableAdminMixin,
@@ -297,8 +298,10 @@ class SessionBodyInline(TabularInline):
 
 
 @admin.register(SessionTenant)
-class SessionTenantAdmin(GeheimtextSucheMixin, GeheimtextNichtSortierbarMixin, ModelAdmin):
+class SessionTenantAdmin(BestaetigungAdminMixin, GeheimtextSucheMixin, GeheimtextNichtSortierbarMixin, ModelAdmin):
     """Admin for Session tenants."""
+
+    bestaetigung_nur_loeschen = True
 
     inlines = [SessionBodyInline]
 
@@ -569,7 +572,13 @@ class _BefehlOhneAdminTransaktion(admin.ModelAdmin):
 
 
 @admin.register(SessionRole)
-class SessionRoleAdmin(GeheimtextSucheMixin, GeheimtextNichtSortierbarMixin, ModelAdmin, _BefehlOhneAdminTransaktion):
+class SessionRoleAdmin(
+    BestaetigungAdminMixin,
+    GeheimtextSucheMixin,
+    GeheimtextNichtSortierbarMixin,
+    ModelAdmin,
+    _BefehlOhneAdminTransaktion,
+):
     """
     Rollen der Session-Mandanten (nur Rollen, keine Zuweisungen an Personen).
 
@@ -1547,7 +1556,7 @@ TOKEN_ADD_HINT = (
 
 
 @admin.register(SessionAPIToken)
-class SessionAPITokenAdmin(GeheimtextSucheMixin, GeheimtextNichtSortierbarMixin, ModelAdmin):
+class SessionAPITokenAdmin(BestaetigungAdminMixin, GeheimtextSucheMixin, GeheimtextNichtSortierbarMixin, ModelAdmin):
     """
     Admin for Session API tokens.
 
@@ -1735,7 +1744,7 @@ class SessionTenantGroupMembershipInline(TabularInline):
 
 
 @admin.register(SessionTenantGroup)
-class SessionTenantGroupAdmin(ModelAdmin):
+class SessionTenantGroupAdmin(BestaetigungAdminMixin, ModelAdmin):
     """
     Mandantengruppen mit Leitstelle (Issue #317).
 
@@ -1780,7 +1789,7 @@ class SessionTenantGroupAdmin(ModelAdmin):
 
 
 @admin.register(SessionAnmeldedienst)
-class SessionAnmeldedienstAdmin(ModelAdmin):
+class SessionAnmeldedienstAdmin(BestaetigungAdminMixin, ModelAdmin):
     """
     Anmeldedienst je Mandant (Single Sign-on, Issue #95). Einrichten tut der Mandant selbst in Session; hier bestätigt
     nur der Betrieb, welche E-Mail-Domains nachweislich zur Verwaltung gehören. Erst bestätigte Domains öffnen den

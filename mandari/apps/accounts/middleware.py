@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Zugangsschutz: Netzbeschränkung für den Django-Admin und Durchsetzung des
-zweiten Faktors für bereits angemeldete Sitzungen.
+Zugangsschutz: Netzbeschränkung für den Django-Admin, Durchsetzung des zweiten Faktors für bereits angemeldete
+Sitzungen, Leerlauf-Grenze für Verwaltungsrollen und erneute Bestätigung vor heiklen Schritten.
 """
 
 from __future__ import annotations
@@ -19,6 +19,9 @@ from django.urls import reverse
 if TYPE_CHECKING:
     from apps.common.mixins import HtmxHttpRequest
 
+from . import leerlauf
+from .anmeldeschritt import HINWEIS_LEERLAUF, beenden
+from .bestaetigung import CODE_FELD, PASSWORT_FELD, AnmeldungFehltError, BestaetigungFehltError
 from .services import TwoFactorService
 from .two_factor_policy import (
     POLICY_CACHE_SESSION_KEY,
@@ -46,6 +49,8 @@ TWO_FACTOR_EXEMPT_PREFIXES = (
     # Allgemeine Offline-Seite der PWA: ohne Inhalte eines Kontos, der Service Worker legt sie in den Cache
     "/offline/",
 )
+# Ohne Konto oder ohne Seite: Die Leerlauf-Grenze liest hier keine Sitzung
+LEERLAUF_EXEMPT_PREFIXES = tuple(prefix for prefix in TWO_FACTOR_EXEMPT_PREFIXES if prefix != "/accounts/")
 POLICY_CACHE_SECONDS = 300
 
 # Offene Pflicht → Ziel der Umleitung
@@ -139,3 +144,66 @@ class TwoFactorEnforcementMiddleware:
         if request.headers.get("X-Requested-With") == "XMLHttpRequest" or accept.startswith("application/json"):
             return JsonResponse({"error": "two_factor_setup_required", "redirect": target}, status=403)
         return redirect(f"{target}?{urlencode({'next': request.get_full_path()})}")
+
+
+class LeerlaufMiddleware:
+    """
+    Verwaltungsrollen nach längerer Zeit ohne Eingabe abmelden (``leerlauf.py``, Issue #1885). Die Anfrage läuft danach
+    ohne Anmeldung weiter: Geschützte Ansichten führen wie immer zur Anmeldeseite, die den Grund nennt.
+    """
+
+    def __init__(self, get_response: GetResponse) -> None:
+        self.get_response = get_response
+
+    def __call__(self, request: HttpRequest) -> HttpResponseBase:
+        if not request.path.startswith(LEERLAUF_EXEMPT_PREFIXES) and request.user.is_authenticated:
+            grenze = leerlauf.grenze(request)
+            if grenze and leerlauf.rest(request.session, grenze) == 0:
+                beenden(request, HINWEIS_LEERLAUF)
+            else:
+                # Für das Layout: Die Seite warnt vor dem Ablauf (frontend/js/aktiv.ts)
+                request.leerlauf_minuten = grenze  # type: ignore[attr-defined]
+                if leerlauf.AKTIV_KEY not in request.session or leerlauf.arbeitet(request):
+                    leerlauf.merken(request)
+        return self.get_response(request)
+
+
+class BestaetigungMiddleware:
+    """
+    Erneute Bestätigung vor heiklen Schritten (``bestaetigung.py``, Issue #1885).
+
+    Bricht eine Ansicht mit ``BestaetigungFehltError`` ab, kommt die Bestätigungsseite. Ihre Eingabe geht an dieselbe
+    Adresse wie die ursprüngliche Anfrage: Die Middleware prüft sie, nimmt sie aus der Anfrage und lässt die Ansicht
+    laufen, als wäre nichts gewesen. Gelesen werden die Felder erst in ``process_view``, also nach der CSRF-Prüfung.
+    """
+
+    def __init__(self, get_response: GetResponse) -> None:
+        self.get_response = get_response
+
+    def __call__(self, request: HttpRequest) -> HttpResponseBase:
+        return self.get_response(request)
+
+    def process_view(self, request: HttpRequest, view: object, args: object, kwargs: object) -> HttpResponseBase | None:
+        # Die Seite sendet ein einfaches Formular; andere Anfragen (JSON, Dateien) bleiben ungelesen
+        if request.method != "POST" or request.content_type != "application/x-www-form-urlencoded":
+            return None
+        if not request.user.is_authenticated or not ({PASSWORT_FELD, CODE_FELD} & set(request.POST)):
+            return None
+        from .views_bestaetigung import eingabe_pruefen, statt_ansicht
+
+        fehler, ende = eingabe_pruefen(request)
+        if ende is not None:
+            return ende
+        rest = request.POST.copy()
+        rest.pop(PASSWORT_FELD, None)
+        rest.pop(CODE_FELD, None)
+        rest._mutable = False
+        request.POST = rest  # type: ignore[assignment]
+        return statt_ansicht(request, fehler=fehler) if fehler else None
+
+    def process_exception(self, request: HttpRequest, exception: Exception) -> HttpResponseBase | None:
+        if not isinstance(exception, BestaetigungFehltError):
+            return None
+        from .views_bestaetigung import statt_ansicht
+
+        return statt_ansicht(request, anmelden=isinstance(exception, AnmeldungFehltError))

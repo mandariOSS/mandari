@@ -408,6 +408,19 @@ def accounts_security_notification(org: Any, make_member: Any) -> dict[str, Any]
     }
 
 
+def accounts_security_notification_neues_geraet(org: Any, make_member: Any) -> dict[str, Any]:
+    kontext = accounts_security_notification(org, make_member)
+    kontext["notification"].title = "Anmeldung an einem neuen Gerät"
+    kontext[
+        "notification"
+    ].message = "Mit deinem Konto hat sich jemand in einem Browser angemeldet, den wir noch nicht kennen."
+    return {
+        **kontext,
+        "nicht_ich_url": f"{SITE_URL}/accounts/nicht-ich/beispiel/",
+        "einstellung_url": f"{SITE_URL}/accounts/sicherheitsschluessel/#mail-neues-geraet",
+    }
+
+
 def _member(org: Any, make_member: Any, email: str, first_name: str, last_name: str) -> Any:
     """Mitglied mit Namen (make_member verwirft user_kwargs, sobald eine E-Mail angegeben ist)."""
     member = make_member(org, email=email)
@@ -843,6 +856,11 @@ CASES = [
         "accounts_security_notification",
         "accounts/emails/security_notification.html",
         accounts_security_notification,
+    ),
+    MailCase(
+        "accounts_security_notification_neues_geraet",
+        "accounts/emails/security_notification.html",
+        accounts_security_notification_neues_geraet,
     ),
     MailCase("work_faction_invitation", "work/faction/email/invitation.html", work_faction_invitation),
     MailCase("work_faction_reminder", "work/faction/email/reminder.html", work_faction_reminder),

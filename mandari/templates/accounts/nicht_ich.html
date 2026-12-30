@@ -1,0 +1,42 @@
+{% extends "accounts/base_auth.html" %}
+{% comment %}
+„Das war ich nicht“ aus der Mail bei neuem Gerät (Issue #1885, apps/accounts/neues_geraet.py). Erst der Knopf sperrt den
+Zugang: Link-Prüfer in Mailprogrammen rufen die Seite vorab auf. Danach geht es weiter zum neuen Passwort; „gesperrt“
+steht nur bei Konten ohne Passwort.
+{% endcomment %}
+
+{% block title %}Das war ich nicht{% endblock %}
+
+{% block header_title %}{% if ungueltig %}Link nicht mehr gültig{% elif gesperrt %}Alle Sitzungen beendet{% else %}Zugang sperren?{% endif %}{% endblock %}
+{% block header_subtitle %}{% if hinweis %}{{ hinweis.user.email }}{% endif %}{% endblock %}
+
+{% block content %}
+{% if ungueltig %}
+<div class="space-y-6">
+    <p class="text-gray-700 dark:text-gray-300">Der Link gilt sieben Tage und nur, bis sich dein Passwort ändert. Bist du unsicher, setze dein Passwort neu.</p>
+    <c-ui.button href="{% url 'accounts:password_reset' %}" size="lg" full>Passwort neu setzen</c-ui.button>
+</div>
+{% elif gesperrt %}
+<div class="space-y-6">
+    <p class="text-gray-700 dark:text-gray-300">Dein Konto hat bei mandari kein Passwort. Ändere jetzt das Passwort dort, wo du dich sonst anmeldest, und sag der Administration deiner Organisation Bescheid.</p>
+    <c-ui.button href="{% url 'accounts:login' %}" size="lg" full>Zur Anmeldung</c-ui.button>
+</div>
+{% else %}
+<form method="post" class="space-y-6">
+    {% csrf_token %}
+    <c-ui.angaben>
+        <dt>Zeitpunkt</dt><dd>{{ hinweis.created_at|date:"d.m.Y, H:i" }} Uhr</dd>
+        {% if hinweis.device_info %}<dt>Gerät</dt><dd>{{ hinweis.device_info }}</dd>{% endif %}
+        {% if hinweis.ip_address %}<dt>IP-Adresse</dt><dd>{{ hinweis.ip_address }}</dd>{% endif %}
+    </c-ui.angaben>
+    <p class="text-gray-700 dark:text-gray-300">Warst du das nicht, beenden wir alle Sitzungen deines Kontos und sperren das bisherige Passwort. Danach legst du ein neues fest.</p>
+    {% if neue_faktoren %}
+    <c-ui.alert variant="warning">Seit dieser Anmeldung kam ein Passkey oder ein anderer zweiter Faktor dazu. Er meldet danach nicht mehr allein an. Hast du ihn nicht eingerichtet, lass ihn von der Administration deiner Organisation zurücksetzen.</c-ui.alert>
+    {% endif %}
+    <c-ui.button type="submit" size="lg" full autofocus>Das war ich nicht, sperren</c-ui.button>
+    <p class="text-sm text-gray-600 dark:text-gray-400">Warst du es doch, schließe diese Seite einfach.</p>
+</form>
+{% endif %}
+{% endblock %}
+
+{% block footer %}{% endblock %}

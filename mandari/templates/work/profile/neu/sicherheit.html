@@ -42,7 +42,8 @@ Ablauf bleiben in securitySettings (frontend/alpine/security-settings.ts). Konte
             </c-rahmen.abschnitt>
             {% endif %}
             <c-rahmen.abschnitt titel="Sicherheitshinweise" titel_id="sicherheit-hinweise">
-                <c-rahmen.satz eng>Letzte Änderungen an Passwort, zweitem Faktor, Sicherheitsschlüsseln und Sitzungen.</c-rahmen.satz>
+                <c-rahmen.satz eng>Letzte Änderungen an Passwort, zweitem Faktor, Sicherheitsschlüsseln und Sitzungen, dazu Anmeldungen auf neuen Geräten.</c-rahmen.satz>
+                {% include "accounts/_mail_neues_geraet.html" with anrede="Sie" %}
                 {% if security_notifications %}
                 <c-rahmen.liste class="mt-3">
                     {% for hinweis in security_notifications %}

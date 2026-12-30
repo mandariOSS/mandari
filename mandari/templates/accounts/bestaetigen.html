@@ -1,0 +1,50 @@
+{% extends "accounts/base_auth.html" %}
+{% comment %}
+Erneute Bestätigung vor heiklen Schritten (Issue #1885). Kontext: apps/accounts/views_bestaetigung.py, seite().
+Die Seite trägt die abgeschickten Angaben als versteckte Felder mit und sendet sie mit Passwort oder Code erneut ab.
+{% endcomment %}
+
+{% block title %}Bestätigen{% endblock %}
+
+{% block header_title %}Bist du es?{% endblock %}
+{% block header_subtitle %}{{ request.user.email }}{% endblock %}
+
+{% block content %}
+<form method="post" action="{{ ziel }}" class="space-y-6">
+    {% csrf_token %}
+    {% for name, wert in felder %}<input type="hidden" name="{{ name }}" value="{{ wert }}">
+    {% endfor %}
+    <p class="text-sm text-gray-700 dark:text-gray-300">
+        Für diesen Schritt bestätigst du kurz deine Anmeldung. Das gilt dann {{ minuten }} Minuten.
+    </p>
+    {% if fehler %}<c-ui.alert variant="error">{{ fehler }}</c-ui.alert>{% endif %}
+    {% if wege.passwort %}
+    <div>
+        <label for="id_bestaetigung_passwort" class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">Passwort</label>
+        <input id="id_bestaetigung_passwort" type="password" name="{{ passwort_feld }}" autocomplete="current-password" autofocus
+               {% if not wege.code %}required {% endif %}{% if fehler %}aria-invalid="true" {% endif %}
+               class="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 outline-hidden focus:border-transparent focus:ring-2 focus:ring-primary-500 dark:border-gray-700 dark:bg-gray-800">
+    </div>
+    {% endif %}
+    {% if wege.code %}
+    <div>
+        <label for="id_bestaetigung_code" class="mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300">{% if wege.passwort %}Oder Code aus der Authenticator-App{% else %}Code aus der Authenticator-App{% endif %}</label>
+        <input id="id_bestaetigung_code" type="text" name="{{ code_feld }}" maxlength="11" autocomplete="one-time-code" autocapitalize="off" spellcheck="false"
+               {% if not wege.passwort %}required autofocus {% endif %}
+               class="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 font-mono tracking-widest outline-hidden focus:border-transparent focus:ring-2 focus:ring-primary-500 dark:border-gray-700 dark:bg-gray-800">
+    </div>
+    {% endif %}
+    {% if wege.passwort or wege.code %}
+    <c-ui.button type="submit" size="lg" full>Bestätigen</c-ui.button>
+    <p class="text-center text-sm">
+        <a href="{{ anmelden_url }}" class="font-medium text-primary-600 hover:underline dark:text-primary-400">Stattdessen neu anmelden</a>
+    </p>
+    {% else %}
+    <c-ui.button href="{{ anmelden_url }}" size="lg" full autofocus>Neu anmelden</c-ui.button>
+    {% endif %}
+</form>
+{% endblock %}
+
+{% block footer_content %}
+<a href="{{ zurueck }}" class="text-sm font-medium text-primary-600 hover:underline dark:text-primary-400">Abbrechen</a>
+{% endblock %}

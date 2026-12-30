@@ -253,8 +253,12 @@ MIDDLEWARE = [
     "django_htmx.middleware.HtmxMiddleware",
     # Django-Admin nur aus freigegebenen Netzen (ADMIN_ALLOWED_NETWORKS)
     "apps.accounts.middleware.AdminNetworkMiddleware",
+    # Verwaltungsrollen nach längerer Zeit ohne Eingabe abmelden (#1885); vor der 2FA-Pflicht, die eine Sitzung braucht
+    "apps.accounts.middleware.LeerlaufMiddleware",
     # 2FA-Pflicht auch für bereits angemeldete Sitzungen durchsetzen
     "apps.accounts.middleware.TwoFactorEnforcementMiddleware",
+    # Heikle Schritte: Bestätigungsseite zeigen und ihre Eingabe prüfen (#1885); liest Felder erst nach der CSRF-Prüfung
+    "apps.accounts.middleware.BestaetigungMiddleware",
     # Work module organization context
     "apps.tenants.middleware.OrganizationMiddleware",
     # Session RIS tenant context + Audit-Log-Attribution (nur /session/-Pfade)
@@ -371,6 +375,19 @@ LOGIN_LINK_ENABLED = os.environ.get("LOGIN_LINK_ENABLED", "false").strip().lower
 TWO_FACTOR_REQUIRE_SECURITY_KEY_FOR_SUPERUSERS = os.environ.get(
     "TWO_FACTOR_REQUIRE_SECURITY_KEY_FOR_SUPERUSERS", "false"
 ).lower() in ("1", "true", "yes")
+# Erneute Bestätigung mit Passwort oder Code vor heiklen Schritten wie Rollen vergeben oder Zugänge anlegen
+# (apps/accounts/bestaetigung.py, Issue #1885). Standard: in Produktion an, bei DEBUG aus.
+HEIKLE_SCHRITTE_BESTAETIGEN = os.environ.get(
+    "HEIKLE_SCHRITTE_BESTAETIGEN", "false" if DEBUG else "true"
+).strip().lower() in ("1", "true", "yes")
+# Verwaltungsrollen ohne Eingabe abmelden (apps/accounts/leerlauf.py, Issue #1885): die Plattform-Administration nach
+# PLATTFORM_LEERLAUF_MINUTEN, Work und Session nach der Einstellung der Organisation bzw. des Mandanten.
+LEERLAUF_ABMELDEN = os.environ.get("LEERLAUF_ABMELDEN", "false" if DEBUG else "true").strip().lower() in (
+    "1",
+    "true",
+    "yes",
+)
+PLATTFORM_LEERLAUF_MINUTEN = int(os.environ.get("PLATTFORM_LEERLAUF_MINUTEN", "120"))
 
 # =============================================================================
 # OpenID-Connect-Anbieter (Issue #1206, apps/accounts/oidc, docs/schnittstelle/anmeldung.md)

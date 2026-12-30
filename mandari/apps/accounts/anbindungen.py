@@ -14,6 +14,8 @@ Plattform fragt alle angemeldeten Anbindungen:
   (``apps.accounts.two_factor_policy``). Bekommt die Sitzung der Anfrage (oder ``None``): Hat sich die Person über
   den Anmeldedienst eines Mandanten mit bestätigter Mehr-Faktor-Anmeldung angemeldet, kann das Modul dessen Gründe
   weglassen (Issue #95). Ohne Sitzung gelten alle Gründe.
+- ``leerlauf_minuten``: Leerlauf-Grenzen der Mandanten, die das Konto verwaltet, in Minuten
+  (``apps.accounts.leerlauf``, Issue #1885).
 - ``anmeldedienste``: Knöpfe zur Anmeldung über einen Anmeldedienst (Single Sign-on) für das Ziel ``next`` auf der
   Anmeldeseite, je ``(Beschriftung, Adresse)`` (Issue #95).
 - ``passwort_setzen_erlaubt``: Ein Konto ohne Passwort darf eines über „Passwort vergessen“ setzen (etwa, nachdem ein
@@ -45,6 +47,8 @@ class Anbindung:
     offene_einladung: Callable[[str, datetime], bool] | None = None
     #: ``(user, sitzung=None)`` → Gründe
     zweitfaktor_gruende: Callable[..., list[str]] | None = None
+    #: ``user`` → Minuten je verwaltetem Mandanten
+    leerlauf_minuten: Callable[[Any], list[int]] | None = None
     #: ``(ereignis, request, user, grund)`` → ``True``, wenn das Ereignis in den Protokollen des Moduls steht
     anmeldeereignis: Callable[[str, Any, Any, str], bool] | None = None
     #: ``next`` → ``[(Beschriftung, Adresse), …]``
@@ -89,6 +93,16 @@ def zweitfaktor_gruende(user: Any, sitzung: Any = None) -> list[str]:
                 else anbindung.zweitfaktor_gruende(user)
             )
     return gruende
+
+
+def leerlauf_minuten(user: Any) -> list[int]:
+    """Leerlauf-Grenzen aller Mandanten der Fachmodule, die das Konto verwaltet."""
+    return [
+        minuten
+        for anbindung in _anbindungen.values()
+        if anbindung.leerlauf_minuten is not None
+        for minuten in anbindung.leerlauf_minuten(user)
+    ]
 
 
 def anmeldedienste(next_url: str) -> list[tuple[str, str]]:

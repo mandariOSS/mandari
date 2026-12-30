@@ -4,6 +4,7 @@ Teamverzeichnis, Teamprofil und die allgemeinen Organisationseinstellungen
 (Stammdaten, Fraktionssitzungen, Dokumente).
 """
 
+import contextlib
 from datetime import date
 from typing import Any
 
@@ -16,6 +17,7 @@ from django.template.loader import render_to_string
 from django.utils import timezone
 from django.views.generic import TemplateView
 
+from apps.accounts import leerlauf
 from apps.common.mixins import WorkViewMixin
 from apps.common.params import uuid_param
 from apps.work.befehle import ausfuehren, formulare, stammdaten
@@ -107,6 +109,7 @@ class OrganizationSettingsView(WorkViewMixin, TemplateView):
         context["in_parteisuche"] = organisationsfreigaben.in_parteisuche(self.organization)
         # Anmeldesicherheit (Issue #1230): alle Rollen mit ihrer Zwei-Faktor-Pflicht
         if einstellungen.ist_sicherheit(self.request):
+            context["leerlauf_auswahl"] = leerlauf.AUSWAHL
             context["rollen_zweiter_faktor"] = selectors.roles_two_factor(self.organization)
             context["can_manage_roles"] = checker.has_permission("organization.manage_roles")
         return context
@@ -155,7 +158,9 @@ class OrganizationSettingsView(WorkViewMixin, TemplateView):
     @staticmethod
     def _update_security(request) -> tuple[str, dict[str, Any], str, dict[str, Any]]:
         # Ungesetzte Checkboxen fehlen im POST ganz; die Anwesenheit des Feldes genügt
-        inhalt = {"require_2fa": "require_2fa" in request.POST}
+        inhalt: dict[str, Any] = {"require_2fa": "require_2fa" in request.POST}
+        with contextlib.suppress(KeyError, ValueError):
+            inhalt["admin_idle_minutes"] = int(request.POST["admin_idle_minutes"])
         return stammdaten.SICHERHEIT, inhalt, "Anmeldesicherheit gespeichert.", {}
 
     @staticmethod

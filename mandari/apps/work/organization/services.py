@@ -1758,15 +1758,23 @@ def save_registration_settings(
     )
 
 
-def update_two_factor_requirement(organization: Organization, *, required: bool) -> None:
-    """Zwei-Faktor-Pflicht für alle Mitglieder ein- oder ausschalten.
+def update_sign_in_security(organization: Organization, *, required: bool, idle_minutes: int | None = None) -> None:
+    """Zwei-Faktor-Pflicht für alle Mitglieder ein- oder ausschalten und Leerlauf-Grenze der Verwaltung setzen.
 
     Die Administration, Mitglieder mit Verwaltungsrechten (Mitglieder, Rollen, Einstellungen, API-Zugänge) und
     Rollen mit „2FA erforderlich" sind unabhängig davon immer verpflichtet (apps/accounts/two_factor_policy.py).
+    ``idle_minutes``: So lange ohne Eingabe bleiben Mitglieder mit Verwaltungsrechten angemeldet
+    (apps/accounts/leerlauf.py); ``None`` lässt die Einstellung stehen.
     """
+    fields = []
     if organization.require_2fa != required:
         organization.require_2fa = required
-        _save_organization(organization, update_fields=["require_2fa"])
+        fields.append("require_2fa")
+    if idle_minutes is not None and organization.admin_idle_minutes != idle_minutes:
+        organization.admin_idle_minutes = idle_minutes
+        fields.append("admin_idle_minutes")
+    if fields:
+        _save_organization(organization, update_fields=fields)
 
 
 def update_party_search(organization: Organization, *, listed: bool) -> None:

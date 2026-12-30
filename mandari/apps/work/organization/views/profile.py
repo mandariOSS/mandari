@@ -14,7 +14,7 @@ from django.http import JsonResponse
 from django.shortcuts import redirect
 from django.views.generic import TemplateView
 
-from apps.accounts import security_notifications, webauthn_service
+from apps.accounts import bestaetigung, security_notifications, webauthn_service
 from apps.accounts.services import PasswordService, SessionService, TwoFactorService
 from apps.accounts.two_factor_policy import two_factor_required
 from apps.common.mixins import WorkViewMixin
@@ -175,6 +175,8 @@ class SecurityView(WorkViewMixin, TemplateView):
         if tfa_service.is_2fa_enabled(user):
             messages.warning(request, "2FA ist bereits aktiviert.")
             return self._redirect()
+        # Wer nur die offene Sitzung hat, soll keinen eigenen Faktor am Konto einrichten (#1885)
+        bestaetigung.fuer_neuen_faktor(request)
 
         setup_data = tfa_service.setup_2fa(user)
 

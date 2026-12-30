@@ -115,6 +115,14 @@ test('Pflicht zum zweiten Faktor (204 mit HX-Redirect): Hinweis mit Link, keine 
   assert.equal(f.zielText, 'Zweiten Faktor einrichten')
 })
 
+test('Heikle Änderung ohne Bestätigung (204 mit HX-Redirect): Hinweis mit Link zur Bestätigung', () => {
+  const f = bewerteAutosave(antwort({ status: 204, umleitung: '/accounts/bestaetigen/?next=/work/x/' }))
+  assert.equal(f.art, 'anmeldung')
+  assert.match(f.meldung, /braucht eine Bestätigung/)
+  assert.equal(f.ziel, '/accounts/bestaetigen/?next=/work/x/')
+  assert.equal(f.zielText, 'Bestätigen')
+})
+
 test('403 two_factor_setup_required als JSON: Hinweis mit Link', () => {
   const f = bewerteAutosave(
     antwort({

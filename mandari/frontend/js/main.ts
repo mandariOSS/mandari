@@ -28,6 +28,7 @@ import { neighborhoodApp } from '../alpine/neighborhood'
 import { nachAbmeldungVerdecken } from '../alpine/noe-sichtschutz'
 import { workGruppe, workPerson, workRahmen } from '../alpine/work-rahmen'
 import { installActions } from './actions'
+import { installAktiv } from './aktiv'
 import { confirmAction, confirmDialog } from './alpine/confirm-dialog'
 import { registriereCspHelfer } from './alpine/csp-helfer'
 import { showToast, toastManager } from './alpine/toast'
@@ -54,6 +55,9 @@ setupHtmx()
 installEchtzeit()
 // Bürgerportal ohne WebSocket: Live-Stand öffentlicher Sitzungen per Abruf mit Versionsprüfung (data-sitzung-stand)
 installSitzungsStand()
+
+// Leerlauf-Grenze für Verwaltungsrollen (#1885): nur auf Seiten mit dem Dialog (accounts/_leerlauf.html)
+installAktiv()
 
 // ---- Deklarative Aktionen (data-confirm, data-href, … statt Inline-Handlern, #172) ----
 installActions()

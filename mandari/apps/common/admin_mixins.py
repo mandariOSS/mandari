@@ -39,6 +39,34 @@ class ImmutableAdminMixin(ReadOnlyAdminMixin):
         return False
 
 
+class BestaetigungAdminMixin:
+    """
+    Speichern und Löschen brauchen eine frische Anmeldung oder Bestätigung (``apps.accounts.bestaetigung``, #1885): für
+    Konten, Rollen, Zugänge und alles, was sich nicht zurückholen lässt.
+    """
+
+    #: Nur das Löschen ist heikel, gewöhnliche Änderungen sind frei
+    bestaetigung_nur_loeschen = False
+
+    def _bestaetigen(self, request: HttpRequest, *, loeschen: bool) -> None:
+        from apps.accounts.bestaetigung import verlangen
+
+        if request.method == "POST" and (loeschen or not self.bestaetigung_nur_loeschen):
+            verlangen(request)
+
+    def changeform_view(self, request: HttpRequest, *args: Any, **kwargs: Any) -> Any:
+        self._bestaetigen(request, loeschen=False)
+        return super().changeform_view(request, *args, **kwargs)  # type: ignore[misc]
+
+    def delete_view(self, request: HttpRequest, *args: Any, **kwargs: Any) -> Any:
+        self._bestaetigen(request, loeschen=True)
+        return super().delete_view(request, *args, **kwargs)  # type: ignore[misc]
+
+    def changelist_view(self, request: HttpRequest, *args: Any, **kwargs: Any) -> Any:
+        self._bestaetigen(request, loeschen=request.POST.get("action") == "delete_selected")
+        return super().changelist_view(request, *args, **kwargs)  # type: ignore[misc]
+
+
 def sortierpfad(model_admin: Any, spalte: Any) -> str | None:
     """Wonach die Admin-Liste eine Spalte sortiert: das Feld selbst oder ``admin_order_field`` einer Methode."""
     if isinstance(spalte, str):

@@ -185,6 +185,7 @@ def befehl(
     gaeste: bool = False,
     auslauf: bool = False,
     nur_person: bool | str = False,
+    bestaetigung: channel.Bestaetigungsregel = False,
 ) -> Callable[[Fachfunktion], Fachfunktion]:
     """
     Registriert eine Fachfunktion als Befehl von Work und gibt ihn für die Schnittstelle frei.
@@ -205,6 +206,9 @@ def befehl(
 
     ``nur_person``: Nur die Person selbst sendet den Befehl, nie eine Anwendung mit Access-Token in ihrem Namen
     (eigene Meldung als Text statt ``True``; Zugänge, Rollen, Einladungen, Sicherheit; ``hub.commands.channel.NUR_PERSON``).
+
+    ``bestaetigung``: Heikler Schritt, der mit Browser-Sitzung eine frische Anmeldung oder Bestätigung der Person
+    braucht (``apps.accounts.bestaetigung``, Issue #1885); eine Funktion statt ``True`` entscheidet am Inhalt.
     """
     noetig = (recht,) if isinstance(recht, str) else tuple(recht)
     if ohne_mitgliedschaft:
@@ -215,6 +219,8 @@ def befehl(
 
     if nur_person:
         channel.nur_person(name)
+    if bestaetigung:
+        channel.bestaetigung(name, bestaetigung)
 
     def decorate(fachfunktion: Fachfunktion) -> Fachfunktion:
         @functools.wraps(fachfunktion)

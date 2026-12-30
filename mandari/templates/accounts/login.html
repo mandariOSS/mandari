@@ -24,6 +24,7 @@
 </div>
 {% endif %}
 {% if hinweis %}<c-ui.alert variant="error" class="mb-6">{{ hinweis }}</c-ui.alert>{% endif %}
+{% if abgemeldet %}<c-ui.alert variant="info" class="mb-6">{{ abgemeldet }}</c-ui.alert>{% endif %}
 <form method="post" novalidate class="space-y-6">
     {% csrf_token %}
     {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}

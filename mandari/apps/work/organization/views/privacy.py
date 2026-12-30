@@ -13,6 +13,7 @@ from django.urls import reverse
 from django.views import View
 from django.views.generic import TemplateView
 
+from apps.accounts import bestaetigung
 from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import ausfuehren, datenschutz
 from hub.commands import Ergebnis
@@ -128,6 +129,8 @@ class DataExportDownloadView(WorkViewMixin, View):
     permission_required = "dashboard.view"
 
     def get(self, request, *args, **kwargs):
+        # Alle eigenen Daten in einer Datei: nicht für jemanden, der nur die offene Sitzung vorfindet (#1885)
+        bestaetigung.verlangen(request)
         return export_file_response(self.organization, self.membership, kwargs["export_id"])
 
 
