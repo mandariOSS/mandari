@@ -48,6 +48,10 @@ class Position:
     ergebnis: str
     begruendung: str
     geaendert: datetime
+    #: Wer in der Sitzung redet (Name), leer ohne Festlegung
+    rede: str = ""
+    #: Das Gremium hat anders entschieden, als die Organisation wollte
+    abweichend: bool = False
 
     @property
     def ton(self) -> str:
@@ -60,6 +64,7 @@ def positionen(organization: Any, agenda_item_ids: Iterable[uuid.UUID]) -> dict[
     Gesetzte Positionen der Organisation je Tagesordnungspunkt: nicht „Noch offen“ oder mit Ergebnis bzw. Begründung.
     Eine Abfrage; die Begründung wird entschlüsselt (sie ist für die ganze Organisation sichtbar).
     """
+    from apps.work.durchlauf.ergebnis import weicht_ab
     from apps.work.meetings.models import AgendaItemPosition
 
     ids = list(agenda_item_ids)
@@ -68,7 +73,7 @@ def positionen(organization: Any, agenda_item_ids: Iterable[uuid.UUID]) -> dict[
     zeilen = (
         AgendaItemPosition.objects.filter(organization=organization, agenda_item_id__in=ids)
         .filter(~Q(position="open") | ~Q(outcome="") | Q(reasoning_encrypted__isnull=False))
-        .select_related("organization")
+        .select_related("organization", "speaker__user")
         .order_by("updated_at")
     )
     ergebnis: dict[uuid.UUID, Position] = {}
@@ -81,6 +86,8 @@ def positionen(organization: Any, agenda_item_ids: Iterable[uuid.UUID]) -> dict[
             ergebnis=zeile.get_outcome_display() if zeile.outcome else "",
             begruendung=str(cast(Any, zeile).get_reasoning_decrypted() or "").strip(),
             geaendert=zeile.updated_at,
+            rede=zeile.speaker.user.get_display_name() if zeile.speaker is not None else "",
+            abweichend=weicht_ab(zeile.position, zeile.outcome),
         )
     return ergebnis
 
@@ -118,15 +125,18 @@ class Dokument:
     bezug: str
     url: str
     paper_id: uuid.UUID | None
+    #: Aus diesem Dokument wurde die Vorlage (sonst Änderungsantrag dazu oder Bezug zur Sitzung)
+    eingereicht: bool = False
 
 
-def _dokument(motion: Any, slug: str, bezug: str, paper_id: uuid.UUID | None) -> Dokument:
+def _dokument(motion: Any, slug: str, bezug: str, paper_id: uuid.UUID | None, *, eingereicht: bool = False) -> Dokument:
     return Dokument(
         titel=str(motion.title or "Dokument"),
         status=str(motion.get_status_display()),
         bezug=bezug,
         url=reverse("work:document_editor", kwargs={"org_slug": slug, "motion_id": motion.pk}),
         paper_id=paper_id,
+        eingereicht=eingereicht,
     )
 
 
@@ -152,7 +162,13 @@ def dokumente_zu_vorlagen(
     for motion in treffer:
         if motion.related_paper_id in ids:
             ergebnis.setdefault(motion.related_paper_id, []).append(
-                _dokument(motion, organization.slug, "Eingereicht als diese Vorlage", motion.related_paper_id)
+                _dokument(
+                    motion,
+                    organization.slug,
+                    "Eingereicht als diese Vorlage",
+                    motion.related_paper_id,
+                    eingereicht=True,
+                )
             )
         if motion.parent_paper_id in ids:
             ergebnis.setdefault(motion.parent_paper_id, []).append(

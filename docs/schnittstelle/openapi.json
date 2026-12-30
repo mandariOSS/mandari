@@ -44,7 +44,7 @@
     },
     {
       "name": "Work",
-      "description": "Abfragen von Work im Namen einer Person: ihre Organisationen mit Rollen und Rechten, Aufgaben, Anträge und Anfragen, Fraktionssitzungen mit Tagesordnung und Termine, soweit sie sie sehen darf; nie Nichtöffentliches. Scope work:lesen; geschrieben wird über die Befehle von Work (work:schreiben)."
+      "description": "Abfragen von Work im Namen einer Person: ihre Organisationen mit Rollen und Rechten, Aufgaben, Anträge und Anfragen, Fraktionssitzungen mit Tagesordnung, Termine und der Beratungsverlauf von Vorlagen, soweit sie sie sehen darf; nie Nichtöffentliches. Scope work:lesen; geschrieben wird über die Befehle von Work (work:schreiben)."
     },
     {
       "name": "Fraktionen (öffentlich)",
@@ -40578,6 +40578,55 @@
         ]
       }
     },
+    "/api/mandari/v1/work/{organisation}/vorlagen/{vorlage}/beratungsverlauf/": {
+      "get": {
+        "operationId": "apps_work_abfragen_beratungsverlauf",
+        "summary": "Beratungsverlauf einer Vorlage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "organisation",
+            "schema": {
+              "title": "Organisation",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "vorlage",
+            "schema": {
+              "format": "uuid",
+              "title": "Vorlage",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkBeratungsverlauf"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Work"
+        ],
+        "security": [
+          {
+            "mandariOidc": [
+              "work:lesen"
+            ]
+          }
+        ]
+      }
+    },
     "/api/openapi.json": {
       "get": {
         "operationId": "api_openapi",
@@ -61014,6 +61063,76 @@
         "title": "WorkAufgaben",
         "type": "object"
       },
+      "WorkBeratungsverlauf": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "titel": {
+            "title": "Titel",
+            "type": "string"
+          },
+          "nummer": {
+            "description": "Vorlagen-Nr. im Ratsinformationssystem",
+            "title": "Nummer",
+            "type": "string"
+          },
+          "art": {
+            "title": "Art",
+            "type": "string"
+          },
+          "eingebracht_am": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eingebracht Am"
+          },
+          "eingebracht_von": {
+            "description": "Antragstellende Fraktionen laut Ratsinformationssystem",
+            "title": "Eingebracht Von",
+            "type": "string"
+          },
+          "stand": {
+            "description": "Stand der Vorlage in einem Satz, derselbe wie in der Oberfläche",
+            "title": "Stand",
+            "type": "string"
+          },
+          "stationen": {
+            "description": "In zeitlicher Reihenfolge, ohne Termin am Ende",
+            "items": {
+              "$ref": "#/components/schemas/WorkVerlaufStation"
+            },
+            "title": "Stationen",
+            "type": "array"
+          },
+          "web": {
+            "description": "Vorgang in der Recherche von Work",
+            "title": "Web",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "titel",
+          "nummer",
+          "art",
+          "eingebracht_am",
+          "eingebracht_von",
+          "stand",
+          "stationen",
+          "web"
+        ],
+        "title": "WorkBeratungsverlauf",
+        "type": "object"
+      },
       "WorkChecklistenpunkt": {
         "properties": {
           "id": {
@@ -61660,6 +61779,184 @@
           "beschreibung"
         ],
         "title": "WorkUnterpunkt",
+        "type": "object"
+      },
+      "WorkVerlaufPosition": {
+        "properties": {
+          "code": {
+            "description": "for, against, abstain, amended, defer, … wie in der Vorbereitung",
+            "title": "Code",
+            "type": "string"
+          },
+          "text": {
+            "description": "Position wie in der Oberfläche",
+            "title": "Text",
+            "type": "string"
+          },
+          "endgueltig": {
+            "title": "Endgueltig",
+            "type": "boolean"
+          },
+          "begruendung": {
+            "title": "Begruendung",
+            "type": "string"
+          },
+          "ergebnis": {
+            "description": "Ergebnis der Beratung, das die Organisation festgehalten hat",
+            "title": "Ergebnis",
+            "type": "string"
+          },
+          "abweichend": {
+            "description": "Das Gremium hat anders entschieden, als die Organisation wollte",
+            "title": "Abweichend",
+            "type": "boolean"
+          },
+          "rede": {
+            "description": "Wer in der Sitzung redet, leer ohne Festlegung",
+            "title": "Rede",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "text",
+          "endgueltig",
+          "begruendung",
+          "ergebnis",
+          "abweichend",
+          "rede"
+        ],
+        "title": "WorkVerlaufPosition",
+        "type": "object"
+      },
+      "WorkVerlaufStation": {
+        "properties": {
+          "art": {
+            "description": "beratung, fraktion, fassung (neue Fassung, Ergänzung, Änderungsantrag), stammvorlage, folgevorlage, antwort, bericht (der Verwaltung) oder luecke (was fehlt oder als Nächstes kommt)",
+            "title": "Art",
+            "type": "string"
+          },
+          "titel": {
+            "description": "Gremium, Fraktionssitzung oder Art der verbundenen Vorlage",
+            "title": "Titel",
+            "type": "string"
+          },
+          "datum": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Datum"
+          },
+          "voraussichtlich": {
+            "description": "Das Datum ist geschätzt, das RIS nennt noch keine Sitzung",
+            "title": "Voraussichtlich",
+            "type": "boolean"
+          },
+          "zustand": {
+            "description": "past, latest, upcoming, expected, cancelled, undated oder open",
+            "title": "Zustand",
+            "type": "string"
+          },
+          "sonderweg": {
+            "description": "vertagt, verwiesen, abgesetzt oder zurückgezogen, sonst leer",
+            "title": "Sonderweg",
+            "type": "string"
+          },
+          "angaben": {
+            "description": "Etwa „TOP 5.1, Entscheidung“",
+            "title": "Angaben",
+            "type": "string"
+          },
+          "ergebnis": {
+            "description": "Ergebnis im Ratsinformationssystem, bei der Fraktion ihr Beschluss",
+            "title": "Ergebnis",
+            "type": "string"
+          },
+          "entscheidet": {
+            "title": "Entscheidet",
+            "type": "boolean"
+          },
+          "oeffentlich": {
+            "title": "Oeffentlich",
+            "type": "boolean"
+          },
+          "hinweis": {
+            "title": "Hinweis",
+            "type": "string"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkVerlaufPosition"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sitzung": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sitzung im RIS-Bestand",
+            "title": "Sitzung"
+          },
+          "tagesordnungspunkt": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tagesordnungspunkt"
+          },
+          "vorlage": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Verbundene Vorlage im RIS-Bestand",
+            "title": "Vorlage"
+          }
+        },
+        "required": [
+          "art",
+          "titel",
+          "datum",
+          "voraussichtlich",
+          "zustand",
+          "sonderweg",
+          "angaben",
+          "ergebnis",
+          "entscheidet",
+          "oeffentlich",
+          "hinweis",
+          "position",
+          "sitzung",
+          "tagesordnungspunkt",
+          "vorlage"
+        ],
+        "title": "WorkVerlaufStation",
         "type": "object"
       },
       "WorkZustaendige": {

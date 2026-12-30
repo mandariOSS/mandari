@@ -34,11 +34,11 @@ Vorleser ersetzt, bis Nichtöffentliches eingeblendet ist (Sichtschutz für ganz
                     <li x-show="cpi === 0">
                         <template x-if="cp.meeting_id">
                             <a class="wo" :href="vorbereitungUrl(cp.meeting_id)"
-                               x-text="(cp.gremium || cp.sitzung) + (cp.datum_display ? ', ' + cp.datum_display : '')"></a>
+                               x-text="(cp.gremium || cp.sitzung) + (cp.datum_display ? ', ' + cp.datum_display : '') + ':'"></a>
                         </template>
                         <template x-if="!cp.meeting_id">
-                            <span class="wo" x-text="(cp.gremium || cp.sitzung) + (cp.datum_display ? ', ' + cp.datum_display : '')"></span>
-                        </template>:
+                            <span class="wo" x-text="(cp.gremium || cp.sitzung) + (cp.datum_display ? ', ' + cp.datum_display : '') + ':'"></span>
+                        </template>
                         <span class="wf-punkt" :class="positionsKlasse(cp.position)"></span><b x-text="cp.position_display"></b><span x-text="verlaufZusatz(cp)"></span>
                     </li>
                 </template>

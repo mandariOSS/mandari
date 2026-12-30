@@ -1,7 +1,7 @@
 {% extends "work/base_work.html" %}
 {% comment %}
-Vorgang (Issues #852, #853) mit den Bausteinen von Insight: Kopf mit Stand-Satz
-(insight_core.services.paper_status), Zusammenfassung (partials/paper_summary.html), Dokumentzeilen
+Vorgang (Issues #852, #853) mit den Bausteinen von Insight: Kopf mit Stand-Satz (apps/work/ris/weg.py, derselbe wie in
+Insight, Vorbereitung und Fraktionssitzung), Zusammenfassung (partials/paper_summary.html), Dokumentzeilen
 (c-insight.document-row), Beratungsverlauf als Zeitstrahl (c-insight.timeline) – dazu die Spalte „Für die Fraktion“
 (work/ris/neu/_vorgang_fraktion.html). Ab 1.600 px stehen Dokumente, Verlauf und Spalte nebeneinander, darunter
 Dokumente und Verlauf übereinander, am Handy alles untereinander. Kontext: apps/work/ris/neu.vorgang.
@@ -21,7 +21,7 @@ Dokumente und Verlauf übereinander, am Handy alles untereinander. Kontext: apps
         <span>{{ paper.body.get_display_name }}</span>
     </p>
     <p class="mt-3 max-w-3xl text-[0.9375rem] leading-relaxed text-gray-900 dark:text-gray-100" data-testid="vorgang-stand">
-        <span class="font-semibold">Stand:</span> {{ paper_status.text }}
+        <span class="font-semibold">Stand:</span> {{ weg.stand }}
     </p>
     <div class="mt-4 flex flex-wrap gap-2">
         {% if vorbereitung_url %}<c-ui.button href="{{ vorbereitung_url }}" variant="secondary" size="sm" icon="clipboard-list">In der Vorbereitung öffnen{% if vorbereitung_datum %} ({{ vorbereitung_datum|date:"d.m." }}){% endif %}</c-ui.button>{% endif %}
@@ -85,14 +85,17 @@ Dokumente und Verlauf übereinander, am Handy alles untereinander. Kontext: apps
     </div>
 
     <c-rahmen.abschnitt titel="Beratungsverlauf" titel_id="verlauf-titel" class="min-w-0 lg:col-start-1 lg:row-start-2 min-[1600px]:col-start-2 min-[1600px]:row-start-1">
-        {% if zeitstrahl %}
+        {% if stationen %}
         <c-insight.timeline class="mt-4" data-testid="vorgang-verlauf">
-            {% for item in zeitstrahl %}
-            <c-insight.timeline-entry date="{{ item.date|default:item.expected_date|date:'d.m.Y' }}" title="{{ item.organization_name|default:'Sitzung' }}"
-                href="{% if item.meeting %}{% url 'work:ris_meeting_detail' org_slug=organization.slug meeting_id=item.meeting.id %}{% endif %}" state="{{ item.state }}">
-                {% if item.detail %}{{ item.detail }}.{% endif %}
-                {% if item.result %}Ergebnis: <span class="font-semibold text-gray-900 dark:text-white">{{ item.result }}</span>{% endif %}
-                {% if item.position %}<span class="mt-1 block text-sm">Position der Fraktion: {% include "work/ris/neu/_position.html" with position=item.position %}</span>{% endif %}
+            {% if weg.eingebracht %}
+            <c-insight.timeline-entry date="{{ weg.eingebracht.wann|date:'d.m.Y' }}" title="{{ weg.eingebracht.art }} eingebracht" state="past">
+                {% if weg.eingebracht.von %}Gestellt von {{ weg.eingebracht.von }}.{% endif %}
+                {% if weg.eingebracht.dokument %}Aus dem eigenen Dokument <c-ui.textlink href="{{ weg.eingebracht.dokument.url }}">{{ weg.eingebracht.dokument.titel }}</c-ui.textlink>.{% endif %}
+            </c-insight.timeline-entry>
+            {% endif %}
+            {% for station, adresse in stationen %}
+            <c-insight.timeline-entry date="{% if station.wann %}{{ station.wann|date:'d.m.Y' }}{% else %}{{ station.datum_text }}{% endif %}" title="{{ station.titel }}" href="{{ adresse }}" state="{{ station.zustand }}">
+                {% include "work/ris/neu/_station.html" %}
             </c-insight.timeline-entry>
             {% endfor %}
         </c-insight.timeline>

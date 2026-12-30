@@ -278,6 +278,8 @@ body:has(.vb-leiste) #demo-hinweis { bottom: 60px; }
 /* Beratung in der eigenen Fraktionssitzung (Issue #1826): eckige Marke, damit sie sich von den Gremien abhebt */
 .vb-station.fraktion .marke { border-radius: 3px; }
 .vb-station .uebernehmen { margin-top: 6px; }
+.vb-station .hinweis { margin-top: 2px; font-size: 13px; font-weight: 600; color: var(--wf-tinte); }
+.vb-station.open .marke { box-shadow: none; border: 2px dashed var(--wf-linie-stark); }
 .vb-weg-fuss { margin: 0; font-size: 13px; }
 
 /* Aufgaben aus dem TOP (.wf-aufgaben, .wf-aufgabe-neu) */

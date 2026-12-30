@@ -17,7 +17,8 @@ Fälle:
 - **noch nicht beraten**: erste Beratung angesetzt, oder es ist gar keine Beratung bekannt.
 
 Abgesagte Sitzungen zählen nicht als Beratung. Liegt nach der letzten Beratung eine weitere an
-(etwa erst der Ausschuss, dann der Rat), nennt der Satz sie zusätzlich.
+(etwa erst der Ausschuss, dann der Rat), nennt der Satz sie zusätzlich. Beraten mehrere Gremien am selben
+Tag (etwa alle Bezirksvertretungen), nennt er auch die übrigen.
 """
 
 from __future__ import annotations
@@ -31,7 +32,18 @@ from typing import Any, Final
 
 from django.utils import timezone
 
-from .ergebnis import ABGELEHNT, BESCHLOSSEN, Ergebnis, angekuendigt, einordnen, ergebnis, ohne_vorsatz
+from .ergebnis import (
+    ABGELEHNT,
+    ABGESETZT,
+    BESCHLOSSEN,
+    VERTAGT,
+    VERWIESEN,
+    Ergebnis,
+    angekuendigt,
+    einordnen,
+    ergebnis,
+    ohne_vorsatz,
+)
 
 #: Art des Stands (für Tests und Darstellung)
 DECIDED: Final = "decided"
@@ -293,6 +305,29 @@ def ist_beschluss(result: str | None) -> bool:
     return len(text.split()) > _VERMERK_MAX_WOERTER
 
 
+#: Rücknahme als eigenes Ergebnis („zurückgezogen“, „Der Antrag wurde vom Antragsteller zurückgezogen“)
+_ZURUECKGEZOGEN: Final = re.compile(r"\bzurückgezogen\b", re.IGNORECASE)
+_ZURUECKGEZOGEN_MAX_WOERTER: Final = 8
+
+
+def verfahren(result: str | None) -> str:
+    """
+    Sonderweg einer Beratung als Wort: „vertagt“, „abgesetzt“, „verwiesen“ oder „zurückgezogen“; leer, wenn das Gremium
+    in der Sache beraten hat (Issue #1855). Grundlage ist dieselbe Zuordnung wie beim Etikett.
+    """
+    schluessel = einordnen(result)
+    if schluessel in (ABGESETZT, VERTAGT, VERWIESEN):
+        return schluessel
+    if schluessel:
+        return ""
+    if _is_deferred(result):
+        return VERTAGT
+    text = _clean(result)
+    if _ZURUECKGEZOGEN.search(text) and len(text.split()) <= _ZURUECKGEZOGEN_MAX_WOERTER:
+        return "zurückgezogen"
+    return ""
+
+
 def _shorten(text: str, limit: int = _RESULT_MAX_CHARS) -> str:
     """Auf höchstens ``limit`` Zeichen an einer Wortgrenze kürzen, mit „…“ am Ende."""
     if len(text) <= limit:
@@ -313,6 +348,31 @@ def _next_sentence(upcoming: Mapping[str, Any] | None, *, first: bool = False) -
 
 def _dated(entries: Sequence[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
     return [entry for entry in entries if entry.get("date") and not _is_cancelled(entry)]
+
+
+def _am_selben_tag(last: Mapping[str, Any], past: Sequence[Mapping[str, Any]]) -> str:
+    """
+    Weitere Gremien, die am Tag der letzten Beratung in derselben Rolle beraten haben, als Satz. Berät am selben Tag
+    erst der Hauptausschuss vor und entscheidet dann der Rat, sind die Rollen verschieden: Das letzte Wort genügt.
+    """
+    if last.get("authoritative"):
+        return ""
+    tag, rolle = _local_date(last["date"]), _clean(last.get("role"))
+    namen = dict.fromkeys(
+        entry["organization_name"]
+        for entry in past
+        if entry is not last
+        and in_committee(entry.get("organization_name"))
+        and _local_date(entry["date"]) == tag
+        and _clean(entry.get("role")) == rolle
+        and not entry.get("authoritative")
+    )
+    namen.pop(last.get("organization_name"), None)
+    if not namen:
+        return ""
+    if len(namen) == 1:
+        return f"Am selben Tag auch {in_committee(next(iter(namen)))} beraten."
+    return f"Am selben Tag auch in {len(namen)} weiteren Gremien beraten."
 
 
 def paper_status(entries: Sequence[Mapping[str, Any]], now: datetime | None = None) -> PaperStatus:
@@ -336,7 +396,7 @@ def paper_status(entries: Sequence[Mapping[str, Any]], now: datetime | None = No
     prefix = f"{when} {where}" if where else when
     result = ohne_vorsatz(_clean(last.get("result")))
     public = last.get("public", True) is not False
-    follow = _next_sentence(upcoming)
+    follow = _join(_am_selben_tag(last, past), _next_sentence(upcoming))
 
     if not result:
         if not public:
@@ -356,7 +416,8 @@ def paper_status(entries: Sequence[Mapping[str, Any]], now: datetime | None = No
         shown = _shorten(result)
         text = f"{prefix} {beraten}. Ergebnis: {shown}{'' if shown.endswith('…') else '.'}"
     if _is_deferred(result):
-        return PaperStatus(DEFERRED, _join(text, follow or "Ein neuer Termin ist nicht bekannt."), last, upcoming)
+        offen = "" if upcoming is not None else "Ein neuer Termin ist nicht bekannt."
+        return PaperStatus(DEFERRED, _join(text, follow, offen), last, upcoming)
     return PaperStatus(DECIDED, _join(text, follow), last, upcoming)
 
 

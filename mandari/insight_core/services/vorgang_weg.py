@@ -181,7 +181,8 @@ class Station:
     (oder ``datum_text`` statt eines Datums), Zustand wie im Zeitstrahl (``paper_status``: past, latest, upcoming,
     cancelled, undated, dazu ``open`` für eine benannte Lücke), Detailzeile und Ergebnis-Etikett. ``ergebnis_text`` ist
     der Ergebnistext des Ratsinformationssystems, wenn er mehr sagt als das Etikett. ``zitat`` und ``zitat_rest`` sind
-    der Wortlaut der Verwaltung (Anfang und Fortsetzung), ``quelle`` mit ``quelle_href`` seine Fundstelle.
+    der Wortlaut der Verwaltung (Anfang und Fortsetzung), ``quelle`` mit ``quelle_href`` seine Fundstelle. ``bezug`` ist,
+    wovon die Station handelt: der Eintrag des Beratungsverlaufs bzw. die verbundene Vorlage (für Work, Issue #1855).
     """
 
     art: str
@@ -197,6 +198,7 @@ class Station:
     zitat_rest: str = ""
     quelle: str = ""
     quelle_href: str = ""
+    bezug: Any = field(default=None, compare=False, repr=False)
 
 
 @dataclass(frozen=True)
@@ -352,6 +354,7 @@ def _beratung(eintrag: Mapping[str, Any], zustand: str, now: datetime) -> Statio
         detail=_beratung_detail(eintrag, now),
         ergebnis=etikett,
         ergebnis_text=zusatz,
+        bezug=eintrag,
     )
 
 
@@ -367,6 +370,7 @@ def _vorlage_station(art: str, vorlage: Any, titel: str, detail: str) -> Station
         datum_text="" if vorlage.date else "ohne Datum",
         href=_vorgang_url(vorlage),
         detail=detail,
+        bezug=vorlage,
     )
 
 
@@ -699,19 +703,21 @@ def weg_des_vorgangs(
     *,
     dateien: Sequence[Any] = (),
     urheber: Iterable[Any] = (),
+    verbunden: Mapping[str, Sequence[Any]] | None = None,
     now: datetime | None = None,
 ) -> WegDesVorgangs:
     """
     Weg des Vorgangs für die Vorgangsseite. ``verlauf`` ist der Beratungsverlauf aus
-    ``hub.ris.selectors.consultation_history``, ``status`` der Stand-Satz dazu, ``dateien`` die angezeigten Dokumente.
+    ``hub.ris.selectors.consultation_history``, ``status`` der Stand-Satz dazu, ``dateien`` die angezeigten Dokumente,
+    ``verbunden`` die verbundenen Vorlagen, wenn sie schon geladen sind (``related_public_papers``).
     Drei Abfragen (verbundene Vorlagen, Namen der federführenden Stellen, Berichte der Verwaltung; gibt es solche, bis
     zu drei weitere für deren Vorlagen und Dateien), bei einer beantworteten Anfrage eine weitere für die zwei Texte
     und, wenn die Antwort eine eigene Vorlage ist, eine für deren Dokumente.
     """
     now = now or timezone.now()
-    verbunden = ris_selectors.related_public_papers(paper)
+    verbunden = ris_selectors.related_public_papers(paper) if verbunden is None else verbunden
     stamm = verbunden["superordinatedPaper"]
-    folge = verbunden["subordinatedPaper"]
+    folge = list(verbunden["subordinatedPaper"])
     anfrage_ist = ist_anfrage(paper.paper_type, paper.name)
     antworten: list[Any] = []
     if anfrage_ist:

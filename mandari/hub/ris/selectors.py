@@ -30,7 +30,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, Final, cast
 
-from django.db.models import Count, Exists, F, OuterRef, Prefetch, Q, QuerySet, Subquery
+from django.db.models import Count, Exists, F, OuterRef, Prefetch, Q, QuerySet, Subquery, prefetch_related_objects
 from django.db.models.functions import Coalesce, ExtractYear, Length, Substr
 from django.utils import timezone
 from mandari_dokumente import MAX_TEXT_CHARS
@@ -1298,7 +1298,8 @@ def consultation_history(paper: OParlPaper) -> list[dict[str, Any]]:
     Zurückgenommene Beratungen, Sitzungen und Tagesordnungspunkte fehlen – wie in der Session-OParl-API,
     die solche Verweise auslässt. In der Quelle gelöschte Beratungen fehlen ebenfalls: Eine Beratung, die es nicht mehr
     gibt, ist kein Schritt der Beratungsfolge (more! rubin legt sie bei jeder Änderung der Vorlage neu an, der
-    Ingestor markiert die alten). Höchstens sechs Abfragen.
+    Ingestor markiert die alten). Nennt eine Beratung nur den Tagesordnungspunkt, gilt dessen Sitzung. Höchstens sechs
+    Abfragen, zwei weitere für Punkte ohne genannte Sitzung.
 
     Grundlage der Vorgangsseiten von Insight und Work (Issue #853, vorher je eine eigene Abfrage).
     """
@@ -1323,11 +1324,21 @@ def consultation_history(paper: OParlPaper) -> list[dict[str, Any]]:
             .exclude(withdrawn_q())
             .exclude(withdrawn_q("meeting"))
         }
+    # Ratsinformationssysteme ohne Beratungsfolge nennen nur den Tagesordnungspunkt: seine Sitzung ist die der Beratung
+    nur_punkt = [
+        punkte[c.agenda_item_external_id]
+        for c in consultations
+        if not c.meeting_external_id and c.agenda_item_external_id in punkte
+    ]
+    if nur_punkt:
+        prefetch_related_objects(nur_punkt, "meeting__organizations")
     verlauf: list[dict[str, Any]] = []
     for consultation in consultations:
         # Sitzung bzw. Punkt einer anderen Quelle gilt als unbekannt
         sitzung = sitzungen.get(consultation.meeting_external_id or "") if consultation.meeting_in_source else None  # type: ignore[attr-defined]  # Annotation aus with_reference_checks
         punkt = punkte.get(consultation.agenda_item_external_id or "") if consultation.agenda_item_in_source else None  # type: ignore[attr-defined]  # Annotation aus with_reference_checks
+        if punkt is not None and not consultation.meeting_external_id:
+            sitzung = punkt.meeting
         verlauf.append(
             {
                 "consultation": consultation,
@@ -1341,7 +1352,7 @@ def consultation_history(paper: OParlPaper) -> list[dict[str, Any]]:
                 "public": punkt.public if punkt else True,
                 "role": consultation.role,
                 "authoritative": consultation.authoritative,
-                "planned": not consultation.meeting_external_id,
+                "planned": sitzung is None and not consultation.meeting_external_id,
                 "expected_meeting": None,
                 "expected_date": None,
             }

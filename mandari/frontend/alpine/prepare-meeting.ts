@@ -1425,8 +1425,12 @@ export const preparationApp = defineComponent(() => {
       const data = await this.fetchJson(`${base}/${this.meetingId}/position/${item.id}/`)
       if (data?.cross_positions && this.selectedItemId === item.id) {
         item.crossPositions = data.cross_positions
+        this.verlaufAuffrischen()
       }
     },
+
+    /** Reiter „Beratungsverlauf“ neu laden, wenn er offen ist (die Seite ergänzt ihn, `vorbereitung.ts`) */
+    verlaufAuffrischen(): void {},
 
     // ---------- PDF-Vorschau + Anmerkungen ----------
     openPreview(
