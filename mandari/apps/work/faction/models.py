@@ -1788,6 +1788,10 @@ class FactionAuditLog(Mandantenbezug, models.Model):
         ("guest_download", "Dokument von Gast heruntergeladen"),
         # Export oder Anhang eines geteilten Dokuments durch eine andere Organisation (Issue #582)
         ("external_download", "Dokument von anderer Organisation heruntergeladen"),
+        # Gesamtexport der Organisation (Issue #1795)
+        ("full_export", "Gesamtexport angestoßen"),
+        ("full_export_download", "Gesamtexport heruntergeladen"),
+        ("full_export_delete", "Gesamtexport gelöscht"),
     ]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)

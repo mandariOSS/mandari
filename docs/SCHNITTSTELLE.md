@@ -388,6 +388,7 @@ Betreiberschlüssel später durch Dienst-Tokens des OpenID-Connect-Anbieters abg
 |----------|---------|-----------|
 | `PROVISIONING_V2_API_KEY` | leer | Schlüssel des aufrufenden Systems (lang und zufällig erzeugt). Leer = v2 abgeschaltet, alle Routen antworten mit **404** |
 | `PROVISIONING_V2_ALLOWED_NETWORKS` | leer | Kommagetrennte CIDR-Netze, aus denen v2 erreichbar ist (z. B. das interne Netz des aufrufenden Systems). Andere Absender erhalten **404**. Leer = keine Beschränkung |
+| `PROVISIONING_V2_EXPORTS` | `false` | Gesamtexport über das Kundenkonto ([Gesamtexport](#provisioning-v2-gesamtexport)). Der Schlüssel gibt damit alle Daten aller Kunden heraus; nur zusammen mit `PROVISIONING_V2_ALLOWED_NETWORKS` einschalten |
 | `WORK_SUPPORT_HELPDESK` | `aus` | `aktiv`: Das aufrufende System holt Support-Tickets ab ([Support-Tickets übergeben](#provisioning-v2-support-tickets-übergeben)). Wirkt nur mit einer Zeile im `environment:` der Compose-Datei |
 
 - Jede Anfrage trägt `Authorization: Bearer <PROVISIONING_V2_API_KEY>`. Fehlt der Schlüssel oder ist er
@@ -413,6 +414,7 @@ Betreiberschlüssel später durch Dienst-Tokens des OpenID-Connect-Anbieters abg
 | `POST` | `/api/provisioning/v2/work/<ref>/ai-credits` | Gekaufte KI-Credits gutschreiben, je Referenz der Buchung genau einmal; nur mit eingeschaltetem Work |
 | `GET`, `PUT` | `/api/provisioning/v2/broadcasts/…` | Rundmail an alle Konten (siehe [Rundmail an alle Konten](#provisioning-v2-rundmail-an-alle-konten)) |
 | `GET`, `PUT` | `/api/provisioning/v2/support-tickets/…` | Support-Tickets an das Ticketsystem des Betreibers übergeben (siehe [Support-Tickets](#provisioning-v2-support-tickets-übergeben)); nur mit eingeschaltetem Work und `WORK_SUPPORT_HELPDESK=aktiv` |
+| `GET`, `PUT`, `DELETE` | `/api/provisioning/v2/<work\|session>/<ref>/exports/…` | Gesamtexport anstoßen, abrufen, löschen (siehe [Gesamtexport](#provisioning-v2-gesamtexport)); nur mit `PROVISIONING_V2_EXPORTS=true` |
 
 `<ref>` ist die Kennung der Bereitstellung im aufrufenden System: 1 bis 64 Zeichen aus `A-Z`, `a-z`, `0-9`,
 Punkt, Unterstrich und Bindestrich (nicht nur `.` oder `..`). mandari speichert sie an der Organisation
@@ -588,7 +590,7 @@ Unbekannte Referenz der Organisation: 404 `not_found`. Korrekturen (auch Abzüge
 | 401 | `{"error": "unauthorized"}` | Schlüssel fehlt oder ist falsch |
 | 404 | – | v2 abgeschaltet oder Absender außerhalb von `PROVISIONING_V2_ALLOWED_NETWORKS` |
 | 404 | `{"error": "not_found"}` | Referenz unbekannt (`GET`) |
-| 405 | – | Methode gibt es nicht (etwa `DELETE`) |
+| 405 | – | Methode gibt es nicht |
 | 409 | `{"error": "slug_taken"}` | Slug gehört einer anderen Organisation |
 | 409 | `{"error": "slug_immutable"}` | Slug einer bestehenden Organisation lässt sich nicht ändern |
 | 409 | `{"error": "ref_conflict"}` | Übernahme einer Organisation, die schon eine andere Referenz hat |
@@ -603,7 +605,37 @@ Unbekannte Referenz der Organisation: 404 `not_found`. Korrekturen (auch Abzüge
 | 404 | `{"error": "disabled"}` | Support-Tickets: `WORK_SUPPORT_HELPDESK` ist nicht `aktiv` |
 | 409 | `{"error": "ref_conflict", "message": "…"}` | Support-Tickets: schon unter einer anderen Nummer übergeben |
 | 409 | `{"error": "messages_changed", "message": "…"}` | Support-Tickets: seit dem Abruf neue Nachrichten, Ticket neu abrufen |
+| 409 | `{"error": "export_running", "message": "…"}` | Gesamtexport: Für diesen Kunden läuft schon ein Export |
+| 409 | `{"error": "id_conflict", "message": "…"}` | Gesamtexport: Die Kennung ist schon vergeben |
 | 500 | `{"error": "no_system_user"}` | kein aktiver Superuser als Absender der Einladung |
+
+### Provisioning v2: Gesamtexport
+
+Wer seinen Vertrag im Kundenportal verwaltet, kann dort den ganzen Datenbestand anfordern, auch wenn die Organisation nach
+Vertragsende gesperrt ist (Issue #1795, AVV § 7). Das Paket beschreibt [EXPORTFORMAT.md](EXPORTFORMAT.md). Es läuft nicht
+durch das Portal: Das Portal bekommt einen Link auf mandari, der 15 Minuten gilt, und zeigt ihn nur dem angemeldeten
+Kundenkonto. Der Weg ist ab Werk aus; ohne `PROVISIONING_V2_EXPORTS=true` antwortet er mit 404.
+
+| Methode | Pfad | Zweck |
+|---------|------|-------|
+| `GET` | `…/exports/` | Exporte des Kundenkontos, die neuesten zuerst (höchstens 50) |
+| `PUT` | `…/exports/<uuid>` | Anstoßen: 201. Die Kennung vergibt das Portal; eine Wiederholung ändert nichts (200) |
+| `GET` | `…/exports/<uuid>` | Stand; bei fertigem Paket mit `download_url` |
+| `DELETE` | `…/exports/<uuid>` | Paket vor Ablauf der Frist löschen |
+
+Unter `/api/provisioning/v2/work/<ref>` ist `<ref>` die Referenz der Organisation, unter
+`/api/provisioning/v2/session/<ref>` das Kürzel des Mandanten.
+
+```json
+{"requested_by": "KD-1001", "openpgp_key": "-----BEGIN PGP PUBLIC KEY BLOCK-----…"}
+```
+
+`requested_by` (Pflicht, höchstens 200 Zeichen) steht im Prüfprotokoll, `openpgp_key` verschlüsselt das Paket zusätzlich.
+Die Antwort nennt `status` (`pending`, `processing`, `completed`, `failed`, `expired`, `deleted`), `progress` in Prozent und
+bei fertigem Paket `filename`, `size`, `sha256`, `records`, `files`, `unreadable` (nicht lesbare Werte und Dateien),
+`expires_at` sowie `download_url` mit `download_url_expires_at`. Sichtbar sind nur Exporte aus dem Kundenkonto, nicht die
+der Administration. Jeder Auftrag und jeder Abruf steht im Prüfprotokoll des Kunden, und dessen Administration bekommt einen
+Hinweis.
 
 ### Provisioning v2: Rundmail an alle Konten
 

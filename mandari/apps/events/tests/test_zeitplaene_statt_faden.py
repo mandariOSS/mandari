@@ -107,6 +107,8 @@ ERLAUBT = (
     "apps/events/",
     "apps/common/metrics_server.py",
     "apps/common/doctor/kern.py",
+    # Läuft im Auftrag des Workers und liest nur die Ausgabe von gpg, solange der Auftrag schreibt (Issue #1795)
+    "hub/export/openpgp.py",
 )
 WURZEL = Path(__file__).resolve().parents[3]
 PAKETE = ("apps", "hub", "insight_core", "insight_ai", "insight_search", "insight_sync", "mandari")

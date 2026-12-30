@@ -1,0 +1,19 @@
+{% extends "session/base_session.html" %}
+{% comment %}
+Einstellungen › Datenschutz und Zugänge › Gesamtexport (Issue #1795); Inhalt gemeinsam mit Work in
+export/_gesamtexport.html. Kontext: FullExportView.
+{% endcomment %}
+
+{% block page_title %}Gesamtexport{% endblock %}
+
+{% block session_header %}
+<c-rahmen.kopfband titel="Gesamtexport" dicht text="Alle Daten von {{ session_tenant.name }} in einem Paket, zum Aufbewahren oder für den Wechsel zu einer anderen Software. Kostenlos, so oft Sie wollen." />
+{% include "session/neu/einstellungen/_reiter.html" %}
+{% endblock %}
+
+{% block page_content %}
+<div class="lg:flex lg:gap-6">
+    {% include "session/neu/einstellungen/_unterpunkte.html" %}
+    <div class="min-w-0 max-w-3xl flex-1">{% include "export/_gesamtexport.html" with admins_hinweis="Die übrige Administration bekommt eine E-Mail." %}</div>
+</div>
+{% endblock %}

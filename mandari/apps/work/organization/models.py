@@ -11,6 +11,7 @@ from django.utils import timezone
 
 from apps.common.feldverschluesselung import Mandantenbezug, VerschluesseltesJSONFeld, VerschluesseltesTextfeld
 from apps.common.formatting import human_size
+from hub.export.modell import Exportauftrag
 
 
 class MemberChangeRequest(Mandantenbezug, models.Model):
@@ -277,3 +278,53 @@ class DataExport(models.Model):
         path = self.get_absolute_path()
         if path and path.exists():
             path.unlink()
+
+
+class Gesamtexport(Mandantenbezug, Exportauftrag):
+    """Gesamtexport der Organisation im Format „mandari-Export 1“ (Issue #1795, ``hub/export``)."""
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "organization"
+    mandant_feld = "organization"
+
+    organization = models.ForeignKey(
+        "tenants.Organization", on_delete=models.CASCADE, related_name="full_exports", verbose_name="Organisation"
+    )
+    requested_by = models.ForeignKey(
+        "tenants.Membership",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        verbose_name="Angestoßen von",
+    )
+
+    class Meta:
+        verbose_name = "Gesamtexport"
+        verbose_name_plural = "Gesamtexporte"
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["organization"],
+                condition=models.Q(status__in=("pending", "processing")),
+                name="work_gesamtexport_ein_laufender",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"Gesamtexport ({self.get_status_display()})"
+
+    def melden(self) -> None:
+        from apps.work.echtzeit import gesamtexport_melden
+
+        gesamtexport_melden(self.organization_id)
+
+    def vermerken(self, aktion: str) -> None:
+        from .gesamtexport import vermerken
+
+        vermerken(self, aktion)
+
+    def benachrichtigen(self) -> None:
+        from .gesamtexport import benachrichtigen
+
+        benachrichtigen(self)

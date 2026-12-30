@@ -254,6 +254,8 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "session.mandate_account.withdraw": (COMMAND, "apps.session", frozenset({PB})),
     "session.mandate_account.accept": (COMMAND, "apps.session", frozenset({PB})),
     "session.mandate_account.unlink": (COMMAND, "apps.session", frozenset({PB})),
+    "session.full_export.create": (COMMAND, "apps.session", frozenset({PB})),
+    "session.full_export.delete": (COMMAND, "apps.session", frozenset({PB})),
     "session.user.assign_roles": (COMMAND, "apps.session", frozenset({PB})),
     "session.role_assignment.create": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.role_assignment.revoke": (COMMAND, "apps.session", frozenset({INTERN})),
@@ -639,6 +641,8 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "work.absence.cancel": (COMMAND, "apps.work", frozenset({PB})),
     "work.data_export.create": (COMMAND, "apps.work", frozenset({PB})),
     "work.data_export.delete": (COMMAND, "apps.work", frozenset({PB})),
+    "work.full_export.create": (COMMAND, "apps.work", frozenset({PB})),
+    "work.full_export.delete": (COMMAND, "apps.work", frozenset({PB})),
     "work.membership.leave": (COMMAND, "apps.work", frozenset({PB})),
     "work.change_request.submit": (COMMAND, "apps.work", frozenset({PB})),
     "work.change_request.withdraw": (COMMAND, "apps.work", frozenset({PB})),
@@ -654,6 +658,9 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
 
 #: Die einzigen Inhaltsfelder (x-content). Ein neues Inhaltsfeld ist eine bewusste Entscheidung.
 INHALTSFELDER: dict[str, list[str]] = {
+    # Öffentlicher Schlüssel, für den der Gesamtexport zusätzlich verschlüsselt wird (Issue #1795)
+    "session.full_export.create": ["#/properties/openpgp_key"],
+    "work.full_export.create": ["#/properties/openpgp_key"],
     # Entschädigung 2.0 (Issue #152)
     "session.allowance.add": [
         "#/properties/betrag",
@@ -1050,6 +1057,8 @@ INHALTSFELDER: dict[str, list[str]] = {
 #: Ein neues Unterfeld (etwa unter ``submitter``) oder eine höhere Grenze ist eine bewusste Entscheidung.
 INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
     # Entschädigung 2.0 (Issue #152)
+    "session.full_export.create": {"#/properties/openpgp_key": 65536},
+    "work.full_export.create": {"#/properties/openpgp_key": 65536},
     "session.allowance.add": {
         "#/properties/betrag": 20,
         "#/properties/menge": 20,

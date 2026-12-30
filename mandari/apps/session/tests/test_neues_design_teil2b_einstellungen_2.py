@@ -25,6 +25,7 @@ from django.utils import timezone
 
 from apps.common.feldverschluesselung import fuer_update, pks_wo
 from apps.common.tests.factories import UserFactory
+from apps.session import einstellungen, rahmen
 from apps.session.models import (
     SessionAPIToken,
     SessionBody,
@@ -293,6 +294,13 @@ def _unterpunkte(html: str) -> str:
     return html[anfang : html.index("</nav>", anfang)]
 
 
+def test_jede_einstellungsseite_steht_im_bereich_einstellungen() -> None:
+    """Ohne Zuordnung im Rahmen fehlen einer Seite Reiter, Unterpunkte und Pfad (Issue #1795)."""
+    namen = [seite.url_name for reiter in einstellungen.REITER for seite in reiter.seiten]
+    ohne = [name for name in (*namen, *einstellungen.UNTERSEITEN) if rahmen.einordnen(name)[0] != "einstellungen"]
+    assert not ohne
+
+
 def test_reiter_und_unterpunkte_je_rolle() -> None:
     tenant = _mandant("reiter2")
     welt = _welt(tenant)
@@ -332,6 +340,7 @@ def test_reiter_und_unterpunkte_je_rolle() -> None:
         navi = _navi(client.get(welt["seiten"][name]))
         assert [u["label"] for u in navi["unterpunkte"]] == [
             "Datenschutz",
+            "Gesamtexport",
             "Einreichungs-Zugänge",
             "Protokolldienst",
             "Finanzverfahren",

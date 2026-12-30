@@ -222,6 +222,8 @@ urlpatterns = [
     # Provisioning-API v2, deklarativ (nur aktiv wenn PROVISIONING_V2_API_KEY gesetzt, Issue #1132); KI-Credits
     # gehören zu Work (Issue #1641)
     *nur_mit(module.WORK, work_bereitstellung),
+    # Gesamtexport über das Kundenkonto (Issue #1795, nur mit PROVISIONING_V2_EXPORTS) und der befristete Link darauf
+    path("", include("hub.export.urls")),
     path("api/provisioning/v2/", include("apps.provisioning.v2.urls", namespace="provisioning_v2")),
     # Einstieg der Schnittstelle (Issue #1205): /api/, /api/openapi.json (eine Beschreibung aller Bereiche) und
     # /api/docs/. Nach den Bereichen unter /api/, die genau drei Adressen fangen keine von deren Pfaden ab.

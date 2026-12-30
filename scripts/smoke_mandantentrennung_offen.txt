@@ -86,9 +86,6 @@ work/<slug:org_slug>/organization/documents/topics/<uuid:topic_id>/delete/
 work/<slug:org_slug>/organization/documents/topics/<uuid:topic_id>/update/
 work/<slug:org_slug>/organization/invitations/<uuid:invitation_id>/cancel/
 work/<slug:org_slug>/organization/invitations/<uuid:invitation_id>/resend/
-work/<slug:org_slug>/profile/data/exports/<uuid:export_id>/delete/
-work/<slug:org_slug>/profile/data/exports/<uuid:export_id>/download/
-work/<slug:org_slug>/profile/data/exports/<uuid:export_id>/status/
 work/<slug:org_slug>/ris/decisions/<uuid:item_id>/
 work/<slug:org_slug>/support/<uuid:ticket_id>/
 work/<slug:org_slug>/support/<uuid:ticket_id>/attachments/<uuid:attachment_id>/download/
@@ -114,7 +111,6 @@ work/<slug:org_slug>/website/<uuid:website_id>/pruefen/
 work/<slug:org_slug>/website/<uuid:website_id>/verbindung/
 work/<slug:org_slug>/website/<uuid:website_id>/vorschlag/<slug:kennung>/
 work/<slug:org_slug>/zugang/auslauf/anhaenge/<slug:kind>/<uuid:attachment_id>/
-work/<slug:org_slug>/zugang/auslauf/exporte/<uuid:export_id>/
 work/benachrichtigungen/abbestellen/<str:token>/
 work/eingang/bestaetigen/<str:token>/
 work/invitation/<str:token>/

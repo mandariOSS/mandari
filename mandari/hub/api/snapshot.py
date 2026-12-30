@@ -135,11 +135,16 @@ def _pages(queryset: QuerySet[Any]) -> Iterator[list[Any]]:
             yield page
 
 
-def objects(snapshot: Snapshot) -> Iterator[Objekt]:
-    """Alle Objekte der Kommune nach dem Body, wie die externen Listen sie ausgeben."""
-    for section in snapshot.sections:
+def read(sections: Sequence[Section]) -> Iterator[Objekt]:
+    """Alle Objekte dieser Objektarten, seitenweise gelesen."""
+    for section in sections:
         for page in _pages(section.queryset):
             yield from section.render(page)
+
+
+def objects(snapshot: Snapshot) -> Iterator[Objekt]:
+    """Alle Objekte der Kommune nach dem Body, wie die externen Listen sie ausgeben."""
+    return read(snapshot.sections)
 
 
 def _line(data: Objekt) -> bytes:
@@ -316,6 +321,22 @@ def kommparl_frame() -> Frame:
         return {"type": kommparl.SNAPSHOT_END, "count": count}
 
     return Frame(header, end)
+
+
+def kommparl_lines(body: Objekt, sections: Sequence[Section], start: Position) -> Iterator[bytes]:
+    """
+    Snapshot nach dem Profil von kommParl als Folge von Zeilen, ohne Zwischendatei. Für Bestände, die nicht über das Netz
+    gehen (Gesamtexport, Issue #1795) und deshalb auch Nichtöffentliches enthalten dürfen.
+    """
+    frame = kommparl_frame()
+    yield _line(frame.header(body, start.cursor, start.created, 0))
+    yield _line(body)
+    count = 1
+    for data in read(sections):
+        yield _line(data)
+        count += 1
+    if frame.end:
+        yield _line(frame.end(count))
 
 
 def snapshot_response(request: HttpRequest, snapshot: Snapshot) -> HttpResponseBase:

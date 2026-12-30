@@ -36,6 +36,9 @@ ERWARTET = {
     # Zugang zum Finanzverfahren (Benutzer und Kennwort der Kommunikationsvereinbarung, #593)
     "session.finance_connection.configure",
     "session.four_eyes.configure",
+    # Gesamtexport (Issue #1795): alle Daten des Mandanten bzw. der Organisation in einem Paket
+    "session.full_export.create",
+    "session.full_export.delete",
     # Mandatskonten (Issue #1899): Einladung, Annahme und Verknüpfung von Person und Konto
     "session.mandate_account.accept",
     "session.mandate_account.invite",
@@ -89,6 +92,8 @@ ERWARTET = {
     "work.e2e_vault.store",
     "work.encrypted_agenda_item_note.create",
     "work.encrypted_comment.create",
+    "work.full_export.create",
+    "work.full_export.delete",
     "work.guest.invite",
     "work.guest.resend_access",
     "work.invitation.cancel",

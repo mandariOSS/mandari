@@ -54,7 +54,7 @@ from apps.work.notifications.models import (
 )
 
 # Organization
-from apps.work.organization.models import DataExport, MemberAbsence, MemberChangeRequest
+from apps.work.organization.models import DataExport, Gesamtexport, MemberAbsence, MemberChangeRequest
 
 # Verknüpfungen mit dem RIS-Bestand (Issue #547)
 from apps.work.ris.models import (
@@ -146,6 +146,7 @@ __all__ = [
     "MemberChangeRequest",
     "MemberAbsence",
     "DataExport",
+    "Gesamtexport",
     # RIS-Verknüpfungen
     "AnfrageEingang",
     "AnfrageStatistik",

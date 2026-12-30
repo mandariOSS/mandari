@@ -390,6 +390,14 @@ VERMERKE: tuple[Vermerk, ...] = (
         "decided_at",
         lambda o: o.get_request_type_display(),
     ),
+    Vermerk(
+        "Gesamtexport.requested_by",
+        "Organisation",
+        "Gesamtexport angestoßen",
+        "organization",
+        "created_at",
+        lambda o: o.get_status_display(),
+    ),
 )
 
 #: Verweise, die ein eigener Abschnitt des Exports abdeckt (Modell.feld → Abschnitt)

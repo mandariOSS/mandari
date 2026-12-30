@@ -121,7 +121,7 @@ Dazu kommen die Inhalte der Dateien (jedes Dateifeld steht in der offenen Liste)
 
 | Abgeleitete Daten | Stand |
 |---|---|
-| Dateien im Datei- und Objektspeicher (Anhänge, Dokumente, Briefköpfe, Sitzungspakete, Exporte) | Work-Anhänge, Unterlagen, Briefköpfe und Logos sowie in Session die Inhalte der Anlagen samt Fassungen, Sitzungsmappen und Einreichungs-Uploads mit Umschlag je Datei (Schritt 3); Exporte und Profilbilder folgen |
+| Dateien im Datei- und Objektspeicher (Anhänge, Dokumente, Briefköpfe, Sitzungspakete, Exporte) | Work-Anhänge, Unterlagen, Briefköpfe und Logos sowie in Session die Inhalte der Anlagen samt Fassungen, Sitzungsmappen und Einreichungs-Uploads, dazu die Pakete des Gesamtexports mit Umschlag je Datei (Schritt 3); Exporte der eigenen Daten und Profilbilder folgen |
 | Extrahierter Text von Dateien (`text_content`) | verschlüsselt (`MotionDocument`, `SessionFile`) |
 | Dokumente samt Fassungen und gemeinsamer Bearbeitung (Editor-Zustand) | verschlüsselt (`Motion`, `MotionRevision`, `FactionNotesState`), auch Titel, Zusammenfassung, Kommentare und Schlagwörter |
 | Postausgang (Mails mit Anhängen bis zum Versand) | verschlüsselt |

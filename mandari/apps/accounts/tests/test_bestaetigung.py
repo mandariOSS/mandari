@@ -61,6 +61,7 @@ IMMER = {
     "work.role.restore_defaults",
     "work.role.update",
     # Zugänge, Token und Anwendungen
+    "session.full_export.create",
     "session.mandate_account.invite",
     "session.api_token.create",
     "session.api_token.renew",
@@ -76,6 +77,7 @@ IMMER = {
     "work.organization.update_security",
     # Export der eigenen Daten
     "work.data_export.create",
+    "work.full_export.create",
 }
 #: Nur, wenn die Person damit verwalten darf
 JE_NACH_INHALT = {

@@ -56,6 +56,7 @@ GREMIENSITZUNGEN: Final = "gremiensitzungen"
 GREMIENSITZUNGEN_NOE: Final = "gremiensitzungen_noe"
 VORLAGEN: Final = "vorlagen"
 VORLAGEN_NOE: Final = "vorlagen_noe"
+GESAMTEXPORT: Final = "gesamtexport_session"
 #: Felder, deren alleinige Änderung keine Vorlagenseite ändert (Zeitstempel, OParl-Verknüpfung, erkannter Text)
 TECHNISCH: Final = ("updated_at", "public_modified_at", "nonpublic_updated_at", "oparl_paper", "oparl_file")
 ANLAGE_TECHNISCH: Final = (*TECHNISCH, "text_content")
@@ -108,6 +109,11 @@ def sitzungsmappe(meeting_id: Any) -> str:
     return echtzeit.thema(SITZUNGSMAPPE, meeting_id)
 
 
+def gesamtexport(tenant_id: Any) -> str:
+    """Thema der Gesamtexporte eines Mandanten (Seite der Administration)."""
+    return echtzeit.thema(GESAMTEXPORT, tenant_id)
+
+
 def sitzungsliste(tenant_id: Any, *, oeffentlich: bool = True) -> str:
     """Thema der Liste der Sitzungen eines Mandanten (öffentliche bzw. nichtöffentliche)."""
     return echtzeit.thema(GREMIENSITZUNGEN if oeffentlich else GREMIENSITZUNGEN_NOE, tenant_id)
@@ -135,6 +141,12 @@ def mappe_melden(meeting_id: Any) -> None:
     """Fassung der Sitzungsmappe ohne Signal geändert (Statuswechsel per ``QuerySet.update``): die Mappe nachladen."""
     if _angemeldet and meeting_id is not None:
         echtzeit.melden(sitzungsmappe(meeting_id))
+
+
+def gesamtexport_melden(tenant_id: Any) -> None:
+    """Gesamtexport des Mandanten hat seinen Stand geändert (Fortschritt per ``QuerySet.update``)."""
+    if _angemeldet:
+        echtzeit.melden(gesamtexport(tenant_id))
 
 
 def sitzung_melden(meeting_id: Any) -> None:
@@ -359,6 +371,7 @@ def register() -> None:
     echtzeit.registrieren(GREMIENSITZUNGEN, _mandanten_mit(VIEW_PERMISSION))
     echtzeit.registrieren(GREMIENSITZUNGEN_NOE, _mandanten_mit(VIEW_PERMISSION, "alle_noe_sitzungen"))
     echtzeit.registrieren(VORLAGEN, _mandanten_mit("view_papers"))
+    echtzeit.registrieren(GESAMTEXPORT, _mandanten_mit("manage_settings"))
     echtzeit.registrieren(VORLAGEN_NOE, _mandanten_mit("view_papers", "alle_noe_vorlagen"))
 
     # Anwesenheit (Stufe 4): Sitzung und Vorlage, nur innerhalb des Mandanten

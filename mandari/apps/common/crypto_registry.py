@@ -373,6 +373,14 @@ ENCRYPTED_FIELDS += (
     *_datei("session.SessionMeetingPackage", "pdf_file", paths=_SESSION),
     *_datei("session.SessionMeetingPackage", "zip_file", paths=_SESSION),
     *_datei("session.SessionSubmissionUpload", "file", paths=_SESSION),
+    # Pakete des Gesamtexports (Issue #1795), höchstens sieben Tage
+    *_datei("work.Gesamtexport", "file", paths=_ORG),
+    *_datei("session.SessionGesamtexport", "file", paths=_SESSION),
+)
+ENCRYPTED_FIELDS += tuple(
+    eintrag
+    for modell, weg in (("work.Gesamtexport", _ORG), ("session.SessionGesamtexport", _SESSION))
+    for eintrag in _text(modell, "requested_by_name", "sha256", "openpgp_key", "openpgp_fingerprint", paths=weg)
 )
 
 #: Dateifelder ohne eigenen Inhalt: Sie nennen nur den Speichernamen eines verschlüsselten Dateifelds (Ziel) und lesen
