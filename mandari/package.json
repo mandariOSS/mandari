@@ -44,7 +44,7 @@
     "@tiptap/suggestion": "^3.35.3",
     "@tiptap/y-tiptap": "^3.3.3",
     "alpinejs": "^3.17.6",
-    "diff": "^9.0.0",
+    "diff": "^10.0.1",
     "htmx.org": "^2.0.11",
     "lucide": "^1.94.0",
     "pdfjs-dist": "^6.5.438",
