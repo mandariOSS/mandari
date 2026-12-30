@@ -30,6 +30,11 @@
       "title": "Öffentlich",
       "description": "Öffentliche Anlage; Anhänge eines Antrags bleiben nichtöffentlich.",
       "type": "boolean"
+    },
+    "is_confidential": {
+      "title": "Vertraulich",
+      "description": "Vertraulich: Die Anlage sieht nur der benannte Kreis (session.confidential_access.save). Vertraulich ist nie öffentlich (422).",
+      "type": "boolean"
     }
   },
   "examples": [

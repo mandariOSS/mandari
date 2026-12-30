@@ -5001,6 +5001,160 @@
         ]
       }
     },
+    "/api/mandari/v1/session/{mandant}/befehle/session.confidential_access.recover/v1": {
+      "post": {
+        "operationId": "befehl_session_confidential_access_recover_v1",
+        "summary": "Zugang zu einer vertraulichen Unterlage wiederherstellen",
+        "description": "Kommt niemand mehr an eine vertrauliche Unterlage, nimmt die Administration eine andere Person in den Kreis auf, ohne den Inhalt selbst zu sehen. Sich selbst aufzunehmen geht nicht (422); ist die Unterlage nicht vertraulich, 409. Mit Grund im Prüfprotokoll. Vorher bestätigt sich die Person; nie eine Anwendung in ihrem Namen. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.confidential_access.recover",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.confidential_access.recover.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.confidential_access.save/v1": {
+      "post": {
+        "operationId": "befehl_session_confidential_access_save_v1",
+        "summary": "Kreis einer vertraulichen Unterlage festlegen",
+        "description": "Die Verwaltung legt fest, wer eine vertrauliche Vorlage, einen vertraulichen TOP oder eine vertrauliche Anlage sehen darf: Personen, Rollen, Ämter und Gremien. Die Angaben ersetzen den bisherigen Kreis ganz; mindestens eine ist nötig (422), außer am TOP, der seiner Vorlage oder seinem Oberpunkt folgt. Nur wer die Unterlage selbst sieht (sonst 404) und bearbeiten darf; ist sie nicht vertraulich, 409. Nur die Person selbst, nie eine Anwendung in ihrem Namen. Recht im Mandanten: Vorlagen bearbeiten bzw. Sitzungen bearbeiten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.confidential_access.save",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.confidential_access.save.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
     "/api/mandari/v1/session/{mandant}/befehle/session.consultation.create/v1": {
       "post": {
         "operationId": "befehl_session_consultation_create_v1",
@@ -55690,7 +55844,8 @@
           "vertraulichkeit": {
             "enum": [
               "oeffentlich",
-              "nichtoeffentlich"
+              "nichtoeffentlich",
+              "vertraulich"
             ],
             "title": "Vertraulichkeit",
             "type": "string"
@@ -62925,6 +63080,11 @@
             "description": "Öffentlicher Teil der Tagesordnung.",
             "type": "boolean"
           },
+          "is_confidential": {
+            "title": "Vertraulich",
+            "description": "Vertraulich: Den TOP sieht nur der benannte Kreis, zuerst die Person, die ihn anlegt. Ohne is_public nichtöffentlich, mit is_public true 422. Mit vertraulicher Vorlage oder unter einem vertraulichen TOP immer vertraulich.",
+            "type": "boolean"
+          },
           "paper": {
             "title": "Vorlage",
             "description": "Kennung einer freigegebenen Vorlage; null ohne Vorlage.",
@@ -63244,6 +63404,11 @@
           "is_public": {
             "title": "Öffentlich",
             "description": "Öffentlicher Teil der Tagesordnung.",
+            "type": "boolean"
+          },
+          "is_confidential": {
+            "title": "Vertraulich",
+            "description": "Vertraulich: Den TOP sieht nur der benannte Kreis (session.confidential_access.save). Vertraulich ist nie öffentlich (422). Solange Vorlage oder Oberpunkt vertraulich sind, bleibt es auch der TOP.",
             "type": "boolean"
           },
           "paper": {
@@ -65477,6 +65642,141 @@
           }
         ]
       },
+      "befehl.session.confidential_access.recover.v1": {
+        "title": "Zugang zu einer vertraulichen Unterlage wiederherstellen",
+        "description": "Kommt niemand mehr an eine vertrauliche Unterlage, nimmt die Administration eine andere Person in den Kreis auf, ohne den Inhalt selbst zu sehen. Sich selbst aufzunehmen geht nicht (422); ist die Unterlage nicht vertraulich, 409. Mit Grund im Prüfprotokoll. Vorher bestätigt sich die Person; nie eine Anwendung in ihrem Namen. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "personenbezogen",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "target_type",
+          "target",
+          "user",
+          "reason"
+        ],
+        "properties": {
+          "target_type": {
+            "title": "Art des Ziels",
+            "description": "Vorlage, Tagesordnungspunkt oder Anlage.",
+            "type": "string",
+            "enum": [
+              "paper",
+              "agenda_item",
+              "file"
+            ]
+          },
+          "target": {
+            "title": "Ziel",
+            "description": "Kennung der vertraulichen Vorlage, des TOP oder der Anlage.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "user": {
+            "title": "Person",
+            "description": "Kennung des Benutzers, der in den Kreis kommt.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "title": "Grund",
+            "description": "Warum der Zugang nötig ist; steht im Prüfprotokoll.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "x-content": true
+          }
+        },
+        "examples": [
+          {
+            "target_type": "paper",
+            "target": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",
+            "user": "9d0e1f2a-3b4c-4d5e-8f6a-7b8c9d0e1f2a",
+            "reason": "Bisherige Sachbearbeitung ausgeschieden"
+          }
+        ]
+      },
+      "befehl.session.confidential_access.save.v1": {
+        "title": "Kreis einer vertraulichen Unterlage festlegen",
+        "description": "Die Verwaltung legt fest, wer eine vertrauliche Vorlage, einen vertraulichen TOP oder eine vertrauliche Anlage sehen darf: Personen, Rollen, Ämter und Gremien. Die Angaben ersetzen den bisherigen Kreis ganz; mindestens eine ist nötig (422), außer am TOP, der seiner Vorlage oder seinem Oberpunkt folgt. Nur wer die Unterlage selbst sieht (sonst 404) und bearbeiten darf; ist sie nicht vertraulich, 409. Nur die Person selbst, nie eine Anwendung in ihrem Namen. Recht im Mandanten: Vorlagen bearbeiten bzw. Sitzungen bearbeiten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "personenbezogen",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "target_type",
+          "target",
+          "users",
+          "roles",
+          "organizations"
+        ],
+        "properties": {
+          "target_type": {
+            "title": "Art des Ziels",
+            "description": "Vorlage, Tagesordnungspunkt oder Anlage.",
+            "type": "string",
+            "enum": [
+              "paper",
+              "agenda_item",
+              "file"
+            ]
+          },
+          "target": {
+            "title": "Ziel",
+            "description": "Kennung der vertraulichen Vorlage, des TOP oder der Anlage.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "users": {
+            "title": "Personen",
+            "description": "Kennungen von Benutzern des Mandanten.",
+            "type": "array",
+            "uniqueItems": true,
+            "maxItems": 500,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "roles": {
+            "title": "Rollen",
+            "description": "Kennungen von Rollen; es zählen Zuweisungen im ganzen Mandanten.",
+            "type": "array",
+            "uniqueItems": true,
+            "maxItems": 100,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "organizations": {
+            "title": "Ämter und Gremien",
+            "description": "Kennungen von Ämtern (zugeordnete Benutzer) und Gremien (Mitglieder mit laufender Besetzung und Mandatskonto).",
+            "type": "array",
+            "uniqueItems": true,
+            "maxItems": 500,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        },
+        "examples": [
+          {
+            "target_type": "paper",
+            "target": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",
+            "users": [
+              "9d0e1f2a-3b4c-4d5e-8f6a-7b8c9d0e1f2a"
+            ],
+            "roles": [],
+            "organizations": [
+              "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f"
+            ]
+          }
+        ]
+      },
       "befehl.session.consultation.create.v1": {
         "title": "Beratungsstation anlegen",
         "description": "Die Verwaltung hängt eine Station an das Ende der Beratungsfolge einer Vorlage, schon im Entwurf. Die Zielsitzung muss eine Sitzung des Gremiums sein. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Objekts ergeben 409. Recht im Mandanten: Vorlagen bearbeiten. Handler: apps.session.",
@@ -66950,6 +67250,11 @@
             "title": "Öffentlich",
             "description": "Öffentliche Anlage; Anhänge eines Antrags bleiben nichtöffentlich.",
             "type": "boolean"
+          },
+          "is_confidential": {
+            "title": "Vertraulich",
+            "description": "Vertraulich: Die Anlage sieht nur der benannte Kreis (session.confidential_access.save). Vertraulich ist nie öffentlich (422).",
+            "type": "boolean"
           }
         },
         "examples": [
@@ -66996,6 +67301,11 @@
           "is_public": {
             "title": "Öffentlich",
             "description": "Öffentliche Anlage; ohne Angabe nichtöffentlich.",
+            "type": "boolean"
+          },
+          "is_confidential": {
+            "title": "Vertraulich",
+            "description": "Vertraulich: Die Anlage sieht nur der benannte Kreis, zuerst die Person, die sie hochlädt. Mit is_public true 422.",
             "type": "boolean"
           },
           "upload": {
@@ -70844,6 +71154,11 @@
             "description": "Öffentliche Vorlage; nichtöffentlich nur, wenn kein öffentlicher TOP sie zeigt.",
             "type": "boolean"
           },
+          "is_confidential": {
+            "title": "Vertraulich",
+            "description": "Vertraulich: Die Vorlage sieht nur der benannte Kreis, zuerst die Person, die sie anlegt. Ohne is_public nichtöffentlich, mit is_public true 422.",
+            "type": "boolean"
+          },
           "date": {
             "title": "Datum",
             "description": "Datum der Vorlage.",
@@ -71159,6 +71474,11 @@
           "is_public": {
             "title": "Öffentlich",
             "description": "Öffentliche Vorlage; nichtöffentlich nur, wenn kein öffentlicher TOP sie zeigt.",
+            "type": "boolean"
+          },
+          "is_confidential": {
+            "title": "Vertraulich",
+            "description": "Vertraulich: Die Vorlage und ihre TOPs sieht nur der benannte Kreis (session.confidential_access.save). Vertraulich ist nie öffentlich (422). Wird die Stufe aufgehoben, bleiben Fassungen aus der vertraulichen Zeit dem Kreis vorbehalten.",
             "type": "boolean"
           },
           "date": {

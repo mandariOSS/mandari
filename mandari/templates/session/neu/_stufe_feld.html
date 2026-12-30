@@ -1,0 +1,14 @@
+{% comment %}
+Auswahl „Sichtbarkeit“ für Vorlage und TOP (Issue #774): öffentlich, nichtöffentlich, vertraulich. Werte und Vorgabe
+kommen aus ``StufeFormMixin`` (form.stufen, form.stufe); Regeln melden sich am Feld is_public oder is_confidential.
+``hinweis`` steht unter der Auswahl, ``kreis_url`` führt zum Kreis einer vertraulichen Unterlage.
+  {% include "session/neu/_stufe_feld.html" with hinweis="…" %}
+{% endcomment %}
+<div{% if klasse %} class="{{ klasse }}"{% endif %}>
+    <c-form.select name="stufe" label="Sichtbarkeit" help="{{ hinweis|default:'' }}" dicht>
+        {% for wert, text in form.stufen %}<option value="{{ wert }}"{% if wert == form.stufe %} selected{% endif %}>{{ text }}</option>{% endfor %}
+    </c-form.select>
+    {% if kreis_url %}<p class="mt-1 text-sm"><c-ui.textlink href="{{ kreis_url }}">Wer darf das sehen?</c-ui.textlink></p>{% endif %}
+    {% for e in form.is_public.errors %}<p class="mt-1 text-sm text-red-700 dark:text-red-400" role="alert">{{ e }}</p>{% endfor %}
+    {% for e in form.is_confidential.errors %}<p class="mt-1 text-sm text-red-700 dark:text-red-400" role="alert">{{ e }}</p>{% endfor %}
+</div>

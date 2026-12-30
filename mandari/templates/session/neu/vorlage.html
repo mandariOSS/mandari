@@ -34,7 +34,7 @@ oder Fassung ändert (vorlage.<vorlage>); aufgeklappte Bearbeitungen und begonne
         <span>{% include "session/neu/_status.html" with wert=paper.status text=paper.get_status_display %}</span>
         {% if paper.main_organization %}<span>{{ paper.main_organization.name }}</span>{% endif %}
         {% if paper.date %}<span class="tabular-nums">{{ paper.date|date:"d.m.Y" }}</span>{% endif %}
-        {% if not paper.is_public %}<span class="inline-flex items-center gap-1"><i data-lucide="lock" class="w-3.5 h-3.5" aria-hidden="true"></i>Nichtöffentlich</span>{% endif %}
+        {% if not paper.is_public %}<span class="inline-flex items-center gap-1">{% include "session/neu/_stufe.html" with objekt=paper only %}</span>{% endif %}
     </p>
     {% include "session/neu/_freigabe.html" %}
     {% include "partials/echtzeit_da.html" with art="vorlage" schluessel=paper.id %}

@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.confidential_access.recover:v1",
+  "title": "Zugang zu einer vertraulichen Unterlage wiederherstellen",
+  "description": "Kommt niemand mehr an eine vertrauliche Unterlage, nimmt die Administration eine andere Person in den Kreis auf, ohne den Inhalt selbst zu sehen. Sich selbst aufzunehmen geht nicht (422); ist die Unterlage nicht vertraulich, 409. Mit Grund im Prüfprotokoll. Vorher bestätigt sich die Person; nie eine Anwendung in ihrem Namen. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "target_type",
+    "target",
+    "user",
+    "reason"
+  ],
+  "properties": {
+    "target_type": {
+      "title": "Art des Ziels",
+      "description": "Vorlage, Tagesordnungspunkt oder Anlage.",
+      "type": "string",
+      "enum": [
+        "paper",
+        "agenda_item",
+        "file"
+      ]
+    },
+    "target": {
+      "title": "Ziel",
+      "description": "Kennung der vertraulichen Vorlage, des TOP oder der Anlage.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "user": {
+      "title": "Person",
+      "description": "Kennung des Benutzers, der in den Kreis kommt.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "reason": {
+      "title": "Grund",
+      "description": "Warum der Zugang nötig ist; steht im Prüfprotokoll.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "target_type": "paper",
+      "target": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",
+      "user": "9d0e1f2a-3b4c-4d5e-8f6a-7b8c9d0e1f2a",
+      "reason": "Bisherige Sachbearbeitung ausgeschieden"
+    }
+  ]
+}

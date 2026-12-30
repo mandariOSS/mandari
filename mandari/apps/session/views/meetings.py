@@ -328,7 +328,9 @@ class MeetingDetailView(SessionViewMixin, DetailView):
 
         # Agenda items — Ö/NÖ-gruppiert, NÖ-Teil nur für Berechtigte
         can_view_np = self.session_permissions.sieht_noe_sitzung(meeting)
-        agenda = agenda_service.grouped_agenda(meeting, include_non_public=can_view_np)
+        agenda = agenda_service.grouped_agenda(
+            meeting, include_non_public=can_view_np, kreis=self.session_permissions.kreis
+        )
         context["agenda_public"] = agenda["public"]
         context["agenda_non_public"] = agenda["non_public"]
         # Genehmigte Niederschrift: Tagesordnung und Anwesenheit sind gesperrt – keine Bearbeitungsknöpfe

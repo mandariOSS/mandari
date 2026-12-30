@@ -46,7 +46,7 @@ from apps.session.models import (
     SessionTenant,
     SessionUser,
 )
-from apps.session.rechte.pruefung import als_zugriff
+from apps.session.rechte.pruefung import Zugriff, als_zugriff
 from hub.commands import Command, CommandError, HandlerResult, Problem, command_handler
 from hub.ris.session_events import DRAFT_ACCEPTED, DRAFT_PROPOSED, DRAFT_REJECTED
 
@@ -211,8 +211,8 @@ def _oeffentlich(item: SessionAgendaItem) -> bool:
     return bool(item.is_public and item.meeting.is_public)
 
 
-def offene(meeting: SessionMeeting, *, can_view_np: bool) -> list[Anzeige]:
-    """Offene Vorschläge der Sitzung, nichtöffentliche TOPs nur mit dem NÖ-Recht."""
+def offene(meeting: SessionMeeting, *, zugriff: Zugriff) -> list[Anzeige]:
+    """Offene Vorschläge der Sitzung, nichtöffentliche TOPs nur mit dem NÖ-Recht, vertrauliche nur für ihren Kreis."""
     zeilen = (
         Vorschlag.objects.filter(meeting=meeting, status=Vorschlag.OFFEN)
         .select_related("agenda_item__meeting__tenant", "meeting__tenant")
@@ -221,14 +221,14 @@ def offene(meeting: SessionMeeting, *, can_view_np: bool) -> list[Anzeige]:
     ergebnis = []
     for vorschlag in zeilen:
         item = vorschlag.agenda_item
-        if not _oeffentlich(item) and not can_view_np:
+        if not _oeffentlich(item) and not zugriff.sieht_noe_top(item):
             continue
-        zugriff = cast(Any, vorschlag)
+        texte = cast(Any, vorschlag)
         anzeige = Anzeige(
             vorschlag=vorschlag,
             item=item,
-            entwurf=str(zugriff.get_draft_text_decrypted() or ""),
-            beschluss=str(zugriff.get_resolution_text_decrypted() or ""),
+            entwurf=str(texte.get_draft_text_decrypted() or ""),
+            beschluss=str(texte.get_resolution_text_decrypted() or ""),
             nichtoeffentlich=not _oeffentlich(item),
             abstimmung=_abstimmung_text(vorschlag),
         )
@@ -258,7 +258,7 @@ def _laden(meeting: SessionMeeting, vorschlag_id: Any, permissions: Collection[s
     )
     if vorschlag is None or vorschlag.status != Vorschlag.OFFEN:
         raise VorschlagError("Den Vorschlag gibt es nicht mehr oder er ist schon entschieden.")
-    if not _oeffentlich(vorschlag.agenda_item) and not als_zugriff(permissions).sieht_noe_niederschrift(meeting):
+    if not _oeffentlich(vorschlag.agenda_item) and not als_zugriff(permissions).sieht_noe_top(vorschlag.agenda_item):
         raise VorschlagError("Den Vorschlag gibt es nicht mehr oder er ist schon entschieden.")
     return vorschlag
 

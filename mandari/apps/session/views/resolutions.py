@@ -59,8 +59,7 @@ IMPLEMENTATION_VALUES = frozenset(value for value, _ in SessionAgendaItem.IMPLEM
 
 def _decided_items(view):
     """Gefasste Beschlüsse, die diese Person sehen darf (ungefiltert)."""
-    include_np = view.has_permission("view_non_public_meetings")
-    return resolution_service.decided_items(view.session_tenant, include_non_public=include_np)
+    return resolution_service.decided_items(view.session_tenant).visible_to(view.session_permissions)
 
 
 def _overdue_q():
@@ -208,12 +207,11 @@ class ResolutionMeetingPdfView(SessionViewMixin, TemplateView):
         include_np = self.session_permissions.sieht_noe_sitzung(meeting)
 
         items = list(
-            meeting.agenda_items.filter(vote_result__in=resolution_service.DECIDED_RESULTS)
+            meeting.agenda_items.visible_to(self.session_permissions)
+            .filter(vote_result__in=resolution_service.DECIDED_RESULTS)
             .exclude(is_withdrawn=True)
             .order_by("order", "number")
         )
-        if not include_np:
-            items = [i for i in items if i.is_public]
         if not items:
             messages.error(request, "Diese Sitzung enthält keine gefassten Beschlüsse.")
             return redirect(
@@ -254,7 +252,8 @@ class ResolutionExtractPdfView(SessionViewMixin, TemplateView):
                 tenant_slug=self.session_tenant.slug,
                 meeting_id=item.meeting_id,
             )
-        include_np = self.session_permissions.sieht_noe_sitzung(item.meeting)
+        # Vertraulicher TOP: Wer ihn sieht (benannter Kreis), sieht auch seinen nichtöffentlichen Beschlusstext
+        include_np = item.is_confidential or self.session_permissions.sieht_noe_sitzung(item.meeting)
         pdf_bytes = resolution_service.build_extract_pdf(
             [item], internal=include_np, permissions=self.session_permissions
         )

@@ -59,11 +59,8 @@ Sitzung. Kontext wie AgendaItemUpdateView.
 
     <c-rahmen.abschnitt titel="Öffentlichkeit und Geheimhaltung" titel_id="oeffentlichkeit-titel">
         <div class="mt-3 space-y-4">
-            <div>
-                <c-form.checkbox :field="form.is_public" label="Öffentlicher Tagesordnungspunkt" dicht />
-                <p class="ml-6 mt-1 text-[0.8125rem] text-gray-600 dark:text-gray-400">Beim Wechsel in den nichtöffentlichen Teil wird die Tagesordnung automatisch neu nummeriert (Ö 1..n, NÖ getrennt).</p>
-                {% if form.is_public.errors %}<p class="ml-6 mt-1 text-sm text-red-700 dark:text-red-400" role="alert">{{ form.is_public.errors.0 }}</p>{% endif %}
-            </div>
+            {% if object.is_confidential %}{% url 'session:agenda_item_confidential' tenant_slug=tenant_slug item_id=object.pk as kreis_url %}{% endif %}
+            {% include "session/neu/_stufe_feld.html" with klasse="sm:w-1/2" hinweis="Beim Wechsel in den nichtöffentlichen Teil wird die Tagesordnung automatisch neu nummeriert (Ö 1..n, NÖ getrennt). Vertrauliches sieht nur, wen Sie danach benennen; allen anderen zeigt die Tagesordnung nur die Nummer." %}
             {# Geheimhaltungspflicht (Issue #754) #}
             <div>
                 <c-form.checkbox :field="form.requires_secrecy" label="Geheimhaltungspflichtige Angelegenheit" dicht />

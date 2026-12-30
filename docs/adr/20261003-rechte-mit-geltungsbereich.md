@@ -137,6 +137,12 @@ zunächst in Session, umgestellt ohne Verhaltensänderung.
   nur für ausdrücklich benannte Ämter, Rollen bzw. Gremienmitglieder; kein anderes Recht hebt das auf.
 - Getrennt vom Merkmal „geheimhaltungspflichtig“ (#754), das allein die Beratung in Hybrid- und Videositzungen
   sperrt.
+- **Nachtrag zur Umsetzung (#774):** Die Stufe ist das Feld `is_confidential` neben `is_public` (Regel der Datenbank:
+  nie beides), der Kreis eine eigene Tabelle (`SessionConfidentialAccess`), keine Rollenzuweisung: Er gilt für ein
+  Objekt, nicht für einen Bereich. Die Administration sieht den Inhalt ebenfalls nicht, kann aber eine andere Person
+  aufnehmen. Benennungen ersetzen nur das NÖ-Recht, nicht das Grundrecht. TOPs folgen Vorlage und Oberpunkt. An das
+  DMS und in den Gesamtexport geht Vertrauliches vollständig, im DMS mit der Angabe „vertraulich“. Einzelheiten in
+  [vertraulich.md](../session/vertraulich.md).
 
 **Ereignisse**
 

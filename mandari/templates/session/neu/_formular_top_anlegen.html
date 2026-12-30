@@ -26,20 +26,20 @@ data-echtzeit-halt: Solange das Formular offen ist, tauscht die Echtzeit-Aktuali
                 {% endfor %}
             </select>
         </div>
+        {% include "session/neu/_stufe_feld.html" with klasse="min-w-0 w-full sm:w-48" %}
         <div class="min-w-0 w-full sm:w-64">
             <c-form.beschriftung feld="{{ form.paper.id_for_label }}">Vorlage</c-form.beschriftung>
-            <select name="paper" id="id_paper"{% if form.paper.errors or form.is_public.errors %} aria-invalid="true"{% endif %}
-                    class="w-full h-9 pl-3 pr-8 rounded-md border bg-band-hell text-sm text-gray-900 dark:text-white focus:outline-hidden focus:ring-1 focus:ring-primary-600 focus:border-primary-600 {% if form.paper.errors or form.is_public.errors %}border-red-600 dark:border-red-400{% else %}border-gray-300 dark:border-gray-700{% endif %}">
+            <select name="paper" id="id_paper"{% if form.paper.errors %} aria-invalid="true"{% endif %}
+                    class="w-full h-9 pl-3 pr-8 rounded-md border bg-band-hell text-sm text-gray-900 dark:text-white focus:outline-hidden focus:ring-1 focus:ring-primary-600 focus:border-primary-600 {% if form.paper.errors %}border-red-600 dark:border-red-400{% else %}border-gray-300 dark:border-gray-700{% endif %}">
                 <option value="">Keine</option>
                 {% for paper in form.paper.field.queryset %}
-                <option value="{{ paper.id }}">{{ paper.display_reference }}: {{ paper.name|truncatechars:30 }}{% if not paper.is_public %} (NÖ){% endif %}</option>
+                <option value="{{ paper.id }}">{{ paper.display_reference }}: {{ paper.name|truncatechars:30 }}{% if paper.is_confidential %} (vertraulich){% elif not paper.is_public %} (NÖ){% endif %}</option>
                 {% endfor %}
             </select>
-            {% for feld in form %}{% if feld.name == "paper" or feld.name == "is_public" %}{% for e in feld.errors %}<p class="mt-1 text-sm text-red-700 dark:text-red-400" role="alert">{{ e }}</p>{% endfor %}{% endif %}{% endfor %}
+            {% for e in form.paper.errors %}<p class="mt-1 text-sm text-red-700 dark:text-red-400" role="alert">{{ e }}</p>{% endfor %}
         </div>
     </div>
     <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
-        <c-form.checkbox name="is_public" label="Öffentlich" checked dicht />
         {# Geheimhaltungspflicht (Issue #754): nur im nichtöffentlichen Teil #}
         <c-form.checkbox name="requires_secrecy" label="Geheimhaltungspflichtig (nur nichtöffentlich)" dicht />
         {# Art des TOP (Issue #757): Einwohnerfragestunde nur im öffentlichen Teil #}

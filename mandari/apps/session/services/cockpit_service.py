@@ -181,13 +181,17 @@ def _is_running(item: SessionAgendaItem) -> bool:
     return not item.is_withdrawn and item.start_time is not None and item.end_time is None
 
 
-def _ordered(items: list[SessionAgendaItem], include_non_public: bool) -> list[SessionAgendaItem]:
-    """Sichtbare TOPs wie die Tagesordnung: öffentlicher Teil, dann nichtöffentlicher, Unterpunkte dahinter."""
+def _ordered(items: list[SessionAgendaItem]) -> list[SessionAgendaItem]:
+    """
+    Sichtbare TOPs wie die Tagesordnung: öffentlicher Teil, dann nichtöffentlicher, Unterpunkte dahinter. Ein
+    vertraulicher Unterpunkt, dessen Oberpunkt die Person nicht sieht (Issue #774), steht für sich.
+    """
     children: dict[Any, list[SessionAgendaItem]] = {}
+    sichtbar = {item.pk for item in items}
     for item in items:
-        if item.parent_id and (include_non_public or item.is_public):
+        if item.parent_id:
             children.setdefault(item.parent_id, []).append(item)
-    top_level = [i for i in items if i.parent_id is None and (include_non_public or i.is_public)]
+    top_level = [i for i in items if i.parent_id is None or (i.is_confidential and i.parent_id not in sichtbar)]
     ordered: list[SessionAgendaItem] = []
     for item in sorted(top_level, key=lambda i: not i.is_public):
         ordered.append(item)
@@ -198,10 +202,10 @@ def _ordered(items: list[SessionAgendaItem], include_non_public: bool) -> list[S
 def _visible_items(
     meeting: SessionMeeting, all_items: list[SessionAgendaItem], permissions: Collection[str]
 ) -> list[SessionAgendaItem]:
-    include_non_public = als_zugriff(permissions).sieht_noe_sitzung(meeting)
-    if not include_non_public and not meeting.is_public:
-        return []
-    return _ordered(all_items, include_non_public)
+    zugriff = als_zugriff(permissions)
+    for item in all_items:
+        item.meeting = meeting
+    return _ordered([item for item in all_items if zugriff.sieht_top(item)])
 
 
 def _next_item(items: list[SessionAgendaItem], current: SessionAgendaItem | None) -> SessionAgendaItem | None:
@@ -217,7 +221,7 @@ def _next_item(items: list[SessionAgendaItem], current: SessionAgendaItem | None
 
 
 def _all_items(meeting: SessionMeeting) -> list[SessionAgendaItem]:
-    return list(meeting.agenda_items.order_by("order", "number"))
+    return list(meeting.agenda_items.select_related("parent").order_by("order", "number"))
 
 
 def _per_meeting(queryset: Any, group: str, function: Any) -> Subquery:
@@ -392,10 +396,10 @@ def _open_vote_item(meeting: SessionMeeting) -> SessionAgendaItem | None:
 
 def _hidden(item: SessionAgendaItem, permissions: Collection[str]) -> bool:
     """
-    Nichtöffentlicher TOP, den die Person ohne NÖ-Recht nicht sieht. Die Sperren folgen der Sicht (auch über einen
+    TOP, den die Person nicht sieht: nichtöffentlich ohne NÖ-Recht oder vertraulich außerhalb des Kreises. Die Sperren folgen der Sicht (auch über einen
     Geltungsbereich, #773); das Recht zu steuern (``conduct_meetings``) kommt weiter nur aus Rollen im ganzen Mandanten.
     """
-    return not item.is_public and not als_zugriff(permissions).sieht_noe_sitzung(item.meeting)
+    return not item.is_public and not als_zugriff(permissions).sieht_top(item)
 
 
 def _ensure_no_open_vote(meeting: SessionMeeting, permissions: Collection[str]) -> None:
@@ -410,15 +414,14 @@ def _ensure_no_open_vote(meeting: SessionMeeting, permissions: Collection[str]) 
 
 def _ensure_running_visible(meeting: SessionMeeting, permissions: Collection[str]) -> None:
     """
-    Ohne NÖ-Recht kein Eingriff in den nichtöffentlichen Teil: Ein dort aufgerufener TOP endet nicht durch den
-    Aufruf eines anderen TOP oder das Schließen der Sitzung, sondern nur durch jemanden, der ihn sieht.
+    Kein Eingriff in TOPs, die die Person nicht sieht (nichtöffentlich ohne NÖ-Recht, vertraulich außerhalb des
+    Kreises): Ein dort aufgerufener TOP endet nicht durch den Aufruf eines anderen TOP oder das Schließen der Sitzung,
+    sondern nur durch jemanden, der ihn sieht.
     """
-    if als_zugriff(permissions).sieht_noe_sitzung(meeting):
-        return
-    if _running(meeting).filter(is_public=False).exists():
+    laufend = _running(meeting).filter(is_public=False).select_related("meeting", "parent")
+    if any(_hidden(item, permissions) for item in laufend):
         raise CockpitError(
-            "Im nichtöffentlichen Teil ist ein Tagesordnungspunkt aufgerufen. Beenden kann ihn nur, "
-            "wer den nichtöffentlichen Teil sehen darf."
+            "Im nichtöffentlichen Teil ist ein Tagesordnungspunkt aufgerufen. Beenden kann ihn nur, wer ihn sehen darf."
         )
 
 

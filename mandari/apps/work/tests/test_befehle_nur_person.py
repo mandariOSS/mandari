@@ -27,6 +27,9 @@ ERWARTET = {
     "session.api_token.create",
     "session.api_token.renew",
     "session.api_token.revoke",
+    # Kreis einer vertraulichen Unterlage (Issue #774)
+    "session.confidential_access.recover",
+    "session.confidential_access.save",
     "session.delegation.create",
     "session.delegation.revoke",
     # Zugang zum DMS (Benutzer und Kennwort der Anbindung, #154)

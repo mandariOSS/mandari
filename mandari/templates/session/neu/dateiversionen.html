@@ -47,7 +47,7 @@ Bemerkung; gelöschte Inhalte als Satz, die Datenschutz-Löschung klappt unter d
     <p class="kopf-angaben" data-testid="aktuelle-version">
         <span class="tabular-nums">Aktuell Version {{ session_file.version }} vom {{ session_file.updated_at|date:"d.m.Y, H:i" }} Uhr</span>
         <span class="tabular-nums">{{ session_file.size_human }}</span>
-        {% if not session_file.is_public %}<span class="inline-flex items-center gap-1"><i data-lucide="lock" class="w-3.5 h-3.5" aria-hidden="true"></i>Nichtöffentlich</span>{% endif %}
+        {% if not session_file.is_public %}<span class="inline-flex items-center gap-1">{% include "session/neu/_stufe.html" with objekt=session_file only %}</span>{% endif %}
     </p>
 </c-rahmen.kopfband>
 {% endblock %}

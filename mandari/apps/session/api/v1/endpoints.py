@@ -65,9 +65,10 @@ def lesbare_vorlagen(tenant: SessionTenant, zugriff: Zugriff) -> QuerySet[Sessio
 
     Veröffentlichte Vorlagen sind öffentlich (wie in der OParl-Schnittstelle); anders als die Liste der Oberfläche
     schränkt ein Leserecht nur mit Geltungsbereich sie hier nicht ein. Ob jemand die Schnittstelle vor der Freischaltung
-    überhaupt lesen darf, prüft ``require_reader``.
+    überhaupt lesen darf, prüft ``require_reader``. Vertrauliche Vorlagen (Issue #774) gibt es nur für Personen, die
+    dafür benannt sind, nie für einen Dienst.
     """
-    alle = SessionPaper.objects.filter(tenant=tenant)
+    alle = SessionPaper.objects.filter(tenant=tenant).filter(zugriff.kreis.vorlage_q())
     if zugriff.alle_noe_vorlagen:
         return alle
     veroeffentlicht = cast(QuerySet[SessionPaper], cast(Any, visible_papers)(tenant))

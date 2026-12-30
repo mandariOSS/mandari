@@ -36,6 +36,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from apps.session import audit
 from apps.session.permissions import role_permissions
+from apps.session.rechte.pruefung import Zugriff
 from apps.session.services import delegation_service
 
 if TYPE_CHECKING:
@@ -221,11 +222,16 @@ def conflict(process: str, actor: SessionUser, principal: SessionUser | None, se
 def visible_to(process: str, obj: Any, person: SessionUser) -> bool:
     """Darf die vertretene Person den Vorgang überhaupt sehen? (nie mehr als sie selbst darf)"""
     perms = role_permissions(person)
+    # Eigene Rollen, dazu Vertrauliches nur, wenn die Person selbst benannt ist (Issue #774)
+    zugriff = Zugriff(perms, session_user=person)
     if process == PROCESS_PAPER:
-        return "view_papers" in perms and (obj.is_public or "view_non_public_papers" in perms)
+        return "view_papers" in perms and zugriff.sieht_vorlage(obj)
     if process == PROCESS_PROTOCOL:
         return "view_protocols" in perms and (obj.meeting.is_public or "view_non_public_meetings" in perms)
     if process == PROCESS_CORRECTION:
+        item = obj.agenda_item
+        if item is not None and item.is_confidential:
+            return visible_to(PROCESS_PROTOCOL, obj.protocol, person) and zugriff.sieht_top(item)
         return visible_to(PROCESS_PROTOCOL, obj.protocol, person) and (
             obj.is_public or "view_non_public_meetings" in perms
         )

@@ -17,11 +17,12 @@ Formular und rufen den Befehl auf, den auch die Schnittstelle anbietet. Rechte, 
 Prüfprotokoll und Ereignisse liegen beim Befehl.
 """
 
+from typing import Any
 from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.http import HttpResponse
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.views import View
@@ -71,6 +72,21 @@ def _protocol_redirect(view, meeting):
     )
 
 
+def _tagesordnung(view: Any, meeting: SessionMeeting, *, can_view_np: bool) -> dict[str, Any]:
+    """
+    Tagesordnung für die Niederschrift; nichtöffentliche Protokolltexte nur an TOPs, deren Nichtöffentliches die Person
+    sieht (``noe_text``), beim vertraulichen TOP also nur für den benannten Kreis (Issue #774).
+    """
+    agenda = agenda_service.grouped_agenda(
+        meeting, include_non_public=can_view_np, kreis=view.session_permissions.kreis
+    )
+    for item in agenda["public"] + agenda["non_public"]:
+        for entry in [item, *item.children_list]:
+            entry.noe_text = not entry.verdeckt and (can_view_np or entry.is_confidential)
+            entry.protocol_note_np = entry.get_protocol_note_decrypted() if entry.noe_text else ""
+    return agenda
+
+
 class ProtocolDetailView(SessionViewMixin, TemplateView):
     """Protokoll-Ansicht: Status, Workflow-Aktionen, TOP-Struktur, Teilnehmer, Berichtigungen."""
 
@@ -83,18 +99,13 @@ class ProtocolDetailView(SessionViewMixin, TemplateView):
         protocol = getattr(meeting, "protocol", None)
 
         can_view_np = self.session_permissions.sieht_noe_niederschrift(meeting)
-        agenda = agenda_service.grouped_agenda(meeting, include_non_public=can_view_np)
-
-        # NÖ-Protokolltexte für Berechtigte entschlüsseln
-        if can_view_np:
-            for item in agenda["public"] + agenda["non_public"]:
-                item.protocol_note_np = item.get_protocol_note_decrypted()
-                for sub in item.children_list:
-                    sub.protocol_note_np = sub.get_protocol_note_decrypted()
+        agenda = _tagesordnung(self, meeting, can_view_np=can_view_np)
 
         can_approve = self.has_permission("approve_protocols")
         corrections = (
-            protocol_correction_service.internal_rows(protocol, can_view_np=can_view_np, actor=self.session_user)
+            protocol_correction_service.internal_rows(
+                protocol, zugriff=self.session_permissions, actor=self.session_user
+            )
             if protocol
             else []
         )
@@ -116,7 +127,7 @@ class ProtocolDetailView(SessionViewMixin, TemplateView):
                 "corrections": corrections,
                 "can_correct": bool(protocol and protocol.is_locked and can_approve),
                 # Vorschläge eines angebundenen Protokolldienstes (docs/PROTOKOLLDIENST.md)
-                "vorschlaege": protokolldienst_vorschlaege.offene(meeting, can_view_np=can_view_np),
+                "vorschlaege": protokolldienst_vorschlaege.offene(meeting, zugriff=self.session_permissions),
                 "vorschlaege_editierbar": self.has_permission("edit_protocols")
                 and (protocol is None or protocol.status in protokolldienst_vorschlaege.EDITABLE),
             }
@@ -142,7 +153,7 @@ class ProtocolDetailView(SessionViewMixin, TemplateView):
             )
         # Lesezugriff auf nichtöffentliche Niederschriftteile protokollieren (Issue #221)
         np_corrections = any(not row["correction"].is_public for row in corrections)
-        if can_view_np and (not meeting.is_public or agenda["non_public"] or context["content_np"] or np_corrections):
+        if agenda["non_public"] or (can_view_np and (not meeting.is_public or context["content_np"] or np_corrections)):
             audit.log_read(
                 self.request,
                 protocol or meeting,
@@ -203,12 +214,7 @@ class ProtocolEditView(SessionViewMixin, TemplateView):
         context = super().get_context_data(**kwargs)
         meeting, protocol = self._load()
         can_view_np = self.session_permissions.sieht_noe_niederschrift(meeting)
-        agenda = agenda_service.grouped_agenda(meeting, include_non_public=can_view_np)
-        if can_view_np:
-            for item in agenda["public"] + agenda["non_public"]:
-                item.protocol_note_np = item.get_protocol_note_decrypted()
-                for sub in item.children_list:
-                    sub.protocol_note_np = sub.get_protocol_note_decrypted()
+        agenda = _tagesordnung(self, meeting, can_view_np=can_view_np)
         context.update(
             {
                 "meeting": meeting,
@@ -366,11 +372,11 @@ class ProtocolCorrectionView(SessionViewMixin, TemplateView):
         if params.get("top"):
             target = SessionProtocolCorrection.TARGET_ITEM
             qs = meeting.agenda_items.select_related("meeting", "parent")
-            if not can_view_np:
-                qs = qs.filter(is_public=True)
             try:
                 item = qs.filter(pk=params.get("top")).first()
             except (ValueError, ValidationError):
+                item = None
+            if item is not None and not item.is_public and not self.session_permissions.sieht_noe_top(item):
                 item = None
             if item is None:
                 return meeting, protocol, None, None
@@ -396,7 +402,11 @@ class ProtocolCorrectionView(SessionViewMixin, TemplateView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         meeting, protocol, target, item = self._load()
-        can_view_np = self.session_permissions.sieht_noe_niederschrift(meeting)
+        can_view_np = (
+            self.session_permissions.sieht_noe_top(item)
+            if item is not None
+            else self.session_permissions.sieht_noe_niederschrift(meeting)
+        )
         specs = protocol_correction_service.field_specs(target, item, can_view_np=can_view_np)
         source = item if item is not None else protocol
         values = protocol_correction_service.current_values(source, specs)
@@ -506,11 +516,11 @@ class ProtocolCorrectionDecisionView(SessionViewMixin, View):
 
     def post(self, request, tenant_slug, meeting_id, correction_id, decision):
         meeting = _get_meeting(self, meeting_id)
-        qs = SessionProtocolCorrection.objects.all()
-        # Nichtöffentliche Berichtigungen nur, wer das Nichtöffentliche der Sitzung sieht (zentrale Prüfung, #773)
-        if not self.session_permissions.sieht_noe_niederschrift(meeting):
-            qs = qs.filter(is_public=True)
+        qs = SessionProtocolCorrection.objects.select_related("agenda_item__parent", "protocol__meeting")
         correction = get_object_or_404(qs, pk=correction_id, protocol__meeting=meeting)
+        # Nichtöffentliche Berichtigungen nur, wer das Nichtöffentliche ihres Gegenstands sieht (zentrale Prüfung, #773)
+        if not protocol_correction_service.visible_to(correction, correction.protocol, self.session_permissions):
+            raise Http404
         if decision not in self.DECISIONS:
             raise PermissionDenied("Unbekannte Aktion")
         name, erfolg = self.DECISIONS[decision]

@@ -38,9 +38,16 @@ from ..models import (
     SessionPaper,
 )
 from ..permissions import SessionViewMixin
-from ..services import agenda_service, agenda_template_service, participation_service, protocol_lock
+from ..services import (
+    agenda_service,
+    agenda_template_service,
+    participation_service,
+    protocol_lock,
+    vertraulichkeit,
+)
 from ..visibility import meeting_q
 from .attendance import SessionAttendanceForm
+from .stufe import StufeFormMixin, neu_vertraulich
 
 # =============================================================================
 # HELPERS
@@ -117,7 +124,18 @@ def _top_inhalt(form) -> dict[str, Any]:
         "parent": _kennung(daten.get("parent")),
         "requires_secrecy": bool(daten.get("requires_secrecy")),
         "kind": daten.get("kind") or "",
+        # Stufe „vertraulich“ (Issue #774) nur bei einer Änderung: Sonst folgt der TOP seiner Vorlage und dem Oberpunkt
+        **({"is_confidential": bool(daten["is_confidential"])} if "is_confidential" in form.changed_data else {}),
     }
+
+
+def _nach_dem_speichern(view, form, item):
+    """Zur Sitzung; gerade vertraulich gestellt: zuerst zur Frage, wer den TOP sehen darf (Issue #774)."""
+    if neu_vertraulich(form):
+        return reverse("session:agenda_item_confidential", args=[view.session_tenant.slug, item.pk])
+    if item.is_confidential and "is_confidential" not in form.changed_data and not form.initial.get("is_confidential"):
+        messages.info(view.request, vertraulichkeit.TOP_FOLGT)
+    return reverse("session:meeting_detail", args=[view.session_tenant.slug, item.meeting_id])
 
 
 class AgendaTemplateApplyView(SessionViewMixin, View):
@@ -154,12 +172,12 @@ class AgendaTemplateApplyView(SessionViewMixin, View):
 # =============================================================================
 
 
-class AgendaItemCreateView(SessionViewMixin, CreateView):
+class AgendaItemCreateView(StufeFormMixin, SessionViewMixin, CreateView):
     """Create a new agenda item via HTMX (mit Merkmal „geheimhaltungspflichtig“, Issue #754)."""
 
     model = SessionAgendaItem
     template_name = "session/neu/_formular_top_anlegen.html"
-    fields = ["name", "is_public", "paper", "parent", "requires_secrecy", "kind"]
+    fields = ["name", "is_public", "is_confidential", "paper", "parent", "requires_secrecy", "kind"]
     permission_required = "edit_meetings"
 
     def get_form(self, form_class=None):
@@ -180,20 +198,19 @@ class AgendaItemCreateView(SessionViewMixin, CreateView):
             ergebnis.in_formular(form, regeln_am_feld=True)
             return self.form_invalid(form)
         self.object = SessionAgendaItem.objects.get(pk=ergebnis.quittung.reference)
+        ziel = _nach_dem_speichern(self, form, self.object)
         if self.is_htmx:
-            return HttpResponse(
-                status=204,
-                headers={"HX-Trigger": "agendaItemCreated", "HX-Refresh": "true"},
-            )
-        return _meeting_redirect(self, meeting)
+            weiter = {"HX-Redirect": ziel} if neu_vertraulich(form) else {"HX-Refresh": "true"}
+            return HttpResponse(status=204, headers={"HX-Trigger": "agendaItemCreated", **weiter})
+        return redirect(ziel)
 
 
-class AgendaItemUpdateView(SessionViewMixin, UpdateView):
+class AgendaItemUpdateView(StufeFormMixin, SessionViewMixin, UpdateView):
     """TOP bearbeiten (Betreff, Ö/NÖ, Vorlagenzuordnung, Unterpunkt-Zuordnung, Geheimhaltungspflicht #754)."""
 
     model = SessionAgendaItem
     template_name = "session/neu/top_formular.html"
-    fields = ["name", "is_public", "paper", "parent", "requires_secrecy", "kind"]
+    fields = ["name", "is_public", "is_confidential", "paper", "parent", "requires_secrecy", "kind"]
     pk_url_kwarg = "item_id"
     permission_required = "edit_meetings"
 
@@ -245,7 +262,7 @@ class AgendaItemUpdateView(SessionViewMixin, UpdateView):
             return self.form_invalid(form)
         self.object.refresh_from_db()
         messages.success(self.request, f"TOP „{self.object.name}“ wurde aktualisiert.")
-        return redirect(self.get_success_url())
+        return redirect(_nach_dem_speichern(self, form, self.object))
 
     def get_success_url(self):
         return reverse(

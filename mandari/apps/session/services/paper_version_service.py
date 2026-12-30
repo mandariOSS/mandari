@@ -30,7 +30,7 @@ from dataclasses import dataclass, field
 from typing import Any, cast
 
 from django.db import transaction
-from django.db.models import Max, Prefetch, Q
+from django.db.models import Max, Prefetch, Q, QuerySet
 from django.utils import timezone
 
 from apps.session import audit
@@ -141,6 +141,7 @@ def _fields(paper: SessionPaper) -> dict[str, Any]:
         "reference": paper.reference,
         "paper_type": paper.paper_type,
         "is_public": paper.is_public,
+        "is_confidential": paper.is_confidential,
         "status": paper.status,
         "date": paper.date,
         "deadline": paper.deadline,
@@ -173,6 +174,7 @@ def _entries(paper: SessionPaper) -> list[dict[str, Any]]:
                 "size": blob.size if blob is not None else session_file.size,
                 "sha256": blob.sha256 if blob is not None else "",
                 "is_public": session_file.is_public,
+                "is_confidential": session_file.is_confidential,
                 "position": position,
             }
         )
@@ -180,12 +182,17 @@ def _entries(paper: SessionPaper) -> list[dict[str, Any]]:
 
 
 def _fingerprint(fields: dict[str, Any], entries: list[dict[str, Any]]) -> str:
+    # Ohne Dokument aus dem Vorlageneditor (Issue #150) und ohne die Stufe „vertraulich“ (Issue #774) bleibt der
+    # Fingerabdruck wie zuvor
+    nur_mit_wert = ("content_html", "is_confidential")
     payload = {
-        # Ohne Dokument aus dem Vorlageneditor bleibt der Fingerabdruck wie vor Issue #150
         "fields": {
-            key: value for key, value in fields.items() if key != "status" and not (key == "content_html" and not value)
+            key: value for key, value in fields.items() if key != "status" and not (key in nur_mit_wert and not value)
         },
-        "files": [[str(e["attachment_id"]), e["sha256"], e["name"], e["is_public"]] for e in entries],
+        "files": [
+            [str(e["attachment_id"]), e["sha256"], e["name"], e["is_public"], *(["v"] if e["is_confidential"] else [])]
+            for e in entries
+        ],
     }
     raw = json.dumps(payload, sort_keys=True, default=str, ensure_ascii=False)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
@@ -337,9 +344,14 @@ def _noe(permissions: Set[str], paper: SessionPaper) -> bool:
 
 
 def version_visible(permissions: Set[str], paper: SessionPaper, version: SessionPaperVersion) -> bool:
-    """Fassung sichtbar? Wie die Vorlage heute und wie zum Zeitpunkt der Fassung."""
+    """
+    Fassung sichtbar? Wie die Vorlage heute und wie zum Zeitpunkt der Fassung. Eine Fassung aus vertraulicher Zeit
+    bleibt dem Kreis der Vorlage vorbehalten, auch wenn die Stufe inzwischen aufgehoben ist (Issue #774).
+    """
     if not paper_visible(permissions, paper):
         return False
+    if version.is_confidential:
+        return als_zugriff(permissions).kreis.vorlage_benannt(paper.pk)
     return bool(version.is_public) or _noe(permissions, paper)
 
 
@@ -361,26 +373,37 @@ def entry_visible(
 ) -> bool:
     """
     Anlage einer Fassung sichtbar? Wie die Anlage heute (``file_service.file_visible``) und wie
-    zum Zeitpunkt der Fassung; ist die Anlage inzwischen gelöscht, nur mit dem NÖ-Recht.
+    zum Zeitpunkt der Fassung; ist die Anlage inzwischen gelöscht, nur mit dem NÖ-Recht. War die Anlage vertraulich
+    (Issue #774), sieht sie nur deren Kreis – nach dem Löschen niemand mehr, denn mit ihr geht auch der Kreis.
     """
     if not version_visible(permissions, paper, version):
         return False
     non_public = _noe(permissions, paper)
     session_file = attachments.get(entry.attachment_id)
     if session_file is None:
-        return non_public
+        return non_public and not entry.is_confidential
     if not file_service.file_visible(permissions, session_file):
         return False
+    if entry.is_confidential:
+        return als_zugriff(permissions).kreis.anlage_benannt(session_file.pk)
     return bool(entry.is_public) or non_public
+
+
+def versions_for(permissions: Set[str], paper: SessionPaper) -> QuerySet[SessionPaperVersion]:
+    """Fassungen einer sichtbaren Vorlage nach :func:`version_visible`, als Abfrage."""
+    qs = Version.objects.filter(paper=paper)
+    if not _noe(permissions, paper):
+        qs = qs.filter(is_public=True)
+    if not als_zugriff(permissions).kreis.vorlage_benannt(paper.pk):
+        qs = qs.filter(is_confidential=False)
+    return qs
 
 
 def visible_versions(permissions: Set[str], paper: SessionPaper) -> list[SessionPaperVersion]:
     """Fassungen der Vorlage, die diese Berechtigungen sehen dürfen (neueste zuerst)."""
     if not paper_visible(permissions, paper):
         return []
-    qs = Version.objects.filter(paper=paper).select_related("created_by__user", "restored_from")
-    if not _noe(permissions, paper):
-        qs = qs.filter(is_public=True)
+    qs = versions_for(permissions, paper).select_related("created_by__user", "restored_from")
     return list(qs.order_by("-number"))
 
 
@@ -403,9 +426,7 @@ def visible_entries(permissions: Set[str], paper: SessionPaper, version: Session
 
 def detail_context(paper: SessionPaper, permissions: Set[str]) -> dict[str, Any]:
     """Kurzüberblick für die Seitenleiste der Vorlage: Anzahl, neueste und beschlossene Fassung."""
-    qs = Version.objects.filter(paper=paper)
-    if not _noe(permissions, paper):
-        qs = qs.filter(is_public=True)
+    qs = versions_for(permissions, paper)
     latest = qs.order_by("-number").first()
     return {
         "version_latest": latest,
@@ -523,6 +544,7 @@ def _restore_files(
             name=entry.name,
             mime_type=entry.mime_type,
             note=note,
+            is_confidential=entry.is_confidential,
         )
         hints.append({"art": HINT_RECREATED, "anlage": str(entry.pk)})
     in_version = set(version.files.values_list("attachment_id", flat=True))

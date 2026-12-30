@@ -26,21 +26,8 @@ def build_chain(paper: SessionPaper) -> int:
     """
     paper.cosignatures.all().delete()
 
-    rules = (
-        SessionCosignatureRule.objects.filter(tenant=paper.tenant)
-        .filter(Q(paper_type="") | Q(paper_type=paper.paper_type))
-        .filter(department__is_active=True)
-        .select_related("department")
-        .order_by("order", "created_at")
-    )
     created = 0
-    seen_departments = set()
-    for rule in rules:
-        if rule.only_financial and paper.has_financial_impact is not True:
-            continue
-        if rule.department_id in seen_departments:
-            continue
-        seen_departments.add(rule.department_id)
+    for rule in vorgesehen(paper):
         SessionCosignature.objects.create(
             paper=paper,
             department=rule.department,
@@ -48,6 +35,27 @@ def build_chain(paper: SessionPaper) -> int:
         )
         created += 1
     return created
+
+
+def vorgesehen(paper: SessionPaper) -> list[SessionCosignatureRule]:
+    """Regeln, nach denen beim Vorlegen mitgezeichnet wird: je Amt eine, in der Reihenfolge der Kette."""
+    rules = (
+        SessionCosignatureRule.objects.filter(tenant=paper.tenant)
+        .filter(Q(paper_type="") | Q(paper_type=paper.paper_type))
+        .filter(department__is_active=True)
+        .select_related("department")
+        .order_by("order", "created_at")
+    )
+    stationen = []
+    seen_departments = set()
+    for rule in rules:
+        if rule.only_financial and paper.has_financial_impact is not True:
+            continue
+        if rule.department_id in seen_departments:
+            continue
+        seen_departments.add(rule.department_id)
+        stationen.append(rule)
+    return stationen
 
 
 def pending_blockers(paper: SessionPaper):
@@ -142,6 +150,7 @@ def my_pending_cosignatures(session_user: SessionUser, permissions=None):
         represented = principals(session_user, SCOPE_WORKLIST)
         if not any(_is_admin(principal) for principal in represented):
             from ..permissions import role_permissions
+            from ..rechte.pruefung import Zugriff
 
             departments = Q(department__in=session_user.departments.all())
             for principal in represented:
@@ -150,6 +159,7 @@ def my_pending_cosignatures(session_user: SessionUser, permissions=None):
                 rechte = role_permissions(principal)
                 if "view_papers" not in rechte:
                     continue
-                departments |= Q(department__in=principal.departments.all()) & paper_q(rechte, "paper__")
+                sicht = paper_q(Zugriff(rechte, session_user=principal), "paper__")
+                departments |= Q(department__in=principal.departments.all()) & sicht
             qs = qs.filter(departments)
     return qs.select_related("paper__main_organization", "department").order_by("paper__created_at", "order")

@@ -45,6 +45,7 @@ if TYPE_CHECKING:
     from django.db.models import Model
 
     from apps.session.models import SessionUser
+    from apps.session.rechte.pruefung import Zugriff
 
 _audit = cast(Any, audit)
 
@@ -577,22 +578,33 @@ def reject(correction: SessionProtocolCorrection, *, user: SessionUser, note: st
 # =============================================================================
 
 
+def visible_to(correction: SessionProtocolCorrection, protocol: SessionProtocol, zugriff: Zugriff) -> bool:
+    """
+    Darf die Person diese Berichtigung sehen und entscheiden? Zu einem vertraulichen TOP nur der benannte Kreis
+    (Issue #774), sonst mit NÖ-Recht jede und ohne nur, was auch heute öffentlich ist (:func:`currently_public`).
+    """
+    item = correction.agenda_item
+    if item is not None and item.is_confidential:
+        item.meeting = protocol.meeting
+        return zugriff.sieht_noe_top(item)
+    return zugriff.sieht_noe_niederschrift(protocol.meeting) or currently_public(correction, protocol)
+
+
 def internal_rows(
-    protocol: SessionProtocol, *, can_view_np: bool, actor: SessionUser | None = None
+    protocol: SessionProtocol, *, zugriff: Zugriff, actor: SessionUser | None = None
 ) -> list[dict[str, Any]]:
     """
     Berichtigungen für die interne Ansicht der Niederschrift.
 
-    Ohne NÖ-Recht erscheinen nur Berichtigungen des öffentlichen Teils, deren Gegenstand auch heute öffentlich ist
-    (:func:`currently_public`); mit NÖ-Recht wird der Grund nichtöffentlicher Berichtigungen entschlüsselt
-    (Lesezugriff protokolliert die View).
+    Nur, was die Person sehen darf (:func:`visible_to`); der Grund nichtöffentlicher Berichtigungen wird dafür
+    entschlüsselt (Lesezugriff protokolliert die View).
     """
     rows: list[dict[str, Any]] = []
     corrections = protocol.corrections.select_related(
         "agenda_item__parent", "requested_by__user", "decided_by__user"
     ).order_by("requested_at")
     for correction in corrections:
-        if not can_view_np and not currently_public(correction, protocol):
+        if not visible_to(correction, protocol, zugriff):
             continue
         decision = None
         if actor is not None and correction.status == Correction.STATUS_PENDING:

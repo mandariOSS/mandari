@@ -414,7 +414,7 @@ def test_vertagt_ist_kein_beschluss(welt: Welt) -> None:
     vertagter_top.refresh_from_db()
     beschlossen.refresh_from_db()
     assert not vertagter_top.resolution_number and beschlossen.resolution_number
-    register = list(resolution_service.decided_items(welt.tenant, include_non_public=True))
+    register = list(resolution_service.decided_items(welt.tenant))
     assert register == [beschlossen]
 
 

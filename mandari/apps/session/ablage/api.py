@@ -156,7 +156,7 @@ class AblageDokumentOut(Schema):
     fassung: int = Field(description="Nummer der aktuellen Fassung")
     dokumentart: str = Field(description="vorlage, anlage, einladung, niederschrift, beschlussauszug, …")
     status: Literal["entwurf", "endgueltig"]
-    vertraulichkeit: Literal["oeffentlich", "nichtoeffentlich"]
+    vertraulichkeit: Literal["oeffentlich", "nichtoeffentlich", "vertraulich"]
     aufbewahrung_jahre: int | None = Field(None, description="Aufbewahrungsfrist (Dokument, sonst Akte, sonst Plan)")
     fuehrung: Literal["mandari", "uebergabe", "dms"] = Field(
         description="mandari führt, Übergabe an das DMS läuft, oder das Original liegt im DMS"

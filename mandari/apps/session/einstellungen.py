@@ -91,6 +91,7 @@ REITER: tuple[Reiter, ...] = (
         "Datenschutz und Zugänge",
         (
             Seite("datenschutz", "Datenschutz", "privacy_settings", SETTINGS),
+            Seite("vertrauliches", "Vertrauliches", "privacy_confidential", SETTINGS),
             # Alle Daten des Mandanten in einem Paket (Issue #1795)
             Seite("gesamtexport", "Gesamtexport", "full_export", SETTINGS),
             Seite("zugaenge", "Einreichungs-Zugänge", "settings_api_tokens", SETTINGS),

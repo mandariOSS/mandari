@@ -41,7 +41,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 WURZEL = Path(__file__).resolve().parent.parent
 PROJECT_DIR = WURZEL / "mandari"
@@ -73,6 +73,7 @@ django.setup()
 from django.apps import apps  # noqa: E402
 from django.core.files.base import ContentFile  # noqa: E402
 from django.core.files.storage import default_storage  # noqa: E402
+from django.core.files.uploadedfile import SimpleUploadedFile  # noqa: E402
 from django.core.management import call_command  # noqa: E402
 from django.db import connection, transaction  # noqa: E402
 from django.db.models import Model  # noqa: E402
@@ -90,7 +91,15 @@ prepare_database(PROJECT_DIR)
 
 from apps.accounts.models import User  # noqa: E402
 from apps.common.demo_daten import DEMO_ORG_SLUG, DEMO_SESSION_SLUG  # noqa: E402
-from apps.session.models import SessionGesamtexport, SessionRole, SessionTenant, SessionUser  # noqa: E402
+from apps.session.models import (  # noqa: E402
+    SessionFile,
+    SessionGesamtexport,
+    SessionPaper,
+    SessionRole,
+    SessionTenant,
+    SessionUser,
+)
+from apps.session.services import file_version_service  # noqa: E402
 from apps.tenants.models import Membership, Organization, Role  # noqa: E402
 from apps.work.organization.models import DataExport, Gesamtexport  # noqa: E402
 from apps.work.ris.selectors import DECIDED_RESULTS  # noqa: E402
@@ -173,7 +182,25 @@ def _fertige_exporte() -> None:
     )
 
 
+def _anlage_in_b() -> None:
+    """Eine nichtöffentliche Anlage mit Fassung 1 an einer Vorlage von B; die Demo legt keine Dateien an."""
+    datei = SimpleUploadedFile("anlage.txt", b"Anlage aus B", content_type="text/plain")
+    file_version_service.attach_upload(
+        SessionFile(
+            tenant=tenant_b,
+            name=datei.name,
+            mime_type="text/plain",
+            size=datei.size,
+            is_public=False,
+            paper=SessionPaper.objects.filter(tenant=tenant_b).order_by("pk").first(),
+        ),
+        datei,
+        user=SessionUser.objects.get(user=admin_b, tenant=tenant_b),
+    )
+
+
 _fertige_exporte()
+_anlage_in_b()
 
 org_a = Organization.objects.create(name="Prüffraktion A", slug="pruef-fraktion-a")
 tenant_a = SessionTenant.objects.create(name="Prüfstadt A", slug="pruef-stadt-a")
@@ -394,7 +421,11 @@ def _senden(client: Client, methode: str, url: str) -> Antwort:
     with CaptureQueriesContext(connection) as abfragen:
         antwort = client.get(url) if methode == "GET" else client.post(url, {})
     typ = antwort.get("Content-Type", "")
-    inhalt = antwort.content.decode("utf-8", "replace") if "text" in typ or "json" in typ else ""
+    inhalt = ""
+    if "text" in typ or "json" in typ:
+        # Dateien kommen als Strom (Anlagen), Seiten am Stück
+        roh = b"".join(cast(Any, antwort).streaming_content) if antwort.streaming else antwort.content
+        inhalt = roh.decode("utf-8", "replace")
     schreibt = [
         q["sql"]
         for q in abfragen.captured_queries

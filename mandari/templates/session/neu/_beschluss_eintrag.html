@@ -17,7 +17,7 @@ implementation_choices, session_tenant, request.
             <p class="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[0.8125rem] text-gray-700 dark:text-gray-300">
                 <span>{% include "session/neu/_status.html" with wert=item.vote_result text=item.get_vote_result_display %}</span>
                 <span class="tabular-nums text-gray-600 dark:text-gray-400">Ja {{ item.votes_yes }}, Nein {{ item.votes_no }}, Enthaltungen {{ item.votes_abstain }}</span>
-                {% if not item.is_public %}<span class="inline-flex items-center gap-1"><i data-lucide="lock" class="w-3.5 h-3.5" aria-hidden="true"></i>Nichtöffentlich</span>{% endif %}
+                {% if not item.is_public %}<span class="inline-flex items-center gap-1">{% include "session/neu/_stufe.html" with objekt=item only %}</span>{% endif %}
             </p>
             {% if item.vote_result == 'approved' %}
             {# Beschlusskontrolle (Issue #37) #}

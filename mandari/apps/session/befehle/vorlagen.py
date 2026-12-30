@@ -50,6 +50,7 @@ from ..services import (
     hausvorlage_service,
     paper_mail,
     paper_version_service,
+    vertraulichkeit,
     vorlage_ausgabe,
     vorlagen_inhalt,
     vorlagenart_service,
@@ -175,7 +176,7 @@ def aendern(kontext: Kontext) -> HandlerResult:
 def _speichern(kontext: Kontext, paper: SessionPaper) -> None:
     neu = paper._state.adding
     inhalt = kontext.inhalt
-    vorher = {feld: _wert(paper, feld) for feld in (*INHALT, "status", "is_public")}
+    vorher = {feld: _wert(paper, feld) for feld in (*INHALT, "status", "is_public", "is_confidential")}
     gesperrt = not neu and paper_version_service.content_locked(paper)
     erlaubt = erlaubte_status(paper)
     hatte_nummer = bool(paper.reference)
@@ -194,6 +195,11 @@ def _speichern(kontext: Kontext, paper: SessionPaper) -> None:
     for feld in ("paper_type", "is_public", "has_financial_impact"):
         if feld in inhalt:
             setattr(paper, feld, inhalt[feld])
+    regel = vertraulichkeit.stufe_uebernehmen(paper, inhalt)
+    if regel:
+        raise CommandError.rule(regel, "is_public")
+    if paper.is_confidential and not vorher["is_confidential"] and not neu and paper.circular_resolutions.exists():
+        raise CommandError.rule(vertraulichkeit.UMLAUF, "is_confidential")
     if "paper_type" in inhalt and paper.kind is not None and paper.kind.paper_type != paper.paper_type:
         paper.kind = None  # Andere Grundart: erste aktive Art zur neuen Grundart
     for feld in ("date", "deadline"):
@@ -252,6 +258,8 @@ def _speichern(kontext: Kontext, paper: SessionPaper) -> None:
         with hub_events.track(kontext.tenant) as tracked:
             tracked.paper(paper)
             paper.save()
+            # Stufe „vertraulich“ (Issue #774): erster Kreis, TOPs der Vorlage ziehen mit
+            vertraulichkeit.gespeichert(paper, vorher=vorher["is_confidential"], von=kontext.session_user)
     except NumberingError as exc:
         raise CommandError.of(409, "nummernkreis", str(exc)) from None
 
@@ -361,6 +369,7 @@ def unternummer(kontext: Kontext) -> HandlerResult:
                 name=f"{labels[relation]} zu {parent.reference}: {parent.name}"[:500],
                 paper_type=ART_JE_BEZUG.get(relation, parent.paper_type),
                 is_public=parent.is_public,
+                is_confidential=parent.is_confidential,
                 main_organization=parent.main_organization,
                 # Körperschaft der Bezugsvorlage (Issue #756), auch wenn sie dort ausdrücklich gewählt ist
                 body_id=parent.body_id,
@@ -369,6 +378,9 @@ def unternummer(kontext: Kontext) -> HandlerResult:
                 created_by=kontext.session_user,
             )
             tracked.paper(child, created=True)
+            if child.is_confidential:
+                # Titel und Bezug stammen aus der vertraulichen Vorlage: derselbe Kreis (Issue #774)
+                vertraulichkeit.uebernehmen(parent, child, von=kontext.session_user)
     except NumberingError as exc:
         raise CommandError.of(409, "nummernkreis", str(exc)) from None
     return kontext.quittung(child, parent=str(parent.pk), relation_type=relation)

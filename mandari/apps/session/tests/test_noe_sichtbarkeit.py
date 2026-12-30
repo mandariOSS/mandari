@@ -377,6 +377,6 @@ def test_gaeste_einer_noe_sitzung_erhalten_keine_tagesordnung(welt: Welt) -> Non
 
 def test_oeffentliche_fassung_einer_noe_sitzung_ist_leer(welt: Welt) -> None:
     agenda = agenda_service.grouped_agenda(welt["klausur"], include_non_public=False)
-    assert agenda == {"public": [], "non_public": []}
+    assert agenda == {"public": [], "non_public": [], "verdeckt": set()}
     oeffentlich = agenda_service.grouped_agenda(welt["sitzung"], include_non_public=False)
     assert [item.name for item in oeffentlich["public"]] == ["OEFFENTLICHER-TOP"]

@@ -51,6 +51,7 @@ from ..permissions import SessionMixin, SessionPermissionChecker, SessionViewMix
 from ..services import file_service, file_version_service
 from .nexturl import safe_next_url
 from .paper_versions import protected_download
+from .stufe import aus_post as stufe_aus_post
 
 # =============================================================================
 # HELPERS
@@ -162,12 +163,10 @@ class FileUploadView(SessionMixin, View):
             messages.error(request, "Keine Dateien ausgewählt.")
             return self._redirect(tenant_slug, target_type, target)
 
-        is_public = request.POST.get("is_public") == "on"
-
         # Ein Befehl je Datei: Abgelehnte Dateien (Typ, Größe, Virenscan) überspringen, die übrigen gelten
         created = 0
         for uploaded in uploads:
-            inhalt = {"target_type": target_type, "target": str(target.pk), "is_public": is_public}
+            inhalt = {"target_type": target_type, "target": str(target.pk), **stufe_aus_post(request.POST)}
             ergebnis = _mit_datei(request, anlagen.HOCHLADEN, inhalt, uploaded)
             if ergebnis.quittung is not None:
                 created += 1
@@ -216,7 +215,7 @@ class FileUpdateView(SessionMixin, View):
 
     def post(self, request, tenant_slug, file_id):
         session_file = _editable_file(self, file_id)
-        inhalt = {"file": str(session_file.pk), "is_public": request.POST.get("is_public") == "on"}
+        inhalt: dict[str, Any] = {"file": str(session_file.pk), **stufe_aus_post(request.POST)}
         if "name" in request.POST and request.POST["name"].strip():
             inhalt["name"] = request.POST["name"].strip()[:500]
         ergebnis = ausfuehren(request, anlagen.AENDERN, inhalt)
@@ -297,10 +296,10 @@ class FileVersionListView(_FileVersionMixin):
         checker = SessionPermissionChecker(self.session_user)
         older = file_version_service.history(session_file)
         known = {version.number for version in older}
-        if not file_service.file_visible_as_non_public(self.session_permissions, session_file):
-            # Fassungen aus nichtöffentlicher Zeit gibt es ohne NÖ-Sichtrecht nicht, auch nicht ihren Namen
-            vorbehalten = file_version_service.nur_mit_noe(session_file)
-            older = [version for version in older if version.number not in vorbehalten]
+        # Fassungen aus nichtöffentlicher oder vertraulicher Zeit gibt es ohne NÖ-Sichtrecht bzw. außerhalb des Kreises
+        # nicht, auch nicht ihren Namen
+        vorbehalten = file_version_service.vorbehalten(self.session_permissions, session_file)
+        older = [version for version in older if version.number not in vorbehalten]
         context = self.get_context_data(
             session_file=session_file,
             parent=file_service.file_parent(session_file),
@@ -326,11 +325,11 @@ class FileVersionDownloadView(_FileVersionMixin):
         version = get_object_or_404(
             SessionFileVersion.objects.select_related("blob"), session_file=session_file, number=number
         )
-        # Abgelöst, während die Anlage oder ihr Elternobjekt nichtöffentlich war: nur mit NÖ-Sichtrecht, sonst wie nicht
-        # vorhanden – auch wenn die Anlage inzwischen freigegeben ist
-        aus_noe_zeit = version.number in file_version_service.nur_mit_noe(session_file)
-        if aus_noe_zeit and not file_service.file_visible_as_non_public(self.session_permissions, session_file):
+        # Abgelöst, während die Anlage oder ihr Elternobjekt nichtöffentlich (vertraulich) war: nur mit NÖ-Sichtrecht
+        # (im Kreis), sonst wie nicht vorhanden – auch wenn die Anlage inzwischen freigegeben ist
+        if version.number in file_version_service.vorbehalten(self.session_permissions, session_file):
             raise Http404("Fassung nicht gefunden")
+        aus_noe_zeit = version.number in file_version_service.nur_mit_noe(session_file)
         handle = file_version_service.open_blob(version.blob)
         if handle is None:
             raise Http404("Der Inhalt dieser Fassung ist nicht mehr vorhanden.")

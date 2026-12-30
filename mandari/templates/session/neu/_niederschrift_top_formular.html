@@ -2,8 +2,14 @@
 Ein Tagesordnungspunkt im Formular der Niederschrift (Issues #31, #41, #140, #944): Nummer und Titel, Abstimmungsart
 als Text, „Abstimmung erfassen“ als Textlink; Ergebnis und Stimmen (bei Einzelstimmen nur die Summen), Beschlusstext,
 Protokolltext und der nichtöffentliche Protokolltext (nur mit dem NÖ-Recht). Felder 36 px, Unterpunkte folgen
-eingerückt. Kontext: item, vote_choices, can_view_np, is_sub (optional).
+eingerückt. Kontext: item (mit noe_text), vote_choices, is_sub (optional). Ein vertraulicher TOP
+(Issue #774) steht außerhalb seines Kreises nur mit Nummer da, ohne Felder.
 {% endcomment %}
+{% if item.verdeckt %}
+<li class="py-4 {% if is_sub %}pl-8 sm:pl-10{% endif %}" data-testid="niederschrift-top-verdeckt">
+    <p class="text-gray-600 dark:text-gray-400"><span class="tabular-nums font-semibold text-gray-700 dark:text-gray-300 mr-1">{{ item.number }}</span> {{ item.name }}</p>
+</li>
+{% else %}
 <li class="py-4 space-y-3 {% if is_sub %}pl-8 sm:pl-10{% endif %}" data-testid="niederschrift-top-formular">
     <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <p class="min-w-0 wrap-break-word text-gray-900 dark:text-white">
@@ -52,13 +58,14 @@ eingerückt. Kontext: item, vote_choices, can_view_np, is_sub (optional).
     </div>
     <c-form.textarea name="resolution_text_{{ item.pk }}" id="beschluss-{{ item.pk }}" label="Beschlusstext" rows="2" :value="item.resolution_text" dicht />
     <c-form.textarea name="protocol_note_{{ item.pk }}" id="protokolltext-{{ item.pk }}" label="Protokolltext (Wortbeiträge, öffentlich)" rows="3" :value="item.protocol_note" dicht />
-    {% if can_view_np %}
+    {% if item.noe_text %}
     <div>
         <label for="protokolltext-noe-{{ item.pk }}" class="mb-1 inline-flex items-center gap-1 text-sm font-medium text-gray-800 dark:text-gray-200"><i data-lucide="lock" class="w-3.5 h-3.5" aria-hidden="true"></i>Nichtöffentlicher Protokolltext (verschlüsselt)</label>
         <c-form.textarea name="protocol_note_np_{{ item.pk }}" id="protokolltext-noe-{{ item.pk }}" rows="2" :value="item.protocol_note_np" dicht />
     </div>
     {% endif %}
 </li>
+{% endif %}
 {% for sub in item.children_list %}
 {% include "session/neu/_niederschrift_top_formular.html" with item=sub is_sub=True %}
 {% endfor %}

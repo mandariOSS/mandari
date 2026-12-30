@@ -26,6 +26,7 @@ from .views import invitation_responses as invitation_response_views
 from .views import leitstelle as leitstelle_views
 from .views import mandatskonten as mandatskonten_views
 from .views import protokolldienst as protokolldienst_views
+from .views import vertraulichkeit as vertraulichkeit_views
 from .views import vorlagen_einstellungen as vorlagen_einstellungen_views
 from .views import vorlageneditor as vorlageneditor_views
 
@@ -528,6 +529,27 @@ urlpatterns = [
         "<slug:tenant_slug>/settings/meeting-formats/ortsrecht/<uuid:body_id>/",
         views.BodyLocalRulesView.as_view(),
         name="settings_local_rules",
+    ),
+    # Vertrauliches (Issue #774): Übersicht ohne Titel und „Wer darf das sehen?“ je Unterlage
+    path(
+        "<slug:tenant_slug>/settings/privacy/vertrauliches/",
+        vertraulichkeit_views.ConfidentialOverviewView.as_view(),
+        name="privacy_confidential",
+    ),
+    path(
+        "<slug:tenant_slug>/papers/<uuid:paper_id>/kreis/",
+        vertraulichkeit_views.ConfidentialAccessView.as_view(art="paper"),
+        name="paper_confidential",
+    ),
+    path(
+        "<slug:tenant_slug>/agenda/<uuid:item_id>/kreis/",
+        vertraulichkeit_views.ConfidentialAccessView.as_view(art="agenda_item"),
+        name="agenda_item_confidential",
+    ),
+    path(
+        "<slug:tenant_slug>/files/<uuid:file_id>/kreis/",
+        vertraulichkeit_views.ConfidentialAccessView.as_view(art="file"),
+        name="file_confidential",
     ),
     path(
         "<slug:tenant_slug>/settings/privacy/purge/",

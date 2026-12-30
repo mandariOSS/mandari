@@ -33,7 +33,7 @@ from __future__ import annotations
 import hashlib
 import logging
 from collections import Counter
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Sequence, Set
 from typing import IO, Any, cast
 
 from django.core.files.base import File
@@ -232,6 +232,7 @@ def _record(
     user: SessionUser | None,
     note: str = "",
     vorgaenger_nichtoeffentlich: bool | None = None,
+    vorgaenger_vertraulich: bool = False,
 ) -> SessionFileVersion:
     return SessionFileVersion.objects.create(
         tenant_id=session_file.tenant_id,
@@ -244,6 +245,7 @@ def _record(
         note=note[:200],
         created_by=user,
         vorgaenger_nichtoeffentlich=vorgaenger_nichtoeffentlich,
+        vorgaenger_vertraulich=vorgaenger_vertraulich,
     )
 
 
@@ -332,6 +334,7 @@ def _switch_content(
     # Stand der abgelösten Fassung, bevor sich etwas ändert: Aus nichtöffentlicher Zeit bleibt sie dem NÖ-Recht
     # vorbehalten, auch wenn die Anlage oder ihr Elternobjekt später freigegeben wird (``nur_mit_noe``)
     vorgaenger_noe = file_service.is_non_public(session_file)
+    vorgaenger_vertraulich = file_service.is_confidential(session_file)
     session_file.file.name = str(blob.file.name)
     session_file.name = name[:500]
     session_file.mime_type = mime_type[:100]
@@ -339,7 +342,14 @@ def _switch_content(
     session_file.text_content = text_content
     session_file.version = max(session_file.version, latest) + 1
     session_file.save()
-    return _record(session_file, blob, user=user, note=note, vorgaenger_nichtoeffentlich=vorgaenger_noe)
+    return _record(
+        session_file,
+        blob,
+        user=user,
+        note=note,
+        vorgaenger_nichtoeffentlich=vorgaenger_noe,
+        vorgaenger_vertraulich=vorgaenger_vertraulich,
+    )
 
 
 def replace_content(
@@ -408,11 +418,13 @@ def recreate_attachment(
     name: str,
     mime_type: str,
     note: str,
+    is_confidential: bool = False,
 ) -> SessionFile:
     """
     Gelöschte Anlage aus einer Fassung wieder anlegen – unter ihrer bisherigen Kennung, damit
     Vergleich und Audit-Log sie wiedererkennen. Sie kommt bewusst nichtöffentlich zurück:
-    Wer sie gelöscht hatte, hatte womöglich einen Grund; die Freigabe entscheidet ein Mensch.
+    Wer sie gelöscht hatte, hatte womöglich einen Grund; die Freigabe entscheidet ein Mensch. War sie vertraulich
+    (Issue #774), bleibt sie es und braucht einen neuen Kreis.
     """
     with transaction.atomic():
         session_file = SessionFile(
@@ -424,6 +436,7 @@ def recreate_attachment(
             mime_type=mime_type[:100],
             size=blob.size,
             is_public=False,
+            is_confidential=is_confidential,
             created_by=user,
             text_content=read_text(blob, mime_type, name),
         )
@@ -441,6 +454,28 @@ def nur_mit_noe(session_file: SessionFile) -> set[int]:
     """
     zeilen = sorted(session_file.versions.values_list("number", "vorgaenger_nichtoeffentlich"))
     return {nummer for (nummer, _), (_, vermerk) in zip(zeilen, zeilen[1:], strict=False) if vermerk is not False}
+
+
+def nur_im_kreis(session_file: SessionFile) -> set[int]:
+    """
+    Nummern abgelöster Fassungen aus vertraulicher Zeit (Issue #774): nur für den benannten Kreis der Anlage oder ihres
+    Bezugsobjekts (``Kreis.anlage_benannt``), auch nach dem Aufheben der Stufe.
+    """
+    zeilen = sorted(session_file.versions.values_list("number", "vorgaenger_vertraulich"))
+    return {nummer for (nummer, _), (_, vermerk) in zip(zeilen, zeilen[1:], strict=False) if vermerk}
+
+
+def vorbehalten(permissions: Set[str], session_file: SessionFile) -> set[int]:
+    """Nummern abgelöster Fassungen, die es für diese Rechte nicht gibt (:func:`nur_mit_noe`, :func:`nur_im_kreis`)."""
+    from apps.session.rechte.pruefung import als_zugriff
+
+    nummern: set[int] = set()
+    if not file_service.file_visible_as_non_public(permissions, session_file):
+        nummern |= nur_mit_noe(session_file)
+    im_kreis = nur_im_kreis(session_file)
+    if im_kreis and not als_zugriff(permissions).kreis.war_benannt(session_file):
+        nummern |= im_kreis
+    return nummern
 
 
 def history(session_file: SessionFile) -> list[SessionFileVersion]:

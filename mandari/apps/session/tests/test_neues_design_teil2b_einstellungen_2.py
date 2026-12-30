@@ -340,6 +340,7 @@ def test_reiter_und_unterpunkte_je_rolle() -> None:
         navi = _navi(client.get(welt["seiten"][name]))
         assert [u["label"] for u in navi["unterpunkte"]] == [
             "Datenschutz",
+            "Vertrauliches",
             "Gesamtexport",
             "Einreichungs-Zugänge",
             "Protokolldienst",

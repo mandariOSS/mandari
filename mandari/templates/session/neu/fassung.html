@@ -39,7 +39,7 @@ Rechte und Kontext wie PaperVersionDetailView.
     <p class="kopf-angaben">
         <span class="wrap-break-word">{{ version.get_trigger_display }}{% if version.note %}: {{ version.note }}{% endif %}</span>
         {% if version.is_resolved %}<span>{% include "session/neu/_status.html" with wert="approved" text="Beschlossene Fassung" %}</span>{% endif %}
-        {% if not version.is_public %}<span class="inline-flex items-center gap-1"><i data-lucide="lock" class="w-3.5 h-3.5" aria-hidden="true"></i>Nichtöffentlich</span>{% endif %}
+        {% if not version.is_public %}<span class="inline-flex items-center gap-1">{% include "session/neu/_stufe.html" with objekt=version only %}</span>{% endif %}
     </p>
     {% if version.is_resolved %}<p class="mt-1 max-w-3xl text-sm text-gray-700 dark:text-gray-300">Stand, den die entscheidende Beratung angenommen hat. Diese Fassung ist unveränderlich.</p>{% endif %}
     {% if can_edit and restore_blocker %}<p class="mt-1 max-w-3xl text-sm text-gray-600 dark:text-gray-400" data-testid="wiederherstellen-gesperrt">{{ restore_blocker }}</p>{% endif %}
@@ -81,7 +81,7 @@ Rechte und Kontext wie PaperVersionDetailView.
                         <span class="whitespace-nowrap">{{ entry.size_human }}</span>
                         <span class="whitespace-nowrap">Version {{ entry.file_version_number }}</span>
                         {% if entry.sha256 %}<span class="font-mono" title="SHA-256 {{ entry.sha256 }}">{{ entry.sha256|slice:":12" }}</span>{% endif %}
-                        {% if not entry.is_public %}<span class="inline-flex items-center gap-1 text-gray-800 dark:text-gray-200"><i data-lucide="lock" class="w-3.5 h-3.5" aria-hidden="true"></i>Nichtöffentlich</span>{% endif %}
+                        {% if not entry.is_public %}<span class="inline-flex items-center gap-1 text-gray-800 dark:text-gray-200">{% include "session/neu/_stufe.html" with objekt=entry only %}</span>{% endif %}
                     </p>
                     {% if entry.blob.purged_at %}
                     <p class="mt-1 text-[0.8125rem] text-red-700 dark:text-red-400">Inhalt am {{ entry.blob.purged_at|date:"d.m.Y" }} aus Datenschutzgründen gelöscht.</p>
