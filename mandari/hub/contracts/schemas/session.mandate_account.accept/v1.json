@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.mandate_account.accept:v1",
+  "title": "Einladung zum Mandatskonto annehmen",
+  "description": "Die eingeladene Person verknüpft ihr angemeldetes Konto mit ihrer Person im Sitzungsdienst. Ein Recht im Mandanten braucht sie dafür nicht und bekommt auch keinen Zugang zum Sitzungsdienst; Nachweis ist das Token aus dem Link, das Konto muss die Adresse der Einladung haben (sonst 403) und einen eingerichteten zweiten Faktor (sonst 409). Ungültig, abgelaufen, zurückgezogen oder schon angenommen: 404. Die Quittung nennt die Kennung der Person. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "token"
+  ],
+  "properties": {
+    "token": {
+      "title": "Token",
+      "description": "Token aus dem Link der Einladungsmail.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,128}$"
+    }
+  },
+  "examples": [
+    {
+      "token": "q3Zx8Lk1VbN0pR7sT2uW5yA9cE4gH6jM-oQ_iK3nB8d"
+    }
+  ]
+}

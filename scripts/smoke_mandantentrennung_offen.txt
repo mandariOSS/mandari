@@ -54,6 +54,7 @@ session/<slug:tenant_slug>/settings/invitations/<uuid:invitation_id>/cancel/
 session/<slug:tenant_slug>/settings/invitations/<uuid:invitation_id>/resend/
 session/<slug:tenant_slug>/settings/terms/<uuid:term_id>/delete/
 session/invite/<str:token>/
+session/invite/mandat/<str:token>/
 session/leitstelle/<slug:group_slug>/
 session/leitstelle/<slug:group_slug>/suche/
 work/<slug:org_slug>/documents/<uuid:motion_id>/files/<uuid:document_id>/delete/

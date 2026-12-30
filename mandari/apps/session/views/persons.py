@@ -22,11 +22,12 @@ from django.views.generic import (
 from apps.common.feldverschluesselung import sortiert, treffer_im_speicher
 
 from ..befehle import ausfuehren
+from ..befehle import mandatskonten as befehle_mandatskonten
 from ..befehle import personen as befehle
 from ..befehle.personen import SessionPersonForm
 from ..models import PERSONENGRUPPEN, SessionEntschaedigungsprofil, SessionPerson
 from ..permissions import SessionViewMixin
-from ..services import entschaedigung_service
+from ..services import entschaedigung_service, mandatskonten
 from ..visibility import meeting_q
 
 # =============================================================================
@@ -80,6 +81,11 @@ class PersonDetailView(SessionViewMixin, DetailView):
             .select_related("meeting__organization")
             .order_by("-meeting__start")[:10]
         )
+
+        # Stand des Mandatskontos mit Einladen, Zurückziehen und Lösen (Issue #1899)
+        if self.has_permission("manage_users"):
+            context["mandatskonto"] = mandatskonten.zeile(person)
+            context["darf_einladen"] = befehle_mandatskonten.darf_einladen(self.session_permissions)
 
         # Bankdaten nur für Berechtigte entschlüsseln (Sitzungsgeld-Verwaltung)
         context["can_manage_persons"] = self.has_permission("manage_organizations")

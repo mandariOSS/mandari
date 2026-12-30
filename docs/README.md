@@ -49,6 +49,7 @@ auch die passende öffentliche Seite (oder legt im Docs-Repository ein Issue an)
 | `SESSION_STAMMDATEN_IMPORT.md` | Umstieg aus SessionNet und Übernahme der Stammdaten | – |
 | `SESSION_SITZUNGSFORMAT_LANDESRECHT.md` | Sitzungsformate und Landesrecht je Bundesland | – |
 | `session/anmeldedienst.md` | Single Sign-on je Mandant über OpenID Connect oder SAML 2.0: Einrichtung mit Entra ID und Keycloak, Konten, Rollen aus Gruppen, zweiter Faktor | – (vorbereitet für `session/anmeldedienst/`) |
+| `session/mandatskonten.md` | Konten für Mandatstragende: Sammeleinladung, Annahme mit zweitem Faktor, Verknüpfung von Person und Konto | – (vorbereitet für `session/mandatskonten/`) |
 | `PROTOKOLLDIENST.md` | Anbindung an einen Protokolldienst: Meldungen aus dem Cockpit, Entwürfe als Vorschlag für die Niederschrift | – |
 | `WORK.md` | Registrierung und Zugangs-Mails, Anträge digital einreichen, Oberfläche prüfen, Suche | [Anträge einreichen](https://docs.mandari.de/work/antraege-einreichen/), [Fraktions-API](https://docs.mandari.de/work/fraktions-api/) |
 

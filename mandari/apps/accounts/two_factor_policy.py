@@ -10,7 +10,8 @@ Ein zweiter Faktor ist Pflicht für
   „2FA für alle Mitglieder",
 - Session: Nutzer mit Administrator-, Benutzer-, Einstellungs- oder Protokollrechten, Mitglieder einer
   Leitstelle (Mandantengruppe, Issue #317) sowie alle
-  Nutzer eines Mandanten mit „2FA für alle Nutzer".
+  Nutzer eines Mandanten mit „2FA für alle Nutzer",
+- Mandatskonten: jedes Konto, das ein Sitzungsdienst mit einer Person verknüpft hat (Issue #1899).
 
 Allen übrigen Konten ohne zweiten Faktor empfiehlt Work ihn auf Start (``two_factor_recommended``).
 
@@ -58,6 +59,11 @@ def demo_zugang(user: Any) -> bool:
     domains = {str(d).lower().lstrip("@") for d in getattr(settings, "TWO_FACTOR_EXEMPT_EMAIL_DOMAINS", ()) if d}
     email = str(getattr(user, "email", "") or "").lower()
     return bool(domains) and email.rpartition("@")[2] in domains
+
+
+def durchgesetzt(user: Any) -> bool:
+    """Setzt die Plattform den zweiten Faktor für dieses Konto durch, wenn eine Pflicht besteht?"""
+    return _enforcement_enabled() and not demo_zugang(user)
 
 
 def two_factor_reasons(user: Any, sitzung: Any = None) -> list[str]:

@@ -36,6 +36,11 @@ ERWARTET = {
     # Zugang zum Finanzverfahren (Benutzer und Kennwort der Kommunikationsvereinbarung, #593)
     "session.finance_connection.configure",
     "session.four_eyes.configure",
+    # Mandatskonten (Issue #1899): Einladung, Annahme und Verknüpfung von Person und Konto
+    "session.mandate_account.accept",
+    "session.mandate_account.invite",
+    "session.mandate_account.unlink",
+    "session.mandate_account.withdraw",
     "session.oparl_access.save",
     "session.privacy_purge.run",
     "session.privacy_settings.save",

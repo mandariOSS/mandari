@@ -2,8 +2,8 @@
 {% comment %}
 Person (Issue #944): Kopfband mit Namen (``display_name`` enthält den Titel schon), Anrede und Stand, daneben
 Bearbeiten, Auskunft (Art. 15 DSGVO, nur mit Einstellungsrecht) und Deaktivieren bzw. Reaktivieren. Darunter die
-Mitgliedschaften (ihre Zahl nur an der Überschrift) und die letzten Anwesenheiten als Listen, rechts Kontaktdaten und,
-nur mit dem Recht zu Sitzungsgeldern, die Bankdaten und das Entschädigungsprofil (Issue #152). Rechte und Kontext wie
+Mitgliedschaften (ihre Zahl nur an der Überschrift) und die letzten Anwesenheiten als Listen, rechts Kontaktdaten, das
+Mandatskonto (nur mit „Benutzer verwalten“) und, nur mit dem Recht zu Sitzungsgeldern, die Bankdaten und das Entschädigungsprofil (Issue #152). Rechte und Kontext wie
 PersonDetailView.
 {% endcomment %}
 
@@ -88,6 +88,14 @@ PersonDetailView.
                 {% if person.end_date %}<dt>Aktiv bis</dt><dd class="tabular-nums">{{ person.end_date|date:"d.m.Y" }}</dd>{% endif %}
             </c-ui.angaben>
         </c-rahmen.abschnitt>
+
+        {% if mandatskonto %}
+        {# Mandatskonto (Issue #1899), nur mit „Benutzer verwalten“ #}
+        <c-rahmen.abschnitt titel="Mandatskonto" titel_id="mandatskonto-titel" data-testid="person-mandatskonto">
+            <c-rahmen.satz eng>{% if mandatskonto.stand == "verknuepft" %}Verknüpft mit <span class="font-medium text-foreground wrap-anywhere">{{ person.account.email }}</span>{% if person.account_linked_at %} seit {{ person.account_linked_at|date:"d.m.Y" }}{% endif %}.{% elif mandatskonto.stand == "eingeladen" %}Eingeladen am {{ mandatskonto.einladung.sent_at|date:"d.m.Y" }}, der Link gilt bis {{ mandatskonto.einladung.expires_at|date:"d.m.Y" }}.{% elif mandatskonto.stand == "abgelaufen" %}Die Einladung gilt nicht mehr.{% elif mandatskonto.stand == "offen" %}Noch kein Konto.{% else %}{{ mandatskonto.hindernis }}{% endif %}</c-rahmen.satz>
+            <div class="mt-2">{% include "session/neu/einstellungen/_mandatskonto_aktionen.html" with zeile=mandatskonto name=person.display_name zurueck=request.path %}</div>
+        </c-rahmen.abschnitt>
+        {% endif %}
 
         {% if can_view_bank_data %}
         <c-rahmen.abschnitt titel="Bankdaten für Sitzungsgelder" titel_id="bank-titel" data-testid="bankdaten">

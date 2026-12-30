@@ -1,0 +1,114 @@
+{% extends "session/base_session.html" %}
+{% load befehle %}
+{% comment %}
+Einstellungen › Benutzer und Rechte › Mandatskonten (Issue #1899). Wer noch kein Konto hat, steht oben als
+Sammeleinladung (alle angekreuzt, abwählbar); darunter offene und abgelaufene Einladungen, wer sich so nicht einladen
+lässt (mit Grund und Weg zur Person) und die verknüpften Konten. Leere Abschnitte entfallen. Kontext:
+MandateAccountsView (``konten`` ist services/mandatskonten.Uebersicht).
+{% endcomment %}
+
+{% block page_title %}Mandatskonten{% endblock %}
+
+{% block session_header %}
+<c-rahmen.kopfband titel="Mandatskonten" text="Jede Person mit Mandat bekommt ein eigenes Konto, das fest mit ihr verknüpft ist. Es braucht einen zweiten Faktor und gibt keinen Zugang zum Sitzungsdienst." dicht>
+    <c-slot name="aktionen"><c-ui.button href="{% url 'session:mandate_help' %}" variant="secondary" size="sm" icon="printer" target="_blank">Einrichtungshilfe</c-ui.button></c-slot>
+</c-rahmen.kopfband>
+{% include "session/neu/einstellungen/_reiter.html" %}
+{% endblock %}
+
+{% block page_content %}
+<div class="lg:flex lg:gap-6">
+    {% include "session/neu/einstellungen/_unterpunkte.html" %}
+    <div class="min-w-0 flex-1 max-w-4xl space-y-4">
+        {% if not konten.zeilen %}
+        <c-rahmen.satz data-testid="mandatskonten-leer">Noch niemand mit laufender Mitgliedschaft in einem Gremium. Mitglieder tragen Sie unter <c-ui.textlink href="{% url 'session:organizations' tenant_slug=tenant_slug %}">Gremien</c-ui.textlink> ein.</c-rahmen.satz>
+        {% endif %}
+
+        {% if konten.ohne_konto %}
+        <form method="post">
+            {% csrf_token %}
+            {% idempotenzschluessel %}
+            <c-rahmen.abschnitt titel="Noch ohne Konto" titel_id="ohne-konto-titel" zusatz="{{ konten.ohne_konto|length }}" text="Die Einladung geht an die hinterlegte E-Mail-Adresse und gilt {{ gueltig_tage }} Tage." data-testid="mandat-ohne-konto">
+                <c-rahmen.liste class="mt-2">
+                    {% for zeile in konten.ohne_konto %}
+                    <li class="py-2">
+                        <c-form.checkbox name="persons" id="einladen-{{ zeile.person.pk }}" value="{{ zeile.person.pk }}" checked="{% if darf_einladen %}1{% endif %}" disabled="{% if not darf_einladen %}1{% endif %}" dicht>
+                            <span class="font-medium">{{ zeile.person.display_name }}</span>
+                            <span class="liste-angaben block wrap-anywhere">{{ zeile.person.email }}{% if zeile.gremien %} · {{ zeile.gremien|join:", " }}{% endif %}</span>
+                        </c-form.checkbox>
+                    </li>
+                    {% endfor %}
+                </c-rahmen.liste>
+                <div class="mt-4">
+                    {% if darf_einladen %}
+                    <c-ui.button type="submit" size="sm" icon="send">Ausgewählte einladen</c-ui.button>
+                    {% else %}
+                    <c-rahmen.satz eng>{{ ohne_noe }}</c-rahmen.satz>
+                    {% endif %}
+                </div>
+            </c-rahmen.abschnitt>
+        </form>
+        {% endif %}
+
+        {% if konten.eingeladen %}
+        <c-rahmen.abschnitt titel="Eingeladen" titel_id="eingeladen-titel" zusatz="{{ konten.eingeladen|length }}" data-testid="mandat-eingeladen">
+            {% if darf_einladen and konten.eingeladen|length > 1 %}
+            <c-slot name="link">
+                <form method="post">
+                    {% csrf_token %}
+                    {% idempotenzschluessel %}
+                    {% for zeile in konten.eingeladen %}<input type="hidden" name="persons" value="{{ zeile.person.pk }}">{% endfor %}
+                    <c-ui.button type="submit" variant="secondary" size="sm" icon="send">Alle erneut senden</c-ui.button>
+                </form>
+            </c-slot>
+            {% endif %}
+            <c-rahmen.liste class="mt-2">
+                {% for zeile in konten.eingeladen %}
+                <li class="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 py-2">
+                    <div class="min-w-0">
+                        <p class="text-sm font-medium"><c-ui.textlink href="{% url 'session:person_detail' tenant_slug=tenant_slug person_id=zeile.person.pk %}">{{ zeile.person.display_name }}</c-ui.textlink></p>
+                        <p class="liste-angaben wrap-anywhere tabular-nums">{{ zeile.einladung.email }} · {% if zeile.stand == "abgelaufen" %}<span class="font-medium text-foreground">Link gilt nicht mehr</span>{% else %}gesendet {{ zeile.einladung.sent_at|date:"d.m.Y" }}, gültig bis {{ zeile.einladung.expires_at|date:"d.m.Y" }}{% endif %}</p>
+                    </div>
+                    {% include "session/neu/einstellungen/_mandatskonto_aktionen.html" with name=zeile.person.display_name %}
+                </li>
+                {% endfor %}
+            </c-rahmen.liste>
+        </c-rahmen.abschnitt>
+        {% endif %}
+
+        {% if konten.nicht_einladbar %}
+        <c-rahmen.abschnitt titel="E-Mail-Adresse klären" titel_id="fehlt-titel" zusatz="{{ konten.nicht_einladbar|length }}" text="Danach lassen sich diese Personen einladen." data-testid="mandat-fehlt">
+            <c-rahmen.liste class="mt-2">
+                {% for zeile in konten.nicht_einladbar %}
+                <li class="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 py-2">
+                    <div class="min-w-0">
+                        <p class="text-sm font-medium text-foreground">{{ zeile.person.display_name }}</p>
+                        <p class="liste-angaben">{{ zeile.hindernis }}</p>
+                    </div>
+                    {% if "manage_organizations" in permission_checker.permissions %}
+                    <c-ui.textlink href="{% url 'session:person_edit' tenant_slug=tenant_slug person_id=zeile.person.pk %}" class="text-sm">Person bearbeiten<span class="sr-only">: {{ zeile.person.display_name }}</span></c-ui.textlink>
+                    {% endif %}
+                </li>
+                {% endfor %}
+            </c-rahmen.liste>
+        </c-rahmen.abschnitt>
+        {% endif %}
+
+        {% if konten.verknuepft %}
+        <c-rahmen.abschnitt titel="Verknüpft" titel_id="verknuepft-titel" zusatz="{{ konten.verknuepft|length }}" data-testid="mandat-verknuepft">
+            <c-rahmen.liste class="mt-2">
+                {% for zeile in konten.verknuepft %}
+                <li class="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 py-2">
+                    <div class="min-w-0">
+                        <p class="text-sm font-medium"><c-ui.textlink href="{% url 'session:person_detail' tenant_slug=tenant_slug person_id=zeile.person.pk %}">{{ zeile.person.display_name }}</c-ui.textlink></p>
+                        <p class="liste-angaben wrap-anywhere tabular-nums">{{ zeile.person.account.email }}{% if zeile.person.account_linked_at %} · seit {{ zeile.person.account_linked_at|date:"d.m.Y" }}{% endif %}{% if not zeile.gremien %} · derzeit in keinem Gremium{% endif %}</p>
+                    </div>
+                    {% include "session/neu/einstellungen/_mandatskonto_aktionen.html" with name=zeile.person.display_name %}
+                </li>
+                {% endfor %}
+            </c-rahmen.liste>
+        </c-rahmen.abschnitt>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

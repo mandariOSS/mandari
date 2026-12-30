@@ -765,6 +765,17 @@ def session_invitation_reminder(org: Any, make_member: Any) -> dict[str, Any]:
     return _session_ladung(missing_acknowledgement=True, missing_response=True)
 
 
+def session_mandate_invitation(org: Any, make_member: Any) -> dict[str, Any]:
+    """Einladung zum Mandatskonto (Issue #1899)."""
+    return {
+        "tenant": _ns(name="Stadt Musterstadt"),
+        "person": _ns(display_name="Dr. Ada Lovelace"),
+        "invitation": _ns(expires_at=WHEN),
+        "accept_url": f"{SITE_URL}/session/invite/mandat/{'m' * 40}/",
+        "help_url": f"{SITE_URL}/session/invite/mandat/hilfe/",
+    }
+
+
 def session_substitute_request(org: Any, make_member: Any) -> dict[str, Any]:
     return _session_ladung(
         recipient=_ns(name="Vera Vertretung"), absent=_ns(display_name="Max Mitglied"), has_attachments=True
@@ -828,6 +839,7 @@ CASES = [
     MailCase("questions_verification", "emails/questions/verification.html", questions_verification),
     MailCase("session_user_invitation", "emails/session/user_invitation.html", session_user_invitation),
     MailCase("session_invitation", "emails/session/invitation.html", session_invitation),
+    MailCase("session_mandate_invitation", "emails/session/mandate_invitation.html", session_mandate_invitation),
     MailCase("session_invitation_portal", "emails/session/invitation.html", session_invitation_portal),
     MailCase("session_invitation_reminder", "emails/session/invitation_reminder.html", session_invitation_reminder),
     MailCase("session_substitute_request", "emails/session/substitute_request.html", session_substitute_request),

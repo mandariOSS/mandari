@@ -2176,6 +2176,19 @@ class SessionPerson(EncryptionMixin, models.Model):
         help_text="Nur bei Minderjährigen: Tag des 18. Geburtstags (Ämter, die das Landesrecht erst ab 18 zulässt)",
     )
 
+    # Mandatskonto (Issue #1899): das Konto dieser Person. Es entsteht nur, indem die Person die Einladung des
+    # Sitzungsdienstes annimmt (services/mandatskonten.py), nie über eine gleiche E-Mail-Adresse. Ein Konto kann in
+    # mehreren Mandanten mit je einer Person verknüpft sein (mehrere Mandate).
+    account = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="session_persons",
+        verbose_name="Verknüpftes Konto",
+    )
+    account_linked_at = models.DateTimeField(null=True, blank=True, verbose_name="Konto verknüpft am")
+
     # Status
     is_active = models.BooleanField(default=True, verbose_name="Aktiv")
     start_date = models.DateField(blank=True, null=True, verbose_name="Mandatsbeginn")
@@ -2202,6 +2215,14 @@ class SessionPerson(EncryptionMixin, models.Model):
         verbose_name_plural = "Personen"
         # Namen sind verschlüsselt (#1695): Listen sortieren nach dem Laden (sortiert())
         ordering = ["created_at"]
+        constraints = [
+            # Ein Konto ist je Mandant höchstens eine Person (Issue #1899)
+            models.UniqueConstraint(
+                fields=["tenant", "account"],
+                condition=models.Q(account__isnull=False),
+                name="session_person_konto_je_mandant",
+            )
+        ]
 
     def __str__(self) -> str:
         if self.title:
@@ -2275,6 +2296,71 @@ for _alt, _neu in PERSON_UMZUG.items():
     _basis = _alt.removesuffix("_encrypted")
     setattr(SessionPerson, f"get_{_basis}_decrypted", _person_lesen(_alt, _neu))
     setattr(SessionPerson, f"set_{_basis}_encrypted", _person_schreiben(_alt, _neu))
+
+
+class SessionMandateInvitation(Mandantenbezug, models.Model):
+    """
+    Einladung einer Person des Sitzungsdienstes zu ihrem Mandatskonto (Issue #1899, ``services/mandatskonten.py``).
+
+    Anders als ``SessionInvitation`` gibt sie keinen Zugang zum Sitzungsdienst und keine Rolle: Die Annahme verknüpft
+    das Konto mit genau dieser Person (``SessionPerson.account``). Je Person ist höchstens eine Einladung offen;
+    erneutes Senden erneuert Link, Adresse und Gültigkeit. Der Link ist signiert und trägt den Zeitpunkt des Versands;
+    gespeichert wird von ihm nichts.
+    """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "tenant"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    tenant = models.ForeignKey(
+        SessionTenant,
+        on_delete=models.CASCADE,
+        related_name="mandate_invitations",
+        verbose_name="Mandant",
+    )
+    person = models.ForeignKey(
+        SessionPerson,
+        on_delete=models.CASCADE,
+        related_name="mandate_invitations",
+        verbose_name="Person",
+    )
+    # Adresse, an die der Link ging. Ändert die Verwaltung danach die Adresse der Person, gilt der Link nicht mehr
+    email = VerschluesseltesTextfeld(max_length=254, verbose_name="E-Mail", einzeilig=True, validators=[validate_email])
+    invited_by = models.ForeignKey(
+        SessionUser,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="sent_mandate_invitations",
+        verbose_name="Eingeladen von",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    sent_at = models.DateTimeField(verbose_name="Zuletzt gesendet am")
+    expires_at = models.DateTimeField(verbose_name="Gültig bis")
+    accepted_at = models.DateTimeField(blank=True, null=True, verbose_name="Angenommen am")
+    accepted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="accepted_mandate_invitations",
+        verbose_name="Angenommen von",
+    )
+
+    class Meta:
+        db_table = "session_mandate_invitations"
+        verbose_name = "Einladung zum Mandatskonto"
+        verbose_name_plural = "Einladungen zum Mandatskonto"
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["person"],
+                condition=models.Q(accepted_at__isnull=True),
+                name="session_mandatseinladung_je_person",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"Einladung zum Mandatskonto für {self.person}"
 
 
 class SessionOrganizationMembership(models.Model):

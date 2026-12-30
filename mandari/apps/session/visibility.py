@@ -373,8 +373,8 @@ def personen_des_kontos(session_user: Any, personen: models.QuerySet[Any]) -> se
     """
     Kennungen der ``personen``, die zum Konto (``SessionUser``) gehören, nur für Einschränkungen.
 
-    Session verknüpft Konten und Personen noch nicht fest (#761). Als Person des Kontos gilt deshalb jede Person mit
-    derselben E-Mail-Adresse (ohne Groß- und Kleinschreibung) und die über ``SessionUser.oparl_person`` verknüpfte.
+    Als Person des Kontos gilt die verknüpfte (``SessionPerson.account``, Issue #1899), dazu jede Person mit derselben
+    E-Mail-Adresse (ohne Groß- und Kleinschreibung) und die früher über ``SessionUser.oparl_person`` zugeordnete.
     Mehr Treffer schränken mehr ein, sie geben nie Zugriff (Mitwirkungsverbot, Gäste ohne Anwesenheit).
 
     Die Adressen sind verschlüsselt (#1696): Verglichen wird nach dem Entschlüsseln, nur unter ``personen``. Ist eine
@@ -384,7 +384,7 @@ def personen_des_kontos(session_user: Any, personen: models.QuerySet[Any]) -> se
 
     konto = getattr(session_user.user, "email", "") or ""
     email = str(konto).strip().casefold()
-    kandidaten: set[Any] = set()
+    kandidaten: set[Any] = set(personen.filter(account_id=session_user.user_id).values_list("pk", flat=True))
     if email or isinstance(konto, Unlesbar):
         for pk, wert in personen.order_by().values_list("pk", "email"):
             if isinstance(konto, Unlesbar) or isinstance(wert, Unlesbar) or str(wert or "").strip().casefold() == email:

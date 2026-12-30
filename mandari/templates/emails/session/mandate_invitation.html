@@ -1,0 +1,24 @@
+{% extends "emails/base_email.html" %}
+{% block subject %}Ihr Konto für das Mandat: {{ tenant.name }}{% endblock %}
+{% block preheader %}Der Sitzungsdienst richtet Ihnen ein persönliches Konto ein. Der Link gilt bis {{ invitation.expires_at|date:"d.m.Y" }}.{% endblock %}
+{% block content %}
+<h1 class="h1">Ihr Konto für das Mandat</h1>
+<p class="muted">{{ tenant.name }}</p>
+<p>Guten Tag {{ person.display_name }},</p>
+<p>der Sitzungsdienst von <strong>{{ tenant.name }}</strong> verknüpft Ihr Mandat mit einem persönlichen Konto bei mandari. Nur Sie melden sich damit an.</p>
+<p><strong>So geht es:</strong></p>
+<ol>
+    <li>Link öffnen und ein Passwort festlegen. Haben Sie zu dieser Adresse schon ein Konto, melden Sie sich an.</li>
+    <li>Zweiten Faktor einrichten: Eine Authenticator-App auf Ihrem Telefon zeigt bei jeder Anmeldung einen Code, den mandari zusätzlich zum Passwort verlangt. Er schützt die nichtöffentlichen Unterlagen Ihrer Gremien.</li>
+    <li>Mit einem Klick verknüpfen.</li>
+</ol>
+<div class="btn-wrap">
+    <a class="btn" href="{{ accept_url }}">Konto einrichten</a>
+</div>
+<p>Die <a href="{{ help_url }}">Anleitung mit allen Schritten</a> können Sie auch ausdrucken.</p>
+<p class="muted small">Der Link gilt bis {{ invitation.expires_at|date:"d.m.Y, H:i" }} Uhr und nur für Sie; bitte leiten Sie ihn nicht weiter. Falls der Knopf nicht funktioniert, kopieren Sie diese Adresse in Ihren Browser:<br>{{ accept_url }}</p>
+<p class="muted small">Haben Sie diese E-Mail nicht erwartet, wenden Sie sich an Ihren Sitzungsdienst. Ohne Ihre Annahme wird nichts verknüpft.</p>
+{% endblock %}
+{% block footer %}
+<p>Diese E-Mail wurde automatisch im Auftrag von {{ tenant.name }} über mandari versendet.</p>
+{% endblock %}

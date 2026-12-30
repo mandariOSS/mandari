@@ -16,7 +16,6 @@ import logging
 from typing import Any
 
 from django.contrib import messages
-from django.contrib.auth import login
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -27,7 +26,6 @@ from django.views.generic import (
 )
 
 from apps.accounts import known_device, leerlauf
-from apps.accounts.services import SessionService
 from apps.common.feldverschluesselung import mit_adresse, sortiert
 from apps.common.params import uuid_param
 from hub.commands import ausfuehren as befehl_ausfuehren
@@ -42,6 +40,7 @@ from ..models import (
 )
 from ..permissions import SessionViewMixin
 from ..services import user_invitations
+from .konto_einladung import KONTO_VORHANDEN, konto_anlegen, konto_vorhanden
 
 logger = logging.getLogger(__name__)
 
@@ -709,39 +708,11 @@ class InvitationAcceptView(View):
 
     def _konto_anlegen(self, request, token, invitation):
         """Konto für die Adresse der Einladung anlegen und anmelden; ``None`` bei Erfolg, sonst die Antwort."""
-        from apps.accounts.models import User
-
         # Groß-/Kleinschreibung zählt nicht (wie beim Einladen): kein zweites Konto für dieselbe Adresse
-        if User.objects.mit_email(invitation.email).exists():
-            messages.info(request, "Für diese E-Mail existiert bereits ein Konto. Bitte zuerst anmelden.")
+        if konto_vorhanden(invitation.email):
+            messages.info(request, KONTO_VORHANDEN)
             return redirect("session:invitation_accept", token=token)
-
-        password = request.POST.get("password", "")
-        password_confirm = request.POST.get("password_confirm", "")
-        if password != password_confirm:
-            messages.error(request, "Die Passwörter stimmen nicht überein.")
-            return redirect("session:invitation_accept", token=token)
-
-        from django.contrib.auth.password_validation import validate_password
-        from django.core.exceptions import ValidationError
-
-        try:
-            validate_password(password)
-        except ValidationError as exc:
-            for error in exc.messages:
-                messages.error(request, error)
-            return redirect("session:invitation_accept", token=token)
-
-        user = User.objects.create_user(
-            email=invitation.email,
-            password=password,
-            first_name=request.POST.get("first_name", "").strip()[:150],
-            last_name=request.POST.get("last_name", "").strip()[:150],
-            # Der Einladungslink kam per E-Mail – die Adresse ist damit bestätigt
-            email_verified=True,
-        )
-        login(request, user)
-        # In die Geräteliste wie jede Anmeldung: Dort lässt sich die Sitzung sehen und beenden
-        if request.session.session_key:
-            SessionService.create_session(user, request, request.session.session_key)
-        return None
+        meldungen = konto_anlegen(request, invitation.email)
+        for meldung in meldungen:
+            messages.error(request, meldung)
+        return redirect("session:invitation_accept", token=token) if meldungen else None

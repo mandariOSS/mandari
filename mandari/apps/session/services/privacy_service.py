@@ -101,6 +101,12 @@ def _anonymize_person(person) -> list[str]:
     if person.contact_publish or person.contact_consent_date or person.contact_consent_evidence:
         plain.update(contact_publish=False, contact_consent_date=None, contact_consent_evidence="")
         cleared.append("Einwilligung zur Veröffentlichung")
+    # Mandatskonto (Issue #1899): Verknüpfung lösen, Einladungen (mit Adresse) löschen; das Konto selbst bleibt
+    einladungen = person.mandate_invitations.all()
+    if person.account_id is not None or einladungen.exists():
+        plain.update(account=None, account_linked_at=None)
+        einladungen.delete()
+        cleared.append("Verknüpfung mit dem Konto")
     encrypted = False
     if person.get_phone_decrypted():
         person.set_phone_encrypted("")
@@ -297,6 +303,8 @@ def run_privacy_purge(
                     or person.get_address_decrypted()
                     or person.get_bank_iban_decrypted()
                     or person.get_bank_account_holder_decrypted()
+                    or person.account_id is not None
+                    or person.mandate_invitations.exists()
                 )
                 if has_data:
                     stats["persons_anonymized"] += 1
@@ -521,6 +529,20 @@ def subject_access_export(tenant, person, *, include_bank=False, permissions=Non
             "mandatsbeginn": person.start_date.isoformat() if person.start_date else None,
             "mandatsende": person.end_date.isoformat() if person.end_date else None,
             "zustellweg_ladungen": person.get_delivery_channel_display(),
+        },
+        # Mandatskonto (Issue #1899): verknüpftes Konto und Einladungen dazu
+        "mandatskonto": {
+            "konto": person.account.email if person.account is not None else None,
+            "verknuepft_am": person.account_linked_at.isoformat() if person.account_linked_at else None,
+            "einladungen": [
+                {
+                    "adresse": einladung.email,
+                    "gesendet_am": einladung.sent_at.isoformat(),
+                    "gueltig_bis": einladung.expires_at.isoformat(),
+                    "angenommen_am": einladung.accepted_at.isoformat() if einladung.accepted_at else None,
+                }
+                for einladung in person.mandate_invitations.order_by("created_at")
+            ],
         },
     }
 
