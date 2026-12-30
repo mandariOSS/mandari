@@ -39,6 +39,7 @@ import time
 import uuid
 from collections import Counter
 from dataclasses import dataclass, field
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -70,12 +71,15 @@ sys.argv = ["manage.py", "smoke_mandantentrennung"]
 django.setup()
 
 from django.apps import apps  # noqa: E402
+from django.core.files.base import ContentFile  # noqa: E402
+from django.core.files.storage import default_storage  # noqa: E402
 from django.core.management import call_command  # noqa: E402
 from django.db import connection, transaction  # noqa: E402
 from django.db.models import Model  # noqa: E402
 from django.test import Client, override_settings  # noqa: E402
 from django.test.utils import CaptureQueriesContext, setup_test_environment  # noqa: E402
 from django.urls import URLPattern, URLResolver, get_resolver  # noqa: E402
+from django.utils import timezone  # noqa: E402
 
 setup_test_environment()
 override_settings(MEDIA_ROOT=str(_db_path.parent / "media")).enable()
@@ -86,8 +90,9 @@ prepare_database(PROJECT_DIR)
 
 from apps.accounts.models import User  # noqa: E402
 from apps.common.demo_daten import DEMO_ORG_SLUG, DEMO_SESSION_SLUG  # noqa: E402
-from apps.session.models import SessionRole, SessionTenant, SessionUser  # noqa: E402
+from apps.session.models import SessionGesamtexport, SessionRole, SessionTenant, SessionUser  # noqa: E402
 from apps.tenants.models import Membership, Organization, Role  # noqa: E402
+from apps.work.organization.models import DataExport, Gesamtexport  # noqa: E402
 from apps.work.ris.selectors import DECIDED_RESULTS  # noqa: E402
 
 #: Bereiche: Präfix der Route, Parameter mit dem Kürzel der Organisation, Modell des Mandanten
@@ -147,6 +152,26 @@ def _administration(org: Organization, tenant: SessionTenant, kuerzel: str) -> U
 
 
 admin_b = _administration(org_b, tenant_b, "b")
+
+
+def _fertige_exporte() -> None:
+    """Abrufbare Pakete in B: Gesamtexporte (Issue #1795) und der Export der eigenen Daten; die Demo legt keine an."""
+    jetzt = timezone.now()
+    for paket in (Gesamtexport(organization=org_b), SessionGesamtexport(tenant=tenant_b)):
+        paket.status, paket.completed_at, paket.expires_at = paket.Status.FERTIG, jetzt, jetzt + timedelta(days=7)
+        paket.file.save("paket.zip", ContentFile(b"Paket aus B"), save=False)
+        paket.save()
+    DataExport.objects.create(
+        organization=org_b,
+        membership=Membership.objects.get(user=admin_b, organization=org_b),
+        export_format="json",
+        status="completed",
+        file_path=default_storage.save(f"exports/{org_b.pk}/eigene-daten.json", ContentFile(b"{}")),
+        completed_at=jetzt,
+    )
+
+
+_fertige_exporte()
 
 org_a = Organization.objects.create(name="Prüffraktion A", slug="pruef-fraktion-a")
 tenant_a = SessionTenant.objects.create(name="Prüfstadt A", slug="pruef-stadt-a")

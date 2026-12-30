@@ -47,6 +47,7 @@ session/<slug:tenant_slug>/papers/<uuid:paper_id>/workflow/<str:action>/
 session/<slug:tenant_slug>/settings/api-tokens/<uuid:token_id>/renew/
 session/<slug:tenant_slug>/settings/api-tokens/<uuid:token_id>/revoke/
 session/<slug:tenant_slug>/settings/delegations/<uuid:delegation_id>/revoke/
+session/<slug:tenant_slug>/settings/gesamtexport/<uuid:export_id>/
 session/<slug:tenant_slug>/settings/hausvorlagen/<str:template_id>/vorschau/
 session/<slug:tenant_slug>/settings/hausvorlagen/<uuid:template_id>/
 session/<slug:tenant_slug>/settings/hausvorlagen/<uuid:template_id>/loeschen/
@@ -86,9 +87,6 @@ work/<slug:org_slug>/organization/documents/topics/<uuid:topic_id>/delete/
 work/<slug:org_slug>/organization/documents/topics/<uuid:topic_id>/update/
 work/<slug:org_slug>/organization/invitations/<uuid:invitation_id>/cancel/
 work/<slug:org_slug>/organization/invitations/<uuid:invitation_id>/resend/
-work/<slug:org_slug>/profile/data/exports/<uuid:export_id>/delete/
-work/<slug:org_slug>/profile/data/exports/<uuid:export_id>/download/
-work/<slug:org_slug>/profile/data/exports/<uuid:export_id>/status/
 work/<slug:org_slug>/ris/decisions/<uuid:item_id>/
 work/<slug:org_slug>/support/<uuid:ticket_id>/
 work/<slug:org_slug>/support/<uuid:ticket_id>/attachments/<uuid:attachment_id>/download/
@@ -114,7 +112,6 @@ work/<slug:org_slug>/website/<uuid:website_id>/pruefen/
 work/<slug:org_slug>/website/<uuid:website_id>/verbindung/
 work/<slug:org_slug>/website/<uuid:website_id>/vorschlag/<slug:kennung>/
 work/<slug:org_slug>/zugang/auslauf/anhaenge/<slug:kind>/<uuid:attachment_id>/
-work/<slug:org_slug>/zugang/auslauf/exporte/<uuid:export_id>/
 work/benachrichtigungen/abbestellen/<str:token>/
 work/eingang/bestaetigen/<str:token>/
 work/invitation/<str:token>/
