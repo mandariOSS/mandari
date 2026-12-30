@@ -65,6 +65,8 @@ IMMER = {
     "session.mandate_account.invite",
     "session.api_token.create",
     "session.api_token.renew",
+    # Zugang zu Vertraulichem (Issue #774)
+    "session.confidential_access.recover",
     "work.application.create",
     "work.application.renew_secret",
     "work.application.unlock",

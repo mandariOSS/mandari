@@ -35,6 +35,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
+from functools import cached_property
 from typing import Any
 
 from django.contrib.auth import get_user_model
@@ -58,6 +59,7 @@ from apps.session.models import (
     SessionUser,
 )
 from apps.session.permissions import role_permissions
+from apps.session.rechte.kreis import Kreis
 from apps.session.services import joint_meeting_service
 
 #: Einträge je Liste der Übersicht (über alle Mandanten)
@@ -137,6 +139,11 @@ class TenantAccess:
     def sees_non_public_meetings(self) -> bool:
         return self.can("view_non_public_meetings")
 
+    @cached_property
+    def kreis(self) -> Kreis:
+        """Benannter Kreis der Person im Mandanten (Issue #774); ohne Mitgliedschaft leer."""
+        return Kreis(self.session_user)
+
     @property
     def dashboard_url(self) -> str | None:
         if not self.can("view_dashboard"):
@@ -195,6 +202,8 @@ class Row:
 
 
 def _paper_visible(access: TenantAccess, paper: SessionPaper) -> bool:
+    if paper.is_confidential:
+        return access.can("view_papers") and access.kreis.vorlage(paper)
     return paper.is_public or access.sees_non_public_papers
 
 
@@ -508,6 +517,14 @@ def normalize_query(raw: str) -> str:
     return query if len(query) >= SEARCH_MIN_LENGTH else ""
 
 
+def _im_kreis(je_mandant: list[Q]) -> Q:
+    """Nicht vertraulich oder in einem der Mandanten für diese Person benannt."""
+    bedingung = Q(is_confidential=False)
+    for teil in je_mandant:
+        bedingung |= teil
+    return bedingung
+
+
 def search(membership: SessionTenantGroupMembership, user: Any, query: str) -> SearchResult:
     """
     Einfache Suche über Betreff und Nummer (Vorlagen), Name (Sitzungen) sowie Betreff und Beschlussnummer (TOPs)
@@ -516,7 +533,8 @@ def search(membership: SessionTenantGroupMembership, user: Any, query: str) -> S
     sucht die Datenbank.
 
     Nichtöffentliches erscheint nur aus Mandanten, in denen die Person über ihre eigene Mitgliedschaft
-    das NÖ-Sichtrecht hat – andernfalls wird es gar nicht erst abgefragt.
+    das NÖ-Sichtrecht hat – andernfalls wird es gar nicht erst abgefragt. Vertrauliches (Issue #774) erscheint nur,
+    wenn die Person dafür benannt ist.
     """
     accesses = tenant_accesses(membership.group, user)
     result = SearchResult(query=query, accesses=accesses)
@@ -529,7 +547,8 @@ def search(membership: SessionTenantGroupMembership, user: Any, query: str) -> S
 
     sichtbare_vorlagen = (
         SessionPaper.objects.filter(tenant_id__in=ids)
-        .filter(Q(is_public=True) | Q(tenant_id__in=np_papers))
+        .filter(Q(is_public=True) | Q(is_confidential=True) | Q(tenant_id__in=np_papers))
+        .filter(_im_kreis([access.kreis.vorlage_q() for access in accesses if access.can("view_papers")]))
         .order_by("-created_at", "pk")
     )
     papers = (
@@ -561,7 +580,12 @@ def search(membership: SessionTenantGroupMembership, user: Any, query: str) -> S
 
     sichtbare_tops = (
         SessionAgendaItem.objects.filter(meeting__tenant_id__in=ids)
-        .filter(Q(is_public=True, meeting__is_public=True) | Q(meeting__tenant_id__in=np_meetings))
+        .filter(
+            Q(is_public=True, meeting__is_public=True)
+            | Q(is_confidential=True, meeting__is_public=True)
+            | Q(meeting__tenant_id__in=np_meetings)
+        )
+        .filter(_im_kreis([access.kreis.top_q() for access in accesses if access.can("view_meetings")]))
         .order_by(*SEARCH_ITEM_ORDERING)
     )
     items = (
@@ -577,7 +601,8 @@ def search(membership: SessionTenantGroupMembership, user: Any, query: str) -> S
     for item in items:
         meeting = item.meeting
         access = by_id[meeting.tenant_id]
-        visible = (item.is_public and meeting.is_public) or access.sees_non_public_meetings
+        # Vertrauliche TOPs stehen hier nur für den benannten Kreis
+        visible = ((item.is_public or item.is_confidential) and meeting.is_public) or access.sees_non_public_meetings
         result.items.append(
             Row(
                 access=access,

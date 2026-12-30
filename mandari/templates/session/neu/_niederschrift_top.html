@@ -2,14 +2,15 @@
 Ein Tagesordnungspunkt in der Niederschrift (Issues #31, #318, #944): Nummer, Titel, behandelte Zeit, Ergebnis als
 Punkt mit Text und Stimmen, Beschluss, Protokolltext als Lesetext und der nichtöffentliche Protokolltext mit Schloss
 (nur mit dem NÖ-Recht). „Berichtigen“ als Textlink nach der Genehmigung. Unterpunkte folgen eingerückt. Kontext: item,
-protocol, can_view_np, can_correct, is_sub (optional).
+protocol, can_correct, is_sub (optional). Ein vertraulicher TOP (Issue #774) steht außerhalb seines Kreises nur mit
+Nummer da.
 {% endcomment %}
 <li class="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3 py-3 {% if is_sub %}pl-8 sm:pl-10{% endif %}" data-testid="niederschrift-top">
     <span class="pt-px tabular-nums font-semibold text-gray-700 dark:text-gray-300">{{ item.number }}</span>
     <div class="min-w-0">
         <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
             <p class="min-w-0 font-medium wrap-break-word {% if item.is_withdrawn %}line-through text-gray-500 dark:text-gray-400{% else %}text-gray-900 dark:text-white{% endif %}">{{ item.name }}{% if item.is_supplementary %} <span class="font-normal text-[0.8125rem] text-gray-600 dark:text-gray-400">(Nachtrag)</span>{% endif %}</p>
-            {% if can_correct %}
+            {% if can_correct and not item.verdeckt %}
             <c-ui.textlink href="{% url 'session:meeting_protocol_correction' tenant_slug=tenant_slug meeting_id=item.meeting_id %}?top={{ item.pk }}" class="text-sm" data-testid="top-berichtigen">Berichtigen<span class="sr-only"> TOP {{ item.number }}</span></c-ui.textlink>
             {% endif %}
         </div>
@@ -28,7 +29,7 @@ protocol, can_view_np, can_correct, is_sub (optional).
         {% if item.protocol_note %}
         <p class="mt-2 max-w-[75ch] text-[0.9375rem] leading-normal text-gray-800 dark:text-gray-200 whitespace-pre-line wrap-break-word">{{ item.protocol_note }}</p>
         {% endif %}
-        {% if can_view_np and item.protocol_note_np %}
+        {% if item.protocol_note_np %}
         <div class="mt-2 max-w-[75ch]">
             <p class="inline-flex items-center gap-1 text-[0.8125rem] font-medium text-gray-700 dark:text-gray-300"><i data-lucide="lock" class="w-3.5 h-3.5" aria-hidden="true"></i>Nichtöffentlicher Protokolltext</p>
             <p class="text-[0.9375rem] leading-normal text-gray-800 dark:text-gray-200 whitespace-pre-line wrap-break-word">{{ item.protocol_note_np }}</p>

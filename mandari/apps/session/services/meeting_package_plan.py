@@ -173,7 +173,8 @@ class MeetingPackagePlan:
             # Aufbau, mit dem die Fassung entstand (Sperre älterer öffentlicher Fassungen, siehe Service)
             "format": FORMAT_VERSION,
             "meeting_public": self.meeting.is_public,
-            "items": sorted({str(top.item.pk) for top in self.all_tops()}),
+            # Vertrauliche TOPs stehen nur als Platzhalter da (Issue #774) und gehören nicht zum Inhalt
+            "items": sorted({str(top.item.pk) for top in self.all_tops() if not top.item.verdeckt}),
             "papers": sorted({str(paper.paper.pk) for paper in self.all_papers()}),
             "files": sorted({str(planned.file.pk) for planned in self.all_files()}),
         }
@@ -252,7 +253,8 @@ def _paper_fingerprint(planned: PlannedPaper) -> list[Any]:
 def _top_fingerprint(top: PlannedTop) -> list[Any]:
     item = top.item
     return [
-        str(item.pk),
+        # Platzhalter haben je Aufbau eine neue Kennung; verglichen wird mit der des TOP
+        str(getattr(item, "sortier_id", item.pk)),
         item.number,
         item.name,
         item.is_public,

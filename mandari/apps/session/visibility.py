@@ -26,6 +26,10 @@ Rechte mit Geltungsbereich, mit einer bloßen Menge nur die bisherigen Rechtenam
 und Vorlagen prüfen die Views selbst, solange sie mandantenweit gelten; nur bei Anlagen, deren Elternobjekte
 verschiedene Rechte verlangen, gehören sie zur Regel.
 
+**Vertraulich** (``is_confidential``, Issue #774) steht über allen NÖ-Rechten: Solche Vorlagen, TOPs und Anlagen sieht
+nur der benannte Kreis. Auch das gehört zur Regel der Bausteine; eine bloße Menge von Rechtenamen (Vorabfassungen,
+Mappen, Vertretungen) sieht nie etwas Vertrauliches.
+
 ``Sicht`` (Issue #565) baut darauf auf: dieselbe Regel für die nichtöffentliche Ausgabe der Schnittstelle (Profil
 Nichtöffentliches von kommParl) mit denselben Geltungsbereichen wie die Oberfläche, erweitert um das
 Mitwirkungsverbot (``sicht_fuer_person``), und für Dienste, die an einen Mandanten gebunden sind
@@ -43,6 +47,7 @@ from typing import TYPE_CHECKING, Any
 from django.db import models
 from django.db.models import Q
 
+from .rechte.kreis import NIEMAND, Kreis
 from .rechte.pruefung import als_zugriff, sitzungen_der_gremien_q, vorlagen_der_bereiche_q
 
 if TYPE_CHECKING:
@@ -54,6 +59,13 @@ NON_PUBLIC_PAPERS = "view_non_public_papers"
 #: Feld, an dem Öffentlich/Nichtöffentlich eines Objekts hängt; wer auf einen Ö/NÖ-Wechsel reagiert (etwa die
 #: Rückmeldung an die einreichende Fraktion, ``rueckmeldung_hinweise``), nennt es über diese Konstante
 SICHTBARKEITSFELD = "is_public"
+
+#: Stufen einer Vorlage, eines TOP und einer Anlage (Issue #774)
+OEFFENTLICH = "oeffentlich"
+NICHTOEFFENTLICH = "nichtoeffentlich"
+VERTRAULICH = "vertraulich"
+#: Beschriftung je Stufe; Sitzungen kennen nur die ersten beiden
+STUFEN = {OEFFENTLICH: "öffentlich", NICHTOEFFENTLICH: "nichtöffentlich", VERTRAULICH: "vertraulich"}
 
 
 def meeting_q(permissions: Collection[str], prefix: str = "") -> Q:
@@ -101,9 +113,16 @@ def agenda_item_visible(permissions: Collection[str], item: Any) -> bool:
     return als_zugriff(permissions).sieht_top(item)
 
 
+def stufe(objekt: Any) -> str:
+    """Stufe eines Objekts (``OEFFENTLICH``, ``NICHTOEFFENTLICH``, ``VERTRAULICH``); keine Prüfung."""
+    if getattr(objekt, "is_confidential", False):
+        return VERTRAULICH
+    return OEFFENTLICH if objekt.is_public else NICHTOEFFENTLICH
+
+
 def oeffentlichkeit(objekt: Any) -> str:
-    """Öffentlichkeit einer Vorlage oder Sitzung als Wort (Infoblock der Hausvorlage, Issue #150); keine Prüfung."""
-    return "öffentlich" if objekt.is_public else "nichtöffentlich"
+    """Stufe eines Objekts als Wort (Infoblock der Hausvorlage, Issue #150); keine Prüfung."""
+    return STUFEN[stufe(objekt)]
 
 
 def paper_visible(permissions: Collection[str], paper: Any) -> bool:
@@ -173,6 +192,8 @@ class Sicht:
     - ``gesperrte_vorlagen``: Vorlagen, die an einem dieser Tagesordnungspunkte beraten werden (Beratung oder Vorlage
       des TOP); auch sie und ihre Anlagen nur, soweit sie öffentlich sind (kommParl: „Tagesordnungspunkt und seine
       Unterlagen“)
+    - ``kreis``: für welche vertraulichen Vorlagen, TOPs und Anlagen die Person benannt ist (Issue #774). Vertrauliches
+      gibt die Sicht nur dafür aus, einem Dienst also nie; das Mitwirkungsverbot geht auch hier vor.
 
     Arbeitsstände (Vorlagen im Entwurf oder in der Prüfung) zeigt die Sicht nie. Die Q-Ausdrücke filtern Listen, die
     Prüfungen auf einzelnen, schon geladenen Objekten dienen der Abbildung (``hub.ris.mapping.session.SessionSicht``).
@@ -187,6 +208,7 @@ class Sicht:
     vorlage_gremien: frozenset[str] = frozenset()
     gesperrte_tops: frozenset[str] = frozenset()
     gesperrte_vorlagen: frozenset[str] = frozenset()
+    kreis: Kreis = NIEMAND
 
     # -- Rechte ------------------------------------------------------------------------------------------------
 
@@ -215,8 +237,13 @@ class Sicht:
         return Q(**{f"{prefix}is_public": True}) | Q(**{f"{prefix}date_public": True}) | self.sitzung_noe_q(prefix)
 
     def top_noe_q(self, prefix: str = "") -> Q:
-        """Tagesordnungspunkte, deren nichtöffentliche Inhalte die Sicht zeigt (ohne Mitwirkungsverbot)."""
+        """
+        Tagesordnungspunkte, deren nichtöffentliche Inhalte die Sicht zeigt (ohne Mitwirkungsverbot, Vertrauliches nur
+        für den Kreis).
+        """
         bedingung = _oder_alles(self.sitzung_noe_q(f"{prefix}meeting__"))
+        bedingung |= Q(**{f"{prefix}is_confidential": True, f"{prefix}meeting__is_public": True})
+        bedingung &= self.kreis.top_q(prefix)
         if self.gesperrte_tops:
             bedingung &= ~Q(**{f"{prefix}pk__in": sorted(self.gesperrte_tops)})
         return bedingung
@@ -227,18 +254,20 @@ class Sicht:
         return oeffentlich | self.top_noe_q(prefix)
 
     def vorlage_noe_q(self, prefix: str = "") -> Q:
-        """Vorlagen, deren nichtöffentliche Inhalte die Sicht zeigt (ohne Arbeitsstände und Mitwirkungsverbot)."""
-        kein_arbeitsstand = ~Q(**{f"{prefix}status__in": ARBEITSSTAENDE})
+        """
+        Vorlagen, deren nichtöffentliche Inhalte die Sicht zeigt (ohne Arbeitsstände und Mitwirkungsverbot,
+        Vertrauliches nur für den Kreis).
+        """
+        frei = ~Q(**{f"{prefix}status__in": ARBEITSSTAENDE}) & self.kreis.vorlage_q(prefix)
         if self.gesperrte_vorlagen:
-            kein_arbeitsstand &= ~Q(**{f"{prefix}pk__in": sorted(self.gesperrte_vorlagen)})
+            frei &= ~Q(**{f"{prefix}pk__in": sorted(self.gesperrte_vorlagen)})
         if self.alle_vorlagen:
-            return kein_arbeitsstand
-        bedingung = vorlagen_der_bereiche_q(
+            return frei
+        vertraulich = Q(**{f"{prefix}is_confidential": True})
+        bereich = vorlagen_der_bereiche_q(
             self.vorlage_koerperschaften, self.vorlage_aemter, self.vorlage_gremien, prefix
         )
-        if bedingung is None:
-            return Q(**{f"{prefix}pk__in": []})
-        return bedingung & kein_arbeitsstand
+        return (vertraulich if bereich is None else vertraulich | bereich) & frei
 
     def paper_q(self, prefix: str = "") -> Q:
         """Vorlagen der Sicht: veröffentlichte und die der NÖ-Rechte, nie Arbeitsstände."""
@@ -270,8 +299,19 @@ class Sicht:
         an_sitzung = cond(paper__isnull=True, agenda_item__isnull=True, meeting__isnull=False) & (
             cond(is_public=True, meeting__is_public=True) | _oder_alles(self.sitzung_noe_q(f"{prefix}meeting__"))
         )
+        # Vertrauliche Anlage (Issue #774): nur für den Kreis der Anlage und nur, wenn die Sicht das Bezugsobjekt zeigt
+        benannt = cond(is_confidential=True) & (
+            cond(paper__isnull=False, paper__is_public=True)
+            | cond(paper__isnull=True, agenda_item__is_public=True, agenda_item__meeting__is_public=True)
+            | cond(paper__isnull=True, agenda_item__isnull=True, meeting__is_public=True)
+        )
+        if self.gesperrte_tops:
+            benannt &= cond(agenda_item__isnull=True) | ~cond(agenda_item_id__in=sorted(self.gesperrte_tops))
+        if self.gesperrte_vorlagen:
+            benannt &= cond(paper__isnull=True) | ~cond(paper_id__in=sorted(self.gesperrte_vorlagen))
+        benannt &= cond(paper__isnull=True) | ~cond(paper__status__in=ARBEITSSTAENDE)
         unveroeffentlichte_fassung = cond(public_protocol__isnull=False) & ~cond(public_protocol__status="published")
-        return (an_vorlage | an_top | an_sitzung) & ~unveroeffentlichte_fassung
+        return (an_vorlage | an_top | an_sitzung | benannt) & self.kreis.anlage_q(prefix) & ~unveroeffentlichte_fassung
 
     # -- Prüfungen geladener Objekte (für die Abbildung) ---------------------------------------------------------
 
@@ -285,12 +325,16 @@ class Sicht:
 
     def top_noe(self, item: Any) -> bool:
         """Zeigt die Sicht die nichtöffentlichen Inhalte dieses Tagesordnungspunkts (kein Mitwirkungsverbot)?"""
-        return str(item.pk) not in self.gesperrte_tops and self.sitzung_noe(item.meeting)
+        if str(item.pk) in self.gesperrte_tops or not self.kreis.top(item):
+            return False
+        return bool(item.is_confidential and item.meeting.is_public) or self.sitzung_noe(item.meeting)
 
     def vorlage_noe(self, paper: Any) -> bool:
         """Zeigt die Sicht diese Vorlage mit ihren nichtöffentlichen Inhalten (nie Arbeitsstände, kein Mitwirkungsverbot)?"""
         if paper.status in ARBEITSSTAENDE or str(paper.pk) in self.gesperrte_vorlagen:
             return False
+        if paper.is_confidential:
+            return self.kreis.vorlage(paper)
         if self.alle_vorlagen:
             return True
         if str(paper.body_id) in self.vorlage_koerperschaften or str(paper.lead_department_id) in self.vorlage_aemter:
@@ -305,12 +349,19 @@ class Sicht:
             return False  # öffentliche Fassung einer Niederschrift: nur nach der öffentlichen Regel
         if file_obj.agenda_item_id and str(file_obj.agenda_item_id) in self.gesperrte_tops:
             return False  # hängt an einem TOP mit Mitwirkungsverbot: nur nach der öffentlichen Regel
+        if not self.kreis.anlage(file_obj):
+            return False
+        # Vertrauliche Anlage an einem öffentlichen Bezugsobjekt: Die Benennung ersetzt das NÖ-Recht
+        benannt = bool(file_obj.is_confidential)
         if file_obj.paper_id:
-            return self.vorlage_noe(file_obj.paper)
+            paper = file_obj.paper
+            gesperrt = paper.status in ARBEITSSTAENDE or str(paper.pk) in self.gesperrte_vorlagen
+            return self.vorlage_noe(paper) or (benannt and paper.is_public and not gesperrt)
         if file_obj.agenda_item_id:
-            return self.top_noe(file_obj.agenda_item)
+            item = file_obj.agenda_item
+            return self.top_noe(item) or (benannt and item.is_public and item.meeting.is_public)
         if file_obj.meeting_id:
-            return self.sitzung_noe(file_obj.meeting)
+            return self.sitzung_noe(file_obj.meeting) or (benannt and file_obj.meeting.is_public)
         return False
 
 
@@ -348,6 +399,7 @@ def sicht_fuer_person(session_user: Any, *, tag: date | None = None) -> Sicht:
         vorlage_gremien=zugriff.vorlage_gremien,
         gesperrte_tops=gesperrte_tops,
         gesperrte_vorlagen=vorlagen_an_tops(gesperrte_tops),
+        kreis=zugriff.kreis,
     )
 
 

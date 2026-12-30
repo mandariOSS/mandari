@@ -36,6 +36,7 @@ from .models import (
     SessionProtocol,
     SessionUser,
 )
+from .rechte.kreis import ALLE
 from .visibility import oeffentlichkeit
 
 _KENNUNG: Final[Spalte] = ("Kennung", lambda o: o.pk)
@@ -98,6 +99,7 @@ def niederschriften(lauf: Lauf, ordner: str) -> Iterator[bytes]:
                     build_protocol_pdf,
                     protokoll,
                     internal=intern,
+                    kreis=ALLE,
                     umwandler=partial(html_to_pdfa, titel=name, zeitpunkt=lauf.zeitpunkt),
                 ),
             )
@@ -108,7 +110,7 @@ def beschluesse(lauf: Lauf, ordner: str) -> Iterator[bytes]:
     from .services.resolution_service import build_extract_pdf, decided_items
 
     tops = (
-        decided_items(lauf.mandant, include_non_public=True)
+        decided_items(lauf.mandant)
         .select_related("meeting__tenant", "meeting__organization", "paper")
         .order_by("meeting__start", "meeting_id", "order", "number", "pk")
     )

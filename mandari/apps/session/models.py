@@ -3066,6 +3066,10 @@ class SessionAgendaItem(EncryptionMixin, models.Model):
     # Sichtbarkeit nichtöffentlicher TOPs: SessionAgendaItem.objects.visible_to(permissions)
     objects = AgendaItemQuerySet.as_manager()
 
+    #: Platzhalter für einen vertraulichen TOP, den die lesende Person nicht sehen darf
+    #: (``agenda_service.platzhalter``): nur Nummer und Reihenfolge, nie gespeichert
+    verdeckt: bool = False
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
 
     meeting = models.ForeignKey(
@@ -3102,6 +3106,8 @@ class SessionAgendaItem(EncryptionMixin, models.Model):
 
     # Visibility
     is_public = models.BooleanField(default=True, verbose_name="Öffentlich")
+    # Stufe „vertraulich“ (Issue #774): nie öffentlich, sichtbar nur für den benannten Kreis (SessionConfidentialAccess)
+    is_confidential = models.BooleanField(default=False, db_default=False, verbose_name="Vertraulich")
 
     # Art des TOP (Issue #757): Die Einwohnerfragestunde gehört in den öffentlichen Teil; Zeitrahmen aus der
     # Geschäftsordnung, Fragen nach Landesrecht (z. B. § 62 NKomVG, ab 01.11.2026 nur von Anwesenden).
@@ -3293,14 +3299,35 @@ class SessionAgendaItem(EncryptionMixin, models.Model):
         verbose_name = "Tagesordnungspunkt"
         verbose_name_plural = "Tagesordnungspunkte"
         ordering = ["order", "number"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(is_confidential=False) | models.Q(is_public=False),
+                name="session_agendaitem_confidential_np",
+            )
+        ]
+        indexes = [
+            # Vertrauliche TOPs einer Sitzung (Issue #774): wenige Zeilen, in vielen Sichtregeln gefragt
+            models.Index(
+                fields=["meeting"], condition=models.Q(is_confidential=True), name="session_item_confidential_idx"
+            )
+        ]
 
     def __str__(self):
         return f"TOP {self.number}: {self.name}"
 
     def save(self, *args: Any, **kwargs: Any) -> None:
-        """Nach der Genehmigung der Niederschrift sind Ergebnis, Stimmen und Texte gesperrt (Issue #318)."""
+        """
+        Nach der Genehmigung der Niederschrift sind Ergebnis, Stimmen und Texte gesperrt (Issue #318). Ein neuer TOP
+        mit vertraulicher Vorlage oder vertraulichem Oberpunkt ist selbst vertraulich (Issue #774).
+        """
         from apps.session.services import protocol_lock
 
+        if self.verdeckt:
+            raise ValueError("Platzhalter für einen vertraulichen TOP lassen sich nicht speichern.")
+        if self._state.adding and (self.paper_id or self.parent_id):
+            from apps.session.services import vertraulichkeit
+
+            vertraulichkeit.ableiten(self)
         protocol_lock.guard_agenda_item(self, kwargs.get("update_fields"))
         super().save(*args, **kwargs)
 
@@ -3752,6 +3779,8 @@ class SessionPaper(EncryptionMixin, models.Model):
         verbose_name="Öffentlich",
         help_text="Wird über OParl-API veröffentlicht",
     )
+    # Stufe „vertraulich“ (Issue #774): nie öffentlich, sichtbar nur für den benannten Kreis (SessionConfidentialAccess)
+    is_confidential = models.BooleanField(default=False, db_default=False, verbose_name="Vertraulich")
 
     # Workflow
     status = models.CharField(
@@ -3894,6 +3923,10 @@ class SessionPaper(EncryptionMixin, models.Model):
                 fields=["parent_paper", "sub_number"],
                 condition=models.Q(sub_number__isnull=False),
                 name="uniq_session_paper_sub_number",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(is_confidential=False) | models.Q(is_public=False),
+                name="session_paper_confidential_np",
             ),
         ]
 
@@ -5960,6 +5993,8 @@ class SessionFile(Mandantenbezug, models.Model):
 
     # Visibility
     is_public = models.BooleanField(default=True, verbose_name="Öffentlich")
+    # Stufe „vertraulich“ (Issue #774): nie öffentlich, sichtbar nur für den benannten Kreis (SessionConfidentialAccess)
+    is_confidential = models.BooleanField(default=False, db_default=False, verbose_name="Vertraulich")
 
     # Relationships
     paper = models.ForeignKey(
@@ -6084,6 +6119,10 @@ class SessionFile(Mandantenbezug, models.Model):
                 condition=models.Q(erzeugt_aus__isnull=False),
                 name="uniq_session_file_erzeugt_aus",
             ),
+            models.CheckConstraint(
+                condition=models.Q(is_confidential=False) | models.Q(is_public=False),
+                name="session_file_confidential_np",
+            ),
         ]
 
     def __str__(self):
@@ -6102,6 +6141,108 @@ class SessionFile(Mandantenbezug, models.Model):
         """
         adresse = str(self.dms_adresse or "").strip()
         return adresse if self.dms_kennung and adresse.lower().startswith("https://") else ""
+
+
+class SessionConfidentialAccess(Mandantenbezug, models.Model):
+    """
+    Benannter Kreis eines vertraulichen Objekts (Issue #774): eine Person, eine Rolle, ein Amt oder ein Gremium, das
+    die Vorlage, den TOP oder die Anlage sehen darf.
+
+    Je Zeile genau ein Objekt und genau ein Empfänger. Rolle, Amt und Gremium wirken über ihre jeweils aktuellen
+    Mitglieder; gelesen wird der Kreis nur in der zentralen Prüfung (``rechte.kreis``), geändert nur über
+    ``services.vertraulichkeit``. Wird die Stufe an Vorlage oder Anlage aufgehoben, bleibt ihr Kreis stehen: Er gilt
+    weiter für Fassungen aus der vertraulichen Zeit.
+    """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "tenant"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    tenant = models.ForeignKey(
+        SessionTenant, on_delete=models.CASCADE, related_name="confidential_accesses", verbose_name="Mandant"
+    )
+
+    paper = models.ForeignKey(
+        SessionPaper,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="confidential_accesses",
+        verbose_name="Vorlage",
+    )
+    agenda_item = models.ForeignKey(
+        SessionAgendaItem,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="confidential_accesses",
+        verbose_name="Tagesordnungspunkt",
+    )
+    file = models.ForeignKey(
+        SessionFile,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="confidential_accesses",
+        verbose_name="Anlage",
+    )
+
+    session_user = models.ForeignKey(
+        SessionUser,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="confidential_accesses",
+        verbose_name="Person",
+    )
+    role = models.ForeignKey(
+        SessionRole,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="confidential_accesses",
+        verbose_name="Rolle",
+    )
+    organization = models.ForeignKey(
+        SessionOrganization,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="confidential_accesses",
+        verbose_name="Amt oder Gremium",
+    )
+
+    created_by = models.ForeignKey(
+        SessionUser, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", verbose_name="Benannt von"
+    )
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Benannt am")
+
+    class Meta:
+        db_table = "session_confidential_accesses"
+        verbose_name = "Zugang zu Vertraulichem"
+        verbose_name_plural = "Zugänge zu Vertraulichem"
+        ordering = ["created_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(paper__isnull=False, agenda_item__isnull=True, file__isnull=True)
+                    | models.Q(paper__isnull=True, agenda_item__isnull=False, file__isnull=True)
+                    | models.Q(paper__isnull=True, agenda_item__isnull=True, file__isnull=False)
+                ),
+                name="session_confidential_one_object",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(session_user__isnull=False, role__isnull=True, organization__isnull=True)
+                    | models.Q(session_user__isnull=True, role__isnull=False, organization__isnull=True)
+                    | models.Q(session_user__isnull=True, role__isnull=True, organization__isnull=False)
+                ),
+                name="session_confidential_one_grantee",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return str(self.pk)
 
 
 # =============================================================================
@@ -6255,6 +6396,11 @@ class SessionFileVersion(Mandantenbezug, ImmutableRecord):
     vorgaenger_nichtoeffentlich = models.BooleanField(
         null=True, blank=True, editable=False, verbose_name="Vorige Fassung nichtöffentlich abgelöst"
     )
+    #: Wie oben für die Stufe „vertraulich“ (Issue #774): Der Inhalt bleibt auch nach dem Aufheben der Stufe dem
+    #: benannten Kreis vorbehalten
+    vorgaenger_vertraulich = models.BooleanField(
+        default=False, db_default=False, editable=False, verbose_name="Vorige Fassung vertraulich abgelöst"
+    )
 
     class Meta:
         db_table = "session_file_versions"
@@ -6348,6 +6494,8 @@ class SessionPaperVersion(Mandantenbezug, ImmutableRecord):
     reference = models.CharField(max_length=100, blank=True, verbose_name="Vorlagennummer")
     paper_type = models.CharField(max_length=100, choices=VORLAGENARTEN, verbose_name="Vorlagenart")
     is_public = models.BooleanField(verbose_name="Öffentlich")
+    # Stand zum Zeitpunkt der Fassung (Issue #774): bleibt dem benannten Kreis der Vorlage vorbehalten
+    is_confidential = models.BooleanField(default=False, db_default=False, verbose_name="Vertraulich")
     date = models.DateField(null=True, blank=True, verbose_name="Datum")
     deadline = models.DateField(null=True, blank=True, verbose_name="Frist")
     main_text = VerschluesseltesTextfeld(blank=True, verbose_name="Sachverhalt")
@@ -6438,6 +6586,8 @@ class SessionPaperVersionFile(Mandantenbezug, ImmutableRecord):
     size = models.PositiveBigIntegerField(default=0, verbose_name="Größe (Bytes)")
     sha256 = models.CharField(max_length=64, blank=True, verbose_name="SHA-256")
     is_public = models.BooleanField(verbose_name="Öffentlich")
+    # Stand zum Zeitpunkt der Fassung (Issue #774): bleibt dem benannten Kreis der Anlage vorbehalten
+    is_confidential = models.BooleanField(default=False, db_default=False, verbose_name="Vertraulich")
     position = models.PositiveIntegerField(default=0, verbose_name="Reihenfolge")
 
     class Meta:

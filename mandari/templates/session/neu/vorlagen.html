@@ -62,7 +62,7 @@ NÖ-Recht auch vorlagen_noe.<mandant>); die Filterzeile liegt außerhalb und ble
             </p>
             <a href="{% url 'session:paper_detail' tenant_slug=tenant_slug paper_id=paper.id %}"
                class="mt-0.5 block font-medium text-gray-900 dark:text-white hover:underline underline-offset-4 wrap-break-word after:absolute after:inset-0">{{ paper.name }}</a>
-            {% if not paper.is_public %}<p class="mt-0.5 inline-flex items-center gap-1 text-[0.8125rem] text-gray-700 dark:text-gray-300"><i data-lucide="lock" class="w-3.5 h-3.5" aria-hidden="true"></i>Nichtöffentlich</p>{% endif %}
+            {% if not paper.is_public %}<p class="mt-0.5 inline-flex items-center gap-1 text-[0.8125rem] text-gray-700 dark:text-gray-300">{% include "session/neu/_stufe.html" with objekt=paper only %}</p>{% endif %}
         </div>
         <p class="md:pt-5 text-sm text-gray-700 dark:text-gray-300">{% include "session/neu/_status.html" with wert=paper.status text=paper.get_status_display %}</p>
     </li>

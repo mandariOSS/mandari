@@ -32,6 +32,11 @@
       "description": "Öffentlicher Teil der Tagesordnung.",
       "type": "boolean"
     },
+    "is_confidential": {
+      "title": "Vertraulich",
+      "description": "Vertraulich: Den TOP sieht nur der benannte Kreis, zuerst die Person, die ihn anlegt. Ohne is_public nichtöffentlich, mit is_public true 422. Mit vertraulicher Vorlage oder unter einem vertraulichen TOP immer vertraulich.",
+      "type": "boolean"
+    },
     "paper": {
       "title": "Vorlage",
       "description": "Kennung einer freigegebenen Vorlage; null ohne Vorlage.",

@@ -32,7 +32,7 @@ Kontext AkteView.
                     <div class="min-w-0 flex-1">
                         <a href="{% url 'session:file_download' tenant_slug=tenant_slug file_id=d.datei.id %}" class="text-sm font-medium text-gray-900 dark:text-white hover:underline underline-offset-4 wrap-break-word">{{ d.datei.name }}</a>
                         <p class="text-[0.8125rem] text-gray-600 dark:text-gray-400">
-                            {{ d.dokumentart_text }} · {% if d.status == "endgueltig" %}endgültig{% else %}Entwurf{% endif %}{% if d.nichtoeffentlich %} · nichtöffentlich{% endif %} · Fassung <span class="tabular-nums">{{ d.datei.version }}</span>{% if d.aufbewahrung is not None %} · aufbewahren <span class="tabular-nums">{{ d.aufbewahrung }}</span> Jahre{% endif %}{% if d.fuehrung_text %} · {{ d.fuehrung_text }}{% endif %}
+                            {{ d.dokumentart_text }} · {% if d.status == "endgueltig" %}endgültig{% else %}Entwurf{% endif %}{% if d.stufe == "vertraulich" %} · vertraulich{% elif d.stufe == "nichtoeffentlich" %} · nichtöffentlich{% endif %} · Fassung <span class="tabular-nums">{{ d.datei.version }}</span>{% if d.aufbewahrung is not None %} · aufbewahren <span class="tabular-nums">{{ d.aufbewahrung }}</span> Jahre{% endif %}{% if d.fuehrung_text %} · {{ d.fuehrung_text }}{% endif %}
                         </p>
                     </div>
                     {% if d.dms_link %}<c-ui.textlink href="{{ d.dms_link }}" target="_blank" rel="noopener noreferrer" class="shrink-0 text-sm">Im DMS öffnen</c-ui.textlink>{% endif %}

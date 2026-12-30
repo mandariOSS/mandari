@@ -169,6 +169,7 @@ def eingefroren_aus(session_file: Any) -> Any:
 
         kennung, art = session_file.erzeugt_aus, session_file.dokumentart
         sitzung = None
+        top = None
         if art in AUS_SITZUNG:
             sitzung = SessionMeeting.objects.filter(tenant_id=session_file.tenant_id, pk=kennung).first()
         elif art in AUS_TOP:
@@ -179,7 +180,14 @@ def eingefroren_aus(session_file: Any) -> Any:
             )
             sitzung = top.meeting if top is not None else None
         session_file._eingefroren_aus = sitzung
+        session_file._eingefrorener_top = top
     return session_file._eingefroren_aus
+
+
+def eingefrorener_top(session_file: Any) -> Any:
+    """TOP, aus dem ein eingefrorener Beschlussauszug entstand; None bei Niederschrift und Einladung."""
+    eingefroren_aus(session_file)
+    return session_file._eingefrorener_top
 
 
 def is_application_file(session_file: Any) -> bool:
@@ -219,6 +227,24 @@ def is_non_public(session_file: Any) -> bool:
     if session_file.agenda_item_id:
         return not (parent.is_public and parent.meeting.is_public)
     return not parent.is_public
+
+
+def is_confidential(session_file: Any) -> bool:
+    """
+    Ist die Anlage selbst, ihre Vorlage oder ihr TOP vertraulich? (Issue #774) Ein nichtöffentliches eingefrorenes
+    Dokument (Niederschrift, Einladung, Beschlussauszug) ist es, wenn es einen vertraulichen TOP zeigt.
+    """
+    parent = file_parent(session_file)
+    if session_file.is_confidential or getattr(parent, "is_confidential", False):
+        return True
+    if session_file.is_public or not getattr(session_file, "erzeugt_aus", None) or parent is None:
+        return False
+    if session_file.paper_id or session_file.agenda_item_id or session_file.meeting_id:
+        return False
+    top = eingefrorener_top(session_file)
+    if top is not None:
+        return bool(top.is_confidential)
+    return bool(parent.agenda_items.filter(is_confidential=True).exists())
 
 
 def non_public_allowed(permissions: Set[str], session_file: Any) -> bool:

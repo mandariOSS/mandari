@@ -29,6 +29,7 @@ from apps.session.models import (
     SessionInvitationRecipient,
     SessionMeeting,
 )
+from apps.session.rechte.kreis import Kreis, kreis_von
 from apps.session.services import agenda_service, joint_meeting_service, meeting_format_service
 
 logger = logging.getLogger(__name__)
@@ -122,6 +123,7 @@ def build_agenda_pdf(
     permissions=None,
     include_remote_access: bool | None = None,
     format_info: meeting_format_service.MeetingFormatInfo | None = None,
+    kreis: Kreis | None = None,
 ) -> bytes:
     """
     Einladungs-PDF mit Tagesordnung erzeugen (amtlicher Briefkopf des Mandanten).
@@ -137,13 +139,17 @@ def build_agenda_pdf(
             ``include_non_public`` – so erhalten ihn die Empfänger der vollständigen Ladung. Abrufe im
             Sitzungsdienst entscheiden selbst (nur mit Bearbeitungsrecht), die Sitzungsmappe nie.
         format_info: bereits ermittelte Formatangaben (Versand: einmal je Fassung statt je PDF)
+        kreis: wessen vertrauliche TOPs mit Titel dastehen (Issue #774); ohne Angabe die der abrufenden Person
+            (``permissions``). In der Ladung steht für vertrauliche TOPs immer nur ein Platzhalter.
 
     Returns:
         bytes: PDF-Inhalt
     """
     from apps.session.visibility import paper_visible
 
-    agenda = agenda_service.grouped_agenda(meeting, include_non_public=include_non_public)
+    agenda = agenda_service.grouped_agenda(
+        meeting, include_non_public=include_non_public, kreis=kreis or kreis_von(permissions)
+    )
     for item in [*agenda["public"], *agenda["non_public"]]:
         for entry in [item, *item.children_list]:
             entry.paper_visible = entry.paper is not None and (

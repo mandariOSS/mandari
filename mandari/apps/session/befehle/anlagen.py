@@ -35,7 +35,7 @@ from hub.commands import CommandError, HandlerResult
 from .. import hub_events
 from ..ablage import fuehrung
 from ..models import SessionAgendaItem, SessionFile, SessionFileBlob, SessionMeeting, SessionPaper
-from ..services import file_service, file_version_service, paper_version_service
+from ..services import file_service, file_version_service, paper_version_service, vertraulichkeit
 from . import Kontext, befehl
 
 HOCHLADEN: Final = "session.file.upload"
@@ -89,12 +89,14 @@ def hochladen(kontext: Kontext) -> HandlerResult:
         text_content=file_service.extract_text(_lesen(datei), mime_type, datei.name or ""),
     )
     setattr(session_file, art, ziel)
+    _stufe(kontext, session_file)
     # Speichert Inhalt (dedupliziert) und Anlage, legt Fassung 1 an (Issue #226); Drehscheibe (Issue #534)
     with hub_events.track(kontext.tenant) as tracked:
         # Festschreibung am gespeicherten Stand der Vorlage: Virenscan und Textauslese oben dauern
         _unverschlossen(session_file)
         tracked.file(session_file)
         file_version_service.attach_upload(session_file, datei, user=kontext.session_user)
+        vertraulichkeit.gespeichert(session_file, vorher=False, von=kontext.session_user)
     return kontext.quittung(session_file, version=session_file.version)
 
 
@@ -116,6 +118,8 @@ def aendern(kontext: Kontext) -> HandlerResult:
         session_file.is_public = bool(kontext.inhalt["is_public"]) and not file_service.is_application_file(
             session_file
         )
+    vertraulich_vorher = session_file.is_confidential
+    _stufe(kontext, session_file)
     # Drehscheibe (Issue #534): umbenannt, veröffentlicht oder zurückgenommen
     with hub_events.track(kontext.tenant) as tracked:
         if umbenannt:
@@ -123,7 +127,10 @@ def aendern(kontext: Kontext) -> HandlerResult:
             _unverschlossen(session_file)
         tracked.file(session_file)
         session_file.save()
-    return kontext.quittung(session_file, is_public=session_file.is_public)
+        vertraulichkeit.gespeichert(session_file, vorher=vertraulich_vorher, von=kontext.session_user)
+    return kontext.quittung(
+        session_file, is_public=session_file.is_public, is_confidential=session_file.is_confidential
+    )
 
 
 @befehl(ERSETZEN, eines_von=BEARBEITEN)
@@ -233,6 +240,13 @@ def _anlage(kontext: Kontext, kennung: Any) -> SessionFile:
     if file_service.is_public_protocol_file(session_file):
         raise CommandError.of(403, "keine-berechtigung", file_service.PROTOCOL_FILE_MESSAGE)
     return session_file
+
+
+def _stufe(kontext: Kontext, session_file: SessionFile) -> None:
+    """Stufe „vertraulich“ aus dem Inhalt übernehmen (Issue #774)."""
+    fehler = vertraulichkeit.stufe_uebernehmen(session_file, kontext.inhalt)
+    if fehler:
+        raise CommandError.rule(fehler, "is_public")
 
 
 def _ziel(kontext: Kontext, art: str, kennung: Any) -> Any:

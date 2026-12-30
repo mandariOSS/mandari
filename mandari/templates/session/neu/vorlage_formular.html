@@ -82,11 +82,8 @@ PaperCreateView/PaperUpdateView.
                 {% include "session/neu/_formular_feld.html" with feld=form.date label="Datum" typ="date" wert=form.date.value|default:''|stringformat:'s' %}
                 {% include "session/neu/_formular_feld.html" with feld=form.deadline label="Frist" typ="date" wert=form.deadline.value|default:''|stringformat:'s' %}
             </div>
-            <div>
-                <c-form.checkbox :field="form.is_public" label="Öffentliche Vorlage" dicht />
-                <p class="ml-6 mt-1 text-[0.8125rem] text-gray-600 dark:text-gray-400">Öffentliche Vorlagen werden über die OParl-API veröffentlicht.</p>
-                {% if form.is_public.errors %}<p class="ml-6 mt-1 text-sm text-red-700 dark:text-red-400" role="alert">{{ form.is_public.errors.0 }}</p>{% endif %}
-            </div>
+            {% if object.is_confidential %}{% url 'session:paper_confidential' tenant_slug=tenant_slug paper_id=object.pk as kreis_url %}{% endif %}
+            {% include "session/neu/_stufe_feld.html" with klasse="sm:w-1/2" hinweis="Öffentliche Vorlagen erscheinen im Bürgerportal und über OParl. Vertrauliches sieht nur, wen Sie danach benennen; allgemeine Rechte auf Nichtöffentliches reichen dafür nicht." %}
         </div>
     </c-rahmen.abschnitt>
 

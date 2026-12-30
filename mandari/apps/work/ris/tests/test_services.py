@@ -531,7 +531,7 @@ def test_decided_items_follow_agenda_order(body: OParlBody, variant: str) -> Non
     if variant == "work":
         items = selectors.decided_items(SessionTenant.objects.filter(pk=tenant.pk))
     else:
-        items = resolution_service.decided_items(tenant, include_non_public=False)
+        items = resolution_service.decided_items(tenant)
     names = [i.name for i in items]
 
     blocks = [names[0:3], names[3:6], names[6:9]]

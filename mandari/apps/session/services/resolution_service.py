@@ -13,6 +13,7 @@ Zentrale Logik für:
 """
 
 from collections.abc import Callable
+from typing import Any
 
 from django.db import transaction
 from django.template.loader import render_to_string
@@ -33,17 +34,17 @@ DECIDED_RESULTS = ("approved", "rejected", "noted")
 DECIDED_ITEMS_ORDERING = ("-meeting__start", "meeting_id", "order", "number", "id")
 
 
-def decided_items(tenant, *, include_non_public: bool):
-    """Alle gefassten Beschlüsse (TOPs mit Ergebnis) eines Mandanten."""
-    qs = (
+def decided_items(tenant: Any) -> Any:
+    """
+    Alle gefassten Beschlüsse (TOPs mit Ergebnis) eines Mandanten, auch nichtöffentliche und vertrauliche. Für eine
+    Person schränkt ``visible_to`` ein.
+    """
+    return (
         SessionAgendaItem.objects.filter(meeting__tenant=tenant, vote_result__in=DECIDED_RESULTS)
         .exclude(is_withdrawn=True)
         .select_related("meeting__organization", "paper")
         .order_by(*DECIDED_ITEMS_ORDERING)
     )
-    if not include_non_public:
-        qs = qs.filter(is_public=True, meeting__is_public=True)
-    return qs
 
 
 def assign_resolution_number(item: SessionAgendaItem) -> bool:
@@ -145,7 +146,7 @@ def build_extract_pdf(
     Beschlussauszug-PDF erzeugen (ein oder mehrere TOPs, je TOP eine Seite).
 
     Args:
-        items: Liste von SessionAgendaItems (bereits Ö/NÖ-gefiltert!)
+        items: Liste von SessionAgendaItems (bereits nach Sichtrecht gefiltert, auch nach dem Kreis für Vertrauliches!)
         internal: True = interne Ausfertigung inkl. NÖ-Beschlusstexten
         permissions: Rechte der abrufenden Person; eine nichtöffentliche Vorlage nennt auch die
             interne Ausfertigung nur mit dem NÖ-Recht für Vorlagen (das Sitzungsrecht genügt nicht)

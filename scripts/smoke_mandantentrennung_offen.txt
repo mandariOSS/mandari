@@ -26,13 +26,7 @@ session/<slug:tenant_slug>/cosignatures/<uuid:cosign_id>/<slug:action>/
 session/<slug:tenant_slug>/device-grants/<uuid:grant_id>/<slug:action>/
 session/<slug:tenant_slug>/devices/<uuid:device_id>/<slug:action>/
 session/<slug:tenant_slug>/devices/<uuid:device_id>/protokoll.pdf
-session/<slug:tenant_slug>/files/<uuid:file_id>/delete/
-session/<slug:tenant_slug>/files/<uuid:file_id>/download/
-session/<slug:tenant_slug>/files/<uuid:file_id>/fassungen/
 session/<slug:tenant_slug>/files/<uuid:file_id>/fassungen/<int:number>/
-session/<slug:tenant_slug>/files/<uuid:file_id>/replace/
-session/<slug:tenant_slug>/files/<uuid:file_id>/update/
-session/<slug:tenant_slug>/files/inhalte/<uuid:blob_id>/loeschen/
 session/<slug:tenant_slug>/meetings/<uuid:meeting_id>/invitation/serienbrief/<uuid:dispatch_id>/<str:fmt>/
 session/<slug:tenant_slug>/meetings/<uuid:meeting_id>/invitation/serienbrief/<uuid:dispatch_id>/versandt/
 session/<slug:tenant_slug>/meetings/<uuid:meeting_id>/mappe/<uuid:package_id>/<str:fmt>/

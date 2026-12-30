@@ -30,7 +30,7 @@ from apps.common.mail import ereignisse
 
 from ..models import SessionPaper, SessionTenant, SessionUser
 from ..permissions import role_permissions
-from ..rechte.pruefung import zugriff_fuer
+from ..rechte.pruefung import Zugriff, zugriff_fuer
 from ..rechte.rollen import rolle_mit_recht_q
 from ..visibility import paper_visible
 from . import benachrichtigung, delegation_service
@@ -40,16 +40,22 @@ logger = logging.getLogger(__name__)
 KIND = "session.vorlage"
 
 
+def _eigene_rechte(person: SessionUser) -> Zugriff:
+    """Rechte aus den eigenen Rollen (ohne Vertretungen) samt Benennungen für Vertrauliches (Issue #774)."""
+    return Zugriff(role_permissions(person), session_user=person)
+
+
 def _deputy_emails(people: Iterable[SessionUser], paper: SessionPaper, *, streng: bool = False) -> set[str]:
     """
     Vertretungen mit Umfang „Benachrichtigungen“ erhalten Mails in Kopie (Issue #222).
 
-    Nichtöffentliche Vorlagen nur an Vertretungen, die sie selbst sehen dürfen. ``streng`` (aus dem Abonnement): Eine
+    Nichtöffentliche Vorlagen nur an Vertretungen, die sie selbst sehen dürfen, vertrauliche nur an selbst benannte
+    (Issue #774). ``streng`` (aus dem Abonnement): Eine
     gerade nicht lesbare Adresse (Tresor) wiederholt den Auftrag, statt die Person still auszulassen.
     """
     emails = set()
     for deputy, _principal in delegation_service.notification_deputies(list(people)):
-        if paper.is_public or "view_non_public_papers" in role_permissions(deputy):
+        if paper_visible(_eigene_rechte(deputy), paper):
             if streng:
                 ereignisse.lesbar(deputy.user.email)
             if deputy.user.email:
@@ -174,7 +180,7 @@ def approver_emails(
         .select_related("user")
         .prefetch_related("roles")
         .distinct()
-        if paper_visible(role_permissions(su), paper)
+        if paper_visible(_eigene_rechte(su), paper)
     ]
     if streng:
         ereignisse.lesbar(*(su.user.email for su in approvers))

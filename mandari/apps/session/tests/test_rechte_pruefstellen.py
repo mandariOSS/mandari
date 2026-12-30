@@ -132,6 +132,7 @@ ZUORDNUNG: dict[str, set[str]] = {
 OHNE_KLASSENRECHT: dict[str, str] = {
     "files.FileVersionListView": "Verlauf einer Anlage: sichtbar genau wie die Anlage selbst",
     "files.FileVersionDownloadView": "frühere Fassung einer Anlage: sichtbar genau wie die Anlage selbst",
+    "vertraulichkeit.ConfidentialAccessView": "Kreis einer Vorlage, eines TOPs oder einer Anlage: Recht je Art, Kreis",
 }
 
 #: Rechte mit Herkunft ohne eigene View-Prüfstelle → wo sie heute wirken

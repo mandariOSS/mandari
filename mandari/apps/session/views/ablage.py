@@ -190,7 +190,7 @@ class AkteView(_AblageMixin, TemplateView):
                 "dokumentart": akten.dokumentart(datei),
                 "dokumentart_text": akten.dokumentart_text(datei),
                 "status": akten.status(datei),
-                "nichtoeffentlich": akten.vertraulichkeit(datei) == "nichtoeffentlich",
+                "stufe": akten.vertraulichkeit(datei),
                 "fuehrung_text": FUEHRUNG_TEXT.get(datei.fuehrung, ""),
                 "dms_link": akten.dms_link(datei),
                 "schreibgeschuetzt": fuehrung.schreibgeschuetzt(datei),

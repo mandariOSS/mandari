@@ -26,7 +26,7 @@ Herkunft aus einem Antrag. Eine Ebene: Abschnitte mit Überschrift, keine Käste
             <dd><c-ui.textlink href="{% url 'session:person_detail' tenant_slug=tenant_slug person_id=paper.originator_person.id %}">{{ paper.originator_person.display_name }}</c-ui.textlink></dd>
             {% endif %}
             <dt>Sichtbarkeit</dt>
-            <dd>{% if paper.is_public %}Öffentlich{% else %}Nichtöffentlich{% endif %}</dd>
+            <dd>{% if paper.is_public %}Öffentlich{% elif paper.is_confidential %}Vertraulich{% if "edit_papers" in permission_checker.permissions %}<br><c-ui.textlink href="{% url 'session:paper_confidential' tenant_slug=tenant_slug paper_id=paper.id %}" data-testid="vorlage-kreis">Wer darf das sehen?</c-ui.textlink>{% endif %}{% else %}Nichtöffentlich{% endif %}</dd>
             {% if akte_id %}<dt>Akte</dt><dd><c-ui.textlink href="{% url 'session:ablage_akte' tenant_slug=tenant_slug akte_id=akte_id %}" data-testid="vorlage-akte">Vorgangsakte öffnen</c-ui.textlink></dd>{% endif %}
             {% if paper.created_by %}<dt>Erstellt von</dt><dd>{{ paper.created_by.user.email }}</dd>{% endif %}
             {% if paper.content_edited_by and paper.content_edited_by_id != paper.created_by_id %}<dt>Zuletzt bearbeitet</dt><dd>{{ paper.content_edited_by.user.email }}</dd>{% endif %}

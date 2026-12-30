@@ -357,10 +357,17 @@ def status(datei: SessionFile) -> str:
 
 
 def vertraulichkeit(datei: SessionFile) -> str:
-    """„oeffentlich“ oder „nichtoeffentlich“ nach der Regel für Anlagen (die Anlage selbst oder ihr Bezug)."""
-    from apps.session.services.file_service import is_non_public
+    """
+    „oeffentlich“, „nichtoeffentlich“ oder „vertraulich“ nach der Regel für Anlagen (die Anlage selbst oder ihr Bezug).
 
-    return "nichtoeffentlich" if is_non_public(datei) else "oeffentlich"
+    Vertraulich (Issue #774) ist auch ein eingefrorenes Dokument, das einen vertraulichen TOP zeigt. Die Akte im DMS
+    bleibt damit vollständig; wer Vertrauliches dort sieht, regelt die Verwaltung im DMS nach dieser Angabe.
+    """
+    from apps.session.services import file_service
+
+    if not file_service.is_non_public(datei):
+        return "oeffentlich"
+    return "vertraulich" if file_service.is_confidential(datei) else "nichtoeffentlich"
 
 
 def dms_link(datei: SessionFile) -> str:

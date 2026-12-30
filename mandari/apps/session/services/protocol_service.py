@@ -36,6 +36,7 @@ from apps.session.models import (
     SessionProtocolCorrection,
     SessionTenant,
 )
+from apps.session.rechte.kreis import Kreis, kreis_von
 from apps.session.services import agenda_service, four_eyes_service, voting_service
 
 logger = logging.getLogger(__name__)
@@ -462,19 +463,28 @@ def change_lines(correction: SessionProtocolCorrection) -> list[str]:
     return lines
 
 
-def correction_notes(protocol: SessionProtocol, *, internal: bool, visible_item_ids: set | None = None) -> list[dict]:
+def correction_notes(
+    protocol: SessionProtocol,
+    *,
+    internal: bool,
+    visible_item_ids: set | None = None,
+    verdeckt: Collection[Any] = (),
+) -> list[dict]:
     """
     Wirksame Berichtigungen für die Niederschrift: „Berichtigung vom … (Grund)“ (Issue #318).
 
     Öffentliche Fassung (``internal=False``): nur Berichtigungen des öffentlichen Teils, deren TOP
     noch öffentlich ist; ausschließlich unverschlüsselte Felder, nichts wird entschlüsselt. Interne
-    Fassung: alle, der Grund nichtöffentlicher Berichtigungen entschlüsselt.
+    Fassung: alle, der Grund nichtöffentlicher Berichtigungen entschlüsselt. Berichtigungen zu TOPs in ``verdeckt``
+    (vertraulich, außerhalb des Kreises der lesenden Person; Issue #774) entfallen.
     """
     notes = []
     corrections = protocol.corrections.filter(status=SessionProtocolCorrection.STATUS_APPLIED).select_related(
         "agenda_item"
     )
     for correction in corrections.order_by("applied_at", "requested_at"):
+        if correction.agenda_item_id in verdeckt:
+            continue
         if not internal:
             if not correction.is_public:
                 continue
@@ -505,6 +515,7 @@ def build_protocol_pdf(
     internal: bool,
     permissions: Any = None,
     umwandler: Callable[[str], bytes] | None = None,
+    kreis: Kreis | None = None,
 ) -> bytes:
     """
     Niederschrift-PDF erzeugen.
@@ -516,6 +527,8 @@ def build_protocol_pdf(
         permissions: Rechte der abrufenden Person; eine nichtöffentliche Vorlage nennt auch die
             interne Fassung nur mit dem NÖ-Recht für Vorlagen (wie Beschlussauszug und Tagesordnung)
         umwandler: setzt das HTML statt ``html_to_pdf``, etwa als PDF/A für das Archiv
+        kreis: wessen vertrauliche TOPs mit Inhalt dastehen (Issue #774); ohne Angabe die der abrufenden Person
+            (``permissions``), ohne beide nur Platzhalter. Die Ablage übergibt ``kreis.ALLE``.
 
     Returns:
         bytes: PDF-Inhalt
@@ -525,7 +538,7 @@ def build_protocol_pdf(
 
     meeting = protocol.meeting
     tenant = meeting.tenant
-    agenda = agenda_service.grouped_agenda(meeting, include_non_public=internal)
+    agenda = agenda_service.grouped_agenda(meeting, include_non_public=internal, kreis=kreis or kreis_von(permissions))
 
     # NÖ-Texte nur für die interne Fassung entschlüsseln
     def add_votes(item):
@@ -562,7 +575,9 @@ def build_protocol_pdf(
         "agenda_non_public": decorate(agenda["non_public"]) if internal else [],
         "participants": participant_directory(meeting),
         "content_np": (protocol.get_content_decrypted() or "") if internal else "",
-        "corrections": correction_notes(protocol, internal=internal, visible_item_ids=public_item_ids(agenda)),
+        "corrections": correction_notes(
+            protocol, internal=internal, visible_item_ids=public_item_ids(agenda), verdeckt=agenda["verdeckt"]
+        ),
         "generated_at": timezone.localtime(),
         "address_lines": [line for line in (tenant.address or "").splitlines() if line.strip()],
     }

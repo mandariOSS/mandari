@@ -35,6 +35,7 @@ from apps.session.models import (
     SessionTenant,
 )
 from apps.session.protokolldienst import einstellungen, vorschlaege
+from apps.session.rechte.pruefung import Zugriff
 from apps.session.tests._niederschrift import client, nutzer
 
 pytestmark = pytest.mark.django_db
@@ -282,7 +283,7 @@ def test_fehlende_stimmenzahlen_nicht_als_null(w: Welt) -> None:
     Vorschlag.objects.create(
         meeting=w.meeting, agenda_item=w.top, source_document=DOKUMENT, vote_result="approved", votes_yes=3
     )
-    (anzeige,) = vorschlaege.offene(w.meeting, can_view_np=True)
+    (anzeige,) = vorschlaege.offene(w.meeting, zugriff=Zugriff(RECHTE))
     assert "Nein 0" not in anzeige.abstimmung and "Enthaltungen 0" not in anzeige.abstimmung
 
 
@@ -438,7 +439,7 @@ def test_ohne_noe_recht_kein_nichtoeffentlicher_vorschlag(w: Welt) -> None:
     ohne = RECHTE - {"view_non_public_meetings"}
     with pytest.raises(vorschlaege.VorschlagError):
         vorschlaege.uebernehmen(w.meeting, vorschlag.pk, permissions=ohne, session_user=None)
-    anzeige = vorschlaege.offene(w.meeting, can_view_np=False)
+    anzeige = vorschlaege.offene(w.meeting, zugriff=Zugriff(ohne))
     assert [a.item.number for a in anzeige] == ["5"]
 
 

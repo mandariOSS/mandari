@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.confidential_access.save:v1",
+  "title": "Kreis einer vertraulichen Unterlage festlegen",
+  "description": "Die Verwaltung legt fest, wer eine vertrauliche Vorlage, einen vertraulichen TOP oder eine vertrauliche Anlage sehen darf: Personen, Rollen, Ämter und Gremien. Die Angaben ersetzen den bisherigen Kreis ganz; mindestens eine ist nötig (422), außer am TOP, der seiner Vorlage oder seinem Oberpunkt folgt. Nur wer die Unterlage selbst sieht (sonst 404) und bearbeiten darf; ist sie nicht vertraulich, 409. Nur die Person selbst, nie eine Anwendung in ihrem Namen. Recht im Mandanten: Vorlagen bearbeiten bzw. Sitzungen bearbeiten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "target_type",
+    "target",
+    "users",
+    "roles",
+    "organizations"
+  ],
+  "properties": {
+    "target_type": {
+      "title": "Art des Ziels",
+      "description": "Vorlage, Tagesordnungspunkt oder Anlage.",
+      "type": "string",
+      "enum": [
+        "paper",
+        "agenda_item",
+        "file"
+      ]
+    },
+    "target": {
+      "title": "Ziel",
+      "description": "Kennung der vertraulichen Vorlage, des TOP oder der Anlage.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "users": {
+      "title": "Personen",
+      "description": "Kennungen von Benutzern des Mandanten.",
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 500,
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
+    },
+    "roles": {
+      "title": "Rollen",
+      "description": "Kennungen von Rollen; es zählen Zuweisungen im ganzen Mandanten.",
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 100,
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
+    },
+    "organizations": {
+      "title": "Ämter und Gremien",
+      "description": "Kennungen von Ämtern (zugeordnete Benutzer) und Gremien (Mitglieder mit laufender Besetzung und Mandatskonto).",
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 500,
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
+    }
+  },
+  "examples": [
+    {
+      "target_type": "paper",
+      "target": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",
+      "users": [
+        "9d0e1f2a-3b4c-4d5e-8f6a-7b8c9d0e1f2a"
+      ],
+      "roles": [],
+      "organizations": [
+        "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f"
+      ]
+    }
+  ]
+}

@@ -175,6 +175,8 @@ BEFEHLE = [
     "session.invitation.resend",
     "session.invitation.withdraw",
     "session.invitation.accept",
+    "session.confidential_access.save",
+    "session.confidential_access.recover",
     "session.mandate_account.invite",
     "session.mandate_account.withdraw",
     "session.mandate_account.accept",

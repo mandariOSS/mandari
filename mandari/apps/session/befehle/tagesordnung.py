@@ -29,7 +29,13 @@ from hub.commands import CommandError, HandlerResult
 
 from .. import hub_events
 from ..models import SessionAgendaItem, SessionAttendance, SessionMeeting, SessionPaper
-from ..services import agenda_service, agenda_template_service, participation_service, protocol_lock
+from ..services import (
+    agenda_service,
+    agenda_template_service,
+    participation_service,
+    protocol_lock,
+    vertraulichkeit,
+)
 from ..visibility import meeting_q
 from . import Kontext, befehl
 
@@ -55,7 +61,7 @@ OBERPUNKT_MIT_UNTERPUNKTEN: Final = "Ein TOP mit Unterpunkten kann nicht selbst 
 NICHT_ZUGESCHALTET: Final = "Zugeschaltet teilnehmen lässt sich nur in hybriden oder digitalen Sitzungen."
 GESPERRT: Final = "niederschrift-genehmigt"
 #: Felder eines Tagesordnungspunkts im Vertrag (ohne Bezüge)
-TOP_FELDER: Final = ("name", "is_public", "requires_secrecy", "kind")
+TOP_FELDER: Final = ("name", "is_public", "is_confidential", "requires_secrecy", "kind")
 
 
 # =============================================================================
@@ -184,6 +190,8 @@ def anlegen(kontext: Kontext) -> HandlerResult:
     _werte(punkt, kontext)
     punkt.paper = _vorlage(kontext, inhalt.get("paper"))
     punkt.parent = _oberpunkt(kontext, inhalt.get("parent"), sitzung)
+    if "is_confidential" not in inhalt:
+        vertraulichkeit.ableiten(punkt)
     _regeln(punkt, vorlage_neu=punkt.paper is not None)
     # Drehscheibe (Issue #533): neuer TOP und die neue Reihenfolge der übrigen (schon das Einreihen rückt auf)
     with hub_events.track(kontext.tenant) as tracked:
@@ -194,6 +202,7 @@ def anlegen(kontext: Kontext) -> HandlerResult:
         if sitzung.invitation_sent_at or sitzung.meeting_state == "invitation_sent":
             punkt.is_supplementary = True
         punkt.save()
+        vertraulichkeit.gespeichert(punkt, vorher=False, von=kontext.session_user)
         agenda_service.renumber_agenda(sitzung)
     punkt.refresh_from_db(fields=["number"])
     return kontext.quittung(punkt, nummer=punkt.number)
@@ -212,6 +221,8 @@ def aendern(kontext: Kontext) -> HandlerResult:
         punkt.paper = _vorlage(kontext, inhalt["paper"])
     if "parent" in inhalt:
         punkt.parent = _oberpunkt(kontext, inhalt["parent"], sitzung, punkt)
+    if "is_confidential" not in inhalt:
+        vertraulichkeit.ableiten(punkt)
     geaendert = [name for name in TOP_FELDER if getattr(punkt, name) != vorher[name]]
     if punkt.paper_id != vorher_vorlage:
         geaendert.append("paper")
@@ -223,7 +234,8 @@ def aendern(kontext: Kontext) -> HandlerResult:
     _regeln(punkt, vorlage_neu="paper" in geaendert)
     # Genehmigte Niederschrift: Nur die Rücknahme auf nichtöffentlich bleibt möglich, Nummer und Platz bleiben
     gesperrt_ = protocol_lock.is_locked(sitzung.pk)
-    if gesperrt_ and not (geaendert == ["is_public"] and not punkt.is_public):
+    # Die Stufe „vertraulich“ (Issue #774) regelt nur, wer liest, und bleibt immer änderbar
+    if gesperrt_ and not (set(geaendert) <= {"is_public", "is_confidential"} and not punkt.is_public):
         raise CommandError.of(409, GESPERRT, protocol_lock.MESSAGE_RETRACT_ONLY)
     # Drehscheibe (Issue #533): Änderung, Ö/NÖ-Wechsel samt Unterpunkten, neue Reihenfolge und Nummern
     with hub_events.track(kontext.tenant) as tracked:
@@ -235,6 +247,7 @@ def aendern(kontext: Kontext) -> HandlerResult:
             punkt.save()
             if "is_public" in geaendert:
                 agenda_service.cascade_visibility(punkt)
+            vertraulichkeit.gespeichert(punkt, vorher=vorher["is_confidential"], von=kontext.session_user)
             agenda_service.renumber_agenda(sitzung)
         except protocol_lock.ProtocolLockedError as exc:
             raise CommandError.of(409, GESPERRT, exc.user_message) from None
@@ -246,6 +259,9 @@ def _werte(punkt: SessionAgendaItem, kontext: Kontext) -> None:
     werte: dict[str, Any] = {name: kontext.inhalt[name] for name in TOP_FELDER if name in kontext.inhalt}
     for name, wert in {**werte, **kontext.texte("name")}.items():
         setattr(punkt, name, wert)
+    fehler = vertraulichkeit.stufe_uebernehmen(punkt, kontext.inhalt)
+    if fehler:
+        raise CommandError.rule(fehler, "is_public")
 
 
 @befehl(ABSETZEN, recht=RECHT)

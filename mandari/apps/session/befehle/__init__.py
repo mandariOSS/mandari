@@ -353,6 +353,7 @@ def register() -> None:
         sitzungsmappe,
         tagesordnung,
         textbausteine,
+        vertraulichkeit,
         vorlagen,
         vorlagenarten,
         zuweisungen,

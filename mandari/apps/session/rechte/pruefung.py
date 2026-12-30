@@ -34,6 +34,12 @@ für eine Körperschaft wirkt auf deren Gremien, eine für ein Amt auf die Ämte
   deshalb gibt die Beratungsfolge hier keine Rechte. Nur die rein lesende Sicht der Schnittstelle
   (``visibility.Sicht``) wertet sie aus (:attr:`Zugriff.vorlage_gremien`).
 
+- **Vertraulich** (Issue #774) hat Vorrang vor allen anderen Leserechten: Vorlagen, TOPs und Anlagen dieser Stufe sieht
+  nur der benannte Kreis (:mod:`.kreis`), gleich welche NÖ-Rechte jemand hat. Die Benennung ersetzt das NÖ-Recht am
+  Objekt, nicht das Grundrecht; einen vertraulichen TOP sieht nur, wer auch die Sitzung sieht. Ein ``Zugriff`` ohne
+  Person (bloße Rechtenamen) sieht nichts Vertrauliches. ``sieht_noe_sitzung`` fragt nur nach der Sitzung – einzelne
+  TOPs prüfen :meth:`Zugriff.sieht_top` und :meth:`Zugriff.top_q`.
+
 Ohne eingeschalteten Schalter ergeben die Listenfilter genau die bisherigen Bedingungen aus ``visibility.py``
 (Äquivalenztest in ``test_rechte_pruefung.py``). Die Sicht der Schnittstelle (``visibility.Sicht``) liest dieselben
 Geltungsbereiche aus dem Zugriff und ergänzt nur, was die Ausgabe nach außen zusätzlich verlangt (keine
@@ -51,6 +57,7 @@ from django.db.models import Q
 
 from . import katalog, kern
 from .bereiche import AMT, GREMIUM, KOERPERSCHAFT, bereich
+from .kreis import Kreis
 
 #: NÖ-Recht und Grundrecht je Objektart: Das NÖ-Recht mit Geltungsbereich wirkt nur, wo auch das Grundrecht gilt
 SITZUNG_NOE: Final = ("sitzung.noe_sehen", "sitzung.sehen")
@@ -128,6 +135,8 @@ class Zugriff(frozenset[str]):
 
     kontext: kern.Zugriffskontext
     session_user: Any
+    #: Benannter Kreis der Person für Vertrauliches (Issue #774); ohne Person leer
+    kreis: Kreis
 
     def __new__(
         cls,
@@ -135,6 +144,7 @@ class Zugriff(frozenset[str]):
         *,
         kontext: kern.Zugriffskontext | None = None,
         session_user: Any = None,
+        tag: date | None = None,
     ) -> Zugriff:
         zugriff = super().__new__(cls, rechtenamen)
         mandantenweit = set(katalog.rechte_aus_haekchen(zugriff))
@@ -144,6 +154,7 @@ class Zugriff(frozenset[str]):
             bereiche = {recht: menge for recht, menge in kontext.bereiche.items() if recht not in mandantenweit}
         zugriff.kontext = kern.Zugriffskontext(mandantenweit=frozenset(mandantenweit), bereiche=bereiche)
         zugriff.session_user = session_user
+        zugriff.kreis = Kreis(session_user, tag)
         return zugriff
 
     # -- Rechte und Geltungsbereiche -----------------------------------------------------------------------------
@@ -257,18 +268,26 @@ class Zugriff(frozenset[str]):
         )
 
     def top_q(self, prefix: str = "") -> Q:
-        """TOPs: öffentliche TOPs öffentlicher Sitzungen und die TOPs der Sitzungen mit sichtbarem Nichtöffentlichen."""
+        """
+        TOPs: öffentliche TOPs öffentlicher Sitzungen und die TOPs der Sitzungen mit sichtbarem Nichtöffentlichen;
+        vertrauliche nur für den benannten Kreis.
+        """
         sitzung = f"{prefix}meeting__"
+        ohne_noe_recht = Q(**{f"{sitzung}is_public": True}) & (
+            Q(**{f"{prefix}is_public": True}) | Q(**{f"{prefix}is_confidential": True})
+        )
         return _und(
-            self._sitzung_grund_q(sitzung),
-            self._sitzung_noe_q(sitzung, Q(**{f"{prefix}is_public": True, f"{sitzung}is_public": True})),
+            self._sitzung_grund_q(sitzung), self._sitzung_noe_q(sitzung, ohne_noe_recht), self.kreis.top_q(prefix)
         )
 
     def vorlage_q(self, prefix: str = "") -> Q:
-        """Vorlagen: öffentliche und die nichtöffentlichen, die die Person sehen darf."""
+        """
+        Vorlagen: öffentliche und die nichtöffentlichen, die die Person sehen darf; vertrauliche nur für den benannten
+        Kreis.
+        """
+        ohne_noe_recht = Q(**{f"{prefix}is_public": True}) | Q(**{f"{prefix}is_confidential": True})
         return _und(
-            self._vorlage_grund_q(prefix),
-            self._vorlage_noe_q(prefix, Q(**{f"{prefix}is_public": True})),
+            self._vorlage_grund_q(prefix), self._vorlage_noe_q(prefix, ohne_noe_recht), self.kreis.vorlage_q(prefix)
         )
 
     def umlauf_q(self, prefix: str = "") -> Q:
@@ -293,7 +312,9 @@ class Zugriff(frozenset[str]):
         Elternobjekts (Vorlagen, Sitzungen bzw. Anträge sehen) ist hier Teil der Regel; eine nichtöffentliche Anlage
         oder ein nichtöffentliches Elternobjekt verlangt zusätzlich, dass die Person dessen Nichtöffentliches sieht.
         Anhänge eines Antrags sind intern und nur mit ``antrag.sehen`` sichtbar (#584). Anlagen ohne Elternobjekt sieht
-        nur, wer Vorlagen mandantenweit sehen darf.
+        nur, wer Vorlagen mandantenweit sehen darf. Eine vertrauliche Anlage sieht nur, wer das Elternobjekt sieht und
+        für die Anlage benannt ist; die Anlagen einer vertraulichen Vorlage oder eines vertraulichen TOP folgen deren
+        Kreis (:mod:`.kreis`).
         """
 
         def cond(**lookups: Any) -> Q:
@@ -302,9 +323,12 @@ class Zugriff(frozenset[str]):
         teile: list[Q] = []
         if self.irgendwo(VORLAGE_NOE[1]):
             vorlage = f"{prefix}paper__"
+            # Benannt statt NÖ-Recht: für die vertrauliche Vorlage oder für die Anlage an einer öffentlichen Vorlage
+            vorlage_oe = cond(paper__is_public=True) & (cond(is_public=True) | cond(is_confidential=True))
             an_vorlage = cond(paper__isnull=False) & _und(
                 self._vorlage_grund_q(vorlage),
-                self._vorlage_noe_q(vorlage, cond(is_public=True, paper__is_public=True)),
+                self._vorlage_noe_q(vorlage, vorlage_oe | cond(paper__is_confidential=True)),
+                self.kreis.vorlage_q(vorlage),
             )
             teile.append(an_vorlage)
             if self.mandantenweit(VORLAGE_NOE[1]):
@@ -316,15 +340,20 @@ class Zugriff(frozenset[str]):
                     erzeugt_aus__isnull=True,
                 )
                 if not self.alle_noe_vorlagen:
-                    ohne &= cond(is_public=True)
+                    ohne &= cond(is_public=True) | cond(is_confidential=True)
                 teile.append(ohne)
         if self.irgendwo(SITZUNG_NOE[1]):
             top_sitzung, sitzung = f"{prefix}agenda_item__meeting__", f"{prefix}meeting__"
-            top_oe = cond(is_public=True, agenda_item__is_public=True, agenda_item__meeting__is_public=True)
-            an_top = cond(paper__isnull=True, agenda_item__isnull=False) & _und(
-                self._sitzung_grund_q(top_sitzung), self._sitzung_noe_q(top_sitzung, top_oe)
+            eigene_oe = cond(is_public=True) | cond(is_confidential=True)
+            top_oe = cond(agenda_item__meeting__is_public=True) & (
+                (cond(agenda_item__is_public=True) & eigene_oe) | cond(agenda_item__is_confidential=True)
             )
-            sitzung_oe = cond(is_public=True, meeting__is_public=True)
+            an_top = cond(paper__isnull=True, agenda_item__isnull=False) & _und(
+                self._sitzung_grund_q(top_sitzung),
+                self._sitzung_noe_q(top_sitzung, top_oe),
+                self.kreis.top_q(f"{prefix}agenda_item__"),
+            )
+            sitzung_oe = cond(meeting__is_public=True) & eigene_oe
             an_sitzung = cond(paper__isnull=True, agenda_item__isnull=True, meeting__isnull=False) & _und(
                 self._sitzung_grund_q(sitzung), self._sitzung_noe_q(sitzung, sitzung_oe)
             )
@@ -333,29 +362,41 @@ class Zugriff(frozenset[str]):
             teile.append(
                 cond(paper__isnull=True, agenda_item__isnull=True, meeting__isnull=True, application__isnull=False)
             )
-        return _oder(teile) or _leer(prefix)
+        sichtbar = _oder(teile)
+        return _leer(prefix) if sichtbar is None else sichtbar & self.kreis.anlage_q(prefix)
 
     def _eingefroren_q(self, cond: Callable[..., Q]) -> Q:
         """
         Beim Abschluss eingefrorene Dokumente der Ablage (Niederschrift, Einladung, Beschlussauszug; Issue #154) nach
         der Regel für Anlagen an ihrer Sitzung: Grundrecht für Sitzungen und, wenn Dokument oder Sitzung
         nichtöffentlich sind, deren Nichtöffentliches (wie ``file_service.eingefroren_aus`` für geladene Objekte).
+
+        Ein nichtöffentliches eingefrorenes Dokument zeigt die Sitzung vollständig, auch ihre vertraulichen TOPs.
+        Es sieht deshalb nur, wer alle vertraulichen TOPs der Sitzung sieht (beim Beschlussauszug: diesen TOP).
         """
         from apps.session.models import SessionAgendaItem, SessionMeeting
         from apps.session.services.file_service import AUS_SITZUNG, AUS_TOP
 
-        def ursprung(sitzungen_q: Q) -> Q:
-            sitzungen = SessionMeeting.objects.filter(sitzungen_q).values("pk")
-            tops = SessionAgendaItem.objects.filter(meeting__in=sitzungen).values("pk")
-            return cond(dokumentart__in=AUS_SITZUNG, erzeugt_aus__in=sitzungen) | cond(
-                dokumentart__in=AUS_TOP, erzeugt_aus__in=tops
+        vertraulich = SessionAgendaItem.objects.filter(is_confidential=True)
+        gesperrt = vertraulich.exclude(pk__in=vertraulich.filter(self.kreis.top_q()).values("pk"))
+
+        def ursprung(sitzungen_q: Q, *, vollstaendig: bool) -> Q:
+            sitzungen = SessionMeeting.objects.filter(sitzungen_q)
+            tops = SessionAgendaItem.objects.filter(meeting__in=sitzungen.values("pk"))
+            if vollstaendig:
+                sitzungen = sitzungen.exclude(pk__in=gesperrt.values("meeting_id"))
+                tops = tops.exclude(pk__in=gesperrt.values("pk"))
+            return cond(dokumentart__in=AUS_SITZUNG, erzeugt_aus__in=sitzungen.values("pk")) | cond(
+                dokumentart__in=AUS_TOP, erzeugt_aus__in=tops.values("pk")
             )
 
         grund = self._sitzung_grund_q("")
-        sichtbar = cond(is_public=True) & ursprung(_und(grund, Q(is_public=True)))
+        sichtbar = cond(is_public=True) & ursprung(_und(grund, Q(is_public=True)), vollstaendig=False)
         noe = Q() if self.alle_noe_sitzungen else sitzungen_der_gremien_q(self.sitzung_gremien)
         if noe is not None:
-            sichtbar |= ursprung(_und(grund, noe))
+            sichtbar |= (cond(is_public=True) & ursprung(_und(grund, noe), vollstaendig=False)) | ursprung(
+                _und(grund, noe), vollstaendig=True
+            )
         eingefroren = cond(
             paper__isnull=True, agenda_item__isnull=True, meeting__isnull=True, erzeugt_aus__isnull=False
         )
@@ -368,7 +409,10 @@ class Zugriff(frozenset[str]):
         return not self.nur_im_bereich(recht) or self.gilt_fuer(recht, objekt)
 
     def sieht_noe_sitzung(self, meeting: Any) -> bool:
-        """Sieht die Person die nichtöffentlichen Inhalte dieser Sitzung (samt TOPs)?"""
+        """
+        Sieht die Person die nichtöffentlichen Inhalte dieser Sitzung? Vertrauliche TOPs prüft zusätzlich
+        :meth:`sieht_top`.
+        """
         if self.alle_noe_sitzungen:
             return True
         if not self.sitzung_gremien:
@@ -376,7 +420,9 @@ class Zugriff(frozenset[str]):
         return any(str(org_id) in self.sitzung_gremien for org_id in meeting.participating_organization_ids)
 
     def sieht_noe_vorlage(self, paper: Any) -> bool:
-        """Sieht die Person diese Vorlage mit ihren nichtöffentlichen Inhalten?"""
+        """Sieht die Person diese Vorlage mit ihren nichtöffentlichen Inhalten? Eine vertrauliche nur der Kreis."""
+        if paper.is_confidential:
+            return self.kreis.vorlage(paper)
         if self.alle_noe_vorlagen:
             return True
         return (
@@ -390,6 +436,15 @@ class Zugriff(frozenset[str]):
         """
         return self.gilt_fuer("niederschrift.noe_sehen", meeting) and self.sieht_noe_sitzung(meeting)
 
+    def sieht_noe_top(self, item: Any) -> bool:
+        """
+        Nichtöffentliche Texte dieses TOP (Beschluss, Protokoll, Stimmen in der Niederschrift): beim vertraulichen TOP
+        der benannte Kreis (Issue #774), sonst wie :meth:`sieht_noe_niederschrift`.
+        """
+        if item.is_confidential:
+            return self.sieht_top(item)
+        return self.sieht_noe_niederschrift(item.meeting)
+
     def sieht_sitzung(self, meeting: Any) -> bool:
         """Einzelne Sitzung nach :meth:`sitzung_q`."""
         return self._grund(SITZUNG_NOE[1], meeting) and (bool(meeting.is_public) or self.sieht_noe_sitzung(meeting))
@@ -397,8 +452,20 @@ class Zugriff(frozenset[str]):
     def sieht_top(self, item: Any) -> bool:
         """Einzelner TOP nach :meth:`top_q`."""
         meeting = item.meeting
-        oeffentlich = bool(item.is_public and meeting.is_public)
-        return self._grund(SITZUNG_NOE[1], meeting) and (oeffentlich or self.sieht_noe_sitzung(meeting))
+        ohne_noe_recht = bool(meeting.is_public and (item.is_public or item.is_confidential))
+        return (
+            self._grund(SITZUNG_NOE[1], meeting)
+            and (ohne_noe_recht or self.sieht_noe_sitzung(meeting))
+            and self.kreis.top(item)
+        )
+
+    def sieht_alle_tops(self, meeting: Any) -> bool:
+        """
+        Sieht die Person jeden vertraulichen TOP dieser Sitzung? Nur dann zeigen Dokumente mit dem vollständigen
+        nichtöffentlichen Teil (eingefrorene Niederschrift, Ladung) nichts, was ihr verborgen bleiben muss.
+        """
+        vertraulich = meeting.agenda_items.filter(is_confidential=True)
+        return not vertraulich.exclude(pk__in=vertraulich.filter(self.kreis.top_q()).values("pk")).exists()
 
     def sieht_vorlage(self, paper: Any) -> bool:
         """Einzelne Vorlage nach :meth:`vorlage_q`."""
@@ -438,8 +505,12 @@ class Zugriff(frozenset[str]):
 
     def _anlage(self, session_file: Any, *, grundrecht: bool) -> bool:
         """Anlagenregel; ohne ``grundrecht`` nur der Teil für Nichtöffentliches (das Recht prüft dann :func:`darf`)."""
-        from apps.session.services.file_service import file_parent, is_application_file
+        from apps.session.services.file_service import eingefrorener_top, file_parent, is_application_file
 
+        if not self.kreis.anlage(session_file):
+            return False
+        # Für eine vertrauliche Anlage ersetzt die Benennung (eben geprüft) das NÖ-Recht an der Anlage selbst
+        eigene_oe = bool(session_file.is_public or session_file.is_confidential)
         eltern = file_parent(session_file)
         if is_application_file(session_file):
             # Anträge sind intern: sichtbar nur mit dem Recht, Anträge zu sehen (#584), gleich ob öffentlich markiert
@@ -451,17 +522,27 @@ class Zugriff(frozenset[str]):
             # Ohne Elternobjekt wie eine Anlage an einer Vorlage, also restriktiv
             if grundrecht and not self.mandantenweit(VORLAGE_NOE[1]):
                 return False
-            return bool(session_file.is_public) or self.alle_noe_vorlagen
+            return self.alle_noe_vorlagen or eigene_oe
         if session_file.paper_id:
             noetig, oeffentlich, noe = VORLAGE_NOE[1], bool(eltern.is_public), self.sieht_noe_vorlage(eltern)
             bezug = eltern
-        else:
-            bezug = eltern.meeting if session_file.agenda_item_id else eltern
+        elif session_file.agenda_item_id:
+            bezug = eltern.meeting
             oeffentlich = bool(eltern.is_public and bezug.is_public)
             noetig, noe = SITZUNG_NOE[1], self.sieht_noe_sitzung(bezug)
+            if eltern.is_confidential:
+                noe = (noe or bool(bezug.is_public)) and self.kreis.top(eltern)
+        else:
+            bezug = eltern
+            oeffentlich = bool(bezug.is_public)
+            noetig, noe = SITZUNG_NOE[1], self.sieht_noe_sitzung(bezug)
+            if noe and not session_file.is_public and getattr(session_file, "erzeugt_aus", None):
+                # Eingefrorenes Dokument: zeigt auch die vertraulichen TOPs der Sitzung (wie ``_eingefroren_q``)
+                top = eingefrorener_top(session_file)
+                noe = self.kreis.top(top) if top is not None else self.sieht_alle_tops(bezug)
         if grundrecht and not (self.irgendwo(noetig) and self._grund(noetig, bezug)):
             return False
-        return (bool(session_file.is_public) and oeffentlich) or noe
+        return (eigene_oe and oeffentlich) or noe
 
 
 def zugriff_fuer(session_user: Any, *, rechtenamen: Collection[str] | None = None, tag: date | None = None) -> Zugriff:
@@ -480,7 +561,7 @@ def zugriff_fuer(session_user: Any, *, rechtenamen: Collection[str] | None = Non
         return Zugriff()
     if rechtenamen is None:
         rechtenamen = SessionPermissionChecker(session_user).permissions
-    return Zugriff(rechtenamen, kontext=zugriffskontext(session_user, tag=tag), session_user=session_user)
+    return Zugriff(rechtenamen, kontext=zugriffskontext(session_user, tag=tag), session_user=session_user, tag=tag)
 
 
 def als_zugriff(rechte: Collection[str]) -> Zugriff:
@@ -546,6 +627,13 @@ def darf(zugriff: Collection[str], recht: str, objekt: Any = None) -> bool:
         sitzung = objekt if type(objekt).__name__ == "SessionMeeting" else getattr(objekt, "meeting", None)
         if sitzung is None:
             raise ValueError(f"{recht} gilt nur für Sitzungen, TOPs und Niederschriften")
+        if type(objekt).__name__ == "SessionAgendaItem" and objekt.is_confidential:
+            # Vertraulicher TOP: Die Benennung ersetzt das NÖ-Recht, das Recht an der Niederschrift ersetzt sie nicht
+            return (
+                (recht == SITZUNG_NOE[0] or zugriff.gilt_fuer(recht, sitzung))
+                and zugriff.gilt_fuer(SITZUNG_NOE[1], sitzung)
+                and zugriff.sieht_top(objekt)
+            )
         # Das Recht selbst muss an der Sitzung gelten (Niederschrift eigens), dazu das Grundrecht und die NÖ-Regel
         return (
             zugriff.gilt_fuer(recht, sitzung)

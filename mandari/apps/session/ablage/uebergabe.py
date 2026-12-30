@@ -64,6 +64,7 @@ from apps.session.models import (
     SessionUser,
 )
 
+from ..rechte.kreis import ALLE
 from . import akten, einstellungen, fuehrung
 
 logger = logging.getLogger(__name__)
@@ -442,7 +443,8 @@ def niederschrift(
         akten.anlegen_fuer(meeting),
         meeting.pk,
         f"Niederschrift {_sitzungsname(meeting)}.pdf",
-        lambda: protocol_service.build_protocol_pdf(protocol, internal=True),
+        # Akte vollständig, auch mit Vertraulichem; lesen darf das Dokument nur, wer alles darin sieht (Issue #774)
+        lambda: protocol_service.build_protocol_pdf(protocol, internal=True, kreis=ALLE),
         dokumentart="niederschrift",
         von=von,
         nur_fehlend=nur_fehlend,
@@ -459,7 +461,9 @@ def einladung(
         akten.anlegen_fuer(meeting),
         meeting.pk,
         f"Einladung {_sitzungsname(meeting)}.pdf",
-        lambda: invitation_service.build_agenda_pdf(meeting, include_non_public=True, include_remote_access=False),
+        lambda: invitation_service.build_agenda_pdf(
+            meeting, include_non_public=True, include_remote_access=False, kreis=ALLE
+        ),
         dokumentart="einladung",
         von=von,
         nur_fehlend=nur_fehlend,

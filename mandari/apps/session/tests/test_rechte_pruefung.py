@@ -255,7 +255,12 @@ class TestAequivalenz:
                 bedingungen = [zugriff.sitzung_q(), zugriff.top_q(), zugriff.vorlage_q(), zugriff.anlage_q()]
             assert len(abfragen) == 0, rolle.name
             assert set(zugriff) == namen, rolle.name
-            assert bedingungen[:3] == [_ref_meeting_q(namen), _ref_agenda_item_q(namen), _ref_paper_q(namen)]
+            for modell, bedingung, referenz in (
+                (SessionMeeting, bedingungen[0], _ref_meeting_q(namen)),
+                (SessionAgendaItem, bedingungen[1], _ref_agenda_item_q(namen)),
+                (SessionPaper, bedingungen[2], _ref_paper_q(namen)),
+            ):
+                assert _pks(modell.objects.filter(bedingung)) == _pks(modell.objects.filter(referenz)), rolle.name
             assert _pks(SessionFile.objects.filter(bedingungen[3])) == _pks(
                 SessionFile.objects.filter(_ref_file_q(namen))
             ), rolle.name

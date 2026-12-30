@@ -63,6 +63,7 @@ from ..services import (
 from ..visibility import consultation_hidden, paper_visible
 from .bodies import BodyFilterMixin
 from .nexturl import safe_next_url
+from .stufe import StufeFormMixin, neu_vertraulich
 
 logger = logging.getLogger(__name__)
 
@@ -155,6 +156,9 @@ class PaperNumberingFormMixin:
         messages.success(
             self.request, f"{erfolg} {self.session_tenant.reference_label}: {self.object.display_reference}."
         )
+        if neu_vertraulich(form):
+            # Vertraulich (Issue #774): zuerst die Frage, wer die Vorlage außer dieser Person sehen darf
+            return redirect("session:paper_confidential", tenant_slug=self.session_tenant.slug, paper_id=self.object.pk)
         return redirect(self.get_success_url())
 
 
@@ -520,7 +524,7 @@ def _auswahl_des_mandanten(form: Any, tenant: Any) -> None:
         auswahl_sortieren(form.fields[feld], "name")
 
 
-class PaperCreateView(PaperBodyFormMixin, PaperNumberingFormMixin, SessionViewMixin, CreateView):
+class PaperCreateView(StufeFormMixin, PaperBodyFormMixin, PaperNumberingFormMixin, SessionViewMixin, CreateView):
     """Create a new paper."""
 
     model = SessionPaper
@@ -533,6 +537,7 @@ class PaperCreateView(PaperBodyFormMixin, PaperNumberingFormMixin, SessionViewMi
         "main_text",
         "resolution_text",
         "is_public",
+        "is_confidential",
         "date",
         "deadline",
         "main_organization",
@@ -691,7 +696,7 @@ def _gesendete_felder(form: Any) -> list[str]:
     return [name for name, feld in form.fields.items() if not feld.disabled]
 
 
-class PaperUpdateView(PaperBodyFormMixin, PaperNumberingFormMixin, SessionViewMixin, UpdateView):
+class PaperUpdateView(StufeFormMixin, PaperBodyFormMixin, PaperNumberingFormMixin, SessionViewMixin, UpdateView):
     """Update a paper."""
 
     model = SessionPaper
@@ -704,6 +709,7 @@ class PaperUpdateView(PaperBodyFormMixin, PaperNumberingFormMixin, SessionViewMi
         "main_text",
         "resolution_text",
         "is_public",
+        "is_confidential",
         "status",
         "date",
         "deadline",

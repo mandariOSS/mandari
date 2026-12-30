@@ -83,6 +83,11 @@
       "description": "Öffentliche Vorlage; nichtöffentlich nur, wenn kein öffentlicher TOP sie zeigt.",
       "type": "boolean"
     },
+    "is_confidential": {
+      "title": "Vertraulich",
+      "description": "Vertraulich: Die Vorlage sieht nur der benannte Kreis, zuerst die Person, die sie anlegt. Ohne is_public nichtöffentlich, mit is_public true 422.",
+      "type": "boolean"
+    },
     "date": {
       "title": "Datum",
       "description": "Datum der Vorlage.",

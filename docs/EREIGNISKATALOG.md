@@ -119,6 +119,8 @@ die diese Person nennen, im Journal geleert.
 | `session.circular_resolution.close` | Befehl | 1 | `apps.session` | nichtoeffentlich | Umlauf abschließen |
 | `session.circular_resolution.create` | Befehl | 1 | `apps.session` | nichtoeffentlich | Umlaufbeschluss starten |
 | `session.circular_vote.record` | Befehl | 1 | `apps.session` | nichtoeffentlich | Rücklauf erfassen |
+| `session.confidential_access.recover` | Befehl | 1 | `apps.session` | personenbezogen | Zugang zu einer vertraulichen Unterlage wiederherstellen |
+| `session.confidential_access.save` | Befehl | 1 | `apps.session` | personenbezogen | Kreis einer vertraulichen Unterlage festlegen |
 | `session.consultation.create` | Befehl | 1 | `apps.session` | nichtoeffentlich | Beratungsstation anlegen |
 | `session.consultation.delete` | Befehl | 1 | `apps.session` | nichtoeffentlich | Beratungsstation entfernen |
 | `session.consultation.forward` | Befehl | 1 | `apps.session` | nichtoeffentlich | An die nächste Station weiterleiten |
@@ -3229,6 +3231,7 @@ Beispiel 1:
 | `meeting` | ja | Zeichenkette (uuid) | Kennung der Sitzung. |
 | `name` | ja, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Betreff des Tagesordnungspunkts. |
 | `is_public` | nein | Wahrheitswert | Öffentlicher Teil der Tagesordnung. |
+| `is_confidential` | nein | Wahrheitswert | Vertraulich: Den TOP sieht nur der benannte Kreis, zuerst die Person, die ihn anlegt. Ohne is_public nichtöffentlich, mit is_public true 422. Mit vertraulicher Vorlage oder unter einem vertraulichen TOP immer vertraulich. |
 | `paper` | nein | Zeichenkette oder null (uuid) | Kennung einer freigegebenen Vorlage; null ohne Vorlage. |
 | `parent` | nein | Zeichenkette oder null (uuid) | Kennung des TOP, unter dem der Punkt steht; null für einen eigenen TOP. |
 | `requires_secrecy` | nein | Wahrheitswert | Geheimhaltungspflichtige Angelegenheit; nie öffentlich. |
@@ -3433,6 +3436,7 @@ Beispiel 1:
 | `agendaitem` | ja | Zeichenkette (uuid) | Kennung des Tagesordnungspunkts. |
 | `name` | nein, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Betreff des Tagesordnungspunkts. |
 | `is_public` | nein | Wahrheitswert | Öffentlicher Teil der Tagesordnung. |
+| `is_confidential` | nein | Wahrheitswert | Vertraulich: Den TOP sieht nur der benannte Kreis (session.confidential_access.save). Vertraulich ist nie öffentlich (422). Solange Vorlage oder Oberpunkt vertraulich sind, bleibt es auch der TOP. |
 | `paper` | nein | Zeichenkette oder null (uuid) | Kennung einer freigegebenen Vorlage; null ohne Vorlage. |
 | `parent` | nein | Zeichenkette oder null (uuid) | Kennung des TOP, unter dem der Punkt steht; null für einen eigenen TOP. |
 | `requires_secrecy` | nein | Wahrheitswert | Geheimhaltungspflichtige Angelegenheit; nie öffentlich. |
@@ -4551,6 +4555,66 @@ Beispiel 1:
 }
 ```
 
+### session.confidential_access.recover v1
+
+**Zugang zu einer vertraulichen Unterlage wiederherstellen.** Kommt niemand mehr an eine vertrauliche Unterlage, nimmt die Administration eine andere Person in den Kreis auf, ohne den Inhalt selbst zu sehen. Sich selbst aufzunehmen geht nicht (422); ist die Unterlage nicht vertraulich, 409. Mit Grund im Prüfprotokoll. Vorher bestätigt sich die Person; nie eine Anwendung in ihrem Namen. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.confidential_access.recover/v1.json`](../mandari/hub/contracts/schemas/session.confidential_access.recover/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `target_type` | ja | Code: `paper`, `agenda_item`, `file` | Vorlage, Tagesordnungspunkt oder Anlage. |
+| `target` | ja | Zeichenkette (uuid) | Kennung der vertraulichen Vorlage, des TOP oder der Anlage. |
+| `user` | ja | Zeichenkette (uuid) | Kennung des Benutzers, der in den Kreis kommt. |
+| `reason` | ja, Inhalt | Zeichenkette (höchstens 300 Zeichen) | Warum der Zugang nötig ist; steht im Prüfprotokoll. |
+
+Beispiel 1:
+
+```json
+{
+  "target_type": "paper",
+  "target": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",
+  "user": "9d0e1f2a-3b4c-4d5e-8f6a-7b8c9d0e1f2a",
+  "reason": "Bisherige Sachbearbeitung ausgeschieden"
+}
+```
+
+### session.confidential_access.save v1
+
+**Kreis einer vertraulichen Unterlage festlegen.** Die Verwaltung legt fest, wer eine vertrauliche Vorlage, einen vertraulichen TOP oder eine vertrauliche Anlage sehen darf: Personen, Rollen, Ämter und Gremien. Die Angaben ersetzen den bisherigen Kreis ganz; mindestens eine ist nötig (422), außer am TOP, der seiner Vorlage oder seinem Oberpunkt folgt. Nur wer die Unterlage selbst sieht (sonst 404) und bearbeiten darf; ist sie nicht vertraulich, 409. Nur die Person selbst, nie eine Anwendung in ihrem Namen. Recht im Mandanten: Vorlagen bearbeiten bzw. Sitzungen bearbeiten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.confidential_access.save/v1.json`](../mandari/hub/contracts/schemas/session.confidential_access.save/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `target_type` | ja | Code: `paper`, `agenda_item`, `file` | Vorlage, Tagesordnungspunkt oder Anlage. |
+| `target` | ja | Zeichenkette (uuid) | Kennung der vertraulichen Vorlage, des TOP oder der Anlage. |
+| `users` | ja | Liste aus Zeichenkette (uuid) (0 bis 500 Einträge) | Kennungen von Benutzern des Mandanten. |
+| `roles` | ja | Liste aus Zeichenkette (uuid) (0 bis 100 Einträge) | Kennungen von Rollen; es zählen Zuweisungen im ganzen Mandanten. |
+| `organizations` | ja | Liste aus Zeichenkette (uuid) (0 bis 500 Einträge) | Kennungen von Ämtern (zugeordnete Benutzer) und Gremien (Mitglieder mit laufender Besetzung und Mandatskonto). |
+
+Beispiel 1:
+
+```json
+{
+  "target_type": "paper",
+  "target": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",
+  "users": [
+    "9d0e1f2a-3b4c-4d5e-8f6a-7b8c9d0e1f2a"
+  ],
+  "roles": [],
+  "organizations": [
+    "3f6c2a1e-8b4d-4c7a-9e2f-1a5b7c9d0e3f"
+  ]
+}
+```
+
 ### session.consultation.create v1
 
 **Beratungsstation anlegen.** Die Verwaltung hängt eine Station an das Ende der Beratungsfolge einer Vorlage, schon im Entwurf. Die Zielsitzung muss eine Sitzung des Gremiums sein. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Objekts ergeben 409. Recht im Mandanten: Vorlagen bearbeiten. Handler: apps.session.
@@ -5444,6 +5508,7 @@ Beispiel 1:
 | `file` | ja | Zeichenkette (uuid) | Kennung der Anlage. |
 | `name` | nein, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Angezeigter Dateiname. |
 | `is_public` | nein | Wahrheitswert | Öffentliche Anlage; Anhänge eines Antrags bleiben nichtöffentlich. |
+| `is_confidential` | nein | Wahrheitswert | Vertraulich: Die Anlage sieht nur der benannte Kreis (session.confidential_access.save). Vertraulich ist nie öffentlich (422). |
 
 Beispiel 1:
 
@@ -5477,6 +5542,7 @@ Beispiel 2:
 | `target_type` | ja | Code: `paper`, `meeting`, `agenda_item` | Art des Ziels. |
 | `target` | ja | Zeichenkette (uuid) | Kennung von Vorlage, Sitzung oder TOP. |
 | `is_public` | nein | Wahrheitswert | Öffentliche Anlage; ohne Angabe nichtöffentlich. |
+| `is_confidential` | nein | Wahrheitswert | Vertraulich: Die Anlage sieht nur der benannte Kreis, zuerst die Person, die sie hochlädt. Mit is_public true 422. |
 | `upload` | ja, Inhalt | Objekt | Name, Größe in Bytes und SHA-256 (hexadezimal) der Datei. Die Datei selbst geht als Anlage des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data; ohne Datei 422. Geprüft werden Größe und Hash, Dateityp, Höchstgröße und Virenscan. |
 | `upload.name` | ja | Zeichenkette (höchstens 255 Zeichen) |  |
 | `upload.size` | ja | Ganzzahl (0 bis …) |  |
@@ -7526,6 +7592,7 @@ Beispiel 1:
 | `main_text` | nein, Inhalt | Zeichenkette (höchstens 1000000 Zeichen) | Sachverhalt bzw. Begründung (HTML aus dem Editor). |
 | `resolution_text` | nein, Inhalt | Zeichenkette (höchstens 200000 Zeichen) | Beschlussvorschlag (HTML aus dem Editor). |
 | `is_public` | nein | Wahrheitswert | Öffentliche Vorlage; nichtöffentlich nur, wenn kein öffentlicher TOP sie zeigt. |
+| `is_confidential` | nein | Wahrheitswert | Vertraulich: Die Vorlage sieht nur der benannte Kreis, zuerst die Person, die sie anlegt. Ohne is_public nichtöffentlich, mit is_public true 422. |
 | `date` | nein | Zeichenkette oder null (date) | Datum der Vorlage. |
 | `deadline` | nein | Zeichenkette oder null (date) | Frist der Vorlage. |
 | `main_organization` | nein | Zeichenkette oder null (uuid) | Kennung eines aktiven Gremiums. |
@@ -7679,6 +7746,7 @@ Beispiel 1:
 | `main_text` | nein, Inhalt | Zeichenkette (höchstens 1000000 Zeichen) | Sachverhalt bzw. Begründung (HTML aus dem Editor). |
 | `resolution_text` | nein, Inhalt | Zeichenkette (höchstens 200000 Zeichen) | Beschlussvorschlag (HTML aus dem Editor). |
 | `is_public` | nein | Wahrheitswert | Öffentliche Vorlage; nichtöffentlich nur, wenn kein öffentlicher TOP sie zeigt. |
+| `is_confidential` | nein | Wahrheitswert | Vertraulich: Die Vorlage und ihre TOPs sieht nur der benannte Kreis (session.confidential_access.save). Vertraulich ist nie öffentlich (422). Wird die Stufe aufgehoben, bleiben Fassungen aus der vertraulichen Zeit dem Kreis vorbehalten. |
 | `date` | nein | Zeichenkette oder null (date) | Datum der Vorlage. |
 | `deadline` | nein | Zeichenkette oder null (date) | Frist der Vorlage. |
 | `main_organization` | nein | Zeichenkette oder null (uuid) | Kennung eines aktiven Gremiums. |

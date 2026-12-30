@@ -197,7 +197,7 @@ def test_drehbuch(live_server: Any, praesentation: None, neue_seite: Any) -> Non
     zeile.locator("a[title='Bearbeiten']").click()
     verwaltung.wait_for_url(re.compile(rf"/agenda/{top.id}/edit/$"))
     wait_for_bundle(verwaltung)
-    verwaltung.uncheck("#id_is_public")
+    verwaltung.get_by_label("Sichtbarkeit").select_option("nichtoeffentlich")
     verwaltung.locator("form[method=post] button[type=submit]", has_text="Speichern").click()
     verwaltung.wait_for_url(re.compile(rf"/meetings/{top.meeting_id}/$"))
     wait_for_bundle(verwaltung)

@@ -58,7 +58,7 @@
     </table>
     {% endif %}
 
-    {% if include_non_public and agenda_non_public %}
+    {% if agenda_non_public %}
     <div class="section-title">Nichtöffentlicher Teil</div>
     <table class="agenda">
         {% for item in agenda_non_public %}

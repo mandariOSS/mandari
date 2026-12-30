@@ -89,6 +89,11 @@
       "description": "Öffentliche Vorlage; nichtöffentlich nur, wenn kein öffentlicher TOP sie zeigt.",
       "type": "boolean"
     },
+    "is_confidential": {
+      "title": "Vertraulich",
+      "description": "Vertraulich: Die Vorlage und ihre TOPs sieht nur der benannte Kreis (session.confidential_access.save). Vertraulich ist nie öffentlich (422). Wird die Stufe aufgehoben, bleiben Fassungen aus der vertraulichen Zeit dem Kreis vorbehalten.",
+      "type": "boolean"
+    },
     "date": {
       "title": "Datum",
       "description": "Datum der Vorlage.",
