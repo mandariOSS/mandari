@@ -291,6 +291,10 @@ for bereich in BEREICHE:
 # =============================================================================
 # Routen
 # =============================================================================
+#: Parameter mit fester Auswahl statt Objekt (Art eines Schreibens): Ein gültiger Wert genügt
+FESTE_WERTE: dict[str, dict[str, str]] = {"session": {"art": "einladung"}, "work": {}}
+
+
 @dataclass
 class Route:
     bereich: str
@@ -303,7 +307,8 @@ class Route:
         return [name for typ, name in self.parameter if typ == "uuid"]
 
     def url(self, werte: dict[str, str]) -> str:
-        return "/" + PARAMETER.sub(lambda m: werte[m.group(2)], self.muster)
+        alle = {**FESTE_WERTE[self.bereich], **werte}
+        return "/" + PARAMETER.sub(lambda m: alle[m.group(2)], self.muster)
 
 
 def _routen() -> list[Route]:
@@ -515,9 +520,13 @@ def _praefix(route: Route) -> str:
 
 for route in itertools.chain(ROUTEN, NACHHOLEN):
     slug_name = BEREICHE[route.bereich][0]
-    andere = [name for typ, name in route.parameter if typ != "uuid" and name != slug_name]
+    andere = [
+        name
+        for typ, name in route.parameter
+        if typ != "uuid" and name != slug_name and name not in FESTE_WERTE[route.bereich]
+    ]
     if andere:
-        # Parameter ohne Objektbezug (Format, Aktion, Token): bisher nicht befüllbar
+        # Parameter ohne Objektbezug (Format, Aktion, Token) und ohne festen Wert: bisher nicht befüllbar
         offen.append(route.muster)
         statistik["offen: weitere Parameter"] += 1
         continue
