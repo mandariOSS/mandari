@@ -333,6 +333,7 @@ def register() -> None:
         beschluesse,
         cockpit,
         dms,
+        dokumentvorlagen,
         einstellungen,
         entschaedigung,
         finanzverfahren,

@@ -48,6 +48,7 @@ DELEGIERT: dict[str, str] = {
     "work/website/views.py": "reicht an website/formulare.WebsiteFormular weiter (datei_pruefen, validate_upload)",
     "session/views/files.py": "nutzt session/services/file_service.validate_upload",
     "session/views/ablage.py": "reicht als Anlage an den Befehl session.record.upload weiter (anlagen._pruefen)",
+    "session/views/dokumentvorlagen.py": "reicht als Anlage an den Befehl session.documenttemplate.save weiter (validate_upload)",
     "session/views/vorlageneditor.py": "reicht Word-Dateien an session/services/vorlage_ausgabe.word_import weiter (validate_upload)",
 }
 

@@ -262,7 +262,7 @@ geschieht. Wann ein Teil ein eigener Dienst wird, regelt die
 | Datenbank | `postgres` / StatefulSet `mandari-postgres` | `pg_isready` | `pg_stat_statements` (DEPLOYMENT.md, „Teuerste Abfragen“) | keiner: Ausfall der Installation |
 | Cache | `redis` / StatefulSet `mandari-redis` | `ping` | – | `/health/ready/` rot; Sitzungen bleiben in der Datenbank (`cached_db`) |
 | Suchindex | `elasticsearch` / StatefulSet `mandari-elasticsearch` | `/_cluster/health`; `manage.py doctor --nur suchindex` | – | Suche über die Datenbank (langsamer); Helm `elasticsearch.enabled=false` setzt `HEALTH_READY_OPTIONAL=elasticsearch` |
-| PDF (optional) | `gotenberg`, Profil `pdf` / `mandari-gotenberg` (`gotenberg.enabled`) | `/health` | – | PDF über xhtml2pdf wie vor #1584 (ohne `GOTENBERG_URL` oder bei Fehler von selbst) |
+| PDF (optional) | `gotenberg`, Profil `pdf` / `mandari-gotenberg` (`gotenberg.enabled`) | `/health` | – | PDF über xhtml2pdf wie vor #1584 (ohne `GOTENBERG_URL` oder bei Fehler von selbst); Word-Hausvorlagen gelten dann nur für die Ausgabe in Word |
 | Website (optional) | `website` / `mandari-website` | `/health/` an Port 8001 | – | Marketing-Seiten fehlen, die Anwendung läuft |
 | Sicherung | Host-Cron mit `backup.sh` / Deployment `mandari-backup` | Compose: `backup.sh --verify`; Helm: Bereitschaft des Pods (nicht bereit, wenn die letzte gelungene Sicherung älter als 26 Stunden ist), Protokoll mit `kubectl logs deploy/mandari-backup` | – | keine neue Sicherung; die Anwendung läuft weiter |
 

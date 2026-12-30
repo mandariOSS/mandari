@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.documenttemplate.save:v1",
+  "title": "Word-Hausvorlage hinterlegen",
+  "description": "Eine Word-Datei (.docx) mit Platzhaltern in geschweiften Klammern wird zum Layout von Einladung, Niederschrift oder Beschlussauszug einer Körperschaft; sie ersetzt die bisherige. Unbekannte oder fehlende Platzhalter, Makros, eingebettete Dateien, verknüpfte Bilder, Kommentare und nachverfolgte Änderungen lehnt der Befehl mit 422 ab, jeder Grund als Satz in detail. Die Quittung nennt in data.warnings, wie viele empfohlene Platzhalter fehlen. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "upload"
+  ],
+  "properties": {
+    "kind": {
+      "title": "Dokument",
+      "description": "Einladung, Niederschrift oder Beschlussauszug.",
+      "type": "string",
+      "enum": [
+        "invitation",
+        "protocol",
+        "resolution_extract"
+      ]
+    },
+    "body": {
+      "title": "Körperschaft",
+      "description": "Kennung der Körperschaft, deren Gremien die Vorlage gilt; ohne Angabe die Standardkörperschaft.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "upload": {
+      "title": "Word-Datei",
+      "description": "Name, Größe in Bytes und SHA-256 (hexadezimal) der Datei. Die Datei selbst geht als Anlage des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data; ohne Datei 422. Geprüft werden Größe und Hash, Dateityp, Höchstgröße und Virenscan.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "size",
+        "sha256"
+      ],
+      "x-content": true,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "kind": "invitation",
+      "upload": {
+        "name": "Einladung Musterstadt.docx",
+        "size": 48213,
+        "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+      }
+    }
+  ]
+}

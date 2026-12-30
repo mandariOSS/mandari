@@ -35,6 +35,7 @@ from ..befehle import ausfuehren, beschluesse
 from ..models import SessionAgendaItem, SessionMeeting, SessionOrganization
 from ..permissions import SessionViewMixin
 from ..services import resolution_service
+from .dokumentvorlagen import dokument, will_word
 from .nexturl import safe_next_url
 
 
@@ -198,7 +199,7 @@ class ResolutionBatchView(SessionViewMixin, View):
 
 
 class ResolutionMeetingPdfView(SessionViewMixin, TemplateView):
-    """Sammel-PDF: alle Beschlussauszüge einer Sitzung in einem Lauf."""
+    """Alle Beschlussauszüge einer Sitzung in einem PDF, mit ``?format=word`` in einer Word-Datei (Issue #1902)."""
 
     permission_required = "view_meetings"
 
@@ -220,9 +221,9 @@ class ResolutionMeetingPdfView(SessionViewMixin, TemplateView):
                 meeting_id=meeting.id,
             )
 
-        pdf_bytes = resolution_service.build_extract_pdf(
-            items, internal=include_np, permissions=self.session_permissions
-        )
+        word = will_word(request)
+        erzeugen = resolution_service.build_extract_docx if word else resolution_service.build_extract_pdf
+        daten = erzeugen(items, internal=include_np, permissions=self.session_permissions)
         # Nichtöffentliche Beschlüsse im Dokument: Abruf protokollieren (Issue #221)
         if not meeting.is_public or any(not i.is_public for i in items):
             audit.log_read(
@@ -231,15 +232,15 @@ class ResolutionMeetingPdfView(SessionViewMixin, TemplateView):
                 tenant=self.session_tenant,
                 user=self.session_user,
                 action="download",
-                changes={"dokument": "Beschlussauszüge mit nichtöffentlichen Beschlüssen (PDF)"},
+                changes={
+                    "dokument": f"Beschlussauszüge mit nichtöffentlichen Beschlüssen ({'Word' if word else 'PDF'})"
+                },
             )
-        response = HttpResponse(pdf_bytes, content_type="application/pdf")
-        response["Content-Disposition"] = 'attachment; filename="beschlussauszuege.pdf"'
-        return response
+        return dokument(daten, "beschlussauszuege", word=word)
 
 
 class ResolutionExtractPdfView(SessionViewMixin, TemplateView):
-    """Beschlussauszug-PDF für einen einzelnen TOP."""
+    """Beschlussauszug für einen einzelnen TOP: PDF, mit ``?format=word`` als Word-Datei (Issue #1902)."""
 
     permission_required = "view_meetings"
 
@@ -254,9 +255,9 @@ class ResolutionExtractPdfView(SessionViewMixin, TemplateView):
             )
         # Vertraulicher TOP: Wer ihn sieht (benannter Kreis), sieht auch seinen nichtöffentlichen Beschlusstext
         include_np = item.is_confidential or self.session_permissions.sieht_noe_sitzung(item.meeting)
-        pdf_bytes = resolution_service.build_extract_pdf(
-            [item], internal=include_np, permissions=self.session_permissions
-        )
+        word = will_word(request)
+        erzeugen = resolution_service.build_extract_docx if word else resolution_service.build_extract_pdf
+        daten = erzeugen([item], internal=include_np, permissions=self.session_permissions)
         # Beschlussauszug eines nichtöffentlichen TOP: Abruf protokollieren (Issue #221)
         if not item.is_public or not item.meeting.is_public:
             audit.log_read(
@@ -265,11 +266,9 @@ class ResolutionExtractPdfView(SessionViewMixin, TemplateView):
                 tenant=self.session_tenant,
                 user=self.session_user,
                 action="download",
-                changes={"dokument": "Beschlussauszug, nichtöffentlicher TOP (PDF)"},
+                changes={"dokument": f"Beschlussauszug, nichtöffentlicher TOP ({'Word' if word else 'PDF'})"},
             )
-        response = HttpResponse(pdf_bytes, content_type="application/pdf")
-        response["Content-Disposition"] = 'attachment; filename="beschlussauszug.pdf"'
-        return response
+        return dokument(daten, "beschlussauszug", word=word)
 
 
 class ResolutionForwardingCreateView(SessionViewMixin, View):

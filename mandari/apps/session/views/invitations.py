@@ -23,6 +23,7 @@ from ..befehle import ausfuehren, ladung
 from ..models import SessionInvitationDispatch, SessionMeeting
 from ..permissions import SessionViewMixin
 from ..services import invitation_service
+from .dokumentvorlagen import dokument, will_word
 
 #: Versandarten des Formulars mit ihrem Namen in den Meldungen (wie ``get_dispatch_type_display``)
 VERSANDARTEN = {
@@ -132,7 +133,7 @@ class MeetingInvitationView(SessionViewMixin, TemplateView):
 
 class MeetingAgendaPdfView(SessionViewMixin, TemplateView):
     """
-    Einladungs-PDF mit Tagesordnung herunterladen.
+    Einladung mit Tagesordnung herunterladen: PDF, mit ``?format=word`` als Word-Datei (Issue #1902).
 
     Ö/NÖ: Die vollständige Variante (inkl. NÖ-Teil) erhalten nur Nutzer
     mit view_non_public_meetings; alle anderen die Ö-Fassung.
@@ -153,14 +154,15 @@ class MeetingAgendaPdfView(SessionViewMixin, TemplateView):
             and self.has_permission("edit_meetings")
         )
         supplementary = request.GET.get("variante") == "nachtrag"
-        pdf_bytes = invitation_service.build_agenda_pdf(
+        word = will_word(request)
+        erzeugen = invitation_service.build_agenda_docx if word else invitation_service.build_agenda_pdf
+        daten = erzeugen(
             meeting,
             include_non_public=include_np,
             supplementary_only=supplementary,
             permissions=self.session_permissions,
             include_remote_access=include_remote_access,
         )
-        filename = "nachtrags-tagesordnung.pdf" if supplementary else "einladung-tagesordnung.pdf"
         # Vollständige Fassung mit nichtöffentlichem Teil (Issue #221) bzw. mit Zugangsweg: Abruf protokollieren
         with_np = include_np and (not meeting.is_public or meeting.agenda_items.filter(is_public=False).exists())
         if with_np or include_remote_access:
@@ -180,11 +182,9 @@ class MeetingAgendaPdfView(SessionViewMixin, TemplateView):
                 tenant=self.session_tenant,
                 user=self.session_user,
                 action="download",
-                changes={"dokument": f"Tagesordnung mit {' und '.join(parts)} (PDF)"},
+                changes={"dokument": f"Tagesordnung mit {' und '.join(parts)} ({'Word' if word else 'PDF'})"},
             )
-        response = HttpResponse(pdf_bytes, content_type="application/pdf")
-        response["Content-Disposition"] = f'attachment; filename="{filename}"'
-        return response
+        return dokument(daten, "nachtrags-tagesordnung" if supplementary else "einladung-tagesordnung", word=word)
 
 
 class MeetingIcsView(SessionViewMixin, TemplateView):

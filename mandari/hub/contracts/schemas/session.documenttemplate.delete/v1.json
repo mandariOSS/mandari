@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.documenttemplate.delete:v1",
+  "title": "Word-Hausvorlage entfernen",
+  "description": "Die eigene Word-Vorlage eines Dokuments wird entfernt; danach gilt wieder das Layout von mandari. Ohne hinterlegte Vorlage 404. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind"
+  ],
+  "properties": {
+    "kind": {
+      "title": "Dokument",
+      "description": "Einladung, Niederschrift oder Beschlussauszug.",
+      "type": "string",
+      "enum": [
+        "invitation",
+        "protocol",
+        "resolution_extract"
+      ]
+    },
+    "body": {
+      "title": "Körperschaft",
+      "description": "Kennung der Körperschaft, deren Gremien die Vorlage gilt; ohne Angabe die Standardkörperschaft.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "kind": "invitation"
+    }
+  ]
+}

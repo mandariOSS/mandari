@@ -120,9 +120,9 @@ Austausch an.
 
         <c-rahmen.abschnitt titel="Vorschau" titel_id="vorschau-titel">
             <ul class="mt-2 space-y-1.5 text-sm">
-                <li><c-ui.textlink href="{% url 'session:meeting_agenda_pdf' tenant_slug=tenant_slug meeting_id=meeting.id %}" class="inline-flex items-center gap-1.5"><i data-lucide="file-down" class="w-4 h-4" aria-hidden="true"></i>Einladungs-PDF herunterladen</c-ui.textlink></li>
+                <li class="flex flex-wrap items-center gap-x-1.5"><c-ui.textlink href="{% url 'session:meeting_agenda_pdf' tenant_slug=tenant_slug meeting_id=meeting.id %}" class="inline-flex items-center gap-1.5"><i data-lucide="file-down" class="w-4 h-4" aria-hidden="true"></i>Einladung als PDF</c-ui.textlink><span aria-hidden="true">·</span><c-ui.textlink href="{% url 'session:meeting_agenda_pdf' tenant_slug=tenant_slug meeting_id=meeting.id %}?format=word" class="inline-flex items-center min-h-6" aria-label="Einladung als Word-Datei">Word</c-ui.textlink></li>
                 {% if supplementary_count %}
-                <li><c-ui.textlink href="{% url 'session:meeting_agenda_pdf' tenant_slug=tenant_slug meeting_id=meeting.id %}?variante=nachtrag" class="inline-flex items-center gap-1.5"><i data-lucide="file-plus" class="w-4 h-4" aria-hidden="true"></i>Nachtrags-PDF herunterladen</c-ui.textlink></li>
+                <li class="flex flex-wrap items-center gap-x-1.5"><c-ui.textlink href="{% url 'session:meeting_agenda_pdf' tenant_slug=tenant_slug meeting_id=meeting.id %}?variante=nachtrag" class="inline-flex items-center gap-1.5"><i data-lucide="file-plus" class="w-4 h-4" aria-hidden="true"></i>Nachtrag als PDF</c-ui.textlink><span aria-hidden="true">·</span><c-ui.textlink href="{% url 'session:meeting_agenda_pdf' tenant_slug=tenant_slug meeting_id=meeting.id %}?variante=nachtrag&amp;format=word" class="inline-flex items-center min-h-6" aria-label="Nachtrag als Word-Datei">Word</c-ui.textlink></li>
                 {% endif %}
                 <li><c-ui.textlink href="{% url 'session:meeting_ics' tenant_slug=tenant_slug meeting_id=meeting.id %}" class="inline-flex items-center gap-1.5"><i data-lucide="calendar-plus" class="w-4 h-4" aria-hidden="true"></i>ICS-Kalenderdatei</c-ui.textlink></li>
             </ul>

@@ -125,6 +125,7 @@ UNTERSEITEN: dict[str, str] = {
     "portal_publication_end": "uebersicht",
     "settings_paper_kind": "vorlagenarten",
     "settings_house_template": "hausvorlagen",
+    "settings_document_template": "hausvorlagen",
 }
 
 _SEITEN: dict[str, tuple[Reiter, Seite]] = {s.key: (r, s) for r in REITER for s in r.seiten}

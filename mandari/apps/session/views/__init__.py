@@ -43,6 +43,7 @@ from .attendance import (
     AttendanceDisruptionAddView,
     AttendanceDisruptionUpdateView,
     AttendanceGenerateView,
+    AttendanceListPdfView,
 )
 from .audit import (
     AuditLogExportView,
@@ -308,6 +309,7 @@ __all__ = [
     "AttendanceDisruptionAddView",
     "AttendanceDisruptionUpdateView",
     "AttendanceGenerateView",
+    "AttendanceListPdfView",
     "AttendanceUpdateView",
     "AuditLogExportView",
     "AuditLogListView",
