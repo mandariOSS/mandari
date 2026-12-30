@@ -55,7 +55,15 @@ nur_lesen.
 <section aria-labelledby="e-vors" id="einst-vorschlaege" {% include "work/organization/neu/_sofort.html" with felder=felder.vorschlaege %}>
     <h2 id="e-vors">Vorlagen aus dem Ratsinformationssystem</h2>
     <div class="fs-schalter-zeile">{% include "work/organization/neu/_schalter.html" with name="ris_proposals" id="id_ris_proposals" label="Vorlagen automatisch vorschlagen" an=faction_settings.ris_proposals hilfe="e-vors-h" %}</div>
-    <p id="e-vors-h">Kommt eine Vorlage in eines Ihrer Gremien, schlägt Work sie für die nächste Fraktionssitzung davor vor. Wer Tagesordnungspunkte genehmigt, nimmt sie auf oder lehnt sie ab. Es zählen die Gremien, die Sie den Mitgliedern zugeordnet haben oder in denen sie laut Ratsinformationssystem sitzen, sonst alle. Standard: an.</p>
+    <p id="e-vors-h">Kommt eine Vorlage in eines Ihrer Gremien, schlägt Work sie für die nächste Fraktionssitzung davor vor. Wer Tagesordnungspunkte genehmigt, nimmt sie auf oder lehnt sie ab. Es zählen die Gremien, die Sie den Mitgliedern zugeordnet haben oder in denen sie laut Ratsinformationssystem sitzen, sonst alle.</p>
+    <div class="fs-schalter-zeile">{% include "work/organization/neu/_schalter.html" with name="auto_position_tasks" id="id_auto_position_tasks" label="Zuständige bestimmen" an=faction_settings.auto_position_tasks hilfe="e-vors-zust" %}</div>
+    <p class="fs-meta fs-einst-zusatz" id="e-vors-zust">Aufgenommene Vorlagen bekommt ein Mitglied aus dem Gremium als Aufgabe „Position vorschlagen“, fällig am Tag vor der Fraktionssitzung. Sitzt dort niemand von Ihnen, übernimmt der Vorstand.</p>
+    <div class="fs-schalter-zeile">{% include "work/organization/neu/_schalter.html" with name="auto_speech_tasks" id="id_auto_speech_tasks" label="Aufgabe für Reden anlegen" an=faction_settings.auto_speech_tasks hilfe="e-vors-rede" %}</div>
+    <p class="fs-meta fs-einst-zusatz" id="e-vors-rede">Wer laut Sitzungsvorbereitung redet, bekommt die Aufgabe „Rede vorbereiten“.</p>
+    <div class="fs-schalter-zeile">{% include "work/organization/neu/_schalter.html" with name="carry_positions" id="id_carry_positions" label="Position ins nächste Gremium mitnehmen" an=faction_settings.carry_positions hilfe="e-vors-weg" %}</div>
+    <p class="fs-meta fs-einst-zusatz" id="e-vors-weg">Kommt die Vorlage nach dem Ausschuss in den Rat, schlägt die Vorbereitung dort Ihre bisherige Position vor. Gibt es eine neue Fassung oder hat das Gremium anders entschieden, kommt die Vorlage noch einmal in die Fraktionssitzung.</p>
+    <div class="fs-schalter-zeile">{% include "work/organization/neu/_schalter.html" with name="ris_outcomes" id="id_ris_outcomes" label="Ergebnisse übernehmen" an=faction_settings.ris_outcomes hilfe="e-vors-erg" %}</div>
+    <p class="fs-meta fs-einst-zusatz" id="e-vors-erg">Veröffentlichte Ergebnisse stehen in der Sitzungsvorbereitung, eigene Einträge bleiben. Weicht ein Ergebnis von Ihrer Position ab, bekommen die Zuständigen Bescheid. Alles Standard: an.</p>
 </section>
 
 <section aria-labelledby="e-prot" id="einst-protokoll" {% include "work/organization/neu/_sofort.html" with felder=felder.protokoll %}>

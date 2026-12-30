@@ -107,7 +107,8 @@ def test_nur_fragmente_aus_der_hervorhebung_auch_wenn_die_quelle_den_text_enthae
 def test_work_suche_zeigt_den_treffer_ohne_volltext(
     org: Any, make_member: Any, client_for: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(search_service, "ElasticsearchService", lambda: _dienst()[0])
+    # Den Dienst ersetzen, nicht seine Klasse: Ein früherer Test im selben Prozess kann ihn schon angelegt haben
+    monkeypatch.setattr(search_service, "get_search_service", lambda: _dienst()[0])
     source = OParlSource.objects.create(name="Test-RIS", url="https://ris.example.org/system")
     org.body = OParlBody.objects.create(external_id="https://ris.example.org/body/1", source=source, name="Stadt")
     org.save(update_fields=["body"])

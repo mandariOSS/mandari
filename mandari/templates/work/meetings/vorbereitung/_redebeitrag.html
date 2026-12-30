@@ -4,8 +4,15 @@ Eigener Redebeitrag zum TOP. Mit Recht auf Dokumente (#1861) ist der Hauptweg �
 Vorbereitung, _dialoge.html) und hier schreibgeschützt gezeigt (nach dem Schließen neu geladen); ebenso ein vorhandenes
 Dokument verknüpfen. „Hier kurz
 notieren“ und ohne Recht auf Dokumente: Editor in der Vorbereitung (TipTap über window.MandariEditor). Titel, Dauer,
-Teilen mit der Organisation, Teleprompter, Löschen; darunter geteilte Redebeiträge anderer.
+Teilen mit der Organisation, Teleprompter, Löschen; darunter geteilte Redebeiträge anderer. Oben steht, wer im Gremium
+redet: Die Person bekommt die Aufgabe „Rede vorbereiten“ (#1839).
 {% endcomment %}
+<label class="vb-redner">Es redet
+    <select class="wf-eingabe wf-auswahl" id="redner-auswahl" x-model="selectedItem.speaker" @change="rednerGeaendert()">
+        <option value="">Noch niemand</option>
+        {% for person in redner %}<option value="{{ person.id }}">{{ person.name }}</option>{% endfor %}
+    </select>
+</label>
 <div class="vb-rede-start" x-show="redeStart">
     <p class="vb-feldname">Redebeitrag zu diesem TOP</p>
     <p class="vb-rede-start-text">Als Dokument schreiben Sie mit dem vollen Editor im Fenster; der Redebeitrag liegt

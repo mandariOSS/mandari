@@ -197,6 +197,16 @@ def vorschlaege_aus_dem_ris_task(organization_id: str) -> int:
     return len(abgleichen(organization).vorgeschlagen) if organization is not None else 0
 
 
+@task()
+def positionsaufgaben_task(organization_id: str, item_ids: list[str]) -> int:
+    """Aufgaben „Position vorschlagen“ zu angenommenen Vorschlägen aus dem RIS anlegen (Issue #1839); wiederholbar."""
+    from apps.tenants.models import Organization
+    from apps.work.durchlauf.zustaendigkeit import aufgaben_anlegen
+
+    organization = Organization.objects.filter(pk=organization_id, is_active=True).first()
+    return len(aufgaben_anlegen(organization, item_ids)) if organization is not None else 0
+
+
 class ExportBusyError(Exception):
     """Ein anderer Versuch hat den Export gerade begonnen; der Runner versucht es später erneut."""
 

@@ -728,7 +728,7 @@ def load_preparation_data(organization: Organization, membership: Membership, me
         pos.agenda_item_id: pos
         for pos in AgendaItemPosition.objects.filter(
             organization=organization, agenda_item__in=agenda_items
-        ).select_related("agenda_item", "set_by", "set_by__user")
+        ).select_related("organization", "agenda_item", "set_by__user", "speaker", "carried_from__agenda_item__meeting")
     }
     private_notes_by_item = {
         note.agenda_item_id: note

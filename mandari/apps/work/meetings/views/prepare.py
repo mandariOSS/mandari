@@ -93,6 +93,7 @@ class MeetingPrepareView(WorkViewMixin, TemplateView):
             darf_anlegen=self.has_permission("tasks.create"),
         )
         # Redebeitrag als Dokument im Dokumenteditor (#1861): nur mit dem Recht, Dokumente anzulegen
+        context["redner"] = vorbereitung.redner(self.organization)
         context["rede_config"] = {"darfDokument": self.has_permission("motions.create")}
         return context
 

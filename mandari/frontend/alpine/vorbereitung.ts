@@ -15,6 +15,8 @@
  *   `{{ rede_config|json_script:"vorbereitung-rede" }}`)
  * - Aufgaben aus dem TOP (Liste, Anlegen, Abhaken über das Aufgabenboard;
  *   `{{ aufgaben_config|json_script:"vorbereitung-aufgaben" }}`)
+ * - Weg der Vorlage durch die Gremien (#1839): Position der letzten Beratung übernehmen, abweichendes Ergebnis bestätigen,
+ *   „Es redet“ (Aufgabe „Rede vorbereiten“)
  * - Leiste unten: Position, voriger und nächster TOP, Stand der Vorbereitung
  * - Tagesordnung als Schublade bzw. Blatt, Unterlagen und Position als Blatt am Handy
  * - Sprungmarke `#top-<id>` in der Adresse (Neuladen bleibt beim TOP)
@@ -29,6 +31,7 @@ import { readJsonScript } from '../js/json-script'
 import { type BlattZustand, PdfBlatt } from './pdf-blatt'
 import {
   EIGENE_POSITION,
+  type PositionsStand,
   type PreparedFile,
   type PreparedItem,
   preparationApp,
@@ -322,6 +325,7 @@ export function vorbereitung() {
     reiter: (gespeicherterReiter && reiterListe.includes(gespeicherterReiter)
       ? gespeicherterReiter
       : 'notiz') as Reiter,
+    durchlaufSendet: false,
     aufgabenConfig,
     aufgaben: [] as Aufgabe[],
     aufgabenLaden: false,
@@ -1010,6 +1014,50 @@ export function vorbereitung() {
       void this.$nextTick(() => {
         auswahl.parentElement?.querySelector<HTMLInputElement>('input[data-eigene-position]')?.focus()
       })
+    },
+
+    // ---------- Weg der Vorlage durch die Gremien (#1839) ----------
+    get vorschlagBegruendung(): string {
+      const text = this.selectedItem?.carried?.reasoning.trim() || ''
+      return text ? `. „${text.length > 200 ? `${text.slice(0, 200).trimEnd()} …` : text}“` : ''
+    },
+    get ergebnisHerkunft(): string {
+      return this.selectedItem?.outcomeSource === 'ris' ? 'aus dem Ratsinformationssystem' : 'nach der Sitzung'
+    },
+    get ergebnisText(): string {
+      return this.outcomeLabels[this.selectedItem?.outcome || ''] || ''
+    },
+    /**
+     * Vorschlag übernehmen oder verwerfen bzw. abweichendes Ergebnis bestätigen. „Übernehmen“ bringt auch die eigenen
+     * Redenotizen mit; ein hier schon geschriebener Redetext bleibt.
+     */
+    async durchlaufEntscheiden(aktion: 'uebernehmen' | 'verwerfen' | 'kenntnis'): Promise<void> {
+      const item = this.selectedItem
+      if (!item || this.durchlaufSendet) return
+      this.durchlaufSendet = true
+      try {
+        // Eben Getipptes (etwa die Begründung) geht vor: erst sichern, dann entscheiden
+        await this.speichernAbwarten()
+        const url = `${meetingsBasis}/${this.meetingId}/position/${item.id}/${aktion}/`
+        const daten = (await this.apiSave(url)) as
+          | (PositionsStand & { speech?: { content: string; title: string; estimated_duration: number } })
+          | null
+        if (!daten) return
+        this.positionAnwenden(item, daten)
+        if (aktion !== 'uebernehmen' || !daten.speech?.content || item.hasSpeechNote) return
+        item.hasSpeechNote = true
+        item.speechTitle = daten.speech.title
+        item.speechContent = daten.speech.content
+        item.speechDuration = daten.speech.estimated_duration
+        if (this.selectedItemId === item.id) this.applyEditorContent(daten.speech.content)
+      } finally {
+        this.durchlaufSendet = false
+      }
+    },
+    /** „Es redet“ geändert: Die Person bekommt die Aufgabe „Rede vorbereiten“ */
+    rednerGeaendert(): void {
+      const item = this.selectedItem
+      if (item) void this.savePositionFields(item, { speaker: item.speaker })
     },
 
     endgueltigSetzen(): void {

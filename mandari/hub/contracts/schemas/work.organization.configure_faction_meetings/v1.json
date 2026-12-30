@@ -22,6 +22,9 @@
           "agenda_reminder_hours",
           "auto_create_approval_item",
           "auto_lock_protocol_on_complete",
+          "auto_position_tasks",
+          "auto_speech_tasks",
+          "carry_positions",
           "first_agenda_description",
           "first_agenda_title_no_previous",
           "first_agenda_title_with_previous",
@@ -37,6 +40,7 @@
           "publish_protocols",
           "quorum_rule",
           "require_protocol_approval",
+          "ris_outcomes",
           "ris_proposals"
         ]
       }
@@ -166,6 +170,26 @@
     "ris_proposals": {
       "title": "Vorlagen automatisch vorschlagen",
       "description": "Vorlagen aus den Gremien der Fraktion als Vorschläge in die nächste Fraktionssitzung legen. Fehlt das Feld ohne fields, bleibt die Einstellung.",
+      "type": "boolean"
+    },
+    "auto_position_tasks": {
+      "title": "Zuständige bestimmen",
+      "description": "Zu angenommenen Vorschlägen aus dem RIS die Aufgabe „Position vorschlagen“ an Mitglieder des beratenden Gremiums geben. Fehlt das Feld ohne fields, bleibt die Einstellung.",
+      "type": "boolean"
+    },
+    "auto_speech_tasks": {
+      "title": "Aufgabe für Reden anlegen",
+      "description": "Wer laut Vorbereitung redet, bekommt die Aufgabe „Rede vorbereiten“. Fehlt das Feld ohne fields, bleibt die Einstellung.",
+      "type": "boolean"
+    },
+    "carry_positions": {
+      "title": "Position ins nächste Gremium mitnehmen",
+      "description": "Die Position der letzten Beratung am TOP des nächsten Gremiums vorschlagen. Fehlt das Feld ohne fields, bleibt die Einstellung.",
+      "type": "boolean"
+    },
+    "ris_outcomes": {
+      "title": "Ergebnisse übernehmen",
+      "description": "Ergebnisse aus dem RIS an die Positionen setzen und auf Abweichungen hinweisen. Fehlt das Feld ohne fields, bleibt die Einstellung.",
       "type": "boolean"
     }
   },

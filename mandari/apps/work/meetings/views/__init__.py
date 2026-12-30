@@ -22,6 +22,7 @@ from ..serializers import (
 from .api_agenda import (
     AgendaNotesAPIView,
     AgendaPositionAPIView,
+    AgendaPositionEntscheidungView,
     AgendaVerlaufAPIView,
     PrivateNoteAPIView,
     SpeechDocumentAPIView,
@@ -58,6 +59,7 @@ from .teleprompter import (
 __all__ = [
     "AgendaNotesAPIView",
     "AgendaPositionAPIView",
+    "AgendaPositionEntscheidungView",
     "AgendaTasksAPIView",
     "AgendaVerlaufAPIView",
     "FileAnnotationAPIView",

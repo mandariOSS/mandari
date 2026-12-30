@@ -18321,6 +18321,237 @@
         ]
       }
     },
+    "/api/mandari/v1/work/{mandant}/befehle/work.agenda_item_position.acknowledge_outcome/v1": {
+      "post": {
+        "operationId": "befehl_work_agenda_item_position_acknowledge_outcome_v1",
+        "summary": "Abweichendes Ergebnis zur Kenntnis nehmen",
+        "description": "Bestätigt den Hinweis, dass das Ergebnis aus dem RIS von der Position der Organisation abweicht; Position und Ergebnis bleiben. Ohne offenen Hinweis 422. Recht in der Organisation: Sitzungen vorbereiten. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung der Position. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.agenda_item_position.acknowledge_outcome",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.work"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.agenda_item_position.acknowledge_outcome.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/work/{mandant}/befehle/work.agenda_item_position.adopt_previous/v1": {
+      "post": {
+        "operationId": "befehl_work_agenda_item_position_adopt_previous_v1",
+        "summary": "Position aus der letzten Beratung übernehmen",
+        "description": "Trägt die vorgeschlagene Position aus der letzten Beratung derselben Vorlage ein, mit Begründung und Redenotizen; schon vorhandene Texte bleiben. Ohne offenen Vorschlag 422. Recht in der Organisation: Sitzungen vorbereiten. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung der Position. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.agenda_item_position.adopt_previous",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.work"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.agenda_item_position.adopt_previous.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/work/{mandant}/befehle/work.agenda_item_position.dismiss_previous/v1": {
+      "post": {
+        "operationId": "befehl_work_agenda_item_position_dismiss_previous_v1",
+        "summary": "Position aus der letzten Beratung verwerfen",
+        "description": "Lehnt die vorgeschlagene Position aus der letzten Beratung derselben Vorlage ab; die Position des TOPs bleibt offen. Ohne offenen Vorschlag 422. Recht in der Organisation: Sitzungen vorbereiten. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung der Position. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.agenda_item_position.dismiss_previous",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.work"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.agenda_item_position.dismiss_previous.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
     "/api/mandari/v1/work/{mandant}/befehle/work.agenda_item_position.save/v1": {
       "post": {
         "operationId": "befehl_work_agenda_item_position_save_v1",
@@ -73897,6 +74128,81 @@
           }
         ]
       },
+      "befehl.work.agenda_item_position.acknowledge_outcome.v1": {
+        "title": "Abweichendes Ergebnis zur Kenntnis nehmen",
+        "description": "Bestätigt den Hinweis, dass das Ergebnis aus dem RIS von der Position der Organisation abweicht; Position und Ergebnis bleiben. Ohne offenen Hinweis 422. Recht in der Organisation: Sitzungen vorbereiten. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung der Position. Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "nichtoeffentlich",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "agenda_item"
+        ],
+        "properties": {
+          "agenda_item": {
+            "title": "TOP",
+            "description": "Kennung des Tagesordnungspunkts im RIS.",
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "examples": [
+          {
+            "agenda_item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d"
+          }
+        ]
+      },
+      "befehl.work.agenda_item_position.adopt_previous.v1": {
+        "title": "Position aus der letzten Beratung übernehmen",
+        "description": "Trägt die vorgeschlagene Position aus der letzten Beratung derselben Vorlage ein, mit Begründung und Redenotizen; schon vorhandene Texte bleiben. Ohne offenen Vorschlag 422. Recht in der Organisation: Sitzungen vorbereiten. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung der Position. Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "nichtoeffentlich",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "agenda_item"
+        ],
+        "properties": {
+          "agenda_item": {
+            "title": "TOP",
+            "description": "Kennung des Tagesordnungspunkts im RIS.",
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "examples": [
+          {
+            "agenda_item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d"
+          }
+        ]
+      },
+      "befehl.work.agenda_item_position.dismiss_previous.v1": {
+        "title": "Position aus der letzten Beratung verwerfen",
+        "description": "Lehnt die vorgeschlagene Position aus der letzten Beratung derselben Vorlage ab; die Position des TOPs bleibt offen. Ohne offenen Vorschlag 422. Recht in der Organisation: Sitzungen vorbereiten. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung der Position. Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "nichtoeffentlich",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "agenda_item"
+        ],
+        "properties": {
+          "agenda_item": {
+            "title": "TOP",
+            "description": "Kennung des Tagesordnungspunkts im RIS.",
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "examples": [
+          {
+            "agenda_item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d"
+          }
+        ]
+      },
       "befehl.work.agenda_item_position.save.v1": {
         "title": "Position zu einem TOP speichern",
         "description": "Speichert die Position der Organisation zu einem TOP (eine je Organisation und TOP); geändert werden nur die genannten Felder. Die erste inhaltliche Angabe legt die Vorbereitung der Sitzung an. Recht in der Organisation: Sitzungen vorbereiten. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung der Position. Handler: apps.work.",
@@ -73952,7 +74258,7 @@
           },
           "outcome": {
             "title": "Ergebnis",
-            "description": "Ergebnis der Beratung; leer, solange es keines gibt.",
+            "description": "Ergebnis der Beratung; leer, solange es keines gibt. Ein hier eingetragenes geht dem Ergebnis aus dem RIS vor.",
             "type": "string",
             "enum": [
               "",
@@ -73961,8 +74267,18 @@
               "rejected",
               "referred",
               "deferred",
-              "noted"
+              "noted",
+              "withdrawn"
             ]
+          },
+          "speaker": {
+            "title": "Es redet",
+            "description": "Kennung der Mitgliedschaft, die im Gremium redet, oder null. Die Person bekommt die Aufgabe „Rede vorbereiten“, wenn die Organisation das eingeschaltet hat.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           }
         },
         "examples": [
@@ -82653,6 +82969,9 @@
                 "agenda_reminder_hours",
                 "auto_create_approval_item",
                 "auto_lock_protocol_on_complete",
+                "auto_position_tasks",
+                "auto_speech_tasks",
+                "carry_positions",
                 "first_agenda_description",
                 "first_agenda_title_no_previous",
                 "first_agenda_title_with_previous",
@@ -82668,6 +82987,7 @@
                 "publish_protocols",
                 "quorum_rule",
                 "require_protocol_approval",
+                "ris_outcomes",
                 "ris_proposals"
               ]
             }
@@ -82797,6 +83117,26 @@
           "ris_proposals": {
             "title": "Vorlagen automatisch vorschlagen",
             "description": "Vorlagen aus den Gremien der Fraktion als Vorschläge in die nächste Fraktionssitzung legen. Fehlt das Feld ohne fields, bleibt die Einstellung.",
+            "type": "boolean"
+          },
+          "auto_position_tasks": {
+            "title": "Zuständige bestimmen",
+            "description": "Zu angenommenen Vorschlägen aus dem RIS die Aufgabe „Position vorschlagen“ an Mitglieder des beratenden Gremiums geben. Fehlt das Feld ohne fields, bleibt die Einstellung.",
+            "type": "boolean"
+          },
+          "auto_speech_tasks": {
+            "title": "Aufgabe für Reden anlegen",
+            "description": "Wer laut Vorbereitung redet, bekommt die Aufgabe „Rede vorbereiten“. Fehlt das Feld ohne fields, bleibt die Einstellung.",
+            "type": "boolean"
+          },
+          "carry_positions": {
+            "title": "Position ins nächste Gremium mitnehmen",
+            "description": "Die Position der letzten Beratung am TOP des nächsten Gremiums vorschlagen. Fehlt das Feld ohne fields, bleibt die Einstellung.",
+            "type": "boolean"
+          },
+          "ris_outcomes": {
+            "title": "Ergebnisse übernehmen",
+            "description": "Ergebnisse aus dem RIS an die Positionen setzen und auf Abweichungen hinweisen. Fehlt das Feld ohne fields, bleibt die Einstellung.",
             "type": "boolean"
           }
         },

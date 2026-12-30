@@ -1475,6 +1475,23 @@ def current_organization_ids_of_persons(person_ids: Any, *, on: date | None = No
     )
 
 
+def current_organization_ids_by_person(
+    person_ids: Iterable[object], *, on: date | None = None
+) -> dict[uuid.UUID, set[uuid.UUID]]:
+    """Wie :func:`current_organization_ids_of_persons`, aber je Person die Gremien, in denen sie am Tag ``on`` sitzt."""
+    on = on or timezone.localdate()
+    je_person: dict[uuid.UUID, set[uuid.UUID]] = {}
+    for person_id, organization_id in (
+        OParlMembership.objects.filter(person__in=list(person_ids), deleted=False)
+        .filter(Q(start_date__isnull=True) | Q(start_date__lte=on))
+        .filter(Q(end_date__isnull=True) | Q(end_date__gte=on))
+        .values_list("person_id", "organization_id")
+    ):
+        if person_id is not None and organization_id is not None:
+            je_person.setdefault(person_id, set()).add(organization_id)
+    return je_person
+
+
 def organization_external_ids(organization_ids: Iterable[object]) -> set[str]:
     """OParl-Kennungen (URLs) der Gremien, etwa zum Abgleich mit den Rohdaten einer Sitzung."""
     return set(OParlOrganization.objects.filter(pk__in=list(organization_ids)).values_list("external_id", flat=True))

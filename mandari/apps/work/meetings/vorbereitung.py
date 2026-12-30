@@ -53,6 +53,14 @@ def positionen_fuer_leiste() -> Positionen:
     }
 
 
+def redner(organization: Organization) -> list[dict[str, str]]:
+    """Mitglieder für „Es redet“ (Issue #1839), nach Namen: alle aktiven ohne Gastzugänge."""
+    return sorted(
+        ({"id": str(m.id), "name": member_name(m)} for m in task_selectors.assignable_members(organization)),
+        key=lambda eintrag: eintrag["name"].casefold(),
+    )
+
+
 def aufgaben_config(
     organization: Organization,
     membership: Membership,
@@ -78,10 +86,5 @@ def aufgaben_config(
         else {},
         "ich": str(membership.id),
         "abhaken": reverse("work:tasks_api", kwargs={"org_slug": organization.slug}) if darf_sehen else "",
-        "mitglieder": sorted(
-            ({"id": str(m.id), "name": member_name(m)} for m in task_selectors.assignable_members(organization)),
-            key=lambda eintrag: eintrag["name"].casefold(),
-        )
-        if darf_anlegen
-        else [],
+        "mitglieder": redner(organization) if darf_anlegen else [],
     }

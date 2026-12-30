@@ -18,6 +18,9 @@ keinen Bestand und beginnt am Ende des Journals: Verpasste Hinweise holt keine S
 ``work.vorschlaege`` (``apps.work.faction.ris_vorschlaege``, Issue #1826) gleicht bei neuen Sitzungen, Tagesordnungen
 und Beratungen einer Kommune die Vorschläge der Fraktionssitzungen ihrer Organisationen ab. Der Abgleich stellt jedes
 Mal denselben Sollzustand her; er beginnt am Ende des Journals, den Bestand holt der stündliche Lauf.
+
+``work.durchlauf`` (``apps.work.durchlauf.abgleich``, Issue #1839) führt beratene Vorlagen weiter: Ergebnis an die Position,
+Position als Vorschlag ins nächste Gremium, Aufgaben zu Reden mit der Sitzung. Beginn und Wiederholung wie oben.
 """
 
 from __future__ import annotations
@@ -83,7 +86,20 @@ def register_vorschlaege() -> None:
     )(ris_vorschlaege.aus_dem_ris)
 
 
+def register_durchlauf() -> None:
+    """Registriert ``work.durchlauf`` (Issue #1839): Ergebnis und Position einer Vorlage durch die Gremien."""
+    from apps.work.durchlauf import abgleich
+
+    subscriber(
+        abgleich.ABONNEMENT,
+        types=abgleich.RIS_TYPEN,
+        batch=abgleich.ABONNEMENT_BATCH,
+        transactional=False,
+    )(abgleich.aus_dem_ris)
+
+
 register()
 register_suche()
 register_echtzeit()
 register_vorschlaege()
+register_durchlauf()

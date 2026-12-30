@@ -167,10 +167,15 @@ def save_position(
     """
     Org-weite Position partiell und idempotent speichern (Debounce-Auto-Save).
 
-    Nur die übergebenen Felder position / position_text / is_final / reasoning / outcome werden geändert. Der
+    Nur die übergebenen Felder position / position_text / is_final / reasoning / outcome / speaker werden geändert. Der
     Freitext ``position_text`` gilt nur für die Position „Andere“ (``other``) und fällt bei jeder anderen weg.
     Liefert das Antwort-Payload (ohne ``success``) und sendet den Echtzeit-Broadcast.
+
+    Ein hier eingetragenes Ergebnis geht dem aus dem Ratsinformationssystem vor, eine eigene Position dem Vorschlag aus
+    der letzten Beratung (Abläufe der Vorlage, Issue #1839, ``apps.work.durchlauf``).
     """
+    from apps.work.durchlauf import abgleich
+
     if "position" in payload and payload["position"] not in dict(AgendaItemPosition.POSITION_CHOICES):
         raise PreparationError("Ungültige Position")
     if "outcome" in payload and payload["outcome"] not in dict(AgendaItemPosition.OUTCOME_CHOICES):
@@ -178,6 +183,7 @@ def save_position(
     eigene_position = str(payload.get("position_text") or "").strip()
     if len(eigene_position) > AgendaItemPosition.POSITION_TEXT_MAX:
         raise PreparationError(f"Die eigene Position hat höchstens {AgendaItemPosition.POSITION_TEXT_MAX} Zeichen.")
+    redner = _redner(organization, payload.get("speaker"))
 
     # Zeile sperren: Gleichzeitige Teil-Saves (z. B. Position und Begründung, auch von zwei Mitgliedern) lesen sonst
     # beide den alten Stand und das spätere save() setzt das jeweils andere Feld zurück (#854).
@@ -189,6 +195,8 @@ def save_position(
     )
     if "position" in payload:
         position.position = payload["position"]
+        if position.position != "open" and position.carry_state == "open":
+            position.carry_state = "dismissed"
     if "position_text" in payload:
         set_encrypted(position, "position_text", eigene_position)
     if position.position != "other":
@@ -199,22 +207,51 @@ def save_position(
         set_encrypted(position, "reasoning", payload.get("reasoning") or "")
     if "outcome" in payload:
         position.outcome = payload["outcome"]
+        position.outcome_source = position.deviation = ""
+    redner_neu = "speaker" in payload and position.speaker_id != (redner.pk if redner else None)
+    if redner_neu:
+        position.speaker = redner
     position.set_by = membership
     position.save()
+    abgleich.position_gespeichert(position, membership, redner_neu=redner_neu)
 
     # Abgeleiteter Vorbereitungsstatus: erster inhaltlicher Save
     if position.position != "open" or position.outcome or position.reasoning_encrypted:
         record_activity(organization, meeting, membership)
 
-    result = {**serialize_position(position), "set_by": membership.user.get_display_name()}
-    paper = selectors.get_primary_paper_for_item(agenda_item)
+    return position_senden(position)
+
+
+def _redner(organization: Organization, person_id: Any) -> Membership | None:
+    """Wer redet: ein aktives Mitglied der Organisation; leer, wenn niemand vorgesehen ist."""
+    if not person_id:
+        return None
+    kennung = uuid_param(str(person_id))
+    redner = task_selectors.assignable_members(organization).filter(pk=kennung).first() if kennung else None
+    if redner is None:
+        raise PreparationError("Diese Person gehört nicht zur Organisation.")
+    return redner
+
+
+def position_senden(position: AgendaItemPosition) -> dict[str, Any]:
+    """Position für Antwort und Echtzeit darstellen und an die offenen Vorbereitungen der Organisation schicken."""
+    ergebnis = {
+        **serialize_position(position),
+        "set_by": position.set_by.user.get_display_name() if position.set_by else None,
+    }
+    paper = selectors.get_primary_paper_for_item(position.agenda_item)
     _broadcast(
-        organization.id,
-        {"type": "position", "event": "updated", "agenda_item_id": str(agenda_item.id), "position": result},
-        agenda_item_id=agenda_item.id,
+        position.organization_id,
+        {
+            "type": "position",
+            "event": "updated",
+            "agenda_item_id": str(position.agenda_item_id),
+            "position": ergebnis,
+        },
+        agenda_item_id=position.agenda_item_id,
         paper_id=paper.id if paper else None,
     )
-    return result
+    return ergebnis
 
 
 # ---------------------------------------------------------------------------

@@ -605,6 +605,7 @@ def importieren(
     ``ris_meeting_id`` gelten nur Punkte dieser Sitzung (bisheriger Weg). Schon importierte werden übersprungen; steht
     die Vorlage eines Punkts schon ohne Punkt da, bekommt dieser TOP den Bezug (``_Vorhanden.fuer_punkt``).
     """
+    from apps.work.durchlauf import zustaendigkeit
     from hub.ris import recherche
     from hub.ris import selectors as ris
 
@@ -720,6 +721,8 @@ def importieren(
         if erste is not None and not meeting.related_meeting_id:
             meeting.related_meeting = erste.meeting
             meeting.save(update_fields=["related_meeting", "updated_at"])
+        # Zuständige gibt es wie bei der Annahme nur zu Vorschlägen aus dem RIS (Issue #1839)
+        zustaendigkeit.angenommen(ergebnis.tops)
     return ergebnis
 
 

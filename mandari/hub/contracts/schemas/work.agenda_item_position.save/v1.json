@@ -55,7 +55,7 @@
     },
     "outcome": {
       "title": "Ergebnis",
-      "description": "Ergebnis der Beratung; leer, solange es keines gibt.",
+      "description": "Ergebnis der Beratung; leer, solange es keines gibt. Ein hier eingetragenes geht dem Ergebnis aus dem RIS vor.",
       "type": "string",
       "enum": [
         "",
@@ -64,8 +64,18 @@
         "rejected",
         "referred",
         "deferred",
-        "noted"
+        "noted",
+        "withdrawn"
       ]
+    },
+    "speaker": {
+      "title": "Es redet",
+      "description": "Kennung der Mitgliedschaft, die im Gremium redet, oder null. Die Person bekommt die Aufgabe „Rede vorbereiten“, wenn die Organisation das eingeschaltet hat.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
     }
   },
   "examples": [

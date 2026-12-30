@@ -173,6 +173,7 @@ def serialize_position(position: AgendaItemPosition | None) -> dict[str, Any]:
             "reasoning": "",
             "outcome": "",
             "outcome_display": "",
+            **serialize_durchlauf(None),
         }
     return {
         "position": position.position,
@@ -182,6 +183,31 @@ def serialize_position(position: AgendaItemPosition | None) -> dict[str, Any]:
         "reasoning": decrypted(position, "reasoning"),
         "outcome": position.outcome,
         "outcome_display": position.get_outcome_display() if position.outcome else "",
+        **serialize_durchlauf(position),
+    }
+
+
+def serialize_durchlauf(position: AgendaItemPosition | None) -> dict[str, Any]:
+    """
+    Was die Abläufe der Vorlage beitragen (Issue #1839): wer redet, die vorgeschlagene Position aus der letzten Beratung,
+    die Herkunft des Ergebnisses und der Hinweis auf eine Abweichung.
+    """
+    from apps.work.durchlauf.position import herkunft
+
+    vorschlag = None
+    if position is not None and position.carry_state == "open" and position.carried_from is not None:
+        quelle = position.carried_from
+        vorschlag = {
+            "position": quelle.position,
+            "position_display": quelle.position_anzeige,
+            "reasoning": decrypted(quelle, "reasoning"),
+            "source": herkunft(quelle),
+        }
+    return {
+        "speaker": str(position.speaker_id) if position is not None and position.speaker_id else "",
+        "carried": vorschlag,
+        "outcome_source": position.outcome_source if position is not None else "",
+        "deviation": position is not None and position.deviation == "open",
     }
 
 
@@ -411,6 +437,16 @@ def _ris_files_of(entry: PreparedItem, withdrawn_items: Collection[Any] = ()) ->
     return files
 
 
+def _durchlauf_im_top(position: AgendaItemPosition | None) -> dict[str, Any]:
+    angaben = serialize_durchlauf(position)
+    return {
+        "speaker": angaben["speaker"],
+        "carried": angaben["carried"],
+        "outcomeSource": angaben["outcome_source"],
+        "deviation": angaben["deviation"],
+    }
+
+
 def serialize_prepared_item(
     entry: PreparedItem, index: int, data: PreparationData, membership: Membership | None = None
 ) -> dict[str, Any]:
@@ -443,6 +479,8 @@ def serialize_prepared_item(
         "reasoning": decrypted(position, "reasoning") if position else "",
         "outcome": position.outcome if position else "",
         "setBy": position.set_by.user.get_display_name() if position and position.set_by else None,
+        # Abläufe der Vorlage (Issue #1839): Redner, Vorschlag aus der letzten Beratung, Ergebnis aus dem RIS
+        **_durchlauf_im_top(position),
         # Positionen derselben Org aus anderen Gremien zur selben Vorlage
         "crossPositions": data.cross_positions.get(item.id, []),
         # Private Notiz (pro User)
@@ -547,6 +585,7 @@ def build_prepare_config(
         "accountId": account_id,
         "currentUser": current_user_name,
         "positionLabels": {code: str(label) for code, label in AgendaItemPosition.POSITION_CHOICES},
+        "outcomeLabels": {code: str(label) for code, label in AgendaItemPosition.OUTCOME_CHOICES if code},
         "orgNotes": (decrypted(preparation, "notes") if preparation is not None else "") or "",
         "items": [
             serialize_prepared_item(entry, idx, data, membership) for idx, entry in enumerate(data.prepared_items)

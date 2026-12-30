@@ -1,4 +1,3 @@
-{% load member_tags %}
 {% comment %}
 Aktivität im Aufgaben-Panel, neues Erscheinungsbild (Issue #951): Kommentare mit Name, Zeit und Text, Änderungen als
 gedimmte Zeile mit kleinem Symbol, ohne Kästen und ohne Farbkreise. Verschlüsselte Kommentare wie bisher über
@@ -8,7 +7,7 @@ work/e2e/_kommentar.html. Inhalt von #panel-activity (auch als Antwort und out o
     {% for activity in activities %}
     {% if activity.activity_type == 'comment' %}
     <li class="text-sm">
-        <p><span class="font-medium text-gray-900 dark:text-white">{{ activity.actor|member_name }}</span> <span class="text-[0.8125rem] text-gray-600 dark:text-gray-400">vor {{ activity.created_at|timesince }}</span></p>
+        <p><span class="font-medium text-gray-900 dark:text-white">{{ activity.wer }}</span> <span class="text-[0.8125rem] text-gray-600 dark:text-gray-400">vor {{ activity.created_at|timesince }}</span></p>
         {% if activity.ist_verschluesselt %}
         {% include "work/e2e/_kommentar.html" with eintrag=activity art="aufgabe" ort=task.id %}
         {% else %}

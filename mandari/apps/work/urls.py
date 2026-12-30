@@ -252,6 +252,11 @@ urlpatterns = [
         name="meeting_position_api",
     ),
     path(
+        "<slug:org_slug>/meetings/<uuid:meeting_id>/position/<uuid:item_id>/<str:aktion>/",
+        meetings_views.AgendaPositionEntscheidungView.as_view(),
+        name="meeting_position_entscheidung",
+    ),
+    path(
         "<slug:org_slug>/meetings/<uuid:meeting_id>/notes/<uuid:item_id>/",
         meetings_views.AgendaNotesAPIView.as_view(),
         name="meeting_notes_api",

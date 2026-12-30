@@ -45,6 +45,7 @@ DOPPELZUSTELLUNG = {
         "apps/session/tests/test_ris_projektor.py::test_doppelte_zustellung_aendert_die_schatten_quelle_nicht"
     ),
     "suchindex": "insight_search/tests/test_suchindex_abonnement.py::test_wiederholung_und_veralteter_stand_schaden_nicht",
+    "work.durchlauf": "apps/work/durchlauf/tests/test_durchlauf.py::test_doppelte_zustellung_meldet_einmal",
     "work.vorschlaege": (
         "apps/work/faction/tests/test_ris_vorschlaege.py::test_doppelte_zustellung_schlaegt_einmal_vor"
     ),

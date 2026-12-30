@@ -157,6 +157,23 @@ class AgendaItemPosition(EncryptionMixin, models.Model):
         ("referred", "Verwiesen"),
         ("deferred", "Vertagt"),
         ("noted", "Kenntnisnahme"),
+        ("withdrawn", "Abgesetzt oder zurückgezogen"),
+    ]
+    #: Ergebnis aus dem Ratsinformationssystem übernommen (``outcome_source``, Issue #1839); leer von einem Mitglied
+    OUTCOME_SOURCE_RIS = "ris"
+
+    #: Mitwandernde Position (Issue #1839): Vorschlag aus der Beratung davor (``carried_from``)
+    CARRY_CHOICES = [
+        ("", "Kein Vorschlag"),
+        ("open", "Vorgeschlagen"),
+        ("adopted", "Übernommen"),
+        ("dismissed", "Verworfen"),
+    ]
+    #: Hinweis, dass das Ergebnis aus dem RIS von der eigenen Position abweicht (Issue #1839)
+    DEVIATION_CHOICES = [
+        ("", "Keine"),
+        ("open", "Hinweis offen"),
+        ("acknowledged", "Zur Kenntnis genommen"),
     ]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -210,6 +227,47 @@ class AgendaItemPosition(EncryptionMixin, models.Model):
         default="",
         blank=True,
         verbose_name="Ergebnis der Beratung",
+    )
+    # Abläufe einer Vorlage durch die Gremien (Issue #1839, ``apps.work.durchlauf``)
+    outcome_source = models.CharField(
+        max_length=10,
+        blank=True,
+        default="",
+        db_default="",
+        choices=[("", "Mitglied"), (OUTCOME_SOURCE_RIS, "Ratsinformationssystem")],
+        verbose_name="Herkunft des Ergebnisses",
+    )
+    deviation = models.CharField(
+        max_length=20,
+        blank=True,
+        default="",
+        db_default="",
+        choices=DEVIATION_CHOICES,
+        verbose_name="Ergebnis weicht von der Position ab",
+    )
+    speaker = models.ForeignKey(
+        "tenants.Membership",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="planned_speeches",
+        verbose_name="Es redet",
+    )
+    carried_from = models.ForeignKey(
+        "self",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="carried_to",
+        verbose_name="Position aus einer früheren Beratung",
+    )
+    carry_state = models.CharField(
+        max_length=20,
+        blank=True,
+        default="",
+        db_default="",
+        choices=CARRY_CHOICES,
+        verbose_name="Stand der mitgewanderten Position",
     )
     set_by = models.ForeignKey(
         "tenants.Membership",

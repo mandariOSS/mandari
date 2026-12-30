@@ -24,6 +24,7 @@ ris_proposals (ris_vorschlaege.Vorschlagsliste: gruppen, zahl), meeting, org_slu
                         <span class="vs-was">
                             <b>{% if zeile.item.visibility == 'internal' %}{% include "work/faction/sitzung/_noe_text.html" with text=zeile.item.title noe=True %} <span class="fs-meta">(nichtöffentlich)</span>{% else %}{{ zeile.item.title }}{% endif %}</b>
                             <small>{% if zeile.punkt and zeile.punkt.number %}TOP {{ zeile.punkt.number }}{% if zeile.vorlagen %}, {% endif %}{% endif %}{% for vorlage in zeile.vorlagen %}{{ vorlage.paper_type|default:"Vorlage" }}{% if vorlage.reference %} {{ vorlage.reference }}{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}</small>
+                            {% with grund=zeile.item.get_description_decrypted %}{% if grund %}<small>{% if zeile.item.visibility == 'internal' %}{% include "work/faction/sitzung/_noe_text.html" with text=grund noe=True %}{% else %}{{ grund }}{% endif %}</small>{% endif %}{% endwith %}
                         </span>
                     </label>
                     {% with vorlage=zeile.vorlagen.0 %}{% if vorlage %}<a class="wf-textlink" href="{% url 'work:ris_paper_detail' org_slug=org_slug paper_id=vorlage.pk %}">Ansehen<span class="sr-only">: {{ vorlage.reference|default:"Vorlage" }}</span></a>{% endif %}{% endwith %}

@@ -228,6 +228,10 @@ class TestOberflaeche:
             "reasoning": "Passt.",
             "outcome": "",
             "outcome_display": "",
+            "speaker": "",
+            "carried": None,
+            "outcome_source": "",
+            "deviation": False,
             "set_by": "",
         }
         assert position.json()["set_by"] == mitglied.user.get_display_name()

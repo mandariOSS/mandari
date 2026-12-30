@@ -299,6 +299,9 @@ die diese Person nennen, im Journal geleert.
 | `work.administration_contact.delete` | Befehl | 1 | `apps.work` | personenbezogen | Verwaltungskontakt entfernen |
 | `work.agenda_item_note.create` | Befehl | 1 | `apps.work` | nichtoeffentlich | Beitrag zur Diskussion eines TOPs |
 | `work.agenda_item_note.delete` | Befehl | 1 | `apps.work` | nichtoeffentlich | Beitrag zur Diskussion löschen |
+| `work.agenda_item_position.acknowledge_outcome` | Befehl | 1 | `apps.work` | nichtoeffentlich | Abweichendes Ergebnis zur Kenntnis nehmen |
+| `work.agenda_item_position.adopt_previous` | Befehl | 1 | `apps.work` | nichtoeffentlich | Position aus der letzten Beratung übernehmen |
+| `work.agenda_item_position.dismiss_previous` | Befehl | 1 | `apps.work` | nichtoeffentlich | Position aus der letzten Beratung verwerfen |
 | `work.agenda_item_position.save` | Befehl | 1 | `apps.work` | nichtoeffentlich | Position zu einem TOP speichern |
 | `work.agenda_private_note.save` | Befehl | 1 | `apps.work` | nichtoeffentlich | Private Notiz zu einem TOP speichern |
 | `work.agenda_speech_note.create_document` | Befehl | 1 | `apps.work` | nichtoeffentlich | Redebeitrag als Dokument anlegen |
@@ -9605,6 +9608,69 @@ Beispiel 1:
 }
 ```
 
+### work.agenda_item_position.acknowledge_outcome v1
+
+**Abweichendes Ergebnis zur Kenntnis nehmen.** Bestätigt den Hinweis, dass das Ergebnis aus dem RIS von der Position der Organisation abweicht; Position und Ergebnis bleiben. Ohne offenen Hinweis 422. Recht in der Organisation: Sitzungen vorbereiten. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung der Position. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.agenda_item_position.acknowledge_outcome/v1.json`](../mandari/hub/contracts/schemas/work.agenda_item_position.acknowledge_outcome/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `agenda_item` | ja | Zeichenkette (uuid) | Kennung des Tagesordnungspunkts im RIS. |
+
+Beispiel 1:
+
+```json
+{
+  "agenda_item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d"
+}
+```
+
+### work.agenda_item_position.adopt_previous v1
+
+**Position aus der letzten Beratung übernehmen.** Trägt die vorgeschlagene Position aus der letzten Beratung derselben Vorlage ein, mit Begründung und Redenotizen; schon vorhandene Texte bleiben. Ohne offenen Vorschlag 422. Recht in der Organisation: Sitzungen vorbereiten. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung der Position. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.agenda_item_position.adopt_previous/v1.json`](../mandari/hub/contracts/schemas/work.agenda_item_position.adopt_previous/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `agenda_item` | ja | Zeichenkette (uuid) | Kennung des Tagesordnungspunkts im RIS. |
+
+Beispiel 1:
+
+```json
+{
+  "agenda_item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d"
+}
+```
+
+### work.agenda_item_position.dismiss_previous v1
+
+**Position aus der letzten Beratung verwerfen.** Lehnt die vorgeschlagene Position aus der letzten Beratung derselben Vorlage ab; die Position des TOPs bleibt offen. Ohne offenen Vorschlag 422. Recht in der Organisation: Sitzungen vorbereiten. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung der Position. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`work.agenda_item_position.dismiss_previous/v1.json`](../mandari/hub/contracts/schemas/work.agenda_item_position.dismiss_previous/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `agenda_item` | ja | Zeichenkette (uuid) | Kennung des Tagesordnungspunkts im RIS. |
+
+Beispiel 1:
+
+```json
+{
+  "agenda_item": "9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d"
+}
+```
+
 ### work.agenda_item_position.save v1
 
 **Position zu einem TOP speichern.** Speichert die Position der Organisation zu einem TOP (eine je Organisation und TOP); geändert werden nur die genannten Felder. Die erste inhaltliche Angabe legt die Vorbereitung der Sitzung an. Recht in der Organisation: Sitzungen vorbereiten. Der TOP muss zu einer Sitzung einer Körperschaft der Organisation gehören (sonst 404). Die Quittung nennt die Kennung der Position. Handler: apps.work.
@@ -9621,7 +9687,8 @@ Beispiel 1:
 | `position_text` | nein, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Eigene Position als Freitext, nur bei der Position other (Andere); bei jeder anderen Position wird er geleert. |
 | `is_final` | nein | Wahrheitswert | Die Position ist endgültig. |
 | `reasoning` | nein, Inhalt | Zeichenkette (höchstens 50000 Zeichen) | Begründung der Position. |
-| `outcome` | nein | Code: ``, `as_position`, `accepted`, `rejected`, `referred`, `deferred`, `noted` | Ergebnis der Beratung; leer, solange es keines gibt. |
+| `outcome` | nein | Code: ``, `as_position`, `accepted`, `rejected`, `referred`, `deferred`, `noted`, `withdrawn` | Ergebnis der Beratung; leer, solange es keines gibt. Ein hier eingetragenes geht dem Ergebnis aus dem RIS vor. |
+| `speaker` | nein | Zeichenkette oder null (uuid) | Kennung der Mitgliedschaft, die im Gremium redet, oder null. Die Person bekommt die Aufgabe „Rede vorbereiten“, wenn die Organisation das eingeschaltet hat. |
 
 Beispiel 1:
 
@@ -14743,7 +14810,7 @@ Beispiel 1:
 
 | Feld | Pflicht | Typ | Beschreibung |
 |---|---|---|---|
-| `fields` | nein | Liste aus Code: `agenda_reminder_enabled`, `agenda_reminder_hours`, `auto_create_approval_item`, `auto_lock_protocol_on_complete`, `first_agenda_description`, `first_agenda_title_no_previous`, `first_agenda_title_with_previous`, `invitation_dispatch`, `invitation_lead_hours`, `invitation_mode`, `link_previous_meeting`, `meeting_reminder_enabled`, `meeting_reminder_hours`, `protocol_dispatch`, `protocol_dispatch_delay_hours`, `protocol_revision_safe`, `publish_protocols`, `quorum_rule`, `require_protocol_approval`, `ris_proposals` (0 bis 19 Einträge) | Nur diese Einstellungen speichern (sofort speichern je Abschnitt); ohne Angabe alle. |
+| `fields` | nein | Liste aus Code: `agenda_reminder_enabled`, `agenda_reminder_hours`, `auto_create_approval_item`, `auto_lock_protocol_on_complete`, `auto_position_tasks`, `auto_speech_tasks`, `carry_positions`, `first_agenda_description`, `first_agenda_title_no_previous`, `first_agenda_title_with_previous`, `invitation_dispatch`, `invitation_lead_hours`, `invitation_mode`, `link_previous_meeting`, `meeting_reminder_enabled`, `meeting_reminder_hours`, `protocol_dispatch`, `protocol_dispatch_delay_hours`, `protocol_revision_safe`, `publish_protocols`, `quorum_rule`, `require_protocol_approval`, `ris_outcomes`, `ris_proposals` (0 bis 19 Einträge) | Nur diese Einstellungen speichern (sofort speichern je Abschnitt); ohne Angabe alle. |
 | `invitation_mode` | nein | Code: `opt_in`, `opt_out` | opt_in (Zusage nötig) oder opt_out (Absage nötig). |
 | `invitation_dispatch` | nein | Code: `automatic`, `approval` | automatic oder approval (nach Freigabe). |
 | `invitation_lead_hours` | nein | Ganzzahl (-100000 bis 100000) | Stunden vor Beginn (1 bis 1440). |
@@ -14764,6 +14831,10 @@ Beispiel 1:
 | `first_agenda_title_no_previous` | nein | Zeichenkette (höchstens 500 Zeichen) | Titel. |
 | `first_agenda_description` | nein | Zeichenkette (höchstens 10000 Zeichen) | Beschreibung. |
 | `ris_proposals` | nein | Wahrheitswert | Vorlagen aus den Gremien der Fraktion als Vorschläge in die nächste Fraktionssitzung legen. Fehlt das Feld ohne fields, bleibt die Einstellung. |
+| `auto_position_tasks` | nein | Wahrheitswert | Zu angenommenen Vorschlägen aus dem RIS die Aufgabe „Position vorschlagen“ an Mitglieder des beratenden Gremiums geben. Fehlt das Feld ohne fields, bleibt die Einstellung. |
+| `auto_speech_tasks` | nein | Wahrheitswert | Wer laut Vorbereitung redet, bekommt die Aufgabe „Rede vorbereiten“. Fehlt das Feld ohne fields, bleibt die Einstellung. |
+| `carry_positions` | nein | Wahrheitswert | Die Position der letzten Beratung am TOP des nächsten Gremiums vorschlagen. Fehlt das Feld ohne fields, bleibt die Einstellung. |
+| `ris_outcomes` | nein | Wahrheitswert | Ergebnisse aus dem RIS an die Positionen setzen und auf Abweichungen hinweisen. Fehlt das Feld ohne fields, bleibt die Einstellung. |
 
 Beispiel 1:
 
