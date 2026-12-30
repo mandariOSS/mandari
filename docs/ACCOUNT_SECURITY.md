@@ -108,7 +108,7 @@ Schritt mit den abgeschickten Angaben weiter, nichts muss neu eingegeben werden.
 | Rollen und Rechte | Rollen anlegen, ändern, löschen, zurücksetzen; Rollen und Einzelrechte vergeben; Eigentümerschaft übertragen; Einladungen mit einer Rolle, die verwalten darf; deaktivierte Personen mit solchen Rechten zurückholen (in Session jeden Zugang) |
 | Zugänge | API-Token, eigene Anwendungen und ihre Geheimnisse, Token der öffentlichen API, Kalendergeräte |
 | Sicherheit | Zwei-Faktor-Pflicht und Leerlauf-Grenze, Anmeldedienst, Ende-zu-Ende-Verschlüsselung |
-| Daten | Export der eigenen Daten (Art. 15 und 20 DSGVO) anlegen und herunterladen |
+| Daten | Export der eigenen Daten (Art. 15 und 20 DSGVO) und Gesamtexport ([EXPORTFORMAT.md](EXPORTFORMAT.md)) anlegen und herunterladen |
 | Eigenes Konto | zweiten Faktor einrichten (hat das Konto schon einen Sicherheitsschlüssel: neu anmelden) |
 | Django-Admin | Organisationen, Mandanten, Konten, Passwörter, Rollen, Mitgliedschaften und Anwendungen speichern oder löschen, API-Token erzeugen |
 

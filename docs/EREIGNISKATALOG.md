@@ -165,6 +165,8 @@ die diese Person nennen, im Journal geleert.
 | `session.finance_connection.check` | Befehl | 1 | `apps.session` | intern | Anbindung an das Finanzverfahren prüfen |
 | `session.finance_connection.configure` | Befehl | 1 | `apps.session` | intern | Anbindung an das Finanzverfahren einrichten |
 | `session.four_eyes.configure` | Befehl | 1 | `apps.session` | intern | Vier-Augen-Prinzip einstellen |
+| `session.full_export.create` | Befehl | 1 | `apps.session` | personenbezogen | Gesamtexport anstoßen |
+| `session.full_export.delete` | Befehl | 1 | `apps.session` | personenbezogen | Gesamtexport löschen |
 | `session.grant.changed` | Ereignis | 1 | `apps.session` | personenbezogen | Rollenzuweisung geändert |
 | `session.housetemplate.create` | Befehl | 1 | `apps.session` | intern | Hausvorlage anlegen |
 | `session.housetemplate.delete` | Befehl | 1 | `apps.session` | intern | Hausvorlage löschen |
@@ -478,6 +480,8 @@ die diese Person nennen, im Journal geleert.
 | `work.foldershare.delete` | Befehl | 1 | `apps.work` | intern | Ordner-Freigabe entziehen |
 | `work.foldershare.save` | Befehl | 1 | `apps.work` | intern | Ordner für einen Gast freigeben |
 | `work.foldershare.update` | Befehl | 1 | `apps.work` | intern | Ordner-Freigabe ändern |
+| `work.full_export.create` | Befehl | 1 | `apps.work` | personenbezogen | Gesamtexport anstoßen |
+| `work.full_export.delete` | Befehl | 1 | `apps.work` | personenbezogen | Gesamtexport löschen |
 | `work.guest.invite` | Befehl | 1 | `apps.work` | personenbezogen | Gast einladen |
 | `work.guest.resend_access` | Befehl | 1 | `apps.work` | personenbezogen | Zugang eines Gastes erneut senden |
 | `work.hint.postpone` | Befehl | 1 | `apps.work` | intern | Hinweis zurückstellen |
@@ -5788,6 +5792,46 @@ Beispiel 1:
   "four_eyes_protocols": true,
   "four_eyes_allowances": true,
   "four_eyes_forwardings": false
+}
+```
+
+### session.full_export.create v1
+
+**Gesamtexport anstoßen.** Exportiert alle Daten des Mandanten: jeden Datensatz als JSON, alle Dateien, Niederschriften und Beschlüsse. Das Paket (ZIP nach BagIt, Format mandari-export) entsteht im Hintergrund und liegt danach sieben Tage zum Herunterladen bereit. Die Quittung nennt die Kennung des Exports und ob das Prüfprotokoll enthalten ist (includes_audit_log); das ist es nur mit dem Recht, es zu exportieren. Läuft schon einer: 409 export-laeuft. Recht im Mandanten: Administration mit Zugang zu allem Nichtöffentlichen (sonst 403). Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.full_export.create/v1.json`](../mandari/hub/contracts/schemas/session.full_export.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `openpgp_key` | nein, Inhalt | Zeichenkette (höchstens 65536 Zeichen) | Schlüsselblock (BEGIN PGP PUBLIC KEY BLOCK), für den das Paket zusätzlich verschlüsselt wird. Ohne Angabe ist das Paket ein gewöhnliches ZIP. |
+
+Beispiel 1:
+
+```json
+{}
+```
+
+### session.full_export.delete v1
+
+**Gesamtexport löschen.** Löscht das Paket eines fertigen Gesamtexports vor Ablauf der sieben Tage; der Eintrag bleibt als Nachweis. Solange der Export läuft oder wenn das Paket schon gelöscht ist: 422. Recht im Mandanten: wie beim Anstoßen. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.full_export.delete/v1.json`](../mandari/hub/contracts/schemas/session.full_export.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `full_export` | ja | Zeichenkette (uuid) | Kennung des Gesamtexports. |
+
+Beispiel 1:
+
+```json
+{
+  "full_export": "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d"
 }
 ```
 
@@ -13984,6 +14028,46 @@ Beispiel 1:
 {
   "share": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
   "allow_download": true
+}
+```
+
+### work.full_export.create v1
+
+**Gesamtexport anstoßen.** Exportiert alle Daten der Organisation: jeden Datensatz als JSON, alle Dateien, Dokumente und Protokolle. Das Paket (ZIP nach BagIt, Format mandari-export) entsteht im Hintergrund und liegt danach sieben Tage zum Herunterladen bereit. Die Quittung nennt die Kennung des Exports. Läuft schon einer: 409 export-laeuft. Recht in der Organisation: Vollständige Administration, dazu die Verpflichtung zur Verschwiegenheit (sonst 403), denn das Paket enthält Nichtöffentliches. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.full_export.create/v1.json`](../mandari/hub/contracts/schemas/work.full_export.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `openpgp_key` | nein, Inhalt | Zeichenkette (höchstens 65536 Zeichen) | Schlüsselblock (BEGIN PGP PUBLIC KEY BLOCK), für den das Paket zusätzlich verschlüsselt wird. Ohne Angabe ist das Paket ein gewöhnliches ZIP. |
+
+Beispiel 1:
+
+```json
+{}
+```
+
+### work.full_export.delete v1
+
+**Gesamtexport löschen.** Löscht das Paket eines fertigen Gesamtexports vor Ablauf der sieben Tage; der Eintrag bleibt als Nachweis. Solange der Export läuft oder wenn das Paket schon gelöscht ist: 422. Recht in der Organisation: wie beim Anstoßen. Handler: apps.work.
+
+- Art: Befehl
+- Eigentümer: `apps.work`
+- Sichtbarkeit: personenbezogen
+- Schema: [`work.full_export.delete/v1.json`](../mandari/hub/contracts/schemas/work.full_export.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `full_export` | ja | Zeichenkette (uuid) | Kennung des Gesamtexports. |
+
+Beispiel 1:
+
+```json
+{
+  "full_export": "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d"
 }
 ```
 

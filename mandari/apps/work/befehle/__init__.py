@@ -388,7 +388,8 @@ def register() -> None:
     # Sitzungsvorbereitung: vorbereitung; Einstellungen der Fraktionssitzungen: fraktion_einstellungen; übrige Seiten
     # der Organisation und das Profil: stammdaten, rat_verwaltung, email_versand, schnittstelle, profil, datenschutz,
     # aenderungsantraege; Issue #1590); Geräte für Push-Mitteilungen: push (Issue #1987); Schlüsseldienst der Ende-zu-
-    # Ende-Verschlüsselung: e2e (Issue #1697); Verbindung zur Website der Organisation: website (Issue #1961)
+    # Ende-Verschlüsselung: e2e (Issue #1697); Verbindung zur Website der Organisation: website (Issue #1961);
+    # Gesamtexport der Organisation: gesamtexport (Issue #1795)
     from . import (  # noqa: F401
         aenderungsantraege,
         antraege,
@@ -406,6 +407,7 @@ def register() -> None:
         email_versand,
         fraktion_einstellungen,
         fraktionssitzungen,
+        gesamtexport,
         koalitionen,
         laufende_sitzung,
         mitglieder,

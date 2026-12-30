@@ -8605,6 +8605,160 @@
         ]
       }
     },
+    "/api/mandari/v1/session/{mandant}/befehle/session.full_export.create/v1": {
+      "post": {
+        "operationId": "befehl_session_full_export_create_v1",
+        "summary": "Gesamtexport anstoßen",
+        "description": "Exportiert alle Daten des Mandanten: jeden Datensatz als JSON, alle Dateien, Niederschriften und Beschlüsse. Das Paket (ZIP nach BagIt, Format mandari-export) entsteht im Hintergrund und liegt danach sieben Tage zum Herunterladen bereit. Die Quittung nennt die Kennung des Exports und ob das Prüfprotokoll enthalten ist (includes_audit_log); das ist es nur mit dem Recht, es zu exportieren. Läuft schon einer: 409 export-laeuft. Recht im Mandanten: Administration mit Zugang zu allem Nichtöffentlichen (sonst 403). Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.full_export.create",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.full_export.create.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.full_export.delete/v1": {
+      "post": {
+        "operationId": "befehl_session_full_export_delete_v1",
+        "summary": "Gesamtexport löschen",
+        "description": "Löscht das Paket eines fertigen Gesamtexports vor Ablauf der sieben Tage; der Eintrag bleibt als Nachweis. Solange der Export läuft oder wenn das Paket schon gelöscht ist: 422. Recht im Mandanten: wie beim Anstoßen. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.full_export.delete",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.full_export.delete.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
     "/api/mandari/v1/session/{mandant}/befehle/session.housetemplate.create/v1": {
       "post": {
         "operationId": "befehl_session_housetemplate_create_v1",
@@ -31180,6 +31334,160 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/befehl.work.foldershare.update.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/work/{mandant}/befehle/work.full_export.create/v1": {
+      "post": {
+        "operationId": "befehl_work_full_export_create_v1",
+        "summary": "Gesamtexport anstoßen",
+        "description": "Exportiert alle Daten der Organisation: jeden Datensatz als JSON, alle Dateien, Dokumente und Protokolle. Das Paket (ZIP nach BagIt, Format mandari-export) entsteht im Hintergrund und liegt danach sieben Tage zum Herunterladen bereit. Die Quittung nennt die Kennung des Exports. Läuft schon einer: 409 export-laeuft. Recht in der Organisation: Vollständige Administration, dazu die Verpflichtung zur Verschwiegenheit (sonst 403), denn das Paket enthält Nichtöffentliches. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.full_export.create",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.work"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.full_export.create.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/work/{mandant}/befehle/work.full_export.delete/v1": {
+      "post": {
+        "operationId": "befehl_work_full_export_delete_v1",
+        "summary": "Gesamtexport löschen",
+        "description": "Löscht das Paket eines fertigen Gesamtexports vor Ablauf der sieben Tage; der Eintrag bleibt als Nachweis. Solange der Export läuft oder wenn das Paket schon gelöscht ist: 422. Recht in der Organisation: wie beim Anstoßen. Handler: apps.work.\n\nRechte und Mandant prüft der Eigentümer (apps.work) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes work:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "work.full_export.delete",
+        "security": [
+          {
+            "mandariBefehle": [
+              "work:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.work"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.work.full_export.delete.v1"
               }
             }
           }
@@ -67297,6 +67605,53 @@
           }
         ]
       },
+      "befehl.session.full_export.create.v1": {
+        "title": "Gesamtexport anstoßen",
+        "description": "Exportiert alle Daten des Mandanten: jeden Datensatz als JSON, alle Dateien, Niederschriften und Beschlüsse. Das Paket (ZIP nach BagIt, Format mandari-export) entsteht im Hintergrund und liegt danach sieben Tage zum Herunterladen bereit. Die Quittung nennt die Kennung des Exports und ob das Prüfprotokoll enthalten ist (includes_audit_log); das ist es nur mit dem Recht, es zu exportieren. Läuft schon einer: 409 export-laeuft. Recht im Mandanten: Administration mit Zugang zu allem Nichtöffentlichen (sonst 403). Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "personenbezogen",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {
+          "openpgp_key": {
+            "title": "Öffentlicher OpenPGP-Schlüssel",
+            "description": "Schlüsselblock (BEGIN PGP PUBLIC KEY BLOCK), für den das Paket zusätzlich verschlüsselt wird. Ohne Angabe ist das Paket ein gewöhnliches ZIP.",
+            "type": "string",
+            "maxLength": 65536,
+            "x-content": true
+          }
+        },
+        "examples": [
+          {}
+        ]
+      },
+      "befehl.session.full_export.delete.v1": {
+        "title": "Gesamtexport löschen",
+        "description": "Löscht das Paket eines fertigen Gesamtexports vor Ablauf der sieben Tage; der Eintrag bleibt als Nachweis. Solange der Export läuft oder wenn das Paket schon gelöscht ist: 422. Recht im Mandanten: wie beim Anstoßen. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "personenbezogen",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "full_export"
+        ],
+        "properties": {
+          "full_export": {
+            "title": "Export",
+            "description": "Kennung des Gesamtexports.",
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "examples": [
+          {
+            "full_export": "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d"
+          }
+        ]
+      },
       "befehl.session.housetemplate.create.v1": {
         "title": "Hausvorlage anlegen",
         "description": "Die Verwaltung legt eine Hausvorlage für Vorlagen an: Briefkopf, Ränder, Schrift, Infoblock und Gliederung. Recht im Mandanten: Einstellungen verwalten. Die Quittung nennt die Kennung der Hausvorlage. Handler: apps.session.",
@@ -82215,6 +82570,53 @@
           {
             "share": "3f0c8a52-6b1d-4e2a-9c7f-1d2e3f4a5b6c",
             "allow_download": true
+          }
+        ]
+      },
+      "befehl.work.full_export.create.v1": {
+        "title": "Gesamtexport anstoßen",
+        "description": "Exportiert alle Daten der Organisation: jeden Datensatz als JSON, alle Dateien, Dokumente und Protokolle. Das Paket (ZIP nach BagIt, Format mandari-export) entsteht im Hintergrund und liegt danach sieben Tage zum Herunterladen bereit. Die Quittung nennt die Kennung des Exports. Läuft schon einer: 409 export-laeuft. Recht in der Organisation: Vollständige Administration, dazu die Verpflichtung zur Verschwiegenheit (sonst 403), denn das Paket enthält Nichtöffentliches. Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "personenbezogen",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {
+          "openpgp_key": {
+            "title": "Öffentlicher OpenPGP-Schlüssel",
+            "description": "Schlüsselblock (BEGIN PGP PUBLIC KEY BLOCK), für den das Paket zusätzlich verschlüsselt wird. Ohne Angabe ist das Paket ein gewöhnliches ZIP.",
+            "type": "string",
+            "maxLength": 65536,
+            "x-content": true
+          }
+        },
+        "examples": [
+          {}
+        ]
+      },
+      "befehl.work.full_export.delete.v1": {
+        "title": "Gesamtexport löschen",
+        "description": "Löscht das Paket eines fertigen Gesamtexports vor Ablauf der sieben Tage; der Eintrag bleibt als Nachweis. Solange der Export läuft oder wenn das Paket schon gelöscht ist: 422. Recht in der Organisation: wie beim Anstoßen. Handler: apps.work.",
+        "x-kind": "command",
+        "x-owner": "apps.work",
+        "x-visibility": "personenbezogen",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "full_export"
+        ],
+        "properties": {
+          "full_export": {
+            "title": "Export",
+            "description": "Kennung des Gesamtexports.",
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "examples": [
+          {
+            "full_export": "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d"
           }
         ]
       },

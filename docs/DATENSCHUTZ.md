@@ -190,8 +190,8 @@ Auftragsverarbeitungsvertrag.
 
 - Der Auftraggeber (Kommune) steuert Rollen, Fristen und Veröffentlichungen selbst in der
   Anwendung.
-- Export aller Daten über dokumentierte Schnittstellen (OParl, CSV/JSON); keine
-  Anbieterbindung.
+- Gesamtexport aller Daten in einem dokumentierten Paket ([EXPORTFORMAT.md](EXPORTFORMAT.md)), jederzeit und
+  kostenlos selbst angestoßen, dazu Schnittstellen (OParl, Session-API); keine Anbieterbindung.
 
 ## 3. Löschkonzept
 
@@ -312,6 +312,13 @@ Anwesenheiten mit Rückmeldungen und Absagegründen, Ladungen mit Zustellweg und
 Empfangsbestätigung, Sitzungsgelder, Vorlagen als Verfasser/in). Bankdaten werden nur
 entschlüsselt, wenn die abrufende Person zusätzlich `manage_allowances` besitzt. Jeder Export
 wird auditiert.
+
+Der Gesamtexport (*Einstellungen → Gesamtexport*, Issue #1795) ist keine Auskunft, sondern die Mitnahme des ganzen
+Bestands durch die Verantwortliche: Er enthält die Daten aller Personen, auch Nichtöffentliches und Bankdaten, im Klartext.
+Deshalb darf ihn in Session nur die Administration anstoßen, in Work die Administration mit Verpflichtungserklärung, jeweils
+nach frischer Bestätigung; die übrige Administration bekommt einen Hinweis. Das Paket liegt verschlüsselt auf dem Server und
+wird nach sieben Tagen gelöscht, mit der Organisation oder dem Mandanten sofort. Wer es herunterlädt, ist für die Datei
+verantwortlich. Private Notizen und Dokumente einzelner Personen in Work stehen nur mit Kennung und Inhaber darin.
 
 ### 3.5 Anlagen und Fassungen (Issue #226)
 

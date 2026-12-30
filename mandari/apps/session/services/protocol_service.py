@@ -16,7 +16,7 @@ Zentrale Logik für:
 
 import dataclasses
 import logging
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from typing import Any, cast
 
@@ -499,7 +499,13 @@ def correction_notes(protocol: SessionProtocol, *, internal: bool, visible_item_
     return notes
 
 
-def build_protocol_pdf(protocol: SessionProtocol, *, internal: bool, permissions: Any = None) -> bytes:
+def build_protocol_pdf(
+    protocol: SessionProtocol,
+    *,
+    internal: bool,
+    permissions: Any = None,
+    umwandler: Callable[[str], bytes] | None = None,
+) -> bytes:
     """
     Niederschrift-PDF erzeugen.
 
@@ -509,6 +515,7 @@ def build_protocol_pdf(protocol: SessionProtocol, *, internal: bool, permissions
                   False = Ö-Fassung (NÖ-Inhalte erscheinen niemals; nichts wird entschlüsselt)
         permissions: Rechte der abrufenden Person; eine nichtöffentliche Vorlage nennt auch die
             interne Fassung nur mit dem NÖ-Recht für Vorlagen (wie Beschlussauszug und Tagesordnung)
+        umwandler: setzt das HTML statt ``html_to_pdf``, etwa als PDF/A für das Archiv
 
     Returns:
         bytes: PDF-Inhalt
@@ -560,4 +567,4 @@ def build_protocol_pdf(protocol: SessionProtocol, *, internal: bool, permissions
         "address_lines": [line for line in (tenant.address or "").splitlines() if line.strip()],
     }
     html = render_to_string("session/pdf/protocol.html", context)
-    return html_to_pdf(html)
+    return (umwandler or html_to_pdf)(html)

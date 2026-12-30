@@ -73,6 +73,7 @@ ALWAYS_QUEUED: Final = (
     "konto.sicherheit",
     "konto.rundmail",
     "session.mandatskonto",
+    "session.gesamtexport",
 )
 
 

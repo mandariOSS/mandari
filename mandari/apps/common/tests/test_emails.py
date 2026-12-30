@@ -776,6 +776,16 @@ def session_mandate_invitation(org: Any, make_member: Any) -> dict[str, Any]:
     }
 
 
+def session_full_export(org: Any, make_member: Any) -> dict[str, Any]:
+    """Hinweis an die übrige Administration: Jemand nimmt alle Daten des Mandanten mit (Issue #1795)."""
+    return {
+        "tenant": _ns(name="Stadt Musterstadt"),
+        "von": "KD-1001 (Kundenkonto)",
+        "zeitpunkt": WHEN,
+        "url": f"{SITE_URL}/session/musterstadt/settings/gesamtexport/",
+    }
+
+
 def session_substitute_request(org: Any, make_member: Any) -> dict[str, Any]:
     return _session_ladung(
         recipient=_ns(name="Vera Vertretung"), absent=_ns(display_name="Max Mitglied"), has_attachments=True
@@ -840,6 +850,7 @@ CASES = [
     MailCase("session_user_invitation", "emails/session/user_invitation.html", session_user_invitation),
     MailCase("session_invitation", "emails/session/invitation.html", session_invitation),
     MailCase("session_mandate_invitation", "emails/session/mandate_invitation.html", session_mandate_invitation),
+    MailCase("session_full_export", "emails/session/full_export.html", session_full_export),
     MailCase("session_invitation_portal", "emails/session/invitation.html", session_invitation_portal),
     MailCase("session_invitation_reminder", "emails/session/invitation_reminder.html", session_invitation_reminder),
     MailCase("session_substitute_request", "emails/session/substitute_request.html", session_substitute_request),

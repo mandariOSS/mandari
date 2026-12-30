@@ -255,6 +255,7 @@ seine eigene aus der Live-Kollaboration.
 | Dokument-Editor | Kommentare; Freigaben, Status und Zugriff zeigen „Neu laden“ | `dokument.<uuid>` |
 | Support-Ticket | Verlauf und Status | `support.<uuid>` |
 | Datenschutz und Auslauf | Stand des Datenexports | `ich.datenexport` |
+| Gesamtexport (Work, Session) | Stand des laufenden Exports | `gesamtexport.<organisation>`, `gesamtexport_session.<mandant>` |
 | Dokumentenliste und Papierkorb | Kopfband, Ablage (Auswahl, offene Dialoge und Ziehen halten an) | `dokumente.<organisation>`, `ich.dokumente` |
 | Mitglieder, Seite eines Mitglieds, Rollen | Kopfband, Inhalt | `mitglieder.<organisation>` |
 | „Mit uns geteilt“ | ganze Seite (keine Themen für Gäste) | `geteilt.<organisation>`, `geteilt_partei.<partei>` (nur bestätigte Partei), `ich.geteilt` |

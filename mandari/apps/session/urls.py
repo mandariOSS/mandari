@@ -21,6 +21,7 @@ from .views import bodies as body_views
 from .views import cockpit as cockpit_views
 from .views import entschaedigung as entschaedigung_views
 from .views import finanzverfahren as finanzverfahren_views
+from .views import gesamtexport as gesamtexport_views
 from .views import invitation_responses as invitation_response_views
 from .views import leitstelle as leitstelle_views
 from .views import mandatskonten as mandatskonten_views
@@ -785,6 +786,13 @@ urlpatterns = [
         name="settings_dms",
     ),
     # Anbindung an einen Protokolldienst (docs/PROTOKOLLDIENST.md)
+    # Gesamtexport: alle Daten des Mandanten in einem Paket (Issue #1795)
+    path("<slug:tenant_slug>/settings/gesamtexport/", gesamtexport_views.FullExportView.as_view(), name="full_export"),
+    path(
+        "<slug:tenant_slug>/settings/gesamtexport/<uuid:export_id>/",
+        gesamtexport_views.FullExportDownloadView.as_view(),
+        name="full_export_download",
+    ),
     path(
         "<slug:tenant_slug>/settings/protokolldienst/",
         protokolldienst_views.ProtokolldienstEinstellungenView.as_view(),

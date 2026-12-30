@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.full_export.delete:v1",
+  "title": "Gesamtexport löschen",
+  "description": "Löscht das Paket eines fertigen Gesamtexports vor Ablauf der sieben Tage; der Eintrag bleibt als Nachweis. Solange der Export läuft oder wenn das Paket schon gelöscht ist: 422. Recht in der Organisation: wie beim Anstoßen. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "full_export"
+  ],
+  "properties": {
+    "full_export": {
+      "title": "Export",
+      "description": "Kennung des Gesamtexports.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "full_export": "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d"
+    }
+  ]
+}

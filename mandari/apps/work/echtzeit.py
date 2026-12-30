@@ -118,6 +118,7 @@ START: Final = "start"
 VORBEREITUNG: Final = "vorbereitung"
 RIS_SITZUNGEN: Final = "ris_sitzungen"
 GETEILT: Final = "geteilt"
+GESAMTEXPORT: Final = "gesamtexport"
 GETEILT_PARTEI: Final = "geteilt_partei"
 
 #: Ereignisse der Datendrehscheibe, die Sitzungen und Tagesordnungen aus dem Ratsinformationssystem ändern
@@ -194,6 +195,11 @@ def dokumente(organization_id: Any) -> str:
 def mitglieder(organization_id: Any) -> str:
     """Thema der Mitgliederverwaltung einer Organisation (Mitglieder, Einladungen, Rollen)."""
     return echtzeit.thema(MITGLIEDER, organization_id)
+
+
+def gesamtexport(organization_id: Any) -> str:
+    """Thema der Gesamtexporte einer Organisation (Seite der Administration)."""
+    return echtzeit.thema(GESAMTEXPORT, organization_id)
 
 
 def vorbereitung(organization_id: Any) -> str:
@@ -456,6 +462,12 @@ def datenexport_melden(membership_id: Any) -> None:
     """Export der Mitgliedschaft hat seinen Stand geändert: offene Seiten der Person laden ihn nach."""
     if _angemeldet:
         echtzeit.melden_ich(_konten([membership_id]), DATENEXPORT)
+
+
+def gesamtexport_melden(organization_id: Any) -> None:
+    """Gesamtexport der Organisation hat seinen Stand geändert (Fortschritt per ``QuerySet.update``)."""
+    if _angemeldet:
+        echtzeit.melden(gesamtexport(organization_id))
 
 
 def aufgabe_melden(task: Any) -> None:
@@ -922,6 +934,7 @@ def register() -> None:
     echtzeit.registrieren(DOKUMENT, _dokument_pruefen)
     echtzeit.registrieren(DOKUMENTE, _organisationen_mit("motions.view"))
     echtzeit.registrieren(MITGLIEDER, _organisationen_mit("members.view", "organization.manage_roles"))
+    echtzeit.registrieren(GESAMTEXPORT, _organisationen_mit("organization.admin"))
     echtzeit.registrieren(VORBEREITUNG, _organisationen_mit("dashboard.view"))
     echtzeit.registrieren(RIS_SITZUNGEN, _ris_sitzungen_pruefen)
     echtzeit.registrieren(GETEILT, _organisationen_mit("motions.view"))

@@ -51,6 +51,7 @@ from apps.common.feldverschluesselung import (
 from apps.common.formatting import human_size
 from apps.common.tokens import HashedTokenMixin, unusable_token_hash
 from apps.session.dateiverweis import InhaltsverweisFeld
+from hub.export.modell import Exportauftrag
 
 from .visibility import AgendaItemQuerySet, FileQuerySet, MeetingQuerySet, PaperQuerySet
 
@@ -6629,6 +6630,10 @@ class SessionAuditLog(Mandantenbezug, models.Model):
         ("protocol_correction", "Niederschrift berichtigt"),
         ("protocol_correction_requested", "Berichtigung der Niederschrift beantragt"),
         ("protocol_correction_rejected", "Berichtigung der Niederschrift abgelehnt"),
+        # Gesamtexport des Mandanten (Issue #1795)
+        ("full_export", "Gesamtexport angestoßen"),
+        ("full_export_download", "Gesamtexport heruntergeladen"),
+        ("full_export_delete", "Gesamtexport gelöscht"),
     ]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -8415,3 +8420,54 @@ class SessionAblageUebergabe(Mandantenbezug, models.Model):
 
     def __str__(self) -> str:
         return f"Übergabe {self.akte_id} ({self.status})"
+
+
+class SessionGesamtexport(Mandantenbezug, Exportauftrag):
+    """Gesamtexport des Mandanten im Format „mandari-Export 1“ (Issue #1795, ``hub/export``)."""
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "tenant"
+    mandant_feld = "tenant"
+
+    tenant = models.ForeignKey(
+        SessionTenant, on_delete=models.CASCADE, related_name="full_exports", verbose_name="Mandant"
+    )
+    requested_by = models.ForeignKey(
+        SessionUser,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        verbose_name="Angestoßen von",
+    )
+
+    class Meta:
+        db_table = "session_full_exports"
+        verbose_name = "Gesamtexport"
+        verbose_name_plural = "Gesamtexporte"
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant"],
+                condition=models.Q(status__in=("pending", "processing")),
+                name="session_gesamtexport_ein_laufender",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"Gesamtexport ({self.get_status_display()})"
+
+    def melden(self) -> None:
+        from .echtzeit import gesamtexport_melden
+
+        gesamtexport_melden(self.tenant_id)
+
+    def vermerken(self, aktion: str) -> None:
+        from .services.gesamtexport_service import vermerken
+
+        vermerken(self, aktion)
+
+    def benachrichtigen(self) -> None:
+        from .services.gesamtexport_service import benachrichtigen
+
+        benachrichtigen(self)

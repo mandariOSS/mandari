@@ -9,6 +9,7 @@ Includes:
 """
 
 import logging
+from collections.abc import Callable
 from datetime import timedelta
 
 from django.conf import settings
@@ -1094,7 +1095,7 @@ def _decorate_protocol_items(items, entries_by_item, *, include_internal: bool):
     return decorated
 
 
-def build_faction_protocol_pdf(meeting, *, internal: bool) -> bytes:
+def build_faction_protocol_pdf(meeting, *, internal: bool, umwandler: Callable[[str], bytes] | None = None) -> bytes:
     """
     Niederschrift-PDF für eine Fraktionssitzung erzeugen (Issue #60).
 
@@ -1104,6 +1105,7 @@ def build_faction_protocol_pdf(meeting, *, internal: bool) -> bytes:
                   Einträge), False = öffentliche Fassung (ausschließlich
                   Ö-TOPs und deren Einträge — NÖ- und TOP-lose Inhalte
                   erscheinen niemals)
+        umwandler: setzt das HTML statt ``html_to_pdf``, etwa als PDF/A für das Archiv
 
     Returns:
         bytes: PDF-Inhalt
@@ -1164,7 +1166,7 @@ def build_faction_protocol_pdf(meeting, *, internal: bool) -> bytes:
         "generated_at": timezone.localtime(),
     }
     html = render_to_string("work/faction/pdf/protocol.html", context)
-    return html_to_pdf(inline_remote_images(html))
+    return (umwandler or html_to_pdf)(inline_remote_images(html))
 
 
 class AgendaProposalService:

@@ -25,6 +25,7 @@ auch die passende öffentliche Seite (oder legt im Docs-Repository ein Issue an)
 |-------|--------|-------------------|
 | `SCHNITTSTELLE.md` | alles unter `/api/`: Einstieg, OpenAPI, kommParl-Profile, Session-API v1, Provisioning-API, gemeinsame Regeln | [Session-API v1](https://docs.mandari.de/session/api-v1/) |
 | `OPARL_API.md` | OParl-Aggregator und die gemeinsamen OParl-Regeln (Änderungsfeed, Kennungen, Konformität) | [OParl-Aggregations-API](https://docs.mandari.de/insight/oparl-api/) |
+| `EXPORTFORMAT.md` | Gesamtexport einer Organisation oder eines Mandanten: Aufbau des Pakets, Datensätze, Ratsdaten, Versionen, Wege zum Export | – (vorbereitet für `exportformat/`) |
 | `SESSION_OPARL_API.md` | OParl je Session-Mandant: Freischaltung, Sichtbarkeit, Veröffentlichung im Bürgerportal | [OParl-API je Kommune](https://docs.mandari.de/session/oparl-api/), [Bürgerportal](https://docs.mandari.de/session/buergerportal/) |
 | `DCAT_KATALOG.md` | Datenkatalog nach DCAT-AP.de für Datenportale | – |
 | `EREIGNISKATALOG.md` | aus dem Vertragsregister erzeugt: alle Ereignisse und Befehle der Datendrehscheibe | – |

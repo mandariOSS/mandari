@@ -120,7 +120,13 @@ def test_reiter_fuer_die_administration(org: Any, admin: Any, client_for: Any) -
     gefunden = re.findall(r'<a href="([^"]+)"', unterpunkte)
     assert gefunden == [
         _url(n, org)
-        for n in ("organization", "organization_email_settings", "document_topic_list", "organization_ki_credits")
+        for n in (
+            "organization",
+            "organization_email_settings",
+            "document_topic_list",
+            "organization_ki_credits",
+            "organization_full_export",
+        )
     ]
     aktuell = re.findall(r'<a href="([^"]+)" aria-current="page"', unterpunkte)
     assert aktuell == [_url("organization_email_settings", org)]

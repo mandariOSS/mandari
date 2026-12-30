@@ -101,7 +101,7 @@ from apps.work.motions.models import (
     OrganizationShare,
 )
 from apps.work.notifications.models import Notification, NotificationType
-from apps.work.organization.models import DataExport, MemberAbsence, MemberChangeRequest
+from apps.work.organization.models import DataExport, Gesamtexport, MemberAbsence, MemberChangeRequest
 from apps.work.ris.models import RisNeuzuordnung
 from apps.work.support.models import SupportTicket
 from apps.work.tasks.models import Task, TaskAttachment, TaskChecklistItem, TaskLabel
@@ -1076,6 +1076,14 @@ CASES: list[Case] = [
     # Ende-zu-Ende-Verschlüsselung der Organisation ein- oder ausschalten (Issue #1697)
     Case("e2e", data={"e2e_comments": "1"}),
     Case("organization", "update_discoverability", data={"action": "update_discoverability"}),
+    # Gesamtexport der Organisation (Issue #1795)
+    Case("organization_full_export", "create", data={"openpgp_key": ""}),
+    Case(
+        "organization_full_export",
+        "delete",
+        data={"aktion": "loeschen", "export": "{full_export}"},
+        foreign={"export": {"export": "{a_full_export}"}},
+    ),
     # Frist des Papierkorbs (Issue #1820)
     Case("organization_documents", "update_trash_retention", data={"action": "update_trash_retention", "days": "30"}),
     Case(
@@ -1657,6 +1665,7 @@ class _Builder:
             request_data={"requested_roles": []},
         )
         export = DataExport.objects.create(organization=org, membership=kollege)
+        full_export = Gesamtexport.objects.create(organization=org, status=Gesamtexport.Status.FERTIG)
 
         # Einladung, Rollen, Ratsfraktion, Verwaltungskontakt
         invitation = cast(Any, UserInvitation).create_for_organization(
@@ -1736,6 +1745,7 @@ class _Builder:
             "absence": absence,
             "change_request": change_request,
             "export": export,
+            "full_export": full_export,
             "invitation": invitation,
             "role": role,
             "role_std": role_std,

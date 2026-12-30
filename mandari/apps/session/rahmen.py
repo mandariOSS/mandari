@@ -130,6 +130,7 @@ SEITEN: dict[str, tuple[str, str | None, str | None]] = {
     "users": ("einstellungen", None, None),
     "terms": ("einstellungen", None, None),
     "privacy_notice": ("einstellungen", None, None),
+    "full_export": ("einstellungen", None, None),
     # Veröffentlichung im Bürgerportal beenden: Unterseite der Einstellungen (Teil 2b)
     "portal_publication_end": ("einstellungen", None, None),
 }

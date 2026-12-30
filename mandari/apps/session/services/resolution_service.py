@@ -12,6 +12,8 @@ Zentrale Logik für:
   den genehmigten Stand samt Berichtigungen wieder; vorher ist er als vorläufig gekennzeichnet
 """
 
+from collections.abc import Callable
+
 from django.db import transaction
 from django.template.loader import render_to_string
 from django.utils import timezone
@@ -136,7 +138,9 @@ def touch_published_implementations(tenant) -> int:
     )
 
 
-def build_extract_pdf(items: list, *, internal: bool, permissions=None) -> bytes:
+def build_extract_pdf(
+    items: list, *, internal: bool, permissions=None, umwandler: Callable[[str], bytes] | None = None
+) -> bytes:
     """
     Beschlussauszug-PDF erzeugen (ein oder mehrere TOPs, je TOP eine Seite).
 
@@ -145,6 +149,7 @@ def build_extract_pdf(items: list, *, internal: bool, permissions=None) -> bytes
         internal: True = interne Ausfertigung inkl. NÖ-Beschlusstexten
         permissions: Rechte der abrufenden Person; eine nichtöffentliche Vorlage nennt auch die
             interne Ausfertigung nur mit dem NÖ-Recht für Vorlagen (das Sitzungsrecht genügt nicht)
+        umwandler: setzt das HTML statt ``html_to_pdf``, etwa als PDF/A für das Archiv
 
     Returns:
         bytes: PDF-Inhalt
@@ -199,4 +204,4 @@ def build_extract_pdf(items: list, *, internal: bool, permissions=None) -> bytes
         "address_lines": [line for line in (tenant.address or "").splitlines() if line.strip()],
     }
     html = render_to_string("session/pdf/resolution_extract.html", context)
-    return html_to_pdf(html)
+    return (umwandler or html_to_pdf)(html)

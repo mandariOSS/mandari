@@ -972,6 +972,17 @@ urlpatterns = [
         organization_views.OrganizationKiCreditsView.as_view(),
         name="organization_ki_credits",
     ),
+    # Gesamtexport: alle Daten der Organisation in einem Paket (Issue #1795)
+    path(
+        "<slug:org_slug>/organization/gesamtexport/",
+        organization_views.OrganizationFullExportView.as_view(),
+        name="organization_full_export",
+    ),
+    path(
+        "<slug:org_slug>/organization/gesamtexport/<uuid:export_id>/",
+        organization_views.OrganizationFullExportDownloadView.as_view(),
+        name="organization_full_export_download",
+    ),
     path(
         "<slug:org_slug>/organization/documents-settings/",
         organization_views.OrganizationDocumentsView.as_view(),

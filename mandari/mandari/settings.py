@@ -163,6 +163,8 @@ INSTALLED_APPS = [
     "hub.ris",
     # Datendrehscheibe: Adapter zu Fremdsystemen, Zustellprotokoll der Ausgangsadapter (docs/adr/20260929-adapter-rahmen.md)
     "hub.adapters",
+    # Datendrehscheibe: Gesamtexport einer Organisation oder eines Mandanten (Issue #1795, docs/EXPORTFORMAT.md)
+    "hub.export",
     "apps.provisioning",
     "apps.work",
     # Mandari Session RIS (OSS - AGPL-3.0-or-later)
@@ -318,6 +320,10 @@ PROVISIONING_V2_ALLOWED_NETWORKS = [
     for network in os.environ.get("PROVISIONING_V2_ALLOWED_NETWORKS", "").split(",")
     if network.strip()
 ]
+# Gesamtexport über das Kundenkonto (Issue #1795): Das Kundenportal stößt den Export einer Organisation oder eines
+# Mandanten an und bekommt einen Link auf das Paket, der 15 Minuten gilt. Der Schlüssel des Portals gibt damit alle
+# Daten aller Kunden heraus, deshalb ab Werk aus; die Adressen antworten dann mit 404.
+PROVISIONING_V2_EXPORTS = os.environ.get("PROVISIONING_V2_EXPORTS", "false").lower() in ("1", "true", "yes")
 # Support-Tickets aus Work an ein zentrales Ticketsystem übergeben (Issue #1952): Mit ``aktiv`` holt das System des
 # Betreibers (etwa der Helpdesk im ERP) offene Tickets über die Provisioning-API v2 ab
 # (``/api/provisioning/v2/support-tickets/``) und meldet die Übergabe mit seiner Ticketnummer zurück. Danach läuft
@@ -1544,6 +1550,8 @@ TASKS = {
                 "apps.events.verwaltungsbefehle.befehl_ausfuehren": {"timeout": 3660, "max_attempts": 1},
                 # PDF-Export mit vielen Einträgen braucht länger als die 5 Minuten der Warteschlange
                 "apps.work.background_tasks.generate_dsgvo_export_task": {"timeout": 900, "max_attempts": 3},
+                # Gesamtexport (Issue #1795): alle Datensätze und Dateien einer Organisation; hub.export.auftrag.ZEITGRENZE
+                "hub.export.auftraege.gesamtexport_erzeugen": {"timeout": 3600, "max_attempts": 2},
                 # Admin (Issue #515): Das Löschen einer großen Kommune dauert länger als 5 Minuten. Den Sync einer
                 # Quelle macht seit Issue #554 nur der Ingestor; der Auftrag ist eine leere Hülle für vor dem
                 # Deploy eingereihte Aufträge und wird nicht wiederholt.

@@ -337,6 +337,7 @@ def register() -> None:
         entschaedigung,
         finanzverfahren,
         freigaben,
+        gesamtexport,
         gremien,
         koerperschaften,
         ladung,
