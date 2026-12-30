@@ -519,6 +519,17 @@ def _auswahl_des_mandanten(form: Any, tenant: Any) -> None:
     form.fields["originator_person"].queryset = SessionPerson.objects.filter(tenant=tenant, is_active=True)
     auswahl_sortieren(form.fields["originator_person"], "family_name", "given_name")  # Namen verschlüsselt
     form.fields["lead_department"].queryset = gremien.filter(organization_type="department")
+    # „Betrifft Ortschaft“ (Issue #761) nur, wenn der Mandant Ortsräte führt; eine schon gewählte bleibt wählbar
+    ortschaft = Q(is_active=True)
+    if form.instance.pk and not form.instance._state.adding:
+        ortschaft |= Q(pk__in=form.instance.local_councils.values("pk"))
+    ortsraete = SessionOrganization.objects.filter(ortschaft, tenant=tenant, organization_type="local_council")
+    if ortsraete:
+        form.fields["local_councils"].queryset = ortsraete
+        form.fields["local_councils"].required = False
+        auswahl_sortieren(form.fields["local_councils"], "name")
+    else:
+        del form.fields["local_councils"]
     # Namen verschlüsselt (#1695): Auswahl nach dem Laden sortiert
     for feld in ("main_organization", "originator_organization", "lead_department"):
         auswahl_sortieren(form.fields[feld], "name")
@@ -541,6 +552,7 @@ class PaperCreateView(StufeFormMixin, PaperBodyFormMixin, PaperNumberingFormMixi
         "date",
         "deadline",
         "main_organization",
+        "local_councils",
         "lead_department",
         "has_financial_impact",
         "financial_impact_note",
@@ -714,6 +726,7 @@ class PaperUpdateView(StufeFormMixin, PaperBodyFormMixin, PaperNumberingFormMixi
         "date",
         "deadline",
         "main_organization",
+        "local_councils",
         "lead_department",
         "has_financial_impact",
         "financial_impact_note",

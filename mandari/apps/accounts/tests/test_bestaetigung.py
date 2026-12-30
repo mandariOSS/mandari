@@ -62,7 +62,10 @@ IMMER = {
     "work.role.update",
     # Zugänge, Token und Anwendungen
     "session.full_export.create",
+    "session.mandate_access.create",
     "session.mandate_account.invite",
+    "session.mandate_api.save",
+    "session.mandate_rules.save",
     "session.api_token.create",
     "session.api_token.renew",
     # Zugang zu Vertraulichem (Issue #774)

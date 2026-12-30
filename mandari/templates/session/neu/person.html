@@ -2,7 +2,8 @@
 {% comment %}
 Person (Issue #944): Kopfband mit Namen (``display_name`` enthält den Titel schon), Anrede und Stand, daneben
 Bearbeiten, Auskunft (Art. 15 DSGVO, nur mit Einstellungsrecht) und Deaktivieren bzw. Reaktivieren. Darunter die
-Mitgliedschaften (ihre Zahl nur an der Überschrift) und die letzten Anwesenheiten als Listen, rechts Kontaktdaten, das
+Mitgliedschaften (ihre Zahl nur an der Überschrift), die Rechte aus dem Mandat (Issue #761, nur mit „Benutzer
+verwalten“) und die letzten Anwesenheiten als Listen, rechts Kontaktdaten, das
 Mandatskonto (nur mit „Benutzer verwalten“) und, nur mit dem Recht zu Sitzungsgeldern, die Bankdaten und das Entschädigungsprofil (Issue #152). Rechte und Kontext wie
 PersonDetailView.
 {% endcomment %}
@@ -52,6 +53,8 @@ PersonDetailView.
             <c-rahmen.satz>Keine Mitgliedschaften.</c-rahmen.satz>
             {% endif %}
         </c-rahmen.abschnitt>
+
+        {% if mandatsrechte %}{% include "session/neu/_person_mandatsrechte.html" %}{% endif %}
 
         {% if recent_attendances %}
         <c-rahmen.abschnitt titel="Letzte Anwesenheiten" titel_id="anwesenheiten-titel">

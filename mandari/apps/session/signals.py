@@ -48,6 +48,7 @@ from apps.session.services import (
     four_eyes_service,
     joint_meeting_service,
     leitstelle_service,
+    mandatsrechte,
     protocol_lock,
 )
 
@@ -92,6 +93,20 @@ for _model in AUDITED_MODELS:
 # verschwindenden Mandanten anlegen (IntegrityError/hängende Fremdschlüssel).
 pre_delete.connect(audit.tenant_pre_delete, sender=SessionTenant, dispatch_uid="session_audit_tenant_pre_delete")
 post_delete.connect(audit.tenant_post_delete, sender=SessionTenant, dispatch_uid="session_audit_tenant_post_delete")
+
+
+# =============================================================================
+# Rechte aus dem Mandat (Issue #761): Beginn und Ende sofort festhalten
+# =============================================================================
+# Nach den Audit-Receivern registriert: person_geaendert nutzt den dort geladenen Altzustand.
+
+post_save.connect(
+    mandatsrechte.besetzung_geaendert, sender=SessionOrganizationMembership, dispatch_uid="session_mandat_besetzung"
+)
+post_delete.connect(
+    mandatsrechte.besetzung_geaendert, sender=SessionOrganizationMembership, dispatch_uid="session_mandat_besetzung_weg"
+)
+post_save.connect(mandatsrechte.person_geaendert, sender=SessionPerson, dispatch_uid="session_mandat_person")
 
 
 def anbindungen_entfernen(sender: Any, instance: SessionTenant, **kwargs: Any) -> None:

@@ -13,7 +13,8 @@ Wer im Kreis steht, entscheidet der heutige Tag:
 - **Rolle:** Konten, denen die Rolle mandantenweit zugewiesen ist (dauerhaft oder gerade befristet). Eine Zuweisung nur
   für ein Gremium oder Amt zählt nicht.
 - **Amt:** Konten, die genau diesem Amt zugeordnet sind. Untergeordnete Sachgebiete werden eigens benannt.
-- **Gremium:** Mitglieder mit laufender Besetzung und verknüpftem Mandatskonto (#1899).
+- **Gremium:** Mitglieder mit laufender Besetzung und verknüpftem Mandatskonto (#1899). Für ein Mandatskonto ohne
+  Zugang zum Sitzungsdienst (``person``, #761) ist das der einzige Weg in den Kreis.
 
 Welcher Kreis gilt:
 
@@ -52,15 +53,19 @@ ANLAGE: Final = "file_id"
 
 @dataclass(frozen=True)
 class Kreis:
-    """Was eine Person (``SessionUser``) an Vertraulichem sieht; ohne Person nichts."""
+    """
+    Was eine Person an Vertraulichem sieht; ohne Person nichts. ``session_user`` ist ihr Zugang zum Sitzungsdienst,
+    ``person`` die Mandatsperson eines Kontos ohne Zugang (Issue #761).
+    """
 
     session_user: Any = None
     tag: date | None = None
+    person: Any = None
 
     @cached_property
     def _zeilen(self) -> QuerySet[SessionConfidentialAccess] | None:
         """Benennungen, die auf diese Person zutreffen (nur als Unterabfrage verwendet)."""
-        if not self.session_user:
+        if not self.session_user and not self.person:
             return None
         from apps.session.models import (
             SessionConfidentialAccess,
@@ -69,8 +74,14 @@ class Kreis:
         )
         from apps.session.services import membership_service
 
-        konto = self.session_user
         tag = self.tag or timezone.localdate()
+        laufend = SessionOrganizationMembership.objects.filter(membership_service.active_q(tag))
+        if not self.session_user:
+            gremien = laufend.filter(person=self.person).values("organization_id")
+            return SessionConfidentialAccess.objects.filter(
+                organization__in=gremien, tenant_id=self.person.tenant_id
+            ).order_by()
+        konto = self.session_user
         befristet = SessionRoleAssignment.objects.filter(
             Q(valid_from__isnull=True) | Q(valid_from__lte=tag),
             Q(valid_until__isnull=True) | Q(valid_until__gte=tag),
@@ -78,11 +89,7 @@ class Kreis:
             scope_type=SessionRoleAssignment.SCOPE_TENANT,
             revoked_at__isnull=True,
         )
-        besetzungen = SessionOrganizationMembership.objects.filter(
-            membership_service.active_q(tag),
-            person__account_id=konto.user_id,
-            person__tenant_id=konto.tenant_id,
-        )
+        besetzungen = laufend.filter(person__account_id=konto.user_id, person__tenant_id=konto.tenant_id)
         benannt = (
             Q(session_user=konto)
             | Q(role__in=konto.roles.values("pk"))

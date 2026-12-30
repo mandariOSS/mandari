@@ -188,10 +188,15 @@ die diese Person nennen, im Journal geleert.
 | `session.legislativeterm.delete` | Befehl | 1 | `apps.session` | intern | Wahlperiode löschen |
 | `session.legislativeterm.start` | Befehl | 1 | `apps.session` | intern | Wahlperiode wechseln |
 | `session.legislativeterm.update` | Befehl | 1 | `apps.session` | intern | Wahlperiode ändern |
+| `session.mandate.changed` | Ereignis | 1 | `apps.session` | personenbezogen | Recht aus dem Mandat geändert |
+| `session.mandate_access.create` | Befehl | 1 | `apps.session` | personenbezogen | Einsicht für eine Person ohne Mandat zuweisen |
+| `session.mandate_access.revoke` | Befehl | 1 | `apps.session` | personenbezogen | Zugewiesene Einsicht aufheben |
 | `session.mandate_account.accept` | Befehl | 1 | `apps.session` | personenbezogen | Einladung zum Mandatskonto annehmen |
 | `session.mandate_account.invite` | Befehl | 1 | `apps.session` | personenbezogen | Zum Mandatskonto einladen |
 | `session.mandate_account.unlink` | Befehl | 1 | `apps.session` | personenbezogen | Mandatskonto lösen |
 | `session.mandate_account.withdraw` | Befehl | 1 | `apps.session` | personenbezogen | Einladung zum Mandatskonto zurückziehen |
+| `session.mandate_api.save` | Befehl | 1 | `apps.session` | intern | Anwendungen für Mandatskonten zulassen |
+| `session.mandate_rules.save` | Befehl | 1 | `apps.session` | intern | Rechte aus dem Mandat festlegen |
 | `session.meeting.apply_agenda_template` | Befehl | 1 | `apps.session` | nichtoeffentlich | Tagesordnungsvorlage übernehmen |
 | `session.meeting.close` | Befehl | 1 | `apps.session` | nichtoeffentlich | Sitzung schließen |
 | `session.meeting.create` | Befehl | 1 | `apps.session` | nichtoeffentlich | Sitzung anlegen |
@@ -2307,6 +2312,54 @@ Beispiel 2:
   "source": "manuell",
   "change": "revoked",
   "valid_until": "2027-03-31"
+}
+```
+
+### session.mandate.changed v1
+
+**Recht aus dem Mandat geändert.** Die Leserechte aus einer Besetzung oder einer zugewiesenen Einsicht haben begonnen, sich geändert oder sind zu Ende (Issue #761). Ein Ereignis je Besetzung bzw. je Gremium einer zugewiesenen Einsicht, nur für Personen mit Mandatskonto. Es gewährt nichts: Was die Person sieht, entscheidet die zentrale Sicht des Sitzungsdienstes bei jedem Abruf aus der Besetzung. Nur Kennungen, Codes und Daten. Aggregat: MandateGrant.
+
+- Art: Ereignis
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.mandate.changed/v1.json`](../mandari/hub/contracts/schemas/session.mandate.changed/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `grant` | ja | Zeichenkette (uuid) | Kennung des Nachweises. |
+| `user` | nein, Person | Zeichenkette (uuid) | Mandatskonto der Person (User); fehlt, wenn das Konto inzwischen gelöscht ist. |
+| `person` | ja, Person | Zeichenkette (uuid) | Person im Session-Mandanten (SessionPerson). |
+| `organization` | nein | Zeichenkette (uuid) | Kennung des Gremiums; fehlt, wenn das Gremium inzwischen gelöscht ist. |
+| `source` | ja | Code: `mandat`, `zuweisung` | mandat (Besetzung) oder zuweisung (ausdrücklich zugewiesene, befristete Einsicht). |
+| `role` | nein | Code: `member`, `chair`, `deputy_chair`, `expert_citizen`, `advisor`, `hvb`, `hvb_deputy`, `basic_mandate`, `co_opted`, `local_mayor`, `municipal_director` | Funktion der Besetzung als Code; fehlt bei einer zugewiesenen Einsicht. |
+| `change` | ja | Code: `granted`, `changed`, `expired`, `revoked` | granted (begonnen), changed (Funktion oder Ende geändert), expired (Ende erreicht), revoked (aus anderem Grund beendet, etwa Verknüpfung gelöst oder Einsicht aufgehoben). |
+| `valid_from` | nein | Zeichenkette (date) | Beginn der Besetzung bzw. Einsicht (einschließlich); fehlt ohne Angabe und beim Ende. |
+| `valid_until` | nein | Zeichenkette (date) | Ende (einschließlich); fehlt ohne geplantes Ende. |
+
+Beispiel 1:
+
+```json
+{
+  "grant": "2f4e6a8c-1b3d-4c5e-9f7a-0b1c2d3e4f5a",
+  "user": "01234567-89ab-4cde-8f01-23456789abcd",
+  "person": "8c7b6a59-4d3e-4f2a-9b1c-0d9e8f7a6b5c",
+  "organization": "3c9a1e2b-4d5f-4a6b-8c7d-9e0f1a2b3c4d",
+  "source": "mandat",
+  "role": "member",
+  "change": "granted",
+  "valid_from": "2026-11-01",
+  "valid_until": "2031-10-31"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "grant": "7d6c5b4a-3f2e-4d1c-8b0a-9f8e7d6c5b4a",
+  "person": "8c7b6a59-4d3e-4f2a-9b1c-0d9e8f7a6b5c",
+  "source": "zuweisung",
+  "change": "revoked"
 }
 ```
 
@@ -6424,6 +6477,60 @@ Beispiel 1:
 }
 ```
 
+### session.mandate_access.create v1
+
+**Einsicht für eine Person ohne Mandat zuweisen.** Die Verwaltung weist einer Person ohne Mandat, etwa aus der Geschäftsstelle einer Fraktion, befristet Einsicht in die nichtöffentlichen Unterlagen einzelner Gremien zu (Issue #761). Nur mit dokumentierter Verpflichtung zur Verschwiegenheit vor Beginn der Einsicht und längstens fünf Jahre. Wirksam wird sie mit dem Mandatskonto der Person. Zuweisen darf nur, wer Nichtöffentliches im ganzen Mandanten selbst sieht (403). Verstößt der Inhalt gegen eine Regel, kommt 422 mit einem ganzen Satz in detail. Nur die Person selbst, mit frischer Bestätigung. Recht im Mandanten: Benutzer verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.mandate_access.create/v1.json`](../mandari/hub/contracts/schemas/session.mandate_access.create/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `person` | ja | Zeichenkette (uuid) | Kennung der Person. |
+| `organizations` | ja | Liste aus Zeichenkette (uuid) (1 bis 200 Einträge) | Kennungen der Gremien, deren Unterlagen die Person sieht; keine Ämter, Fraktionen oder Gruppen. |
+| `valid_from` | ja | Zeichenkette (date) | Erster Tag der Einsicht (einschließlich). |
+| `valid_until` | ja | Zeichenkette (date) | Letzter Tag der Einsicht (einschließlich). |
+| `obligation_date` | ja | Zeichenkette (date) | Tag der Verpflichtung, spätestens der Beginn der Einsicht und nicht in der Zukunft. |
+| `obligation_evidence` | ja, Inhalt | Zeichenkette (höchstens 255 Zeichen) | Wo die Verpflichtung dokumentiert ist. |
+
+Beispiel 1:
+
+```json
+{
+  "person": "8c7b6a59-4d3e-4f2a-9b1c-0d9e8f7a6b5c",
+  "organizations": [
+    "3c9a1e2b-4d5f-4a6b-8c7d-9e0f1a2b3c4d"
+  ],
+  "valid_from": "2027-02-01",
+  "valid_until": "2027-12-31",
+  "obligation_date": "2027-01-20",
+  "obligation_evidence": "Niederschrift der Verpflichtung in der Fraktionsakte"
+}
+```
+
+### session.mandate_access.revoke v1
+
+**Zugewiesene Einsicht aufheben.** Die Verwaltung hebt eine zugewiesene Einsicht sofort auf; sie bleibt als Nachweis (Issue #761). Eine schon aufgehobene bleibt unverändert. Recht im Mandanten: Benutzer verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.mandate_access.revoke/v1.json`](../mandari/hub/contracts/schemas/session.mandate_access.revoke/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `access` | ja | Zeichenkette (uuid) | Kennung der zugewiesenen Einsicht. |
+
+Beispiel 1:
+
+```json
+{
+  "access": "9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a"
+}
+```
+
 ### session.mandate_account.accept v1
 
 **Einladung zum Mandatskonto annehmen.** Die eingeladene Person verknüpft ihr angemeldetes Konto mit ihrer Person im Sitzungsdienst. Ein Recht im Mandanten braucht sie dafür nicht und bekommt auch keinen Zugang zum Sitzungsdienst; Nachweis ist das Token aus dem Link, das Konto muss die Adresse der Einladung haben (sonst 403) und einen eingerichteten zweiten Faktor (sonst 409). Ungültig, abgelaufen, zurückgezogen oder schon angenommen: 404. Die Quittung nennt die Kennung der Person. Handler: apps.session.
@@ -6507,6 +6614,79 @@ Beispiel 1:
 ```json
 {
   "person": "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d"
+}
+```
+
+### session.mandate_api.save v1
+
+**Anwendungen für Mandatskonten zulassen.** Die Verwaltung legt fest, ob Mandatstragende ohne Zugang zum Sitzungsdienst ihre nichtöffentlichen Unterlagen auch über freigegebene Anwendungen abrufen, etwa über die Fraktionssoftware (Issue #761). Zulassen darf nur, wer Nichtöffentliches im ganzen Mandanten selbst sieht (403). Nur die Person selbst, mit frischer Bestätigung. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.mandate_api.save/v1.json`](../mandari/hub/contracts/schemas/session.mandate_api.save/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `active` | ja | Wahrheitswert | true erlaubt, false sperrt den Abruf mit einem Mandatskonto. |
+
+Beispiel 1:
+
+```json
+{
+  "active": true
+}
+```
+
+### session.mandate_rules.save v1
+
+**Rechte aus dem Mandat festlegen.** Die Verwaltung legt je Körperschaft fest, was Mandatstragende an nichtöffentlichen Unterlagen anderer Gremien sehen, mit Ausnahmen je Gremium (Issue #761). Der Inhalt ersetzt Regeln und Ausnahmen der Körperschaft ganz; was fehlt oder leer ist, folgt der Vorgabe des Landes. Vertrauliches und Mitwirkungsverbote gehen immer vor, und gelesen wird erst nach der Ladung. Festlegen darf nur, wer Nichtöffentliches im ganzen Mandanten selbst sieht (403). Nur die Person selbst, mit frischer Bestätigung. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.mandate_rules.save/v1.json`](../mandari/hub/contracts/schemas/session.mandate_rules.save/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `body` | ja | Zeichenkette (uuid) | Kennung der Körperschaft. |
+| `committees` | nein | Code: ``, `documents`, `agenda`, `none` | Was Mitglieder der Vertretung in Ausschüssen sehen, denen sie nicht angehören: documents (Tagesordnung und Unterlagen), agenda (nur Ladung und Tagesordnung) oder none (nichts); leer gilt die Vorgabe des Landes. |
+| `special_committees` | nein | Code: ``, `documents`, `agenda`, `none` | Was Mitglieder der Vertretung in Ausschüssen nach besonderen Rechtsvorschriften sehen (z. B. Jugendhilfe): documents (Tagesordnung und Unterlagen), agenda (nur Ladung und Tagesordnung) oder none (nichts); leer gilt die Vorgabe des Landes. |
+| `local_councils` | nein | Code: ``, `documents`, `agenda`, `none` | Was Mitglieder der Vertretung in Ortsräten und Stadtbezirksräten sehen: documents (Tagesordnung und Unterlagen), agenda (nur Ladung und Tagesordnung) oder none (nichts); leer gilt die Vorgabe des Landes. |
+| `advisory_non_public` | nein | Wahrheitswert oder null | Sehen beratende Mitglieder und Grundmandate nichtöffentliche Unterlagen ihres Gremiums; null gilt die Vorgabe. |
+| `faction_chair` | nein | Wahrheitswert oder null | Sieht der Fraktionsvorsitz Gremien, in denen die Fraktion oder Gruppe vertreten ist; null gilt die Vorgabe. |
+| `grace_days` | nein | Ganzzahl oder null (0 bis 365) | Wie lange Unterlagen von Sitzungen bis zum Mandatsende danach sichtbar bleiben; null gilt die Vorgabe. |
+| `substitute_days` | nein | Ganzzahl oder null (0 bis 365) | Wie lange eine Vertretung die Unterlagen ihrer Sitzung danach sieht; null gilt die Vorgabe. |
+| `exceptions` | nein | Liste aus Objekt (0 bis 500 Einträge) | Gremien, für die etwas anderes gilt als für die übrigen; Gremien, die fehlen, folgen den Regeln der Körperschaft. Nur Gremien dieser Körperschaft, keine Ämter, Fraktionen oder Gruppen (422). |
+| `exceptions[].organization` | ja | Zeichenkette (uuid) | Kennung des Gremiums. |
+| `exceptions[].access` | ja | Code: `documents`, `agenda`, `none` | documents (Tagesordnung und Unterlagen), agenda (nur Ladung und Tagesordnung) oder none (nichts). |
+
+Beispiel 1:
+
+```json
+{
+  "body": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+  "committees": "documents",
+  "special_committees": "agenda",
+  "local_councils": "",
+  "advisory_non_public": null,
+  "faction_chair": true,
+  "grace_days": 30,
+  "substitute_days": null,
+  "exceptions": [
+    {
+      "organization": "3c9a1e2b-4d5f-4a6b-8c7d-9e0f1a2b3c4d",
+      "access": "none"
+    }
+  ]
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "body": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
 }
 ```
 
@@ -7596,6 +7776,7 @@ Beispiel 1:
 | `date` | nein | Zeichenkette oder null (date) | Datum der Vorlage. |
 | `deadline` | nein | Zeichenkette oder null (date) | Frist der Vorlage. |
 | `main_organization` | nein | Zeichenkette oder null (uuid) | Kennung eines aktiven Gremiums. |
+| `local_councils` | nein | Liste aus Zeichenkette (uuid) (0 bis 200 Einträge) | Kennungen der Ortsräte (auch Ortschaften mit Ortsvorsteherin oder Ortsvorsteher), deren Angelegenheiten die Vorlage betrifft. Deren Mandatstragende sehen sie, sobald sie auf einer versandten Tagesordnung steht, auch nichtöffentlich, nie vertraulich (Issue #761). Die Liste ersetzt die bisherige. |
 | `lead_department` | nein | Zeichenkette oder null (uuid) | Kennung eines aktiven Amts bzw. Fachbereichs. |
 | `has_financial_impact` | nein | Wahrheitswert oder null | Hat die Vorlage finanzielle Auswirkungen? Pflichtangabe vor der Vorlage zur Freigabe; null: noch nicht erfasst. |
 | `financial_impact_note` | nein, Inhalt | Zeichenkette (höchstens 20000 Zeichen) | Höhe, Haushaltsstelle, Deckung. |
@@ -7750,6 +7931,7 @@ Beispiel 1:
 | `date` | nein | Zeichenkette oder null (date) | Datum der Vorlage. |
 | `deadline` | nein | Zeichenkette oder null (date) | Frist der Vorlage. |
 | `main_organization` | nein | Zeichenkette oder null (uuid) | Kennung eines aktiven Gremiums. |
+| `local_councils` | nein | Liste aus Zeichenkette (uuid) (0 bis 200 Einträge) | Kennungen der Ortsräte (auch Ortschaften mit Ortsvorsteherin oder Ortsvorsteher), deren Angelegenheiten die Vorlage betrifft. Deren Mandatstragende sehen sie, sobald sie auf einer versandten Tagesordnung steht, auch nichtöffentlich, nie vertraulich (Issue #761). Die Liste ersetzt die bisherige. |
 | `lead_department` | nein | Zeichenkette oder null (uuid) | Kennung eines aktiven Amts bzw. Fachbereichs. |
 | `has_financial_impact` | nein | Wahrheitswert oder null | Hat die Vorlage finanzielle Auswirkungen? Pflichtangabe vor der Vorlage zur Freigabe; null: noch nicht erfasst. |
 | `financial_impact_note` | nein, Inhalt | Zeichenkette (höchstens 20000 Zeichen) | Höhe, Haushaltsstelle, Deckung. |

@@ -10299,6 +10299,160 @@
         ]
       }
     },
+    "/api/mandari/v1/session/{mandant}/befehle/session.mandate_access.create/v1": {
+      "post": {
+        "operationId": "befehl_session_mandate_access_create_v1",
+        "summary": "Einsicht für eine Person ohne Mandat zuweisen",
+        "description": "Die Verwaltung weist einer Person ohne Mandat, etwa aus der Geschäftsstelle einer Fraktion, befristet Einsicht in die nichtöffentlichen Unterlagen einzelner Gremien zu (Issue #761). Nur mit dokumentierter Verpflichtung zur Verschwiegenheit vor Beginn der Einsicht und längstens fünf Jahre. Wirksam wird sie mit dem Mandatskonto der Person. Zuweisen darf nur, wer Nichtöffentliches im ganzen Mandanten selbst sieht (403). Verstößt der Inhalt gegen eine Regel, kommt 422 mit einem ganzen Satz in detail. Nur die Person selbst, mit frischer Bestätigung. Recht im Mandanten: Benutzer verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.mandate_access.create",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.mandate_access.create.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.mandate_access.revoke/v1": {
+      "post": {
+        "operationId": "befehl_session_mandate_access_revoke_v1",
+        "summary": "Zugewiesene Einsicht aufheben",
+        "description": "Die Verwaltung hebt eine zugewiesene Einsicht sofort auf; sie bleibt als Nachweis (Issue #761). Eine schon aufgehobene bleibt unverändert. Recht im Mandanten: Benutzer verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.mandate_access.revoke",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.mandate_access.revoke.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
     "/api/mandari/v1/session/{mandant}/befehle/session.mandate_account.accept/v1": {
       "post": {
         "operationId": "befehl_session_mandate_account_accept_v1",
@@ -10560,6 +10714,160 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/befehl.session.mandate_account.withdraw.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.mandate_api.save/v1": {
+      "post": {
+        "operationId": "befehl_session_mandate_api_save_v1",
+        "summary": "Anwendungen für Mandatskonten zulassen",
+        "description": "Die Verwaltung legt fest, ob Mandatstragende ohne Zugang zum Sitzungsdienst ihre nichtöffentlichen Unterlagen auch über freigegebene Anwendungen abrufen, etwa über die Fraktionssoftware (Issue #761). Zulassen darf nur, wer Nichtöffentliches im ganzen Mandanten selbst sieht (403). Nur die Person selbst, mit frischer Bestätigung. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.mandate_api.save",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.mandate_api.save.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.mandate_rules.save/v1": {
+      "post": {
+        "operationId": "befehl_session_mandate_rules_save_v1",
+        "summary": "Rechte aus dem Mandat festlegen",
+        "description": "Die Verwaltung legt je Körperschaft fest, was Mandatstragende an nichtöffentlichen Unterlagen anderer Gremien sehen, mit Ausnahmen je Gremium (Issue #761). Der Inhalt ersetzt Regeln und Ausnahmen der Körperschaft ganz; was fehlt oder leer ist, folgt der Vorgabe des Landes. Vertrauliches und Mitwirkungsverbote gehen immer vor, und gelesen wird erst nach der Ladung. Festlegen darf nur, wer Nichtöffentliches im ganzen Mandanten selbst sieht (403). Nur die Person selbst, mit frischer Bestätigung. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.mandate_rules.save",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.mandate_rules.save.v1"
               }
             }
           }
@@ -68984,6 +69292,106 @@
           }
         ]
       },
+      "befehl.session.mandate_access.create.v1": {
+        "title": "Einsicht für eine Person ohne Mandat zuweisen",
+        "description": "Die Verwaltung weist einer Person ohne Mandat, etwa aus der Geschäftsstelle einer Fraktion, befristet Einsicht in die nichtöffentlichen Unterlagen einzelner Gremien zu (Issue #761). Nur mit dokumentierter Verpflichtung zur Verschwiegenheit vor Beginn der Einsicht und längstens fünf Jahre. Wirksam wird sie mit dem Mandatskonto der Person. Zuweisen darf nur, wer Nichtöffentliches im ganzen Mandanten selbst sieht (403). Verstößt der Inhalt gegen eine Regel, kommt 422 mit einem ganzen Satz in detail. Nur die Person selbst, mit frischer Bestätigung. Recht im Mandanten: Benutzer verwalten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "personenbezogen",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "person",
+          "organizations",
+          "valid_from",
+          "valid_until",
+          "obligation_date",
+          "obligation_evidence"
+        ],
+        "properties": {
+          "person": {
+            "title": "Person",
+            "description": "Kennung der Person.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "organizations": {
+            "title": "Gremien",
+            "description": "Kennungen der Gremien, deren Unterlagen die Person sieht; keine Ämter, Fraktionen oder Gruppen.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "minItems": 1,
+            "maxItems": 200,
+            "uniqueItems": true
+          },
+          "valid_from": {
+            "title": "Von",
+            "description": "Erster Tag der Einsicht (einschließlich).",
+            "type": "string",
+            "format": "date"
+          },
+          "valid_until": {
+            "title": "Bis",
+            "description": "Letzter Tag der Einsicht (einschließlich).",
+            "type": "string",
+            "format": "date"
+          },
+          "obligation_date": {
+            "title": "Zur Verschwiegenheit verpflichtet am",
+            "description": "Tag der Verpflichtung, spätestens der Beginn der Einsicht und nicht in der Zukunft.",
+            "type": "string",
+            "format": "date"
+          },
+          "obligation_evidence": {
+            "title": "Nachweis der Verpflichtung",
+            "description": "Wo die Verpflichtung dokumentiert ist.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "x-content": true
+          }
+        },
+        "examples": [
+          {
+            "person": "8c7b6a59-4d3e-4f2a-9b1c-0d9e8f7a6b5c",
+            "organizations": [
+              "3c9a1e2b-4d5f-4a6b-8c7d-9e0f1a2b3c4d"
+            ],
+            "valid_from": "2027-02-01",
+            "valid_until": "2027-12-31",
+            "obligation_date": "2027-01-20",
+            "obligation_evidence": "Niederschrift der Verpflichtung in der Fraktionsakte"
+          }
+        ]
+      },
+      "befehl.session.mandate_access.revoke.v1": {
+        "title": "Zugewiesene Einsicht aufheben",
+        "description": "Die Verwaltung hebt eine zugewiesene Einsicht sofort auf; sie bleibt als Nachweis (Issue #761). Eine schon aufgehobene bleibt unverändert. Recht im Mandanten: Benutzer verwalten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "personenbezogen",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "access"
+        ],
+        "properties": {
+          "access": {
+            "title": "Zugewiesene Einsicht",
+            "description": "Kennung der zugewiesenen Einsicht.",
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "examples": [
+          {
+            "access": "9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a"
+          }
+        ]
+      },
       "befehl.session.mandate_account.accept.v1": {
         "title": "Einladung zum Mandatskonto annehmen",
         "description": "Die eingeladene Person verknüpft ihr angemeldetes Konto mit ihrer Person im Sitzungsdienst. Ein Recht im Mandanten braucht sie dafür nicht und bekommt auch keinen Zugang zum Sitzungsdienst; Nachweis ist das Token aus dem Link, das Konto muss die Adresse der Einladung haben (sonst 403) und einen eingerichteten zweiten Faktor (sonst 409). Ungültig, abgelaufen, zurückgezogen oder schon angenommen: 404. Die Quittung nennt die Kennung der Person. Handler: apps.session.",
@@ -69089,6 +69497,172 @@
         "examples": [
           {
             "person": "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d"
+          }
+        ]
+      },
+      "befehl.session.mandate_api.save.v1": {
+        "title": "Anwendungen für Mandatskonten zulassen",
+        "description": "Die Verwaltung legt fest, ob Mandatstragende ohne Zugang zum Sitzungsdienst ihre nichtöffentlichen Unterlagen auch über freigegebene Anwendungen abrufen, etwa über die Fraktionssoftware (Issue #761). Zulassen darf nur, wer Nichtöffentliches im ganzen Mandanten selbst sieht (403). Nur die Person selbst, mit frischer Bestätigung. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "active"
+        ],
+        "properties": {
+          "active": {
+            "title": "Mandatstragende dürfen Anwendungen nutzen",
+            "description": "true erlaubt, false sperrt den Abruf mit einem Mandatskonto.",
+            "type": "boolean"
+          }
+        },
+        "examples": [
+          {
+            "active": true
+          }
+        ]
+      },
+      "befehl.session.mandate_rules.save.v1": {
+        "title": "Rechte aus dem Mandat festlegen",
+        "description": "Die Verwaltung legt je Körperschaft fest, was Mandatstragende an nichtöffentlichen Unterlagen anderer Gremien sehen, mit Ausnahmen je Gremium (Issue #761). Der Inhalt ersetzt Regeln und Ausnahmen der Körperschaft ganz; was fehlt oder leer ist, folgt der Vorgabe des Landes. Vertrauliches und Mitwirkungsverbote gehen immer vor, und gelesen wird erst nach der Ladung. Festlegen darf nur, wer Nichtöffentliches im ganzen Mandanten selbst sieht (403). Nur die Person selbst, mit frischer Bestätigung. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "body"
+        ],
+        "properties": {
+          "body": {
+            "title": "Körperschaft",
+            "description": "Kennung der Körperschaft.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "committees": {
+            "title": "Ausschüsse und Hauptausschuss",
+            "description": "Was Mitglieder der Vertretung in Ausschüssen sehen, denen sie nicht angehören: documents (Tagesordnung und Unterlagen), agenda (nur Ladung und Tagesordnung) oder none (nichts); leer gilt die Vorgabe des Landes.",
+            "type": "string",
+            "enum": [
+              "",
+              "documents",
+              "agenda",
+              "none"
+            ]
+          },
+          "special_committees": {
+            "title": "Ausschüsse nach besonderen Rechtsvorschriften",
+            "description": "Was Mitglieder der Vertretung in Ausschüssen nach besonderen Rechtsvorschriften sehen (z. B. Jugendhilfe): documents (Tagesordnung und Unterlagen), agenda (nur Ladung und Tagesordnung) oder none (nichts); leer gilt die Vorgabe des Landes.",
+            "type": "string",
+            "enum": [
+              "",
+              "documents",
+              "agenda",
+              "none"
+            ]
+          },
+          "local_councils": {
+            "title": "Ortsräte und Stadtbezirksräte",
+            "description": "Was Mitglieder der Vertretung in Ortsräten und Stadtbezirksräten sehen: documents (Tagesordnung und Unterlagen), agenda (nur Ladung und Tagesordnung) oder none (nichts); leer gilt die Vorgabe des Landes.",
+            "type": "string",
+            "enum": [
+              "",
+              "documents",
+              "agenda",
+              "none"
+            ]
+          },
+          "advisory_non_public": {
+            "title": "Beratende Mitglieder und Grundmandat",
+            "description": "Sehen beratende Mitglieder und Grundmandate nichtöffentliche Unterlagen ihres Gremiums; null gilt die Vorgabe.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "faction_chair": {
+            "title": "Fraktionsvorsitz",
+            "description": "Sieht der Fraktionsvorsitz Gremien, in denen die Fraktion oder Gruppe vertreten ist; null gilt die Vorgabe.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "grace_days": {
+            "title": "Nachlauf nach Mandatsende (Tage)",
+            "description": "Wie lange Unterlagen von Sitzungen bis zum Mandatsende danach sichtbar bleiben; null gilt die Vorgabe.",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 365
+          },
+          "substitute_days": {
+            "title": "Vertretungsfall: Tage nach der Sitzung",
+            "description": "Wie lange eine Vertretung die Unterlagen ihrer Sitzung danach sieht; null gilt die Vorgabe.",
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 365
+          },
+          "exceptions": {
+            "title": "Ausnahmen je Gremium",
+            "description": "Gremien, für die etwas anderes gilt als für die übrigen; Gremien, die fehlen, folgen den Regeln der Körperschaft. Nur Gremien dieser Körperschaft, keine Ämter, Fraktionen oder Gruppen (422).",
+            "type": "array",
+            "maxItems": 500,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "organization",
+                "access"
+              ],
+              "properties": {
+                "organization": {
+                  "title": "Gremium",
+                  "description": "Kennung des Gremiums.",
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "access": {
+                  "title": "Einsicht",
+                  "description": "documents (Tagesordnung und Unterlagen), agenda (nur Ladung und Tagesordnung) oder none (nichts).",
+                  "type": "string",
+                  "enum": [
+                    "documents",
+                    "agenda",
+                    "none"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "examples": [
+          {
+            "body": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+            "committees": "documents",
+            "special_committees": "agenda",
+            "local_councils": "",
+            "advisory_non_public": null,
+            "faction_chair": true,
+            "grace_days": 30,
+            "substitute_days": null,
+            "exceptions": [
+              {
+                "organization": "3c9a1e2b-4d5f-4a6b-8c7d-9e0f1a2b3c4d",
+                "access": "none"
+              }
+            ]
+          },
+          {
+            "body": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
           }
         ]
       },
@@ -71191,6 +71765,17 @@
             ],
             "format": "uuid"
           },
+          "local_councils": {
+            "title": "Betrifft Ortschaft",
+            "description": "Kennungen der Ortsräte (auch Ortschaften mit Ortsvorsteherin oder Ortsvorsteher), deren Angelegenheiten die Vorlage betrifft. Deren Mandatstragende sehen sie, sobald sie auf einer versandten Tagesordnung steht, auch nichtöffentlich, nie vertraulich (Issue #761). Die Liste ersetzt die bisherige.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "maxItems": 200,
+            "uniqueItems": true
+          },
           "lead_department": {
             "title": "Federführendes Amt",
             "description": "Kennung eines aktiven Amts bzw. Fachbereichs.",
@@ -71512,6 +72097,17 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "local_councils": {
+            "title": "Betrifft Ortschaft",
+            "description": "Kennungen der Ortsräte (auch Ortschaften mit Ortsvorsteherin oder Ortsvorsteher), deren Angelegenheiten die Vorlage betrifft. Deren Mandatstragende sehen sie, sobald sie auf einer versandten Tagesordnung steht, auch nichtöffentlich, nie vertraulich (Issue #761). Die Liste ersetzt die bisherige.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "maxItems": 200,
+            "uniqueItems": true
           },
           "lead_department": {
             "title": "Federführendes Amt",

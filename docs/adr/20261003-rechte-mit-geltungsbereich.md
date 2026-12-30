@@ -166,6 +166,14 @@ zunächst in Session, umgestellt ohne Verhaltensänderung.
 - Die Projektion „Profil Mandat“ der Datendrehscheibe leitet den Entzug des Zugriffs (`accessRevoked`) aus
   beiden ab: aus `session.grant.changed` für Mandatsrechte, aus `core.membership.changed` für
   Work-Mitgliedschaften. Andere Namen (`session.mandate.*`, `core.grant.*`) verwenden wir nicht.
+- **Nachtrag zur Umsetzung (#761):** Rechte aus dem Mandat sind keine Rollenzuweisungen geworden. Ein Mandatskonto hat
+  weder Zugang zum Sitzungsdienst noch eine Rolle, und das Recht wird bei jedem Abruf aus der Besetzung berechnet statt
+  gespeichert (`rechte/mandat.py`). So kann ein liegengebliebener Lauf nie ein beendetes Recht weitergeben. Der Vertrag
+  von `session.grant.changed` verlangt Zugang und Rolle; Pflichtfelder lassen sich nicht nachträglich streichen, und
+  erfundene Werte wären falsch. Beginn und Ende meldet deshalb doch ein eigenes Ereignis, **`session.mandate.changed`**
+  (Quelle, Person, Konto, Gremium, Funktion, `granted`/`changed`/`expired`/`revoked`, je Nachweis
+  `SessionMandateGrant` genau einmal). `accessRevoked` für Mandatsrechte leitet sich daraus ab. Einzelheiten in
+  [mandatsrechte.md](../session/mandatsrechte.md).
 
 **Protokoll und Auskunft**
 
@@ -198,7 +206,7 @@ zunächst in Session, umgestellt ohne Verhaltensänderung.
 - Rechte je Körperschaft, Gremium und Amt, befristet und mit Herkunft; Grundlage für Stationsrechte (#760),
   Mandatsrechte (#761) und Rechteauskunft (#776).
 - Bestandsmandanten merken nichts; der Schalter macht Geltungsbereiche je Mandant zuschaltbar.
-- Ein Ereignisname für Mandatsrechte in Session und Datendrehscheibe.
+- Ein Ereignisname für Mandatsrechte in Session und Datendrehscheibe (`session.mandate.changed`, Nachtrag #761).
 
 **Negativ**
 

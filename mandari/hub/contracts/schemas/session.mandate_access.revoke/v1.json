@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.mandate_access.revoke:v1",
+  "title": "Zugewiesene Einsicht aufheben",
+  "description": "Die Verwaltung hebt eine zugewiesene Einsicht sofort auf; sie bleibt als Nachweis (Issue #761). Eine schon aufgehobene bleibt unverändert. Recht im Mandanten: Benutzer verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "access"
+  ],
+  "properties": {
+    "access": {
+      "title": "Zugewiesene Einsicht",
+      "description": "Kennung der zugewiesenen Einsicht.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "access": "9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a"
+    }
+  ]
+}

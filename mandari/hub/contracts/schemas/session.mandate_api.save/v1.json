@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.mandate_api.save:v1",
+  "title": "Anwendungen für Mandatskonten zulassen",
+  "description": "Die Verwaltung legt fest, ob Mandatstragende ohne Zugang zum Sitzungsdienst ihre nichtöffentlichen Unterlagen auch über freigegebene Anwendungen abrufen, etwa über die Fraktionssoftware (Issue #761). Zulassen darf nur, wer Nichtöffentliches im ganzen Mandanten selbst sieht (403). Nur die Person selbst, mit frischer Bestätigung. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "active"
+  ],
+  "properties": {
+    "active": {
+      "title": "Mandatstragende dürfen Anwendungen nutzen",
+      "description": "true erlaubt, false sperrt den Abruf mit einem Mandatskonto.",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "active": true
+    }
+  ]
+}

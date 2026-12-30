@@ -210,6 +210,9 @@ def _speichern(kontext: Kontext, paper: SessionPaper) -> None:
         fehler["kind"] = NICHT_GEFUNDEN
     if "body" in inhalt and not _koerperschaft(kontext, paper, hatte_nummer):
         fehler["body"] = NICHT_GEFUNDEN
+    ortschaften = _ortschaften(kontext, paper, neu)
+    if ortschaften is None:
+        fehler["local_councils"] = NICHT_GEFUNDEN
     if fehler:
         raise CommandError.invalid(ANGABEN_PRUEFEN, fehler)
 
@@ -258,6 +261,8 @@ def _speichern(kontext: Kontext, paper: SessionPaper) -> None:
         with hub_events.track(kontext.tenant) as tracked:
             tracked.paper(paper)
             paper.save()
+            if ortschaften is not None and "local_councils" in inhalt:
+                paper.local_councils.set(ortschaften)
             # Stufe „vertraulich“ (Issue #774): erster Kreis, TOPs der Vorlage ziehen mit
             vertraulichkeit.gespeichert(paper, vorher=vorher["is_confidential"], von=kontext.session_user)
     except NumberingError as exc:
@@ -311,6 +316,22 @@ def _verweis(kontext: Kontext, paper: SessionPaper, feld: str) -> bool:
         return False
     setattr(paper, feld, objekt)
     return True
+
+
+def _ortschaften(kontext: Kontext, paper: SessionPaper, neu: bool) -> list[SessionOrganization] | None:
+    """Ortsräte aus „Betrifft Ortschaft“ (Issue #761), aktiv oder unverändert; ``None``, wenn einer unbekannt ist."""
+    kennungen = {str(kennung) for kennung in kontext.inhalt.get("local_councils", ())}
+    if not kennungen:
+        return []
+    waehlbar = models.Q(is_active=True)
+    if not neu:
+        waehlbar |= models.Q(pk__in=paper.local_councils.values("pk"))
+    treffer = list(
+        SessionOrganization.objects.filter(
+            waehlbar, tenant=kontext.tenant, organization_type="local_council", pk__in=kennungen
+        )
+    )
+    return treffer if len(treffer) == len(kennungen) else None
 
 
 def _koerperschaft(kontext: Kontext, paper: SessionPaper, hatte_nummer: bool) -> bool:
@@ -599,5 +620,7 @@ def inhalt_aus_formular(form: Any, felder: Iterable[str] | None = None) -> dict[
             wert = str(wert.pk)
         elif isinstance(wert, datetime.date):
             wert = wert.isoformat()
+        elif isinstance(wert, models.QuerySet):
+            wert = [str(objekt.pk) for objekt in wert]
         inhalt[name] = wert
     return inhalt

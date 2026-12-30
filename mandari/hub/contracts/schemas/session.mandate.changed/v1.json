@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:event:session.mandate.changed:v1",
+  "title": "Recht aus dem Mandat geändert",
+  "description": "Die Leserechte aus einer Besetzung oder einer zugewiesenen Einsicht haben begonnen, sich geändert oder sind zu Ende (Issue #761). Ein Ereignis je Besetzung bzw. je Gremium einer zugewiesenen Einsicht, nur für Personen mit Mandatskonto. Es gewährt nichts: Was die Person sieht, entscheidet die zentrale Sicht des Sitzungsdienstes bei jedem Abruf aus der Besetzung. Nur Kennungen, Codes und Daten. Aggregat: MandateGrant.",
+  "x-kind": "event",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "grant",
+    "person",
+    "source",
+    "change"
+  ],
+  "properties": {
+    "grant": {
+      "description": "Kennung des Nachweises.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "user": {
+      "description": "Mandatskonto der Person (User); fehlt, wenn das Konto inzwischen gelöscht ist.",
+      "x-person": true,
+      "type": "string",
+      "format": "uuid"
+    },
+    "person": {
+      "description": "Person im Session-Mandanten (SessionPerson).",
+      "x-person": true,
+      "type": "string",
+      "format": "uuid"
+    },
+    "organization": {
+      "description": "Kennung des Gremiums; fehlt, wenn das Gremium inzwischen gelöscht ist.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "source": {
+      "description": "mandat (Besetzung) oder zuweisung (ausdrücklich zugewiesene, befristete Einsicht).",
+      "type": "string",
+      "enum": [
+        "mandat",
+        "zuweisung"
+      ]
+    },
+    "role": {
+      "description": "Funktion der Besetzung als Code; fehlt bei einer zugewiesenen Einsicht.",
+      "type": "string",
+      "enum": [
+        "member",
+        "chair",
+        "deputy_chair",
+        "expert_citizen",
+        "advisor",
+        "hvb",
+        "hvb_deputy",
+        "basic_mandate",
+        "co_opted",
+        "local_mayor",
+        "municipal_director"
+      ]
+    },
+    "change": {
+      "description": "granted (begonnen), changed (Funktion oder Ende geändert), expired (Ende erreicht), revoked (aus anderem Grund beendet, etwa Verknüpfung gelöst oder Einsicht aufgehoben).",
+      "type": "string",
+      "enum": [
+        "granted",
+        "changed",
+        "expired",
+        "revoked"
+      ]
+    },
+    "valid_from": {
+      "description": "Beginn der Besetzung bzw. Einsicht (einschließlich); fehlt ohne Angabe und beim Ende.",
+      "type": "string",
+      "format": "date"
+    },
+    "valid_until": {
+      "description": "Ende (einschließlich); fehlt ohne geplantes Ende.",
+      "type": "string",
+      "format": "date"
+    }
+  },
+  "examples": [
+    {
+      "grant": "2f4e6a8c-1b3d-4c5e-9f7a-0b1c2d3e4f5a",
+      "user": "01234567-89ab-4cde-8f01-23456789abcd",
+      "person": "8c7b6a59-4d3e-4f2a-9b1c-0d9e8f7a6b5c",
+      "organization": "3c9a1e2b-4d5f-4a6b-8c7d-9e0f1a2b3c4d",
+      "source": "mandat",
+      "role": "member",
+      "change": "granted",
+      "valid_from": "2026-11-01",
+      "valid_until": "2031-10-31"
+    },
+    {
+      "grant": "7d6c5b4a-3f2e-4d1c-8b0a-9f8e7d6c5b4a",
+      "person": "8c7b6a59-4d3e-4f2a-9b1c-0d9e8f7a6b5c",
+      "source": "zuweisung",
+      "change": "revoked"
+    }
+  ]
+}

@@ -73,6 +73,8 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "session.payment.exported": (EVENT, "apps.session", frozenset({PB})),
     "session.payment.ordered": (EVENT, "apps.session", frozenset({PB})),
     "session.grant.changed": (EVENT, "apps.session", frozenset({PB})),
+    # Beginn und Ende der Rechte aus dem Mandat (Issue #761)
+    "session.mandate.changed": (EVENT, "apps.session", frozenset({PB})),
     # Mails aus Ereignissen (Issue #529): nur Kennungen, Abonnements session.benachrichtigung bzw. insight.benachrichtigung
     "session.paper.submitted": (EVENT, "apps.session", frozenset({INTERN})),
     "session.paper.rejected": (EVENT, "apps.session", frozenset({INTERN})),
@@ -256,6 +258,11 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "session.mandate_account.withdraw": (COMMAND, "apps.session", frozenset({PB})),
     "session.mandate_account.accept": (COMMAND, "apps.session", frozenset({PB})),
     "session.mandate_account.unlink": (COMMAND, "apps.session", frozenset({PB})),
+    # Rechte aus dem Mandat (Issue #761)
+    "session.mandate_rules.save": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.mandate_api.save": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.mandate_access.create": (COMMAND, "apps.session", frozenset({PB})),
+    "session.mandate_access.revoke": (COMMAND, "apps.session", frozenset({PB})),
     "session.full_export.create": (COMMAND, "apps.session", frozenset({PB})),
     "session.full_export.delete": (COMMAND, "apps.session", frozenset({PB})),
     "session.user.assign_roles": (COMMAND, "apps.session", frozenset({PB})),
@@ -833,6 +840,7 @@ INHALTSFELDER: dict[str, list[str]] = {
     "session.fileblob.purge": ["#/properties/reason"],
     # Vertraulich (Issue #774): Grund, wenn die Administration den Zugang wiederherstellt
     "session.confidential_access.recover": ["#/properties/reason"],
+    "session.mandate_access.create": ["#/properties/obligation_evidence"],
     "session.circular_resolution.create": ["#/properties/title", "#/properties/resolution_text"],
     "session.circular_resolution.close": ["#/properties/result_note"],
     "session.resolution_forwarding.create": ["#/properties/recipient", "#/properties/note"],
@@ -1246,6 +1254,7 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
     },
     "session.fileblob.purge": {"#/properties/reason": 2000},
     "session.confidential_access.recover": {"#/properties/reason": 300},
+    "session.mandate_access.create": {"#/properties/obligation_evidence": 255},
     "session.circular_resolution.create": {"#/properties/title": 500, "#/properties/resolution_text": 50000},
     "session.circular_resolution.close": {"#/properties/result_note": 5000},
     "session.resolution_forwarding.create": {"#/properties/recipient": 255, "#/properties/note": 5000},

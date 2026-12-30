@@ -1,0 +1,144 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.mandate_rules.save:v1",
+  "title": "Rechte aus dem Mandat festlegen",
+  "description": "Die Verwaltung legt je Körperschaft fest, was Mandatstragende an nichtöffentlichen Unterlagen anderer Gremien sehen, mit Ausnahmen je Gremium (Issue #761). Der Inhalt ersetzt Regeln und Ausnahmen der Körperschaft ganz; was fehlt oder leer ist, folgt der Vorgabe des Landes. Vertrauliches und Mitwirkungsverbote gehen immer vor, und gelesen wird erst nach der Ladung. Festlegen darf nur, wer Nichtöffentliches im ganzen Mandanten selbst sieht (403). Nur die Person selbst, mit frischer Bestätigung. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "body"
+  ],
+  "properties": {
+    "body": {
+      "title": "Körperschaft",
+      "description": "Kennung der Körperschaft.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "committees": {
+      "title": "Ausschüsse und Hauptausschuss",
+      "description": "Was Mitglieder der Vertretung in Ausschüssen sehen, denen sie nicht angehören: documents (Tagesordnung und Unterlagen), agenda (nur Ladung und Tagesordnung) oder none (nichts); leer gilt die Vorgabe des Landes.",
+      "type": "string",
+      "enum": [
+        "",
+        "documents",
+        "agenda",
+        "none"
+      ]
+    },
+    "special_committees": {
+      "title": "Ausschüsse nach besonderen Rechtsvorschriften",
+      "description": "Was Mitglieder der Vertretung in Ausschüssen nach besonderen Rechtsvorschriften sehen (z. B. Jugendhilfe): documents (Tagesordnung und Unterlagen), agenda (nur Ladung und Tagesordnung) oder none (nichts); leer gilt die Vorgabe des Landes.",
+      "type": "string",
+      "enum": [
+        "",
+        "documents",
+        "agenda",
+        "none"
+      ]
+    },
+    "local_councils": {
+      "title": "Ortsräte und Stadtbezirksräte",
+      "description": "Was Mitglieder der Vertretung in Ortsräten und Stadtbezirksräten sehen: documents (Tagesordnung und Unterlagen), agenda (nur Ladung und Tagesordnung) oder none (nichts); leer gilt die Vorgabe des Landes.",
+      "type": "string",
+      "enum": [
+        "",
+        "documents",
+        "agenda",
+        "none"
+      ]
+    },
+    "advisory_non_public": {
+      "title": "Beratende Mitglieder und Grundmandat",
+      "description": "Sehen beratende Mitglieder und Grundmandate nichtöffentliche Unterlagen ihres Gremiums; null gilt die Vorgabe.",
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "faction_chair": {
+      "title": "Fraktionsvorsitz",
+      "description": "Sieht der Fraktionsvorsitz Gremien, in denen die Fraktion oder Gruppe vertreten ist; null gilt die Vorgabe.",
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "grace_days": {
+      "title": "Nachlauf nach Mandatsende (Tage)",
+      "description": "Wie lange Unterlagen von Sitzungen bis zum Mandatsende danach sichtbar bleiben; null gilt die Vorgabe.",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 365
+    },
+    "substitute_days": {
+      "title": "Vertretungsfall: Tage nach der Sitzung",
+      "description": "Wie lange eine Vertretung die Unterlagen ihrer Sitzung danach sieht; null gilt die Vorgabe.",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 365
+    },
+    "exceptions": {
+      "title": "Ausnahmen je Gremium",
+      "description": "Gremien, für die etwas anderes gilt als für die übrigen; Gremien, die fehlen, folgen den Regeln der Körperschaft. Nur Gremien dieser Körperschaft, keine Ämter, Fraktionen oder Gruppen (422).",
+      "type": "array",
+      "maxItems": 500,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "organization",
+          "access"
+        ],
+        "properties": {
+          "organization": {
+            "title": "Gremium",
+            "description": "Kennung des Gremiums.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "access": {
+            "title": "Einsicht",
+            "description": "documents (Tagesordnung und Unterlagen), agenda (nur Ladung und Tagesordnung) oder none (nichts).",
+            "type": "string",
+            "enum": [
+              "documents",
+              "agenda",
+              "none"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "body": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+      "committees": "documents",
+      "special_committees": "agenda",
+      "local_councils": "",
+      "advisory_non_public": null,
+      "faction_chair": true,
+      "grace_days": 30,
+      "substitute_days": null,
+      "exceptions": [
+        {
+          "organization": "3c9a1e2b-4d5f-4a6b-8c7d-9e0f1a2b3c4d",
+          "access": "none"
+        }
+      ]
+    },
+    {
+      "body": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
+    }
+  ]
+}

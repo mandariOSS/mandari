@@ -18,6 +18,9 @@ im Header ``Authorization: Bearer``:
   über die Schnittstelle abrufen darf) und sieht bei jedem Abruf genau, was ``visibility.sicht_fuer_person`` ergibt:
   dieselbe Regel wie die Oberfläche, mit Rechten mit Geltungsbereich, befristeten Zuweisungen und Mitwirkungsverbot.
   Kein zweiter Rechteweg.
+- **Mandatskonto** (#761): eine Person mit verknüpftem Mandatskonto (``SessionPerson.account``) ohne Zugang zum
+  Sitzungsdienst, mit demselben Scope. Sie sieht, was ihre Besetzung abdeckt (``visibility.sicht_fuer_mandat``), und
+  nur, wenn der Mandant Anwendungen für Mandatstragende erlaubt (``SessionTenant.mandate_api_access``).
 - **Dienst:** Client Credentials mit ``private_key_jwt``, Scope ``sitzung:lesen`` und Bindung an genau diesen
   Mandanten (``session-mandant:<Kennung>``, ``apps.accounts.oidc.bindings``). Er liest alles Nichtöffentliche des
   Mandanten außer Arbeitsständen, nie einen anderen Mandanten.
@@ -67,12 +70,13 @@ from apps.session.models import (
     SessionFile,
     SessionMeeting,
     SessionPaper,
+    SessionPerson,
     SessionTenant,
     SessionUser,
 )
 from apps.session.services import file_service
 from apps.session.services.insight_service import oparl_system_url
-from apps.session.visibility import Sicht, sicht_fuer_dienst, sicht_fuer_person
+from apps.session.visibility import Sicht, sicht_fuer_dienst, sicht_fuer_mandat, sicht_fuer_person
 from hub.api import kommparl, snapshot
 from hub.api.http import BadRequestError, is_rate_limited
 from hub.api.serialization import TimeFilters, list_response, single_page
@@ -236,8 +240,10 @@ class Zugang(Ausschnitt):
     """Ein angemeldeter Aufrufer der nichtöffentlichen Ausgabe eines Mandanten und was er sieht."""
 
     access: oidc_access.OAuthAccess
-    #: Konto der Person im Mandanten; ``None`` bei einem Dienst
+    #: Zugang der Person zum Sitzungsdienst; ``None`` bei einem Dienst und einem Mandatskonto
     session_user: Any
+    #: Mandatsperson eines Kontos ohne Zugang zum Sitzungsdienst (#761)
+    person: Any = None
 
     @property
     def dienst(self) -> bool:
@@ -317,7 +323,7 @@ def zugang(request: HttpRequest, tenant: Any) -> Zugang:
             .first()
         )
         if session_user is None:
-            raise Abgelehnt(problem(request, 403, "Kein Zugang zu diesem Mandanten.", kind="keine-berechtigung"))
+            return _mandatskonto(request, tenant, access)
         sicht = sicht_fuer_person(session_user)
         if API_ACCESS not in sicht.permissions:
             # Wie in der Session-API v1: ohne „API-Zugang“ keine Daten über die Schnittstelle, auch mit freigegebener
@@ -333,6 +339,27 @@ def zugang(request: HttpRequest, tenant: Any) -> Zugang:
             problem(request, 403, "Der Dienst ist an einen anderen Mandanten gebunden.", kind="keine-berechtigung")
         )
     return Zugang(tenant=tenant, access=access, session_user=None, sicht=sicht_fuer_dienst())
+
+
+def _mandatskonto(request: HttpRequest, tenant: Any, access: oidc_access.OAuthAccess) -> Zugang:
+    """Konto ohne Zugang zum Sitzungsdienst: nur mit verknüpftem Mandat und Erlaubnis des Mandanten (#761)."""
+    person = (
+        SessionPerson.objects.filter(tenant=tenant, account=access.user, is_active=True)
+        .select_related("tenant__state_profile")
+        .first()
+    )
+    if person is None:
+        raise Abgelehnt(problem(request, 403, "Kein Zugang zu diesem Mandanten.", kind="keine-berechtigung"))
+    if not tenant.mandate_api_access:
+        raise Abgelehnt(
+            problem(
+                request,
+                403,
+                "Die Verwaltung hat Anwendungen für Mandatskonten nicht freigegeben.",
+                kind="keine-berechtigung",
+            )
+        )
+    return Zugang(tenant=tenant, access=access, session_user=None, sicht=sicht_fuer_mandat(person), person=person)
 
 
 View = Callable[..., HttpResponseBase]
@@ -394,6 +421,8 @@ def mapping(zugang: Ausschnitt) -> SessionMapping:
             file=sicht.anlage_noe,
             nonpublic_resolution_text=_nichtoeffentlicher_beschlusstext,
             public=public,
+            agenda=sicht.tagesordnung,
+            agenda_item_listed=sicht.top_gelistet,
         ),
     )
 
@@ -579,6 +608,7 @@ def _protokollieren(
             abruf=abruf,
             objekte=kennungen,
             action=action,
+            mandatsperson=zugang.person,
         )
     except Exception:
         logger.exception("Abruf der nichtöffentlichen Ausgabe konnte nicht protokolliert werden")
@@ -655,7 +685,8 @@ def object_view(request: HttpRequest, zugang: Zugang, kind: str, pk: Any) -> Htt
     if kind == "location":
         meeting = _meetings(zugang).filter(pk=pk).first()
         data = None
-        if meeting is not None and (meeting.is_public or zugang.sicht.sitzung_noe(meeting)):
+        sicht = zugang.sicht
+        if meeting is not None and (meeting.is_public or sicht.sitzung_noe(meeting) or sicht.tagesordnung(meeting)):
             data = abbildung.location(meeting)
         if data is None:
             return problem(request, 404, "Nicht gefunden.", kind="nicht-gefunden")

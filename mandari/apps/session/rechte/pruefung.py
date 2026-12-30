@@ -40,7 +40,12 @@ für eine Körperschaft wirkt auf deren Gremien, eine für ein Amt auf die Ämte
   Person (bloße Rechtenamen) sieht nichts Vertrauliches. ``sieht_noe_sitzung`` fragt nur nach der Sitzung – einzelne
   TOPs prüfen :meth:`Zugriff.sieht_top` und :meth:`Zugriff.top_q`.
 
-Ohne eingeschalteten Schalter ergeben die Listenfilter genau die bisherigen Bedingungen aus ``visibility.py``
+- **Mandat** (Issue #761): Wer mit einem Mandatskonto verknüpft ist, sieht zusätzlich das Nichtöffentliche, das die
+  Besetzung abdeckt (:mod:`.mandat`): geladene Sitzungen und deren Vorlagen. Das ist ein reines Leserecht. Oberfläche
+  und Befehle filtern mit denselben Listen auch Schreibwege; deshalb zählt es hier nur für Personen, die an der
+  jeweiligen Objektart nichts ändern dürfen. Wer in der Verwaltung schreibt, sieht Nichtöffentliches über die Rolle.
+
+Ohne eingeschalteten Schalter und ohne Mandat ergeben die Listenfilter genau die bisherigen Bedingungen aus ``visibility.py``
 (Äquivalenztest in ``test_rechte_pruefung.py``). Die Sicht der Schnittstelle (``visibility.Sicht``) liest dieselben
 Geltungsbereiche aus dem Zugriff und ergänzt nur, was die Ausgabe nach außen zusätzlich verlangt (keine
 Arbeitsstände, Mitwirkungsverbot).
@@ -58,6 +63,7 @@ from django.db.models import Q
 from . import katalog, kern
 from .bereiche import AMT, GREMIUM, KOERPERSCHAFT, bereich
 from .kreis import Kreis
+from .mandat import OHNE, Mandatsrechte, fuer_konto
 
 #: NÖ-Recht und Grundrecht je Objektart: Das NÖ-Recht mit Geltungsbereich wirkt nur, wo auch das Grundrecht gilt
 SITZUNG_NOE: Final = ("sitzung.noe_sehen", "sitzung.sehen")
@@ -71,6 +77,11 @@ BEREICHSARTEN: Final[dict[str, frozenset[str]]] = {
     "vorlage": frozenset({KOERPERSCHAFT, AMT}),
     "antrag": frozenset({GREMIUM}),
 }
+#: Objektarten je Bereich der Oberfläche; ein Recht darin, das mehr als Lesen erlaubt, schließt das Mandat aus (#761).
+#: Mitzeichnen hängt an der Station einer Vorlage und kommt mit „Vorlagen sehen“; es ändert die Vorlage nicht.
+_SITZUNGSARTEN: Final = frozenset({"sitzung", "tagesordnung", "niederschrift", "beschluss", "umlauf"})
+_VORLAGENARTEN: Final = frozenset({"vorlage"})
+_LESEN: Final = frozenset({"sehen", "noe_sehen", "mitzeichnen"})
 
 
 def _leer(prefix: str) -> Q:
@@ -137,6 +148,8 @@ class Zugriff(frozenset[str]):
     session_user: Any
     #: Benannter Kreis der Person für Vertrauliches (Issue #774); ohne Person leer
     kreis: Kreis
+    #: Stichtag; ``None`` heißt heute
+    tag: date | None
 
     def __new__(
         cls,
@@ -155,6 +168,7 @@ class Zugriff(frozenset[str]):
         zugriff.kontext = kern.Zugriffskontext(mandantenweit=frozenset(mandantenweit), bereiche=bereiche)
         zugriff.session_user = session_user
         zugriff.kreis = Kreis(session_user, tag)
+        zugriff.tag = tag
         return zugriff
 
     # -- Rechte und Geltungsbereiche -----------------------------------------------------------------------------
@@ -228,6 +242,28 @@ class Zugriff(frozenset[str]):
         """
         return self._noe_kennungen(VORLAGE_NOE, GREMIUM)
 
+    # -- Mandat (Issue #761) -------------------------------------------------------------------------------------
+
+    @cached_property
+    def mandat(self) -> Mandatsrechte:
+        """Leserechte aus dem Mandat des Kontos; gelesen erst, wenn eine Regel danach fragt."""
+        if not self.session_user:
+            return OHNE
+        return fuer_konto(self.session_user.tenant_id, self.session_user.user_id, tag=self.tag)
+
+    def _aendert(self, arten: frozenset[str]) -> bool:
+        """Hat die Person an einer dieser Objektarten irgendwo ein Recht, das mehr als Lesen erlaubt?"""
+        rechte = {*self.kontext.mandantenweit, *self.kontext.bereiche}
+        return any(art in arten and tat not in _LESEN for art, _, tat in (recht.partition(".") for recht in rechte))
+
+    @cached_property
+    def _mandat_sitzungen(self) -> Mandatsrechte:
+        return OHNE if self.alle_noe_sitzungen or self._aendert(_SITZUNGSARTEN) else self.mandat
+
+    @cached_property
+    def _mandat_vorlagen(self) -> Mandatsrechte:
+        return OHNE if self.alle_noe_vorlagen or self._aendert(_VORLAGENARTEN) else self.mandat
+
     # -- Listenfilter --------------------------------------------------------------------------------------------
 
     def _sitzung_grund_q(self, prefix: str) -> Q | None:
@@ -251,14 +287,14 @@ class Zugriff(frozenset[str]):
         if self.alle_noe_sitzungen:
             return None
         bereich_q = sitzungen_der_gremien_q(self.sitzung_gremien, prefix)
-        return oeffentlich if bereich_q is None else oeffentlich | bereich_q
+        return _oder(q for q in (oeffentlich, bereich_q, self._mandat_sitzungen.sitzung_q(prefix)) if q is not None)
 
     def _vorlage_noe_q(self, prefix: str, oeffentlich: Q) -> Q | None:
         """Ö/NÖ-Teil für Vorlagen: ``oeffentlich`` oder Vorlage mit sichtbarem Nichtöffentlichen; ``None`` = alle."""
         if self.alle_noe_vorlagen:
             return None
         bereich_q = vorlagen_der_bereiche_q(self.vorlage_koerperschaften, self.vorlage_aemter, (), prefix)
-        return oeffentlich if bereich_q is None else oeffentlich | bereich_q
+        return _oder(q for q in (oeffentlich, bereich_q, self._mandat_vorlagen.vorlage_q(prefix)) if q is not None)
 
     def sitzung_q(self, prefix: str = "") -> Q:
         """Sitzungen: öffentliche und die nichtöffentlichen, die die Person sehen darf."""
@@ -301,6 +337,9 @@ class Zugriff(frozenset[str]):
             noe = Q(**{f"{prefix}is_public": True})
             if self.sitzung_gremien:
                 noe |= Q(**{f"{prefix}organization_id__in": sorted(self.sitzung_gremien)})
+            mandat = self._mandat_sitzungen.umlauf_q(prefix)
+            if mandat is not None:
+                noe |= mandat
         return _und(grund, noe)
 
     def anlage_q(self, prefix: str = "") -> Q:
@@ -392,7 +431,7 @@ class Zugriff(frozenset[str]):
 
         grund = self._sitzung_grund_q("")
         sichtbar = cond(is_public=True) & ursprung(_und(grund, Q(is_public=True)), vollstaendig=False)
-        noe = Q() if self.alle_noe_sitzungen else sitzungen_der_gremien_q(self.sitzung_gremien)
+        noe = Q() if self.alle_noe_sitzungen else self._noe_ueber_bereiche_q()
         if noe is not None:
             sichtbar |= (cond(is_public=True) & ursprung(_und(grund, noe), vollstaendig=False)) | ursprung(
                 _und(grund, noe), vollstaendig=True
@@ -401,6 +440,11 @@ class Zugriff(frozenset[str]):
             paper__isnull=True, agenda_item__isnull=True, meeting__isnull=True, erzeugt_aus__isnull=False
         )
         return eingefroren & sichtbar
+
+    def _noe_ueber_bereiche_q(self) -> Q | None:
+        """Sitzungen, deren Nichtöffentliches die Person über einen Geltungsbereich oder ihr Mandat sieht."""
+        teile = (sitzungen_der_gremien_q(self.sitzung_gremien), self._mandat_sitzungen.sitzung_q())
+        return _oder(teil for teil in teile if teil is not None)
 
     # -- Prüfungen geladener Objekte -----------------------------------------------------------------------------
 
@@ -415,9 +459,11 @@ class Zugriff(frozenset[str]):
         """
         if self.alle_noe_sitzungen:
             return True
-        if not self.sitzung_gremien:
-            return False
-        return any(str(org_id) in self.sitzung_gremien for org_id in meeting.participating_organization_ids)
+        if self.sitzung_gremien and any(
+            str(org_id) in self.sitzung_gremien for org_id in meeting.participating_organization_ids
+        ):
+            return True
+        return self._mandat_sitzungen.sieht_sitzung(meeting)
 
     def sieht_noe_vorlage(self, paper: Any) -> bool:
         """Sieht die Person diese Vorlage mit ihren nichtöffentlichen Inhalten? Eine vertrauliche nur der Kreis."""
@@ -425,16 +471,19 @@ class Zugriff(frozenset[str]):
             return self.kreis.vorlage(paper)
         if self.alle_noe_vorlagen:
             return True
-        return (
-            str(paper.body_id) in self.vorlage_koerperschaften or str(paper.lead_department_id) in self.vorlage_aemter
-        )
+        if str(paper.body_id) in self.vorlage_koerperschaften or str(paper.lead_department_id) in self.vorlage_aemter:
+            return True
+        return self._mandat_vorlagen.sieht_vorlage(paper)
 
     def sieht_noe_niederschrift(self, meeting: Any) -> bool:
         """
         Nichtöffentliche Teile der Niederschrift dieser Sitzung: das eigene Recht ``niederschrift.noe_sehen`` an der
         Sitzung und deren Nichtöffentliches (heute folgen beide aus demselben Häkchen, mit der Rollenmatrix getrennt).
         """
-        return self.gilt_fuer("niederschrift.noe_sehen", meeting) and self.sieht_noe_sitzung(meeting)
+        if self.gilt_fuer("niederschrift.noe_sehen", meeting):
+            return self.sieht_noe_sitzung(meeting)
+        # Kraft Mandats: die Niederschrift gehört zu den Unterlagen des Gremiums (Issue #761)
+        return self._mandat_sitzungen.sieht_sitzung(meeting)
 
     def sieht_noe_top(self, item: Any) -> bool:
         """
@@ -475,7 +524,12 @@ class Zugriff(frozenset[str]):
         """Einzelnes Umlaufverfahren nach :meth:`umlauf_q`."""
         if not self._grund(SITZUNG_NOE[1], umlauf):
             return False
-        return bool(umlauf.is_public) or self.alle_noe_sitzungen or str(umlauf.organization_id) in self.sitzung_gremien
+        return (
+            bool(umlauf.is_public)
+            or self.alle_noe_sitzungen
+            or str(umlauf.organization_id) in self.sitzung_gremien
+            or self._mandat_sitzungen.sieht_umlauf(umlauf)
+        )
 
     def sieht_anlage(self, session_file: Any) -> bool:
         """Einzelne Anlage nach :meth:`anlage_q`, mit dem Grundrecht des Elternobjekts (``file_service.file_visible``)."""
