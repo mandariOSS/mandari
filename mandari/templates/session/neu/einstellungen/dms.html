@@ -1,17 +1,16 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Einstellungen › Ablage und DMS › DMS-Anbindung im neuen Rahmen (Issue #154, Phasenmodell): links das Zielsystem, je
-Dokumentart der Zeitpunkt der Übergabe und die Löschfrist der Kopie (aktion=fachregeln); liefert mandari selbst (CMIS,
-xdomea, Datei), darunter die Anbindung des Ausgangsadapters der Datendrehscheibe (aktion=anbindung: Adresse,
-Zielordner, Zugang; bei CMIS Repository und Adressmuster „Im DMS öffnen“, bei xdomea die empfangende Stelle) und der
-Stand mit „Verbindung prüfen“ (aktion=pruefen) wie Einstellungen › Finanzverfahren. Rechts der Weg ins DMS (beim
-Abholen Adresse, Scope und Dienstkonten) und die letzten Übergaben. Formulare an settings_dms; Kontext
-AblageEinstellungenView. Das Kennwort erscheint nie, nur ob es hinterlegt ist.
+Einstellungen › Ablage und DMS › DMS-Anbindung (Issue #154, Phasenmodell): links das Zielsystem, je Dokumentart der
+Zeitpunkt der Übergabe und die Löschfrist der Kopie (aktion=fachregeln); liefert mandari selbst (CMIS, xdomea, Datei),
+darunter die Anbindung des Ausgangsadapters der Datendrehscheibe (aktion=anbindung: Adresse, Zielordner, Zugang; bei
+CMIS Repository und Adressmuster „Im DMS öffnen“, bei xdomea die empfangende Stelle) und der Stand mit „Verbindung
+prüfen“ (aktion=pruefen) wie Einstellungen › Finanzverfahren. Rechts der Weg ins DMS (beim Abholen Adresse, Scope und
+Dienstkonten) und die letzten Übergaben. Formulare an settings_dms; Kontext AblageEinstellungenView. Das Kennwort
+erscheint nie, nur ob es hinterlegt ist.
 {% endcomment %}
 
 {% block page_title %}DMS-Anbindung{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
 <c-rahmen.kopfband titel="DMS-Anbindung" text="Bis zum Abschluss führt mandari. Danach geht das Original mit seinen Metadaten an die E-Akte im DMS; mandari behält eine schreibgeschützte Kopie mit Verweis." dicht />

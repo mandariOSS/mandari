@@ -20,7 +20,6 @@ from django.utils import timezone
 
 from apps.common.echtzeit import hinweise, themen
 from apps.session import echtzeit as session_echtzeit
-from apps.session import rahmen
 from apps.session.models import (
     SessionAgendaItem,
     SessionConsultation,
@@ -153,7 +152,6 @@ class _Bereiche(HTMLParser):
 
 def test_vorlagenseite_traegt_das_thema_und_haelt_bei_offener_bearbeitung() -> None:
     tenant, rat, vorlage = _welt()
-    rahmen.setzen(tenant, True)
     SessionConsultation.objects.create(paper=vorlage, organization=rat)
     SessionFile.objects.create(tenant=tenant, paper=vorlage, name="Plan")
     dienst = nutzer(tenant, "dienst", "view_papers", "edit_papers", "edit_meetings")

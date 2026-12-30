@@ -1,9 +1,8 @@
 {% comment %}
-Einordnung der Ausschüsse auf der Seite Sitzungsformate im neuen Rahmen (Issues #138, #944), wenn das Landesprofil
-Ausschussarten von hybriden Sitzungen ausnimmt: die Regel in einem Satz, die Warnung nur, solange kein Gremium
-eingeordnet ist (dann muss jemand handeln), die nicht eingeordneten Gremien als Liste mit „Ausschussart festlegen“
-(Recht Gremien verwalten) und die eingeordneten. Inhalte wie session/settings/_committee_kinds.html. Kontext:
-committee_kinds, can_manage_organizations, tenant_slug.
+Einordnung der Ausschüsse auf der Seite Sitzungsformate (Issues #138, #944), wenn das Landesprofil Ausschussarten von
+hybriden Sitzungen ausnimmt: die Regel in einem Satz, die Warnung nur, solange kein Gremium eingeordnet ist (dann muss
+jemand handeln), die nicht eingeordneten Gremien als Liste mit „Ausschussart festlegen“ (Recht Gremien verwalten) und
+die eingeordneten. Kontext: committee_kinds, can_manage_organizations, tenant_slug.
 {% endcomment %}
 <c-rahmen.abschnitt titel="Ausschüsse mit besonderen Regeln" titel_id="ausschuesse-titel" data-testid="ausschussarten">
     <p class="mt-1 text-sm text-gray-900 dark:text-white">{{ committee_kinds.kind_labels|join:", " }}: {{ committee_kinds.rule_label }}</p>

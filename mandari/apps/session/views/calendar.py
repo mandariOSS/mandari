@@ -28,7 +28,6 @@ from ..befehle import ausfuehren
 from ..befehle import sitzungen as befehle
 from ..models import SessionOrganization
 from ..permissions import SessionViewMixin
-from ..rahmen import neues_design
 from ..services import body_service, calendar_service
 from .bodies import BodyFilterMixin
 
@@ -36,12 +35,8 @@ from .bodies import BodyFilterMixin
 class MeetingCalendarView(BodyFilterMixin, SessionViewMixin, TemplateView):
     """Monatskalender über alle Gremien des Mandanten; ab der zweiten Körperschaft mit Filter (Issue #756)."""
 
-    template_name = "session/calendar/month.html"
+    template_name = "session/neu/kalender.html"
     permission_required = "view_meetings"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
-        return ["session/neu/kalender.html"] if neues_design(self.session_tenant) else [self.template_name]
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -89,12 +84,8 @@ class MeetingPlanView(SessionViewMixin, TemplateView):
     und als Sitzungs-Entwürfe anlegen.
     """
 
-    template_name = "session/calendar/plan.html"
+    template_name = "session/neu/jahresplanung.html"
     permission_required = "edit_meetings"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944), auch für die Vorschau; die bisherige Seite bleibt unverändert
-        return ["session/neu/jahresplanung.html"] if neues_design(self.session_tenant) else [self.template_name]
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)

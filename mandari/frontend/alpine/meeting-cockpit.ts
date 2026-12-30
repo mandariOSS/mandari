@@ -1,7 +1,7 @@
 /**
  * Sitzungscockpit des Session RIS (Issue #140): Stand live halten.
  *
- * Markup: `templates/session/cockpit/page.html` und `session/neu/cockpit.html` (`x-data="meetingCockpit"` mit
+ * Markup: `templates/session/neu/cockpit.html` (`x-data="meetingCockpit"` mit
  * `data-echtzeit="gremiensitzung.<sitzung>"`). Der Stand `#cockpit-stand` ist ein HTMX-Fragment mit
  * `hx-trigger="cockpit:refresh"`; diese Komponente löst das Ereignis aus:
  *

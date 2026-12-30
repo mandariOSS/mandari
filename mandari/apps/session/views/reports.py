@@ -15,7 +15,6 @@ from apps.common.feldverschluesselung import sortiert
 from .. import audit
 from ..models import SessionOrganization
 from ..permissions import SessionViewMixin
-from ..rahmen import neues_design
 from ..services import allowance_service, report_service
 
 
@@ -42,12 +41,8 @@ def _parse_organization(view, request):
 class ReportsView(SessionViewMixin, TemplateView):
     """Berichtsseite: Anwesenheit, Sitzungen, Sitzungsgeld, Durchlaufzeiten."""
 
-    template_name = "session/reports/index.html"
+    template_name = "session/neu/berichte.html"
     permission_required = "view_meetings"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
-        return ["session/neu/berichte.html"] if neues_design(self.session_tenant) else [self.template_name]
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)

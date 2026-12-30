@@ -1,14 +1,13 @@
 {% extends "session/base_session.html" %}
 {% comment %}
-Anträge im neuen Rahmen (Issue #944, Bereich Anträge): Kopfband mit der Zahl und der Herkunft (mandari Work) in einem
-Satz statt Hinweiskasten, darunter die Filter in einer Zeile (Suche, Status, Art; Parameter q, status, type, page) und
-die Anträge als Liste mit Linien statt Karten mit Symbolkacheln: Eingangsnummer, Art und Eingang über dem Titel,
+Anträge (Issue #944, Bereich Anträge): Kopfband mit der Zahl und der Herkunft (mandari Work) in einem Satz statt
+Hinweiskasten, darunter die Filter in einer Zeile (Suche, Status, Art; Parameter q, status, type, page) und die
+Anträge als Liste mit Linien statt Karten mit Symbolkacheln: Eingangsnummer, Art und Eingang über dem Titel,
 Einreicher und Dringlichkeit darunter, rechts der Stand als Punkt mit Text und das zuständige Gremium. Kontext wie
-ApplicationListView; die bisherige Seite bleibt session/applications/list.html.
+ApplicationListView.
 {% endcomment %}
 
 {% block page_title %}Anträge{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
 <c-rahmen.kopfband titel="Anträge" text="{{ paginator.count }} {{ paginator.count|pluralize:'Antrag,Anträge' }}{% if request.GET.q or request.GET.status or request.GET.type %} für die gewählten Filter{% endif %}, die neuesten zuerst. Fraktionen und politische Organisationen reichen Anträge über mandari Work ein; sie erscheinen hier automatisch zur Bearbeitung." dicht />

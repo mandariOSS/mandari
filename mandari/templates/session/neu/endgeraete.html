@@ -1,17 +1,14 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Endgeräte im neuen Rahmen (Issue #944), Bereich Verwaltung: Kopfband mit einem Satz zum Zweck und dem Bestand als Zahl
-im Satz (statt drei Zählerkacheln). Links alle erfassten Geräte als Liste (je Gerät Stand als Punkt mit Text, „Verwalten“
-klappt Ausgeben, Rücknahme, Defekt, Ausmustern und den Verlauf unter der Zeile auf, session/neu/_endgeraet.html) und
-die einmaligen Zuschüsse als Liste (session/neu/_endgeraet_zuschuss.html) mit dem CSV-Export als Textlink; rechts
-„Gerät aufnehmen“ und „Zuschuss erfassen“ als ruhige Formulare. Alle Formulare, Felder und Rückfragen wie
-session/devices/index.html; Rechte (manage_devices) und Kontext wie DeviceListView. Die bisherige Seite bleibt
-session/devices/index.html.
+Endgeräte (Issue #944), Bereich Verwaltung: Kopfband mit einem Satz zum Zweck und dem Bestand als Zahl im Satz (statt
+drei Zählerkacheln). Links alle erfassten Geräte als Liste (je Gerät Stand als Punkt mit Text, „Verwalten“ klappt
+Ausgeben, Rücknahme, Defekt, Ausmustern und den Verlauf unter der Zeile auf, session/neu/_endgeraet.html) und die
+einmaligen Zuschüsse als Liste (session/neu/_endgeraet_zuschuss.html) mit dem CSV-Export als Textlink; rechts „Gerät
+aufnehmen“ und „Zuschuss erfassen“ als ruhige Formulare. Rechte (manage_devices) und Kontext wie DeviceListView.
 {% endcomment %}
 
 {% block page_title %}Endgeräte{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
 <c-rahmen.kopfband titel="Endgeräte" text="Geräte für die digitale Ratsarbeit ausgeben und zurücknehmen (mit Übergabeprotokoll) oder stattdessen einmalige Endgeräte-Zuschüsse auszahlen, je nach Ratsbeschluss der Kommune." dicht>

@@ -1,9 +1,9 @@
 {% comment %}
-Seitenleiste des neuen Rahmens im Sitzungsdienst (Issue #944), wie in Work (templates/work/rahmen/_leiste.html): graue
-Fläche, oben Wortmarke und Mandant (wechseln, immer sichtbar), dann Start, Sitzungen, Vorlagen, Anträge, Beschlüsse,
-Gremien und Personen, unten Leitstellen, Verwaltung (aufklappbar) und Einstellungen sowie die Person. Einträge aus
-session_rahmen (apps/session/rahmen.py), nur mit dem Recht ihrer Seite. Nur ab lg; am Handy übernehmen Leiste unten und
-Blatt „Mehr“ (_leiste_unten.html). Einklappbar wie in Work (data-leiste="schmal"). Nicht im Druck.
+Seitenleiste im Sitzungsdienst (Issue #944), wie in Work (templates/work/rahmen/_leiste.html): graue Fläche, oben
+Wortmarke und Mandant (wechseln, immer sichtbar), dann Start, Sitzungen, Vorlagen, Anträge, Beschlüsse, Gremien und
+Personen, unten Leitstellen, Verwaltung (aufklappbar) und Einstellungen sowie die Person. Einträge aus session_rahmen
+(apps/session/rahmen.py), nur mit dem Recht ihrer Seite. Nur ab lg; am Handy übernehmen Leiste unten und Blatt „Mehr“
+(_leiste_unten.html). Einklappbar wie in Work (data-leiste="schmal"). Nicht im Druck.
 {% endcomment %}
 <aside id="session-navigation" aria-label="Navigation"
        class="rahmen-leiste hidden lg:flex print:hidden! fixed inset-y-0 left-0 z-40 w-60 flex-col overflow-y-auto overflow-x-hidden bg-sidebar pb-[env(safe-area-inset-bottom)]">

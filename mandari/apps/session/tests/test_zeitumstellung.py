@@ -95,9 +95,7 @@ class TestSitzungsformular:
             meldung.startswith("Ende: 02:15 Uhr gibt es am 25.10.2026 zweimal") for meldung in _meldungen(antwort)
         )
 
-    @pytest.mark.parametrize("neu", [False, True], ids=["bisher", "neues-design"])
-    def test_gespeicherte_zweite_uhrzeit_bleibt_beim_bearbeiten(self, welt: Welt, neu: bool) -> None:
-        SessionTenant.objects.filter(pk=welt.tenant.pk).update(session_new_design=neu)
+    def test_gespeicherte_zweite_uhrzeit_bleibt_beim_bearbeiten(self, welt: Welt) -> None:
         sitzung = SessionMeeting.objects.create(
             tenant=welt.tenant, name="Nachtsitzung", organization=welt.rat, start=ZWEITE, is_public=True
         )

@@ -7,7 +7,7 @@ Darstellungs- und Meldungsfehler im neuen Antragseditor und im Rahmen (Issue #10
 - Offene Kopf-Menüs liegen über dem Kommentar-Popup, sonst bleibt das Popup über dem Kopf.
 - Meldungen verdecken weder den Modus-Knopf noch die Leiste unten am Handy.
 - „Version wiederherstellen“ meldet im eigenen Fenster nicht „an anderer Stelle gespeichert“.
-- Die Mandantenliste der bisherigen Session-Leiste rollt, statt unten abgeschnitten zu werden.
+- Die Mandantenliste im Sitzungsdienst rollt, statt unten abgeschnitten zu werden.
 """
 
 from __future__ import annotations
@@ -223,9 +223,7 @@ def test_wiederherstellen_ohne_meldung_an_anderer_stelle_gespeichert(
     assert "anderer Stelle" not in meldungen, meldungen
 
 
-def test_mandantenliste_der_bisherigen_session_leiste_rollt(
-    page: Any, live_server: Any, session_user: tuple[Any, str]
-) -> None:
+def test_mandantenliste_im_sitzungsdienst_rollt(page: Any, live_server: Any, session_user: tuple[Any, str]) -> None:
     mitglied, passwort = session_user
     for nummer in range(40):
         raum = SessionTenant.objects.create(name=f"Kommune {nummer:02d}", slug=f"kommune-{nummer:02d}")
@@ -235,14 +233,12 @@ def test_mandantenliste_der_bisherigen_session_leiste_rollt(
     page.goto(live_server.url + reverse("session:dashboard", kwargs={"tenant_slug": mitglied.tenant.slug}))
     wait_for_bundle(page)
 
-    wechsel = page.get_by_test_id("mandant-wechseln")
-    wechsel.locator("summary").click()
-    liste = wechsel.locator("ul")
-    box = _box(liste)
-    assert box["y"] + box["height"] <= 700, f"Die Liste endet unter dem Fenster: {box}"
-    assert liste.evaluate("(el) => el.scrollHeight > el.clientHeight"), "Die Liste rollt nicht"
-    letzter = wechsel.get_by_role("link", name="Kommune 39")
+    page.locator("#session-navigation button[aria-controls=raum-dialog]").click()
+    dialog = page.get_by_role("dialog", name="Mandant wechseln")
+    expect(dialog).to_be_visible()
+    box = _box(dialog)
+    assert box["y"] >= 0, f"Der Dialog beginnt über dem Fenster: {box}"
+    assert box["y"] + box["height"] <= 700, f"Der Dialog endet unter dem Fenster: {box}"
+    letzter = page.get_by_test_id("mandant-wechseln").get_by_role("link", name="Kommune 39")
     letzter.scroll_into_view_if_needed()
     expect(letzter).to_be_in_viewport()
-    # Die Navigation darunter bleibt erreichbar
-    expect(page.locator(".session-sidebar nav")).to_be_visible()

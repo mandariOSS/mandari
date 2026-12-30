@@ -1,26 +1,21 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Neues Erscheinungsbild des Sitzungsdienstes, Teil 2a (Issue #944).
+Seiten des Sitzungsdienstes, Teil 2a (Issues #944, #1773).
 
-Geprüft: Gremium, Person, Antrag, Sitzungsgelder, Monatliche Pauschalen, Vertretungen, Kalender und Audit-Log haben mit
-eingeschaltetem Schalter eine eigene neue Vorlage, ohne Schalter bleiben die bisherigen. Keine Funktion entfällt: Jede
-Aktion der bisherigen Seite (Links, Formulare mit Methode und Feldern, htmx-Aufrufe, Adressen für Skripte) steht auch
-auf der neuen – für jede Standardrolle und mit einem Bestand, der die Aktionen wirklich zeigt – und ist dort genauso
-abgesichert: Rückfragen vor dem Absenden (``data-confirm``, ``hx-confirm``) und bei htmx die mitgesendeten Felder und das
-Ziel der Antwort (``hx-include``, ``hx-target``, ``hx-swap``). Dasselbe gilt für die
-ruhigen Fassungen der eingebetteten Teilvorlagen auf Sitzung und Vorlage: Anwesenheit (mit Zugeschalteten und
-Störungen), Anlagen, Beratungsfolge und Bezüge. Die Anwesenheitszeile antwortet per htmx im Erscheinungsbild des
-Mandanten.
+Geprüft: Gremium, Person, Antrag, Sitzungsgelder, Monatliche Pauschalen, Vertretungen, Kalender und Audit-Log samt den
+eingebetteten Teilen auf Sitzung und Vorlage (Anwesenheit mit Zugeschalteten und Störungen, Anlagen, Beratungsfolge,
+Bezüge). Jede Seite zeigt je Rolle nur erreichbare Links und bietet mit einem passenden Bestand alle Aktionen an. Die
+Aktionen sind abgesichert: Rückfragen vor dem Absenden (``data-confirm``, ``hx-confirm``) und bei htmx die mitgesendeten
+Felder und das Ziel der Antwort (``hx-include``, ``hx-target``, ``hx-swap``).
 """
 
 from __future__ import annotations
 
-from collections import defaultdict
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from html.parser import HTMLParser
 from typing import Any, cast
-from urllib.parse import parse_qsl, urlsplit
+from urllib.parse import urlsplit
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -50,23 +45,23 @@ from apps.session.models import (
     SessionPaper,
     SessionPerson,
     SessionPersonMonthlyRate,
-    SessionRole,
     SessionTenant,
     SessionUser,
 )
 from apps.session.services import file_version_service
-from apps.session.tests.test_neues_design import (
+from apps.session.tests.angebot import (
     _HX,
     SCHUTZFELDER,
     Aktion,
-    _aktionen,
     _client,
+    _gleich,
     _hx_werte,
     _intern,
-    _mandant,
-    _volle_welt,
-    _vorlagen,
+    angebot_je_rolle,
+    gezeigt,
+    rollen,
 )
+from apps.session.tests.test_neues_design import _mandant, _volle_welt, _vorlagen
 
 pytestmark = pytest.mark.django_db
 
@@ -278,26 +273,12 @@ def heute_um(tag: date) -> datetime:
     return timezone.make_aware(datetime.combine(tag, time(17, 0)))
 
 
-def _gleich(aktion: Aktion) -> Aktion:
-    """Anfrageparameter in fester Reihenfolge: ``{% querystring %}`` ordnet sie anders als die bisherige Seitenwahl."""
-    methode, adresse, felder = aktion
-    teile = urlsplit(adresse)
-    if not teile.query:
-        return aktion
-    parameter = "&".join(f"{k}={v}" for k, v in sorted(parse_qsl(teile.query, keep_blank_values=True)))
-    return methode, f"{teile.path}?{parameter}", felder
-
-
-def _normiert(antwort: Any) -> set[Aktion]:
-    return {_gleich(a) for a in _aktionen(antwort)}
-
-
 #: Absicherung einer Stelle, die eine Aktion auslöst: die Aktion und ihre Schutz- und Bezugsangaben
 Absicherung = tuple[Aktion, frozenset[tuple[str, str]]]
 RUECKFRAGE = ("Rückfrage", "")
 #: Elemente ohne Endtag: sie sind keine Vorfahren und bleiben nicht auf dem Stapel
 _OHNE_ENDE = frozenset({"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "wbr"})
-#: Die Anwesenheit ist im neuen Rahmen eine Liste statt einer Tabelle: „die eigene Zeile“ bleibt derselbe Bezug
+#: „Die eigene Zeile“ ist in Listen und Tabellen derselbe Bezug
 _EIGENE_ZEILE = {"closest tr": "closest Zeile", "closest li": "closest Zeile"}
 
 
@@ -371,30 +352,6 @@ def _absicherungen(antwort: Any) -> list[Absicherung]:
     return [(_gleich(aktion), schutz) for aktion, schutz in leser.stellen]
 
 
-def _schwaecher(alt: list[Absicherung], neu: list[Absicherung]) -> list[str]:
-    """
-    Was die neue Seite schwächer absichert als die bisherige: Jede Absicherung einer bisherigen Stelle gibt es für
-    dieselbe Aktion auch neu, und keine neue Stelle einer Aktion hat weniger als das, was bisher jede Stelle hatte (eine
-    zweite Stelle ohne Rückfrage zählt also). Fehlt die Aktion ganz, meldet das schon der Vergleich der Aktionen.
-    """
-    bisher: dict[Aktion, list[frozenset[tuple[str, str]]]] = defaultdict(list)
-    jetzt: dict[Aktion, list[frozenset[tuple[str, str]]]] = defaultdict(list)
-    for aktion, schutz in alt:
-        bisher[aktion].append(schutz)
-    for aktion, schutz in neu:
-        jetzt[aktion].append(schutz)
-    fehlt: list[str] = []
-    for aktion, varianten in bisher.items():
-        if aktion not in jetzt:
-            continue
-        fehlt.extend(
-            f"{aktion}: {sorted(schutz)} fehlt" for schutz in varianten if not any(schutz <= s for s in jetzt[aktion])
-        )
-        jede = frozenset.intersection(*varianten)
-        fehlt.extend(f"{aktion}: Stelle ohne {sorted(jede - s)}" for s in jetzt[aktion] if not jede <= s)
-    return fehlt
-
-
 def _adressname(aktion: Aktion) -> str:
     try:
         return resolve(urlsplit(aktion[1]).path).url_name or ""
@@ -407,42 +364,30 @@ def _adressname(aktion: Aktion) -> str:
 # =============================================================================
 
 
-def test_seiten_waehlen_ihre_vorlage_nach_dem_schalter() -> None:
-    tenant = _mandant("vorlagen2a", neu=False)
+def test_seiten_im_rahmen() -> None:
+    tenant = _mandant("vorlagen2a")
     welt = _welt_2a(tenant)
     for name, vorlage in SEITEN.items():
         rolle = "Revision" if name == "audit" else "Administrator"
         client = _client(tenant, rolle)
-        SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=False)
-        alt = client.get(welt[name])
-        assert alt.status_code == 200, name
-        assert vorlage not in _vorlagen(alt) and "session/base_session_alt.html" in _vorlagen(alt), name
-        SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=True)
         neu = client.get(welt[name])
         assert neu.status_code == 200, name
-        assert {vorlage, "session/base_session_neu.html"} <= _vorlagen(neu), name
-        assert 'data-gestaltung="neu"' in neu.content.decode(), name
+        assert {vorlage, "session/base_session.html"} <= _vorlagen(neu), name
 
 
-def test_eingebettete_teilvorlagen_im_neuen_rahmen() -> None:
-    tenant = _mandant("teile2a", neu=True)
+def test_eingebettete_teilvorlagen() -> None:
+    tenant = _mandant("teile2a")
     welt = _welt_2a(tenant)
     client = _client(tenant, "Administrator")
     sitzung = client.get(welt["sitzung"])
     assert {"session/neu/_anwesenheit.html", "session/neu/_anwesenheit_zeile.html", "session/neu/_stoerungen.html",
             "session/neu/_anlagen.html"} <= _vorlagen(sitzung)  # fmt: skip
-    assert not {"session/meetings/_attendance.html", "session/partials/file_section.html"} & _vorlagen(sitzung)
     html = sitzung.content.decode()
     assert "<table" not in html[html.index('data-testid="anwesenheit"') :], "Anwesenheit als Liste, nicht als Tabelle"
     vorlage = client.get(welt["vorlage"])
     assert {"session/neu/_beratungsfolge.html", "session/neu/_bezuege.html", "session/neu/_anlagen.html"} <= _vorlagen(
         vorlage
     )
-    assert not {"session/papers/consultation_section.html", "session/papers/_relations.html"} & _vorlagen(vorlage)
-    # Ohne Schalter bleiben die bisherigen Teilvorlagen
-    SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=False)
-    assert "session/meetings/_attendance.html" in _vorlagen(client.get(welt["sitzung"]))
-    assert "session/papers/consultation_section.html" in _vorlagen(client.get(welt["vorlage"]))
 
 
 # =============================================================================
@@ -450,7 +395,7 @@ def test_eingebettete_teilvorlagen_im_neuen_rahmen() -> None:
 # =============================================================================
 
 
-#: Rückfragen und htmx-Bezüge, die die bisherigen Seiten mit dem Bestand zeigen (Adressname, Art)
+#: Rückfragen und htmx-Bezüge, die die Seiten mit dem Bestand zeigen (Adressname, Art)
 ERWARTETE_ABSICHERUNGEN = {
     *(
         (name, "Rückfrage")
@@ -474,50 +419,30 @@ ERWARTETE_ABSICHERUNGEN = {
 }
 
 
-def test_keine_funktion_der_bisherigen_seiten_entfaellt_teil2a() -> None:
+def test_seiten_bieten_je_rolle_nur_erreichbares_und_abgesichertes() -> None:
     """
-    Jede Aktion der bisherigen acht Seiten und der eingebetteten Teilvorlagen auf Sitzung und Vorlage steht auch auf der
-    neuen Seite – für jede Standardrolle, die Vorlage in jedem Schritt des Freigabelaufs (Terminieren erst nach der
-    Freigabe). Anfrageparameter zählen ohne ihre Reihenfolge. Ausnahme wie in Teil 1 nur die vier Seiten, die die
-    bisherige Seitenleiste direkt anbot und die jetzt als Reiter über ihrer Liste stehen (Kalender, Zu prüfen, Meine
-    Mitzeichnungen, Umlaufbeschlüsse) – das betrifft den Rahmen, nicht die Seiten. Jede Aktion ist neu genauso
-    abgesichert wie bisher (``_schwaecher``): dieselben Rückfragen, bei htmx dieselben mitgesendeten Felder, dasselbe
-    Ziel und Einsetzen; „die eigene Tabellenzeile“ der Anwesenheit ist jetzt „die eigene Listenzeile“.
+    Jeder Link der acht Seiten und der eingebetteten Teile auf Sitzung und Vorlage ist für die Rolle erreichbar, der er
+    gezeigt wird – für jede Standardrolle, die Vorlage in jedem Schritt des Freigabelaufs (Terminieren erst nach der
+    Freigabe). Alle Aktionen, die dieser Bestand auslösen muss, stehen auf den Seiten, mit Rückfrage bzw. bei htmx mit
+    den mitgesendeten Feldern, dem Ziel und der Art des Einsetzens.
     """
-    tenant = _mandant("vergleich2a", neu=False)
+    tenant = _mandant("vergleich2a")
     welt = _welt_2a(tenant)
-    reiter: set[Aktion] = {
-        ("GET", reverse(f"session:{name}", kwargs={"tenant_slug": tenant.slug}), ())
-        for name in ("meeting_calendar", "papers_review", "my_cosignatures", "circulars")
-    }
-    fehlt: list[str] = []
-    schwaecher: list[str] = []
-    gesehen: set[Aktion] = set()
+    angebot: set[tuple[str, str]] = set()
     abgesichert: set[tuple[str, str]] = set()
-    # Fach- und Kontrollrollen; die Rollen der Verwaltung (#775) mischen nur dieselben Häkchen
-    for rolle in [d["name"] for d in {**SessionRole.BASE_ROLES, **SessionRole.CONTROL_ROLES}.values()]:
-        client = _client(tenant, rolle)
-        for status in ("draft", "review", "approved"):
-            SessionPaper.objects.filter(pk=welt["vorlage_obj"].pk).update(status=status)
-            for name in (*SEITEN, *EINGEBETTET) if status == "draft" else ("vorlage",):
-                SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=False)
-                alt = client.get(welt[name])
-                SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=True)
-                neu = client.get(welt[name])
-                assert alt.status_code == neu.status_code, f"{rolle}/{status}/{name}"
-                if alt.status_code != 200:
-                    continue
-                bisher = _normiert(alt)
-                gesehen |= bisher
-                fehlt.extend(f"{rolle}/{status}/{name}: {a}" for a in sorted(bisher - _normiert(neu) - reiter))
-                stellen = _absicherungen(alt)
-                abgesichert |= {(_adressname(aktion), art) for aktion, schutz in stellen for art, _ in schutz}
-                schwaecher.extend(f"{rolle}/{status}/{name}: {s}" for s in _schwaecher(stellen, _absicherungen(neu)))
-    assert not fehlt, "\n".join(fehlt)
-    assert not schwaecher, "\n".join(schwaecher)
-    # Der Bestand zeigt wirklich, was er prüfen soll (sonst wäre der Vergleich leer)
-    gezeigt = {(methode, adresse) for methode, adresse, _ in gesehen}
-    assert welt["erwartet_2a"] <= gezeigt, sorted(welt["erwartet_2a"] - gezeigt)
+    for status in ("draft", "review", "approved"):
+        SessionPaper.objects.filter(pk=welt["vorlage_obj"].pk).update(status=status)
+        namen = (*SEITEN, *EINGEBETTET) if status == "draft" else ("vorlage",)
+        fehlt, gesehen = angebot_je_rolle(tenant, {name: welt[name] for name in namen})
+        assert not fehlt, f"{status}:\n" + "\n".join(fehlt)
+        angebot |= gezeigt(gesehen)
+        for rolle in rollen():
+            client = _client(tenant, rolle)
+            for antwort in (client.get(welt[name]) for name in namen):
+                if antwort.status_code == 200:
+                    abgesichert |= {(_adressname(a), art) for a, schutz in _absicherungen(antwort) for art, _ in schutz}
+    # Der Bestand zeigt wirklich, was er prüfen soll
+    assert welt["erwartet_2a"] <= angebot, sorted(welt["erwartet_2a"] - angebot)
     assert abgesichert >= ERWARTETE_ABSICHERUNGEN, sorted(ERWARTETE_ABSICHERUNGEN - abgesichert)
 
 
@@ -527,33 +452,22 @@ class _Antwort:
 
 
 def test_absicherungen_werden_erkannt() -> None:
-    """Der Vergleich erkennt eine fehlende Rückfrage, ein anderes Ziel und eine zweite Stelle ohne Rückfrage."""
-    bisher = _absicherungen(
+    """Rückfragen an Formular, Knopf und Link, bei htmx Ziel und mitgesendete Felder, auch von Vorfahren geerbt."""
+    stellen = _absicherungen(
         _Antwort(
             '<form method="post" action="/x/" data-confirm="Sicher?"><button name="a" value="1">A</button></form>'
-            '<div hx-target="closest tr"><button hx-post="/y/" hx-include="closest tr">S</button></div>'
-            '<a href="/z/" data-confirm="Weg?">Z</a>'
-        )
-    )
-    assert (("POST", "/x/", ("a=1",)), frozenset({RUECKFRAGE})) in bisher
-    assert (("POST", "/y/", ()), frozenset({("hx-target", "closest Zeile"), ("hx-include", "closest Zeile")})) in bisher
-    gleich = _absicherungen(
-        _Antwort(
-            '<form method="post" action="/x/"><button name="a" value="1" data-confirm="Sicher?">A</button></form>'
-            '<button hx-post="/y/" hx-include="closest li" hx-target="closest li">S</button>'
-            '<a href="/z/" data-confirm="Wirklich?">Z</a>'
-        )
-    )
-    assert _schwaecher(bisher, gleich) == []
-    schwach = _absicherungen(
-        _Antwort(
-            '<form method="post" action="/x/"><button name="a" value="1">A</button></form>'
-            '<button hx-post="/y/" hx-include="closest li" hx-target="#anderswo">S</button>'
+            '<form method="post" action="/x/"><button name="b" value="1" data-confirm="Sicher?">B</button></form>'
+            '<div hx-target="closest li"><button hx-post="/y/" hx-include="closest li">S</button></div>'
             '<a href="/z/" data-confirm="Weg?">Z</a><a href="/z/">Z ohne Rückfrage</a>'
         )
     )
-    meldungen = _schwaecher(bisher, schwach)
-    assert len(meldungen) == 5, meldungen  # /x/ und /y/ je fehlt und schwächere Stelle, /z/ zweite Stelle
+    assert stellen == [
+        (("POST", "/x/", ("a=1",)), frozenset({RUECKFRAGE})),
+        (("POST", "/x/", ("b=1",)), frozenset({RUECKFRAGE})),
+        (("POST", "/y/", ()), frozenset({("hx-target", "closest Zeile"), ("hx-include", "closest Zeile")})),
+        (("GET", "/z/", ()), frozenset({RUECKFRAGE})),
+        (("GET", "/z/", ()), frozenset()),
+    ]
 
 
 def test_anfrageparameter_ohne_reihenfolge() -> None:
@@ -569,7 +483,7 @@ def test_anfrageparameter_ohne_reihenfolge() -> None:
 
 def test_reiter_jahresplanung_nur_mit_dem_recht_der_seite() -> None:
     """„Jahresplanung“ verlangt ``edit_meetings`` (MeetingPlanView): ohne das Recht kein Reiter, der in einen 403 führt."""
-    tenant = _mandant("reiter2a", neu=True)
+    tenant = _mandant("reiter2a")
     lesen = rahmen.navigation(tenant, {"view_meetings"}, "meeting_calendar")
     assert [r["key"] for r in lesen["reiter"]] == ["liste", "kalender", "archiv"]
     planen = rahmen.navigation(tenant, {"view_meetings", "edit_meetings"}, "meeting_calendar")
@@ -596,8 +510,8 @@ def test_reiter_verlangen_das_recht_ihrer_seite() -> None:
 # =============================================================================
 
 
-def test_anwesenheitszeile_antwortet_im_erscheinungsbild_des_mandanten() -> None:
-    tenant = _mandant("zeile2a", neu=True)
+def test_anwesenheitszeile_antwortet_als_listenzeile() -> None:
+    tenant = _mandant("zeile2a")
     welt = _welt_2a(tenant)
     teilnahme: SessionAttendance = welt["anwesend"][1]
     client = _client(tenant, "Administrator")
@@ -608,11 +522,6 @@ def test_anwesenheitszeile_antwortet_im_erscheinungsbild_des_mandanten() -> None
     assert "session/neu/_anwesenheit_zeile.html" in _vorlagen(neu)
     html = neu.content.decode()
     assert "<li" in html and 'hx-target="closest li"' in html and 'value="spät"' in html and "<tr" not in html
-    SessionAttendance.objects.filter(pk=teilnahme.pk).update(status="excused")
-
-    SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=False)
-    alt = client.post(adresse, daten, HTTP_HX_REQUEST="true")
-    assert "session/partials/attendance_row.html" in _vorlagen(alt) and "<tr" in alt.content.decode()
     assert SessionAttendance.objects.get(pk=teilnahme.pk).status == "present"
 
 
@@ -622,7 +531,7 @@ def test_anwesenheitszeile_antwortet_im_erscheinungsbild_des_mandanten() -> None
 
 
 def test_kalender_am_handy_als_liste_und_breit_als_raster() -> None:
-    tenant = _mandant("kalender2a", neu=True)
+    tenant = _mandant("kalender2a")
     welt = _welt_2a(tenant)
     html = _client(tenant, "Administrator").get(welt["kalender"]).content.decode()
     raster = html[html.index('data-testid="monatsraster"') : html.index('data-testid="monatsliste"')]
@@ -636,7 +545,7 @@ def test_kalender_am_handy_als_liste_und_breit_als_raster() -> None:
 
 def test_keine_farbigen_fuellknoepfe_in_unterbereichen() -> None:
     """Auf den neuen Seiten trägt höchstens die eine Hauptaktion im Kopfband die Füllfarbe, nie ein Unterbereich."""
-    tenant = _mandant("knoepfe2a", neu=True)
+    tenant = _mandant("knoepfe2a")
     welt = _welt_2a(tenant)
     for name in (*SEITEN, *EINGEBETTET):
         client = _client(tenant, "Revision" if name == "audit" else "Administrator")
@@ -667,7 +576,7 @@ def test_listen_nicht_in_12_px() -> None:
 
 def test_beratungsfolge_nennt_sitzungen_ungekuerzt() -> None:
     """Issue #1018: Bei 40 Zeichen abgeschnittene Namen ließen sich in der Auswahl nicht unterscheiden."""
-    tenant = _mandant("lang2a", neu=True)
+    tenant = _mandant("lang2a")
     welt = _welt_2a(tenant)
     lang = "Sondersitzung des Rates zum Haushalt und zur Mobilität, Teil zwei"
     SessionMeeting.objects.filter(pk=welt["sitzung_obj"].pk).update(

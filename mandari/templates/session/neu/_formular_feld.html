@@ -1,8 +1,8 @@
 {% comment %}
-Eingabe- oder Textfeld der Formularseiten im neuen Rahmen (Issue #944), Maße wie c-form.field dicht (36 px, Schrift
-14 px, Hilfetext 13 px über c-form.hinweis). Für Felder, deren Wert c-form.field nicht passend zeigt (Datum mit Uhrzeit, Datum als ISO-Text,
-Zahl mit Vorgabe, entschlüsselte Vorbelegung) oder die schreibgeschützt sein können. Name, ID und Fehler kommen aus dem
-gebundenen Feld, der Wert aus ``wert``.
+Eingabe- oder Textfeld der Formularseiten (Issue #944), Maße wie c-form.field dicht (36 px, Schrift 14 px, Hilfetext
+13 px über c-form.hinweis). Für Felder, deren Wert c-form.field nicht passend zeigt (Datum mit Uhrzeit, Datum als
+ISO-Text, Zahl mit Vorgabe, entschlüsselte Vorbelegung) oder die schreibgeschützt sein können. Name, ID und Fehler
+kommen aus dem gebundenen Feld, der Wert aus ``wert``.
   {% include "session/neu/_formular_feld.html" with feld=form.start label="Beginn" typ="datetime-local" wert=… pflicht=True %}
 Weitere Angaben: ``zeilen`` (mehrzeiliges Textfeld), ``hilfe``, ``platzhalter``, ``nur_lesen``, ``min``, ``schritt``,
 ``mono`` (Schrift für IBAN und BIC), ``klasse`` (umgebendes Element, etwa sm:col-span-2).

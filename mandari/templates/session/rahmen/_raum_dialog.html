@@ -1,8 +1,8 @@
 {% comment %}
 Mandant wechseln (Issue #944, wie der Raum-Dialog in Work): alle Mandanten des Kontos, der geöffnete markiert, dazu
-die Leitstellen. Ersetzt „Mandant wechseln“ und die Leitstellen-Einträge der bisherigen Seitenleiste; Liste aus dem
-Zwischenspeicher der Anmeldung (apps/session/permissions.py, user_tenants, user_leitstellen). Modaler Dialog:
-Fokusfalle, Escape schließt, der Fokus kehrt auf den auslösenden Knopf zurück. Am Handy ein Blatt von unten.
+die Leitstellen. Liste aus dem Zwischenspeicher der Anmeldung (apps/session/permissions.py, user_tenants,
+user_leitstellen). Modaler Dialog: Fokusfalle, Escape schließt, der Fokus kehrt auf den auslösenden Knopf zurück. Am
+Handy ein Blatt von unten.
 {% endcomment %}
 <c-rahmen.blatt show="raumOffen" schliessen="raumSchliessen()" id="raum-dialog" titel="Mandant wechseln">
         <ul class="px-2 pt-1" data-testid="mandant-wechseln">

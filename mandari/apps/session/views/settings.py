@@ -38,7 +38,6 @@ from ..models import (
     SessionUser,
 )
 from ..permissions import SessionViewMixin
-from ..rahmen import neues_design
 from ..services import user_invitations
 
 logger = logging.getLogger(__name__)
@@ -69,15 +68,9 @@ class SettingsView(SessionViewMixin, TemplateView):
     zeigt die Seite nur mit „Einstellungen verwalten“.
     """
 
-    template_name = "session/settings/index.html"
+    template_name = "session/neu/einstellungen/allgemein.html"
     permission_required = ["manage_settings", "manage_users"]
     permission_require_all = False
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944, Teil 2b); die bisherige Seite bleibt unverändert
-        return (
-            ["session/neu/einstellungen/allgemein.html"] if neues_design(self.session_tenant) else [self.template_name]
-        )
 
     def get_context_data(self, **kwargs):
         from hub.adapters.dcat.http import enabled as dcat_enabled
@@ -326,14 +319,9 @@ class PortalPublicationEndView(SessionViewMixin, TemplateView):
     Bestätigung (POST mit ``confirm=1``) beendet bzw. wechselt die Möglichkeit, mit Audit-Eintrag.
     """
 
-    template_name = "session/settings/portal_publication.html"
+    template_name = "session/neu/einstellungen/veroeffentlichung_beenden.html"
     permission_required = "manage_settings"
     http_method_names = ["get", "post"]
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944, Teil 2b), auch für Schritt 2 (render_to_response im POST)
-        neu = "session/neu/einstellungen/veroeffentlichung_beenden.html"
-        return [neu] if neues_design(self.session_tenant) else [self.template_name]
 
     def get_context_data(self, **kwargs):
         from ..services import portal_publication
@@ -386,16 +374,10 @@ class UserListView(SessionViewMixin, ListView):
     """List of session users (mit Rollen-Verwaltung und Einladungen)."""
 
     model = SessionUser
-    template_name = "session/settings/users.html"
+    template_name = "session/neu/einstellungen/benutzer.html"
     context_object_name = "session_users"
     paginate_by = 50
     permission_required = "manage_users"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944, Teil 2b); die bisherige Seite bleibt unverändert
-        return (
-            ["session/neu/einstellungen/benutzer.html"] if neues_design(self.session_tenant) else [self.template_name]
-        )
 
     def get_queryset(self):
         qs = super().get_queryset()
@@ -439,14 +421,8 @@ class ScopedPermissionsView(SessionViewMixin, View):
 class UserInviteView(SessionViewMixin, TemplateView):
     """Benutzer per E-Mail einladen (mit vorbelegten Rollen)."""
 
-    template_name = "session/settings/invite.html"
+    template_name = "session/neu/einstellungen/einladen.html"
     permission_required = "manage_users"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944, Teil 2b); die bisherige Seite bleibt unverändert
-        return (
-            ["session/neu/einstellungen/einladen.html"] if neues_design(self.session_tenant) else [self.template_name]
-        )
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -500,14 +476,8 @@ class UserAssignmentsView(SessionViewMixin, TemplateView):
     Geltungsbereich“ nur ein Hinweis.
     """
 
-    template_name = "session/settings/user_assignments.html"
+    template_name = "session/neu/einstellungen/zuweisungen.html"
     permission_required = "manage_users"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt erhalten
-        if neues_design(self.session_tenant):
-            return ["session/neu/einstellungen/zuweisungen.html"]
-        return [self.template_name]
 
     def _ziel(self):
         return get_object_or_404(

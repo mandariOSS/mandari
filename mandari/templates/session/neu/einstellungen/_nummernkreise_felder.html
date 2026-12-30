@@ -1,7 +1,7 @@
 {% comment %}
-Formularfelder eines Nummernkreises im neuen Rahmen (Issues #150, #756, #944), Felder dicht in zwei Spalten. Kontext:
-rng (oder None für neu), paper_types, reset_choices, assign_choices, body_choice (Körperschaft erst ab der zweiten).
-Feld-IDs je Kreis eindeutig. Namen, Optionen und Vorgaben wie session/settings/_numbering_fields.html.
+Formularfelder eines Nummernkreises (Issues #150, #756, #944), Felder dicht in zwei Spalten. Kontext: rng (oder None
+für neu), paper_types, reset_choices, assign_choices, body_choice (Körperschaft erst ab der zweiten). Feld-IDs je
+Kreis eindeutig.
 {% endcomment %}
 {% with fid=rng.id|default:"neu" %}
 {% if body_choice.active %}

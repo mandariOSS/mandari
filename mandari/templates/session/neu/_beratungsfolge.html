@@ -1,14 +1,14 @@
 {% load befehle %}
 {% comment %}
-Beratungsfolge einer Vorlage im neuen Rahmen (Issues #34, #721, #944): eine nummerierte Liste der Stationen (der Weg ist
-eine echte Reihenfolge) mit Gremium, Rolle, „entscheidend“ und Ergebnis als Text mit Punkt statt Pillen, darunter
+Beratungsfolge einer Vorlage (Issues #34, #721, #944): eine nummerierte Liste der Stationen (der Weg ist eine echte
+Reihenfolge) mit Gremium, Rolle, „entscheidend“ und Ergebnis als Text mit Punkt statt Pillen, darunter
 Tagesordnungspunkt bzw. Zielsitzung. „TOP anlegen“ und „Weiterleiten“ als Knöpfe ohne Füllfarbe, Verschieben und
 Entfernen als Knöpfe mit 32 px; „Bearbeiten“ klappt das Formular der Station auf. „Station hinzufügen“ steht als
-Textknopf neben der Überschrift und klappt sein Formular auf (ohne Stationen offen). Formulare, Felder und Bestätigungen
-wie session/papers/consultation_section.html; Kontext ebenso (paper, consultations, consultation_can_edit,
-consultation_can_schedule, consultation_schedule_blocker, consultation_roles, consultation_results,
-consultation_organizations, consultation_meetings, tenant_slug). Echtzeit (Issue #1821): Ein aufgeklapptes Formular
-(Station hinzufügen, sofern schon Stationen da sind, oder Station bearbeiten) hält den Austausch an (data-echtzeit-halt).
+Textknopf neben der Überschrift und klappt sein Formular auf (ohne Stationen offen). Kontext: paper, consultations,
+consultation_can_edit, consultation_can_schedule, consultation_schedule_blocker, consultation_roles,
+consultation_results, consultation_organizations, consultation_meetings, tenant_slug. Echtzeit (Issue #1821): Ein
+aufgeklapptes Formular (Station hinzufügen, sofern schon Stationen da sind, oder Station bearbeiten) hält den
+Austausch an (data-echtzeit-halt).
 {% endcomment %}
 <c-rahmen.abschnitt titel="Beratungsfolge" titel_id="beratungsfolge-titel" x-data="{ neu: {{ consultations|yesno:'false,true' }} }" data-testid="beratungsfolge"
                    ::data-echtzeit-halt="neu && {{ consultations|yesno:'true,false' }}">

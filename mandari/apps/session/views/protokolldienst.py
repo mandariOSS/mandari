@@ -28,7 +28,6 @@ from ..befehle import protokolldienst as befehle
 from ..models import SessionMeeting, SessionProtokolldienstMeldung, SessionTenant
 from ..permissions import SessionViewMixin
 from ..protokolldienst import client, einstellungen
-from ..rahmen import neues_design
 
 #: Fehlercodes der Zustellung → Text für die Seite
 FEHLERTEXTE: dict[str, str] = {
@@ -52,13 +51,8 @@ class _MandantMixin(SessionViewMixin):
 
 
 class ProtokolldienstEinstellungenView(_MandantMixin, TemplateView):
-    template_name = "session/settings/protokolldienst.html"
+    template_name = "session/neu/einstellungen/protokolldienst.html"
     permission_required = "manage_settings"
-
-    def get_template_names(self) -> list[str]:
-        if neues_design(self.session_tenant):
-            return ["session/neu/einstellungen/protokolldienst.html"]
-        return [self.template_name]
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         context: dict[str, Any] = cast(Any, super()).get_context_data(**kwargs)

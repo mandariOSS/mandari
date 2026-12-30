@@ -1,16 +1,14 @@
 {% extends "session/base_session.html" %}
 {% comment %}
-Vorlagen im neuen Rahmen (Issue #944, Bereich Vorlagen, Reiter „Alle Vorlagen“): Kopfband mit Zahl und der einen
-Hauptaktion „Neue Vorlage“, Filter wie bisher (Suche, Typ, Status, Wahlperiode, Körperschaft; Parameter q, type,
-status, term, body, organization, page), darunter die Vorlagen als Liste ohne Tabelle: Nummer, Art, Gremium und Datum
-über dem Titel, der Stand rechts bzw. am Handy darunter. Kontext: PaperListView; die bisherige Seite bleibt
-session/papers/list.html. Echtzeit (Issue #1821): Kopfband und Liste laden über die Seite nach, wenn sich eine
-Vorlage des Mandanten ändert (echtzeit_liste: vorlagen.<mandant>, mit mandantenweitem NÖ-Recht auch
-vorlagen_noe.<mandant>); die Filterzeile liegt außerhalb und bleibt, wie sie ist.
+Vorlagen (Issue #944, Bereich Vorlagen, Reiter „Alle Vorlagen“): Kopfband mit Zahl und der einen Hauptaktion „Neue
+Vorlage“, Filter wie bisher (Suche, Typ, Status, Wahlperiode, Körperschaft; Parameter q, type, status, term, body,
+organization, page), darunter die Vorlagen als Liste ohne Tabelle: Nummer, Art, Gremium und Datum über dem Titel, der
+Stand rechts bzw. am Handy darunter. Kontext: PaperListView. Echtzeit (Issue #1821): Kopfband und Liste laden über die
+Seite nach, wenn sich eine Vorlage des Mandanten ändert (echtzeit_liste: vorlagen.<mandant>, mit mandantenweitem
+NÖ-Recht auch vorlagen_noe.<mandant>); die Filterzeile liegt außerhalb und bleibt, wie sie ist.
 {% endcomment %}
 
 {% block page_title %}Vorlagen{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
 <c-rahmen.kopfband titel="Vorlagen" id="vorlagen-kopf" data-echtzeit="{{ echtzeit_liste }}" data-echtzeit-seite="1" text="{{ paginator.count }} Vorlage{{ paginator.count|pluralize:'n' }}{% if request.GET.q or request.GET.type or request.GET.status or request.GET.term or request.GET.body or request.GET.organization %} für die gewählten Filter{% endif %}, die neuesten zuerst." dicht>

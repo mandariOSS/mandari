@@ -1,16 +1,14 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Einstellungen › Benutzer und Rechte › Benutzer › Rechte mit Geltungsbereich im neuen Rahmen (Issue #775): aktive
-Zuweisungen einer Person mit Rolle, Geltungsbereich, Zeitraum und Anlass, je mit „Aufheben“; darunter das Formular
-„Rolle zuweisen“. Schreibwege über die Befehle session.role_assignment.create/.revoke (UserAssignmentsView,
-UserAssignmentRevokeView). Ohne Schalter des Mandanten nur ein Satz statt Formular.
-Kontext: ziel, eingeschaltet, zuweisungen [(zuweisung, bereichsname)], bereiche {art: [(kennung, name)]},
-available_roles.
+Einstellungen › Benutzer und Rechte › Benutzer › Rechte mit Geltungsbereich (Issue #775): aktive Zuweisungen einer
+Person mit Rolle, Geltungsbereich, Zeitraum und Anlass, je mit „Aufheben“; darunter das Formular „Rolle zuweisen“.
+Schreibwege über die Befehle session.role_assignment.create/.revoke (UserAssignmentsView, UserAssignmentRevokeView).
+Ohne Schalter des Mandanten nur ein Satz statt Kontext: ziel, eingeschaltet, zuweisungen [(zuweisung, bereichsname)],
+bereiche {art: [(kennung, name)]}, available_roles.
 {% endcomment %}
 
 {% block page_title %}Rechte mit Geltungsbereich{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 {% block brotkrumen_aktuell %}<c-rahmen.brotkrume href="{% url 'session:users' tenant_slug=tenant_slug %}">Benutzer</c-rahmen.brotkrume><c-rahmen.brotkrume>Rechte mit Geltungsbereich</c-rahmen.brotkrume>{% endblock %}
 
 {% block session_header %}

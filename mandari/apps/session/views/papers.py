@@ -49,7 +49,6 @@ from ..models import (
     SessionUser,
 )
 from ..permissions import SessionViewMixin
-from ..rahmen import neues_design
 from ..services import (
     agenda_service,
     body_service,
@@ -219,14 +218,10 @@ class PaperListView(BodyFilterMixin, SessionViewMixin, ListView):
     """List of papers."""
 
     model = SessionPaper
-    template_name = "session/papers/list.html"
+    template_name = "session/neu/vorlagen.html"
     context_object_name = "papers"
     paginate_by = 20
     permission_required = "view_papers"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
-        return ["session/neu/vorlagen.html"] if neues_design(self.session_tenant) else [self.template_name]
 
     def get_queryset(self):
         qs = super().get_queryset()
@@ -306,14 +301,10 @@ class PaperDetailView(SessionViewMixin, DetailView):
     """Paper detail view."""
 
     model = SessionPaper
-    template_name = "session/papers/detail.html"
+    template_name = "session/neu/vorlage.html"
     context_object_name = "paper"
     pk_url_kwarg = "paper_id"
     permission_required = "view_papers"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
-        return ["session/neu/vorlage.html"] if neues_design(self.session_tenant) else [self.template_name]
 
     def get_queryset(self):
         qs = super().get_queryset()
@@ -533,7 +524,7 @@ class PaperCreateView(PaperBodyFormMixin, PaperNumberingFormMixin, SessionViewMi
     """Create a new paper."""
 
     model = SessionPaper
-    template_name = "session/papers/form.html"
+    template_name = "session/neu/vorlage_formular.html"
     fields = [
         "body",
         "reference",
@@ -552,10 +543,6 @@ class PaperCreateView(PaperBodyFormMixin, PaperNumberingFormMixin, SessionViewMi
         "originator_person",
     ]
     permission_required = "create_papers"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
-        return ["session/neu/vorlage_formular.html"] if neues_design(self.session_tenant) else [self.template_name]
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -587,14 +574,10 @@ class PaperReviewListView(BodyFilterMixin, SessionViewMixin, ListView):
     """Arbeitsvorrat „Meine zu prüfenden Vorlagen" (Status: In Prüfung)."""
 
     model = SessionPaper
-    template_name = "session/papers/review_list.html"
+    template_name = "session/neu/zu_pruefen.html"
     context_object_name = "papers"
     paginate_by = 50
     permission_required = "approve_papers"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944, Teil 3); die bisherige Seite bleibt unverändert
-        return ["session/neu/zu_pruefen.html"] if neues_design(self.session_tenant) else [self.template_name]
 
     def get_queryset(self):
         qs = super().get_queryset().filter(status="review")
@@ -610,6 +593,8 @@ class PaperReviewListView(BodyFilterMixin, SessionViewMixin, ListView):
         for paper in context["papers"]:
             paper.freigabe = four_eyes_service.evaluate(four_eyes_service.PROCESS_PAPER, paper, self.session_user)
         context["my_delegations"] = delegation_service.incoming(self.session_user)
+        # Freigeben (auch in Vertretung) geht ohne „Vorlagen sehen“; die Vorlage selbst öffnet sich dann nicht
+        context["can_view_papers"] = "view_papers" in self.session_permissions
         return context
 
 
@@ -710,7 +695,7 @@ class PaperUpdateView(PaperBodyFormMixin, PaperNumberingFormMixin, SessionViewMi
     """Update a paper."""
 
     model = SessionPaper
-    template_name = "session/papers/form.html"
+    template_name = "session/neu/vorlage_formular.html"
     fields = [
         "body",
         "reference",
@@ -742,10 +727,6 @@ class PaperUpdateView(PaperBodyFormMixin, PaperNumberingFormMixin, SessionViewMi
         "financial_impact_note",
     )
     content_locked = False
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
-        return ["session/neu/vorlage_formular.html"] if neues_design(self.session_tenant) else [self.template_name]
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)

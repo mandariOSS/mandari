@@ -1,16 +1,13 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Vorlage anlegen und bearbeiten im neuen Rahmen (Issue #944): eine ruhige Formularspalte mit Abschnitten statt Kasten
-(Grunddaten mit Vorlagennummer, Inhalt mit Textbausteinen, Zuordnung, Veröffentlichung, beim Bearbeiten der Stand),
-Felder dicht. Speichern ist die eine Hauptaktion am Formularende, „Abbrechen“ ein Textlink. Felder, Optionen
-(Körperschaft, Gremien nach Körperschaft gruppiert, Ämter, Urheber), schreibgeschützter Inhalt ab der Vorlage zur
-Freigabe und Fehler wie session/papers/form.html, die bisherige Seite bleibt. Kontext wie
+Vorlage anlegen und bearbeiten (Issue #944): eine ruhige Formularspalte mit Abschnitten statt Kasten (Grunddaten mit
+Vorlagennummer, Inhalt mit Textbausteinen, Zuordnung, Veröffentlichung, beim Bearbeiten der Stand), Felder dicht.
+Speichern ist die eine Hauptaktion am Formularende, „Abbrechen“ ein Textlink. Kontext wie
 PaperCreateView/PaperUpdateView.
 {% endcomment %}
 
 {% block page_title %}{% if object %}Vorlage bearbeiten{% else %}Neue Vorlage{% endif %}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 {# Beim Bearbeiten: Weg zurück zur Vorlage #}
 {% block brotkrumen_aktuell %}{% if object %}<c-rahmen.brotkrume href="{% url 'session:paper_detail' tenant_slug=tenant_slug paper_id=object.id %}">{{ object.display_reference|default:object.name|truncatechars:60 }}</c-rahmen.brotkrume><c-rahmen.brotkrume>Bearbeiten</c-rahmen.brotkrume>{% else %}<c-rahmen.brotkrume>Neue Vorlage</c-rahmen.brotkrume>{% endif %}{% endblock %}
 

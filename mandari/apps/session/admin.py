@@ -311,7 +311,7 @@ class SessionTenantAdmin(GeheimtextSucheMixin, GeheimtextNichtSortierbarMixin, M
         "is_active_display",
         "created_at",
     ]
-    list_filter = ["is_active", "session_new_design", "created_at"]
+    list_filter = ["is_active", "created_at"]
     # Kontaktadresse verschlüsselt (#1695): gesucht wird nach Name und Slug
     search_fields = ["name", "slug"]
     geheimtext_suchfelder = ("contact_email",)  # im Speicher nach dem Entschlüsseln
@@ -376,7 +376,7 @@ class SessionTenantAdmin(GeheimtextSucheMixin, GeheimtextNichtSortierbarMixin, M
         (
             "Einstellungen",
             {
-                "fields": ("settings", "is_active", "session_new_design", "scoped_permissions_enabled", "hub_events"),
+                "fields": ("settings", "is_active", "scoped_permissions_enabled", "hub_events"),
             },
         ),
         (

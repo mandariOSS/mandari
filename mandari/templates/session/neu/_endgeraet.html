@@ -1,10 +1,9 @@
 {% load befehle %}
 {% comment %}
-Ein Gerät im Bestand im neuen Rahmen (Issue #944): Bezeichnung, Stand als Punkt mit Text, bei wem es ist und seit wann,
-Inventar- und Seriennummer und Zubehör. „Verwalten“ (bei ausgemusterten Geräten „Verlauf“) klappt unter der Zeile auf:
-Ausgeben an eine Person, Übergabeprotokoll, Zurücknehmen, Wieder einsatzbereit, Defekt melden und Ausmustern (Knöpfe
-ohne Füllfarbe, Ausmustern mit derselben Rückfrage), darunter der Verlauf. Formulare wie session/devices/index.html.
-Kontext: device, persons, tenant_slug.
+Ein Gerät im Bestand (Issue #944): Bezeichnung, Stand als Punkt mit Text, bei wem es ist und seit wann, Inventar- und
+Seriennummer und Zubehör. „Verwalten“ (bei ausgemusterten Geräten „Verlauf“) klappt unter der Zeile auf: Ausgeben an
+eine Person, Übergabeprotokoll, Zurücknehmen, Wieder einsatzbereit, Defekt melden und Ausmustern (Knöpfe ohne
+Füllfarbe, Ausmustern mit derselben Rückfrage), darunter der Verlauf. Kontext: device, persons, tenant_slug.
 {% endcomment %}
 <li class="py-2.5" x-data="{ verwalten: false }" data-testid="endgeraet">
     <div class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4">

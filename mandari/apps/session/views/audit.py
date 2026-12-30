@@ -36,7 +36,6 @@ from apps.common.feldverschluesselung import VERSCHLUESSELTE_FELDKLASSEN, sortie
 from .. import audit
 from ..models import SessionAuditLog, SessionUser
 from ..permissions import SessionPermissionChecker, SessionViewMixin
-from ..rahmen import neues_design
 from ..services import audit_log_service
 
 #: Größere Ketten prüft die Oberfläche nicht (Laufzeit im Request), sondern verify_audit_chain
@@ -114,16 +113,12 @@ class AuditLogListView(SessionViewMixin, ListView):
     """Read-only Liste der Audit-Einträge des eigenen Mandanten."""
 
     model = SessionAuditLog
-    template_name = "session/audit/list.html"
+    template_name = "session/neu/audit.html"
     context_object_name = "entries"
     paginate_by = 50
     permission_required = "view_audit_log"
 
     FILTER_KEYS = ("model", "action", "user", "object", "from", "to")
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
-        return ["session/neu/audit.html"] if neues_design(self.session_tenant) else [self.template_name]
 
     def get_queryset(self):
         qs = super().get_queryset()

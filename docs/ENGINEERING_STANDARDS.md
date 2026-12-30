@@ -201,8 +201,7 @@ Begründung in `DELEGIERT` ein; die Liste darf nur schrumpfen.
   `hx-vals="js:…"`, keine Trigger-Filter mit `[…]`.
 - **Verbleibende Inline-Stellen:** Die Zahlen führt `scripts/frontend_ratchet_baseline.json`, sie dürfen
   nur sinken. Inline-Skripte (alle mit Nonce) stehen noch im Admin-Dashboard (Chart.js), im Chat
-  (`pages/chat.html`), in den beiden Kalendern (FullCalendar), im Teleprompter, beim Umsortieren der
-  Tagesordnung in Session (`session/meetings/detail.html`) und beim Nachrichten-Polling im Support.
+  (`pages/chat.html`), in den beiden Kalendern (FullCalendar), im Teleprompter und beim Nachrichten-Polling im Support.
   Inline-Styles stehen in Layout-nahen Blöcken (`accounts/base_auth.html`, `errors/base_error.html`,
   `admin/_monitor_styles.html`), Kalender, Sitzungsvorbereitung, Teleprompter sowie PDF- und Exportvorlagen
   (bleiben). Alle per HTTP ausgelieferten tragen den Nonce.

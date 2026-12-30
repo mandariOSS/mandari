@@ -1,17 +1,15 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Jahresplanung im neuen Rahmen (Issues #82, #944; Bereich Sitzungen, Reiter „Jahresplanung“): Kopfband mit einem Satz,
-darunter eine ruhige Formularspalte statt Kasten (Serie: Gremium, Name, Rhythmus, Wochentag, Uhrzeit, Zeitraum; Ort:
-Ort, Raum, Öffentlichkeit), Felder dicht. „Vorschau berechnen“ ohne Füllfarbe. Nach der Vorschau stehen die Termine als
+Jahresplanung (Issues #82, #944; Bereich Sitzungen, Reiter „Jahresplanung“): Kopfband mit einem Satz, darunter eine
+ruhige Formularspalte statt Kasten (Serie: Gremium, Name, Rhythmus, Wochentag, Uhrzeit, Zeitraum; Ort: Ort, Raum,
+Öffentlichkeit), Felder dicht. „Vorschau berechnen“ ohne Füllfarbe. Nach der Vorschau stehen die Termine als
 nummerierte Liste mit Linien im selben Formular, jeder mit seinem Stand als Punkt mit Text („frei“ oder „Kollision“
 samt Grund) statt Farbchips; darunter „Termine als Entwurf anlegen“ als die eine Hauptaktion der Seite (erst nach der
-Prüfung der Termine). Felder, Optionen und Knöpfe (action=preview|create) wie session/calendar/plan.html, die bisherige
-Seite bleibt. Kontext wie MeetingPlanView (GET und Vorschau per POST).
+Prüfung der Termine). Kontext wie MeetingPlanView (GET und Vorschau per POST).
 {% endcomment %}
 
 {% block page_title %}Jahresplanung{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
 <c-rahmen.kopfband titel="Jahresplanung" text="Serientermine für ein Gremium berechnen, Kollisionen prüfen und als Sitzungs-Entwürfe anlegen." dicht />

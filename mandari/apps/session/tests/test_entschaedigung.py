@@ -595,8 +595,7 @@ def test_jahresuebersicht_nach_steuer(stadt: Stadt) -> None:
 
 
 def _seite(stadt: Stadt, konto_: tuple[User, SessionUser] | None = None) -> Client:
-    """Angemeldeter Client der Sachbearbeitung; der Mandant nutzt den neuen Rahmen."""
-    SessionTenant.objects.filter(pk=stadt.tenant.pk).update(session_new_design=True)
+    """Angemeldeter Client der Sachbearbeitung."""
     client = Client()
     client.force_login((konto_ or stadt.sachbearbeitung)[0])
     return client

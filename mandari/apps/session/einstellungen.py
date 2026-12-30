@@ -1,10 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Reiter der Einstellungen des Sitzungsdienstes im neuen Erscheinungsbild (Issue #944, Teil 2b).
+Reiter der Einstellungen des Sitzungsdienstes (Issue #944).
 
-Bisher führte die Übersicht ``session/settings/index.html`` über elf Kacheln zu den Einstellungsseiten, jede Seite mit
-eigenen Brotkrumen zurück. Im neuen Rahmen stehen die Seiten unter sechs Reitern (wie Work, Issue #951: höchstens
-sechs); ein Reiter mit mehreren Seiten zeigt sie als Unterpunkte:
+Die Einstellungsseiten stehen unter sechs Reitern (wie Work, Issue #951: höchstens sechs); ein Reiter mit mehreren
+Seiten zeigt sie als Unterpunkte:
 
 - **Allgemein**: Übersicht mit Mandant und Kontakt, Anmeldesicherheit, Erinnerungen, Bürgerportal und OParl-Schnittstelle
 - **Benutzer und Rechte**: Benutzer (mit Einladen), Rollen und Rechte, Vertretungen, Vier-Augen-Prinzip

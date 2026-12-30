@@ -1,17 +1,15 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Niederschrift bearbeiten im neuen Rahmen (Issues #31, #85, #140, #944): Kopfband mit der Sitzung und dem Stand, darunter
-ein Formular in einer Spalte: allgemeiner Teil (öffentlich mit Textbausteinen, nichtöffentlich nur mit dem NÖ-Recht),
+Niederschrift bearbeiten (Issues #31, #85, #140, #944): Kopfband mit der Sitzung und dem Stand, darunter ein Formular
+in einer Spalte: allgemeiner Teil (öffentlich mit Textbausteinen, nichtöffentlich nur mit dem NÖ-Recht),
 Unterschriften und je Tagesordnungspunkt Ergebnis, Stimmen und Texte (session/neu/_niederschrift_top_formular.html).
-Speichern steht in einer Leiste am unteren Rand, die beim Scrollen sichtbar bleibt. Felder und Knöpfe wie
-session/protocols/form.html; Rechte und Kontext wie ProtocolEditView. Die bisherige Seite bleibt
-session/protocols/form.html.
+Speichern steht in einer Leiste am unteren Rand, die beim Scrollen sichtbar bleibt. Rechte und Kontext wie
+ProtocolEditView.
 {% endcomment %}
 
 {% block page_title %}Protokoll bearbeiten: {{ meeting.name }}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
-{# Weg zurück zur Sitzung und zur Niederschrift (wie die bisherige Seite) #}
+{# Weg zurück zur Sitzung und zur Niederschrift #}
 {% block brotkrumen_aktuell %}{% include "session/rahmen/_krume_sitzung.html" %}<c-rahmen.brotkrume href="{% url 'session:meeting_protocol' tenant_slug=tenant_slug meeting_id=meeting.id %}">Niederschrift</c-rahmen.brotkrume><c-rahmen.brotkrume>Bearbeiten</c-rahmen.brotkrume>{% endblock %}
 
 {% block session_header %}

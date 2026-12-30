@@ -1,8 +1,8 @@
 {% load befehle %}
 {% comment %}
-Freigabelauf einer Vorlage im Kopfband (Issues #33, #222, #944): der nächste Schritt als Hauptaktion – im Entwurf
-„Zur Freigabe vorlegen“, in Prüfung „Freigeben“ (sofern das Vier-Augen-Prinzip es erlaubt) und daneben „Zurückweisen“
-mit Anmerkung. Formulare und Felder wie session/papers/detail.html.
+Freigabelauf einer Vorlage im Kopfband (Issues #33, #222, #944): der nächste Schritt als Hauptaktion – im Entwurf „Zur
+Freigabe vorlegen“, in Prüfung „Freigeben“ (sofern das Vier-Augen-Prinzip es erlaubt) und daneben „Zurückweisen“ mit
+Anmerkung.
 {% endcomment %}
 {% if paper.status == "draft" and "edit_papers" in permission_checker.permissions %}
 <form method="post" action="{% url 'session:paper_workflow' tenant_slug=tenant_slug paper_id=paper.id action='submit' %}" class="mt-4" data-testid="freigabe">

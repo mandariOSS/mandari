@@ -186,7 +186,7 @@ resp = client.get(f"{base}/meetings/{meeting.id}/")
 html = resp.content.decode("utf-8")
 check("Quorum-Anzeige vorhanden", "beschlussfähig" in html.lower())
 check("Anfangs nicht beschlussfähig (nur 1 anwesend)", "Nicht beschlussfähig" in html)
-check("Quorum-Zahlen korrekt (1/4, nötig 3)", "(1/4 stimmberechtigt anwesend, nötig: 3)" in html)
+check("Quorum-Zahlen korrekt (1/4, nötig 3)", "1 von 4 Stimmberechtigten anwesend, nötig sind 3." in html)
 
 # Zwei weitere anwesend melden (eine davon verspätet — zählt als anwesend)
 att_chair = SessionAttendance.objects.get(meeting=meeting, person=p_chair)
@@ -215,7 +215,7 @@ client.post(
     {"status": "present", "arrival_time": "", "departure_time": "", "notes": ""},
 )
 resp = client.get(f"{base}/meetings/{meeting.id}/")
-check("Nicht-Stimmberechtigte zählen nicht", "(3/4 stimmberechtigt anwesend" in resp.content.decode("utf-8"))
+check("Nicht-Stimmberechtigte zählen nicht", "3 von 4 Stimmberechtigten anwesend" in resp.content.decode("utf-8"))
 
 # =============================================================================
 # Phase C: Gäste manuell ergänzen / entfernen
@@ -240,7 +240,7 @@ check(
 )
 
 resp = client.get(f"{base}/meetings/{meeting.id}/")
-check("Gast zählt nicht fürs Quorum", "(3/4 stimmberechtigt anwesend" in resp.content.decode("utf-8"))
+check("Gast zählt nicht fürs Quorum", "3 von 4 Stimmberechtigten anwesend" in resp.content.decode("utf-8"))
 
 resp = client.post(f"{base}/attendance/{guest_att.id}/delete/")
 check("Gast wieder entfernt", not SessionAttendance.objects.filter(pk=guest_att.pk).exists())

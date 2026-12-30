@@ -19,6 +19,7 @@ Prüft:
 import base64
 import io
 import os
+import re
 import secrets
 import sys
 import tempfile
@@ -190,7 +191,7 @@ check("Register -> 200", resp.status_code == 200, f"got {resp.status_code}")
 check("Gefasste Beschlüsse gelistet", "BESCHLUSS-SPIELPLATZ" in html and "ABGELEHNTER-ANTRAG" in html)
 check("Offene TOPs nicht im Register", "OFFENER-TOP" not in html)
 check("Admin sieht NÖ-Beschluss", "GEHEIMER-BESCHLUSS-XYZ" in html)
-check("Abstimmungszahlen im Register", "Ja: 8" in html)
+check("Abstimmungszahlen im Register", "Ja 8, Nein 1, Enthaltungen 2" in html)
 check("Keine Fremddaten", "FREMD-BESCHLUSS" not in html)
 
 # Filter
@@ -371,7 +372,7 @@ check(
 )
 
 html = admin.get(f"{base}/resolutions/").content.decode("utf-8")
-check("Register: Umsetzungsstand sichtbar", "Umsetzung: In Umsetzung" in html)
+check("Register: Umsetzungsstand sichtbar", re.search(r"Umsetzung:\s*(<[^>]*>|\s)*In Umsetzung", html) is not None)
 check("Register: überfällig markiert", "überfällig" in html)
 check("Register: Erledigungsvermerk sichtbar", "Ausschreibung läuft." in html)
 
@@ -383,7 +384,10 @@ html = admin.get(f"{base}/resolutions/?status=open").content.decode("utf-8")
 check("Status-Filter offen", "ALTER-BAUBESCHLUSS" in html and "BESCHLUSS-SPIELPLATZ" not in html)
 
 html = admin.get(f"{base}/").content.decode("utf-8")
-check("Dashboard: Warnung überfällige Beschlüsse", "Überfällige Beschlüsse" in html and "BESCHLUSS-SPIELPLATZ" in html)
+check(
+    "Dashboard: Warnung überfällige Beschlüsse",
+    "Beschlusskontrolle (1 überfällig)" in html and "BESCHLUSS-SPIELPLATZ" in html,
+)
 
 # Erledigt -> nicht mehr überfällig, aus Dashboard-Warnung raus
 resp = admin.post(
@@ -394,7 +398,7 @@ top1.refresh_from_db()
 check("Erledigt gespeichert", top1.implementation_status == "done")
 check("Erledigt: nicht mehr überfällig", top1.implementation_overdue is False)
 html = admin.get(f"{base}/").content.decode("utf-8")
-check("Dashboard: Warnung verschwunden", "Überfällige Beschlüsse" not in html)
+check("Dashboard: Warnung verschwunden", "Beschlusskontrolle (" not in html and "SPIELPLATZ" not in html)
 
 # Fehlerfälle
 resp = admin.post(f"{base}/agenda/{top2.id}/tracking/", {"status": "in_progress"})

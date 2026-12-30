@@ -605,7 +605,6 @@ class TestRollenUndEinstellungen:
         seite = client.get(_url(tenant, "/dashboard/")).content.decode()
         assert _url(tenant, "/organizations/") not in seite
         assert _url(tenant, "/persons/") not in seite
-        assert ">Sitzungsdienst<" not in seite
         assert _url(tenant, "/audit/") in seite
 
     def test_einladung_annehmen_ohne_zweites_konto(self, client: Client, tenant: SessionTenant) -> None:

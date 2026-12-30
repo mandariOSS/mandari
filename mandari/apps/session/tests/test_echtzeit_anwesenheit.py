@@ -18,7 +18,6 @@ from django.utils import timezone
 
 from apps.common.echtzeit import themen
 from apps.session import echtzeit as session_echtzeit
-from apps.session import rahmen
 from apps.session.models import (
     SessionMeeting,
     SessionOrganization,
@@ -108,10 +107,8 @@ def test_kein_kreis_fuer_gaeste() -> None:
     assert themen.anwesenheitsgruppe(gast.user, themen_der_seiten[0]) is not None
 
 
-@pytest.mark.parametrize("neu", [False, True])
-def test_sitzung_und_vorlage_tragen_die_zeile(neu: bool) -> None:
+def test_sitzung_und_vorlage_tragen_die_zeile() -> None:
     tenant, sitzung, vorlage = _mandant("nord")
-    rahmen.setzen(tenant, neu)
     leser = client(nutzer(tenant, "leser", "view_meetings", "view_papers"))
 
     seiten = {

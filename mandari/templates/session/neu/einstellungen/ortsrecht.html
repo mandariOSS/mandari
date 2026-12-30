@@ -1,17 +1,15 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Ortsrecht einer Körperschaft im neuen Rahmen (Issues #757, #944): Unterseite der Sitzungsformate (Unterpunkt mit
-aria-current="true", Weg zurück in Kopfband und Brotkrumen). Ein Formular in zwei Abschnitten ohne Karten:
-Hauptsatzung (Zuschaltung, Aufnahmen und Übertragung, Notlage) und Geschäftsordnung (Fristen, Niederschrift,
-Abstimmungen, Öffentlichkeit); Erläuterungen in 13 px unter dem Feld, Fehler am Feld. Die Warnung vor dem Ablauf eines
-Notlagenbeschlusses bleibt ein Hinweis zum Handeln. Felder wie session/settings/local_rules.html; Kontext
-BodyLocalRulesView.
+Ortsrecht einer Körperschaft (Issues #757, #944): Unterseite der Sitzungsformate (Unterpunkt mit aria-current="true",
+Weg zurück in Kopfband und Brotkrumen). Ein Formular in zwei Abschnitten ohne Karten: Hauptsatzung (Zuschaltung,
+Aufnahmen und Übertragung, Notlage) und Geschäftsordnung (Fristen, Niederschrift, Abstimmungen, Öffentlichkeit);
+Erläuterungen in 13 px unter dem Feld, Fehler am Feld. Die Warnung vor dem Ablauf eines Notlagenbeschlusses bleibt ein
+Hinweis zum Handeln. Kontext BodyLocalRulesView.
 {% endcomment %}
 
 {% block page_title %}Ortsrecht: {{ body.name }}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
-{# Weg zurück zu den Sitzungsformaten (wie die bisherige Seite) #}
+{# Weg zurück zu den Sitzungsformaten #}
 {% block brotkrumen_aktuell %}<c-rahmen.brotkrume href="{% url 'session:settings_meeting_formats' tenant_slug=tenant_slug %}">Sitzungsformate</c-rahmen.brotkrume><c-rahmen.brotkrume>Ortsrecht</c-rahmen.brotkrume>{% endblock %}
 
 {% block session_header %}

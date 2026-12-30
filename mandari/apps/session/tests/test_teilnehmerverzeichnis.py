@@ -10,6 +10,7 @@ ins Verzeichnis). Der Vermerk nennt die erfasste Uhrzeit von Ankunft bzw. Abgang
 
 from __future__ import annotations
 
+import re
 from datetime import time
 
 import pytest
@@ -77,6 +78,6 @@ def test_seite_nennt_vorzeitig_gegangene() -> None:
     seite = client(w.leser).get(f"{base(w)}/meetings/{w.sitzung.pk}/protocol/")
 
     assert seite.status_code == 200
-    html = seite.content.decode()
+    text = re.sub(r"<[^>]+>", "", seite.content.decode())
     for eintrag in ERWARTET.values():
-        assert eintrag in html
+        assert eintrag in text

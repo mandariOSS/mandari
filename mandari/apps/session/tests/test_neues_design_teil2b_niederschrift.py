@@ -1,14 +1,13 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Neues Erscheinungsbild des Sitzungsdienstes, Teil 2b: Niederschrift und Beschlussregister (Issue #944).
+Seiten des Sitzungsdienstes, Teil 2b: Niederschrift und Beschlussregister (Issues #944, #1773).
 
-Geprüft: Niederschrift ansehen, bearbeiten und berichtigen sowie das Beschlussregister haben mit eingeschaltetem
-Schalter eine eigene neue Vorlage, ohne Schalter bleiben die bisherigen. Keine Funktion entfällt und keine kommt hinzu:
-Für jede der sechs Standardrollen und jeden Zustand der Niederschrift (keine, Entwurf, in Prüfung mit Genehmigungsvermerk,
-ohne Genehmigungsschritt, mit Vier-Augen-Sperre, genehmigt, veröffentlicht mit Berichtigungen in allen Ständen) sowie
-für das Register mit Erledigungsvermerken, Übergaben und Filtern bietet die neue Seite dieselben Aktionen mit denselben
-Merkmalen wie die bisherige (session/tests/gleichstand.py). Der Lesezugriff auf nichtöffentliche Teile wird weiter
-protokolliert. Gefüllte Knöpfe stehen nur dort, wo die Seite ihre eine Hauptaktion hat; keine Schrift unter 13 px.
+Geprüft: Niederschrift ansehen, bearbeiten und berichtigen sowie das Beschlussregister bieten je Standardrolle nur
+erreichbare Links und alle Aktionen an, in jedem Zustand der Niederschrift (keine, Entwurf, in Prüfung mit
+Genehmigungsvermerk, ohne Genehmigungsschritt, mit Vier-Augen-Sperre, genehmigt, veröffentlicht mit Berichtigungen in
+allen Ständen) und des Registers mit Erledigungsvermerken, Übergaben und Filtern. Der Lesezugriff auf nichtöffentliche
+Teile wird protokolliert. Gefüllte Knöpfe stehen nur dort, wo die Seite ihre eine Hauptaktion hat; keine Schrift unter
+13 px.
 """
 
 from __future__ import annotations
@@ -40,8 +39,8 @@ from apps.session.models import (
     SessionTextBlock,
     SessionUser,
 )
-from apps.session.tests.gleichstand import _gleich, gezeigt, reiter_ausnahmen, rollen, vergleichen
-from apps.session.tests.test_neues_design import _client, _mandant, _volle_welt, _vorlagen
+from apps.session.tests.angebot import _client, _gleich, angebot_je_rolle, gezeigt, rollen
+from apps.session.tests.test_neues_design import _mandant, _volle_welt, _vorlagen
 
 pytestmark = pytest.mark.django_db
 
@@ -333,8 +332,8 @@ def _mit_konten(konten: dict[str, SessionUser]) -> Any:
 # =============================================================================
 
 
-def test_seiten_waehlen_ihre_vorlage_nach_dem_schalter() -> None:
-    tenant = _mandant("vorlagen2bn", neu=False)
+def test_seiten_im_rahmen() -> None:
+    tenant = _mandant("vorlagen2bn")
     welt = _welt_2b(tenant)
     seiten = {
         "niederschrift": welt["seiten_niederschrift"]["entwurf"],
@@ -344,15 +343,9 @@ def test_seiten_waehlen_ihre_vorlage_nach_dem_schalter() -> None:
     }
     client = _client(tenant, "Administrator")
     for name, adresse in seiten.items():
-        SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=False)
-        alt = client.get(adresse)
-        assert alt.status_code == 200, name
-        assert VORLAGEN[name] not in _vorlagen(alt) and "session/base_session_alt.html" in _vorlagen(alt), name
-        SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=True)
         neu = client.get(adresse)
         assert neu.status_code == 200, name
-        assert {VORLAGEN[name], "session/base_session_neu.html"} <= _vorlagen(neu), name
-        assert 'data-gestaltung="neu"' in neu.content.decode(), name
+        assert {VORLAGEN[name], "session/base_session.html"} <= _vorlagen(neu), name
 
 
 # =============================================================================
@@ -380,19 +373,16 @@ def _zustand(tenant: SessionTenant, welt: dict[str, Any], konten: dict[str, Sess
     return vorher
 
 
-def test_keine_funktion_der_niederschrift_entfaellt() -> None:
+def test_niederschrift_bietet_je_rolle_nur_erreichbares() -> None:
     """
-    Niederschrift ansehen, bearbeiten und berichtigen: Jede Aktion der bisherigen Seite steht mit denselben Merkmalen
-    auf der neuen, und die neue bietet nichts an, was die bisherige nicht hatte – für jede Standardrolle und jeden
-    Zustand. Ausnahme wie in Teil 1 und 2a nur die Reiter des Rahmens (reiter_ausnahmen).
+    Niederschrift ansehen, bearbeiten und berichtigen: Links und Aktionen für jede Standardrolle und jeden Zustand.
     """
-    tenant = _mandant("niederschrift2b", neu=False)
+    tenant = _mandant("niederschrift2b")
     welt = _welt_2b(tenant)
     konten: dict[str, SessionUser] = {}
-    fehlt, gesehen = vergleichen(
+    fehlt, gesehen = angebot_je_rolle(
         tenant,
         welt["seiten_niederschrift"],
-        ausnahmen=reiter_ausnahmen(tenant),
         client_fuer=_mit_konten(konten),
         vorher=_zustand(tenant, welt, konten),
     )
@@ -405,14 +395,13 @@ def test_keine_funktion_der_niederschrift_entfaellt() -> None:
     assert any("reason" in felder and any(f.startswith("vote_") for f in felder) for felder in formulare)
 
 
-def test_keine_funktion_des_beschlussregisters_entfaellt() -> None:
+def test_beschlussregister_bietet_je_rolle_nur_erreichbares() -> None:
     """Beschlussregister mit Filtern, Beschlusskontrolle, Erledigungsvermerk, Übergabe, Auszug und CSV-Export."""
-    tenant = _mandant("register2b", neu=False)
+    tenant = _mandant("register2b")
     welt = _welt_2b(tenant)
-    fehlt, gesehen = vergleichen(
+    fehlt, gesehen = angebot_je_rolle(
         tenant,
         welt["seiten_register"],
-        ausnahmen=reiter_ausnahmen(tenant),
         vorher=_zustand(tenant, welt, {}),
     )
     assert not fehlt, "\n".join(fehlt)
@@ -435,7 +424,7 @@ def _seite(client: Client, adresse: str) -> str:
 
 
 def test_vier_augen_zeigt_hinweis_statt_genehmigen() -> None:
-    tenant = _mandant("vieraugen2bn", neu=True)
+    tenant = _mandant("vieraugen2bn")
     welt = _welt_2b(tenant)
     konten: dict[str, SessionUser] = {}
     client = _mit_konten(konten)(tenant, "Administrator")
@@ -449,7 +438,7 @@ def test_vier_augen_zeigt_hinweis_statt_genehmigen() -> None:
 
 
 def test_ohne_ns_recht_kein_nichtoeffentlicher_teil() -> None:
-    tenant = _mandant("lesen2bn", neu=True)
+    tenant = _mandant("lesen2bn")
     welt = _welt_2b(tenant)
     html = _seite(_client(tenant, "Lesezugriff"), welt["seiten_niederschrift"]["veroeffentlicht"])
     for geheim in ("Vertraulicher", "Grundstück", "fassung=intern", "allgemein-noe"):
@@ -466,7 +455,7 @@ def test_ohne_ns_recht_kein_nichtoeffentlicher_teil() -> None:
 
 
 def test_lesezugriff_auf_nichtoeffentliches_bleibt_protokolliert() -> None:
-    tenant = _mandant("audit2bn", neu=True)
+    tenant = _mandant("audit2bn")
     welt = _welt_2b(tenant)
     vorher = SessionAuditLog.objects.filter(tenant=tenant, action="view").count()
     _seite(_client(tenant, "Sachbearbeiter"), welt["seiten_niederschrift"]["entwurf"])
@@ -475,7 +464,7 @@ def test_lesezugriff_auf_nichtoeffentliches_bleibt_protokolliert() -> None:
 
 def test_bearbeiten_speichert_ueber_die_neue_seite() -> None:
     """Das Formular der neuen Seite trägt dieselben Felder: Speichern und weiter bearbeiten führt zurück ins Formular."""
-    tenant = _mandant("speichern2bn", neu=True)
+    tenant = _mandant("speichern2bn")
     welt = _welt_2b(tenant)
     client = _client(tenant, "Protokollant")
     adresse = welt["seiten_niederschrift"]["bearbeiten_entwurf"]
@@ -507,7 +496,7 @@ def test_hoechstens_ein_gefuellter_knopf_und_nur_an_seiner_stelle() -> None:
     Berichtigen: genau ein gefüllter Knopf, das Absenden am Ende des Formulars (wie „Vertretung eintragen“ in Teil 2a);
     das Kopfband bleibt dort ohne Hauptaktion, weil der Knopf zum Formular gehört.
     """
-    tenant = _mandant("knoepfe2bn", neu=True)
+    tenant = _mandant("knoepfe2bn")
     welt = _welt_2b(tenant)
     konten: dict[str, SessionUser] = {}
     client = _mit_konten(konten)(tenant, "Administrator")
@@ -532,7 +521,7 @@ _PILLE = re.compile(r"(?<![\w:-])bg-(?:gray|green|blue|red|amber|indigo|purple|t
 
 def test_keine_tabellen_und_keine_pillen() -> None:
     """Listen statt Tabellen, Stand als Punkt mit Text statt farbiger Pille (Ergebnis, Umsetzung, Nummer, NÖ)."""
-    tenant = _mandant("listen2bn", neu=True)
+    tenant = _mandant("listen2bn")
     welt = _welt_2b(tenant)
     client = _client(tenant, "Administrator")
     for adresse in (*welt["seiten_niederschrift"].values(), *welt["seiten_register"].values()):
@@ -551,9 +540,9 @@ def test_listen_nicht_in_12_px() -> None:
         assert "c-ui.badge" not in text and "c-ui.card" not in text and "c-ui.kpi-tile" not in text, datei
 
 
-def test_rechte_wie_bisher() -> None:
+def test_rechte() -> None:
     """Lesezugriff sieht die Niederschrift, bearbeitet und berichtigt aber nicht; Revision sieht sie gar nicht."""
-    tenant = _mandant("rechte2bn", neu=True)
+    tenant = _mandant("rechte2bn")
     welt = _welt_2b(tenant)
     seiten = welt["seiten_niederschrift"]
     lesen, revision = _client(tenant, "Lesezugriff"), _client(tenant, "Revision")

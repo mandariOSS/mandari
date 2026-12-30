@@ -1,11 +1,11 @@
 {% load befehle %}
 {% comment %}
-Arbeitsschritt der Niederschrift im Kopfband (Issues #31, #222, #318, #944): Stand als Punkt mit Text, schreibgeschützt
-und Genehmigungsvermerk in einer Zeile. In Prüfung mit dem Genehmigungsrecht darunter der Schritt selbst: Genehmigen mit
-TOP der Folgesitzung oder Sitzung (bzw. ohne Genehmigungsschritt „Freigeben und veröffentlichen“) als Hauptaktion, sofern
-das Vier-Augen-Prinzip es erlaubt, daneben Zurückweisen mit Anmerkung. Nach der Genehmigung ein Satz zum Schreibschutz.
-Formulare und Felder wie session/protocols/_workflow.html. Kontext: protocol, meeting, can_approve, locked, direct_mode,
-freigabe, approval_items, approval_meetings.
+Arbeitsschritt der Niederschrift im Kopfband (Issues #31, #222, #318, #944): Stand als Punkt mit Text,
+schreibgeschützt und Genehmigungsvermerk in einer Zeile. In Prüfung mit dem Genehmigungsrecht darunter der Schritt
+selbst: Genehmigen mit TOP der Folgesitzung oder Sitzung (bzw. ohne Genehmigungsschritt „Freigeben und
+veröffentlichen“) als Hauptaktion, sofern das Vier-Augen-Prinzip es erlaubt, daneben Zurückweisen mit Anmerkung. Nach
+der Genehmigung ein Satz zum Schreibschutz. Kontext: protocol, meeting, can_approve, locked, direct_mode, freigabe,
+approval_items, approval_meetings.
 {% endcomment %}
 <p class="kopf-angaben" data-testid="niederschrift-stand">
     <span>{% if protocol.status == "published" %}{% include "session/neu/_status.html" with wert="approved" text=protocol.get_status_display %}{% else %}{% include "session/neu/_status.html" with wert=protocol.status text=protocol.get_status_display %}{% endif %}</span>

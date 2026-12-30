@@ -1,15 +1,13 @@
 {% extends "session/base_session.html" %}
 {% comment %}
-Suche des Sitzungsdienstes im neuen Rahmen (Issues #45, #944): Kopfband mit Titel, einem Satz und dem Suchformular
-(Suchbegriff mit „Suchen“ als einziger Hauptaktion, darunter Trefferart, Gremium, Jahr und Wahlperiode mit sichtbarer
-Beschriftung in einer Zeile). Die Treffer stehen je Art als Abschnitt mit Liste und Linien statt als Karten mit farbigen
-Symbolen: Nummer und Zusammenhang über dem Titel, der Stand als Punkt mit Text rechts bzw. am Handy darunter.
-Formular, Felder und Optionen wie session/search/results.html, die bisherige Seite bleibt.
-Kontext: SessionSearchView (query, results, total, result_limit, filters, organizations, terms, kind_choices).
+Suche des Sitzungsdienstes (Issues #45, #944): Kopfband mit Titel, einem Satz und dem Suchformular (Suchbegriff mit
+„Suchen“ als einziger Hauptaktion, darunter Trefferart, Gremium, Jahr und Wahlperiode mit sichtbarer Beschriftung in
+einer Zeile). Die Treffer stehen je Art als Abschnitt mit Liste und Linien statt als Karten mit farbigen Symbolen:
+Nummer und Zusammenhang über dem Titel, der Stand als Punkt mit Text rechts bzw. am Handy darunter. Kontext:
+SessionSearchView (query, results, total, result_limit, filters, organizations, terms, kind_choices).
 {% endcomment %}
 
 {% block page_title %}Suche{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
 <c-rahmen.kopfband titel="Suche" text="Vorlagen, Tagesordnungspunkte und Beschlüsse, Sitzungen, Protokolle, Anlagen und Anträge durchsuchen, soweit Sie sie sehen dürfen." dicht>

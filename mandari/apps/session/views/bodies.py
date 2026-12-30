@@ -28,7 +28,6 @@ from ..befehle import koerperschaften as befehle
 from ..befehle.koerperschaften import SessionBodyForm
 from ..models import SessionBody, SessionTenant
 from ..permissions import SessionViewMixin
-from ..rahmen import neues_design
 from ..services import body_service
 
 # =============================================================================
@@ -62,16 +61,8 @@ class BodyFilterMixin:
 
 
 class BodyListView(SessionViewMixin, TemplateView):
-    template_name = "session/settings/bodies.html"
+    template_name = "session/neu/einstellungen/koerperschaften.html"
     permission_required = "manage_settings"
-
-    def get_template_names(self) -> list[str]:
-        # Neues Erscheinungsbild je Mandant (Issue #944, Teil 2b); die bisherige Seite bleibt unverändert
-        return (
-            ["session/neu/einstellungen/koerperschaften.html"]
-            if neues_design(self.session_tenant)
-            else [self.template_name]
-        )
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         context: dict[str, Any] = cast(Any, super()).get_context_data(**kwargs)
@@ -94,16 +85,8 @@ def _bodies_url(view: Any) -> str:
 class BodyCreateView(SessionViewMixin, CreateView):  # type: ignore[type-arg]
     model = SessionBody
     form_class = SessionBodyForm
-    template_name = "session/settings/body_form.html"
+    template_name = "session/neu/einstellungen/koerperschaft.html"
     permission_required = "manage_settings"
-
-    def get_template_names(self) -> list[str]:
-        # Neues Erscheinungsbild je Mandant (Issue #944, Teil 2b); die bisherige Seite bleibt unverändert
-        return (
-            ["session/neu/einstellungen/koerperschaft.html"]
-            if neues_design(self.session_tenant)
-            else [self.template_name]
-        )
 
     def get_form_kwargs(self) -> dict[str, Any]:
         return _form_kwargs(self, super().get_form_kwargs())
@@ -128,17 +111,9 @@ class BodyCreateView(SessionViewMixin, CreateView):  # type: ignore[type-arg]
 class BodyUpdateView(SessionViewMixin, UpdateView):  # type: ignore[type-arg]
     model = SessionBody
     form_class = SessionBodyForm
-    template_name = "session/settings/body_form.html"
+    template_name = "session/neu/einstellungen/koerperschaft.html"
     permission_required = "manage_settings"
     pk_url_kwarg = "body_id"
-
-    def get_template_names(self) -> list[str]:
-        # Neues Erscheinungsbild je Mandant (Issue #944, Teil 2b); die bisherige Seite bleibt unverändert
-        return (
-            ["session/neu/einstellungen/koerperschaft.html"]
-            if neues_design(self.session_tenant)
-            else [self.template_name]
-        )
 
     def get_queryset(self) -> QuerySet[SessionBody]:
         return SessionBody.objects.filter(tenant=self.session_tenant)

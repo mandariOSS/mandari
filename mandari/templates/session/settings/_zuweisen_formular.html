@@ -1,9 +1,7 @@
 {% load befehle %}
 {% comment %}
-Formular „Rolle zuweisen“ der Seite „Rechte mit Geltungsbereich“ (Issue #775), gemeinsam für beide
-Erscheinungsbilder (session/neu/einstellungen/zuweisungen.html, session/settings/user_assignments.html).
-Kontext: available_roles, bereiche {art: [(kennung, name)]}. Ziel: UserAssignmentsView (Befehl
-session.role_assignment.create).
+Formular „Rolle zuweisen“ der Seite „Rechte mit Geltungsbereich“ (Issue #775). Kontext: available_roles, bereiche
+{art: [(kennung, name)]}. Ziel: UserAssignmentsView (Befehl session.role_assignment.create).
 {% endcomment %}
 <form method="post" class="mt-3 space-y-4">
     <div class="grid gap-4 sm:grid-cols-2">

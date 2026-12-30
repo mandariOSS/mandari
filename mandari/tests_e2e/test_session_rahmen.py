@@ -1,12 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Neuer Rahmen des Sitzungsdienstes im Browser (Issue #944), eingeschaltet je Mandant.
+Rahmen des Sitzungsdienstes im Browser (Issue #944).
 
-Mit den Demo-Daten (setup_demo_environment) und eingeschaltetem Schalter: Start, Sitzungen, Sitzung, Vorlagen und
-Vorlage stehen im neuen Rahmen und im neuen Erscheinungsbild und laufen am Handy (390 px) und am Tablet (768 px)
-nicht seitlich über; der Rahmen hat keine schweren axe-Befunde, keine Fehler im Browser; das Blatt „Mehr“ öffnet sich
-am Handy und gibt den Fokus beim Schließen an „Mehr“ zurück. Mit ausgeschaltetem Schalter bleibt der bisherige
-Rahmen. Screenshots landen als CI-Artefakt.
+Mit den Demo-Daten (setup_demo_environment) laufen Start, Sitzungen, Sitzung, Vorlagen und Vorlage am Handy (390 px) und
+am Tablet (768 px) nicht seitlich über; der Rahmen hat keine schweren axe-Befunde, keine Fehler im Browser; das Blatt
+„Mehr“ öffnet sich am Handy und gibt den Fokus beim Schließen an „Mehr“ zurück. Screenshots landen als CI-Artefakt.
 """
 
 from __future__ import annotations
@@ -33,14 +31,12 @@ UEBERLAUF = "() => ({scroll: document.documentElement.scrollWidth, breite: windo
 
 @pytest.fixture
 def demo(settings: Any, tmp_path: Path) -> dict[str, str]:
-    """Demo-Umgebung mit eingeschaltetem neuen Rahmen für den Session-Mandanten; liefert die Kernseiten."""
+    """Demo-Umgebung mit dem Session-Mandanten; liefert die Kernseiten."""
     from apps.session.models import SessionMeeting, SessionPaper, SessionTenant
 
     settings.MEDIA_ROOT = str(tmp_path / "media")
     call_command("setup_demo_environment", stdout=StringIO())
     tenant = SessionTenant.objects.get(slug=MANDANT)
-    tenant.session_new_design = True
-    tenant.save(update_fields=["session_new_design"])
     nutzer = User.objects.mit_email(DEMO_USERS["verwaltung"]["email"]).get()
     nutzer.set_password(PASSWORT)
     nutzer.save(update_fields=["password"])
@@ -77,7 +73,6 @@ def test_kernseiten_am_handy_und_tablet(
             page.goto(f"{live_server.url}{pfad}")
             wait_for_bundle(page)
             expect(page.locator("html")).to_have_attribute("data-rahmen", "neu")
-            expect(page.locator("main#inhalt")).to_have_attribute("data-gestaltung", "neu")
             masse = page.evaluate(UEBERLAUF)
             assert masse["scroll"] <= masse["breite"] + 1, f"{name} bei {breite} px läuft seitlich über: {masse}"
             # Am Handy und Tablet führt die Leiste unten, die Seitenleiste ist verborgen
@@ -85,7 +80,7 @@ def test_kernseiten_am_handy_und_tablet(
             expect(page.locator("#session-navigation")).to_be_hidden()
             if breite == 390:
                 screenshot(f"session-neu-{name}-390")
-    problems.assert_clean("Kernseiten im neuen Rahmen")
+    problems.assert_clean("Kernseiten")
 
     # Blatt „Mehr“: öffnet als Dialog, Escape schließt, der Fokus kehrt auf „Mehr“ zurück
     page.set_viewport_size({"width": 390, "height": 844})
@@ -112,17 +107,6 @@ def test_kernseiten_am_handy_und_tablet(
     assert not ergebnis.failing, ergebnis.describe()
     screenshot("session-neu-sitzung-1280")
     problems.assert_clean("Rahmen breit")
-
-
-def test_ohne_schalter_bisheriger_rahmen(page: Any, live_server: Any, demo: dict[str, str]) -> None:
-    from apps.session.models import SessionTenant
-
-    SessionTenant.objects.filter(slug=MANDANT).update(session_new_design=False)
-    login_via_form(page, live_server.url, DEMO_USERS["verwaltung"]["email"], PASSWORT)
-    page.goto(f"{live_server.url}{demo['sitzung']}")
-    wait_for_bundle(page)
-    assert page.locator("html").get_attribute("data-rahmen") is None
-    expect(page.locator("aside.session-sidebar")).to_have_count(1)
 
 
 @pytest.fixture
@@ -166,12 +150,11 @@ def test_seiten_teil2a_am_handy_und_tablet(
         for name, pfad in seiten_2a.items():
             page.goto(f"{live_server.url}{pfad}")
             wait_for_bundle(page)
-            expect(page.locator("main#inhalt")).to_have_attribute("data-gestaltung", "neu")
             masse = page.evaluate(UEBERLAUF)
             assert masse["scroll"] <= masse["breite"] + 1, f"{name} bei {breite} px läuft seitlich über: {masse}"
             if breite == 390:
                 screenshot(f"session-neu-2a-{name}-390")
-    problems.assert_clean("Seiten aus Teil 2a im neuen Rahmen")
+    problems.assert_clean("Seiten aus Teil 2a")
 
 
 def test_gremium_verwalten_zeigt_datumsfelder_ganz(

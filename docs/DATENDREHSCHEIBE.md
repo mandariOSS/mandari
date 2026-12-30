@@ -855,7 +855,7 @@ eine Session-View in einer halben Stunde umzustellen.
 | Fachfunktion | `mandari/apps/session/befehle/<bereich>.py` | `apps/session/befehle/textbausteine.py` |
 | Registrierung | Import in `register()` von `mandari/apps/session/befehle/__init__.py` | `from . import textbausteine` |
 | View | die bisherige View, nur noch Formular lesen und `ausfuehren(…)` | `apps/session/views/textblocks.py` |
-| Formular | `{% load befehle %}` und `{% idempotenzschluessel %}` | `templates/session/settings/textblocks.html` |
+| Formular | `{% load befehle %}` und `{% idempotenzschluessel %}` | `templates/session/neu/einstellungen/textbausteine.html` |
 | Tests | `mandari/apps/session/tests/test_befehle_<bereich>.py` | `test_befehle_textbausteine.py` |
 
 Ohne weiteren Code kommen dazu: Prüfung von Idempotenzschlüssel und Vertrag (422 mit `errors` als JSON-Pointer),

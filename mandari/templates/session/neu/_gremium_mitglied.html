@@ -1,12 +1,12 @@
 {% load befehle %}
 {% comment %}
-Ein Mitglied der Besetzung im neuen Rahmen (Issues #39, #944): Name als Link zur Person, darunter Funktion, Stimmrecht,
-Zeitraum und Vertretung. Mit dem Recht zur Besetzung klappt „Verwalten“ unter der Zeile drei Formulare auf: Angaben
-ändern (Funktion, Vertretung, Zeitraum, Stimmrecht, Sperrvermerk beim Ausschussvorsitz), Mitgliedschaft beenden und
-Ausscheiden mit Nachrücker oder Nachrückerin. Felder wie session/organizations/detail.html. Spalten und „Von/Bis“
-nebeneinander folgen der Breite der Liste, nicht des Fensters (Container-Abfragen): drei Spalten erst ab 56rem, Von/Bis
-erst ab 21rem je Formular, sonst untereinander – so schneidet kein Datumsfeld das Jahr ab. Kontext: membership,
-organization, can_manage, membership_roles, available_persons, current_member_ids, tenant_slug.
+Ein Mitglied der Besetzung (Issues #39, #944): Name als Link zur Person, darunter Funktion, Stimmrecht, Zeitraum und
+Vertretung. Mit dem Recht zur Besetzung klappt „Verwalten“ unter der Zeile drei Formulare auf: Angaben ändern
+(Funktion, Vertretung, Zeitraum, Stimmrecht, Sperrvermerk beim Ausschussvorsitz), Mitgliedschaft beenden und
+Ausscheiden mit Nachrücker oder Nachrückerin. Spalten und „Von/Bis“ nebeneinander folgen der Breite der Liste, nicht
+des Fensters (Container-Abfragen): drei Spalten erst ab 56rem, Von/Bis erst ab 21rem je Formular, sonst untereinander
+– so schneidet kein Datumsfeld das Jahr ab. Kontext: membership, organization, can_manage, membership_roles,
+available_persons, current_member_ids, tenant_slug.
 {% endcomment %}
 <li class="py-2.5" {% if can_manage %}x-data="{ verwalten: false }"{% endif %}>
     <div class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4">

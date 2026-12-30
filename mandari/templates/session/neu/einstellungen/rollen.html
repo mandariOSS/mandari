@@ -1,15 +1,14 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Einstellungen › Benutzer und Rechte › Rollen und Rechte im neuen Rahmen (Issues #172, #944 Teil 2b), ersetzt
-session/settings/roles.html. Oben die Rollen als Liste mit Linien (Administrator und Standardrolle als Text statt
-Etiketten, Zahl der Benutzer, „Bearbeiten“ und Löschen mit Rückfrage wie bisher), darunter das Formular „Neue Rolle“
-bzw. „Rolle bearbeiten“ (?edit=…) mit der Rechte-Matrix je Kategorie (session/neu/einstellungen/_rollen_matrix.html).
-Felder, Ziele (role_save, role_delete) und Rückfragen wie bisher; Knöpfe ohne Füllfarbe. Kontext: RoleListView.
+Einstellungen › Benutzer und Rechte › Rollen und Rechte (Issues #172, #944 Teil 2b). Oben die Rollen als Liste mit
+Linien (Administrator und Standardrolle als Text statt Etiketten, Zahl der Benutzer, „Bearbeiten“ und Löschen mit
+Rückfrage wie bisher), darunter das Formular „Neue Rolle“ bzw. „Rolle bearbeiten“ (?edit=…) mit der Rechte-Matrix je
+Kategorie (session/neu/einstellungen/_rollen_matrix.html). Felder, Ziele (role_save, role_delete) und Rückfragen wie
+bisher; Knöpfe ohne Füllfarbe. Kontext: RoleListView.
 {% endcomment %}
 
 {% block page_title %}Rollen und Rechte{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
 <c-rahmen.kopfband titel="Rollen und Rechte" text="Eigene Rollen anlegen und Rechte frei kombinieren, etwa „Kämmerei“ nur mit Sitzungsgeldern oder „Geräteverwaltung“ nur mit Endgeräten. Zugewiesen werden Rollen unter „Benutzer“." dicht />

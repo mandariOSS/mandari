@@ -188,7 +188,7 @@ Unter dem Titel einer Seite steht „Gerade hier: Anna Muster und Bert Beispiel�
 Organisation bzw. demselben Mandanten die Seite offen haben. Hat jemand dort ungespeicherte Eingaben in einem Formular,
 das man selbst auch gerade offen hat, steht über dem Formular „Anna Muster bearbeitet das gerade auch.“ Die Zeile
 gibt es auf der Fraktionssitzung (vor, während und nach der Sitzung), dem Termin und in
-Session auf Sitzung und Vorlage (beide Erscheinungsbilder). Listen haben keine Anwesenheit; der Dokument-Editor zeigt
+Session auf Sitzung und Vorlage. Listen haben keine Anwesenheit; der Dokument-Editor zeigt
 seine eigene aus der Live-Kollaboration.
 
 - **Seite:** `{% include "partials/echtzeit_da.html" with art="gremiensitzung" schluessel=meeting.id %}` setzt eine
@@ -262,7 +262,7 @@ seine eigene aus der Live-Kollaboration.
 | Alle Work-Seiten | Glocke und Zähler | `ich.benachrichtigungen` |
 | Session: Sitzungscockpit | ganzes Cockpit (Alpine hört auf das Ereignis und holt seinen Stand) | `gremiensitzung.<uuid>` |
 | Session: Sitzung | Kopfband, Tagesordnung, Anwesenheit, Angaben, Niederschrift | `gremiensitzung.<uuid>` |
-| Session: Sitzungsmappe (in der Sitzung, beide Erscheinungsbilder) | die Mappe mit ihren Fassungen (eigene URL) | `sitzungsmappe.<uuid>` |
+| Session: Sitzungsmappe (in der Sitzung) | die Mappe mit ihren Fassungen (eigene URL) | `sitzungsmappe.<uuid>` |
 | Session: Sitzungen | Kopfband und Liste (neu), Liste mit Seitenzahlen (bisher); die Filter bleiben | `gremiensitzungen.<mandant>`, mit mandantenweitem NÖ-Recht auch `gremiensitzungen_noe.<mandant>` |
 | Session: Vorlagen | wie Sitzungen | `vorlagen.<mandant>`, mit mandantenweitem NÖ-Recht auch `vorlagen_noe.<mandant>` |
 | Session: Ladung und Rückmeldungen | Kopfband, Versand, Versandprotokoll; Kopfband und Rückmeldungen | `gremiensitzung.<uuid>` |

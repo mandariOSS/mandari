@@ -39,7 +39,6 @@ from ..models import (
     SessionVote,
 )
 from ..permissions import SessionViewMixin
-from ..rahmen import neues_design
 from ..services import attendance_service, participation_service, voting_service
 from ..visibility import circular_q, paper_visible
 from .nexturl import safe_next_url
@@ -79,12 +78,8 @@ class VotingCaptureView(SessionViewMixin, TemplateView):
     der Anwesenheitsliste (Schnellerfassung für die Protokollführung).
     """
 
-    template_name = "session/voting/capture.html"
+    template_name = "session/neu/abstimmung.html"
     permission_required = "edit_protocols"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
-        return ["session/neu/abstimmung.html"] if neues_design(self.session_tenant) else [self.template_name]
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -223,12 +218,8 @@ def _abstimmung(data, item_id):
 class CircularListView(SessionViewMixin, TemplateView):
     """Liste der Umlaufbeschlüsse."""
 
-    template_name = "session/voting/circular_list.html"
+    template_name = "session/neu/umlaufbeschluesse.html"
     permission_required = "view_meetings"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
-        return ["session/neu/umlaufbeschluesse.html"] if neues_design(self.session_tenant) else [self.template_name]
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -285,12 +276,8 @@ class CircularCreateView(SessionViewMixin, View):
 class CircularDetailView(SessionViewMixin, TemplateView):
     """Umlaufbeschluss: Rückläufe erfassen, Ergebnis feststellen."""
 
-    template_name = "session/voting/circular_detail.html"
+    template_name = "session/neu/umlaufbeschluss.html"
     permission_required = "view_meetings"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
-        return ["session/neu/umlaufbeschluss.html"] if neues_design(self.session_tenant) else [self.template_name]
 
     def _get_circular(self):
         qs = _circulars(self).select_related("organization", "paper", "created_by__user")

@@ -38,7 +38,6 @@ from ..models import (
     SessionPaper,
 )
 from ..permissions import SessionViewMixin
-from ..rahmen import neues_design
 from ..services import agenda_service, agenda_template_service, participation_service, protocol_lock
 from ..visibility import meeting_q
 from .attendance import SessionAttendanceForm
@@ -159,15 +158,9 @@ class AgendaItemCreateView(SessionViewMixin, CreateView):
     """Create a new agenda item via HTMX (mit Merkmal „geheimhaltungspflichtig“, Issue #754)."""
 
     model = SessionAgendaItem
-    template_name = "session/partials/agenda_item_form.html"
+    template_name = "session/neu/_formular_top_anlegen.html"
     fields = ["name", "is_public", "paper", "parent", "requires_secrecy", "kind"]
     permission_required = "edit_meetings"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944): ruhige Zeile unter der Tagesordnung statt der blauen Fläche
-        if neues_design(self.session_tenant):
-            return ["session/neu/_formular_top_anlegen.html"]
-        return [self.template_name]
 
     def get_form(self, form_class=None):
         # Sitzung des Mandanten mit Sichtrecht – schon für das Formular, nicht erst beim Speichern
@@ -199,14 +192,10 @@ class AgendaItemUpdateView(SessionViewMixin, UpdateView):
     """TOP bearbeiten (Betreff, Ö/NÖ, Vorlagenzuordnung, Unterpunkt-Zuordnung, Geheimhaltungspflicht #754)."""
 
     model = SessionAgendaItem
-    template_name = "session/meetings/agenda_form.html"
+    template_name = "session/neu/top_formular.html"
     fields = ["name", "is_public", "paper", "parent", "requires_secrecy", "kind"]
     pk_url_kwarg = "item_id"
     permission_required = "edit_meetings"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
-        return ["session/neu/top_formular.html"] if neues_design(self.session_tenant) else [self.template_name]
 
     def get_queryset(self):
         return _items(self)
@@ -360,19 +349,13 @@ class AttendanceUpdateView(SessionViewMixin, UpdateView):
     """Anwesenheitszeile speichern (Schnellerfassung per HTMX, nur POST)."""
 
     model = SessionAttendance
-    template_name = "session/partials/attendance_row.html"
+    template_name = "session/neu/_anwesenheit_zeile.html"
     context_object_name = "attendance"  # auch bei ungültiger Eingabe rendert die Zeile
     # Teilnahmeart (Issue #139): nur in hybriden und digitalen Sitzungen zugeschaltet
     form_class = _AttendanceRowForm
     pk_url_kwarg = "attendance_id"
     permission_required = "manage_attendance"
     http_method_names = ["post"]
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944): die Zeile der Liste statt der Tabellenzeile
-        if neues_design(self.session_tenant):
-            return ["session/neu/_anwesenheit_zeile.html"]
-        return [self.template_name]
 
     def get_queryset(self):
         # Anwesenheit nichtöffentlicher Sitzungen nur mit NÖ-Sichtrecht (wie das Anlegen)

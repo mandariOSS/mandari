@@ -1,14 +1,12 @@
 {% extends "session/base_session.html" %}
 {% comment %}
-Audit-Log im neuen Rahmen (Issues #23, #221, #944): Kopfband mit der Zusage in einem Satz, darunter die Filter in einer
-Zeile (Objekt-Typ, Aktion, Benutzer, Zeitraum) und die Einträge als Liste statt Tabelle: Zeitpunkt und laufende Nummer,
-Benutzer (auch „in Vertretung für“), Aktion als Text, Objekt und die Änderungen aufklappbar. Mit dem Exportrecht rechts
-Kettenstatus, Prüfung und Export (session/neu/_audit_kontrolle.html). Alle Ziele der bisherigen Seite bleiben;
-Kontext wie AuditLogListView. Die bisherige Seite bleibt session/audit/list.html.
+Audit-Log (Issues #23, #221, #944): Kopfband mit der Zusage in einem Satz, darunter die Filter in einer Zeile
+(Objekt-Typ, Aktion, Benutzer, Zeitraum) und die Einträge als Liste statt Tabelle: Zeitpunkt und laufende Nummer,
+Benutzer (auch „in Vertretung für“), Aktion als Text, Objekt und die Änderungen aufklappbar. Mit dem Exportrecht
+rechts Kettenstatus, Prüfung und Export (session/neu/_audit_kontrolle.html). Kontext wie AuditLogListView.
 {% endcomment %}
 
 {% block page_title %}Audit-Log{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
 <c-rahmen.kopfband titel="Audit-Log" text="Revisionssicheres Protokoll: Einträge lassen sich weder bearbeiten noch löschen, eine Hash-Kette macht nachträgliche Änderungen erkennbar. Auch diese Einsicht wird protokolliert." dicht />

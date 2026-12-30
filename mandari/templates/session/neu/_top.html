@@ -1,9 +1,9 @@
 {% load befehle %}
 {% comment %}
-Ein Tagesordnungspunkt im neuen Rahmen (Issues #26, #944). Kontext wie session/partials/agenda_item_row.html: item,
-tenant_slug, agenda_can_edit, agenda_can_retract, is_sub (optional). Nummer, Titel, Kennzeichen als Text (keine
-Pillen), Vorlage und Beratungsfolge, Ergebnis; die Aktionen (nach oben, nach unten, bearbeiten, absetzen bzw. Absetzung
-aufheben, löschen) sind Knöpfe mit 32 px und stehen rechts, in einer schmalen Spalte unter dem Punkt.
+Ein Tagesordnungspunkt (Issues #26, #944). Kontext: item, tenant_slug, agenda_can_edit, agenda_can_retract, is_sub
+(optional). Nummer, Titel, Kennzeichen als Text (keine Pillen), Vorlage und Beratungsfolge, Ergebnis; die Aktionen
+(nach oben, nach unten, bearbeiten, absetzen bzw. Absetzung aufheben, löschen) sind Knöpfe mit 32 px und stehen
+rechts, in einer schmalen Spalte unter dem Punkt.
 {% endcomment %}
 <li class="grid grid-cols-[2.5rem_minmax(0,1fr)] @2xl:grid-cols-[2.5rem_minmax(0,1fr)_auto] gap-x-3 gap-y-1 py-3 {% if is_sub %}pl-8 sm:pl-10{% endif %}"
     {% if agenda_can_edit and not is_sub %}draggable="true" data-agenda-item="{{ item.id }}"{% endif %} data-testid="top">

@@ -1,8 +1,8 @@
 {% comment %}
-Ein Tagesordnungspunkt in der Niederschrift im neuen Rahmen (Issues #31, #318, #944): Nummer, Titel, behandelte Zeit,
-Ergebnis als Punkt mit Text und Stimmen, Beschluss, Protokolltext als Lesetext und der nichtöffentliche Protokolltext
-mit Schloss (nur mit dem NÖ-Recht). „Berichtigen“ als Textlink nach der Genehmigung. Unterpunkte folgen eingerückt.
-Kontext wie session/protocols/partial_top.html: item, protocol, can_view_np, can_correct, is_sub (optional).
+Ein Tagesordnungspunkt in der Niederschrift (Issues #31, #318, #944): Nummer, Titel, behandelte Zeit, Ergebnis als
+Punkt mit Text und Stimmen, Beschluss, Protokolltext als Lesetext und der nichtöffentliche Protokolltext mit Schloss
+(nur mit dem NÖ-Recht). „Berichtigen“ als Textlink nach der Genehmigung. Unterpunkte folgen eingerückt. Kontext: item,
+protocol, can_view_np, can_correct, is_sub (optional).
 {% endcomment %}
 <li class="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3 py-3 {% if is_sub %}pl-8 sm:pl-10{% endif %}" data-testid="niederschrift-top">
     <span class="pt-px tabular-nums font-semibold text-gray-700 dark:text-gray-300">{{ item.number }}</span>

@@ -44,7 +44,6 @@ from ..models import (
     SessionPerson,
 )
 from ..permissions import SessionViewMixin
-from ..rahmen import neues_design
 from ..services import allowance_service, entschaedigung_service, zahlungsauftrag_service
 from . import entschaedigung as entschaedigung_views
 
@@ -141,12 +140,8 @@ def warn_nothing_to_export(request, selection, text: str) -> None:
 class AllowanceListView(SessionViewMixin, TemplateView):
     """Sitzungsgeld-Übersicht: Sätze, Abrechnungslauf, Positionen, Exporte."""
 
-    template_name = "session/allowances/index.html"
+    template_name = "session/neu/sitzungsgelder.html"
     permission_required = "manage_allowances"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
-        return ["session/neu/sitzungsgelder.html"] if neues_design(self.session_tenant) else [self.template_name]
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -589,12 +584,8 @@ class AllowanceNoticePdfView(SessionViewMixin, View):
 class AllowanceYearView(SessionViewMixin, TemplateView):
     """Jahresübersicht je Person (Grundlage Steuerbescheinigung)."""
 
-    template_name = "session/allowances/year.html"
+    template_name = "session/neu/sitzungsgelder_jahr.html"
     permission_required = "manage_allowances"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
-        return ["session/neu/sitzungsgelder_jahr.html"] if neues_design(self.session_tenant) else [self.template_name]
 
     def get(self, request, *args, **kwargs):
         current_year = timezone.localdate().year

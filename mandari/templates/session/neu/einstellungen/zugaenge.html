@@ -1,17 +1,15 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Einstellungen › Datenschutz und Zugänge › Einreichungs-Zugänge im neuen Rahmen (Issues #40, #944): Ein frisch erzeugter
-Token steht genau einmal oben auf einer grauen Nebenfläche (nur jetzt sichtbar, Kopieren über Alpine wie bisher, ID
-new-token); darunter die bestehenden Zugänge als Liste mit Linien statt Tabelle: Name, Stand als Punkt mit Text
-(Aktiv bis …, Abgelaufen, Zurückgezogen), Token-Anfang, Verbindung, Zahl der Anträge, Ersteller und Notiz;
-„Erneuern“ (neues Token für denselben Zugang, #542) und „Zurückziehen“ mit Rückfrage. Rechts „Zugang erstellen“ als ruhiges Formular. Formulare und Felder wie
-session/settings/api_tokens.html (settings_api_tokens_create, settings_api_tokens_renew, settings_api_tokens_revoke);
-Kontext APITokenListView.
+Einstellungen › Datenschutz und Zugänge › Einreichungs-Zugänge (Issues #40, #944): Ein frisch erzeugter Token steht
+genau einmal oben auf einer grauen Nebenfläche (nur jetzt sichtbar, Kopieren über Alpine wie bisher, ID new-token);
+darunter die bestehenden Zugänge als Liste mit Linien statt Tabelle: Name, Stand als Punkt mit Text (Aktiv bis …,
+Abgelaufen, Zurückgezogen), Token-Anfang, Verbindung, Zahl der Anträge, Ersteller und Notiz; „Erneuern“ (neues Token
+für denselben Zugang, #542) und „Zurückziehen“ mit Rückfrage. Rechts „Zugang erstellen“ als ruhiges Kontext
+APITokenListView.
 {% endcomment %}
 
 {% block page_title %}Einreichungs-Zugänge{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
 <c-rahmen.kopfband titel="Einreichungs-Zugänge für Fraktionen" text="Mit einem Zugang reichen Fraktionen, die mandari Work nutzen, Anträge direkt digital ein; eingehende Anträge erscheinen unter „Anträge“ mit Eingangsnummer, und die Fraktion sieht Status und Beratungstermine automatisch." dicht />

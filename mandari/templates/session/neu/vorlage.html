@@ -1,18 +1,16 @@
 {% extends "session/base_session.html" %}
 {% load static %}
 {% comment %}
-Vorlage im neuen Rahmen (Issue #944): Kopfband mit Nummer, Art, Titel, Stand und Gremium; darin der nächste Schritt
-des Freigabelaufs als eine Hauptaktion (zur Freigabe vorlegen bzw. freigeben, daneben zurückweisen mit Anmerkung) und
-„Bearbeiten“. Darunter Sachverhalt, Beschlussvorschlag, Mitzeichnung und finanzielle Auswirkungen, Beratungsfolge,
-Beratungshistorie (Zeitstrahl c-insight.timeline) und Anlagen; rechts Angaben, Bezüge, Fassungen und Herkunft
-(session/neu/_vorlage_seite.html). Alle Aktionen der bisherigen Seite bleiben erreichbar; Rechte und Kontext wie
-PaperDetailView. Die bisherige Seite bleibt session/papers/detail.html. Echtzeit (Issue #1821): Kopfband und Inhalt
-laden über die Seite nach, sobald sich die Vorlage, ihre Beratungsfolge, ein TOP darauf, eine Anlage, Mitzeichnung oder
-Fassung ändert (vorlage.<vorlage>); aufgeklappte Bearbeitungen und begonnene Eingaben halten den Austausch an.
+Vorlage (Issue #944): Kopfband mit Nummer, Art, Titel, Stand und Gremium; darin der nächste Schritt des Freigabelaufs
+als eine Hauptaktion (zur Freigabe vorlegen bzw. freigeben, daneben zurückweisen mit Anmerkung) und „Bearbeiten“.
+Darunter Sachverhalt, Beschlussvorschlag, Mitzeichnung und finanzielle Auswirkungen, Beratungsfolge, Beratungshistorie
+(Zeitstrahl c-insight.timeline) und Anlagen; rechts Angaben, Bezüge, Fassungen und Herkunft
+(session/neu/_vorlage_seite.html). Rechte und Kontext wie PaperDetailView. Echtzeit (Issue #1821): Kopfband und Inhalt
+laden über die Seite nach, sobald sich die Vorlage, ihre Beratungsfolge, ein TOP darauf, eine Anlage, Mitzeichnung
+oder Fassung ändert (vorlage.<vorlage>); aufgeklappte Bearbeitungen und begonnene Eingaben halten den Austausch an.
 {% endcomment %}
 
 {% block page_title %}{{ paper.name }}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 {% block extra_head %}{% if dokument_abschnitte %}<link rel="stylesheet" href="{% static 'css/vorlage-dokument.css' %}">{% endif %}{% endblock %}
 {% block brotkrumen_aktuell %}<c-rahmen.brotkrume>{{ paper.display_reference|default:paper.name|truncatechars:60 }}</c-rahmen.brotkrume>{% endblock %}
 

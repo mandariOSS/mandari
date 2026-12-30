@@ -532,9 +532,8 @@ class SessionTenant(models.Model):
         help_text="Alle Session-Nutzer dieses Mandanten müssen einen zweiten Faktor einrichten",
     )
 
-    # Neues Erscheinungsbild des Sitzungsdienstes (Issue #944): Rahmen wie Work und Insight, Leiste unten am Handy.
-    # Standard aus, der bisherige Rahmen bleibt bis zur Freigabe; je Mandant einschaltbar. DB-Default für den
-    # Rückfall per Image.
+    # Ohne Wirkung seit 0.16 (#1773): Es gibt nur noch eine Oberfläche. Die Spalte bleibt bis 0.17 stehen, damit ein
+    # Rückweg auf 0.15 per Image den früheren Stand zeigt.
     session_new_design = models.BooleanField(
         default=False,
         db_default=False,
@@ -4430,11 +4429,6 @@ class SessionConsultation(models.Model):
     def tenant(self):
         """Tenant der Station (für Audit-Attribution und Filterung)."""
         return self.paper.tenant
-
-    @property
-    def is_scheduled(self) -> bool:
-        """Station terminiert (TOP angelegt)?"""
-        return self.agenda_item_id is not None
 
     @property
     def is_done(self) -> bool:

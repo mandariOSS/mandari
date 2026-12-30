@@ -217,7 +217,7 @@ def test_umwandlung_ueber_die_oberflaeche_meldet_den_entwurf(welt: Welt) -> None
     vorlage = SessionPaper.objects.get(source_application=antrag)
     assert vorlage.status == "draft"
     formular = welt.client.get(welt.url(f"/applications/{_antrag(welt).pk}/convert/")).content.decode()
-    assert "neue Vorlage im Entwurf" in formular
+    assert "Aus dem Antrag entsteht eine Vorlage im Entwurf" in formular
 
 
 # =============================================================================

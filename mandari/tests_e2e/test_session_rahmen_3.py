@@ -1,11 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Teil 3 des neuen Erscheinungsbilds im Sitzungsdienst im Browser (Issue #944).
+Seiten des Sitzungsdienstes, Teil 3, im Browser (Issue #944).
 
-Mit den Demo-Daten (setup_demo_environment) und eingeschaltetem Schalter stehen die letzten Seiten des
-Sitzungsdienstes im neuen Erscheinungsbild und laufen am Handy (390 px) und am Tablet (768 px) nicht seitlich über,
-ohne Fehler im Browser: Gremien- und Personenliste, Archiv, Vorlagen zur Prüfung, Meine Mitzeichnungen, Suche (leer
-und mit Treffern), Berichte, Jahresplanung und die Sitzungsgelder eines Jahres.
+Mit den Demo-Daten (setup_demo_environment) laufen Gremien- und Personenliste, Archiv, Vorlagen zur Prüfung, Meine
+Mitzeichnungen, Suche (leer und mit Treffern), Berichte, Jahresplanung und die Sitzungsgelder eines Jahres am Handy
+(390 px) und am Tablet (768 px) nicht seitlich über, ohne Fehler im Browser.
 """
 
 from __future__ import annotations
@@ -15,7 +14,6 @@ from typing import Any
 import pytest
 from django.urls import reverse
 from django.utils import timezone
-from playwright.sync_api import expect
 
 from apps.common.demo_daten import DEMO_USERS
 from tests_e2e.conftest import BrowserProblems, login_via_form, wait_for_bundle
@@ -54,9 +52,8 @@ def test_letzte_seiten_am_handy_und_tablet(
             antwort = page.goto(f"{live_server.url}{pfad}")
             assert antwort is not None and antwort.ok, f"{name}: {antwort.status if antwort else 'keine Antwort'}"
             wait_for_bundle(page)
-            expect(page.locator("main#inhalt"), f"{name} bei {breite} px").to_have_attribute("data-gestaltung", "neu")
             masse = page.evaluate(UEBERLAUF)
             assert masse["scroll"] <= masse["breite"] + 1, f"{name} bei {breite} px läuft seitlich über: {masse}"
             if breite == 390:
                 screenshot(f"session-neu-3-{name}-390")
-    problems.assert_clean("Letzte Seiten aus Teil 3 im neuen Rahmen")
+    problems.assert_clean("Letzte Seiten aus Teil 3")

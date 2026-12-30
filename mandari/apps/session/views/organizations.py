@@ -32,7 +32,6 @@ from ..models import (
     SessionPerson,
 )
 from ..permissions import SessionViewMixin
-from ..rahmen import neues_design
 from ..services import membership_service, state_law_service
 from .bodies import BodyFilterMixin
 
@@ -45,14 +44,10 @@ class OrganizationListView(BodyFilterMixin, SessionViewMixin, ListView):
     """List of organizations/committees."""
 
     model = SessionOrganization
-    template_name = "session/organizations/list.html"
+    template_name = "session/neu/gremien.html"
     context_object_name = "organizations"
     paginate_by = 20
     permission_required = "view_meetings"  # Anyone who can view meetings can see orgs
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
-        return ["session/neu/gremien.html"] if neues_design(self.session_tenant) else [self.template_name]
 
     def get_queryset(self):
         qs = super().get_queryset()
@@ -101,14 +96,10 @@ class OrganizationDetailView(SessionViewMixin, DetailView):
     """Organization detail view."""
 
     model = SessionOrganization
-    template_name = "session/organizations/detail.html"
+    template_name = "session/neu/gremium.html"
     context_object_name = "organization"
     pk_url_kwarg = "organization_id"
     permission_required = "view_meetings"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
-        return ["session/neu/gremium.html"] if neues_design(self.session_tenant) else [self.template_name]
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -194,12 +185,8 @@ class OrganizationFormMixin:
 
     model = SessionOrganization
     form_class = gremien_befehle.SessionOrganizationForm
-    template_name = "session/organizations/form.html"
+    template_name = "session/neu/gremium_formular.html"
     permission_required = "manage_organizations"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
-        return ["session/neu/gremium_formular.html"] if neues_design(self.session_tenant) else [self.template_name]
 
     def get_form_kwargs(self):
         # Auswahl (übergeordnetes Gremium, Körperschaft) bestimmt das Formular aus dem Mandanten, wie im Befehl

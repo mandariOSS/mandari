@@ -3,7 +3,7 @@
 Eintrag einer Liste in einer Karte (Issue #1967), in Work, Session und im Bürgerportal gleich aufgebaut, damit Karten
 nebeneinander gleich aussehen: graue Zeile mit Art, Kennung oder Termin (``kopf``), der Titel als Link, darunter Stand
 oder Frist (``zeile``) und rechts daneben höchstens ein eigener Weg oder Status (``aktion``). Die ganze Zeile führt zum
-Ziel des Titels. Maße: .eintrag in static/css/gestaltung.css.
+Ziel des Titels; ohne ``href`` steht er als Text. Maße: .eintrag in static/css/gestaltung.css.
   <c-rahmen.eintrag kopf="Mo 28.12. · 17:00 Uhr" titel="Hauptausschuss" href="…" zeile="Positionen: 2 von 9 Vorlagen">
       <c-slot name="aktion"><c-ui.textlink href="…">Vorbereiten</c-ui.textlink></c-slot>
   </c-rahmen.eintrag>
@@ -13,6 +13,6 @@ Weitere Attribute (data-testid) gehen an das <li>.
 <c-vars kopf="" kopf_titel="" titel="" href="" zeile="" aktion="" class="" />
 <li class="eintrag {{ class }}" {{ attrs }}>
     {% if kopf %}<p class="eintrag-kopf"{% if kopf_titel %} title="{{ kopf_titel }}"{% endif %}>{{ kopf }}</p>{% endif %}
-    <a href="{{ href }}" class="eintrag-titel">{{ titel }}</a>
+    {% if href %}<a href="{{ href }}" class="eintrag-titel">{{ titel }}</a>{% else %}<p class="eintrag-titel">{{ titel }}</p>{% endif %}
     {% if zeile or aktion %}<div class="eintrag-fuss">{% if zeile %}<div class="min-w-0">{{ zeile }}</div>{% endif %}{% if aktion %}<div class="eintrag-aktion">{{ aktion }}</div>{% endif %}</div>{% endif %}
 </li>

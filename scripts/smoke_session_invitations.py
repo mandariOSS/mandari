@@ -176,7 +176,7 @@ check("Frist noch nicht überfällig", meeting.invitation_overdue is False)
 
 resp = client.get(f"{base}/dashboard/")
 check("Dashboard -> 200", resp.status_code == 200, f"got {resp.status_code}")
-check("Dashboard zeigt Fristwarnung", "Ladung muss bis" in resp.content.decode("utf-8"))
+check("Dashboard zeigt Fristwarnung", "Ladung bis " in resp.content.decode("utf-8"))
 
 resp = client.get(f"{base}/meetings/{meeting.id}/invitation/")
 html = resp.content.decode("utf-8")
@@ -289,12 +289,10 @@ check(
 
 # Fristwarnung verschwindet nach Versand
 resp = client.get(f"{base}/dashboard/")
+fristen = resp.content.decode("utf-8").split("Nächste Sitzungen", 1)[0]
 check(
     "Fristwarnung nach Versand nur noch für kurzfristige Sitzung",
-    "Sitzung des Hauptausschusses"
-    not in resp.content.decode("utf-8").split("Ladungsfristen im Blick")[-1].split("Stats")[0]
-    if "Ladungsfristen im Blick" in resp.content.decode("utf-8")
-    else True,
+    "Kurzfristige Sitzung" in fristen and "Sitzung des Hauptausschusses" not in fristen,
 )
 
 # =============================================================================

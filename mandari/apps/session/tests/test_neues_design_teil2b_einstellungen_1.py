@@ -1,17 +1,13 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Neues Erscheinungsbild des Sitzungsdienstes, Teil 2b: Einstellungen, Reiter „Allgemein“ und „Benutzer und Rechte“
-(Issue #944).
+Seiten des Sitzungsdienstes, Teil 2b: Einstellungen, Reiter „Allgemein“ und „Benutzer und Rechte“ (Issues #944, #1773).
 
 Geprüft: Übersicht, Veröffentlichung beenden (Auswahl und Bestätigung), Benutzer, Benutzer einladen (auch mit Fehlern),
-Rollen und Rechte (neu und bearbeiten), Vier-Augen-Prinzip und Vertretungen wählen mit Schalter ihre neue Vorlage, ohne
-Schalter bleiben die bisherigen. Keine Funktion entfällt und keine kommt hinzu: Jede Aktion der bisherigen Seite steht
-mit denselben Merkmalen auf der neuen und umgekehrt (``gleichstand.vergleichen``) – für die sechs Standardrollen und
-zwei eigene Rollen nur mit „Benutzer verwalten“ bzw. „Einstellungen verwalten“, die Übersicht in jedem Stand der
-Veröffentlichung. Die Kacheln der bisherigen Übersicht entfallen, weil die Reiter und Unterpunkte sie tragen: Jede
-entfallene Kachel-Adresse ist für dieselbe Rolle über einen Reiter der Übersicht und dessen Unterpunkt erreichbar.
-Reiter und Unterpunkte erscheinen nach Recht, mit aria-current, und „Benutzer einladen“ sowie „Vertretungen“ führen in
-den Brotkrumen zurück zu „Benutzer“.
+Rollen und Rechte (neu und bearbeiten), Vier-Augen-Prinzip und Vertretungen bieten je Rolle nur erreichbare Links und
+alle Aktionen an (``angebot.angebot_je_rolle``) – für die sechs Standardrollen und zwei eigene Rollen nur mit „Benutzer
+verwalten“ bzw. „Einstellungen verwalten“, die Übersicht in jedem Stand der Veröffentlichung. Jede Einstellungsseite
+ist über einen Reiter der Übersicht und dessen Unterpunkt erreichbar. Reiter und Unterpunkte erscheinen nach Recht,
+mit aria-current, und „Benutzer einladen“ sowie „Vertretungen“ führen in den Brotkrumen zurück zu „Benutzer“.
 """
 
 from __future__ import annotations
@@ -40,16 +36,14 @@ from apps.session.models import (
     SessionUser,
 )
 from apps.session.services import body_service, portal_publication
-from apps.session.tests.gleichstand import (
+from apps.session.tests.angebot import (
+    _client,
     aktionen,
-    fehlende,
+    angebot_je_rolle,
     gezeigt,
-    neue,
-    reiter_ausnahmen,
     rollen,
-    vergleichen,
 )
-from apps.session.tests.test_neues_design import Aktion, _brotkrumen, _client, _vorlagen
+from apps.session.tests.test_neues_design import _brotkrumen, _vorlagen
 from insight_core.models import OParlBody, OParlMeeting, OParlPaper, OParlSource
 
 pytestmark = pytest.mark.django_db
@@ -62,7 +56,7 @@ def _datenkatalog(settings: Any) -> None:
 
 
 def _meldungen(antwort: Any) -> list[str]:
-    """Nachrichten der Seite: Der neue Rahmen zeigt sie als Hinweis (JSON für den Toast), der bisherige im HTML."""
+    """Nachrichten der Seite: Der Rahmen zeigt sie als Hinweis (JSON für den Toast)."""
     treffer = re.search(
         r'<script type="application/json" id="django-messages">(.*?)</script>', antwort.content.decode(), re.S
     )
@@ -82,8 +76,8 @@ SEITEN = {
 #: Eigene Rollen neben den Standardrollen: nur Benutzer bzw. nur Einstellungen verwalten
 NUR_BENUTZER = "Benutzerverwaltung"
 NUR_EINSTELLUNGEN = "Einstellungsverwaltung"
-#: Kacheln der bisherigen Übersicht (Adressnamen); im neuen Rahmen tragen sie die Reiter und ihre Unterpunkte
-KACHELN = (
+#: Einstellungsseiten (Adressnamen), zu denen Reiter und Unterpunkte führen
+ZIELE = (
     "users",
     "settings_roles",
     "settings_bodies",
@@ -214,7 +208,6 @@ def _welt(tenant: SessionTenant) -> dict[str, Any]:
         ("POST", _adresse(tenant, "settings_protocol_approval")),
         ("GET", _adresse(tenant, "settings_delegations")),
         ("POST", _adresse(tenant, "settings_delegation_create")),
-        *(("GET", _adresse(tenant, name)) for name in KACHELN),
     }
     return {"seiten": seiten, "erwartet": erwartet, "kaemmerei": kaemmerei, "einladung": einladung}
 
@@ -230,75 +223,52 @@ def _stand(tenant: SessionTenant, name: str) -> None:
     SessionTenant.objects.filter(pk=tenant.pk).update(**fuer_update(SessionTenant.objects.get(pk=tenant.pk), felder))
 
 
-def _kachel_ausnahmen(tenant: SessionTenant) -> set[Aktion]:
-    """Die Kachel-Links der bisherigen Übersicht: Sie entfallen dort, weil Reiter und Unterpunkte sie tragen."""
-    return {("GET", _adresse(tenant, name), ()) for name in KACHELN}
-
-
 # =============================================================================
 # Vorlagen
 # =============================================================================
 
 
-def test_seiten_waehlen_ihre_vorlage_nach_dem_schalter() -> None:
+def test_seiten_im_rahmen() -> None:
     tenant = _mandant_2b("vorlagen2b")
     welt = _welt(tenant)
     client = _client(tenant, "Administrator")
     for name, vorlage in SEITEN.items():
         adresse = welt["seiten"]["allgemein_veroeffentlicht" if name == "allgemein" else name]
-        SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=False)
-        alt = client.get(adresse)
-        assert alt.status_code == 200, name
-        assert vorlage not in _vorlagen(alt) and "session/base_session_alt.html" in _vorlagen(alt), name
-        SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=True)
         neu = client.get(adresse)
         assert neu.status_code == 200, name
-        assert {vorlage, "session/base_session_neu.html"} <= _vorlagen(neu), name
-        assert 'data-gestaltung="neu"' in neu.content.decode(), name
+        assert {vorlage, "session/base_session.html"} <= _vorlagen(neu), name
 
 
-def test_bestaetigung_beim_beenden_im_neuen_rahmen_und_unveraendert() -> None:
+def test_bestaetigung_beim_beenden_aendert_noch_nichts() -> None:
     """
-    Schritt 2 (POST ohne ``confirm``) antwortet über ``get_template_names`` im Erscheinungsbild des Mandanten, mit
-    denselben Aktionen wie bisher in beide Richtungen und ohne etwas zu ändern – für jede der drei Möglichkeiten.
+    Schritt 2 (POST ohne ``confirm``) zeigt die Bestätigung mit dem Formular zum Beenden und ändert nichts – für jede
+    der drei Möglichkeiten.
     """
     tenant = _mandant_2b("bestaetigen2b")
     _welt(tenant)
     adresse = _adresse(tenant, "portal_publication_end")
-    reiter = reiter_ausnahmen(tenant)
     for rolle in ("Administrator", NUR_EINSTELLUNGEN):
         client = _client(tenant, rolle)
         for option in portal_publication.OPTIONS:
-            SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=False)
-            alt = client.post(adresse, {"mode": option.key})
-            SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=True)
             neu = client.post(adresse, {"mode": option.key})
-            assert alt.status_code == neu.status_code == 200, (rolle, option.key)
-            assert "session/settings/portal_publication.html" in _vorlagen(alt)
-            assert {SEITEN["veroeffentlichung_beenden"], "session/base_session_neu.html"} <= _vorlagen(neu)
+            assert neu.status_code == 200, (rolle, option.key)
+            assert {SEITEN["veroeffentlichung_beenden"], "session/base_session.html"} <= _vorlagen(neu)
             html = neu.content.decode()
-            assert 'data-testid="bestaetigung"' in html and 'data-gestaltung="neu"' in html
+            assert 'data-testid="bestaetigung"' in html
             assert "1 Sitzungen, 1 Vorlagen" in html and option.undo[:25] in html
-            # „Dauerhaft zurücknehmen“ bleibt wie bisher eine Gefahrenaktion, die anderen Möglichkeiten ohne Füllfarbe
+            # „Dauerhaft zurücknehmen“ ist eine Gefahrenaktion, die anderen Möglichkeiten ohne Füllfarbe
             bestaetigung = html[html.index('data-testid="bestaetigung"') :]
             gefahr = "bg-red-600 text-white" in bestaetigung[: bestaetigung.index("</form>")]
             assert gefahr == (option.key == SessionTenant.PORTAL_END_WITHDRAWN), option.key
-            bisher, jetzt = aktionen(alt), aktionen(neu)
-            assert ("POST", "", ("confirm=1", f"mode={option.key}")) in bisher
-            assert not fehlende(bisher, jetzt, reiter), (rolle, option.key, fehlende(bisher, jetzt, reiter))
-            # Neu sind nur die Reiter (für die Rolle erreichbar), kein Formular und keine fremde Aktion
-            for methode, ziel, felder in neue(bisher, jetzt):
-                assert methode == "GET" and not felder, (methode, ziel, felder)
-                assert client.get(ziel).status_code == 200, ziel
+            assert ("POST", "", ("confirm=1", f"mode={option.key}")) in aktionen(neu)
     stand = SessionTenant.objects.get(pk=tenant.pk)
     assert (stand.insight_publish, stand.insight_end_mode) == (True, ""), "Die Bestätigung ändert noch nichts"
 
 
 def test_einladen_mit_fehlern_und_erfolg_im_neuen_rahmen() -> None:
-    """Fehler meldet die View als Nachricht auf der Einladungsseite (neu wie bisher); eine gültige Einladung entsteht."""
+    """Fehler meldet die View als Nachricht auf der Einladungsseite; eine gültige Einladung entsteht."""
     tenant = _mandant_2b("einladen2b")
     _welt(tenant)
-    SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=True)
     client = _client(tenant, "Administrator")
     adresse = _adresse(tenant, "user_invite")
     for daten, meldung in (
@@ -325,30 +295,25 @@ def test_einladen_mit_fehlern_und_erfolg_im_neuen_rahmen() -> None:
 # =============================================================================
 
 
-def test_keine_funktion_der_bisherigen_seiten_entfaellt_einstellungen_1() -> None:
+def test_einstellungen_bieten_je_rolle_nur_erreichbares() -> None:
     """
-    Jede Aktion der bisherigen Seiten steht mit denselben Merkmalen (Rückfrage beim Löschen einer Rolle …) auf der
-    neuen, und die neue bietet nichts an, was die bisherige nicht hatte (neue Links nur, wenn für die Rolle erreichbar:
-    Reiter, Unterpunkte, Weg zurück). Rollen: die sechs Standardrollen sowie je eine Rolle nur mit „Benutzer
-    verwalten“ und nur mit „Einstellungen verwalten“. Die Übersicht in fünf Ständen der Veröffentlichung, die Auswahl
-    beim Beenden mit und ohne eingestellte Möglichkeit, die Rollen neu und beim Bearbeiten.
-
-    Ausnahmen: die vier Seiten der bisherigen Seitenleiste (Rahmen, wie Teil 1 und 2a) und die Kacheln der bisherigen
-    Übersicht, die jetzt Reiter und Unterpunkte tragen (Nachweis: ``test_entfallene_kacheln_ueber_reiter_erreichbar``).
+    Jeder Link ist für die Rolle erreichbar, der er gezeigt wird, und alle erwarteten Aktionen stehen da (Rückfrage beim
+    Löschen einer Rolle …). Rollen: die sechs Standardrollen sowie je eine Rolle nur mit „Benutzer verwalten“ und nur
+    mit „Einstellungen verwalten“. Die Übersicht in fünf Ständen der Veröffentlichung, die Auswahl beim Beenden mit und
+    ohne eingestellte Möglichkeit, die Rollen neu und beim Bearbeiten.
     """
     tenant = _mandant_2b("vergleich2b")
     welt = _welt(tenant)
-    fehlt, gesehen = vergleichen(
+    fehlt, gesehen = angebot_je_rolle(
         tenant,
         welt["seiten"],
         rollen_liste=[*rollen(), NUR_BENUTZER, NUR_EINSTELLUNGEN],
-        ausnahmen=reiter_ausnahmen(tenant) | _kachel_ausnahmen(tenant),
         vorher=lambda _rolle, name: _stand(tenant, name),
     )
     assert not fehlt, "\n".join(fehlt)
-    # Der Bestand zeigt wirklich, was er prüfen soll (sonst wäre der Vergleich leer)
+    # Der Bestand zeigt wirklich, was er prüfen soll
     assert welt["erwartet"] <= gezeigt(gesehen), sorted(welt["erwartet"] - gezeigt(gesehen))
-    # Rückfrage beim Löschen einer Rolle ist Teil des Vergleichs
+    # Löschen einer Rolle fragt nach
     loeschen = next(a for a in gesehen if a[1] == _adresse(tenant, "role_delete") and "role_id=" in str(a[2]))
     assert any(m.startswith("data-confirm=Rolle „") for m in gesehen[loeschen])
 
@@ -377,42 +342,29 @@ def _wege_ueber_reiter(tenant: SessionTenant, rechte: Any) -> dict[str, str]:
     return wege
 
 
-def test_entfallene_kacheln_ueber_reiter_erreichbar() -> None:
+def test_einstellungsseiten_ueber_reiter_erreichbar() -> None:
     """
-    Die bisherige Übersicht führte über Kacheln zu den Einstellungsseiten. Jede Kachel, die die neue Übersicht nicht
-    mehr als Link trägt, ist für dieselbe Rolle erreichbar: Ihr Reiter steht als Link auf der neuen Übersicht, dessen
-    Unterpunkte führen zu ihr, und sie antwortet mit 200. Umgekehrt bieten Reiter und Unterpunkte keine Seite an, deren
-    Kachel die Rolle bisher nicht sah (gleiche Rechte, Körperschaften erst ab der zweiten).
+    Von der Übersicht führen Reiter und deren Unterpunkte zu jeder Einstellungsseite, die die Rolle öffnen darf, und zu
+    keiner anderen: alle für die Verwaltung, Benutzer und Rollen für „nur Benutzer“, die übrigen für „nur Einstellungen“.
     """
     tenant = _mandant_2b("kacheln2b")
     _welt(tenant)
     adresse = _adresse(tenant, "settings")
-    geprueft: dict[str, set[str]] = {}
-    for rolle in ("Administrator", NUR_BENUTZER, NUR_EINSTELLUNGEN):
+    benutzer = {"users", "settings_roles"}
+    faelle = (("Administrator", set(ZIELE)), (NUR_BENUTZER, benutzer), (NUR_EINSTELLUNGEN, set(ZIELE) - benutzer))
+    for rolle, erwartet in faelle:
         client = _client(tenant, rolle)
-        SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=False)
-        alt = client.get(adresse)
-        SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=True)
-        neu = client.get(adresse)
-        assert alt.status_code == neu.status_code == 200, rolle
-        html_alt, html_neu = alt.content.decode(), neu.content.decode()
-        wege = _wege_ueber_reiter(tenant, neu.context["permission_checker"].permissions)
-        uebersicht = einstellungen.navigation(tenant, neu.context["permission_checker"].permissions, "settings")
+        antwort = client.get(adresse)
+        assert antwort.status_code == 200, rolle
+        html = antwort.content.decode()
+        wege = _wege_ueber_reiter(tenant, antwort.context["permission_checker"].permissions)
+        uebersicht = einstellungen.navigation(tenant, antwort.context["permission_checker"].permissions, "settings")
         assert uebersicht is not None
         for reiter in uebersicht["reiter"]:
-            assert f'href="{reiter["url"]}"' in html_neu, f"{rolle}: Reiter {reiter['label']} fehlt auf der Übersicht"
-        for name in KACHELN:
-            ziel = _adresse(tenant, name)
-            if f'href="{ziel}"' not in html_alt:
-                assert ziel not in wege, f"{rolle}: {name} bisher ohne Kachel, jetzt über {wege.get(ziel)}"
-                continue
-            assert ziel in wege, f"{rolle}: Kachel {name} weder auf der Übersicht noch über Reiter und Unterpunkt"
-            assert client.get(ziel).status_code == 200, (rolle, name)
-            geprueft.setdefault(rolle, set()).add(name)
-    # Alle elf Kacheln für die Verwaltung, Benutzer und Rollen für „nur Benutzer“, die neun übrigen für „nur Einstellungen“
-    assert geprueft["Administrator"] == set(KACHELN)
-    assert geprueft[NUR_BENUTZER] == {"users", "settings_roles"}
-    assert geprueft[NUR_EINSTELLUNGEN] == set(KACHELN) - {"users", "settings_roles"}
+            assert f'href="{reiter["url"]}"' in html, f"{rolle}: Reiter {reiter['label']} fehlt auf der Übersicht"
+        assert {name for name in ZIELE if _adresse(tenant, name) in wege} == erwartet, rolle
+        for name in erwartet:
+            assert client.get(_adresse(tenant, name)).status_code == 200, (rolle, name)
 
 
 # =============================================================================
@@ -478,7 +430,6 @@ def test_reiter_und_unterpunkte_nach_recht_mit_aria_current() -> None:
     """
     tenant = _mandant_2b("reiter2b")
     welt = _welt(tenant)
-    SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=True)
     s = welt["seiten"]
     faelle: list[tuple[str, str, list[tuple[str, str]], list[tuple[str, str]]]] = [
         ("Administrator", s["allgemein_veroeffentlicht"], [("Allgemein", "page")], []),
@@ -517,12 +468,11 @@ def test_reiter_und_unterpunkte_nach_recht_mit_aria_current() -> None:
 def test_einladen_und_vertretungen_fuehren_in_den_brotkrumen_zu_den_benutzern() -> None:
     tenant = _mandant_2b("krumen2b")
     welt = _welt(tenant)
-    SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=True)
     client = _client(tenant, "Administrator")
     benutzer = _adresse(tenant, "users")
     for name in ("einladen", "vertretungen"):
         antwort = client.get(welt["seiten"][name])
-        assert antwort.status_code == 200 and "session/base_session_neu.html" in _vorlagen(antwort), name
+        assert antwort.status_code == 200 and "session/base_session.html" in _vorlagen(antwort), name
         krumen = _brotkrumen(antwort.content.decode())
         assert f'href="{benutzer}"' in krumen, name
         assert f'href="{_adresse(tenant, "settings")}"' in krumen, name
@@ -533,18 +483,17 @@ def test_einladen_und_vertretungen_fuehren_in_den_brotkrumen_zu_den_benutzern() 
 
 
 # =============================================================================
-# Prüfmerkmale der bisherigen Tests auch im neuen Erscheinungsbild
+# Merkmale der Seiten
 # =============================================================================
 
 
-def test_merkmale_der_bisherigen_tests_auch_neu() -> None:
+def test_merkmale_der_seiten() -> None:
     """
-    Was die Tests der bisherigen Seiten prüfen (Bürgerportal, OParl-Freischaltung, Datenkatalog, Erinnerungen,
-    Rollen-Matrix, Vier-Augen-Prinzip), steht auch auf den neuen Seiten – mit denselben data-testid.
+    Bürgerportal, OParl-Freischaltung, Datenkatalog, Erinnerungen, Rollen-Matrix und Vier-Augen-Prinzip stehen auf
+    ihren Seiten, je Stand der Veröffentlichung.
     """
     tenant = _mandant_2b("merkmale2b")
     welt = _welt(tenant)
-    SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=True)
     client = _client(tenant, "Administrator")
     s = welt["seiten"]
     beenden = _adresse(tenant, "portal_publication_end")
@@ -618,7 +567,6 @@ def test_keine_farbigen_fuellknoepfe_im_inhalt() -> None:
     client = _client(tenant, "Administrator")
     for name, adresse in welt["seiten"].items():
         _stand(tenant, name)
-        SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=True)
         html = client.get(adresse).content.decode()
         inhalt = html[html.index('class="work-page-content"') : html.index("</main>")]
         fuellung = inhalt.count("bg-primary text-primary-foreground")

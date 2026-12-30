@@ -260,9 +260,7 @@ def netz(monkeypatch: pytest.MonkeyPatch) -> Netz:
 
 class Welt:
     def __init__(self) -> None:
-        self.tenant = SessionTenant.objects.create(
-            name="Stadt Musterstadt", slug="musterstadt", session_new_design=True
-        )
+        self.tenant = SessionTenant.objects.create(name="Stadt Musterstadt", slug="musterstadt")
         self.fremd = SessionTenant.objects.create(name="Stadt Fremdstadt", slug="fremdstadt")
         self.gremium = SessionOrganization.objects.create(tenant=self.tenant, name="Bauausschuss")
         self.vorlage = SessionPaper.objects.create(
