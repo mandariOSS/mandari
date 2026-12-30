@@ -29,6 +29,9 @@ HINWEISE: Final[dict[str, str]] = {
     HINWEIS_LEERLAUF: "Du warst längere Zeit nicht aktiv und wurdest zur Sicherheit abgemeldet.",
 }
 
+#: Anmeldeseite auch für Angemeldete zeigen: erneute Anmeldung, etwa auf Wunsch einer Anwendung (OIDC, Issue #1206)
+REAUTH_PARAM: Final = "erneut"
+
 PENDING_2FA_SESSION_KEY: Final = "auth_2fa_pending"
 PENDING_2FA_MAX_AGE_SECONDS: Final = 300
 ANMELDUNG_BIS: Final = "anmeldung_bis"

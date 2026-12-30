@@ -132,7 +132,6 @@ HASHED_TOKEN_FIELDS: frozenset[str] = frozenset(
         "insight_core.PublicQuestion.verification_token",
         "session.SessionAPIToken.token",
         "session.SessionInvitation.token",
-        "session.SessionMandateInvitation.token",
         "tenants.UserInvitation.token",
         "work.CalendarFeedToken.token",
         "work.AdministrationConnection.token_hash",

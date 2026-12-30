@@ -45,6 +45,7 @@ Mehr-Faktor-Anmeldung anerkennt.
   Konto in jedem Mandanten zu einer eigenen Person.
 - Der Link gilt nicht mehr, wenn sich die Adresse der Person ändert, die Person inaktiv wird, die Einladung
   zurückgezogen oder erneut gesendet ist oder die einladende Person keinen Zugang mehr hat.
+- Der Link ist signiert (HMAC-SHA256 über `SECRET_KEY`), die Datenbank enthält davon nichts.
 - Einladen, erneut Senden, Zurückziehen, Verknüpfen und Lösen stehen im Prüfprotokoll der Person.
 - Ladungen in Work: Ist eine Person verknüpft, bekommt nur dieses Konto ihre Ladungen. Ohne Verknüpfung gilt wie bisher
   die gleiche, bestätigte Adresse.

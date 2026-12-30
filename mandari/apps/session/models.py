@@ -2298,13 +2298,14 @@ for _alt, _neu in PERSON_UMZUG.items():
     setattr(SessionPerson, f"set_{_basis}_encrypted", _person_schreiben(_alt, _neu))
 
 
-class SessionMandateInvitation(Mandantenbezug, HashedTokenMixin, models.Model):
+class SessionMandateInvitation(Mandantenbezug, models.Model):
     """
     Einladung einer Person des Sitzungsdienstes zu ihrem Mandatskonto (Issue #1899, ``services/mandatskonten.py``).
 
     Anders als ``SessionInvitation`` gibt sie keinen Zugang zum Sitzungsdienst und keine Rolle: Die Annahme verknüpft
     das Konto mit genau dieser Person (``SessionPerson.account``). Je Person ist höchstens eine Einladung offen;
-    erneutes Senden erneuert Link, Adresse und Gültigkeit. Gespeichert wird nur der Hash des Tokens.
+    erneutes Senden erneuert Link, Adresse und Gültigkeit. Der Link ist signiert und trägt den Zeitpunkt des Versands;
+    gespeichert wird von ihm nichts.
     """
 
     #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
@@ -2325,9 +2326,6 @@ class SessionMandateInvitation(Mandantenbezug, HashedTokenMixin, models.Model):
     )
     # Adresse, an die der Link ging. Ändert die Verwaltung danach die Adresse der Person, gilt der Link nicht mehr
     email = VerschluesseltesTextfeld(max_length=254, verbose_name="E-Mail", einzeilig=True, validators=[validate_email])
-    token = models.CharField(
-        max_length=64, unique=True, default=unusable_token_hash, editable=False, verbose_name="Token (SHA-256)"
-    )
     invited_by = models.ForeignKey(
         SessionUser,
         on_delete=models.SET_NULL,

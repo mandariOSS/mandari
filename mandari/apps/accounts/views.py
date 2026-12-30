@@ -64,6 +64,7 @@ from . import (
 )
 from .anmeldeschritt import PENDING_2FA_MAX_AGE_SECONDS
 from .anmeldeschritt import PENDING_2FA_SESSION_KEY as PENDING_2FA_SESSION_KEY  # bisheriger Ort, weiter importierbar
+from .anmeldeschritt import REAUTH_PARAM as REAUTH_PARAM
 from .forms import LoginForm, PasswordResetForm, RegistrationForm, SetPasswordForm, anmeldehindernis
 from .models import LoginAttempt
 from .oidc import audit as oidc_audit
@@ -94,9 +95,6 @@ from .two_factor_policy import (
 )
 
 logger = logging.getLogger(__name__)
-
-# Anmeldeseite auch für Angemeldete zeigen: erneute Anmeldung auf Wunsch einer Anwendung (OIDC, Issue #1206)
-REAUTH_PARAM = "erneut"
 
 # Zweiter Anmeldeschritt: Passwort ist geprüft, angemeldet wird erst nach gültigem Code (Zustand: anmeldeschritt)
 MAX_2FA_FAILURES = MAX_FAILURES

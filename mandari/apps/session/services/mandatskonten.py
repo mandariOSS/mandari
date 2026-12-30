@@ -23,18 +23,23 @@ Geschrieben wird nur über die Befehle ``session.mandate_account.*`` (``befehle/
 from __future__ import annotations
 
 import logging
+import uuid
 from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import UTC, timedelta
 from typing import Any, Final
 
 from django.conf import settings as django_settings
+from django.core import signing
+from django.db.models import QuerySet
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.crypto import constant_time_compare
 
 from apps.common import mail
 from apps.common.feldverschluesselung import Unlesbar, sortiert
+from apps.common.tokens import MAX_TOKEN_LENGTH
 from apps.session.models import (
     SessionMandateInvitation,
     SessionOrganizationMembership,
@@ -51,6 +56,11 @@ logger = logging.getLogger(__name__)
 #: So lange gilt der Link. Länger als bei Verwaltungskonten: Mandatstragende lesen ihre Post nicht jeden Tag
 GUELTIG_TAGE: Final = 14
 MAILVORLAGE: Final = "emails/session/mandate_invitation"
+#: Das Token taugt nur für diese Einladung, nicht für andere signierte Werte
+SALZ: Final = "mandari.session.mandatskonto.einladung"
+#: Aufbau des Tokens: Kennung (hexadezimal), Zeitpunkt des Versands (20 Ziffern), Signatur
+_KENNUNG_LAENGE: Final = 32
+_INHALT_LAENGE: Final = _KENNUNG_LAENGE + 20
 
 # Stand je Person
 VERKNUEPFT: Final = "verknuepft"
@@ -221,10 +231,39 @@ def uebersicht(tenant: SessionTenant) -> Uebersicht:
 # =============================================================================
 
 
+def _stempel(einladung: SessionMandateInvitation) -> str:
+    """Zeitpunkt des letzten Versands auf die Mikrosekunde: Erneutes Senden macht ältere Links ungültig."""
+    return einladung.sent_at.astimezone(UTC).strftime("%Y%m%d%H%M%S%f")
+
+
+def token(einladung: SessionMandateInvitation) -> str:
+    """
+    Signiertes Token für den Link (HMAC-SHA256 über ``SECRET_KEY``, wie beim Rückmeldelink zur Ladung): Kennung der
+    Einladung und Zeitpunkt des Versands, dahinter die Signatur ohne Trennzeichen. Gespeichert wird davon nichts; der
+    ``SECRET_KEY`` allein genügt nicht für einen Link, weil beide Angaben nur in der Datenbank stehen.
+    """
+    inhalt = f"{einladung.pk.hex}{_stempel(einladung)}"
+    return inhalt + signing.Signer(salt=SALZ).signature(inhalt)
+
+
+def _zum_token(roh: object, einladungen: QuerySet[SessionMandateInvitation]) -> SessionMandateInvitation | None:
+    """Einladung zum Token aus ``einladungen``; ``None`` bei falscher Signatur, gelöschter oder erneuerter Einladung."""
+    if not isinstance(roh, str) or len(roh) > MAX_TOKEN_LENGTH:
+        return None
+    try:
+        inhalt = signing.Signer(salt=SALZ).unsign(f"{roh[:_INHALT_LAENGE]}:{roh[_INHALT_LAENGE:]}")
+        einladung = einladungen.filter(pk=uuid.UUID(hex=inhalt[:_KENNUNG_LAENGE])).first()
+    except (signing.BadSignature, ValueError):
+        return None
+    if einladung is None or not constant_time_compare(_stempel(einladung), inhalt[_KENNUNG_LAENGE:]):
+        return None
+    return einladung
+
+
 def annahme_url(einladung: SessionMandateInvitation) -> str:
-    """Link der Mail; ohne frisch erzeugtes Token mit neuem Token."""
+    """Link der Mail."""
     basis = str(getattr(django_settings, "SITE_URL", "https://mandari.de")).rstrip("/")
-    return f"{basis}{reverse('session:mandate_accept', kwargs={'token': einladung.token_for_link()})}"
+    return f"{basis}{reverse('session:mandate_accept', kwargs={'token': token(einladung)})}"
 
 
 def hilfe_url() -> str:
@@ -242,7 +281,6 @@ def ausstellen(
     einladung.invited_by = einladende
     einladung.sent_at = jetzt
     einladung.expires_at = jetzt + timedelta(days=GUELTIG_TAGE)
-    einladung.issue_token()
     einladung.save()
     return einladung
 
@@ -271,20 +309,18 @@ def versenden(einladung: SessionMandateInvitation) -> bool:
         return False
 
 
-def einladung_zum_token(token: object, *, sperren: bool = False) -> SessionMandateInvitation | None:
+def einladung_zum_token(roh: object, *, sperren: bool = False) -> SessionMandateInvitation | None:
     """
     Gültige Einladung zum Token oder ``None``. ``sperren`` (nur in einer Transaktion, für die Annahme): Person und
     Einladung unter Zeilensperre, in derselben Reihenfolge wie beim Einladen (erst die Person).
     """
-    einladung = SessionMandateInvitation.find_by_token(
-        token, SessionMandateInvitation.objects.select_related("tenant", "person", "invited_by__user")
-    )
+    einladung = _zum_token(roh, SessionMandateInvitation.objects.select_related("tenant", "person", "invited_by__user"))
     if einladung is None or not einladung.tenant.is_active:
         return None
     if sperren:
         person = SessionPerson.objects.select_for_update(of=("self",)).filter(pk=einladung.person_id).first()
-        aktuell = SessionMandateInvitation.find_by_token(
-            token,
+        aktuell = _zum_token(
+            roh,
             SessionMandateInvitation.objects.select_related("tenant", "invited_by__user").select_for_update(
                 of=("self",)
             ),
@@ -297,12 +333,12 @@ def einladung_zum_token(token: object, *, sperren: bool = False) -> SessionManda
     return einladung if einladung_gilt(einladung) else None
 
 
-def angenommen_von(token: object, user: Any) -> SessionMandateInvitation | None:
+def angenommen_von(roh: object, user: Any) -> SessionMandateInvitation | None:
     """Einladung, die dieses Konto angenommen hat und deren Verknüpfung noch besteht (Seite nach der Annahme)."""
     if not getattr(user, "is_authenticated", False):
         return None
-    einladung = SessionMandateInvitation.find_by_token(
-        token, SessionMandateInvitation.objects.select_related("tenant", "person").filter(accepted_by=user)
+    einladung = _zum_token(
+        roh, SessionMandateInvitation.objects.select_related("tenant", "person").filter(accepted_by=user)
     )
     return einladung if einladung is not None and einladung.person.account_id == user.pk else None
 

@@ -18,7 +18,7 @@ from typing import Any, cast
 
 import pytest
 from django.contrib.messages import get_messages
-from django.core import mail
+from django.core import mail, signing
 from django.core.cache import cache
 from django.test import Client
 from django.urls import reverse
@@ -363,6 +363,31 @@ class TestAnnehmen:
         assert (fehlt.status_code, fehlt.json()["detail"]) == (409, b.ZWEITER_FAKTOR)
         assert (falsch.status_code, geht.status_code, nochmal.status_code) == (403, 201, 404)
         assert geht.json()["aggregate_id"] == str(ada.pk)
+
+    def test_gefaelschter_link_gilt_nicht(self, verwaltung: SessionUser, ada: SessionPerson) -> None:
+        """Signatur, Kennung und Zeitpunkt des Versands müssen passen; gespeichert ist vom Link nichts."""
+        token = _eingeladen(verwaltung, ada).rstrip("/").rsplit("/", 1)[-1]
+        einladung = mandatskonten.einladung_zum_token(token)
+        assert einladung is not None and einladung.person_id == ada.pk
+        kennung, stempel, signatur = token[:32], token[32:52], token[52:]
+
+        def signiert(inhalt: str, salz: str = mandatskonten.SALZ) -> str:
+            return inhalt + signing.Signer(salt=salz).signature(inhalt)
+
+        assert signiert(kennung + stempel) == token
+        falsche = [
+            kennung + stempel,
+            kennung + stempel + ("A" if signatur[0] != "A" else "B") + signatur[1:],
+            signiert(kennung + stempel, "anderer-zweck"),
+            signiert(uuid.uuid4().hex + stempel),
+            signiert(kennung + "20260101000000000000"),
+            signiert("kurz"),
+            signiert("z" * 32 + stempel),
+            "",
+            "x" * 5000,
+            None,
+        ]
+        assert [mandatskonten.einladung_zum_token(roh) for roh in falsche] == [None] * len(falsche)
 
     def test_token_gilt_nur_im_eigenen_mandanten(
         self, fremd: SessionTenant, verwaltung: SessionUser, ada: SessionPerson

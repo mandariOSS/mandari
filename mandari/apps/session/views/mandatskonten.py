@@ -21,8 +21,8 @@ from django.views.decorators.cache import never_cache
 from django.views.generic import TemplateView
 
 from apps.accounts import known_device
+from apps.accounts.anmeldeschritt import REAUTH_PARAM
 from apps.accounts.two_factor_policy import POLICY_CACHE_SESSION_KEY
-from apps.accounts.views import REAUTH_PARAM
 from apps.common.params import uuid_param
 from hub.commands import ausfuehren as befehl_ausfuehren
 

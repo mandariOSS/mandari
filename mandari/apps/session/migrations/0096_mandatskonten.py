@@ -6,7 +6,6 @@ Additiv: zwei leere Spalten an der Person und eine neue Tabelle. Ein älterer St
 """
 
 import apps.common.feldverschluesselung
-import apps.common.tokens
 import django.core.validators
 import django.db.models.deletion
 import uuid
@@ -43,16 +42,6 @@ class Migration(migrations.Migration):
                         verbose_name="E-Mail",
                     ),
                 ),
-                (
-                    "token",
-                    models.CharField(
-                        default=apps.common.tokens.unusable_token_hash,
-                        editable=False,
-                        max_length=64,
-                        unique=True,
-                        verbose_name="Token (SHA-256)",
-                    ),
-                ),
                 ("created_at", models.DateTimeField(auto_now_add=True)),
                 ("sent_at", models.DateTimeField(verbose_name="Zuletzt gesendet am")),
                 ("expires_at", models.DateTimeField(verbose_name="Gültig bis")),
@@ -71,7 +60,6 @@ class Migration(migrations.Migration):
             },
             bases=(
                 apps.common.feldverschluesselung.Mandantenbezug,
-                apps.common.tokens.HashedTokenMixin,
                 models.Model,
             ),
         ),
