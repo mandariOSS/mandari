@@ -1,0 +1,42 @@
+{% extends "accounts/base_auth.html" %}
+{% comment %}
+Einrichtungshilfe zum Mandatskonto (Issue #1899), für Eingeladene und zum Ausdrucken durch den Sitzungsdienst. Ohne
+Anmeldung und ohne Angaben eines Mandanten.
+{% endcomment %}
+
+{% block title %}Einrichtungshilfe für das Mandatskonto{% endblock %}
+{% block card_width %}max-w-2xl{% endblock %}
+{% block header_title %}So richten Sie Ihr Mandatskonto ein{% endblock %}
+{% block header_subtitle %}Dauer etwa fünf Minuten{% endblock %}
+
+{% block content %}
+<div class="space-y-6 text-gray-700 dark:text-gray-300">
+    <p>Sie brauchen die Einladung per E-Mail und ein Telefon oder Tablet für die App.</p>
+    <ol class="space-y-5">
+        <li>
+            <h2 class="font-semibold text-foreground">1. App installieren</h2>
+            <p class="mt-1">Installieren Sie eine Authenticator-App aus dem App Store oder Play Store, zum Beispiel 2FAS, Bitwarden, Microsoft Authenticator oder Google Authenticator. Haben Sie schon eine, nehmen Sie diese.</p>
+        </li>
+        <li>
+            <h2 class="font-semibold text-foreground">2. Link in der E-Mail öffnen</h2>
+            <p class="mt-1">Öffnen Sie den Link am besten am Computer. Legen Sie ein Passwort fest. Haben Sie zu dieser Adresse schon ein Konto bei mandari, melden Sie sich damit an.</p>
+        </li>
+        <li>
+            <h2 class="font-semibold text-foreground">3. QR-Code scannen</h2>
+            <p class="mt-1">mandari zeigt einen QR-Code. Tippen Sie in der App auf das Pluszeichen und halten Sie die Kamera auf den Code. Die App zeigt danach sechs Ziffern, die alle 30 Sekunden wechseln. Tippen Sie die aktuellen Ziffern in mandari ein.</p>
+            <p class="mt-1">Nur ein Gerät zur Hand? Unter dem QR-Code öffnet „Schlüssel lieber manuell eingeben“ denselben Schlüssel als Text, den Sie in die App kopieren.</p>
+        </li>
+        <li>
+            <h2 class="font-semibold text-foreground">4. Backup-Codes sichern</h2>
+            <p class="mt-1">mandari zeigt Backup-Codes für den Fall, dass Ihr Telefon verloren geht. Drucken Sie sie aus oder speichern Sie sie im Passwort-Manager, nicht auf dem Telefon selbst.</p>
+        </li>
+        <li>
+            <h2 class="font-semibold text-foreground">5. Konto verknüpfen</h2>
+            <p class="mt-1">Prüfen Sie Ihren Namen und klicken Sie auf „Konto verknüpfen“. Fertig. Bei jeder Anmeldung geben Sie künftig zusätzlich zum Passwort den Code aus der App ein.</p>
+        </li>
+    </ol>
+    <p>Telefon verloren oder gewechselt? Melden Sie sich mit einem Backup-Code an und richten Sie die App in Ihrem Profil neu ein. Gilt der Link nicht mehr, schickt Ihnen Ihr Sitzungsdienst eine neue Einladung.</p>
+</div>
+{% endblock %}
+
+{% block footer %}{% endblock %}

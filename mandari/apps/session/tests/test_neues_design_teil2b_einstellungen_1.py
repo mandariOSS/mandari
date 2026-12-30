@@ -418,7 +418,7 @@ ALLE_REITER = [
     "Datenschutz und Zugänge",
     "Ablage und DMS",
 ]
-ALLE_UNTERPUNKTE = ["Benutzer", "Rollen und Rechte", "Vertretungen", "Vier-Augen-Prinzip"]
+ALLE_UNTERPUNKTE = ["Benutzer", "Mandatskonten", "Rollen und Rechte", "Vertretungen", "Vier-Augen-Prinzip"]
 
 
 def test_reiter_und_unterpunkte_nach_recht_mit_aria_current() -> None:
@@ -446,7 +446,10 @@ def test_reiter_und_unterpunkte_nach_recht_mit_aria_current() -> None:
     ]
     sichtbar = {
         "Administrator": (ALLE_REITER, ALLE_UNTERPUNKTE),
-        NUR_BENUTZER: (["Allgemein", "Benutzer und Rechte"], ["Benutzer", "Rollen und Rechte", "Vertretungen"]),
+        NUR_BENUTZER: (
+            ["Allgemein", "Benutzer und Rechte"],
+            ["Benutzer", "Mandatskonten", "Rollen und Rechte", "Vertretungen"],
+        ),
         NUR_EINSTELLUNGEN: (ALLE_REITER, []),
     }
     clients = {rolle: _client(tenant, rolle) for rolle in sichtbar}

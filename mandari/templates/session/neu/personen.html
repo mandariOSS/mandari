@@ -10,9 +10,10 @@ einer eigenen Spalte, inaktive mit Punkt und Text. Kontext: PersonListView.
 
 {% block session_header %}
 <c-rahmen.kopfband titel="Personen" text="{{ paginator.count }} {% if request.GET.active != '0' %}aktive {% endif %}Person{{ paginator.count|pluralize:'en' }}{% if request.GET.q %} für die Suche{% endif %}, nach Nachnamen sortiert." dicht>
-    {% if "manage_organizations" in permission_checker.permissions %}
-    <c-slot name="aktionen"><c-ui.button href="{% url 'session:person_create' tenant_slug=tenant_slug %}" size="sm" icon="user-plus">Neue Person</c-ui.button></c-slot>
-    {% endif %}
+    <c-slot name="aktionen">
+        {% if "manage_users" in permission_checker.permissions %}<c-ui.button href="{% url 'session:settings_mandate_accounts' tenant_slug=tenant_slug %}" variant="secondary" size="sm" icon="key-round">Mandatskonten</c-ui.button>{% endif %}
+        {% if "manage_organizations" in permission_checker.permissions %}<c-ui.button href="{% url 'session:person_create' tenant_slug=tenant_slug %}" size="sm" icon="user-plus">Neue Person</c-ui.button>{% endif %}
+    </c-slot>
 </c-rahmen.kopfband>
 {% endblock %}
 

@@ -232,6 +232,7 @@ Dazu kommen die Inhalte der Dateien (jedes Dateifeld steht in der offenen Liste)
 | `SessionInvitationDispatch` | – | – | `subject`, `message` |
 | `SessionInvitationRecipient` | – | `response_nonce` (Prüfwert) | `name`, `email`, `membership_role`, `error` |
 | `SessionLegislativeTerm` | – | – | `name` |
+| `SessionMandateInvitation` | – | `token` (Prüfwert) | `email` |
 | `SessionMeeting` | `internal_notes_encrypted`, `remote_access_encrypted` | – | `name`, `location`, `room`, `street_address`, `postal_code`, `locality`, `format_reason`, `public_access_url`, `public_access_note`, `cancellation_reason`, `invitation_text` |
 | `SessionMeetingPackage` | – | `fingerprint` (Prüfwert), `contents` (Technik), `error` (Technik) | `pdf_file`, `zip_file` |
 | `SessionMonthlyAllowance` | – | `export_reference` (Kennung) | – |

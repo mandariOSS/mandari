@@ -1,0 +1,26 @@
+# Ihr Konto für das Mandat
+
+Stadt Musterstadt
+
+Guten Tag Dr. Ada Lovelace,
+
+der Sitzungsdienst von Stadt Musterstadt verknüpft Ihr Mandat mit einem persönlichen Konto bei mandari. Nur Sie melden sich damit an.
+
+So geht es:
+
+  1. Link öffnen und ein Passwort festlegen. Haben Sie zu dieser Adresse schon ein Konto, melden Sie sich an.
+  2. Zweiten Faktor einrichten: Eine Authenticator-App auf Ihrem Telefon zeigt bei jeder Anmeldung einen Code, den mandari zusätzlich zum Passwort verlangt. Er schützt die nichtöffentlichen Unterlagen Ihrer Gremien.
+  3. Mit einem Klick verknüpfen.
+
+[Konto einrichten](https://mandari.example/session/invite/mandat/mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm/)
+
+Die [Anleitung mit allen Schritten](https://mandari.example/session/invite/mandat/hilfe/) können Sie auch ausdrucken.
+
+Der Link gilt bis 14.09.2026, 18:30 Uhr und nur für Sie; bitte leiten Sie ihn nicht weiter. Falls der Knopf nicht funktioniert, kopieren Sie diese Adresse in Ihren Browser:
+https://mandari.example/session/invite/mandat/mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm/
+
+Haben Sie diese E-Mail nicht erwartet, wenden Sie sich an Ihren Sitzungsdienst. Ohne Ihre Annahme wird nichts verknüpft.
+
+Diese E-Mail wurde automatisch im Auftrag von Stadt Musterstadt über mandari versendet.
+
+mandari — Open Source unter AGPL-3.0-or-later, © Sven Konopka · [Datenschutz](https://mandari.de/datenschutz/) · [Impressum](https://mandari.de/impressum/)

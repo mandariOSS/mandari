@@ -61,6 +61,7 @@ IMMER = {
     "work.role.restore_defaults",
     "work.role.update",
     # Zugänge, Token und Anwendungen
+    "session.mandate_account.invite",
     "session.api_token.create",
     "session.api_token.renew",
     "work.application.create",

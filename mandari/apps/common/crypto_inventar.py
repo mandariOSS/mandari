@@ -207,6 +207,7 @@ KLARTEXT_BEGRUENDET: dict[str, str] = {
     "session.SessionFileVersion.mime_type": TECHNIK,
     "session.SessionInvitation.token": PRUEFWERT,
     "session.SessionInvitationRecipient.response_nonce": PRUEFWERT,
+    "session.SessionMandateInvitation.token": PRUEFWERT,
     "session.SessionMeetingPackage.fingerprint": PRUEFWERT,
     "session.SessionMeetingPackage.contents": TECHNIK,
     "session.SessionMeetingPackage.error": TECHNIK,

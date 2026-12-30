@@ -205,6 +205,7 @@ die Löschung bzw. Anonymisierung technisch und nachweisbar erfolgt.
 | Stammdaten Mandatsträger (Name, Funktion) | `SessionPerson` | Zugriff nur mit Rollenberechtigung |
 | Kontaktdaten (Telefon, Adresse) | `SessionPerson.*_encrypted` | AES-256-GCM, Mandantenschlüssel |
 | Einwilligung zur Veröffentlichung der E-Mail-Adresse (Kennzeichen, Datum, Nachweis) | `SessionPerson.contact_publish`, `contact_consent_date`, `contact_consent_evidence` | Zugriff nur mit Rollenberechtigung; Datum und Nachweis nie in OParl oder im Bürgerportal, die E-Mail-Adresse dort nur mit Kennzeichen ([SESSION_OPARL_API.md](SESSION_OPARL_API.md)) |
+| Mandatskonto: verknüpftes Konto und Einladungen dazu (Adresse, Versand, Frist, Annahme) | `SessionPerson.account`, `SessionMandateInvitation` | Zugriff nur mit `manage_users`; Adresse verschlüsselt, vom Link nur ein Prüfwert; Anonymisieren löst die Verknüpfung und löscht die Einladungen |
 | Bankdaten (Kontoinhaber, IBAN, BIC) | `SessionPerson.bank_*_encrypted` | AES-256-GCM, Zugriff nur mit `manage_allowances` |
 | Sitzungsgeld-Positionen | `SessionAllowance` | Beträge/Status, keine Bankdaten |
 | Ladungsprotokoll (Empfänger, Zustellweg, Versand, Empfangsbestätigung) | `SessionInvitationRecipient` | Zugriff nur mit `edit_meetings` |

@@ -23,6 +23,7 @@ from .views import entschaedigung as entschaedigung_views
 from .views import finanzverfahren as finanzverfahren_views
 from .views import invitation_responses as invitation_response_views
 from .views import leitstelle as leitstelle_views
+from .views import mandatskonten as mandatskonten_views
 from .views import protokolldienst as protokolldienst_views
 from .views import vorlagen_einstellungen as vorlagen_einstellungen_views
 from .views import vorlageneditor as vorlageneditor_views
@@ -30,7 +31,17 @@ from .views import vorlageneditor as vorlageneditor_views
 app_name = "session"
 
 urlpatterns = [
-    # Einladung annehmen (tenant-unabhängig, token-basiert)
+    # Einladung annehmen (tenant-unabhängig, token-basiert); zum Mandatskonto (Issue #1899) mit Einrichtungshilfe
+    path(
+        "invite/mandat/hilfe/",
+        mandatskonten_views.MandateHelpView.as_view(),
+        name="mandate_help",
+    ),
+    path(
+        "invite/mandat/<str:token>/",
+        mandatskonten_views.MandateAcceptView.as_view(),
+        name="mandate_accept",
+    ),
     path(
         "invite/<str:token>/",
         views.InvitationAcceptView.as_view(),
@@ -1081,6 +1092,26 @@ urlpatterns = [
         "<slug:tenant_slug>/settings/invitations/<uuid:invitation_id>/resend/",
         views.InvitationResendView.as_view(),
         name="invitation_resend",
+    ),
+    # Mandatskonten (Issue #1899)
+    path(
+        "<slug:tenant_slug>/settings/mandatskonten/",
+        mandatskonten_views.MandateAccountsView.as_view(),
+        name="settings_mandate_accounts",
+    ),
+    path(
+        "<slug:tenant_slug>/settings/mandatskonten/<uuid:person_id>/zurueckziehen/",
+        mandatskonten_views.MandateAccountActionView.as_view(
+            befehl="session.mandate_account.withdraw", erfolg="Die Einladung ist zurückgezogen."
+        ),
+        name="settings_mandate_withdraw",
+    ),
+    path(
+        "<slug:tenant_slug>/settings/mandatskonten/<uuid:person_id>/loesen/",
+        mandatskonten_views.MandateAccountActionView.as_view(
+            befehl="session.mandate_account.unlink", erfolg="Die Verknüpfung mit dem Konto ist gelöst."
+        ),
+        name="settings_mandate_unlink",
     ),
     # Vier-Augen-Prinzip und Vertretungen (Issue #222)
     path(

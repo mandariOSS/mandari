@@ -125,6 +125,25 @@ def test_ohne_gueltige_verbindung_keine_zuordnung(portal: Portal) -> None:
     assert "Keine Verbindung zur Verwaltung" in portal.client.get(_url(portal)).content.decode()
 
 
+def test_mandatskonto_zaehlt_vor_der_adresse(portal: Portal) -> None:
+    """Issue #1899: Das verknüpfte Konto ist die Person, auch mit anderer Adresse; ein anderes mit ihrer Adresse nicht."""
+    zuordnung = portal_link_service.person_for_user_in_tenant
+    assert zuordnung(portal.user, portal.tenant) == portal.person
+    assert portal_link_service.portal_person_ids(portal.tenant) == {portal.person.pk}
+
+    portal.person.account = portal.user
+    portal.person.email = "privat@example.org"
+    portal.person.save()
+    assert zuordnung(portal.user, portal.tenant) == portal.person
+    assert portal_link_service.portal_person_ids(portal.tenant) == {portal.person.pk}
+
+    portal.person.account = cast(Any, UserFactory)(email="mandat@example.org")
+    portal.person.email = EMAIL
+    portal.person.save()
+    assert zuordnung(portal.user, portal.tenant) is None
+    assert portal_link_service.portal_person_ids(portal.tenant) == set()
+
+
 def test_ohne_aktive_verwaltung_keine_verbindung(portal: Portal) -> None:
     SessionTenant.objects.filter(pk=portal.tenant.pk).update(is_active=False)
 

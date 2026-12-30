@@ -184,6 +184,10 @@ die diese Person nennen, im Journal geleert.
 | `session.legislativeterm.delete` | Befehl | 1 | `apps.session` | intern | Wahlperiode löschen |
 | `session.legislativeterm.start` | Befehl | 1 | `apps.session` | intern | Wahlperiode wechseln |
 | `session.legislativeterm.update` | Befehl | 1 | `apps.session` | intern | Wahlperiode ändern |
+| `session.mandate_account.accept` | Befehl | 1 | `apps.session` | personenbezogen | Einladung zum Mandatskonto annehmen |
+| `session.mandate_account.invite` | Befehl | 1 | `apps.session` | personenbezogen | Zum Mandatskonto einladen |
+| `session.mandate_account.unlink` | Befehl | 1 | `apps.session` | personenbezogen | Mandatskonto lösen |
+| `session.mandate_account.withdraw` | Befehl | 1 | `apps.session` | personenbezogen | Einladung zum Mandatskonto zurückziehen |
 | `session.meeting.apply_agenda_template` | Befehl | 1 | `apps.session` | nichtoeffentlich | Tagesordnungsvorlage übernehmen |
 | `session.meeting.close` | Befehl | 1 | `apps.session` | nichtoeffentlich | Sitzung schließen |
 | `session.meeting.create` | Befehl | 1 | `apps.session` | nichtoeffentlich | Sitzung anlegen |
@@ -6307,6 +6311,92 @@ Beispiel 1:
 {
   "legislativeterm": "3d4e5f6a-7b8c-4d9e-8f0a-1b2c3d4e5f6a",
   "end_date": "2031-10-31"
+}
+```
+
+### session.mandate_account.accept v1
+
+**Einladung zum Mandatskonto annehmen.** Die eingeladene Person verknüpft ihr angemeldetes Konto mit ihrer Person im Sitzungsdienst. Ein Recht im Mandanten braucht sie dafür nicht und bekommt auch keinen Zugang zum Sitzungsdienst; Nachweis ist das Token aus dem Link, das Konto muss die Adresse der Einladung haben (sonst 403) und einen eingerichteten zweiten Faktor (sonst 409). Ungültig, abgelaufen, zurückgezogen oder schon angenommen: 404. Die Quittung nennt die Kennung der Person. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.mandate_account.accept/v1.json`](../mandari/hub/contracts/schemas/session.mandate_account.accept/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `token` | ja | Zeichenkette (Muster `^[A-Za-z0-9_-]{1,128}$`) | Token aus dem Link der Einladungsmail. |
+
+Beispiel 1:
+
+```json
+{
+  "token": "q3Zx8Lk1VbN0pR7sT2uW5yA9cE4gH6jM-oQ_iK3nB8d"
+}
+```
+
+### session.mandate_account.invite v1
+
+**Zum Mandatskonto einladen.** Die Verwaltung lädt eine oder mehrere Personen des Sitzungsdienstes per E-Mail ein, ihr Konto mit ihrer Person zu verknüpfen (Sammeleinladung). Wer schon eine offene Einladung hat, bekommt einen neuen Link mit neuer Frist. Personen mit verknüpftem Konto, ohne eigene E-Mail-Adresse oder inaktive werden übergangen; die Quittung nennt eingeladene Personen (invited), gescheiterten Versand (not_sent) und übergangene mit Grund (skipped). Lässt sich niemand einladen: 422. Recht im Mandanten: Benutzer verwalten und Nichtöffentliches selbst sehen (sonst 403). Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.mandate_account.invite/v1.json`](../mandari/hub/contracts/schemas/session.mandate_account.invite/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `persons` | ja | Liste aus Zeichenkette (uuid) (1 bis 1000 Einträge) | Kennungen der Personen, die eingeladen werden. |
+
+Beispiel 1:
+
+```json
+{
+  "persons": [
+    "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d"
+  ]
+}
+```
+
+### session.mandate_account.unlink v1
+
+**Mandatskonto lösen.** Die Verwaltung löst die Verknüpfung einer Person mit ihrem Konto; das Konto bleibt bestehen, das Mandat berechtigt es danach zu nichts mehr. Ohne Verknüpfung: 409. Recht im Mandanten: Benutzer verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.mandate_account.unlink/v1.json`](../mandari/hub/contracts/schemas/session.mandate_account.unlink/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `person` | ja | Zeichenkette (uuid) | Kennung der Person im Sitzungsdienst. |
+
+Beispiel 1:
+
+```json
+{
+  "person": "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d"
+}
+```
+
+### session.mandate_account.withdraw v1
+
+**Einladung zum Mandatskonto zurückziehen.** Die Verwaltung zieht die offene Einladung einer Person zu ihrem Mandatskonto zurück; der Link gilt danach nicht mehr. Ohne offene Einladung: 409. Recht im Mandanten: Benutzer verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.mandate_account.withdraw/v1.json`](../mandari/hub/contracts/schemas/session.mandate_account.withdraw/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `person` | ja | Zeichenkette (uuid) | Kennung der Person im Sitzungsdienst. |
+
+Beispiel 1:
+
+```json
+{
+  "person": "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d"
 }
 ```
 

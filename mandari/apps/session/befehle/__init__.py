@@ -340,6 +340,7 @@ def register() -> None:
         gremien,
         koerperschaften,
         ladung,
+        mandatskonten,
         mitzeichnung,
         niederschriften,
         nummernkreise,

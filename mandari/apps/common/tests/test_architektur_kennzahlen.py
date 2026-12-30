@@ -16,6 +16,8 @@ from typing import Any
 
 import pytest
 
+from apps.common import mail
+
 WURZEL = Path(__file__).resolve().parents[4]
 SKRIPT = WURZEL / "scripts" / "architektur_kennzahlen.py"
 DOKU = WURZEL / "docs" / "DATENDREHSCHEIBE.md"
@@ -854,8 +856,11 @@ def test_mails_von_session_und_buergerportal_mit_aktiv_nicht_in_der_anfrage(stan
         assert weg not in k3c["bei_aktiv"], f"{weg}: mit aktiv nicht mehr in der Anfrage"
     assert "apps/session/services/rsvp_reminders.py::send" in k3c["bei_aktiv"]
     assert "apps/session/services/user_invitations.py::send_user_invitation" in k3c["bei_aktiv"]
+    # Einladung zum Mandatskonto (#1899): Die Anfrage stößt sie an, zugestellt wird sie immer als Auftrag
+    assert "session.mandatskonto" in mail.ALWAYS_QUEUED
+    bei_aktiv = [weg for weg in k3c["bei_aktiv"] if weg != "apps/session/services/mandatskonten.py::versenden"]
     # Ziel von K3c (≤ 20) mit allen Abonnements auf aktiv erreicht; Ratchet: nur senken
-    assert len(k3c["bei_aktiv"]) <= 13, "K3c mit allen Abonnements auf aktiv"
+    assert len(bei_aktiv) <= 13, "K3c mit allen Abonnements auf aktiv"
 
 
 def test_alle_statischen_kennzahlen_haben_einen_wert(stand: dict[str, Any]) -> None:
