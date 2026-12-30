@@ -11,7 +11,9 @@ Geschrieben wird nur über Befehle (Issue #1589): Die Views lesen ihr Formular u
 und protokollieren tun die Fachfunktionen, für die Oberfläche wie für die Schnittstelle.
 """
 
+import contextlib
 import logging
+from typing import Any
 
 from django.contrib import messages
 from django.contrib.auth import login
@@ -24,6 +26,7 @@ from django.views.generic import (
     TemplateView,
 )
 
+from apps.accounts import known_device, leerlauf
 from apps.accounts.services import SessionService
 from apps.common.feldverschluesselung import mit_adresse, sortiert
 from apps.common.params import uuid_param
@@ -81,6 +84,7 @@ class SettingsView(SessionViewMixin, TemplateView):
         context = super().get_context_data(**kwargs)
         if not self.has_permission("manage_settings"):
             return context
+        context["leerlauf_auswahl"] = leerlauf.AUSWAHL
         context["reminder_config"] = self.session_tenant.reminder_config()
         context["rsvp_reason_choices"] = SessionTenant.RSVP_REASON_CHOICES
         context["rsvp_audience_choices"] = SessionTenant.RSVP_AUDIENCE_CHOICES
@@ -152,7 +156,7 @@ class ReminderSettingsView(SessionViewMixin, View):
 
 
 class TwoFactorPolicyView(SessionViewMixin, View):
-    """Zwei-Faktor-Pflicht für alle Nutzer des Mandanten ein- oder ausschalten.
+    """Zwei-Faktor-Pflicht für alle Nutzer und Leerlauf-Grenze für die Verwaltung (apps/accounts/leerlauf.py).
 
     Administratoren sowie Nutzer mit Benutzer- oder Einstellungsrechten sind
     unabhängig davon immer verpflichtet (apps/accounts/two_factor_policy.py).
@@ -163,9 +167,15 @@ class TwoFactorPolicyView(SessionViewMixin, View):
 
     def post(self, request, tenant_slug):
         required = request.POST.get("require_2fa") == "1"
-        ergebnis = ausfuehren(request, einstellungen.ZWEI_FAKTOR, {"required": required})
+        inhalt: dict[str, Any] = {"required": required}
+        leerlauf_gewaehlt = "admin_idle_minutes" in request.POST
+        with contextlib.suppress(KeyError, ValueError):
+            inhalt["admin_idle_minutes"] = int(request.POST["admin_idle_minutes"])
+        ergebnis = ausfuehren(request, einstellungen.ZWEI_FAKTOR, inhalt)
         if not ergebnis.ok:
             messages.error(request, ergebnis.meldung)
+        elif leerlauf_gewaehlt:
+            messages.success(request, "Gespeichert. Die Grenze gilt spätestens in fünf Minuten für alle Angemeldeten.")
         elif required:
             messages.success(
                 request,
@@ -692,7 +702,9 @@ class InvitationAcceptView(View):
             messages.error(request, ergebnis.meldung)
             return redirect("session:invitation_accept", token=token)
         messages.success(request, f"Willkommen im Sitzungsdienst von {invitation.tenant.name}.")
-        return redirect("session:dashboard", tenant_slug=invitation.tenant.slug)
+        # Diesen Browser kennt das Konto damit (Mail bei neuem Gerät, Issue #1885)
+        antwort = redirect("session:dashboard", tenant_slug=invitation.tenant.slug)
+        return known_device.remember(request, antwort, request.user.email)
 
     def _konto_anlegen(self, request, token, invitation):
         """Konto für die Adresse der Einladung anlegen und anmelden; ``None`` bei Erfolg, sonst die Antwort."""

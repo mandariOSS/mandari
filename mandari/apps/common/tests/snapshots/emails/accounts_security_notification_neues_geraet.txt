@@ -1,0 +1,22 @@
+
+Sicherheitshinweis: Anmeldung an einem neuen Gerät
+
+Hallo Pat Beispiel,
+
+Mit deinem Konto hat sich jemand in einem Browser angemeldet, den wir noch nicht kennen.
+
+Zeitpunkt: 14.09.2026, 18:30 Uhr
+Gerät: Windows PC
+IP-Adresse: 198.51.100.7
+
+Warst du das? Dann ist nichts weiter zu tun.
+
+Warst du es nicht? Dann kennt vermutlich jemand dein Passwort. Beende jetzt alle Sitzungen und lege ein neues fest („Das war ich nicht“, der Link gilt sieben Tage):
+
+https://mandari.example/accounts/nicht-ich/beispiel/
+
+Mit freundlichen Grüßen,
+Das Mandari-Team
+
+E-Mails bei neuen Geräten abstellen: https://mandari.example/accounts/sicherheitsschluessel/#mail-neues-geraet
+

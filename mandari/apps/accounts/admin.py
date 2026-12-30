@@ -22,7 +22,12 @@ from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth.forms import UserChangeForm, UserCreationForm
 from unfold.admin import ModelAdmin
 
-from apps.common.admin_mixins import GeheimtextNichtSortierbarMixin, ImmutableAdminMixin, ReadOnlyAdminMixin
+from apps.common.admin_mixins import (
+    BestaetigungAdminMixin,
+    GeheimtextNichtSortierbarMixin,
+    ImmutableAdminMixin,
+    ReadOnlyAdminMixin,
+)
 
 from .models import LoginAttempt, OAuthTokenUse, SecurityAuditLog, User
 
@@ -50,7 +55,7 @@ class GDPRUserChangeForm(UserChangeForm):
 
 
 @admin.register(User)
-class UserAdmin(GeheimtextNichtSortierbarMixin, BaseUserAdmin, ModelAdmin):
+class UserAdmin(BestaetigungAdminMixin, GeheimtextNichtSortierbarMixin, BaseUserAdmin, ModelAdmin):
     """
     DSGVO-konformer User-Admin.
 
@@ -69,6 +74,11 @@ class UserAdmin(GeheimtextNichtSortierbarMixin, BaseUserAdmin, ModelAdmin):
 
     form = GDPRUserChangeForm
     add_form = GDPRUserCreationForm
+
+    def user_change_password(self, request, id, form_url=""):
+        """Passwort eines Kontos setzen: wie Speichern nur nach frischer Anmeldung oder Bestätigung (#1885)."""
+        self._bestaetigen(request, loeschen=False)
+        return super().user_change_password(request, id, form_url)
 
     # Liste zeigt nur minimale Infos
     list_display = (

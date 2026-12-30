@@ -17,7 +17,7 @@ from unfold.admin import ModelAdmin
 
 from apps.accounts.models import User
 from apps.common.admin import anbieter_auswahl_mit_freigabe, pruefe_ki_endpunkt, pruefe_ki_schluessel
-from apps.common.admin_mixins import GeheimtextNichtSortierbarMixin
+from apps.common.admin_mixins import BestaetigungAdminMixin, GeheimtextNichtSortierbarMixin
 
 from .models import (
     Membership,
@@ -185,7 +185,7 @@ class OrganizationAdminForm(forms.ModelForm):
 
 
 @admin.register(Organization)
-class OrganizationAdmin(ModelAdmin):
+class OrganizationAdmin(BestaetigungAdminMixin, ModelAdmin):
     """
     Admin for Work organizations (political parties, factions).
 
@@ -195,6 +195,8 @@ class OrganizationAdmin(ModelAdmin):
     - For new organizations, create the org first, then add members via
       Work portal, then return here to set the owner
     """
+
+    bestaetigung_nur_loeschen = True
 
     form = OrganizationAdminForm
 
@@ -343,6 +345,7 @@ class OrganizationAdmin(ModelAdmin):
                 "fields": (
                     "settings",
                     "require_2fa",
+                    "admin_idle_minutes",
                     "papierkorb_tage",
                     "papierkorb_frist_seit",
                     "is_active",
@@ -405,7 +408,7 @@ class PermissionAdmin(ModelAdmin):
 
 
 @admin.register(Role)
-class RoleAdmin(GeheimtextNichtSortierbarMixin, ModelAdmin):
+class RoleAdmin(BestaetigungAdminMixin, GeheimtextNichtSortierbarMixin, ModelAdmin):
     """Admin for Work roles."""
 
     list_display = [
@@ -446,7 +449,7 @@ class RoleAdmin(GeheimtextNichtSortierbarMixin, ModelAdmin):
 
 
 @admin.register(Membership)
-class MembershipAdmin(ModelAdmin):
+class MembershipAdmin(BestaetigungAdminMixin, ModelAdmin):
     """
     Admin for organization memberships.
 

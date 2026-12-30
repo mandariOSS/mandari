@@ -81,6 +81,27 @@ def zweitfaktor_gruende(user: Any, sitzung: Any = None) -> list[str]:
     return gruende
 
 
+def leerlauf_minuten(user: Any) -> list[int]:
+    """
+    Leerlauf-Grenzen der Mandanten, die das Konto verwaltet (``apps.accounts.leerlauf``, Issue #1885): dieselben Rechte
+    wie bei der Zwei-Faktor-Pflicht. Leitstellen sehen mehrere Mandanten und haben den Standard von Session.
+    """
+    from apps.accounts.leerlauf import STANDARD_SESSION
+
+    from .models import SessionTenantGroupMembership, SessionUser
+    from .rechte.rollen import rolle_mit_recht_q
+
+    grenzen = list(
+        SessionUser.objects.filter(user=user, is_active=True, tenant__is_active=True)
+        .filter(rolle_mit_recht_q(*ZWEITFAKTOR_RECHTE))
+        .values_list("tenant__admin_idle_minutes", flat=True)
+        .distinct()
+    )
+    if SessionTenantGroupMembership.objects.filter(user=user, is_active=True, group__is_active=True).exists():
+        grenzen.append(STANDARD_SESSION)
+    return grenzen
+
+
 def anmeldeereignis(event: str, request: Any, user: Any, reason: str) -> bool:
     """
     Anmeldeereignis im Protokoll jedes aktiven Mandanten des Kontos (``SessionAuditLog``, Objekt ist der
@@ -164,6 +185,7 @@ def anmelden() -> None:
             zugang=zugang,
             offene_einladung=offene_einladung,
             zweitfaktor_gruende=zweitfaktor_gruende,
+            leerlauf_minuten=leerlauf_minuten,
             anmeldeereignis=anmeldeereignis,
             anmeldedienste=anmeldedienste,
             passwort_setzen_erlaubt=passwort_setzen_erlaubt,

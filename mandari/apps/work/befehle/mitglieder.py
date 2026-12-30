@@ -88,7 +88,7 @@ def fachgebiete_zuordnen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(mitglied)
 
 
-@befehl(ROLLEN, recht=SEITE, nur_person=True)
+@befehl(ROLLEN, recht=SEITE, nur_person=True, bestaetigung=True)
 def rollen_zuordnen(kontext: Kontext) -> HandlerResult:
     """Rollen zuordnen (keine Rechteausweitung, mindestens ein Administrator); die Liste ersetzt die bisherige."""
     mitglied = _mitglied(kontext, aktion=("members.manage_roles", KEINE_ROLLEN))
@@ -97,7 +97,7 @@ def rollen_zuordnen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(mitglied)
 
 
-@befehl(EINZELRECHTE, recht=SEITE, nur_person=True)
+@befehl(EINZELRECHTE, recht=SEITE, nur_person=True, bestaetigung=True)
 def einzelrechte_aendern(kontext: Kontext) -> HandlerResult:
     """Zusätzliche und verweigerte Einzelrechte (nur Administratoren); beide Listen ersetzen die bisherigen."""
     mitglied = _mitglied(kontext)
@@ -160,7 +160,7 @@ def loeschung_zuruecknehmen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(mitglied)
 
 
-@befehl(EIGENTUEMER, recht=SEITE, nur_person=True)
+@befehl(EIGENTUEMER, recht=SEITE, nur_person=True, bestaetigung=True)
 def eigentuemer_uebertragen(kontext: Kontext) -> HandlerResult:
     """Eigentümerschaft auf ein aktives Mitglied übertragen (nur durch den Eigentümer)."""
     mitglied = _mitglied(kontext)

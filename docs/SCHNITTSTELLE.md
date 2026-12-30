@@ -112,7 +112,9 @@ Content-Type: application/json
 - **Anmeldung:** Access-Token des OpenID-Connect-Anbieters im Namen einer Person mit dem Scope des Bereichs. Ein
   ungültiges Token ergibt 401 und fällt nie auf die Browser-Sitzung zurück; Dienst-Tokens 403, fehlender Scope 403 mit
   `error="insufficient_scope"`. Ohne `Authorization` gilt die Browser-Sitzung der eigenen Oberfläche, dann mit
-  CSRF-Token (`X-CSRFToken`). Höchstens 120 Befehle je Person und Minute (429 mit `Retry-After`).
+  CSRF-Token (`X-CSRFToken`). Höchstens 120 Befehle je Person und Minute (429 mit `Retry-After`). Heikle Befehle
+  (Rollen, Zugänge, Sicherheit, Datenexport) verlangen mit der Browser-Sitzung eine Anmeldung oder Bestätigung der
+  letzten 15 Minuten, sonst 403 `bestaetigung-noetig` (`docs/ACCOUNT_SECURITY.md`); mit Access-Token nicht.
 - **Rechte** prüft der Handler mit dem Rechtemodell des Moduls, wie in der Oberfläche. In Session braucht eine Anwendung
   dazu das Recht „API-Zugang“ der Person im Mandanten; mit der Browser-Sitzung nicht.
 - **Antworten:** `201` mit der Quittung (`command`, `version`, `reference`, `received_at`, `content_hash`,

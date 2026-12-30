@@ -19,7 +19,7 @@ wie bisher (bio, show_email, show_phone, preferred_contact, contact_signal). Kon
     {% csrf_token %}
     {% idempotenzschluessel %}
     <c-rahmen.abschnitt titel="Über mich" titel_id="sichtbarkeit-bio">
-        <c-form.textarea name="bio" id="sichtbarkeit-bio-text" rows="3" maxlength="500" value="{{ bio }}" class="mt-3" dicht
+        <c-form.textarea name="bio" id="sichtbarkeit-bio-text" label="Kurze Vorstellung" rows="3" maxlength="500" value="{{ bio }}" class="mt-3" dicht
                          placeholder="z. B. Zuständig für Verkehr und Mobilität, Mitglied im Planungsausschuss"
                          help="Erscheint im Team-Verzeichnis, höchstens 500 Zeichen." />
     </c-rahmen.abschnitt>

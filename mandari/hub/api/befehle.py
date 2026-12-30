@@ -30,6 +30,8 @@ Reihenfolge der Prüfungen und Probleme (RFC 9457):
 5. ``Idempotency-Key`` und Inhalt (``hub.commands.http.command_from_request``), dann der Dispatcher mit seinen
    Prüfungen (Vertrag 422, Rechte 403, Objekt 404, fachliche Konflikte 409). Ein Befehl mit Dateien kommt als
    ``multipart/form-data`` mit dem Inhalt im Teil ``body`` und je Datei einem Teil ``attachment``.
+6. Mit Browser-Sitzung brauchen heikle Befehle (Rollen, Zugänge, Sicherheit) eine frische Anmeldung oder Bestätigung
+   der Person, sonst 403 (``bestaetigung-noetig``, Issue #1885).
 
 Erfolg: ``201`` mit der Quittung, eine Wiederholung mit demselben Schlüssel erhält dieselbe.
 """
@@ -44,10 +46,11 @@ from django.middleware.csrf import CsrfViewMiddleware
 from django.urls import path
 from django.views.decorators.csrf import csrf_exempt
 
+from apps.accounts import bestaetigung
 from apps.accounts.oidc import access as oidc_access
 from apps.accounts.oidc import bindings
 from hub.commands import CommandError, Exposure, Problem, get_dispatcher, tenant_area
-from hub.commands.channel import OBERFLAECHE, SCHNITTSTELLE, Channel, channel
+from hub.commands.channel import OBERFLAECHE, SCHNITTSTELLE, Channel, braucht_bestaetigung, channel
 from hub.commands.dispatcher import UNKNOWN_COMMAND
 from hub.commands.http import POST_ONLY, command_from_request, problem_for, read_form, receipt_response
 
@@ -66,6 +69,9 @@ TOKEN_INVALID: Final = "Das Zugriffstoken ist ungültig, abgelaufen oder widerru
 PERSON_REQUIRED: Final = "Befehle nehmen nur Tokens im Namen einer Person an, keine Dienst-Tokens."
 SCOPE_MISSING: Final = "Dem Zugriffstoken fehlt ein Scope, der diesen Befehl erlaubt."
 CSRF_FAILED: Final = "CSRF-Prüfung fehlgeschlagen: Anfragen mit der Sitzung der Oberfläche brauchen das CSRF-Token."
+CONFIRMATION_REQUIRED: Final = (
+    "Dieser Schritt braucht eine erneute Bestätigung: unter /accounts/bestaetigen/ Passwort oder Code eingeben."
+)
 RATE_LIMITED: Final = "Zu viele Anfragen. Bitte in einer Minute erneut versuchen."
 TENANT_UNKNOWN: Final = "Der Mandant ist nicht bekannt oder deaktiviert."
 APPLICATION_RATE_LIMITED: Final = "Die Anwendung hat ihre Anfragen dieser Minute verbraucht."
@@ -103,6 +109,8 @@ def command_view(request: HttpRequest, area: str, tenant: str, name: str, versio
         tenant_ref = _tenant_ref(area, tenant)
         _check_owner(owner, tenant_ref)
         command = command_from_request(request, name, version, tenant_ref=tenant_ref, actor_ref=actor)
+        if way.kind == OBERFLAECHE and braucht_bestaetigung(name, command.body) and bestaetigung.noetig(request):
+            raise CommandError.of(403, "bestaetigung-noetig", CONFIRMATION_REQUIRED)
         with channel(way):
             receipt = get_dispatcher().dispatch(command)
     except _RefusedError as exc:

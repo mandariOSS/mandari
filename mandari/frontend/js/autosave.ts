@@ -61,6 +61,10 @@ const ANMELDUNG_ABGELAUFEN =
   'Nicht gespeichert: Ihre Anmeldung ist abgelaufen. Bitte in einem neuen Tab anmelden, ihn dann schließen und hier weiterarbeiten. Ihre Eingabe wird danach automatisch gespeichert.'
 const ZWEITER_FAKTOR =
   'Nicht gespeichert: Ihr Konto muss zuerst einen zweiten Faktor einrichten. Bitte in einem neuen Tab erledigen, ihn dann schließen und hier weiterarbeiten. Ihre Eingabe wird danach automatisch gespeichert.'
+/** Heikle Einstellungen verlangen Passwort bzw. zweiten Faktor, wenn die letzte Bestätigung zu lange her ist (#1885) */
+const BESTAETIGUNGSSEITE = '/accounts/bestaetigen/'
+const BESTAETIGUNG_NOETIG =
+  'Nicht gespeichert: Diese Änderung braucht eine Bestätigung. Bitte in einem neuen Tab bestätigen, ihn dann schließen und hier weiterarbeiten. Ihre Eingabe wird danach automatisch gespeichert.'
 const VORUEBERGEHEND = new Set([408, 425, 429, 502, 503, 504])
 
 /** Nur Ziele derselben Herkunft (sonst die Anmeldeseite) */
@@ -108,6 +112,9 @@ function fehler(art: AutosaveArt, meldung: string, ziel = '', zielText = ''): Au
 /** `null`, wenn gespeichert; sonst Grund und Erklärung */
 export function bewerteAutosave(antwort: AutosaveAntwort): AutosaveFehler | null {
   const { status, herkunft } = antwort
+  if (antwort.umleitung && pfad(antwort.umleitung, herkunft) === BESTAETIGUNGSSEITE) {
+    return fehler('anmeldung', BESTAETIGUNG_NOETIG, sicheresZiel(antwort.umleitung, herkunft), 'Bestätigen')
+  }
   if (antwort.umleitung) {
     return fehler('anmeldung', ZWEITER_FAKTOR, sicheresZiel(antwort.umleitung, herkunft), 'Zweiten Faktor einrichten')
   }

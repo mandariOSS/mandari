@@ -16,8 +16,10 @@ Eine Einladung annehmen kann nur, wer noch nicht Mitglied ist; der Befehl gilt d
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any, Final
 
+from apps.common.params import uuid_param
 from hub.commands import CommandError, HandlerResult
 
 from ..organization import selectors, services
@@ -77,7 +79,13 @@ def _offene_anfrage(kontext: Kontext) -> Any:
     return kontext.hole(anfragen, kontext.inhalt["membership"], meldung=ANFRAGE_UNBEKANNT)
 
 
-@befehl(EINLADEN, recht="members.invite", nur_person=True)
+def _mit_verwaltungsrechten(inhalt: Mapping[str, Any]) -> bool:
+    """Bekommt die eingeladene Person Rechte, mit denen sie die Organisation verwaltet? Das ist ein heikler Schritt."""
+    kennungen = [kennung for kennung in map(uuid_param, map(str, inhalt.get("roles", ()))) if kennung]
+    return bool(kennungen) and selectors.verwaltende_rollen(kennungen).exists()
+
+
+@befehl(EINLADEN, recht="members.invite", nur_person=True, bestaetigung=_mit_verwaltungsrechten)
 def einladen(kontext: Kontext) -> HandlerResult:
     """
     Mitglied per Mail einladen. Hat die Adresse schon eine deaktivierte Mitgliedschaft, wird sie reaktiviert bzw. eine

@@ -1,0 +1,21 @@
+{% comment %}
+Leerlauf-Grenze für Verwaltungsrollen (Issue #1885): Dialog der offenen Seite, gesteuert von frontend/js/aktiv.ts. Nur
+für Konten mit Grenze (request.leerlauf_minuten setzt LeerlaufMiddleware). Erst der Hinweis zwei Minuten vorher, nach
+dem Abmelden der zweite Teil mit undurchsichtigem Hintergrund, damit der Inhalt der Seite nicht stehen bleibt.
+{% endcomment %}
+{% if request.leerlauf_minuten and request.user.is_authenticated %}
+<dialog data-leerlauf data-url="{% url 'accounts:aktiv' %}" data-konto="{{ request.user.pk }}" data-rest="{{ request.leerlauf_minuten }}"
+        aria-labelledby="leerlauf-titel" aria-describedby="leerlauf-text" data-ueberlagerung
+        class="m-auto w-[calc(100%-2rem)] max-w-sm rounded-lg border border-border bg-background p-6 text-foreground shadow-lg backdrop:bg-black/50 data-abgemeldet:backdrop:bg-background">
+    <div data-leerlauf-teil="warnung">
+        <h2 id="leerlauf-titel" class="text-lg font-semibold">Noch da?</h2>
+        <p id="leerlauf-text" class="mt-2 text-sm text-muted-foreground">Ohne Eingabe endet die Anmeldung in zwei Minuten.</p>
+        <c-ui.button class="mt-4" data-leerlauf-bleiben immer="1">Angemeldet bleiben</c-ui.button>
+    </div>
+    <div data-leerlauf-teil="ende" hidden>
+        <h2 class="text-lg font-semibold">Abgemeldet</h2>
+        <p class="mt-2 text-sm text-muted-foreground">Hier hat längere Zeit niemand etwas eingegeben. Nach der Anmeldung in einem neuen Tab geht es auf dieser Seite weiter, Eingaben bleiben erhalten.</p>
+        <c-ui.button href="{% url 'accounts:login' %}" target="_blank" rel="noopener" class="mt-4" immer="1">In neuem Tab anmelden</c-ui.button>
+    </div>
+</dialog>
+{% endif %}

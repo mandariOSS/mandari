@@ -36,6 +36,8 @@ def test_seite_laedt_organisation_und_rechte_einmal(
 ) -> None:
     client = client_for(make_member(org, ["dashboard.view"], email="einmal@example.org").user)
     adresse = reverse("work:dashboard", kwargs={"org_slug": org.slug})
+    # Die Leerlauf-Grenze liest die Rechte alle fünf Minuten selbst (apps.accounts.leerlauf), hier vorweg
+    client.get(reverse("accounts:aktiv"))
     with CaptureQueriesContext(connection) as abfragen:
         assert client.get(adresse).status_code == 200
 

@@ -39,7 +39,7 @@ EXPORT_UNBEKANNT: Final = "Der Export ist nicht bekannt."
 EXPORT_LAEUFT: Final = "export-laeuft"
 
 
-@befehl(EXPORT, recht=RECHT, auslauf=True, nur_person=True)
+@befehl(EXPORT, recht=RECHT, auslauf=True, nur_person=True, bestaetigung=True)
 def export(kontext: Kontext) -> HandlerResult:
     """Export der eigenen Daten anstoßen; die Quittung nennt die Kennung des Exports. Läuft einer, 409."""
     try:

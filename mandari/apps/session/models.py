@@ -30,6 +30,7 @@ from django.db import models
 from django.utils import timezone
 from django.utils.text import slugify
 
+from apps.accounts import leerlauf
 from apps.common.dateiverschluesselung import VerschluesseltesDateifeld, Zufallsname
 from apps.common.encryption import (
     EncryptedTextField,
@@ -530,6 +531,13 @@ class SessionTenant(models.Model):
         default=False,
         verbose_name="2FA für alle Nutzer erforderlich",
         help_text="Alle Session-Nutzer dieses Mandanten müssen einen zweiten Faktor einrichten",
+    )
+    admin_idle_minutes = models.PositiveIntegerField(
+        default=leerlauf.STANDARD_SESSION,
+        db_default=leerlauf.STANDARD_SESSION,
+        choices=leerlauf.AUSWAHL,
+        verbose_name="Verwaltung abmelden nach",
+        help_text="So lange ohne Eingabe bleiben Nutzer mit Verwaltungsrechten angemeldet (Issue #1885)",
     )
 
     # Ohne Wirkung seit 0.16 (#1773): Es gibt nur noch eine Oberfläche. Die Spalte bleibt bis 0.17 stehen, damit ein

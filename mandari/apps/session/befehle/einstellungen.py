@@ -104,18 +104,27 @@ def erinnerungen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(tenant)
 
 
-@befehl(ZWEI_FAKTOR, recht=RECHT, nur_person=True)
+@befehl(ZWEI_FAKTOR, recht=RECHT, nur_person=True, bestaetigung=True)
 def zwei_faktor(kontext: Kontext) -> HandlerResult:
-    """Zwei-Faktor-Pflicht für alle Personen; für Verwaltungsrechte gilt sie immer (``two_factor_policy``)."""
+    """
+    Zwei-Faktor-Pflicht für alle Personen; für Verwaltungsrechte gilt sie immer (``two_factor_policy``). Dazu die Zeit
+    ohne Eingabe, nach der Personen mit Verwaltungsrechten abgemeldet werden (``apps.accounts.leerlauf``).
+    """
     tenant = _mandant(kontext)
-    pflicht = bool(kontext.inhalt["required"])
-    if tenant.require_2fa == pflicht:
+    neu = {
+        "require_2fa": bool(kontext.inhalt["required"]),
+        "admin_idle_minutes": kontext.inhalt.get("admin_idle_minutes", tenant.admin_idle_minutes),
+    }
+    geaendert = {
+        feld: {"alt": getattr(tenant, feld), "neu": wert} for feld, wert in neu.items() if getattr(tenant, feld) != wert
+    }
+    if not geaendert:
         return kontext.quittung(tenant, status=UNVERAENDERT)
-    alt = tenant.require_2fa
-    tenant.require_2fa = pflicht
-    tenant.save(update_fields=["require_2fa", "updated_at"])
-    kontext.protokoll("update", tenant, require_2fa={"alt": alt, "neu": pflicht})
-    return kontext.quittung(tenant, status="eingeschaltet" if pflicht else "ausgeschaltet")
+    for feld, stand in geaendert.items():
+        setattr(tenant, feld, stand["neu"])
+    tenant.save(update_fields=[*geaendert, "updated_at"])
+    kontext.protokoll("update", tenant, **geaendert)
+    return kontext.quittung(tenant, status="eingeschaltet" if neu["require_2fa"] else "ausgeschaltet")
 
 
 @befehl(UMSETZUNGSSTAND, recht=RECHT)
@@ -267,7 +276,7 @@ def loeschlauf(kontext: Kontext) -> HandlerResult:
 # =============================================================================
 
 
-@befehl(ZUGANG_ANLEGEN, recht=RECHT, nur_person=True)
+@befehl(ZUGANG_ANLEGEN, recht=RECHT, nur_person=True, bestaetigung=True)
 def zugang_anlegen(kontext: Kontext) -> HandlerResult:
     """Einreichungs-Zugang mit dem Token des Aufrufers anlegen; gespeichert wird nur der Hash."""
     inhalt = kontext.inhalt
@@ -304,7 +313,7 @@ def zugang_zurueckziehen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(zugang, status="zurueckgezogen")
 
 
-@befehl(ZUGANG_ERNEUERN, recht=RECHT, nur_person=True)
+@befehl(ZUGANG_ERNEUERN, recht=RECHT, nur_person=True, bestaetigung=True)
 def zugang_erneuern(kontext: Kontext) -> HandlerResult:
     """
     Neues Token für denselben Zugang (Issue #542); das bisherige gilt sofort nicht mehr. Einreichungen bleiben dem Zugang
@@ -360,7 +369,7 @@ def _protokoll_zugang(kontext: Kontext, aktion: str, zugang: SessionAPIToken, **
 NUR_ADMINISTRATION: Final = "Rechte mit Geltungsbereich schaltet nur die Administration des Mandanten ein oder aus."
 
 
-@befehl(GELTUNGSBEREICH, recht="manage_users", nur_person=True)
+@befehl(GELTUNGSBEREICH, recht="manage_users", nur_person=True, bestaetigung=True)
 def geltungsbereich(kontext: Kontext) -> HandlerResult:
     """
     Schalter „Rechte mit Geltungsbereich“ (Issue #775): nur die Administration des Mandanten, mit Prüfprotokoll.

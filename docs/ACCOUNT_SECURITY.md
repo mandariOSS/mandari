@@ -1,10 +1,12 @@
-# Anmeldesicherheit: Zwei-Faktor-Pflicht, Sicherheitsschlüssel, Admin-Netze
+# Anmeldesicherheit: Zwei-Faktor-Pflicht, Bestätigung, Leerlauf, Sicherheitsschlüssel, Admin-Netze
 
 Implementierungsnotiz. Code: `apps/accounts/two_factor_policy.py`,
 `apps/accounts/middleware.py`, `apps/accounts/views.py` (`TwoFactorEnrollView`),
 `apps/accounts/webauthn_service.py`, `apps/accounts/views_webauthn.py`,
-`frontend/js/webauthn.ts`. Tests: `apps/accounts/tests/test_two_factor_policy.py`,
-`apps/accounts/tests/test_webauthn.py`.
+`frontend/js/webauthn.ts`, `apps/accounts/bestaetigung.py`, `apps/accounts/leerlauf.py`,
+`apps/accounts/neues_geraet.py`. Tests: `apps/accounts/tests/test_two_factor_policy.py`,
+`apps/accounts/tests/test_webauthn.py`, `test_bestaetigung.py`, `test_leerlauf.py`,
+`test_neues_geraet.py`.
 
 ## Wer einen zweiten Faktor verwenden muss
 
@@ -93,6 +95,56 @@ Faktor: ja/nein“ nur der Administration und Mitgliedern mit
   ihre Sitzung sofort und schließt mit 4440, wenn sie nicht mehr gilt; die übrigen
   Verbindungen (Bearbeiten, Vorbereitung, Protokollnotizen) tun das über ihre
   Gruppe je Person.
+
+## Erneute Bestätigung vor heiklen Schritten (Issue #1885)
+
+Eine offene Sitzung allein reicht für Schritte nicht, die anderen Zugang geben oder
+Daten herausgeben. Liegen Anmeldung und letzte Bestätigung länger als 15 Minuten zurück,
+fragt mandari nach dem Passwort oder dem Code der Authenticator-App. Danach läuft der
+Schritt mit den abgeschickten Angaben weiter, nichts muss neu eingegeben werden.
+
+| Bereich | Schritte |
+|---|---|
+| Rollen und Rechte | Rollen anlegen, ändern, löschen, zurücksetzen; Rollen und Einzelrechte vergeben; Eigentümerschaft übertragen; Einladungen mit einer Rolle, die verwalten darf |
+| Zugänge | API-Token, eigene Anwendungen und ihre Geheimnisse, Token der öffentlichen API, Kalendergeräte |
+| Sicherheit | Zwei-Faktor-Pflicht und Leerlauf-Grenze, Anmeldedienst, Ende-zu-Ende-Verschlüsselung |
+| Daten | Export der eigenen Daten (Art. 15 und 20 DSGVO) anlegen und herunterladen |
+| Eigenes Konto | zweiten Faktor einrichten (hat das Konto schon einen Sicherheitsschlüssel: neu anmelden) |
+| Django-Admin | Konten, Passwörter, Rollen, Mitgliedschaften und Anwendungen speichern oder löschen |
+
+- **Wo es steht:** am Befehl (`befehl(…, bestaetigung=True)` oder eine Funktion, die den
+  Inhalt prüft), in Ansichten `bestaetigung.verlangen(request)`, im Admin
+  `BestaetigungAdminMixin`. Die vollständige Liste prüft `test_bestaetigung.py`.
+- **Schnittstelle:** Gilt für Befehle mit Browser-Sitzung (403 `bestaetigung-noetig`).
+  Zugriffe mit Token brauchen keine Bestätigung; das Token hat die Person ausgestellt.
+- **Fünf falsche Eingaben** beenden die Sitzung. Die Versuche stehen im
+  Sicherheitsprotokoll und zählen in die Sperre je Konto.
+- Konten ohne Passwort und ohne App (Anmeldedienst, nur Passkey) melden sich neu an.
+- Einen Passkey hinzufügen verlangt weiter eine frische Anmeldung (siehe unten).
+
+## Abmelden ohne Eingabe (Issue #1885)
+
+Eine Sitzung gilt 30 Tage. Für Personen mit Zwei-Faktor-Pflicht über ihre Verwaltungsrechte
+endet sie früher, wenn niemand damit arbeitet:
+
+| Bereich | Grenze ab Werk | Einstellbar |
+|---|---|---|
+| Plattform-Administration | 2 Stunden | `PLATTFORM_LEERLAUF_MINUTEN` |
+| Session | 8 Stunden | Einstellungen › Anmeldesicherheit, 30 Minuten bis 7 Tage |
+| Work | 7 Tage | Mitglieder und Rechte › Anmeldesicherheit, 30 Minuten bis 7 Tage |
+
+Verwaltet jemand mehreres, gilt die kürzeste Grenze. Alle anderen Konten und gemeinsam
+genutzte Demo-Zugänge haben keine.
+
+- **Als Arbeit zählt** eine Seite aufrufen, ein Formular absenden sowie Tippen, Klicken und
+  Blättern auf einer offenen Seite. Abfragen im Hintergrund (Live-Stand, Meldungen) zählen
+  nicht.
+- **Zwei Minuten vorher** fragt die Seite „Noch da?“. Danach verdeckt ein Dialog den
+  Inhalt. Nach der Anmeldung in einem neuen Tab geht es auf der Seite weiter, Eingaben
+  bleiben erhalten.
+- Offene WebSocket-Verbindungen enden mit. Das Sicherheitsprotokoll nennt beim Abmelden den
+  Grund „leerlauf“.
+- Eine geänderte Grenze wirkt spätestens nach fünf Minuten.
 
 ## Anmeldung ohne Passwort (Issue #1923)
 
@@ -255,6 +307,9 @@ dahin bleibt das Passwort nutzbar.
 | `TWO_FACTOR_ENFORCEMENT` | `true` in Produktion, `false` bei `DEBUG` | Pflicht durchsetzen |
 | `TWO_FACTOR_EXEMPT_EMAIL_DOMAINS` | `demo.mandari.de` | Ausgenommene Domains für gemeinsam genutzte Demo-Zugänge ohne echte Daten; gilt nie für Plattform-Administration (Staff, Superuser). In Installationen ohne Demo-Zugänge leer setzen. |
 | `TWO_FACTOR_REQUIRE_SECURITY_KEY_FOR_SUPERUSERS` | `false` | Superuser nur mit Sicherheitsschlüssel |
+| `HEIKLE_SCHRITTE_BESTAETIGEN` | `true` in Produktion, `false` bei `DEBUG` | Vor heiklen Schritten Passwort oder Code verlangen |
+| `LEERLAUF_ABMELDEN` | `true` in Produktion, `false` bei `DEBUG` | Personen mit Verwaltungsrechten ohne Eingabe abmelden |
+| `PLATTFORM_LEERLAUF_MINUTEN` | `120` | Grenze für die Plattform-Administration (Staff, Superuser) |
 | `WEBAUTHN_RP_ID` | `MAIN_DOMAIN` | Relying-Party-ID (Hauptdomain ohne Port) |
 | `WEBAUTHN_RP_NAME` | `mandari` | Anzeigename im Browser-Dialog |
 | `LOGIN_LINK_ENABLED` | `false` | Anmeldelink per E-Mail anbieten (ersetzt das Passwort, nie den zweiten Faktor). Aus, bis er das Passwort ablöst |
@@ -294,9 +349,24 @@ neue sind markiert und gelten mit dem Anzeigen als gelesen.
 | Passwort im Profil geändert oder über den Link zurückgesetzt | ja | ja |
 | Zweiter Faktor eingerichtet, abgeschaltet oder per `reset_two_factor` zurückgesetzt | ja | ja |
 | Sicherheitsschlüssel/Passkey hinzugefügt oder entfernt | ja | ja |
+| Anmeldung an einem neuen Gerät | ja | ja, abstellbar |
 | Sitzung(en) im Profil beendet | ja | nein |
 
 Die Mail geht nach dem Commit über die SMTP-Konfiguration der Plattform an die Adresse des
 Kontos und nennt Zeitpunkt, Gerät und IP-Adresse der auslösenden Anfrage sowie den Weg zum
 Zurücksetzen des Passworts. Scheitert der Versand, bleibt die Änderung wirksam; der Hinweis
 bleibt mit „nicht per E-Mail gemeldet“ stehen (`email_sent`).
+
+**Neues Gerät** (`apps/accounts/neues_geraet.py`, Issue #1885) ist ein Browser ohne das Cookie
+`mandari_geraet`, das mandari nach jeder abgeschlossenen Anmeldung setzt (180 Tage, bis zu fünf
+Konten je Browser). Die erste Anmeldung eines Kontos, gemeinsam genutzte Demo-Zugänge und die
+Anmeldung über den Anmeldedienst einer Verwaltung melden nichts; dasselbe Gerät ohne Cookie
+(privates Fenster) meldet sich höchstens einmal am Tag. Abstellen lässt sich die Mail unter
+Profil › Sicherheit in Work und unter `/accounts/sicherheitsschluessel/`.
+
+Der Knopf „Das war ich nicht“ in der Mail führt auf eine Seite, die erst auf Knopfdruck etwas
+tut. Dann enden alle Sitzungen und verbundenen Anwendungen, das bisherige Passwort gilt nicht
+mehr, und die Person legt ein neues fest. Passkeys, die seit der gemeldeten Anmeldung
+dazukamen, melden nicht mehr allein an. Zweite Faktoren bleiben: Wer nur das Postfach hat,
+soll darüber keinen loswerden. Einen fremden Faktor entfernt `reset_two_factor`. Der Link gilt
+sieben Tage und nur bis zum nächsten Passwortwechsel.
