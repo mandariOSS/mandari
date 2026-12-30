@@ -234,6 +234,7 @@ def top_kontext(
         "verlauf": sitzung.beratungsverlauf(item, meeting.organization)
         if sitzung.darf_beratungsverlauf_sehen(membership)
         else [],
+        "stand": sitzung.stand_der_vorlage(item),
         "herkunft": sitzung.herkunft(item, membership),
         "beschreibung": cast(Any, item).get_description_decrypted() or "",
         "notizen_html": safe_editor_html(notizen),

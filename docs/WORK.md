@@ -602,6 +602,31 @@ Fraktionssitzung selbst sehen darf; nichtöffentliche TOPs fehlen für alle, die
 
 Von selbst ändert Work die Position nicht. Code: `apps/work/faction/rueckfluss.py`, `apps/work/meetings/verlauf.py`.
 
+### Weg der Vorlage
+
+Recherche (Seite des Vorgangs), Sitzungsvorbereitung (Reiter „Beratungsverlauf“), Fraktionssitzung (Kopf des TOPs) und
+Schnittstelle lesen den Weg einer Vorlage aus einer Quelle, `apps/work/ris/weg.py` (#1855). Der Stand-Satz ist überall
+derselbe wie im Bürgerportal (`insight_core.services.paper_status`, Ergänzung aus `vorgang_weg`). Die Stationen, in
+zeitlicher Reihenfolge:
+
+| Station | Quelle | Was sie zeigt |
+|---|---|---|
+| Eingebracht | RIS, eigenes Dokument | Datum, Art, antragstellende Fraktionen; das eigene Dokument mit seinem Stand, wenn die Vorlage daraus entstand |
+| Beratung | Beratungsfolge, sonst die Sitzung des TOPs | Gremium, TOP, Rolle, Ergebnis; Position mit Begründung, Rede und Abweichung |
+| Fraktionssitzung | Work | TOP, Beschluss, Notizen, soweit die Person sie sehen darf |
+| Neue Fassung | Folgevorlage oder Datei („Ergänzung“, „Austauschseite“) | dass sich eine frühere Position auf die alte Fassung bezieht |
+| Verbundene Vorlage, Bericht der Verwaltung | RIS | Titel und Verweis, Wortlaut des Berichts |
+| Als Nächstes | – | dass kein Termin bekannt ist, solange die Sache offen ist |
+
+Hat das Gremium nicht in der Sache entschieden, steht das als Wort am Datum: vertagt, verwiesen, abgesetzt oder
+zurückgezogen (`paper_status.verfahren`). Beraten mehrere Gremien am selben Tag in derselben Rolle, nennt der Stand-Satz
+auch die übrigen. Ein Punkt am Reiter meldet einen wartenden Vorschlag, ein abweichendes Ergebnis oder eine Beratung,
+die seit dem letzten Öffnen dazugekommen ist; der geöffnete Reiter frischt sich auf, wenn das RIS etwas Neues meldet.
+
+Schnittstelle: `GET /api/mandari/v1/work/<organisation>/vorlagen/<vorlage>/beratungsverlauf/` mit `work:lesen` und dem
+Recht „Sitzungen vorbereiten“. Nichtöffentliche Beratungen stehen dort ohne Ergebnis und Position, nichtöffentliche TOPs
+der Fraktion fehlen.
+
 ### Durchlauf einer Vorlage
 
 Zwischen Vorschlag und Ergebnis führen vier Abläufe die Vorlage weiter (#1839). Jeder lässt sich unter Einstellungen ›

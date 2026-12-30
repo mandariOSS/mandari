@@ -26,6 +26,10 @@ Scope ``work:schreiben``). Gelesen wird hier, unter demselben Präfix:
 - ``GET …/{organisation}/termine/`` und ``…/termine/{id}/``: eigene Termine der Organisation, die die Person sehen
   darf (``termine.sichtbare``, Recht „Öffentliche Sitzungen anzeigen“ wie der Kalender), mit ihrer Antwort auf die
   Einladung; die verknüpfte Fraktionssitzung nur, wenn sie die Person sehen darf.
+- ``GET …/{organisation}/vorlagen/{id}/beratungsverlauf/``: der Weg einer Vorlage des Ratsinformationssystems mit
+  Stand-Satz, Beratungen, neuen Fassungen und der Spur der Organisation (``ris.weg``, Recht „Sitzungen vorbereiten“ wie
+  der Reiter „Beratungsverlauf“, #1855). Nichtöffentliche Beratungen stehen ohne Ergebnis und Position da,
+  nichtöffentliche TOPs der Fraktion fehlen.
 
 Inhalte, die die Organisation auf dem Server verschlüsselt (#1695), kommen entschlüsselt wie in der Oberfläche.
 Ende-zu-Ende verschlüsselte Inhalte (#1697, Kommentare) gehören zu keiner Abfrage; der Server kann sie nicht lesen.
@@ -71,6 +75,7 @@ RECHT_ANTRAEGE: Final = "motions.view"
 RECHT_SITZUNGEN: Final = "faction.view_public"
 RECHT_TERMINE: Final = "meetings.view"
 RECHT_MITGLIEDER: Final = "members.view"
+RECHT_VORBEREITUNG: Final = "meetings.prepare"
 DEFAULT_LIMIT: Final = 50
 MAX_LIMIT: Final = 200
 #: Ab diesem ``offset`` gibt es keine Einträge mehr: PostgreSQL nimmt OFFSET als bigint, größere Zahlen gäben einen
@@ -187,6 +192,49 @@ def _mitgliedschaft(zugriff: oidc_access.OAuthAccess, kurzname: str, recht: str)
 # ---------------------------------------------------------------------------
 # Schemas
 # ---------------------------------------------------------------------------
+
+
+class WorkVerlaufPosition(Schema):
+    code: str = Field(description="for, against, abstain, amended, defer, … wie in der Vorbereitung")
+    text: str = Field(description="Position wie in der Oberfläche")
+    endgueltig: bool
+    begruendung: str
+    ergebnis: str = Field(description="Ergebnis der Beratung, das die Organisation festgehalten hat")
+    abweichend: bool = Field(description="Das Gremium hat anders entschieden, als die Organisation wollte")
+    rede: str = Field(description="Wer in der Sitzung redet, leer ohne Festlegung")
+
+
+class WorkVerlaufStation(Schema):
+    art: str = Field(
+        description="beratung, fraktion, fassung (neue Fassung, Ergänzung, Änderungsantrag), stammvorlage, "
+        "folgevorlage, antwort, bericht (der Verwaltung) oder luecke (was fehlt oder als Nächstes kommt)"
+    )
+    titel: str = Field(description="Gremium, Fraktionssitzung oder Art der verbundenen Vorlage")
+    datum: date | None
+    voraussichtlich: bool = Field(description="Das Datum ist geschätzt, das RIS nennt noch keine Sitzung")
+    zustand: str = Field(description="past, latest, upcoming, expected, cancelled, undated oder open")
+    sonderweg: str = Field(description="vertagt, verwiesen, abgesetzt oder zurückgezogen, sonst leer")
+    angaben: str = Field(description="Etwa „TOP 5.1, Entscheidung“")
+    ergebnis: str = Field(description="Ergebnis im Ratsinformationssystem, bei der Fraktion ihr Beschluss")
+    entscheidet: bool
+    oeffentlich: bool
+    hinweis: str
+    position: WorkVerlaufPosition | None
+    sitzung: UUID | None = Field(description="Sitzung im RIS-Bestand")
+    tagesordnungspunkt: UUID | None
+    vorlage: UUID | None = Field(description="Verbundene Vorlage im RIS-Bestand")
+
+
+class WorkBeratungsverlauf(Schema):
+    id: UUID
+    titel: str
+    nummer: str = Field(description="Vorlagen-Nr. im Ratsinformationssystem")
+    art: str
+    eingebracht_am: date | None
+    eingebracht_von: str = Field(description="Antragstellende Fraktionen laut Ratsinformationssystem")
+    stand: str = Field(description="Stand der Vorlage in einem Satz, derselbe wie in der Oberfläche")
+    stationen: list[WorkVerlaufStation] = Field(description="In zeitlicher Reihenfolge, ohne Termin am Ende")
+    web: str = Field(description="Vorgang in der Recherche von Work")
 
 
 class WorkRolle(Schema):
@@ -932,6 +980,76 @@ api.add_router("", router)
 # ---------------------------------------------------------------------------
 
 
+# --- Beratungsverlauf einer Vorlage --------------------------------------------------------------------------------
+
+
+def _station(station: Any) -> dict[str, Any]:
+    position = station.position
+    wann = _ortszeit(station.wann) if isinstance(station.wann, datetime) else station.wann
+    return {
+        "art": station.art,
+        "titel": station.titel,
+        "datum": wann.date() if isinstance(wann, datetime) else wann,
+        "voraussichtlich": station.voraussichtlich,
+        "zustand": station.zustand,
+        "sonderweg": station.sonderweg,
+        "angaben": station.detail,
+        "ergebnis": station.beratung.beschluss if station.beratung is not None else station.ergebnis,
+        "entscheidet": station.entscheidet,
+        "oeffentlich": station.oeffentlich,
+        "hinweis": station.hinweis,
+        "position": {
+            "code": position.code,
+            "text": position.label,
+            "endgueltig": position.endgueltig,
+            "begruendung": position.begruendung,
+            "ergebnis": position.ergebnis,
+            "abweichend": position.abweichend,
+            "rede": position.rede,
+        }
+        if position is not None
+        else None,
+        "sitzung": station.sitzung_id,
+        "tagesordnungspunkt": station.punkt_id,
+        "vorlage": station.vorlage_id,
+    }
+
+
+@router.get(
+    "/{organisation}/vorlagen/{vorlage}/beratungsverlauf/",
+    response=WorkBeratungsverlauf,
+    url_name="beratungsverlauf",
+    summary="Beratungsverlauf einer Vorlage",
+)
+def beratungsverlauf(request: HttpRequest, organisation: str, vorlage: UUID) -> dict[str, Any]:
+    from .meetings.selectors import organization_bodies
+    from .ris.selectors import paper_in_bodies
+    from .ris.weg import weg_der_vorlage
+
+    zugriff = _zugriff(request)
+    mitgliedschaft = _mitgliedschaft(zugriff, organisation, RECHT_VORBEREITUNG)
+    bodies = organization_bodies(mitgliedschaft.organization)
+    paper = paper_in_bodies(bodies, vorlage) if bodies is not None else None
+    if paper is None:
+        raise _nicht_gefunden()
+    weg = weg_der_vorlage(mitgliedschaft.organization, paper, membership=mitgliedschaft, nur_oeffentlich=True)
+    return {
+        "id": paper.pk,
+        "titel": paper.name or "Ohne Titel",
+        "nummer": paper.reference or "",
+        "art": paper.paper_type or "",
+        "eingebracht_am": paper.date,
+        "eingebracht_von": weg.eingebracht.von if weg.eingebracht is not None else "",
+        "stand": weg.stand,
+        "stationen": [_station(station) for station in weg.stationen],
+        "web": request.build_absolute_uri(
+            reverse(
+                "work:ris_paper_detail", kwargs={"org_slug": mitgliedschaft.organization.slug, "paper_id": paper.pk}
+            )
+        ),
+    }
+
+
 def beschreibung() -> Description:
     """Die Beschreibung, wie django-ninja sie erzeugt, mit dem Sicherheitsschema ``mandariOidc`` und den Scopes."""
     document: dict[str, Any] = copy.deepcopy(dict(api.get_openapi_schema(path_prefix="/api/mandari/v1/work")))
@@ -948,7 +1066,8 @@ BEREICH: Final = Area(
     title="Work",
     description=(
         "Abfragen von Work im Namen einer Person: ihre Organisationen mit Rollen und Rechten, Aufgaben, Anträge und "
-        "Anfragen, Fraktionssitzungen mit Tagesordnung und Termine, soweit sie sie sehen darf; nie Nichtöffentliches. "
+        "Anfragen, Fraktionssitzungen mit Tagesordnung, Termine und der Beratungsverlauf von Vorlagen, soweit sie sie "
+        "sehen darf; nie Nichtöffentliches. "
         f"Scope {catalog.WORK_LESEN}; geschrieben wird über die Befehle von Work ({catalog.WORK_SCHREIBEN})."
     ),
     entry="/api/mandari/v1/work/",

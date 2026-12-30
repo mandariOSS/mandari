@@ -10,7 +10,7 @@ Import übernimmt den Vorschlag. Rückfluss: Station im Beratungsverlauf mit der
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import timedelta
 from types import SimpleNamespace
 from typing import Any, cast
 
@@ -427,15 +427,11 @@ def test_verlauf_ohne_abgesagte_vorgeschlagene_und_fremde(beschlossen: SimpleNam
 
 
 def test_einsortieren_ohne_termin_ans_ende() -> None:
-    from apps.work.faction.rueckfluss import Fraktionsberatung
-    from apps.work.meetings import verlauf
+    from apps.work.ris import weg
 
     jetzt = timezone.now()
-
-    def beratung(wann: datetime) -> Fraktionsberatung:
-        return Fraktionsberatung(wann, "Fraktionssitzung", "1", False, "", "", "", "", "/")
-
-    zeiten = [verlauf._zeitpunkt(jetzt - timedelta(days=5)), verlauf._zeitpunkt(timezone.localdate(jetzt)), None]
-    stationen: list[dict[str, Any]] = [{"gremium": "A"}, {"gremium": "B"}, {"gremium": "C"}]
-    folge = verlauf._einsortieren(stationen, zeiten, [beratung(jetzt), beratung(jetzt + timedelta(days=3))])
-    assert [s["gremium"] for s in folge] == ["A", "Fraktionssitzung", "B", "Fraktionssitzung", "C"]
+    termine = {"A": jetzt - timedelta(days=5), "B": timezone.localdate(jetzt), "C": None}
+    stationen = [weg.Station(art=weg.BERATUNG, titel=titel, wann=wann) for titel, wann in termine.items()]
+    for wann in (jetzt, jetzt + timedelta(days=3)):
+        stationen.insert(weg._stelle(stationen, wann), weg.Station(art=weg.FRAKTION, titel="Fraktion", wann=wann))
+    assert [station.titel for station in stationen] == ["A", "Fraktion", "B", "Fraktion", "C"]

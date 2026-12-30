@@ -239,44 +239,34 @@ def _quelle(paper: Any) -> str:
 
 def vorgang(organization: Any, membership: Any, paper: Any) -> dict[str, Any]:
     """
-    Vorgang: Stand-Satz und Beratungsverlauf als Zeitstrahl (wie Insight), Dokumentzeilen, Angaben – und für die
+    Vorgang: Stand-Satz und Weg der Vorlage als Zeitstrahl (``weg``), Dokumentzeilen, Angaben – und für die
     Fraktion die Positionen je Beratung mit Begründung und Ergebnis (Übergabe-Infos), Notizen, Kommentare,
     Dokumente und der Weg in die Vorbereitung der nächsten bzw. letzten Beratung.
     """
-    from insight_core.services.paper_status import paper_status, timeline
+    from . import weg as wege
 
     erlaubt = basis(organization, membership)
-    jetzt = timezone.now()
-    verlauf = ris.consultation_history(paper)
-    status = paper_status(verlauf, jetzt)
-    zeitstrahl = timeline(verlauf, status, jetzt)
-    item_ids = [eintrag["agenda_item"].pk for eintrag in verlauf if eintrag["agenda_item"] is not None]
-    positionen: dict[uuid.UUID, fraktion.Position] = {}
+    weg = wege.weg_der_vorlage(organization, paper, membership=membership)
     notizen = kommentare = 0
     if erlaubt["darf_vorbereiten"]:
-        positionen = fraktion.positionen(organization, item_ids)
-        notizen = sum(fraktion.notizen_je_punkt(organization, item_ids).values())
+        notizen = sum(fraktion.notizen_je_punkt(organization, weg.punkte).values())
         kommentare = fraktion.kommentare_zur_vorlage(paper, membership)
-    for eintrag in zeitstrahl:
-        punkt = eintrag["agenda_item"]
-        eintrag["position"] = positionen.get(punkt.pk) if punkt is not None else None
-    bezug = status.upcoming or status.last
+    bezug = weg.status.upcoming or weg.status.last
     vorbereitung_url = ""
     if erlaubt["darf_vorbereiten"] and bezug is not None and bezug.get("meeting") is not None:
         vorbereitung_url = reverse(
             "work:meeting_prepare", kwargs={"org_slug": organization.slug, "meeting_id": bezug["meeting"].pk}
         )
-    federfuehrend = next((e for e in verlauf if e["authoritative"] and e["organization_name"]), None)
+    federfuehrend = next((e for e in weg.verlauf if e["authoritative"] and e["organization_name"]), None)
     dateien, gesperrt, rohdateien = _dateien(paper)
     orte = [o for o in (paper.locations or []) if isinstance(o, dict) and (o.get("name") or o.get("lat"))]
     return {
         **erlaubt,
-        "paper_status": status,
-        "zeitstrahl": zeitstrahl,
-        "uebergaben": [e for e in zeitstrahl if e["position"] is not None],
+        "weg": weg,
+        "stationen": [(station, wege.seite(organization, station)) for station in weg.stationen],
         "notizen": notizen,
         "kommentare": kommentare,
-        "dokumente": fraktion.dokumente_zu_vorlagen(organization, membership, [paper.pk]).get(paper.pk, []),
+        "dokumente": weg.dokumente,
         "vorbereitung_url": vorbereitung_url,
         "vorbereitung_datum": bezug["date"] if vorbereitung_url and bezug is not None else None,
         "federfuehrend": federfuehrend["organization_name"] if federfuehrend else "",

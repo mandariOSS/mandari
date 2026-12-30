@@ -259,6 +259,7 @@ seine eigene aus der Live-Kollaboration.
 | Mitglieder, Seite eines Mitglieds, Rollen | Kopfband, Inhalt | `mitglieder.<organisation>` |
 | „Mit uns geteilt“ | ganze Seite (keine Themen für Gäste) | `geteilt.<organisation>`, `geteilt_partei.<partei>` (nur bestätigte Partei), `ich.geteilt` |
 | Start | Kopf und „Nächste Sitzungen“ (mit Sitzungen aus dem RIS und Vorbereitungsstand); „Neu in Ihren Gremien“; „Für Sie“ | `fraktionssitzungen.<organisation>`, `vorbereitung.<organisation>`, `ris_sitzungen.<kommune>`; `ich.start`, `ich.aufgaben`, `ich.dokumente` |
+| Sitzungsvorbereitung | geöffneter Reiter „Beratungsverlauf“ (Alpine hört auf das Ereignis und holt den Weg der Vorlage) | `ris_sitzungen.<kommune>` |
 | Alle Work-Seiten | Glocke und Zähler | `ich.benachrichtigungen` |
 | Session: Sitzungscockpit | ganzes Cockpit (Alpine hört auf das Ereignis und holt seinen Stand) | `gremiensitzung.<uuid>` |
 | Session: Sitzung | Kopfband, Tagesordnung, Anwesenheit, Angaben, Niederschrift | `gremiensitzung.<uuid>` |

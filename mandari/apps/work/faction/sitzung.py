@@ -498,6 +498,19 @@ def _ziel_tagesordnungspunkt(item: FactionAgendaItem) -> Any:
     return None
 
 
+def stand_der_vorlage(item: FactionAgendaItem) -> str:
+    """
+    Stand der Vorlage zum TOP in einem Satz, derselbe wie in Recherche und Vorbereitung (``apps.work.ris.weg``); leer
+    ohne Vorlage.
+    """
+    from apps.work.meetings.selectors import get_primary_paper_for_item
+    from apps.work.ris import weg
+
+    paper = get_primary_paper_for_item(item.related_agenda_item) if item.related_agenda_item_id else None
+    paper = paper or item.related_papers.order_by("-date").first()
+    return weg.stand_der_vorlage(paper) if paper is not None else ""
+
+
 def beratungsverlauf(item: FactionAgendaItem, organization: Organization) -> list[VerlaufEintrag]:
     """
     Positionen der Fraktion aus anderen Gremien zur selben Vorlage, dazu die Position für das Zielgremium.

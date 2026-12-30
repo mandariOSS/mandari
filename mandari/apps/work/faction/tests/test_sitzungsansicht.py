@@ -600,9 +600,13 @@ def test_im_beratungsverlauf_aus_der_vorbereitung(
     assert "Mit Änderungsantrag" in html and "Ergebnis: angenommen" in html and "endgültig" in html
     assert "Gerätehaus Nord vorziehen" in html
 
+    # Stand der Vorlage wie in Recherche und Vorbereitung (Issue #1855), für alle, die den TOP sehen
+    assert 'data-testid="fs-top-stand"><b>Stand:</b> Am 12.10.2026 im Hauptausschuss beraten.' in html
+
     # Positionen aus der Vorbereitung nur mit deren Recht (meetings.prepare), wie in der Vorbereitung selbst
     ohne = client_for(mitglied.user).get(seite(org, sitzung_laeuft), {"top": str(item.pk)}).content.decode()
     assert "Im Beratungsverlauf" not in ohne and "Gerätehaus Nord vorziehen" not in ohne
+    assert 'data-testid="fs-top-stand"' in ohne
 
 
 def test_herkunft_mit_datum_endet_mit_einem_punkt(tops: Any) -> None:

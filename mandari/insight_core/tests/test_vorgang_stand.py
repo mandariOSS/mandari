@@ -47,6 +47,7 @@ from insight_core.services.paper_status import (
     paper_status,
     result_as_participle,
     timeline,
+    verfahren,
 )
 
 BERLIN = ZoneInfo("Europe/Berlin")
@@ -572,3 +573,54 @@ class TestVorgangsseite:
         vorgang.save()
         seite = Client().get(f"/insight/vorgaenge/{vorgang.id}/").content.decode()
         assert 'href="https://ris.beispielstadt.example/vo020.asp?VOLFDNR=11"' in seite
+
+
+# ---- Sonderwege (Issue #1855) ----------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("ergebnis", "wort"),
+    [
+        ("vertagt", "vertagt"),
+        ("1. Lesung – vertagt", "vertagt"),
+        ("ohne Beschlussfassung geschoben", "vertagt"),
+        ("Absetzung beschlossen", "abgesetzt"),
+        ("in den Ausschuss für Umwelt verwiesen", "verwiesen"),
+        ("zurückgezogen", "zurückgezogen"),
+        ("Der Antrag wurde vom Antragsteller zurückgezogen", "zurückgezogen"),
+        ("einstimmig beschlossen", ""),
+        ("Verweisung abgelehnt", ""),
+        ("Der Änderungsantrag der Fraktion A wird zurückgezogen, die Vorlage ist damit unverändert Gegenstand", ""),
+        ("", ""),
+        (None, ""),
+    ],
+)
+def test_verfahren_nennt_den_sonderweg(ergebnis: str | None, wort: str) -> None:
+    assert verfahren(ergebnis) == wort
+
+
+def test_weitere_gremien_am_selben_tag_nur_in_derselben_rolle() -> None:
+    nord = eintrag(tag(2026, 9, 1), "Bezirksvertretung Nord", "empfohlen", rolle="Anhörung")
+    sued = eintrag(tag(2026, 9, 1) + timedelta(hours=1), "Bezirksvertretung Süd", "empfohlen", rolle="Anhörung")
+    rat = eintrag(tag(2026, 10, 20), "Rat")
+
+    status = paper_status([nord, sued, rat], JETZT)
+    assert status.text == (
+        "Am 01.09.2026 in der Bezirksvertretung Süd empfohlen. "
+        "Am selben Tag auch in der Bezirksvertretung Nord beraten. Nächste Beratung am 20.10.2026 im Rat."
+    )
+
+    # Vorberatung und Entscheidung am selben Abend: Das letzte Wort genügt
+    haupt = eintrag(tag(2026, 9, 1), "Hauptausschuss", "empfohlen", rolle="Vorberatung")
+    entscheidet = eintrag(tag(2026, 9, 1) + timedelta(hours=1), "Rat", "beschlossen", rolle="Entscheidung")
+    assert paper_status([haupt, entscheidet], JETZT).text == "Am 01.09.2026 im Rat beschlossen."
+
+
+def test_vertagt_mit_weiterem_gremium_am_selben_tag_nennt_den_fehlenden_termin() -> None:
+    nord = eintrag(tag(2026, 9, 1), "Bezirksvertretung Nord", "empfohlen")
+    sued = eintrag(tag(2026, 9, 1) + timedelta(hours=1), "Bezirksvertretung Süd", "vertagt")
+    status = paper_status([nord, sued], JETZT)
+    assert status.kind == DEFERRED
+    assert status.text.endswith(
+        "Am selben Tag auch in der Bezirksvertretung Nord beraten. Ein neuer Termin ist nicht bekannt."
+    )
