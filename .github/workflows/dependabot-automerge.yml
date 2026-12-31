@@ -5,7 +5,12 @@
 # Merge-Queue. Ausgeliefert wird damit nichts: Produktion bekommt den Stand erst mit dem nächsten Release.
 #
 # Automatisch: minor und patch, dazu neue Digests der Basis-Images (gleicher Tag, neue Prüfsumme).
-# Von Hand: Hauptversionen, GitHub Actions (das Token darf keine Workflows ändern) und alles gegen main.
+# Von Hand: Hauptversionen, GitHub Actions, Updates mit Versionsbereichen und alles gegen main.
+#
+# Das eingebaute Token darf nichts in eine Merge-Queue einreihen. Deshalb meldet sich der letzte Schritt als
+# GitHub-App an (nur dieses Repository, Rechte: Inhalte und Pull Requests schreiben). Client-ID und Schlüssel
+# liegen als Dependabot-Secrets MERGE_APP_CLIENT_ID und MERGE_APP_KEY; Actions-Secrets sieht ein Lauf von
+# Dependabot nicht. Fehlen sie, bleibt der Pull Request offen und der Lauf sagt es.
 name: Dependabot zusammenführen
 
 on:
@@ -22,29 +27,71 @@ concurrency:
 jobs:
   vormerken:
     name: Zusammenführen vormerken
-    # Beides muss stimmen: Der Pull Request stammt von Dependabot, und der letzte Push auch
-    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.actor == 'dependabot[bot]' # zizmor: ignore[bot-conditions]
+    # Läuft auch, wenn jemand anders auf den Zweig pusht: Dann wird die Vormerkung zurückgenommen
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      contents: write        # automatisches Zusammenführen einschalten
+      contents: write        # Vormerkung zurücknehmen
       pull-requests: write
     steps:
       # Liest die Angaben aus dem signierten Commit von Dependabot; checkt den Stand nicht aus
       - name: Art des Updates lesen
         id: update
+        if: github.actor == 'dependabot[bot]' # zizmor: ignore[bot-conditions]
         uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
-      # Bei Versionsbereichen („Update x requirement from <8,>=7 to …“) nennt Dependabot die Art nicht, und die
-      # Aktion rät sie: Auch Hauptversionen gelten dann als klein. Solche Updates bleiben Handarbeit.
-      - name: Nach grüner CI zusammenführen
-        if: >-
-          !contains(github.event.pull_request.title, ' requirement') &&
-          !contains(steps.update.outputs.previous-version, ',') &&
-          steps.update.outputs.package-ecosystem != 'github_actions' &&
-          (steps.update.outputs.update-type == 'version-update:semver-minor' ||
-          steps.update.outputs.update-type == 'version-update:semver-patch' ||
-          (steps.update.outputs.package-ecosystem == 'docker' && steps.update.outputs.update-type == ''))
+
+      # Jede Abhängigkeit muss einzeln passen. Bei Versionsbereichen („Update x requirement from <8,>=7 to …“)
+      # nennt Dependabot die Art nicht, und die Aktion rät sie: Auch Hauptversionen gelten dann als klein.
+      - name: Freigabe prüfen
+        id: freigabe
+        env:
+          TITEL: ${{ github.event.pull_request.title }}
+          UPDATES: ${{ steps.update.outputs.updated-dependencies-json || '[]' }}
+          SCHLUESSEL: ${{ secrets.MERGE_APP_KEY != '' && 'da' || 'fehlt' }}
+          FILTER: >-
+            length > 0 and all(.[];
+            .packageEcosystem != "github_actions"
+            and ((.prevVersion // "") | contains(",") | not)
+            and (.updateType == "version-update:semver-minor"
+            or .updateType == "version-update:semver-patch"
+            or (.packageEcosystem == "docker" and (.updateType // "") == "")))
+        run: |
+          ergebnis=nein
+          if [[ "$TITEL" != *" requirement"* ]] && jq -e "$FILTER" <<< "$UPDATES" > /dev/null; then
+            ergebnis=ja
+          fi
+          echo "Automatisch zusammenführen: $ergebnis"
+          echo "ergebnis=$ergebnis" >> "$GITHUB_OUTPUT"
+          echo "schluessel=$SCHLUESSEL" >> "$GITHUB_OUTPUT"
+          if [ "$ergebnis" = ja ] && [ "$SCHLUESSEL" = fehlt ]; then
+            echo "::warning::Die Secrets der GitHub-App fehlen, bitte von Hand zusammenführen."
+          fi
+
+      # Etwa nach einem fremden Push oder wenn aus dem kleinen Update eine Hauptversion geworden ist
+      - name: Frühere Vormerkung zurücknehmen
+        if: steps.freigabe.outputs.ergebnis == 'nein'
         env:
           GH_TOKEN: ${{ github.token }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: |
+          if [ "$(gh pr view "$PR_URL" --json autoMergeRequest --jq '.autoMergeRequest != null')" = true ]; then
+            gh pr merge "$PR_URL" --disable-auto
+          fi
+
+      - name: Als GitHub-App anmelden
+        id: app
+        if: steps.freigabe.outputs.ergebnis == 'ja' && steps.freigabe.outputs.schluessel == 'da'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ secrets.MERGE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.MERGE_APP_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Nach grüner CI zusammenführen
+        if: steps.app.outputs.token != ''
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
           PR_URL: ${{ github.event.pull_request.html_url }}
         run: gh pr merge "$PR_URL" --auto

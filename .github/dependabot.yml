@@ -12,7 +12,7 @@
 #
 # Zusammenführen: Minor- und Patch-Updates gehen nach grüner CI von selbst nach dev
 # (.github/workflows/dependabot-automerge.yml, #2072). Hauptversionen und Actions führt ein Maintainer
-# zusammen. `cooldown` lässt neue Versionen fünf Tage liegen: Manipulierte Pakete fallen meist in den
+# zusammen. `cooldown` lässt neue Paketversionen fünf Tage liegen: Manipulierte Pakete fallen meist in den
 # ersten Tagen auf. Für Sicherheitsupdates und Basis-Images gilt die Wartezeit nicht.
 # Sicherheitsupdates stellt Dependabot immer gegen den Standardzweig main, `target-branch` wirkt dort
 # nicht; die Korrektur kommt von Hand über dev.
@@ -157,7 +157,10 @@ updates:
     schedule:
       interval: weekly
       day: tuesday
-    # Ohne Wartezeit: Neue Digests der Basis-Images sind Sicherheitsupdates der Distribution
+    # Ohne Wartezeit: Neue Digests der Basis-Images sind Sicherheitsupdates der Distribution. Die 0 muss
+    # dastehen, ohne den Block wartet Dependabot drei Tage. Sie gilt auch für neue Tags dieser Images.
+    cooldown:
+      default-days: 0
     groups:
       docker:
         patterns: ["*"]
