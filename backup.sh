@@ -343,10 +343,13 @@ verify_installation() {
 # Kurzlebiger Container des Anwendungsdienstes: ohne abhängige Dienste, als root (liest
 # und schreibt unabhängig vom Eigentümer der Dateien), ohne Autoheal-Label (sein
 # Healthcheck schlägt fehl, deploy/scripts/restart-unhealthy.sh soll ihn nicht anfassen).
+# Der Dienst selbst läuft ohne Rechte des Kernels (cap_drop: ALL), root dürfte darin fremde
+# Dateien weder lesen noch ihren Eigentümer setzen: Nur dieser Container bekommt sie zurück.
 volume_container() {
     local suffix="$1"
     shift
     docker compose run --rm --no-deps -T --user root \
+        --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER \
         --label mandari.autoheal=false \
         --name "${COMPOSE_PROJECT_NAME}-sicherung-${suffix}-$$" \
         "$@"
