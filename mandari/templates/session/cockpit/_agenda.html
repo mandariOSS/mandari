@@ -3,16 +3,16 @@
     {% if state.items %}
     <ol class="divide-y divide-gray-100 dark:divide-gray-700">
         {% for entry in state.items %}
-        <li class="px-6 py-3 flex flex-wrap items-center gap-3 {% if entry.cockpit_status == 'running' %}bg-primary-50 dark:bg-primary-900/20{% endif %}"
+        <li class="px-4 sm:px-6 py-3 grid grid-cols-[3rem_minmax(0,1fr)] items-baseline sm:flex sm:flex-wrap sm:items-center gap-x-3 gap-y-2 {% if entry.cockpit_status == 'running' %}bg-primary-50 dark:bg-primary-900/20{% endif %}"
             data-testid="cockpit-top" data-top="{{ entry.number }}" data-status="{{ entry.cockpit_status }}">
             <span class="w-12 flex-none font-mono text-sm text-gray-500 dark:text-gray-400 {% if entry.parent_id %}pl-3{% endif %}">{{ entry.number }}</span>
-            <span class="flex-1 min-w-0 text-sm text-gray-900 dark:text-white {% if entry.is_withdrawn %}line-through text-gray-400{% endif %}">
+            <span class="min-w-0 sm:basis-0 sm:grow text-sm wrap-break-word text-gray-900 dark:text-white {% if entry.is_withdrawn %}line-through text-gray-400{% endif %}">
                 {{ entry.name }}
                 {% if not entry.is_public %}<c-ui.badge color="red" icon="lock" class="ml-1">NÖ</c-ui.badge>{% endif %}
             </span>
-            <span class="text-xs font-mono text-gray-500 dark:text-gray-400" data-testid="top-zeiten">
-                {% if entry.start_time %}{{ entry.start_time|time:"H:i" }}–{% if entry.end_time %}{{ entry.end_time|time:"H:i" }}{% endif %}{% endif %}
-            </span>
+            {# Am Handy eine eigene Zeile unter dem Namen (#944) #}
+            <div class="col-start-2 flex flex-wrap items-center gap-2 sm:contents">
+            <span class="text-xs font-mono text-gray-500 dark:text-gray-400 empty:hidden" data-testid="top-zeiten">{% if entry.start_time %}{{ entry.start_time|time:"H:i" }}–{% if entry.end_time %}{{ entry.end_time|time:"H:i" }}{% endif %}{% endif %}</span>
             {% if entry.cockpit_status == "running" %}
             <c-ui.badge color="green" icon="radio">läuft</c-ui.badge>
             {% elif entry.cockpit_status == "done" %}
@@ -32,6 +32,7 @@
             {% include "session/cockpit/_action.html" with aktion="top_aufrufen" ziel_top=entry.id label="Aufrufen" aria="TOP "|add:entry.number|add:" aufrufen" icon="play" testid="aufrufen-"|add:entry.number %}
             {% endif %}
             {% endif %}
+            </div>
         </li>
         {% endfor %}
     </ol>
