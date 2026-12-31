@@ -928,7 +928,8 @@ jobs:
   # Läuft bei Änderungen an Markdown-Dateien, die sonst keinen Job auslösen. Einstellungen in
   # lychee.toml: Die Prüfung scheitert nur an Verweisen, die nachweislich ins Leere führen (404, 410,
   # unbekannter Host); Zeitüberschreitungen, Drosselung und Serverfehler fremder Seiten gelten nach
-  # mehreren Versuchen als bestanden. So wird aus einem langsamen fremden Server kein roter Lauf.
+  # mehreren Versuchen als bestanden, ein ausgefallener Server gibt eine Warnung
+  # (scripts/verweise_pruefen.py). So macht eine Störung bei anderen keinen Lauf rot.
   verweise:
     name: Verweise (Link-Prüfung)
     needs: changes
@@ -960,6 +961,10 @@ jobs:
         uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
         with:
           lycheeVersion: v0.24.2
+          # Das Ergebnis bewertet der nächste Schritt
+          fail: false
+          format: json
+          output: verweise.json
           args: >-
             README.md CONTRIBUTING.md SECURITY.md CODE_OF_CONDUCT.md DEPENDENCIES.md DEPLOYMENT.md
             AGENTS.md docs/README.md
@@ -967,6 +972,10 @@ jobs:
             .github/ISSUE_TEMPLATE/bug_report.md
             .github/ISSUE_TEMPLATE/feature_request.md
             .github/ISSUE_TEMPLATE/config.yml
+
+      - name: Externe Verweise bewerten
+        if: ${{ !cancelled() && github.event_name != 'push' && github.event_name != 'merge_group' }}
+        run: python3 scripts/verweise_pruefen.py verweise.json
 
   # ===========================================================================
   # Django System Checks & Tests: sechs parallele Teile (Issue #935, #1113)
