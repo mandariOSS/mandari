@@ -38,7 +38,7 @@ import functools
 import uuid
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Final
+from typing import Any, Final, NamedTuple
 
 from django.core.exceptions import ImproperlyConfigured
 from django.db import models
@@ -260,6 +260,17 @@ class Kontext:
 Fachfunktion = Callable[[Kontext], HandlerResult]
 
 
+class Befehlsrechte(NamedTuple):
+    """Rechte eines Befehls und ob ein Geltungsbereich genügt (``befehl(im_bereich=True)``)."""
+
+    rechte: tuple[str, ...]
+    im_bereich: bool
+
+
+#: Alle Befehle von Session mit ihren Rechten, für die Prüfung auf Vollständigkeit (Issue #773)
+BEFEHLSRECHTE: dict[str, Befehlsrechte] = {}
+
+
 def befehl(
     name: str,
     *,
@@ -303,6 +314,8 @@ def befehl(
     )
     eines = tuple(eines_von)
     _pruefe_rechte(name, noetig + eines)
+
+    BEFEHLSRECHTE[name] = Befehlsrechte(noetig + eines, im_bereich)
 
     if nur_person:
         channel.nur_person(name)
