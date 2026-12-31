@@ -11,7 +11,6 @@ from __future__ import annotations
 from typing import Any, cast
 
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.core.cache import cache
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -20,6 +19,7 @@ from django.utils.http import urlencode
 from django.views import View
 from django.views.decorators.cache import never_cache
 
+from apps.common.cache_ausfall import lesen_streng
 from apps.common.next_url import safe_next_url
 
 from . import adressbestaetigung
@@ -53,7 +53,7 @@ def _mail_erlaubt(request: HttpRequest, user: User) -> bool:
     abgewiesene Klicks die Stunde, und nach Ablauf des Tages bliebe der Versand gedrosselt.
     """
     tag = _tageszaehler(user)
-    if int(cache.get(tag) or 0) >= adressbestaetigung.MAILS_PER_ACCOUNT_PER_DAY:
+    if int(lesen_streng(tag) or 0) >= adressbestaetigung.MAILS_PER_ACCOUNT_PER_DAY:
         return False
     if not _mail_allowed(
         request,

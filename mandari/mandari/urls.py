@@ -373,19 +373,23 @@ def handler_500(request: HttpRequest) -> HttpResponse:
 
     Fehlt die Datenbank (erschöpfter Pool, Ausfall), gibt es eine 503-Seite ohne
     Datenbankzugriff — auch dann, wenn der Fehler nicht aus der View, sondern aus einer
-    Middleware kam (Issue #344). Die Fehlerseite selbst braucht keine Datenbank (``fehlerseite``);
-    scheitert sie trotzdem (etwa an einem ungültigen Host für den Link „Problem melden“), wird
-    sie ohne ``request`` gerendert.
+    Middleware kam (Issue #344), und ebenso ohne Cache, wo es nicht ohne ihn geht (#2076).
+    Die Fehlerseite selbst braucht keine Datenbank (``fehlerseite``); scheitert sie trotzdem
+    (etwa an einem ungültigen Host für den Link „Problem melden“), wird sie ohne ``request``
+    gerendert.
     """
     import sys
     import uuid
 
     from django.template.loader import render_to_string
 
+    from apps.common.cache_ausfall import ist_cache_ausfall
     from apps.common.db_connections import is_pool_exhausted
     from apps.common.middleware import database_unavailable_response, is_database_unavailable
 
     ausnahme = sys.exc_info()[1]
+    if ist_cache_ausfall(ausnahme):
+        return database_unavailable_response(request, pool=True)
     if is_database_unavailable(ausnahme):
         return database_unavailable_response(request, pool=is_pool_exhausted(ausnahme))
 

@@ -16,6 +16,8 @@ from django.conf import settings
 from django.core.cache import cache
 from django.http import HttpRequest
 
+from apps.common.cache_ausfall import NICHT_ERREICHBAR
+
 #: Vorgaben, überschreibbar in den Einstellungen
 DEFAULTS: dict[str, int] = {
     # KI-Zusammenfassung
@@ -93,8 +95,13 @@ def mail_ip_exceeded(request: HttpRequest) -> bool:
 
 def suche_ip_exceeded(request: HttpRequest) -> bool:
     """Suche, die verschlüsselte Inhalte im Speicher durchsucht: Grenze je IP-Adresse und Minute überschritten?
-    (zählt mit)"""
-    return hit("suche-ip", client_ip(request), limit=setting("INSIGHT_SEARCH_PER_IP_MINUTE"), window=MINUTE)
+    (zählt mit)
+
+    Ohne Cache nie: Die Suche gehört zum Kern des Bürgerportals und soll einen Ausfall überstehen (#2076)."""
+    try:
+        return hit("suche-ip", client_ip(request), limit=setting("INSIGHT_SEARCH_PER_IP_MINUTE"), window=MINUTE)
+    except NICHT_ERREICHBAR:
+        return False
 
 
 def mail_address_exceeded(address: str) -> bool:

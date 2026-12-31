@@ -748,7 +748,8 @@ spec:
           # ein Ausfall nimmt den Pod aus dem Service, startet ihn aber nicht neu.
           readinessProbe:
             httpGet:
-              path: /health/ready/
+              # Ohne Cache und Suchindex läuft die Anwendung eingeschränkt weiter; ihr Ausfall träfe alle Pods zugleich
+              path: /health/ready/?ohne=cache,elasticsearch
               port: http
               httpHeaders:
                 - name: Host

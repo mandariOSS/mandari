@@ -2144,11 +2144,23 @@
             {
               "component-uuid": "4c47e9a5-2020-52e6-ad39-09f44db6f1fa",
               "uuid": "55aefc64-9f1b-560f-83e9-e8060f8759ea",
-              "description": "Nicht umgesetzt. Einzelne Störungen werden geprüft (Rückfall von update.sh bei gescheiterter Gesundheitsprüfung, Sicherung und Wiederherstellung im Rundlauf, Ereignistechnik hinter PgBouncer); eine gezielte Simulation verschiedenartiger Störungen gibt es nicht.",
+              "description": "Jede Nacht startet die CI eine vollständige Installation aus dem Entwicklungsstand und stört sie auf neun Arten: Cache und Suchindex ausgefallen oder ohne Antwort, Datenbank ausgefallen, ohne Antwort oder abgestürzt, Worker und Anwendung abgestürzt. Geprüft wird jeweils, dass Seiten weiter antworten oder die Störung nennen (503), keine Anfrage hängt, Sitzungen und Ereignisse erhalten bleiben und die Installation sich ohne Eingriff erholt. Dazu kommen der Rückfall von update.sh nach gescheiterter Gesundheitsprüfung, Sicherung und Wiederherstellung im Rundlauf und die Ereignistechnik hinter PgBouncer.",
               "implementation-status": {
-                "state": "planned"
+                "state": "implemented"
               },
               "links": [
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/deploy/scripts/stoerungstest.py",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/.github/workflows/stoerungstest.yml",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/mandari/apps/common/cache_ausfall.py",
+                  "rel": "evidence"
+                },
                 {
                   "href": "https://github.com/mandariOSS/mandari/blob/main/.github/workflows/backup-roundtrip.yml",
                   "rel": "evidence"

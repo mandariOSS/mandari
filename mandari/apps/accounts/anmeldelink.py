@@ -50,6 +50,7 @@ from django.utils.encoding import force_bytes
 from django.utils.http import base36_to_int, urlsafe_base64_decode, urlsafe_base64_encode
 
 from apps.common import mail
+from apps.common.cache_ausfall import lesen_streng
 from apps.common.email import render_email
 
 from .forms import anmeldehindernis
@@ -156,7 +157,7 @@ def pruefen(uidb64: str, bindung: str, token: str) -> Any:
     except (TypeError, ValueError, OverflowError, ValidationError):
         # kaputte Kennung oder kaputter Wert: schlicht ein ungültiger Link
         return None
-    if alter > GUELTIG_SEKUNDEN or cache.get(_einmalig(user, token)):
+    if alter > GUELTIG_SEKUNDEN or lesen_streng(_einmalig(user, token)):
         return None
     return user
 

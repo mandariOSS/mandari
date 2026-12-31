@@ -12,6 +12,7 @@ from django.db import OperationalError
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.template.loader import render_to_string
 
+from apps.common.cache_ausfall import ist_cache_ausfall
 from apps.common.db_connections import is_pool_exhausted
 
 logger = logging.getLogger(__name__)
@@ -60,7 +61,7 @@ def database_unavailable_response(request: HttpRequest, *, pool: bool = False) -
     genau die gibt es gerade nicht. Mit Kontext wartete jede Fehlerseite ein zweites Mal
     auf den leeren Pool und verlängerte die Warteschlange.
     """
-    # Ein voller Pool ist meist nach Sekunden wieder frei, eine ausgefallene Datenbank nicht.
+    # Ein voller Pool ist meist nach Sekunden wieder frei, der Cache schnell neu gestartet, die Datenbank nicht.
     headers = {"Retry-After": "30" if pool else "300"}
     if request.path.startswith("/api/"):
         return JsonResponse(
@@ -94,6 +95,9 @@ class DatabaseErrorMiddleware:
     Antwort um; ein ``try/except`` um ``get_response`` sähe sie nie. Deshalb greift diese
     Middleware über ``process_exception``. Ausnahmen aus anderen Middlewares fängt der
     500-Handler (``mandari.urls.handler_500``) mit derselben Erkennung ab.
+
+    Dieselbe Seite kommt, wenn der Cache fehlt und die Anfrage nicht ohne ihn auskommt (Anmeldebremse, Einmal-Link:
+    ``apps.common.cache_ausfall``).
     """
 
     def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
@@ -103,6 +107,15 @@ class DatabaseErrorMiddleware:
         return self.get_response(request)
 
     def process_exception(self, request: HttpRequest, exception: Exception) -> HttpResponse | None:
+        if ist_cache_ausfall(exception):
+            # Nur die Art des Fehlers: Der Text kann die Adresse samt Kennwort enthalten
+            logger.error(
+                "Cache nicht erreichbar (%s): %s %s — Antwort 503",
+                type(exception).__name__,
+                request.method,
+                request.path,
+            )
+            return database_unavailable_response(request, pool=True)
         if not is_database_unavailable(exception):
             return None
         pool = is_pool_exhausted(exception)

@@ -48,6 +48,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare
 
+from apps.common.cache_ausfall import lesen_streng
 from apps.common.uploads import MB
 
 from .models import (
@@ -539,7 +540,7 @@ def rate_limited(request: HttpRequest) -> bool:
     from apps.accounts.two_factor_policy import client_ip
 
     ip = client_ip(request) or "unbekannt"
-    if int(cache.get(f"work-einreichung:fehler:{ip}", 0) or 0) >= RATE_LIMIT_FAILURES:
+    if int(lesen_streng(f"work-einreichung:fehler:{ip}", 0) or 0) >= RATE_LIMIT_FAILURES:
         return True
     return _count(f"work-einreichung:aufrufe:{ip}", RATE_LIMIT_WINDOW) > RATE_LIMIT_REQUESTS
 

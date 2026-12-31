@@ -26,6 +26,10 @@ Getrennte Gesundheitsprüfungen (Issue #231, Teil 1).
 Prüfungen als optional erklären: Sie werden weiter gemeldet, machen die Antwort aber nicht
 zu 503. Das ist für Installationen ohne Bürgerportal gedacht, deren Suche nicht kritisch ist.
 
+``/health/ready/?ohne=cache,elasticsearch`` verzichtet nur für diesen Abruf darauf (#2076). So fragt Kubernetes, ob ein
+Pod Anfragen bekommen soll: Fällt der Cache aus, sind alle Pods betroffen, und ohne diese Ausnahme nähme Kubernetes sie
+alle aus dem Verkehr, obwohl sie noch antworten.
+
 Der **Worker** (``manage.py events_worker``, Issue #509) ist immer optional: Fehlt er, obwohl
 die Installation ihn braucht (``apps.events.presence.required_roles``), melden ``/health/``
 und ``/health/ready/`` „degraded“, die Anwendung bleibt aber in Betrieb. Braucht sie keinen,
@@ -178,6 +182,11 @@ def _ergebnis(name: str, start: float, future: Future[str | Finding]) -> CheckRe
     return CheckResult(name, ok, detail, int((time.monotonic() - start) * 1000))
 
 
+#: Prüfungen, auf die ein Aufrufer mit ``?ohne=`` verzichten kann: Fällt der Dienst aus, läuft die Anwendung eingeschränkt
+#: weiter (Cache: ``apps.common.cache_ausfall``; Elasticsearch: Suche in der Datenbank)
+VERZICHTBAR = frozenset({"cache", "elasticsearch"})
+
+
 def optional_checks() -> set[str]:
     roh = os.environ.get("HEALTH_READY_OPTIONAL", "")
     return {teil.strip() for teil in roh.split(",") if teil.strip()} | ALWAYS_OPTIONAL
@@ -283,7 +292,7 @@ def live(request: HttpRequest) -> JsonResponse:
 def ready(request: HttpRequest) -> JsonResponse:
     """Readiness: Abhängigkeiten geprüft; 503, wenn eine nicht-optionale Prüfung scheitert."""
     ergebnisse = run_readiness_checks()
-    optional = optional_checks()
+    optional = optional_checks() | (VERZICHTBAR & set(request.GET.get("ohne", "").split(",")))
     fehlgeschlagen = [r.name for r in ergebnisse if not r.ok]
     kritisch = [name for name in fehlgeschlagen if name not in optional]
     status = "ok" if not fehlgeschlagen else ("degraded" if not kritisch else "error")
