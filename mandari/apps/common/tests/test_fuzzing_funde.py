@@ -14,10 +14,15 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from docx import Document
 
 from apps.common import wordvorlage
 from apps.common.csp import parse_reports
+from apps.common.dokumentformate.docx import docx_schreiben
+from apps.common.dokumentformate.modell import lesen
+from apps.common.dokumentformate.odt import odt_schreiben
 from apps.common.formatting import parse_money
+from apps.common.schriften import SCHRIFTEN
 from apps.session.services.stammdaten_tabellen import TableError, read_table
 from apps.work.tasks.import_service import TaskImportError, parse_upload
 
@@ -92,3 +97,40 @@ def test_betrag_mit_zu_vielen_stellen() -> None:
 
 def test_csp_meldung_zu_tief_verschachtelt() -> None:
     assert parse_reports(b"[" * 200_000, "application/csp-report") == []
+
+
+ANGABEN: dict[str, Any] = {
+    "schrift": SCHRIFTEN[0],
+    "groesse": 11.0,
+    "raender": {"top": 25, "right": 20, "bottom": 20, "left": 25},
+}
+PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+
+
+def _word_text(datei: bytes) -> str:
+    return "\n".join(absatz.text for absatz in Document(io.BytesIO(datei)).paragraphs)
+
+
+@pytest.mark.parametrize("zeichen", ["\x00", "\x0b", "&#12;", "\ufffe"])
+def test_export_mit_steuerzeichen(zeichen: str) -> None:
+    """Aus kopiertem Text: Word und OpenDocument kennen diese Zeichen nicht, der Export brach ab."""
+    html = f'<p>Der Rat{zeichen} beschließt <a href="https://example.org/{zeichen}">Quelle</a>.</p>'
+    assert _word_text(docx_schreiben(lesen(html), **ANGABEN)).startswith("Der Rat beschließt Quelle.")
+    inhalt = zipfile.ZipFile(io.BytesIO(odt_schreiben(lesen(html), **ANGABEN))).read("content.xml")
+    assert "Der Rat beschließt" in inhalt.decode()
+
+
+@pytest.mark.parametrize("kaputt", [PNG.replace("AAAANSU", "AAAApNSU"), PNG.replace("goAAAAN", "gpoAAAAN"), PNG[:40]])
+def test_export_mit_beschaedigtem_bild(kaputt: str) -> None:
+    """Ein beschädigtes Bild fehlt mit Hinweis, der übrige Text kommt vollständig."""
+    kaputt = kaputt[: len(kaputt) // 4 * 4]
+    html = f'<p>Davor</p><img src="data:image/png;base64,{kaputt}" alt="Lageplan"><p>Danach</p>'
+    text = _word_text(docx_schreiben(lesen(html), **ANGABEN))
+    assert "Davor" in text and "Danach" in text
+
+
+def test_export_mit_lesbarem_bild() -> None:
+    html = f'<img src="data:image/png;base64,{PNG}" alt="Lageplan">'
+    datei = docx_schreiben(lesen(html), **ANGABEN)
+    assert "nicht lesbar" not in _word_text(datei)
+    assert any(name.startswith("word/media/") for name in zipfile.ZipFile(io.BytesIO(datei)).namelist())

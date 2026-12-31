@@ -72,8 +72,9 @@ BAUSTEINE = (
     '<ol start="99999">',
 )
 
-MARKE = re.compile(r'<(/?)([a-z][a-z0-9]*)((?: [a-z-]+(?:="[^"<>]*")?)*)>')
-ATTRIBUT = re.compile(r' ([a-z-]+)(?:="([^"<>]*)")?')
+#: Auch Großbuchstaben und Leerraum: ``<SCRIPT>`` zählt damit als Marke und fällt bei der Positivliste durch
+MARKE = re.compile(r'<(/?)([a-z][a-z0-9]*)((?:\s+[a-z-]+(?:="[^"<>]*")?)*)\s*>', re.IGNORECASE)
+ATTRIBUT = re.compile(r'\s+([a-z-]+)(?:="([^"<>]*)")?', re.IGNORECASE)
 SCHEMA = re.compile(r"^\s*([a-z][a-z0-9+.-]*):", re.IGNORECASE)
 
 

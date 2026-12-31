@@ -14,6 +14,7 @@ import httpx
 import pytest
 from mandari_oparl import ProcessedAgendaItem, ProcessedEntity, ProcessedMeeting, entities, parse_date, parse_datetime
 from mandari_oparl.base import speicherbar
+
 from src.client.oparl_client import OParlClient, invalid_url
 from src.client.oparl_compat import oparl_10_fallback_urls
 from src.storage import models
@@ -129,3 +130,11 @@ async def test_unzulaessige_adresse_ist_ein_fehler_des_abrufs(adresse: str) -> N
         client._client = httpx.AsyncClient(transport=httpx.MockTransport(nie))
         for ergebnis in (await client.fetch(adresse), await client.fetch_optional(adresse)):
             assert (ergebnis.data, ergebnis.error) == (None, "Unzulässige Adresse")
+
+
+def test_hersteller_mit_unzulaessiger_adresse() -> None:
+    """Unvollständige IPv6-Adressen (Fuzzing, Issue #2076): kein Abbruch, die Seite selbst entscheidet."""
+    from src.probe.ris_probe import allris3_base_url, fingerprint
+
+    assert fingerprint("<title>ALLRIS</title>", "http://[2001:db8::1") == "allris3"
+    assert allris3_base_url("http://[2001:db8::1") == ""

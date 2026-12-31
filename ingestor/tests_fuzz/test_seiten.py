@@ -18,9 +18,10 @@ from typing import Any
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
+from zufallsdaten import adressen, veraenderter_text
+
 from src.probe.ris_probe import allris3_base_url, fingerprint
 from src.scrapers import allris3, allris4, sessionnet
-from zufallsdaten import adressen, veraenderter_text
 
 VORLAGEN = Path(__file__).resolve().parents[1] / "tests" / "fixtures"
 

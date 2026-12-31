@@ -14,8 +14,9 @@ from mandari_dokumente.textebene import read_text_layer
 from mandari_dokumente.textpruefung import befund, bereinigen, textebene_unlesbar
 from mandari_oparl.beschlussdatei import ergebnis_aus_beschlusstext
 from mandari_oparl.entscheidungssatz import entscheid
-from tests.test_office_text import absatz, excel, word
 from zufallsdaten import texte, veraenderte_datei, veraenderter_text
+
+from tests.test_office_text import absatz, excel, word
 
 OFFICE = (
     word(absatz("Beschlussvorschlag") + "<w:tbl><w:tr><w:tc>" + absatz("Zelle") + "</w:tc></w:tr></w:tbl>"),

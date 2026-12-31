@@ -21,6 +21,8 @@ from mandari_oparl.base import ProcessedEntity, speicherbar
 from mandari_oparl.beschlussdatei import ergebnistext
 from mandari_oparl.ids import canonical_id
 from mandari_oparl.robots import RobotsTxt, host_key, robots_url
+from zufallsdaten import adressen, json_werte, texte, veraenderter_text
+
 from src.client.list_tally import ListTally
 from src.client.oparl_client import OParlClient, encode_filter_offset, invalid_url, unique_page_ids
 from src.client.oparl_compat import (
@@ -36,7 +38,6 @@ from src.client.source_options import SourceFetchOptions
 from src.redaction import mask_credentials
 from src.storage import models
 from src.sync.processor import OParlProcessor
-from zufallsdaten import adressen, json_werte, texte, veraenderter_text
 
 VORLAGEN = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "oparl10"
 SEITEN = [json.loads(datei.read_text(encoding="utf-8")) for datei in sorted(VORLAGEN.glob("*.json"))]
@@ -172,7 +173,8 @@ def test_adressen(adresse: str) -> None:
 
 
 ROBOTS = (
-    "User-agent: *\nDisallow: /bi/\nAllow: /bi/oparl/\nCrawl-delay: 5\n\nUser-agent: mandari-ingestor\nDisallow: /*.pdf$\n",
+    "User-agent: *\nDisallow: /bi/\nAllow: /bi/oparl/\nCrawl-delay: 5\n\n"
+    "User-agent: mandari-ingestor\nDisallow: /*.pdf$\n",
     "# Kommentar\r\nUser-Agent: Googlebot\r\nUser-agent: *\r\nDisallow:\r\nSitemap: https://ris.example.org/sitemap.xml\r\n",
 )
 

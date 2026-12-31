@@ -11,6 +11,7 @@ das dieselben Zeichenbreiten hat.
 from __future__ import annotations
 
 import io
+import logging
 from typing import TYPE_CHECKING, Any
 
 from docx import Document
@@ -22,10 +23,12 @@ from docx.shared import Emu, Mm, Pt, RGBColor
 
 from apps.common import schriften
 
-from .modell import Absatz, Bild, Block, Format, Seitenumbruch, Tabelle, Trennlinie
+from .modell import Absatz, Bild, Block, Format, Seitenumbruch, Tabelle, Trennlinie, bild_neu_schreiben
 
 if TYPE_CHECKING:
     from docx.document import Document as DocumentObject
+
+logger = logging.getLogger(__name__)
 
 ZEILENABSTAND = 1.5
 ABSTAND_NACH = 0.7
@@ -199,11 +202,27 @@ class _Schreiber:
             pf.space_after = Pt(0.2 * self.groesse)
         return absatz
 
+    def _bildform(self, absatz: Any, daten: bytes, breite: Any) -> Any:
+        """
+        Bild einsetzen; ``None``, wenn es beschädigt ist. python-docx liest die Kopfdaten des Bildes selbst und bricht
+        bei einem Fehler darin je nach Stelle mit einer anderen Ausnahme ab: Dann versucht es die Fassung von Pillow.
+        """
+        lauf = absatz.add_run()
+        try:
+            return lauf.add_picture(io.BytesIO(daten), width=breite)
+        except Exception:  # noqa: BLE001 – ein beschädigtes Bild darf den Export nicht verhindern
+            logger.warning("Word-Export: Bild nicht lesbar (%d Bytes)", len(daten), exc_info=True)
+        neu = bild_neu_schreiben(daten)
+        return lauf.add_picture(io.BytesIO(neu), width=breite) if neu else None
+
     def bild(self, bild: Bild, ziel: Any = None, hoechstbreite: int | None = None) -> Any:
         grenze = max(hoechstbreite or self.inhaltsbreite, 9525)
         breite = Emu(min(int(bild.breite * 9525), grenze))  # 1 px = 9525 EMU (96 dpi)
         absatz = (ziel or self.doc).add_paragraph()
-        form = absatz.add_run().add_picture(io.BytesIO(bild.daten), width=breite)
+        form = self._bildform(absatz, bild.daten, breite)
+        if form is None:
+            absatz.add_run(f"[Bild nicht lesbar: {bild.alt}]" if bild.alt else "[Bild nicht lesbar]").italic = True
+            return absatz
         if bild.alt:
             # Alternativtext für Bildschirmleser (in Word: „Alternativtext“)
             form._inline.docPr.set("descr", bild.alt)
