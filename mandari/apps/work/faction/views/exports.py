@@ -13,6 +13,7 @@ Dazu der Termin einer Sitzung als Kalenderdatei (Issue #1071, „In Kalender üb
 import logging
 
 from django.http import HttpResponse
+from django.utils import timezone
 from django.views.generic import View
 
 from apps.common.mixins import WorkViewMixin
@@ -49,7 +50,7 @@ class FactionProtocolPdfView(WorkViewMixin, View):
 
         pdf_bytes = build_faction_protocol_pdf(meeting, internal=internal)
 
-        filename = f"niederschrift-{meeting.start.strftime('%Y-%m-%d')}-{variant}.pdf"
+        filename = f"niederschrift-{timezone.localdate(meeting.start).isoformat()}-{variant}.pdf"
         response = HttpResponse(pdf_bytes, content_type="application/pdf")
         # Eingebettet nur für die Vorschau im Genehmigungs-TOP der Sitzungsansicht (Issue #874), sonst Download
         art = "inline" if "vorschau" in request.GET else "attachment"

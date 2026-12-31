@@ -814,7 +814,7 @@ def vertretung(org: Any, make_member: Any, mitglied: Any) -> Any:
     from apps.work.organization.models import MemberAbsence
 
     vertreterin = make_member(org, ["faction.view_public"], email="vertretung@example.org")
-    heute = timezone.now().date()
+    heute = timezone.localdate()
     MemberAbsence.objects.create(
         organization=org,
         membership=mitglied,

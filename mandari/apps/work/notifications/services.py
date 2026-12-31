@@ -371,7 +371,7 @@ class NotificationHub:
         try:
             from apps.work.organization.models import MemberAbsence
 
-            today = timezone.now().date()
+            today = timezone.localdate()
             active_absence = (
                 MemberAbsence.objects.filter(
                     membership=recipient,

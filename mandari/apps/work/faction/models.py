@@ -818,7 +818,7 @@ class FactionMeeting(MemberNameSnapshotMixin, EncryptionMixin, models.Model):
         ]
 
     def __str__(self):
-        return f"{self.title} ({self.start.date()})"
+        return f"{self.title} ({timezone.localtime(self.start).date()})"
 
     def save(self, *args: Any, **kwargs: Any) -> None:
         assign_default_meeting_type(self)
@@ -950,7 +950,7 @@ class FactionMeeting(MemberNameSnapshotMixin, EncryptionMixin, models.Model):
 
         replacements = {
             "{nr}": str(self.meeting_number) if self.meeting_number else "",
-            "{datum}": self.start.strftime("%d.%m.%Y") if self.start else "",
+            "{datum}": timezone.localtime(self.start).strftime("%d.%m.%Y") if self.start else "",
             "{titel}": self.title or "",
         }
 
@@ -958,7 +958,9 @@ class FactionMeeting(MemberNameSnapshotMixin, EncryptionMixin, models.Model):
             prev = self.previous_meeting
             replacements.update(
                 {
-                    "{datum_letzte_sitzung}": prev.start.strftime("%d.%m.%Y") if prev.start else "",
+                    "{datum_letzte_sitzung}": (
+                        timezone.localtime(prev.start).strftime("%d.%m.%Y") if prev.start else ""
+                    ),
                     "{titel_letzte_sitzung}": prev.title or "",
                     "{nr_letzte_sitzung}": str(prev.meeting_number) if prev.meeting_number else "",
                 }

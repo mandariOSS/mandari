@@ -505,7 +505,7 @@ def committee_context(organization: Organization, member: Membership) -> dict[st
             "suggested_committee_ids": [],
             "potential_oparl_persons": [],
         }
-    today = timezone.now().date()
+    today = timezone.localdate()
     context: dict[str, Any] = {
         "has_body": True,
         "active_committees": active_committees(bodies, today),
@@ -540,7 +540,7 @@ def profile_committee_context(organization: Organization, membership: Membership
     """Verfügbare, gefolgte und zugewiesene Gremien für „Meine Gremien“."""
     bodies = organization_bodies(organization)
     if bodies.exists():
-        available = active_committees(bodies, timezone.now().date()).select_related("body")
+        available = active_committees(bodies, timezone.localdate()).select_related("body")
     else:
         available = ris.organizations(bodies).none()
     return {
@@ -778,7 +778,7 @@ def change_request_form_context(organization: Organization, membership: Membersh
     }
     bodies = organization_bodies(organization)
     if bodies.exists():
-        context["available_committees"] = active_committees(bodies, timezone.now().date())
+        context["available_committees"] = active_committees(bodies, timezone.localdate())
         context["current_committee_ids"] = list(membership.oparl_committees.values_list("id", flat=True))
     else:
         context["available_committees"] = []
@@ -1016,7 +1016,7 @@ def activity_timeline(organization: Organization, membership: Membership, *, lim
                 "icon": "clipboard-check",
                 "color": "amber",
                 "title": "Sitzungsvorbereitung",
-                "detail": f"Aktualisiert am {p.updated_at.strftime('%d.%m.%Y')}",
+                "detail": f"Aktualisiert am {timezone.localtime(p.updated_at).strftime('%d.%m.%Y')}",
             }
         )
 

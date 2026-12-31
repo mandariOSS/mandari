@@ -484,7 +484,7 @@ def _abwesend_mit_vertretung(org: Any, abwesend: Any, vertretung: Any) -> None:
 
     from apps.work.organization.models import MemberAbsence
 
-    heute = timezone.now().date()
+    heute = timezone.localdate()
     MemberAbsence.objects.create(
         organization=org,
         membership=abwesend,

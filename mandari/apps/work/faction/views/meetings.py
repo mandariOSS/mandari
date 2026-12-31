@@ -58,7 +58,7 @@ class FactionMeetingListView(WorkViewMixin, TemplateView):
         # Filter by time — meetings become "past" at midnight, not at start time
         time_filter = self.request.GET.get("time", "upcoming")
         now = timezone.now()
-        today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        today_start = timezone.localtime(now).replace(hour=0, minute=0, second=0, microsecond=0)
         if time_filter == "upcoming":
             meetings = meetings.filter(start__gte=today_start)
             context["selected_time"] = "upcoming"

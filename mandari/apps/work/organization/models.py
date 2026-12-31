@@ -162,17 +162,17 @@ class MemberAbsence(Mandantenbezug, models.Model):
 
     @property
     def is_current(self):
-        today = timezone.now().date()
+        today = timezone.localdate()
         return self.is_active and self.start_date <= today <= self.end_date
 
     @property
     def is_future(self):
-        today = timezone.now().date()
+        today = timezone.localdate()
         return self.is_active and self.start_date > today
 
     @property
     def is_past(self):
-        today = timezone.now().date()
+        today = timezone.localdate()
         return self.end_date < today
 
 

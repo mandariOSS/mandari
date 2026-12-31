@@ -42,7 +42,7 @@ class OrganizationListView(FilterInAdresseMixin, ActiveBodyRequiredMixin, Begren
 
         tab = self.request.GET.get("tab", "active")
         q = self.request.GET.get("q", "").strip()
-        today = timezone.now().date()
+        today = timezone.localdate()
         now = timezone.now()
 
         # Aktiv = nicht abgelaufen UND hat mindestens eine Sitzung; „Alle“ auch aufgelöste Gremien. Suche in Name und
@@ -68,7 +68,7 @@ class OrganizationListView(FilterInAdresseMixin, ActiveBodyRequiredMixin, Begren
         tab = self.request.GET.get("tab", "active")
 
         if body:
-            today = timezone.now().date()
+            today = timezone.localdate()
 
             # Counts ohne Suchfilter
             context["active_count"] = (
@@ -120,7 +120,7 @@ class OrganizationDetailView(DetailView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         org = self.object
-        today = timezone.now().date()
+        today = timezone.localdate()
         now = timezone.now()
 
         # Nur bestehende Mitgliedschaften von nicht zurückgenommenen Personen, ohne Test- und Systemkonten des RIS

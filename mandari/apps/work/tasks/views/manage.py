@@ -10,6 +10,7 @@ import logging
 
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from django.views.generic import View
 
 from apps.common.mixins import WorkViewMixin
@@ -65,7 +66,9 @@ class TaskImportView(WorkViewMixin, View):
                         "id": str(item.id),
                         "content": item.content[:200] if item.content else "",
                         "meeting": item.meeting.title,
-                        "meeting_date": item.meeting.start.strftime("%d.%m.%Y") if item.meeting.start else "",
+                        "meeting_date": (
+                            timezone.localtime(item.meeting.start).strftime("%d.%m.%Y") if item.meeting.start else ""
+                        ),
                         "assignee": item.action_assignee.user.get_display_name() if item.action_assignee else None,
                         "due_date": item.action_due_date.strftime("%Y-%m-%d") if item.action_due_date else None,
                     }

@@ -115,7 +115,7 @@ def _top(meeting: SessionMeeting, nummer: str, order: int, name: str, **extra: A
 
 
 def _baue() -> Rundgang:
-    jetzt = timezone.now()
+    jetzt = timezone.localtime()
     tenant = SessionTenant.objects.create(
         name="Stadt Rundgang", slug="rundgang", oparl_public_since=jetzt, contact_email="rathaus@example.org"
     )

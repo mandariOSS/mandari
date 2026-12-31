@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any, cast
 from uuid import UUID
 
 from django.db.models import Q, QuerySet
+from django.utils import timezone
 
 from apps.common.feldverschluesselung import sortiert, treffer_im_speicher
 from apps.session.models import SessionAgendaItem, SessionOrganization, SessionTenant
@@ -205,4 +206,4 @@ def decision_years(tenants: QuerySet[SessionTenant]) -> list[int]:
     starts = SessionAgendaItem.objects.filter(
         meeting__tenant__in=tenants, vote_result__in=DECIDED_RESULTS, is_public=True
     ).values_list("meeting__start", flat=True)
-    return sorted({d.year for d in starts if d}, reverse=True)
+    return sorted({timezone.localtime(d).year for d in starts if d}, reverse=True)

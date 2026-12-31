@@ -204,7 +204,7 @@ def test_verknuepfen_ueber_die_kennung_findet_keine_zurueckgenommene_person(org:
 def test_gremienauswahl_und_vorschlaege_am_mitglied_ohne_zurueckgenommene(org: Any, daten: dict[str, Any]) -> None:
     """Auswahllisten und Vorschläge der Mitgliederverwaltung nennen weder zurückgenommene Gremien noch Mitgliedschaften."""
     bodies = selectors.bodies_for_organization(org)
-    heute = timezone.now().date()
+    heute = timezone.localdate()
 
     assert _namen(organisation.active_committees(bodies, heute)) == GREMIEN
     OParlOrganization.objects.all().update(end_date=heute - timedelta(days=1))

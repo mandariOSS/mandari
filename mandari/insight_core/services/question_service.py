@@ -107,7 +107,7 @@ def _council_org_q(prefix: str = "organization__") -> Q:
 
 
 def _active_membership_q() -> Q:
-    today = timezone.now().date()
+    today = timezone.localdate()
     return Q(end_date__isnull=True) | Q(end_date__gte=today)
 
 
@@ -604,7 +604,7 @@ def check_rate_limit(email: str, max_per_day: int = 3) -> bool:
     """Prüft ob E-Mail-Adresse das Tageslimit überschritten hat."""
     from ..models import PublicQuestion
 
-    today_start = timezone.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    today_start = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)
     count = PublicQuestion.objects.filter(questioner_email__iexact=email, created_at__gte=today_start).count()
     return count < max_per_day
 
