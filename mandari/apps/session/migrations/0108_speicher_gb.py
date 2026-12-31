@@ -6,7 +6,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("session", "0105_antragszahlen_im_portal"),
+        ("session", "0107_ueberweisungen_mitloeschen"),
     ]
 
     operations = [
