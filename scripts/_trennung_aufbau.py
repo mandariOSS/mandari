@@ -54,7 +54,7 @@ from django.core.files.storage import FileSystemStorage, default_storage  # noqa
 from django.core.files.uploadedfile import SimpleUploadedFile  # noqa: E402
 from django.core.management import call_command  # noqa: E402
 from django.db import transaction  # noqa: E402
-from django.db.models import Model  # noqa: E402
+from django.db.models import Model, QuerySet  # noqa: E402
 from django.test import override_settings  # noqa: E402
 from django.test.utils import setup_test_environment  # noqa: E402
 from django.utils import timezone  # noqa: E402
@@ -323,7 +323,7 @@ def zurueckgerollt() -> Iterator[None]:
 VERGLEICH = re.compile(r'"(\w+)"\."(\w+)" (?:=|IN) \(?(\'[^)]*?\'(?:, \'[^)]*?\')*)')
 TABELLEN = {m._meta.db_table: m for m in apps.get_models()}
 #: So viele Objekte je Modell probiert die Gegenprobe
-VERSUCHE = 5
+VERSUCHE = 6
 
 EIGENE_MODELLE = {modell for pfade in PFADE.values() for modell in pfade} | {User}
 GEMEINSAME_MODELLE = {apps.get_model(name) for namen in GEMEINSAM.values() for name in namen}
@@ -353,6 +353,35 @@ def gesuchte_modelle[S](abfragen: list[str], gesucht: dict[str, S]) -> dict[S, t
     return gefunden
 
 
+def _stand_pfade(modell: type[Model], tiefe: int = 2) -> Iterator[str]:
+    """Felder mit einem Stand (Status, Sichtbarkeit), auch die der übergeordneten Objekte: ein TOP in seiner Sitzung."""
+    for f in modell._meta.concrete_fields:
+        ziel = f.related_model
+        if f.name.endswith(("status", "state")) or f.name == "visibility":
+            yield f.name
+        elif tiefe and isinstance(ziel, type) and ziel in EIGENE_MODELLE and ziel not in (modell, User):
+            yield from (f"{f.name}__{pfad}" for pfad in _stand_pfade(ziel, tiefe - 1))
+
+
+def _auswahl(menge: QuerySet[Any]) -> list[Model]:
+    """
+    Bis zu ``VERSUCHE`` Objekte mit möglichst verschiedenem Stand (Entwurf, eingeladen, beendet …): Vieles geht nur in
+    einem. Sonst in der Reihenfolge des Aufbaus; nach der zufälligen Kennung träfe jeder Lauf andere Objekte.
+    """
+    angelegt = [f.name for f in menge.model._meta.concrete_fields if getattr(f, "auto_now_add", False)][:1]
+    zeilen = list(menge.order_by(*angelegt, "pk").values_list("pk", *_stand_pfade(menge.model))[:300])
+    rest = {zeile[0]: set(enumerate(zeile[1:])) for zeile in zeilen}
+    gewaehlt: list[Any] = []
+    gesehen: set[tuple[int, Any]] = set()
+    while rest and len(gewaehlt) < VERSUCHE:
+        # max nimmt bei Gleichstand das zuerst angelegte
+        naechstes = max(rest, key=lambda pk: len(rest[pk] - gesehen))
+        gesehen |= rest.pop(naechstes)
+        gewaehlt.append(naechstes)
+    objekte = menge.in_bulk(gewaehlt)
+    return [objekte[pk] for pk in gewaehlt]
+
+
 @dataclass
 class Seite:
     """Objekte von A oder B je Modell, fehlende baut ``Bauer``."""
@@ -362,19 +391,25 @@ class Seite:
     vorgaben: dict[str, Callable[[], dict[str, Any]]] = field(default_factory=dict)
     gebaut: dict[type[Model], Model | None] = field(default_factory=dict)
     fehler: dict[str, str] = field(default_factory=dict)
+    auswahl: dict[type[Model], list[Model]] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         self.vorhanden = finder(self.mandanten, self.konto)
         self.bauer = Bauer(self.vorhanden, self.vorgaben)
 
     def objekte(self, modell: type[Model]) -> list[Model]:
+        """Objekte für die Gegenprobe; jeder Aufruf wird zurückgerollt, deshalb genügt es, einmal nachzusehen."""
+        if modell not in self.auswahl:
+            self.auswahl[modell] = self._suchen(modell)
+        return self.auswahl[modell]
+
+    def _suchen(self, modell: type[Model]) -> list[Model]:
         if modell in GEMEINSAME_MODELLE:
-            return list(modell._base_manager.order_by("pk")[:VERSUCHE])
+            return _auswahl(modell._base_manager.all())
         eigenes = self.vorhanden(modell)
         for bereich, pfade in PFADE.items():
             if modell in pfade:
-                menge = modell._base_manager.filter(**{pfade[modell]: self.mandanten[bereich]}).order_by("pk")
-                gefunden = list(menge[:VERSUCHE])
+                gefunden = _auswahl(modell._base_manager.filter(**{pfade[modell]: self.mandanten[bereich]}))
                 if eigenes in gefunden:
                     # Das eigene Konto zuerst: Manches darf jede Person nur an sich selbst
                     gefunden = [eigenes, *(o for o in gefunden if o != eigenes)]

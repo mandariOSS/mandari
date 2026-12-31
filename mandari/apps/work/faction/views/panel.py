@@ -13,6 +13,7 @@ from django.urls import reverse
 from django.views.generic import TemplateView, View
 
 from apps.common.feldverschluesselung import sortiert
+from apps.common.mandanten import fuer_organisation
 from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import ausfuehren, protokoll, tagesordnung
 from apps.work.files import attachment_response
@@ -421,7 +422,8 @@ class FactionItemPanelActionView(WorkViewMixin, View):
             return _abgelehnt(ergebnis)
         from apps.work.motions.models import Motion
 
-        titel = Motion.objects.filter(pk=motion_id).values_list("title", flat=True).first() or ""
+        antraege = fuer_organisation(Motion, self.organization)
+        titel = antraege.filter(pk=motion_id).values_list("title", flat=True).first() or ""
         return self._panel_response(request, meeting, item, f'Antrag "{titel[:50]}" verknüpft')
 
     def _verknuepfung_loesen(self, request, meeting, item, can_edit, name, feld, wert):

@@ -336,6 +336,7 @@ class ProtocolWorkflowView(SessionViewMixin, View):
             return _protocol_redirect(self, meeting)
         daten = ergebnis.quittung.data
         vertreten = (
+            # mandant: Kennung aus der Quittung des Befehls
             SessionUser.objects.select_related("user").filter(pk=daten["vertreten"]).first()
             if daten.get("vertreten")
             else None

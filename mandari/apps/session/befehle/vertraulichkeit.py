@@ -108,8 +108,11 @@ def _sperren(objekt: Any) -> None:
 
 def _namen(empfaenger: vertraulichkeit.Empfaenger) -> list[str]:
     """Benannte mit Namen für das Prüfprotokoll."""
+    # mandant: Die Benannten hat ``vertraulichkeit`` vorher im Mandanten der Unterlage gesucht
     personen = SessionUser.objects.select_related("user").filter(pk__in=empfaenger.personen)
+    # mandant: siehe oben
     rollen = SessionRole.objects.filter(pk__in=empfaenger.rollen)
+    # mandant: siehe oben
     gremien = SessionOrganization.objects.filter(pk__in=empfaenger.gremien)
 
     def sortiert(werte: Iterable[str]) -> list[str]:

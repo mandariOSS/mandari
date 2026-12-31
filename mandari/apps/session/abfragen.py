@@ -546,9 +546,13 @@ def _eingereicht(abfrage: Abfrage) -> SessionApplication:
     organization = _organisation(abfrage)
     kennung = _uuid(abfrage.parameter.get("application"))
     application = (
-        SessionApplication.objects.select_related("tenant").filter(pk=kennung).first() if kennung is not None else None
+        SessionApplication.objects.select_related("tenant")
+        .filter(pk=kennung, submitting_organization_id=organization)
+        .first()
+        if kennung is not None
+        else None
     )
-    if application is None or application.submitting_organization_id != organization:
+    if application is None:
         raise CommandError.of(404, "nicht-gefunden", APPLICATION_UNKNOWN)
     return application
 

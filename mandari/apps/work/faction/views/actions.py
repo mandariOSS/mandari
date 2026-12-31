@@ -22,6 +22,7 @@ from django.views.generic import View
 from django_htmx.http import HttpResponseClientRedirect
 
 from apps.common import local_time
+from apps.common.mandanten import fuer_organisation
 from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import ausfuehren, protokoll, tagesordnung
 from apps.work.befehle import fraktionssitzungen as fs
@@ -764,7 +765,8 @@ class FactionActionView(WorkViewMixin, View):
             if ergebnis.meldung == fs.SCHON_IN_LISTE:
                 from apps.tenants.models import Membership
 
-                mitglied = Membership.objects.select_related("user").get(pk=inhalt["membership"])
+                mitglieder = fuer_organisation(Membership, self.organization).select_related("user")
+                mitglied = mitglieder.get(pk=inhalt["membership"])
                 messages.warning(request, f"{mitglied.user.get_display_name()} ist bereits in der Teilnehmerliste.")
                 return self._redirect_detail(meeting)
             return self._fehler(request, meeting, ergebnis.meldung)
@@ -798,7 +800,8 @@ class FactionActionView(WorkViewMixin, View):
             if status == 403 and ergebnis.meldung != tagesordnung.GESPERRT:
                 return self._fehler(request, meeting, ohne_recht)
             return self._abgelehnt(request, meeting, ergebnis)
-        titel = FactionAgendaItem.objects.filter(pk=inhalt["item"]).values_list("title", flat=True).first()
+        punkte = fuer_organisation(FactionAgendaItem, self.organization)
+        titel = punkte.filter(pk=inhalt["item"]).values_list("title", flat=True).first()
         messages.success(request, erfolg.format(titel=titel))
         return self._refresh_or_redirect(request, meeting)
 

@@ -436,6 +436,9 @@ class TaskShare(models.Model):
     Used when visibility='shared' to define who can see the task.
     """
 
+    #: Weg zum Mandanten (apps/common/mandanten.py)
+    mandanten_pfad = "task__organization"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
 
     task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="shares", verbose_name="Aufgabe")
