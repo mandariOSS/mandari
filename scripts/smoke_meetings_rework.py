@@ -58,7 +58,8 @@ django.setup()
 from asgiref.sync import sync_to_async  # noqa: E402
 from channels.routing import URLRouter  # noqa: E402
 from channels.testing import WebsocketCommunicator  # noqa: E402
-from django.apps import apps as django_apps  # noqa: E402
+from django.db import connection  # noqa: E402
+from django.db.migrations.loader import MigrationLoader  # noqa: E402
 from django.test import Client  # noqa: E402
 from django.test.utils import setup_test_environment  # noqa: E402
 from django.utils import timezone  # noqa: E402
@@ -68,8 +69,8 @@ from _smoke_db import prepare_database  # noqa: E402
 
 prepare_database(PROJECT_DIR)
 
-from apps.common.feldverschluesselung import pks_wo  # noqa: E402
 from apps.accounts.models import User  # noqa: E402
+from apps.common.feldverschluesselung import pks_wo  # noqa: E402
 from apps.tenants.models import Membership, Organization, Role  # noqa: E402
 from apps.work.meetings.models import (  # noqa: E402
     AgendaItemNote,
@@ -338,8 +339,12 @@ AgendaItemNote.objects.filter(pk=note_decision.pk).update(created_at=old_date)
 before_notes = AgendaItemNote.objects.count()
 before_comments = PaperComment.objects.count()
 
+# Mit dem Modellstand vor work/0134: Die Markierung übernommener Notizen kennt nur noch er, die Spalte steht bis zum
+# folgenden Release (Issue #481)
+alt_apps = MigrationLoader(connection).project_state([("work", "0133_rueckmeldung_bearbeitung")]).apps
+AlteNotiz = alt_apps.get_model("work", "AgendaItemNote")
 migration = importlib.import_module("apps.work.migrations.0037_notizen_zu_vorgang_kommentaren")
-migration.migrate_notes_to_paper_comments(django_apps, None)
+migration.migrate_notes_to_paper_comments(alt_apps, None)
 
 after_comments = PaperComment.objects.count()
 check(
@@ -348,9 +353,9 @@ check(
     f"comments {before_comments}->{after_comments}",
 )
 
-note_consulting.refresh_from_db()
-note_decision.refresh_from_db()
-note_plain.refresh_from_db()
+note_consulting = AlteNotiz.objects.get(pk=note_consulting.pk)
+note_decision = AlteNotiz.objects.get(pk=note_decision.pk)
+note_plain = AlteNotiz.objects.get(pk=note_plain.pk)
 check(
     "Notizen mit Vorlage markiert, ohne Vorlage nicht",
     note_consulting.migrated_to_paper_comment_id is not None
@@ -358,8 +363,8 @@ check(
     and note_plain.migrated_to_paper_comment_id is None,
 )
 
-mc = note_consulting.migrated_to_paper_comment
-md = note_decision.migrated_to_paper_comment
+mc = PaperComment.objects.filter(pk=note_consulting.migrated_to_paper_comment_id).first()
+md = PaperComment.objects.filter(pk=note_decision.migrated_to_paper_comment_id).first()
 check("Visibility consulting -> consulting", mc is not None and mc.visibility == "consulting")
 check("Visibility organization -> organization", md is not None and md.visibility == "organization")
 check("is_decision -> is_recommendation", md.is_recommendation is True and mc.is_recommendation is False)
@@ -372,8 +377,14 @@ check(
 check("Paper-Bezug korrekt", mc.paper_id == paper.id and md.paper_id == paper.id)
 
 # Idempotenz: Doppellauf erzeugt nichts Neues
-migration.migrate_notes_to_paper_comments(django_apps, None)
+migration.migrate_notes_to_paper_comments(alt_apps, None)
 check("Idempotenz (Doppellauf)", PaperComment.objects.count() == after_comments)
+
+# work/0061 entfernt die übernommenen Originale; Notizen ohne Vorlage bleiben
+importlib.import_module("apps.work.migrations.0061_migrierte_notizen_entfernen").markierte_originale_loeschen(
+    alt_apps, None
+)
+check("Übernommene Originale entfernt, Notiz ohne Vorlage bleibt", AgendaItemNote.objects.count() == before_notes - 2)
 
 # Keine Doppelanzeige: Notes-API liefert migrierten Inhalt nur einmal (als PaperComment)
 resp = c_admin.get(f"{BASE_A}/{meeting_1.id}/notes/{item_m1_paper.id}/")
@@ -416,7 +427,7 @@ check(
     "POST an TOP ohne Vorlage erzeugt AgendaItemNote",
     resp.status_code == 200
     and resp.json()["note"]["source"] == "agenda_note"
-    and AgendaItemNote.objects.filter(agenda_item=item_m1_plain, migrated_to_paper_comment__isnull=True).count() == 2,
+    and AgendaItemNote.objects.filter(agenda_item=item_m1_plain).count() == 2,
 )
 # Org-Grenze: fremde Org sieht organization-Kommentare nicht
 resp = c_foreign.get(f"{BASE_B}/{meeting_1.id}/notes/{item_m1_paper.id}/")

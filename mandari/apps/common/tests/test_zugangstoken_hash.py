@@ -278,11 +278,10 @@ class TestBestandNachMigration:
         alt_bestaetigung = secrets.token_urlsafe(48)
         EmailVerificationToken.objects.filter(pk=bestaetigung.pk).update(token=alt_bestaetigung)
 
-        # Historischer Modellstand: Die Migration hasht auch die Geräte-Tokens der seither
-        # entfernten Tabelle „Gerät merken“ (Modell nur noch im Migrationsstand).
-        migration = "0005_zugangstoken_als_hash"
-        historisch = MigrationExecutor(connection).loader.project_state([("accounts", migration)]).apps
-        _migration("apps.accounts", migration).hash_tokens(historisch, None)
+        # Nur die Bestätigungslinks: Die Tabelle „Gerät merken“, die dieselbe Migration hasht, gibt es nicht mehr (#481)
+        migration = _migration("apps.accounts", "0005_zugangstoken_als_hash")
+        migration._hash_column(EmailVerificationToken, "token", skip_hash_form=True)
+        migration._hash_column(EmailVerificationToken, "token", skip_hash_form=True)
 
         assert not EmailVerificationToken.objects.filter(token=alt_bestaetigung).exists()
         assert org_selectors.find_registration_token(alt_bestaetigung) == bestaetigung

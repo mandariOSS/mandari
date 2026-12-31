@@ -920,7 +920,7 @@ def register() -> None:
     )
     from .organization.models import DataExport
     from .support.models import SupportTicket, SupportTicketAttachment, SupportTicketMessage
-    from .tasks.models import Task, TaskActivity, TaskAttachment, TaskChecklistItem, TaskComment, TaskShare
+    from .tasks.models import Task, TaskActivity, TaskAttachment, TaskChecklistItem, TaskShare
     from .termine.models import (
         Termin,
         TerminTeilnahme,
@@ -982,7 +982,7 @@ def register() -> None:
         aufgabe_melden,
         verknuepfte=lambda mitgliedschaften: echtzeit.melden_ich(_konten(mitgliedschaften), AUFGABEN),
     )
-    for aufgabenteil in (TaskComment, TaskChecklistItem, TaskAttachment):
+    for aufgabenteil in (TaskChecklistItem, TaskAttachment):
         echtzeit.beobachten(aufgabenteil, lambda teil: _aufgabe_der(teil.task_id))
     echtzeit.beobachten(TaskShare, _freigabe_melden)
     # Aktivitäten entstehen mit fast jeder Änderung: nur das Panel (Verlauf), ohne weitere Abfrage

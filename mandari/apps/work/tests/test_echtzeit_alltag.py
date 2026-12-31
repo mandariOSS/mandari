@@ -34,7 +34,7 @@ from apps.work import echtzeit
 from apps.work.motions.models import DocumentFolder, FolderGuestShare, Motion, MotionComment, MotionShare
 from apps.work.organization.models import DataExport
 from apps.work.support.models import SupportTicket, SupportTicketMessage
-from apps.work.tasks.models import Task, TaskComment, TaskShare
+from apps.work.tasks.models import Task, TaskActivity, TaskShare
 from apps.work.termine import termine
 from apps.work.termine.models import (
     Termin,
@@ -196,7 +196,9 @@ def test_private_aufgabe_nur_an_beteiligte(
 
     gesendet.clear()
     with django_capture_on_commit_callbacks(execute=True):
-        TaskComment.objects.create(task=aufgabe, author=leute["anna"], content="Erledigt bis Freitag")
+        TaskActivity.objects.create(
+            task=aufgabe, actor=leute["anna"], activity_type="comment", content="Erledigt bis Freitag"
+        )
     assert _gruppe(echtzeit.aufgaben(org.pk)) not in _gruppen(gesendet)
     assert _gruppe(echtzeit.aufgabe(aufgabe.pk)) in _gruppen(gesendet)
 

@@ -100,9 +100,7 @@ def notizen_je_punkt(organization: Any, agenda_item_ids: Iterable[uuid.UUID]) ->
     if not ids:
         return {}
     zeilen = (
-        AgendaItemNote.objects.filter(
-            organization=organization, agenda_item_id__in=ids, migrated_to_paper_comment__isnull=True
-        )
+        AgendaItemNote.objects.filter(organization=organization, agenda_item_id__in=ids)
         .values("agenda_item_id")
         .annotate(anzahl=Count("id"))
     )

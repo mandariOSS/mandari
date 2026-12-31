@@ -324,7 +324,7 @@ def _vorbereitung(p: Any) -> Inhalt | None:
 
 
 def _top_notiz(n: Any) -> Inhalt | None:
-    if n.migrated_to_paper_comment_id is not None or _ende_zu_ende(n):
+    if _ende_zu_ende(n):
         return None
     return Inhalt("", n.content, {"datum": _datum(n.updated_at), **_top_angaben(n.agenda_item)})
 
@@ -372,7 +372,7 @@ def _vorbereitung_sichtbar(modell: str, bedingung: Callable[[Any], Q]) -> Sichtb
 def _notizen_bedingung(membership: Any) -> Q:
     from apps.work.meetings.selectors import readable_notes_q
 
-    return readable_notes_q(membership) & Q(migrated_to_paper_comment__isnull=True)
+    return readable_notes_q(membership)
 
 
 def _vorlagen_kommentar(c: Any) -> Inhalt | None:

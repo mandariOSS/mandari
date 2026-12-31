@@ -172,7 +172,6 @@ ENCRYPTED_FIELDS: tuple[EncryptedField, ...] = (
     *_tenant(
         "work.FactionAgendaItem",
         "description_encrypted",
-        "decision_encrypted",
         "notes_encrypted",
         paths=("meeting__organization",),
     ),
@@ -250,7 +249,6 @@ ENCRYPTED_FIELDS: tuple[EncryptedField, ...] = (
 ENCRYPTED_FIELDS += (
     # --- Work --------------------------------------------------------------------------------------------------
     *_text("work.Task", "description", paths=_ORG),
-    *_text("work.TaskComment", "content", paths=("task__organization",)),
     *_text("work.TaskActivity", "content", paths=("task__organization",)),
     *_text("work.Motion", "summary", paths=_ORG),
     *_text("work.MotionComment", "selected_text", "vorschlag", "content", paths=("motion__organization",)),

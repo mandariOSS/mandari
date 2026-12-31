@@ -2,9 +2,9 @@
 """
 Ein Protokolleintrag „Beschluss“ überschreibt keine erfasste Abstimmung (Issue #458).
 
-Der Eintrag setzte ``has_decision`` und die Stimmen am TOP aus dem Formular – das keine Stimmen sendet,
-also 0/0/0. Tagesordnung und öffentliche Protokollseite lasen diese Kopie, die Niederschrift fiel auf
-sie zurück. Jetzt lesen alle Anzeigen ausschließlich das erfasste Ergebnis (``FactionDecision``).
+Das Formular des Eintrags sendet keine Stimmen; früher landete er trotzdem als 0/0/0 in einer Kopie des
+Ergebnisses am TOP. Alle Anzeigen lesen ausschließlich das erfasste Ergebnis (``FactionDecision``), die
+Kopie gibt es nicht mehr (Issue #481).
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 
-from apps.work.faction.models import FactionAgendaItem, FactionDecision, FactionMeeting
+from apps.work.faction.models import FactionAgendaItem, FactionAuditLog, FactionDecision, FactionMeeting
 from insight_core.models import OParlBody, OParlSource
 
 
@@ -73,10 +73,18 @@ def test_beschluss_eintrag_ueberschreibt_erfasste_abstimmung_nicht(
     assert antwort.status_code == 200
 
     top.refresh_from_db()
-    assert (top.votes_for, top.votes_against, top.votes_abstain) == (7, 2, 1)
     entscheidung = FactionDecision.objects.get(agenda_item=top)
     assert (entscheidung.votes_yes, entscheidung.votes_no, entscheidung.votes_abstain) == (7, 2, 1)
     assert top.protocol_entries.filter(entry_type="decision").exists()
+
+    # Ein Eintrag in der Änderungshistorie, mit den Stimmen: Er bleibt auch nach dem Löschen der Abstimmung
+    historie = FactionAuditLog.objects.get(organization=org, action="decision")
+    assert {feld: wert["neu"] for feld, wert in historie.changes.items()} == {
+        "votes_yes": 7,
+        "votes_no": 2,
+        "votes_abstain": 1,
+        "result": "accepted",
+    }
 
 
 @pytest.mark.django_db
@@ -109,14 +117,8 @@ def _oeffentlich(org: Any, sitzung: FactionMeeting) -> str:
 
 @pytest.mark.django_db
 def test_oeffentliches_protokoll_liest_das_erfasste_ergebnis(org: Any, sitzung: FactionMeeting, client: Any) -> None:
-    # Bestand: Kopie am TOP aus einem Beschluss-Eintrag (0/0/0) ohne erfasste Abstimmung …
-    FactionAgendaItem.objects.create(
-        meeting=sitzung, number="1", title="Ohne Abstimmung", visibility="public", has_decision=True
-    )
-    # … und eine erfasste Abstimmung, deren Kopie ein Beschluss-Eintrag überschrieben hat
-    mit = FactionAgendaItem.objects.create(
-        meeting=sitzung, number="2", title="Mit Abstimmung", visibility="public", has_decision=True
-    )
+    FactionAgendaItem.objects.create(meeting=sitzung, number="1", title="Ohne Abstimmung", visibility="public")
+    mit = FactionAgendaItem.objects.create(meeting=sitzung, number="2", title="Mit Abstimmung", visibility="public")
     FactionDecision.objects.create(agenda_item=mit, votes_yes=7, votes_no=2, votes_abstain=1, result="accepted")
 
     html = client.get(_oeffentlich(org, sitzung)).content.decode()
@@ -128,7 +130,7 @@ def test_oeffentliches_protokoll_liest_das_erfasste_ergebnis(org: Any, sitzung: 
 
 @pytest.mark.django_db
 def test_niederschrift_zeigt_ohne_erfasste_abstimmung_keine_stimmen(sitzung: FactionMeeting) -> None:
-    top = FactionAgendaItem.objects.create(meeting=sitzung, number="1", title="Haushalt", has_decision=True)
+    top = FactionAgendaItem.objects.create(meeting=sitzung, number="1", title="Haushalt")
     top.entries_list = []  # type: ignore[attr-defined]
     top.decision_obj = top.recorded_decision  # type: ignore[attr-defined]
 

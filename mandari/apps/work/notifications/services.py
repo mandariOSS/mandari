@@ -417,7 +417,8 @@ class NotificationHub:
 
         Nachrichten zu einem Dokument erhält nur, wer es öffnen darf (``can_access``, Issue #529; bisher nur für
         Unterlagen aus „Nichtöffentliche Vorgänge“). Aufgaben zu einer solchen Unterlage oder aus einem
-        nichtöffentlichen TOP einer Fraktionssitzung erhält nur, wer den Bezug öffnen darf.
+        nichtöffentlichen TOP einer Fraktionssitzung erhält nur, wer den Bezug öffnen darf. Ein Protokolleintrag ohne
+        TOP gilt wie überall als intern (``tasks.selectors._visible_protocol_entries``).
         Einladungen zu eigenen Terminen erhält nur, wer den Termin sehen darf (``termine.sichtbare``). Mitteilungen über
         Freigaben anderer Organisationen erhält nur, wer Dokument bzw. Ordner selbst öffnet (Issue #582; eine
         persönliche Freigabe gilt nur für die Person). Mitteilungen über eine Koalition erhält nur, wer wie im Reiter
@@ -427,7 +428,7 @@ class NotificationHub:
         """
         from django.core.exceptions import ValidationError
 
-        from apps.work.faction.visibility import can_view_item_with_parents
+        from apps.work.faction.visibility import can_view_item_with_parents, is_sworn_member
         from apps.work.motions.models import Motion
         from apps.work.tasks.models import Task
 
@@ -441,13 +442,16 @@ class NotificationHub:
             if metadata.get("task_id"):
                 task = (
                     Task.objects.filter(pk=metadata["task_id"], organization_id=org_id)
-                    .select_related("related_faction_agenda_item__parent", "related_motion")
+                    .select_related("related_faction_agenda_item__parent", "related_motion", "related_protocol_entry")
                     .first()
                 )
                 if task is None:
                     return False
                 item = task.related_faction_agenda_item
                 if item is not None and not can_view_item_with_parents(item, deputy):
+                    return False
+                eintrag = task.related_protocol_entry
+                if eintrag is not None and eintrag.agenda_item_id is None and not is_sworn_member(deputy):
                     return False
                 return task.related_motion is None or not cls._hidden_from(task.related_motion, deputy)
             if metadata.get("termin_id"):

@@ -304,7 +304,7 @@ def test_beschluss_erfassen_behaelt_vorhandene_anmerkungen(
     assert (decision.votes_yes, decision.votes_no, decision.result) == (5, 1, "modified")
     assert decision.notes == "Aus dem Panel des TOPs"
     item.refresh_from_db()
-    assert item.has_decision and item.votes_for == 5
+    assert item.recorded_decision == decision
 
 
 def test_beschluss_nur_mit_protokollrecht(
@@ -978,10 +978,14 @@ def test_beschluss_ueberschreibt_gleichzeitig_gespeicherte_notizen_nicht(
 
     frisch = FactionAgendaItem.objects.get(pk=item.pk)
     assert "Gleichzeitig geschrieben" in cast(Any, frisch).get_notes_decrypted()
-    assert (frisch.has_decision, frisch.votes_for, frisch.votes_abstain) == (True, 3, 1)
-    # Die Änderungshistorie des Beschlusses erfindet keine Änderung der Notizen
-    beschluss = FactionAuditLog.objects.get(model_name="FactionAgendaItem", object_id=item.pk, action="decision")
-    assert "notes_encrypted" not in (beschluss.changes or {})
+    decision = cast(Any, frisch).recorded_decision
+    assert (decision.votes_yes, decision.votes_abstain) == (3, 1)
+    # Ein Eintrag in der Änderungshistorie, und zwar am Beschluss: Am TOP hat sich nichts geändert
+    beschluss = FactionAuditLog.objects.get(action="decision", meeting_id_ref=sitzung_laeuft.pk)
+    assert (beschluss.model_name, beschluss.object_id) == ("FactionDecision", decision.pk)
+    assert not FactionAuditLog.objects.filter(
+        model_name="FactionAgendaItem", object_id=item.pk, action="update"
+    ).filter(created_at__gte=beschluss.created_at)
 
 
 def test_videolink_im_kopf_nur_bei_online_sitzung(

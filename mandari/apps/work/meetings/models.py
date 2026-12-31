@@ -549,9 +549,8 @@ class AgendaItemNote(EncryptionMixin, models.Model):
     Beratungsverlauf (allen Gremien) der Organisation sichtbar.
     AgendaItemNote bleibt NUR für TOPs ohne Vorlage (org-lokal) bestehen.
     Bestehende Notizen an TOPs mit Vorlage wurden per Datenmigration (0037) nach
-    PaperComment überführt. Die dabei markierten Originale (``migrated_to_paper_comment``)
-    hat Migration 0061 entfernt – der Inhalt liegt nur noch im PaperComment, ein
-    Löschwunsch wirkt damit vollständig.
+    PaperComment überführt. Die Originale hat Migration 0061 entfernt – der Inhalt liegt
+    nur noch im PaperComment, ein Löschwunsch wirkt damit vollständig.
 
     Alle Mitglieder der Organisation sehen und können beitragen.
     Kann als Beschluss oder wichtig markiert werden.
@@ -616,20 +615,6 @@ class AgendaItemNote(EncryptionMixin, models.Model):
         help_text="Markiert diese Notiz als offiziellen Fraktionsbeschluss",
     )
     is_pinned = models.BooleanField(default=False, verbose_name="Angeheftet")
-
-    # Altfeld der Datenmigration 0037 (Notizen an TOPs mit Vorlage → PaperComment).
-    # Markierte Originale hat Migration 0061 gelöscht; das Feld bleibt nur, damit ein
-    # Rückfall auf ein älteres Image ohne Migrationsrückbau lauffähig bleibt. Kaskade statt
-    # SET_NULL: Mit dem Kommentar entfällt auch ein etwaiges Original – es darf nicht wieder
-    # im Thread auftauchen.
-    migrated_to_paper_comment = models.ForeignKey(
-        "work.PaperComment",
-        on_delete=models.CASCADE,
-        null=True,
-        blank=True,
-        related_name="migrated_from_notes",
-        verbose_name="Migriert nach Vorgang-Kommentar",
-    )
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -698,7 +683,6 @@ class AgendaItemNote(EncryptionMixin, models.Model):
             organization=organization,  # Organisation bleibt immer Grenze
             visibility="consulting",
             agenda_item__external_id__in=sibling_papers.keys(),
-            migrated_to_paper_comment__isnull=True,  # migrierte laufen über PaperComment
         ).select_related("author", "author__user", "agenda_item", "agenda_item__meeting")
 
         for note in notes:

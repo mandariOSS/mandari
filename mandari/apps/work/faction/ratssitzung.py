@@ -771,6 +771,7 @@ def _aenderungsantrag(
     nichtöffentlich (``Task.is_internal`` folgt dem TOP).
     """
     from apps.work.motions.models import Motion, MotionType
+    from apps.work.tasks import services as task_services
     from apps.work.tasks.models import Task
 
     nummer = (paper.reference or "").strip()
@@ -795,17 +796,16 @@ def _aenderungsantrag(
     motion.save()
     cast(Any, motion).apply_default_checklist()
     item.related_motions.add(motion)
-    aufgabe = Task.objects.create(
-        organization=meeting.organization,
+    aufgabe = Task(
         title=f"Änderungsantrag zu {nummer or 'der Vorlage'} ausarbeiten"[:AUFGABE_TITEL_LAENGE],
         description=f"Aus Fraktionssitzung: {meeting.title}\nTOP: {item.number} {item.title}\nVorlage: {nummer or name}",
         assigned_to=membership,
         due_date=faelligkeit(meeting),
-        created_by=membership,
         related_faction_meeting=meeting,
         related_faction_agenda_item=item,
         related_motion=motion,
     )
+    task_services.create_task(aufgabe, meeting.organization, membership)
     ergebnis.antraege.append(motion)
     ergebnis.aufgaben.append(aufgabe)
 

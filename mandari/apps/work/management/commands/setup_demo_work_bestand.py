@@ -86,7 +86,7 @@ from apps.work.motions.models import (
 )
 from apps.work.notifications.models import Notification, NotificationPreference, NotificationType
 from apps.work.organization.models import MemberAbsence
-from apps.work.tasks.models import Task, TaskActivity, TaskChecklistItem, TaskComment, TaskLabel
+from apps.work.tasks.models import Task, TaskActivity, TaskChecklistItem, TaskLabel
 from hub.ris import selectors as ris
 
 if TYPE_CHECKING:
@@ -1710,7 +1710,7 @@ class Command(BaseCommand):
                     )
                 )
         aufgaben = Task.objects.bulk_create([e[0] for e in eintraege])
-        listen, kommentare_, aktivitaeten = [], [], []
+        listen, aktivitaeten = [], []
         zeiten: dict[Any, tuple[datetime, datetime | None]] = {}
         for aufgabe, (_t, label, checkliste, kommentare, angelegt) in zip(aufgaben, eintraege, strict=True):
             aufgabe.labels.set([labels[name] for name in label if name in labels])
@@ -1723,19 +1723,20 @@ class Command(BaseCommand):
                         is_completed=aufgabe.is_completed or (aufgabe.status == "in_progress" and i == 0),
                     )
                 )
-            for wer, text in kommentare:
-                kommentare_.append(TaskComment(task=aufgabe, content=text, author=self._wer(welt, wer)))
             aktivitaeten.append(TaskActivity(task=aufgabe, actor=welt.m["vorsitz"], activity_type="created"))
+            for wer, text in kommentare:
+                aktivitaeten.append(
+                    TaskActivity(task=aufgabe, actor=self._wer(welt, wer), activity_type="comment", content=text)
+                )
             if aufgabe.is_completed:
                 aktivitaeten.append(TaskActivity(task=aufgabe, actor=aufgabe.assigned_to, activity_type="completed"))
             zeiten[aufgabe.pk] = (self._zeit(min(angelegt, -1), 9), None)
         TaskChecklistItem.objects.bulk_create(listen)
-        TaskComment.objects.bulk_create(kommentare_)
         TaskActivity.objects.bulk_create(aktivitaeten)
         self._zurueckdatieren(Task, zeiten)
         self._zaehlen("Aufgaben", len(aufgaben))
         self._zaehlen("Checklistenpunkte an Aufgaben", len(listen))
-        self._zaehlen("Kommentare an Aufgaben", len(kommentare_))
+        self._zaehlen("Kommentare an Aufgaben", sum(a.activity_type == "comment" for a in aktivitaeten))
         welt.aufgaben = aufgaben
 
     # ------------------------------------------------------------------

@@ -352,14 +352,12 @@ def thread_notes(
     organization: Organization, item_id: Any, membership: Membership | None = None
 ) -> list[AgendaItemNote]:
     """
-    Org-lokale Diskussionsnotizen eines TOPs (migrierte ausgeschlossen), soweit ``membership`` sie lesen darf
-    (:func:`readable_notes_q`).
+    Org-lokale Diskussionsnotizen eines TOPs, soweit ``membership`` sie lesen darf (:func:`readable_notes_q`).
     """
     return list(
         AgendaItemNote.objects.filter(
             organization=organization,
             agenda_item_id=item_id,
-            migrated_to_paper_comment__isnull=True,
         )
         .filter(readable_notes_q(membership))
         .select_related("author", "author__user")
@@ -745,14 +743,11 @@ def load_preparation_data(organization: Organization, membership: Membership, me
         elif sn.is_shared:
             shared_speeches_by_item.setdefault(sn.agenda_item_id, []).append(sn)
 
-    # Org-weite Diskussionsnotizen (nach PaperComment migrierte ausschließen,
-    # sonst Doppelanzeige mit dem Vorlagen-Thread) plus Consulting-Notizen. Altnotizen mit einer früheren
-    # Sichtbarkeit zählen nur für die Person, die sie geschrieben hat (wie im Thread).
+    # Org-weite Diskussionsnotizen plus Consulting-Notizen. Altnotizen mit einer früheren Sichtbarkeit zählen nur
+    # für die Person, die sie geschrieben hat (wie im Thread).
     notes_by_item: dict[Any, list[AgendaItemNote]] = {}
     for note in (
-        AgendaItemNote.objects.filter(
-            organization=organization, agenda_item__in=agenda_items, migrated_to_paper_comment__isnull=True
-        )
+        AgendaItemNote.objects.filter(organization=organization, agenda_item__in=agenda_items)
         .filter(readable_notes_q(membership))
         .select_related("author", "author__user")
     ):

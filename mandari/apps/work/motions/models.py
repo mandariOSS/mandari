@@ -2076,26 +2076,18 @@ class Motion(EncryptionMixin, models.Model):
 
 class MotionShare(Mandantenbezug, models.Model):
     """
-    Sharing configuration for a motion.
+    Persönliche Freigabe eines Dokuments an ein Konto, auch an Gäste.
 
-    Supports granular sharing at multiple levels:
-    - User: Share with a specific user
-    - Role: Share with all members of a role
-    - Organization: Share with an entire organization
-    - Party: Share with all organizations in party hierarchy
-    - Regional: Share with all organizations in same OParl Body
+    Freigaben an andere Organisationen, Parteien und Koalitionen stehen in :class:`OrganizationShare`. Die früher
+    vorgesehenen Bereiche (Rolle, Organisation, Parteigruppe, Region) wurden nie angeboten; ``scope`` kennt nur
+    noch ``user``.
     """
 
-    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py): die Organisation des
-    #: Dokuments, nicht ``organization`` (Ziel der Freigabe, bei Freigaben an Personen, Rollen und Gruppen leer)
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
     mandanten_pfad = "motion__organization"
 
     SCOPE_CHOICES = [
         ("user", "Einzelner Benutzer"),
-        ("role", "Rolle"),
-        ("organization", "Organisation"),
-        ("party_group", "Parteigruppe"),
-        ("regional", "Regional (OParl Body)"),
     ]
 
     LEVEL_CHOICES = [
@@ -2113,7 +2105,7 @@ class MotionShare(Mandantenbezug, models.Model):
     scope = models.CharField(max_length=20, choices=SCOPE_CHOICES, verbose_name="Bereich")
     level = models.CharField(max_length=20, choices=LEVEL_CHOICES, default="view", verbose_name="Berechtigung")
 
-    # Target (only one should be set based on scope)
+    # Ziel der Freigabe
     user = models.ForeignKey(
         "accounts.User",
         on_delete=models.CASCADE,
@@ -2121,38 +2113,6 @@ class MotionShare(Mandantenbezug, models.Model):
         blank=True,
         related_name="motion_shares",
         verbose_name="Benutzer",
-    )
-    role = models.ForeignKey(
-        "tenants.Role",
-        on_delete=models.CASCADE,
-        null=True,
-        blank=True,
-        related_name="motion_shares",
-        verbose_name="Rolle",
-    )
-    organization = models.ForeignKey(
-        "tenants.Organization",
-        on_delete=models.CASCADE,
-        null=True,
-        blank=True,
-        related_name="shared_motions",
-        verbose_name="Organisation",
-    )
-    party_group = models.ForeignKey(
-        "tenants.PartyGroup",
-        on_delete=models.CASCADE,
-        null=True,
-        blank=True,
-        related_name="shared_motions",
-        verbose_name="Parteigruppe",
-    )
-    body = models.ForeignKey(
-        "insight_core.OParlBody",
-        on_delete=models.PROTECT,
-        null=True,
-        blank=True,
-        related_name="shared_motions",
-        verbose_name="OParl Body",
     )
 
     # Metadata
@@ -2181,8 +2141,7 @@ class MotionShare(Mandantenbezug, models.Model):
         ordering = ["-created_at"]
 
     def __str__(self):
-        target = self.user or self.role or self.organization or self.party_group or self.body
-        return f"{self.motion.title} → {target} ({self.level})"
+        return f"{self.motion.title} → {self.user} ({self.level})"
 
     def save(self, *args, **kwargs):
         """Dokumente in „Nichtöffentliche Vorgänge“ lassen sich nicht freigeben (Issue #873, Motion.can_share)."""

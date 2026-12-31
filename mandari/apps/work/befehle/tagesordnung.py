@@ -597,9 +597,10 @@ def link_entfernen(kontext: Kontext) -> HandlerResult:
 def aufgabe_anlegen(kontext: Kontext) -> HandlerResult:
     """
     Aufgabe zum TOP anlegen. Nichtöffentlicher TOP: zuständig nur, wer ihn sehen darf (die Aufgabe nennt Nummer und
-    Titel des TOPs).
+    Titel des TOPs). Ohne Angabe übernimmt sie wie im Aufgabenbereich, wer sie anlegt.
     """
     from apps.work.faction import services as faction_services
+    from apps.work.tasks import services as task_services
     from apps.work.tasks.models import Task
 
     item = top(kontext)
@@ -614,16 +615,15 @@ def aufgabe_anlegen(kontext: Kontext) -> HandlerResult:
         )
     except faction_services.ZustaendigNurVereidigteError:
         raise CommandError.rule(faction_services.ZUSTAENDIG_NUR_VEREIDIGTE, "assigned_to") from None
-    task = Task.objects.create(
-        organization=kontext.organization,
+    task = Task(
         title=titel,
         description=f"Aus Fraktionssitzung: {meeting.title}\nTOP: {item.number} {item.title}",
         assigned_to=zustaendig,
         due_date=kontext.inhalt.get("due_date"),
-        created_by=kontext.membership,
         related_faction_meeting=meeting,
         related_faction_agenda_item=item,
     )
+    task_services.create_task(task, kontext.organization, kontext.membership)
     return kontext.quittung(task, item=str(item.pk))
 
 

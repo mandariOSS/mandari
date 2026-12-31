@@ -78,7 +78,6 @@ from apps.work.support.models import (
 # Tasks
 from apps.work.tasks.models import (
     Task,
-    TaskComment,
 )
 
 # Eigene Termine im Kalender (Issue #1489)
@@ -120,7 +119,6 @@ __all__ = [
     "FactionAuditLog",
     # Tasks
     "Task",
-    "TaskComment",
     # Termine
     "Termin",
     "TerminTeilnahme",

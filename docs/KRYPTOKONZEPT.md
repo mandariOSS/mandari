@@ -147,7 +147,7 @@ Dazu kommen die Inhalte der Dateien (jedes Dateifeld steht in der offenen Liste)
 | `CalendarFeedToken` | – | `token` (Prüfwert) | – |
 | `DataExport` | – | `file_path` (Technik), `error_message` (Technik) | – |
 | `DocumentFolder` | – | – | `name` |
-| `FactionAgendaItem` | `description_encrypted`, `decision_encrypted`, `notes_encrypted` | `number` (Kennung) | `title`, `reference_links`, `rejection_reason` |
+| `FactionAgendaItem` | `description_encrypted`, `notes_encrypted` | `number` (Kennung) | `title`, `reference_links`, `rejection_reason` |
 | `FactionAgendaItemAttachment` | – | `mime_type` (Technik) | `file`, `filename` |
 | `FactionAttendance` | – | – | `member_name_snapshot`, `guest_name`, `confirmed_final_by_name_snapshot`, `response_message`, `invitation_error`, `rsvp_reminder_error`, `reminder_error` |
 | `FactionAttendanceCertificate` | – | `token` (Prüfwert), `checksum` (Prüfwert) | – |
@@ -191,7 +191,6 @@ Dazu kommen die Inhalte der Dateien (jedes Dateifeld steht in der offenen Liste)
 | `TaskActivity` | – | – | `content`, `details` |
 | `TaskAttachment` | – | `mime_type` (Technik) | `file`, `filename` |
 | `TaskChecklistItem` | – | – | `title` |
-| `TaskComment` | – | – | `content` |
 | `TaskLabel` | – | – | `name` |
 | `Termin` | `description_encrypted` | – | `title`, `location`, `video_url` |
 | `Terminumfrage` | `description_encrypted` | – | `title`, `location` |
