@@ -32,7 +32,7 @@ from ..services import allowance_service, file_service
 from ..services import entschaedigungsangaben as dienst
 from . import FREIGABE, Kontext, _mandant_des_befehls, befehl
 from .anlagen import _datei, _lesen
-from .entschaedigung import RECHT, posten_aendern, posten_anlegen
+from .entschaedigung import RECHT, posten_eintragen, posten_ueberschreiben
 
 EINREICHEN: Final = "session.allowance_claim.submit"
 ZURUECKZIEHEN: Final = "session.allowance_claim.withdraw"
@@ -219,12 +219,12 @@ def uebernehmen(kontext: Kontext) -> HandlerResult:
     if pruefung.einzelsatz is not None:
         werte["einzelsatz"] = allowance_service.csv_amount(pruefung.einzelsatz)
     if pruefung.posten is None:
-        quittung = posten_anlegen(_mit_inhalt(kontext, _neuer_posten(angabe, pruefung.kind, werte)))
+        quittung = posten_eintragen(_mit_inhalt(kontext, _neuer_posten(angabe, pruefung.kind, werte)))
     elif pruefung.posten.status == "pending" and not pruefung.posten.export_reference:
         aenderung: dict[str, Any] = {"allowance": str(pruefung.posten.pk), **werte}
         if angabe.beleg:
             aenderung["nachweis"] = "liegt_vor"
-        quittung = posten_aendern(_mit_inhalt(kontext, aenderung))
+        quittung = posten_ueberschreiben(_mit_inhalt(kontext, aenderung))
     else:
         raise CommandError.of(409, "posten-nicht-offen", POSTEN_NICHT_OFFEN)
     angabe.posten_id = quittung.aggregate_id
@@ -288,5 +288,5 @@ def _neuer_posten(angabe: Any, kind: str, werte: dict[str, str]) -> dict[str, An
 
 
 def _mit_inhalt(kontext: Kontext, inhalt: dict[str, Any]) -> Kontext:
-    """Derselbe Befehl, dieselbe Person, anderer Inhalt: für eine Fachfunktion, die dieser Befehl mit ausführt."""
+    """Derselbe Befehl, dieselbe Person, anderer Inhalt: für den Teil, den dieser Befehl mit ausführt."""
     return dataclasses.replace(kontext, command=dataclasses.replace(kontext.command, body=inhalt))
