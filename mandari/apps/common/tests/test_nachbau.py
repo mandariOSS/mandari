@@ -145,3 +145,10 @@ def test_dockerfile_haelt_nichts_vom_zeitpunkt_des_baus_fest(image: str) -> None
     for zeile in installationen:
         ins_image = "/tmp/build-backend.lock" not in zeile and "/opt/build-backend/bin/pip" not in zeile
         assert not ins_image or "--no-compile" in zeile or "uv pip" in zeile, zeile
+
+
+def test_protokolle_der_paketinstallation_bleiben_nicht_im_image() -> None:
+    """``fontconfig.log`` unterschied sich zwischen zwei Bauten desselben Stands und machte die Images ungleich."""
+    skript = (REPO / "deploy" / "images" / "debian-pakete.sh").read_text(encoding="utf-8")
+    aufraeumen = skript.split("unset APT_CONFIG", 1)[1]
+    assert "/var/log/*.log" in aufraeumen and "/var/log/apt/*" in aufraeumen

@@ -44,5 +44,5 @@ apt-get install -y --no-install-recommends "$@"
 
 unset APT_CONFIG
 rm -rf /tmp/debian-stand /var/lib/apt/lists/* \
-    /var/log/apt/* /var/log/dpkg.log /var/log/alternatives.log \
+    /var/log/apt/* /var/log/*.log \
     /var/cache/ldconfig/aux-cache
