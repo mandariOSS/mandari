@@ -228,7 +228,7 @@ class CircularListView(SessionViewMixin, TemplateView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         zugriff = self.session_permissions
-        qs = _circulars(self).filter(zugriff.recht_q("umlauf.sehen")).select_related("organization")
+        qs = _circulars(self).select_related("organization")
         gremien = SessionOrganization.objects.filter(tenant=self.session_tenant, is_active=True).exclude(
             organization_type="department"
         )

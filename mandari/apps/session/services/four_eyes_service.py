@@ -259,7 +259,9 @@ def evaluate(
     """
     permission = recht or PERMISSIONS[process]
     candidates: list[SessionUser | None] = []
-    if permission in role_permissions(actor) or permission in (eigene or eigener_zugriff(actor)).an(obj):
+    # ``is None``: Mit Rechten nur im Geltungsbereich ist die Menge leer, aber schon berechnet
+    zugriff = eigener_zugriff(actor) if eigene is None else eigene
+    if permission in role_permissions(actor) or permission in zugriff.an(obj):
         candidates.append(None)
     candidates.extend(
         principal

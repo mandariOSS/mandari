@@ -90,6 +90,11 @@ def circular_q(permissions: Collection[str], prefix: str = "") -> Q:
     return als_zugriff(permissions).umlauf_q(prefix)
 
 
+def application_q(permissions: Collection[str], prefix: str = "") -> Q:
+    """Anträge und Anfragen: mit „Anträge sehen“ nur im Geltungsbereich die darin, sonst keine Einschränkung."""
+    return als_zugriff(permissions).antrag_q(prefix)
+
+
 def optional(condition: Q, relation: str) -> Q:
     """
     Optionale Beziehung: leer oder sichtbar. Eine leere Bedingung (volles Recht) bleibt leer –

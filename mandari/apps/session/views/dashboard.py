@@ -183,11 +183,12 @@ class DashboardView(SessionViewMixin, TemplateView):
         )
         if can_applications:
             context["pending_applications"] = open_applications.order_by("-submitted_at")[:5]
-            # Anträge der eigenen Ämter (Issue #1769), die nächste Antwortfrist zuerst
+            # Anträge der eigenen Ämter (Issue #1769), die nächste Antwortfrist zuerst; zuständig zu sein ersetzt das
+            # Leserecht nicht
             context["department_applications"] = list(
-                geschaeftsgang_service.meine_antraege(self.session_user).order_by(
-                    F("response_due").asc(nulls_last=True), "submitted_at"
-                )[:5]
+                geschaeftsgang_service.meine_antraege(self.session_user)
+                .filter(permissions.antrag_q())
+                .order_by(F("response_due").asc(nulls_last=True), "submitted_at")[:5]
             )
 
         # Arbeitsvorrat „Meine zu prüfenden Vorlagen" (Issue #33)

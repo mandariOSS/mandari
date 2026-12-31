@@ -616,10 +616,15 @@ def briefe_versandt(kontext: Kontext) -> HandlerResult:
 
 
 def _sitzung(kontext: Kontext) -> Any:
+    """
+    Gesperrte Sitzung für Befehle, die sofort Mails versenden: Wechselte sie währenddessen das Gremium, lehnte die
+    Prüfung am Ende den Befehl ab, und zu den versandten Mails fehlte der Nachweis (Issue #773).
+    """
     return kontext.hole(
         _sichtbare_sitzungen(kontext).select_related("organization", "tenant"),
         kontext.inhalt["meeting"],
         meldung=SITZUNG_UNBEKANNT,
+        sperren=True,
     )
 
 

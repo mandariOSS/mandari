@@ -76,11 +76,17 @@ VORLAGE_NOE: Final = ("vorlage.noe_sehen", "vorlage.sehen")
 SITZUNG_NOE_RECHTE: Final = frozenset({"sitzung.noe_sehen", "niederschrift.noe_sehen"})
 #: Anträge und Anfragen: ein Grundrecht, keine Stufe
 ANTRAG_SEHEN: Final = "antrag.sehen"
+#: Umlaufverfahren: Nichtöffentliches folgt den Sitzungen, das Grundrecht ist ein eigenes
+UMLAUF_SEHEN: Final = "umlauf.sehen"
 #: Stationsrecht: gilt auch am Amt der Station (Issue #773, ADR „Rechte mit Geltungsbereich“)
 MITZEICHNEN: Final = "vorlage.mitzeichnen"
 #: Leserechte, die auch am Vorgang gelten, zu dem ein Amt im Geltungsbereich eine Station hat (Mitzeichnung,
-#: Stellungnahme im Geschäftsgang) – sonst sähe die mitzeichnende Person nicht, worüber sie entscheidet
+#: Stellungnahme im Geschäftsgang) – sonst sähe die mitzeichnende Person nicht, worüber sie entscheidet. Sie bleiben
+#: nach der Entscheidung, damit das Amt nachlesen kann, wozu es Stellung genommen hat, und enden mit der Rücknahme der
+#: Anforderung (``STATION_ZURUECKGEZOGEN``); eine Mitzeichnung wird nicht zurückgezogen
 STATION_LESEN: Final = frozenset({*VORLAGE_NOE, ANTRAG_SEHEN})
+#: ``SessionApplicationStation.CANCELLED``; ein Test hält beides zusammen
+STATION_ZURUECKGEZOGEN: Final = "cancelled"
 #: Arten von Geltungsbereichen, die Objekte einer Objektart tragen (:func:`geltungsbereiche`); Zuweisungen für andere
 #: Arten (etwa „Sitzungen bearbeiten“ für ein Amt) wirken an keinem Objekt und zählen deshalb auch ohne Objekt nicht
 BEREICHSARTEN: Final[dict[str, frozenset[str]]] = {
@@ -165,7 +171,7 @@ def antraege_der_bereiche_q(
 ) -> Q | None:
     """
     Anträge an diese Gremien, unter Federführung dieser Ämter oder mit einer Station dieser Ämter im Geschäftsgang
-    (``stationen``); ``None`` ohne Bereich.
+    (``stationen``, ohne zurückgezogene); ``None`` ohne Bereich.
     """
     teile: list[Q] = []
     if gremien:
@@ -175,7 +181,9 @@ def antraege_der_bereiche_q(
     if stationen:
         from apps.session.models import SessionApplicationStation
 
-        beteiligt = SessionApplicationStation.objects.filter(department_id__in=sorted(stationen))
+        beteiligt = SessionApplicationStation.objects.filter(department_id__in=sorted(stationen)).exclude(
+            status=STATION_ZURUECKGEZOGEN
+        )
         teile.append(Q(**{f"{prefix}pk__in": beteiligt.values("application_id")}))
     return _oder(teile)
 
@@ -242,7 +250,8 @@ class Zugriff(frozenset[str]):
         bezug = bezugsobjekt(objekt)
         if bezug is None:
             return self
-        basis = self._basis or self
+        # Nicht ``self._basis or self``: Mit Rechten nur im Geltungsbereich ist die Menge der Basis leer
+        basis = self if self._basis is None else self._basis
         arten = BEZUGSARTEN[type(bezug).__name__]
         # Objektarten, für die schon ein Objekt verortet ist: Dort bleibt nur, was bisher galt
         bekannt = frozenset().union(*(BEZUGSARTEN[type(b).__name__] for b in self.bezuege))
@@ -322,14 +331,15 @@ class Zugriff(frozenset[str]):
         return recht in STATION_LESEN and self._an_station(objekt, self.kontext.kennungen(recht, AMT))
 
     def _an_station(self, objekt: Any, aemter: Collection[str]) -> bool:
-        """Hat eines der Ämter eine Station an dieser Vorlage (Mitzeichnung) oder diesem Antrag (Stellungnahme)?"""
+        """Hat eines der Ämter eine Station an dieser Vorlage oder diesem Antrag (dort ohne zurückgezogene)?"""
         if not aemter:
             return False
         name = type(objekt).__name__
         if name == "SessionPaper":
             return bool(objekt.cosignatures.filter(department_id__in=sorted(aemter)).exists())
         if name == "SessionApplication":
-            return bool(objekt.stations.filter(department_id__in=sorted(aemter)).exists())
+            stationen = objekt.stations.filter(department_id__in=sorted(aemter))
+            return bool(stationen.exclude(status=STATION_ZURUECKGEZOGEN).exists())
         return False
 
     def _noe_kennungen(self, rechte: tuple[str, str], art: str) -> frozenset[str]:
@@ -501,11 +511,15 @@ class Zugriff(frozenset[str]):
         )
 
     def umlauf_q(self, prefix: str = "") -> Q:
-        """Umlaufverfahren: wie Sitzungen ihres Gremiums – nichtöffentliche nur mit dem NÖ-Recht für Sitzungen."""
-        grund: Q | None = None
-        if self.nur_im_bereich(SITZUNG_NOE[1]):
-            gremien = sorted(self.kontext.kennungen(SITZUNG_NOE[1], GREMIUM))
-            grund = Q(**{f"{prefix}organization_id__in": gremien})
+        """
+        Umlaufverfahren: wie Sitzungen ihres Gremiums – nichtöffentliche nur mit dem NÖ-Recht für Sitzungen. „Sitzungen
+        sehen“ und „Umlaufverfahren sehen“ grenzen je für sich ein, wo sie nur mit Geltungsbereich gelten.
+        """
+        grund = [
+            Q(**{f"{prefix}organization_id__in": sorted(self.kontext.kennungen(recht, GREMIUM))})
+            for recht in (SITZUNG_NOE[1], UMLAUF_SEHEN)
+            if self.nur_im_bereich(recht)
+        ]
         noe: Q | None = None
         if not self.alle_noe_sitzungen:
             noe = Q(**{f"{prefix}is_public": True})
@@ -514,7 +528,7 @@ class Zugriff(frozenset[str]):
             mandat = self._mandat_sitzungen.umlauf_q(prefix)
             if mandat is not None:
                 noe |= mandat
-        return _und(grund, noe)
+        return _und(*grund, noe)
 
     def anlage_q(self, prefix: str = "") -> Q:
         """
@@ -699,7 +713,7 @@ class Zugriff(frozenset[str]):
 
     def sieht_umlauf(self, umlauf: Any) -> bool:
         """Einzelnes Umlaufverfahren nach :meth:`umlauf_q`."""
-        if not self._grund(SITZUNG_NOE[1], umlauf):
+        if not self._grund(SITZUNG_NOE[1], umlauf) or not self._grund(UMLAUF_SEHEN, umlauf):
             return False
         return (
             bool(umlauf.is_public)

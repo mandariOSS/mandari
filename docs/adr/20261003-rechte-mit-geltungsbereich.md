@@ -205,7 +205,10 @@ zunächst in Session, umgestellt ohne Verhaltensänderung.
   Objekt den Geltungsbereich, und keines kommt von außen hinein. Neue Gremien einer gemeinsamen Sitzung müssen selbst im
   Geltungsbereich liegen.
 - Stationen (Mitzeichnung, Geschäftsgang) geben ihrem Amt das Leserecht an der Vorlage oder am Antrag und das
-  Mitzeichnen an der eigenen Station, sonst nichts.
+  Mitzeichnen an der eigenen Station, sonst nichts. Das Leserecht bleibt nach der Entscheidung, damit das Amt nachlesen
+  kann, wozu es Stellung genommen hat; mit einer zurückgezogenen Anforderung endet es.
+- Befehle, die sofort Mails versenden oder Amt und Gremium neu setzen, sperren ihr Objekt schon beim Laden: Die Prüfung
+  am Ende liest dann denselben Stand wie die am Anfang.
 - Befristete Zuweisungen für den ganzen Mandanten zählen in ihrem Zeitraum wie eine Rolle. Wer Rechte vergibt, tut das
   weiterhin nur aus dauerhaften eigenen Rollen; Vertretungen geben nur Rechte weiter, die im ganzen Mandanten gelten.
 

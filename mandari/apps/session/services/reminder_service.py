@@ -317,7 +317,10 @@ def _remind_applications(tenant, config, today, *, dry_run) -> dict:
         .select_related("tenant", "lead_department")
         .order_by("response_due", "submitted_at")
     ):
-        an = geschaeftsgang_service.empfaenger(antrag, [antrag.lead_department_id]) or bearbeitung.emails(objekt=antrag)
+        # Ohne Person im Amt die Antragsbearbeitung, auch sie nur, soweit sie diesen Antrag sehen darf
+        an = geschaeftsgang_service.empfaenger(antrag, [antrag.lead_department_id]) or bearbeitung.emails(
+            lambda zugriff, a=antrag: zugriff.gilt_fuer(geschaeftsgang_service.SEHEN_RECHT, a), objekt=antrag
+        )
         for schluessel, betreff, satz in _antrag_faellig(antrag, today, horizon):
             text = f"{satz}\n\nZum Vorgang: {geschaeftsgang_service.adresse(antrag)}\n"
             betreff = f"[{tenant.name}] {betreff}: {antrag.reference}"

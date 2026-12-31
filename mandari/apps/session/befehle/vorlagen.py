@@ -537,7 +537,8 @@ def fassung_sichern(kontext: Kontext) -> HandlerResult:
 @befehl(FASSUNG_WIEDERHERSTELLEN, recht="edit_papers", im_bereich=True)
 def fassung_wiederherstellen(kontext: Kontext) -> HandlerResult:
     """Fassung als neue Fassung wiederherstellen (nur im Entwurf); Hinweise in der Quittung nur mit Kennungen."""
-    paper = _vorlage(kontext, kontext.inhalt["paper"])
+    # Gesperrt wie beim Ändern: Die Fassung setzt auch Amt und Gremium, geprüft wird deshalb am geltenden Stand
+    paper = _vorlage(kontext, kontext.inhalt["paper"], sperren=True)
     version = (
         SessionPaperVersion.objects.filter(paper=paper, tenant=kontext.tenant, number=kontext.inhalt["number"])
         .select_related("restored_from")

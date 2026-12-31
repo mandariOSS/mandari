@@ -151,7 +151,8 @@ class ApplicationDetailView(SessionViewMixin, DetailView):
     im_bereich = AM_OBJEKT
 
     def get_queryset(self):
-        qs = super().get_queryset()
+        # Was die Person nicht sehen darf, gibt es für sie nicht (404)
+        qs = super().get_queryset().filter(self.session_permissions.antrag_q())
         return qs.select_related(
             "submitting_organization",
             "target_organization",
@@ -300,6 +301,9 @@ class ApplicationProcessView(SessionViewMixin, UpdateView):
     permission_required = "process_applications"
     im_bereich = AM_OBJEKT
 
+    def get_queryset(self):
+        return super().get_queryset().filter(self.session_permissions.antrag_q())
+
     def post(self, request, *args, **kwargs):
         # Prüfen, sperren und speichern tut der Befehl; bei einer Ablehnung zeigt die Seite das Formular mit Fehlern
         self.object = self.get_object()
@@ -406,9 +410,8 @@ class ApplicationConvertView(SessionViewMixin, TemplateView):
         return super().get(request, *args, **kwargs)
 
     def _application(self):
-        return self.bezug(
-            get_object_or_404(SessionApplication, pk=self.kwargs["application_id"], tenant=self.session_tenant)
-        )
+        sichtbar = SessionApplication.objects.filter(self.session_permissions.antrag_q(), tenant=self.session_tenant)
+        return self.bezug(get_object_or_404(sichtbar, pk=self.kwargs["application_id"]))
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)

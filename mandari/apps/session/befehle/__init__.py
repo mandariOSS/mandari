@@ -228,6 +228,16 @@ class Kontext:
         if recht not in self.rechte:
             raise CommandError.of(403, "keine-berechtigung", meldung)
 
+    def verlange_danach(self, recht: str, objekt: Any) -> None:
+        """
+        403, wenn ein Recht am geänderten Objekt nicht gilt: für Rechte, die erst der Inhalt verlangt (:meth:`verlange`)
+        und deren Änderung den Geltungsbereich verschiebt. Nötige Rechte prüft :meth:`abschliessen` von selbst.
+        """
+        from apps.session.rechte.pruefung import Zugriff
+
+        if isinstance(self.rechte, Zugriff) and not self.rechte.gilt_fuer(recht, objekt):
+            raise CommandError.of(403, "keine-berechtigung", HINAUS)
+
     def texte(self, *felder: str) -> dict[str, str]:
         """
         Die genannten Textfelder des Inhalts ohne Leerraum am Rand, soweit vorhanden.

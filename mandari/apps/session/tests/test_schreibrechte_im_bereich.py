@@ -28,6 +28,8 @@ from apps.session.befehle import (
     antraege,
     beratungsfolge,
     beschluesse,
+    geschaeftsgang,
+    ladung,
     mitzeichnung,
     niederschriften,
     sitzungen,
@@ -50,9 +52,16 @@ from apps.session.models import (
 )
 from apps.session.permissions import AM_OBJEKT, LISTE, SessionMixin
 from apps.session.rechte import katalog, zuweisungen
-from apps.session.rechte.pruefung import _BEZUGSWEGE, BEREICHSARTEN, BEZUGSARTEN, zugriff_fuer
+from apps.session.rechte.pruefung import (
+    _BEZUGSWEGE,
+    BEREICHSARTEN,
+    BEZUGSARTEN,
+    STATION_ZURUECKGEZOGEN,
+    eigener_zugriff,
+    zugriff_fuer,
+)
 from apps.session.rechte.rollen import rolle_mit_recht_q
-from apps.session.services import paper_mail
+from apps.session.services import four_eyes_service, paper_mail, reminder_service
 from apps.session.services.staff_recipients import StaffRecipients
 from apps.session.tests.test_befehle_zuweisungen import api
 from apps.session.tests.test_rechte_pruefung import aufbau_anlegen
@@ -388,7 +397,12 @@ class TestSitzungen:
         seite = _seite(mitglied, "circulars")
         assert [u.organization_id for u in seite.context["circulars"]] == [a["mg_rat"].pk]
         assert {o.pk for o in seite.context["organizations"]} == {a["mg_rat"].pk, a["mg_ausschuss"].pk}
-        assert _seite(mitglied, "circular_detail", circular_id=fremd.pk).status_code in (403, 404)
+        assert _seite(mitglied, "circular_detail", circular_id=fremd.pk).status_code == 404
+        # Auch ohne „Sitzungen sehen“ grenzt „Umlaufverfahren sehen“ ein, in der Liste wie am einzelnen Umlauf
+        nur_umlauf = _person(tenant, ("umlauf.sehen",), "gremium", a["mg_rat"].pk)
+        assert [u.organization_id for u in _seite(nur_umlauf, "circulars").context["circulars"]] == [a["mg_rat"].pk]
+        assert _seite(nur_umlauf, "circular_detail", circular_id=fremd.pk).status_code == 404
+        assert not zugriff_fuer(nur_umlauf).sieht_umlauf(fremd)
 
 
 # =============================================================================
@@ -429,13 +443,57 @@ class TestStationen:
         SessionApplicationStation.objects.create(application=beteiligt, department=a["bauamt"])
         seite = _seite(bauamt, "applications")
         assert {x.pk for x in seite.context["applications"]} == {eigener.pk, beteiligt.pk}
-        for objekt, lesen in ((eigener, 200), (beteiligt, 200), (fremder, 403)):
-            assert _seite(bauamt, "application_detail", application_id=objekt.pk).status_code in (
-                (lesen,) if lesen == 200 else (403, 404)
-            )
-        for objekt, erwartet in ((eigener, {200}), (beteiligt, {403}), (fremder, {403, 404})):
+        # Was die Person nicht sehen darf, gibt es für sie nicht: auf jeder Seite und für jeden Befehl 404
+        for objekt, lesen in ((eigener, 200), (beteiligt, 200), (fremder, 404)):
+            assert _seite(bauamt, "application_detail", application_id=objekt.pk).status_code == lesen
+        for objekt, erwartet in ((eigener, 200), (beteiligt, 403), (fremder, 404)):
             antwort = _befehl(bauamt, antraege.BEARBEITEN, application=str(objekt.pk), processing_notes="Vermerk")
-            assert antwort.status_code in erwartet, (objekt.title, antwort.content)
+            assert antwort.status_code == erwartet, (objekt.title, antwort.content)
+            assert _seite(bauamt, "application_process", application_id=objekt.pk).status_code == erwartet
+
+    def test_leserecht_der_station_endet_mit_der_ruecknahme(
+        self, tenant: SessionTenant, a: dict[str, Any], bauamt: SessionUser
+    ) -> None:
+        zuweisungen.zuweisen(
+            bauamt, _rolle(tenant, "antrag.sehen"), bereich_art="amt", bereich_kennung=a["bauamt"].pk, zustaendig=True
+        )
+        bauamt = SessionUser.objects.get(pk=bauamt.pk)
+        antrag = SessionApplication.objects.create(
+            tenant=tenant, title="Station", status="in_review", lead_department=a["hauptamt"]
+        )
+        station = SessionApplicationStation.objects.create(
+            application=antrag, department=a["bauamt"], started_at=timezone.now()
+        )
+
+        def lesbar() -> bool:
+            liste = _seite(bauamt, "applications").context["applications"]
+            einzeln = zugriff_fuer(SessionUser.objects.get(pk=bauamt.pk)).gilt_fuer("antrag.sehen", antrag)
+            assert (antrag.pk in {x.pk for x in liste}) is einzeln
+            assert _seite(bauamt, "application_detail", application_id=antrag.pk).status_code == (
+                200 if einzeln else 404
+            )
+            return einzeln
+
+        assert lesbar()
+        # Abgeben geht, obwohl die Person den Antrag nur über ihre Station liest, und danach kann sie es nachlesen
+        antwort = _befehl(bauamt, geschaeftsgang.ABGEBEN, station=str(station.pk), opinion="Keine Bedenken")
+        assert antwort.status_code == 200, antwort.content.decode()
+        assert lesbar()
+        assert STATION_ZURUECKGEZOGEN == SessionApplicationStation.CANCELLED
+        SessionApplicationStation.objects.filter(pk=station.pk).update(status=STATION_ZURUECKGEZOGEN)
+        assert not lesbar()
+
+    def test_zuweisen_nur_innerhalb_des_bereichs(self, tenant: SessionTenant, a: dict[str, Any]) -> None:
+        """„Anträge bearbeiten“ gilt überall, „Anträge zuweisen“ nur für das Bauamt: Kein Antrag geht an ein fremdes Amt."""
+        konto = _person(
+            tenant, ("antrag.zuweisen",), "amt", a["bauamt"].pk, "antrag.sehen", "antrag.eingang_bearbeiten"
+        )
+        antrag = SessionApplication.objects.create(tenant=tenant, title="Radweg", lead_department=a["bauamt"])
+        for amt, erwartet in (("hauptamt", 403), ("sachgebiet", 200)):
+            antwort = _befehl(konto, antraege.BEARBEITEN, application=str(antrag.pk), lead_department=str(a[amt].pk))
+            assert antwort.status_code == erwartet, antwort.content.decode()
+        antrag.refresh_from_db()
+        assert antrag.lead_department_id == a["sachgebiet"].pk
 
     def test_antrag_in_eine_vorlage_umwandeln(
         self, tenant: SessionTenant, a: dict[str, Any], bauamt: SessionUser
@@ -470,6 +528,18 @@ class TestStartUndSuche:
         assert {v.pk for v in kontext["recent_papers"]} == {a["v_bau_oe"].pk, a["v_sach_noe"].pk}
         assert kontext["can_view_papers"] and not kontext["can_view_meetings"]
         assert "without_content_tiles" not in kontext
+
+    def test_zustaendig_ohne_leserecht_zeigt_keine_antraege(self, tenant: SessionTenant, a: dict[str, Any]) -> None:
+        """Dem Hauptamt zugeordnet, „Anträge sehen“ aber nur für das Bauamt: Die Startseite nennt nur Sichtbares."""
+        konto = _person(tenant, ("antrag.sehen",), "amt", a["bauamt"].pk)
+        konto.departments.add(a["hauptamt"], a["bauamt"])
+        fremd, eigen = (
+            SessionApplication.objects.create(tenant=tenant, title=titel, status="received", lead_department=a[amt])
+            for titel, amt in (("Fremder Antrag", "hauptamt"), ("Eigener Antrag", "bauamt"))
+        )
+        seite = _seite(konto, "dashboard")
+        assert [x.pk for x in seite.context["department_applications"]] == [eigen.pk]
+        assert fremd.title not in seite.content.decode()
 
     def test_suche_findet_nur_im_bereich(
         self, tenant: SessionTenant, a: dict[str, Any], bauamt: SessionUser, mitglied: SessionUser
@@ -570,6 +640,97 @@ def test_freigabe_mail_nur_an_wer_diese_vorlage_freigeben_darf(tenant: SessionTe
     bau, haupt = (_person(tenant, rechte, "amt", a[amt].pk) for amt in ("bauamt", "hauptamt"))
     adressen = set(paper_mail.approver_emails(tenant, a["v_sach_noe"], None))
     assert bau.user.email in adressen and haupt.user.email not in adressen
+
+
+def test_rechte_nur_im_bereich_bleiben_beim_zweiten_objekt_getrennt(tenant: SessionTenant, a: dict[str, Any]) -> None:
+    """Ohne ein einziges Recht im ganzen Mandanten ist die Menge der Basis leer; sie zählt trotzdem als Basis."""
+    konto = SessionUser.objects.create(user=cast(Any, UserFactory)(), tenant=tenant)
+    zuweisungen.zuweisen(
+        konto,
+        _rolle(tenant, "vorlage.sehen", "vorlage.freigeben"),
+        bereich_art="amt",
+        bereich_kennung=a["bauamt"].pk,
+    )
+    konto = SessionUser.objects.get(pk=konto.pk)
+    zugriff = zugriff_fuer(konto)
+    assert not zugriff, "keine Rechte im ganzen Mandanten"
+    assert "vorlage.freigeben" in zugriff.an(a["v_bau_oe"])
+    assert "vorlage.freigeben" not in zugriff.an(a["v_bau_oe"]).an(a["v_haupt_oe"])
+    assert "vorlage.freigeben" not in zugriff.an(a["v_haupt_oe"]).an(a["v_bau_oe"])
+
+
+def test_freigabeliste_nutzt_den_berechneten_zugriff(
+    tenant: SessionTenant, a: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    konto = SessionUser.objects.create(user=cast(Any, UserFactory)(), tenant=tenant)
+    zuweisungen.zuweisen(konto, _rolle(tenant, "vorlage.freigeben"), bereich_art="amt", bereich_kennung=a["bauamt"].pk)
+    konto = SessionUser.objects.get(pk=konto.pk)
+    eigene = eigener_zugriff(konto)
+    monkeypatch.setattr(four_eyes_service, "eigener_zugriff", lambda *_: pytest.fail("schon berechnet"))
+    assert four_eyes_service.evaluate(
+        four_eyes_service.PROCESS_PAPER, a["v_bau_oe"], konto, four_eyes=False, eigene=eigene
+    ).allowed
+    assert not four_eyes_service.evaluate(
+        four_eyes_service.PROCESS_PAPER, a["v_haupt_oe"], konto, four_eyes=False, eigene=eigene
+    ).allowed
+
+
+def test_frist_eines_antrags_nur_an_wer_ihn_sehen_darf(
+    tenant: SessionTenant, a: dict[str, Any], mailoutbox: list[Any]
+) -> None:
+    """Ohne Person im Amt geht die Erinnerung an die Antragsbearbeitung, soweit sie den Antrag sehen darf."""
+    ohne_sicht = _person(tenant, ("antrag.eingang_bearbeiten",), "amt", a["bauamt"].pk)
+    zuweisungen.zuweisen(
+        ohne_sicht, _rolle(tenant, "antrag.sehen"), bereich_art="amt", bereich_kennung=a["hauptamt"].pk
+    )
+    mit_sicht = _person(tenant, ("antrag.eingang_bearbeiten", "antrag.sehen"), "amt", a["bauamt"].pk)
+    SessionApplication.objects.create(
+        tenant=tenant,
+        title="Radweg",
+        status="in_review",
+        lead_department=a["bauamt"],
+        response_due=timezone.localdate() - timedelta(days=1),
+    )
+    reminder_service.run_for_tenant(tenant)
+    empfaenger = {adresse for nachricht in mailoutbox for adresse in nachricht.to}
+    assert mit_sicht.user.email in empfaenger
+    assert ohne_sicht.user.email not in empfaenger
+
+
+@pytest.mark.parametrize(
+    ("befehl", "feld", "objekt", "weiteres"),
+    [
+        (ladung.VERSENDEN, "meeting", "mg_oe", {}),
+        (ladung.ERINNERN, "meeting", "mg_oe", {}),
+        (vorlagen.FASSUNG_WIEDERHERSTELLEN, "paper", "v_bau_oe", {"number": 1}),
+    ],
+)
+def test_gesperrt_vor_versand_und_wiederherstellung(
+    tenant: SessionTenant,
+    a: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    befehl: str,
+    feld: str,
+    objekt: str,
+    weiteres: dict[str, Any],
+) -> None:
+    """
+    Mails lassen sich nicht zurücknehmen, und eine Fassung setzt Amt und Gremium neu: Beides läuft an der gesperrten
+    Zeile, sonst entschiede die Prüfung am Ende über einen anderen Stand als am Anfang.
+    """
+    konto = _person(tenant, SITZUNGSDIENST, "koerperschaft", a["mg"].pk)
+    zuweisungen.zuweisen(konto, _rolle(tenant, *SACHBEARBEITUNG), bereich_art="amt", bereich_kennung=a["bauamt"].pk)
+    konto = SessionUser.objects.get(pk=konto.pk)
+    gesperrt: dict[str, bool] = {}
+    hole = Kontext.hole
+
+    def merken(self: Kontext, modell: Any, kennung: Any, **angaben: Any) -> Any:
+        gesperrt[str(kennung)] = angaben.get("sperren", False)
+        return hole(self, modell, kennung, **angaben)
+
+    monkeypatch.setattr(Kontext, "hole", merken)
+    assert _befehl(konto, befehl, **{feld: str(a[objekt].pk)}, **weiteres).status_code in (200, 404, 409)
+    assert gesperrt[str(a[objekt].pk)] is True
 
 
 def test_dienst_mails_nur_an_wer_die_sitzung_betreut(

@@ -75,7 +75,8 @@ Wochen.
   fremdes Gremium verlegen und kein fremdes Gremium zu einer gemeinsamen Sitzung einladen. Das macht, wer das Recht in
   beiden Bereichen oder im ganzen Mandanten hat.
 - **Stationen:** Ist ein Amt zur Mitzeichnung oder um eine Stellungnahme gebeten, darf es die Vorlage oder den Antrag
-  dafür lesen, auch wenn ein anderes Amt die Federführung hat. Bearbeiten darf es sie nicht.
+  dafür lesen, auch wenn ein anderes Amt die Federführung hat. Bearbeiten darf es sie nicht. Nachlesen bleibt nach der
+  Mitzeichnung oder Stellungnahme möglich; wird die Anforderung zurückgezogen, endet es.
 - **Aus einem Antrag wird eine Vorlage:** Sie übernimmt das federführende Amt und bleibt damit in dessen Bereich.
 - **Hinweise per E-Mail** (Freigabe, Fristen, „Vertretung gesucht“) gehen an die Personen, in deren Bereich der Vorgang
   liegt.
