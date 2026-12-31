@@ -3291,6 +3291,9 @@ docker exec -i mandari python manage.py shell -c "import sys; exec(sys.stdin.buf
 docker exec -i mandari sh -c 'cat > /var/tmp/daten.csv' < daten.csv
 ```
 
+`docker exec -u root` hilft im Container nicht mehr weiter: Ohne die Rechte des Kernels darf auch root die Dateien der
+Anwendung nicht ändern. Befehle deshalb ohne `-u root` ausführen, sie laufen dann als Benutzer der Anwendung.
+
 **Rückweg**, falls eine Funktion mit `Read-only file system` oder `Operation not permitted` scheitert: in der `.env`
 `CONTAINER_NUR_LESBAR=false` oder `SECCOMP_PROFIL=unconfined` setzen, dann `docker compose up -d`. Bitte melden, damit
 die Ausnahme in die Vorlage kommt.

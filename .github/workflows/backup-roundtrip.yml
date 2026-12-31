@@ -164,7 +164,7 @@ jobs:
           settings.save()
           print('Testdaten angelegt')
           "
-          docker exec -u root mandari sh -c '
+          docker exec mandari sh -c '
             mkdir -p /app/media/ci /app/files/ci &&
             echo inhalt-uploads > /app/media/ci/probe.txt &&
             echo inhalt-dokument > /app/files/ci/probe.pdf'
@@ -210,7 +210,7 @@ jobs:
           deleted, _ = User.objects.mit_email(os.environ['PROBE_EMAIL']).delete()
           assert deleted, 'Testzeile nicht gefunden'
           "
-          docker exec -u root mandari sh -c '
+          docker exec mandari sh -c '
             rm /app/media/ci/probe.txt /app/files/ci/probe.pdf &&
             echo spaeter > /app/media/ci/spaeter.txt'
 
