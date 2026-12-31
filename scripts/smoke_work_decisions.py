@@ -97,7 +97,7 @@ WORK = f"/work/{org.slug}"
 tenant = SessionTenant.objects.create(name="Stadt Planhausen", slug="planhausen", oparl_body=body)
 council = SessionOrganization.objects.create(tenant=tenant, name="Rat", organization_type="council")
 committee = SessionOrganization.objects.create(tenant=tenant, name="Bauausschuss", organization_type="committee")
-now = timezone.now()
+now = timezone.localtime()
 today = timezone.localdate()
 
 m_pub = SessionMeeting.objects.create(

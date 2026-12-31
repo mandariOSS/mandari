@@ -149,7 +149,7 @@ absent = SessionPerson.objects.create(tenant=tenant, given_name="Abel", family_n
 SessionAttendance.objects.create(meeting=meeting, person=absent, status="absent", role="member")
 SessionAttendance.objects.create(meeting=cancelled_meeting, person=person_member, status="present", role="member")
 
-period = {"from": (start - timedelta(days=5)).date().isoformat(), "to": timezone.localdate().isoformat()}
+period = {"from": timezone.localdate(start - timedelta(days=5)).isoformat(), "to": timezone.localdate().isoformat()}
 
 # =============================================================================
 # Phase A: Zugriff + Sätze
@@ -328,7 +328,8 @@ check(
     f"got {resp.status_code}",
 )
 
-year = timezone.localdate().year
+# Jahr der Sitzung, nicht das laufende: Die Sitzung liegt zehn Tage zurück, Anfang Januar also im Vorjahr
+year = timezone.localdate(start).year
 resp = kaemmerei.get(f"{base}/allowances/year/", {"year": year})
 check("Jahresübersicht -> 200", resp.status_code == 200, f"got {resp.status_code}")
 rows = {row["person"].pk: row for row in resp.context["rows"]}

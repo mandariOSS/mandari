@@ -10,6 +10,7 @@ Sommer 2 Uhr) noch beim Vortag, seine Uhrzeit immer ein bis zwei Stunden zurück
 from __future__ import annotations
 
 import ast
+from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -23,6 +24,7 @@ PROJEKT = Path(__file__).resolve().parents[3]
 NEUJAHR = datetime(2026, 12, 31, 23, 30, tzinfo=UTC)
 
 #: Angaben, die vom Kalendertag oder von der Uhrzeit abhängen
+_FUNKTION = (ast.FunctionDef, ast.AsyncFunctionDef)
 ANGABEN = {"date", "year", "month", "day", "hour", "weekday", "isoweekday", "isocalendar", "strftime"}
 
 
@@ -37,20 +39,29 @@ def _ist_jetzt(knoten: ast.AST) -> bool:
     )
 
 
+def _im_bereich(bereich: ast.AST) -> Iterator[ast.AST]:
+    """Knoten eines Moduls oder einer Funktion ohne die Rümpfe eingeschlossener Funktionen (eigene Variablen)."""
+    for knoten in ast.iter_child_nodes(bereich):
+        yield knoten
+        if not isinstance(knoten, _FUNKTION):
+            yield from _im_bereich(knoten)
+
+
 def _fundstellen(quelltext: str) -> list[int]:
     """Zeilen, in denen Tag oder Uhrzeit direkt aus ``timezone.now()`` kommen, auch über eine Variable."""
     zeilen: set[int] = set()
     baum = ast.parse(quelltext)
-    bereiche = [baum, *(k for k in ast.walk(baum) if isinstance(k, ast.FunctionDef | ast.AsyncFunctionDef))]
+    bereiche = [baum, *(k for k in ast.walk(baum) if isinstance(k, _FUNKTION))]
     for bereich in bereiche:
+        eigene = list(_im_bereich(bereich))
         namen = {
             ziel.id
-            for knoten in ast.walk(bereich)
-            if isinstance(knoten, ast.Assign) and _ist_jetzt(knoten.value) and bereich is not baum
+            for knoten in eigene
+            if isinstance(knoten, ast.Assign) and _ist_jetzt(knoten.value)
             for ziel in knoten.targets
             if isinstance(ziel, ast.Name)
         }
-        for knoten in ast.walk(bereich):
+        for knoten in eigene:
             if (
                 isinstance(knoten, ast.Call)
                 and isinstance(knoten.func, ast.Attribute)
@@ -68,8 +79,8 @@ def _fundstellen(quelltext: str) -> list[int]:
 
 def test_kein_tag_und_keine_uhrzeit_aus_utc() -> None:
     funde = [
-        f"{pfad.relative_to(PROJEKT).as_posix()}:{zeile}"
-        for pfad in sorted(PROJEKT.rglob("*.py"))
+        f"{pfad.relative_to(PROJEKT.parent).as_posix()}:{zeile}"
+        for pfad in sorted([*PROJEKT.rglob("*.py"), *(PROJEKT.parent / "scripts").glob("*.py")])
         if not {".venv", "node_modules", "migrations"} & set(pfad.parts)
         and "timezone.now()" in (text := pfad.read_text(encoding="utf-8"))
         for zeile in _fundstellen(text)
@@ -85,6 +96,8 @@ def test_kein_tag_und_keine_uhrzeit_aus_utc() -> None:
         ("def f():\n    now = timezone.now()\n    return now.replace(hour=0)", [3]),
         ("def f():\n    now = timezone.now()\n    return now.replace(microsecond=0), now.isoformat()", []),
         ("def f():\n    now = timezone.localtime()\n    return now.year, timezone.localdate()", []),
+        ("now = timezone.now()\nprint(now.year)", [2]),
+        ("now = timezone.now()\ndef f(now):\n    return now.year", []),
         ("def f(now):\n    return now.year\n\ndef g():\n    now = timezone.now()\n    return now", []),
     ],
 )

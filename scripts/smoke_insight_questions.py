@@ -115,7 +115,7 @@ except SystemExit:
 # =============================================================================
 # Fixture
 # =============================================================================
-now = timezone.now()
+now = timezone.localtime()
 today = now.date()
 source = OParlSource.objects.create(name="Test-RIS", url="https://ris.example.org/oparl/system")
 body = OParlBody.objects.create(

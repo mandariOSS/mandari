@@ -71,7 +71,7 @@ def html(resp):
 
 # =============================================================================
 print("=== Setup ===")
-now = timezone.now()
+now = timezone.localtime()
 year = now.year + 1
 source = OParlSource.objects.create(name="RIS", url="https://ris.example/oparl/system")
 body = OParlBody.objects.create(
