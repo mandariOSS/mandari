@@ -42,8 +42,6 @@ REPOSITORY = "https://github.com/mandariOSS/mandari"
 NACHWEIS_BASIS = f"{REPOSITORY}/blob/main/"
 NAMENSRAUM = uuid.uuid5(uuid.NAMESPACE_URL, f"{REPOSITORY}/SystemSecurityPlan.json")
 
-#: Präfix der Kennungen, wie DevGuard und die Badge-API sie erwarten (Grundschutz++ ohne „++“)
-PRAEFIX = "Grundschutz_"
 NS_STUFE = (
     "https://github.com/BSI-Bund/Stand-der-Technik-Bibliothek/tree/main/documentation/namespaces/security_level.csv"
 )
@@ -144,7 +142,9 @@ def plan_erzeugen(daten: dict[str, Any]) -> dict[str, Any]:
         anforderungen.append(
             {
                 "uuid": _uuid(f"anforderung:{kid}"),
-                "control-id": PRAEFIX + kid,
+                # Kennung wie im BSI-Katalog: openCode filtert nach DEV, TEST, ASST und KONF. Findet es keine
+                # Anforderung, vergibt es alle Stufen (#1942).
+                "control-id": kid,
                 "props": [
                     {"name": "modal_verb", "value": anforderung["modalverb"], "ns": NS_MODALVERB},
                     {"name": "sec_level", "value": anforderung["stufe"], "ns": NS_STUFE},

@@ -3,7 +3,7 @@
 Sicherheitsplan nach Grundschutz++ für die openCode-Badges (Issue #1942): ``scripts/ssp_erzeugen.py``.
 
 openCode liest ``SystemSecurityPlan.json`` (OSCAL 1.1.3) und zählt je Stufe die Anforderungen mit Präfix
-``Grundschutz_DEV``/``_TEST``/``_ASST``/``_KONF``, passender ``sec_level`` und ``modal_verb``; jede muss bei jeder
+``DEV``/``TEST``/``ASST``/``KONF``, passender ``sec_level`` und ``modal_verb``; jede muss bei jeder
 Komponente ``implemented`` oder ``not-applicable`` sein. Die Tests bilden diese Auswertung nach.
 """
 
@@ -33,7 +33,7 @@ STUFEN = {
     "silber": ({"normal-SdT"}, {"MUSS", "SOLLTE"}),
     "gold": ({"normal-SdT", "erhöht"}, {"MUSS", "SOLLTE", "KANN"}),
 }
-PRAEFIXE = ("Grundschutz_DEV", "Grundschutz_TEST", "Grundschutz_ASST", "Grundschutz_KONF")
+PRAEFIXE = ("DEV", "TEST", "ASST", "KONF")
 #: OSCAL-Token (control-id), ohne Unicode-Klassen: die Kennungen sind ASCII
 TOKEN = re.compile(r"^[A-Za-z_][A-Za-z0-9._-]*$")
 
@@ -101,7 +101,7 @@ def test_bronze_ist_erfuellt() -> None:
     # Jede MUSS-Anforderung des Katalogs muss den Filter für Bronze passieren, sonst bliebe eine
     # Pflichtanforderung mit falscher Stufe in der Auswertung unsichtbar.
     katalog = ssp.katalog_lesen(ssp.AUSZUG)
-    erwartet = {"Grundschutz_" + kid for kid, (_, verb, stufe) in katalog.items() if verb == "MUSS"}
+    erwartet = {kid for kid, (_, verb, stufe) in katalog.items() if verb == "MUSS"}
     assert {stufe for _, verb, stufe in katalog.values() if verb == "MUSS"} == {"normal-SdT"}
     im_filter = {
         r["control-id"]
@@ -118,10 +118,10 @@ def test_auswertung_scheitert_an_offener_anforderung() -> None:
     req = next(
         r
         for r in kaputt["system-security-plan"]["control-implementation"]["implemented-requirements"]
-        if r["control-id"] == "Grundschutz_DEV.1.1"
+        if r["control-id"] == "DEV.1.1"
     )
     req["by-components"][0]["implementation-status"]["state"] = "partial"
-    assert _offen(kaputt, "bronze") == ["Grundschutz_DEV.1.1"]
+    assert _offen(kaputt, "bronze") == ["DEV.1.1"]
 
 
 def test_teilweise_umgesetztes_steht_offen_da() -> None:
@@ -133,7 +133,7 @@ def test_teilweise_umgesetztes_steht_offen_da() -> None:
     assert all(a.get("umsetzung") for a in offen)
     plan = ssp.plan_erzeugen(daten)
     assert set(_offen(plan, "silber")) == {
-        "Grundschutz_" + a["id"] for a in offen if a["modalverb"] in ("MUSS", "SOLLTE") and a["stufe"] == "normal-SdT"
+        a["id"] for a in offen if a["modalverb"] in ("MUSS", "SOLLTE") and a["stufe"] == "normal-SdT"
     }
 
 
