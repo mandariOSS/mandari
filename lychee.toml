@@ -12,7 +12,8 @@
 # Die Prüfung soll nicht von der Tagesform fremder Server abhängen. Sie scheitert deshalb nur an
 # Verweisen, die nachweislich ins Leere führen (404, 410, unbekannter Host, fehlende Datei, fehlender
 # Anker). Zeitüberschreitungen, Drosselung (429), Serverfehler (5xx) und Sperren für automatische
-# Abrufe (403) gelten nach mehreren Versuchen als bestanden.
+# Abrufe (403) gelten nach mehreren Versuchen als bestanden. Nimmt ein Server gar keine Verbindung an,
+# meldet lychee einen Fehler; die CI macht daraus eine Warnung (scripts/verweise_pruefen.py).
 
 no_progress = true
 
