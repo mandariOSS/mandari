@@ -121,6 +121,8 @@ empfaenger, membership, echtzeit_live (Kopf lädt nach einem Echtzeit-Hinweis di
         </form>
         {% elif info.aktion == "bestaetigen" %}
         <button type="button" class="wf-knopf wf-klein wf-haupt" @click="$dialogOeffnen('fs-bestaetigen')" aria-haspopup="dialog">Anwesenheit bestätigen …</button>
+        {% elif info.aktion == "melden" %}
+        <button type="button" class="wf-knopf wf-klein wf-haupt" @click="$dialogOeffnen('fs-melden')" aria-haspopup="dialog">Teilnahme melden …</button>
         {% elif info.aktion == "genehmigen" %}
         <button type="button" class="wf-knopf wf-klein" @click="$dialogOeffnen('fs-genehmigen')" aria-haspopup="dialog">Direkt genehmigen …</button>
         {% elif info.aktion == "nachtrag" %}

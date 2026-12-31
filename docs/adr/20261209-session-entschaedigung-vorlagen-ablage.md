@@ -343,7 +343,26 @@ und Jahresbescheinigung als PDF.
 - **Keine steuerliche Bewertung.** Die Bescheinigung nennt die Einordnung, die die Verwaltung je Posten hinterlegt hat.
 - **Work fragt, Session antwortet:** Die Abfrage `session.mandate.own` nennt Verwaltung und Adresse der Seite, keine
   Beträge.
-- **Offen aus Paket 3:** Fraktionssitzungen aus Work melden; Kilometer, Stunden und Belege selbst einreichen.
+- **Offen aus Paket 3:** Kilometer, Stunden und Belege selbst einreichen.
+
+## Umsetzung Paket 3, Fraktionssitzungen aus Work melden (Stand 31.12.2026)
+
+Hat der Vorstand die Teilnahme an einer Fraktionssitzung bestätigt, meldet er sie auf der Seite der Sitzung in einem
+Schritt an die verbundene Verwaltung (#152). Sie erscheint dort unter „Fraktionssitzungen“ zum Anerkennen oder Ablehnen.
+
+- **Weg:** Befehl `session.faction_meeting.submit` (Work → Session, wie beim Einreichen eines Antrags). Session liest
+  Tag und Anwesende selbst über die Abfrage `work.factionmeeting.confirmed_attendance` und verwirft jedes Konto, das
+  dort nicht als bestätigt anwesend steht. Work kann also niemanden melden, der nicht da war.
+- **Wer meldet:** wer in Work die Teilnahme bestätigen darf (Vorsitz und Vorstand), in einer Organisation mit gültiger
+  Verbindung zur Verwaltung. Work zeigt den Schritt nur, wenn die Verwaltung Fraktionssitzungen vergütet (Regel für den Anlass
+  „Fraktion“ oder Sitzungsgeld an der Fraktion).
+- **Zuordnung wie bei den Ladungen:** über das verknüpfte Mandatskonto, sonst über die bestätigte E-Mail-Adresse, wenn
+  sie bei der Verwaltung nur eine Person ohne eigenes Konto trägt. Nie über den Namen. Wen die Verwaltung nicht kennt,
+  nennt der Dialog; sie trägt die Person bei Bedarf selbst nach.
+- **Datensparsam:** Übertragen werden Tag, Uhrzeiten, Art und die Konten der Anwesenden. Titel, Tagesordnung, Gäste und
+  Abwesende bleiben in Work; eine Bezeichnung geht nur mit, wenn der Vorstand sie einträgt.
+- **Eine Meldung je Sitzung:** Ihre Kennung folgt aus Mandant und Sitzung. Erneutes Melden ändert die vorhandene, bis
+  die Verwaltung entschieden hat; danach steht sie fest. Eine Ablehnung liest der Vorstand mit Begründung in Work.
 
 ## Umsetzung Paket 5b (Stand 09.12.2026)
 

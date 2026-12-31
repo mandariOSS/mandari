@@ -540,7 +540,7 @@ def stufen(meeting: FactionMeeting, to_zahl: int, g: Genehmigung) -> list[dict[s
 
 @dataclass
 class Info:
-    """Infoleiste: ein Satz (fett beginnend) und höchstens eine Hauptaktion (bestaetigen, genehmigen, nachtrag)."""
+    """Infoleiste: ein Satz (fett beginnend) und höchstens eine Aktion (bestaetigen, melden, genehmigen, nachtrag)."""
 
     fett: str = ""
     text: str = ""
@@ -554,8 +554,11 @@ def _genehmigt_satz(g: Genehmigung) -> str:
     return f"Protokoll genehmigt{am} in {g.wo}"
 
 
-def info(meeting: FactionMeeting, r: Rechte, g: Genehmigung, v: Versand, *, alt: bool) -> Info:
-    """Satz und Aktion der Infoleiste je Zustand und Rolle (Muster zeichneInfo, Zustände protokoll/abgeschlossen)."""
+def info(meeting: FactionMeeting, r: Rechte, g: Genehmigung, v: Versand, *, alt: bool, melden: bool = False) -> Info:
+    """
+    Satz und Aktion der Infoleiste je Zustand und Rolle (Muster zeichneInfo, Zustände protokoll/abgeschlossen).
+    ``melden``: Die Teilnahme kann jetzt an den Sitzungsdienst gemeldet werden (Issue #152).
+    """
     if meeting.status == "cancelled":
         grund = f" {meeting.cancellation_reason}" if meeting.cancellation_reason else ""
         return Info("Abgesagt.", f"Diese Sitzung findet nicht statt.{grund}".strip())
@@ -575,6 +578,12 @@ def info(meeting: FactionMeeting, r: Rechte, g: Genehmigung, v: Versand, *, alt:
             f"Beendet{ende}.",
             "Nächster Schritt: Anwesenheit bestätigen, sie ist die Grundlage der Teilnahmenachweise.",
             "bestaetigen",
+        )
+    if melden:
+        return Info(
+            "Anwesenheit bestätigt.",
+            "Nächster Schritt: Teilnahme an den Sitzungsdienst melden, sie ist die Grundlage des Sitzungsgelds.",
+            "melden",
         )
     if r.schritte:
         fett = "Anwesenheit bestätigt." if meeting.attendance_confirmed_at else "Protokoll im Entwurf."

@@ -159,6 +159,7 @@ die diese Person nennen, im Journal geleert.
 | `session.faction_meeting.recognize` | Befehl | 1 | `apps.session` | intern | Fraktionssitzung anerkennen |
 | `session.faction_meeting.reject` | Befehl | 1 | `apps.session` | intern | Fraktionssitzung ablehnen |
 | `session.faction_meeting.report` | Befehl | 1 | `apps.session` | personenbezogen | Fraktionssitzung melden |
+| `session.faction_meeting.submit` | Befehl | 1 | `apps.session` | personenbezogen | Fraktionssitzung aus Work melden |
 | `session.faction_meeting.update` | Befehl | 1 | `apps.session` | personenbezogen | Fraktionssitzung ändern |
 | `session.file.classify` | Befehl | 1 | `apps.session` | nichtoeffentlich | Dokument einordnen |
 | `session.file.delete` | Befehl | 1 | `apps.session` | nichtoeffentlich | Anlage löschen |
@@ -5745,6 +5746,50 @@ Beispiel 1:
     {
       "person": "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f",
       "ankunft": "18:30"
+    }
+  ]
+}
+```
+
+### session.faction_meeting.submit v1
+
+**Fraktionssitzung aus Work melden.** Der Vorstand einer Fraktion meldet eine beendete Fraktionssitzung aus mandari Work an den Sitzungsdienst; sie ist dort „gemeldet“ und zählt erst nach der Anerkennung für die Entschädigung. Auslöser ist die meldende Person: Sie darf in Work Teilnahmen bestätigen, und ihre Organisation ist mit der Verwaltung verbunden (sonst 403). Den Tag und die Anwesenden nimmt Session aus der in Work bestätigten Anwesenheit; andere Konten ergeben 422. Konten, zu denen die Verwaltung keine Person führt, nennt die Quittung (ohne_zuordnung). Eine zweite Meldung derselben Sitzung ändert die erste, solange der Sitzungsdienst nicht entschieden hat, danach 409. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.faction_meeting.submit/v1.json`](../mandari/hub/contracts/schemas/session.faction_meeting.submit/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `submitting_organization` | ja | Zeichenkette (uuid) | Kennung der Organisation in mandari Work. |
+| `meeting` | ja | Zeichenkette (uuid) | Kennung der Fraktionssitzung in mandari Work. |
+| `faction` | nein | Zeichenkette (uuid) | Kennung der Fraktion oder Gruppe bei der Verwaltung; nötig nur, wenn die gemeldeten Personen mehreren angehören. |
+| `beginn` | ja | Zeichenkette (Muster `^[0-2][0-9]:[0-5][0-9]$`) | Uhrzeit, etwa 18:00. |
+| `ende` | ja | Zeichenkette (Muster `^[0-2][0-9]:[0-5][0-9]$`) | Uhrzeit, etwa 20:30; früher als der Beginn heißt: am Folgetag. |
+| `art` | nein | Code: `gesamt`, `vorstand`, `arbeitskreis` | gesamt (Gesamtfraktion, Standard), vorstand oder arbeitskreis. |
+| `bezeichnung` | nein, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Etwa der Name des Arbeitskreises. |
+| `teilnehmende` | ja | Liste aus Objekt (1 bis 200 Einträge) | Konten der Anwesenden mit optionaler Ankunft und optionalem Abgang; immer die vollständige Liste. |
+| `teilnehmende[].account` | ja | Zeichenkette (uuid) | Kennung des Kontos in mandari. |
+| `teilnehmende[].ankunft` | nein | Zeichenkette (Muster `^[0-2][0-9]:[0-5][0-9]$`) | Uhrzeit, etwa 18:15. |
+| `teilnehmende[].abgang` | nein | Zeichenkette (Muster `^[0-2][0-9]:[0-5][0-9]$`) | Uhrzeit, etwa 20:30. |
+
+Beispiel 1:
+
+```json
+{
+  "submitting_organization": "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e",
+  "meeting": "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b",
+  "beginn": "18:04",
+  "ende": "20:12",
+  "art": "gesamt",
+  "teilnehmende": [
+    {
+      "account": "8e7d6c5b-4a39-4281-9f0e-1d2c3b4a5968"
+    },
+    {
+      "account": "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f",
+      "abgang": "19:30"
     }
   ]
 }

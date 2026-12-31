@@ -10,7 +10,8 @@ Entschädigung 2.0 als Befehle (Issue #152), Recht „Sitzungsgeld verwalten“.
   Arbeitgebers). Ändert sich das Konto des Arbeitgebers, verfallen Genehmigungen offener Posten an ihn.
 - **Fraktionssitzungen:** ``session.faction_meeting.report`` (melden mit Teilnehmenden), ``.update`` (solange
   gemeldet), ``.recognize`` (anerkennen), ``.reject`` (ablehnen, offene Posten werden storniert) und ``.delete``
-  (nur ohne Posten).
+  (nur ohne Posten). Aus mandari Work meldet der Vorstand der Fraktion selbst: ``session.faction_meeting.submit``
+  (``apps/session/commands.py``).
 - **Posten von Hand:** ``session.allowance.add`` (etwa Fahrkarte, Kinderbetreuung, Auslage) und
   ``session.allowance.update`` (Betrag, Menge, Beschreibung, Nachweis eines ausstehenden Postens).
 
@@ -43,7 +44,7 @@ from ..models import (
     SessionPerson,
     SessionZahlungsauftrag,
 )
-from ..services import allowance_service, entschaedigung_service
+from ..services import allowance_service, entschaedigung_service, fraktionsmeldung
 from . import Kontext, befehl
 
 REGEL_SETZEN: Final = "session.allowance_rule.save"
@@ -90,10 +91,6 @@ NICHT_LOESCHBAR: Final = (
 )
 POSTEN_VORHANDEN: Final = "Für diesen Anlass gibt es diesen Posten schon. Bitte den vorhandenen Posten ändern."
 POSTEN_NICHT_AENDERBAR: Final = "Nur ausstehende, noch nicht exportierte Posten lassen sich ändern."
-TEILNAHME_MIT_POSTEN: Final = (
-    "Für eine der entfernten Personen gibt es schon Posten zu dieser Fraktionssitzung. Ihre Teilnahme bleibt "
-    "deshalb bestehen, damit die Abrechnung nachvollziehbar bleibt."
-)
 KREDITOR_IN_UEBERGABE: Final = (
     "Für diese Person läuft gerade eine Übergabe an das Finanzverfahren. Die Kreditornummer lässt sich ändern, "
     "sobald das Finanzverfahren die Buchung bestätigt oder abgelehnt hat."
@@ -469,27 +466,11 @@ def _fraktion_fuellen(kontext: Kontext, sitzung: Any) -> None:
 def _teilnahmen_setzen(kontext: Kontext, sitzung: Any) -> None:
     """Teilnehmende genau wie im Inhalt: fehlende entfallen, neue kommen hinzu, Zeiten werden übernommen."""
     eintraege = list(kontext.inhalt.get("teilnehmende", []))
-    gewuenscht: dict[Any, dict[str, Any]] = {}
-    for index, eintrag in enumerate(eintraege):
+    gewuenscht: dict[Any, tuple[time | None, time | None]] = {}
+    for eintrag in eintraege:
         person = kontext.hole(SessionPerson, eintrag["person"], meldung=PERSON_UNBEKANNT)
-        gewuenscht[person.pk] = {
-            "person": person,
-            "ankunft": _uhrzeit(eintrag, "ankunft"),
-            "abgang": _uhrzeit(eintrag, "abgang"),
-            "index": index,
-        }
-    entfallen = sitzung.teilnahmen.exclude(person_id__in=gewuenscht)
-    if SessionAllowance.objects.filter(fraktionsteilnahme__in=entfallen).exists():
-        raise CommandError.of(409, "posten-vorhanden", TEILNAHME_MIT_POSTEN)
-    entfallen.delete()
-    vorhanden = {t.person_id: t for t in sitzung.teilnahmen.all()}
-    for person_id, angaben in gewuenscht.items():
-        teilnahme = vorhanden.get(person_id) or SessionFraktionssitzungTeilnahme(
-            sitzung=sitzung, person=angaben["person"]
-        )
-        teilnahme.ankunft = angaben["ankunft"]
-        teilnahme.abgang = angaben["abgang"]
-        teilnahme.save()
+        gewuenscht[person] = (_uhrzeit(eintrag, "ankunft"), _uhrzeit(eintrag, "abgang"))
+    fraktionsmeldung.teilnahmen_schreiben(sitzung, gewuenscht)
 
 
 # =============================================================================
