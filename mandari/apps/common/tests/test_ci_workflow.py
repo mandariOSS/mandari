@@ -21,6 +21,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -642,6 +643,53 @@ def test_link_pruefung_intern_offline_extern_nicht_bei_push() -> None:
     assert "github.event_name != 'push'" in extern["if"]
     # und nicht in der Merge-Queue: ein langsamer fremder Server soll keinen Merge aufhalten (Issue #737)
     assert "github.event_name != 'merge_group'" in extern["if"]
+
+
+def _verweise_bewerten(tmp_path: Path, eintraege: list[dict[str, Any]], total: int = 9) -> tuple[int, str]:
+    bericht = tmp_path / "verweise.json"
+    bericht.write_text(
+        json.dumps({"total": total, "error_map": {"README.md": eintraege} if eintraege else {}}), "utf-8"
+    )
+    ergebnis = subprocess.run(  # noqa: S603 — fester Aufruf im Test
+        [sys.executable, str(REPO / "scripts" / "verweise_pruefen.py"), str(bericht)],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+        check=False,
+    )
+    return ergebnis.returncode, ergebnis.stdout
+
+
+def test_externe_link_pruefung_nimmt_ausgefallene_server_hin(tmp_path: Path) -> None:
+    # Am 31.12.2026 nahm oparl.org keine Verbindungen an, und jeder PR mit Änderung am CHANGELOG war rot
+    _, extern = _link_pruefungen()
+    assert extern["with"]["fail"] is False and extern["with"]["format"] == "json"
+    schritte = _jobs()["verweise"]["steps"]
+    danach = schritte[schritte.index(extern) + 1]
+    assert danach["if"] == extern["if"] and extern["with"]["output"] in danach["run"]
+
+    weg = {
+        "url": "https://oparl.org/",
+        "status": {"text": "Network error: …", "details": "Network unreachable. Check …"},
+    }
+    nochmal = {"url": "https://oparl.org/", "status": {"text": "Error (cached)", "details": "Error (cached)"}}
+    rc, ausgabe = _verweise_bewerten(tmp_path, [weg, nochmal])
+    assert rc == 0, ausgabe
+    assert ausgabe.count("::warning::") == 2
+
+    assert _verweise_bewerten(tmp_path, [])[0] == 0
+    assert _verweise_bewerten(tmp_path, [], total=0)[0] == 1, "keine Verweise gefunden"
+    leer = {"url": "https://example.org/x", "status": {"text": "Rejected status code: 404 Not Found", "code": 404}}
+    unbekannt = {
+        "url": "https://x.invalid/",
+        "status": {"text": "…", "details": "DNS resolution failed - check hostname"},
+    }
+    datei = {"url": "file:///x.md", "status": {"text": "File not found.", "details": "File not found."}}
+    for fehler in (leer, unbekannt, datei, {**nochmal, "url": "https://example.org/x"}):
+        rc, ausgabe = _verweise_bewerten(tmp_path, [weg, fehler])
+        assert rc == 1, ausgabe
+        assert ausgabe.count("::error::") == 1
 
 
 def test_externe_link_pruefung_nennt_vorhandene_dateien_des_auftritts() -> None:
