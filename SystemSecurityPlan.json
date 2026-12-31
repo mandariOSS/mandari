@@ -83,7 +83,7 @@
       "implemented-requirements": [
         {
           "uuid": "98cfd2aa-632b-53bb-9d0a-dad83c19b943",
-          "control-id": "Grundschutz_DEV.1.1",
+          "control-id": "DEV.1.1",
           "props": [
             {
               "name": "modal_verb",
@@ -128,7 +128,7 @@
         },
         {
           "uuid": "481608fd-70cc-55d5-bc9c-6ecd83ca1900",
-          "control-id": "Grundschutz_DEV.1.1.1",
+          "control-id": "DEV.1.1.1",
           "props": [
             {
               "name": "modal_verb",
@@ -177,7 +177,7 @@
         },
         {
           "uuid": "4987d746-9fc3-51af-88a8-4627a60d4649",
-          "control-id": "Grundschutz_DEV.1.1.2",
+          "control-id": "DEV.1.1.2",
           "props": [
             {
               "name": "modal_verb",
@@ -214,7 +214,7 @@
         },
         {
           "uuid": "c0e9b759-debc-50bd-a4ba-a1506c2bca94",
-          "control-id": "Grundschutz_DEV.1.1.3",
+          "control-id": "DEV.1.1.3",
           "props": [
             {
               "name": "modal_verb",
@@ -255,7 +255,7 @@
         },
         {
           "uuid": "77144007-adb1-577e-b456-96f614d691c1",
-          "control-id": "Grundschutz_DEV.1.2",
+          "control-id": "DEV.1.2",
           "props": [
             {
               "name": "modal_verb",
@@ -292,7 +292,7 @@
         },
         {
           "uuid": "f4a0b4af-9fe5-50b6-839b-5825c94eec0f",
-          "control-id": "Grundschutz_DEV.2.1",
+          "control-id": "DEV.2.1",
           "props": [
             {
               "name": "modal_verb",
@@ -337,7 +337,7 @@
         },
         {
           "uuid": "c31863f0-aa0c-5d84-b7f5-11b0cd18e86c",
-          "control-id": "Grundschutz_DEV.2.2",
+          "control-id": "DEV.2.2",
           "props": [
             {
               "name": "modal_verb",
@@ -378,7 +378,7 @@
         },
         {
           "uuid": "ec4c6bdf-3099-5a0c-a6a3-a3f0acace4f4",
-          "control-id": "Grundschutz_DEV.2.3",
+          "control-id": "DEV.2.3",
           "props": [
             {
               "name": "modal_verb",
@@ -423,7 +423,7 @@
         },
         {
           "uuid": "57819673-939d-5dc7-b63e-c4481a9905cf",
-          "control-id": "Grundschutz_DEV.2.4",
+          "control-id": "DEV.2.4",
           "props": [
             {
               "name": "modal_verb",
@@ -460,7 +460,7 @@
         },
         {
           "uuid": "956d8eea-11a9-5323-87ec-29fa98a7992e",
-          "control-id": "Grundschutz_DEV.2.5",
+          "control-id": "DEV.2.5",
           "props": [
             {
               "name": "modal_verb",
@@ -505,7 +505,7 @@
         },
         {
           "uuid": "c28031f7-b116-5bb5-a0bd-0a42a68e5dda",
-          "control-id": "Grundschutz_DEV.2.6",
+          "control-id": "DEV.2.6",
           "props": [
             {
               "name": "modal_verb",
@@ -546,7 +546,7 @@
         },
         {
           "uuid": "6bedb563-68f2-5ff7-a971-dfb26c1a115f",
-          "control-id": "Grundschutz_DEV.2.6.1",
+          "control-id": "DEV.2.6.1",
           "props": [
             {
               "name": "modal_verb",
@@ -583,7 +583,7 @@
         },
         {
           "uuid": "5cb9ba28-b6c2-56b2-8cd4-f41e2f9b500d",
-          "control-id": "Grundschutz_DEV.2.6.2",
+          "control-id": "DEV.2.6.2",
           "props": [
             {
               "name": "modal_verb",
@@ -620,7 +620,7 @@
         },
         {
           "uuid": "8c4e9f32-a32b-585c-97c4-49c0dacb1b02",
-          "control-id": "Grundschutz_DEV.3.1",
+          "control-id": "DEV.3.1",
           "props": [
             {
               "name": "modal_verb",
@@ -653,7 +653,7 @@
         },
         {
           "uuid": "529ed549-38b9-5db2-962a-63a9c3162595",
-          "control-id": "Grundschutz_DEV.3.2",
+          "control-id": "DEV.3.2",
           "props": [
             {
               "name": "modal_verb",
@@ -690,7 +690,7 @@
         },
         {
           "uuid": "a210a0bc-86d0-59c7-ba8e-f6b04e94d086",
-          "control-id": "Grundschutz_DEV.3.3",
+          "control-id": "DEV.3.3",
           "props": [
             {
               "name": "modal_verb",
@@ -731,7 +731,7 @@
         },
         {
           "uuid": "170fdc2d-4792-5c6e-819a-e0600aedcdc4",
-          "control-id": "Grundschutz_DEV.3.4",
+          "control-id": "DEV.3.4",
           "props": [
             {
               "name": "modal_verb",
@@ -768,7 +768,7 @@
         },
         {
           "uuid": "b13f75b5-18bc-5202-a289-87e836920dd7",
-          "control-id": "Grundschutz_DEV.4.1",
+          "control-id": "DEV.4.1",
           "props": [
             {
               "name": "modal_verb",
@@ -809,7 +809,7 @@
         },
         {
           "uuid": "ddab7839-cfa6-570e-880d-e825924751a2",
-          "control-id": "Grundschutz_DEV.4.2",
+          "control-id": "DEV.4.2",
           "props": [
             {
               "name": "modal_verb",
@@ -850,7 +850,7 @@
         },
         {
           "uuid": "1ae39ed8-7486-51a2-9378-581216a8d23f",
-          "control-id": "Grundschutz_DEV.4.3",
+          "control-id": "DEV.4.3",
           "props": [
             {
               "name": "modal_verb",
@@ -891,7 +891,7 @@
         },
         {
           "uuid": "75b0bee0-0789-55de-ab05-2a2a68431d75",
-          "control-id": "Grundschutz_DEV.4.4",
+          "control-id": "DEV.4.4",
           "props": [
             {
               "name": "modal_verb",
@@ -932,7 +932,7 @@
         },
         {
           "uuid": "0c22a3d5-5431-507b-819e-7c6029aea2f7",
-          "control-id": "Grundschutz_DEV.4.5",
+          "control-id": "DEV.4.5",
           "props": [
             {
               "name": "modal_verb",
@@ -977,7 +977,7 @@
         },
         {
           "uuid": "0f2599aa-5453-513c-beed-e62ad25cdb81",
-          "control-id": "Grundschutz_DEV.4.6",
+          "control-id": "DEV.4.6",
           "props": [
             {
               "name": "modal_verb",
@@ -1004,7 +1004,7 @@
         },
         {
           "uuid": "2790139c-86f5-57da-a364-5f4b0c5bd4e6",
-          "control-id": "Grundschutz_DEV.4.7",
+          "control-id": "DEV.4.7",
           "props": [
             {
               "name": "modal_verb",
@@ -1045,7 +1045,7 @@
         },
         {
           "uuid": "493ae487-bad2-5df4-97b4-2c3be7efba9a",
-          "control-id": "Grundschutz_DEV.4.8",
+          "control-id": "DEV.4.8",
           "props": [
             {
               "name": "modal_verb",
@@ -1086,7 +1086,7 @@
         },
         {
           "uuid": "5a579ae9-4c5f-55b0-91d3-38fdcd79840a",
-          "control-id": "Grundschutz_DEV.4.9",
+          "control-id": "DEV.4.9",
           "props": [
             {
               "name": "modal_verb",
@@ -1131,7 +1131,7 @@
         },
         {
           "uuid": "363ac1c1-0a03-56fb-a3c4-239105f0bb2d",
-          "control-id": "Grundschutz_DEV.4.10",
+          "control-id": "DEV.4.10",
           "props": [
             {
               "name": "modal_verb",
@@ -1172,7 +1172,7 @@
         },
         {
           "uuid": "d057ae46-a7a1-5f21-8620-440ff2278568",
-          "control-id": "Grundschutz_DEV.4.11",
+          "control-id": "DEV.4.11",
           "props": [
             {
               "name": "modal_verb",
@@ -1209,7 +1209,7 @@
         },
         {
           "uuid": "74e3e299-440c-5388-b864-986b904c8786",
-          "control-id": "Grundschutz_DEV.5.1",
+          "control-id": "DEV.5.1",
           "props": [
             {
               "name": "modal_verb",
@@ -1246,7 +1246,7 @@
         },
         {
           "uuid": "d49801e2-c02e-55f0-88f7-419878f9a122",
-          "control-id": "Grundschutz_DEV.5.2",
+          "control-id": "DEV.5.2",
           "props": [
             {
               "name": "modal_verb",
@@ -1283,7 +1283,7 @@
         },
         {
           "uuid": "d91b029b-f0a2-5c0e-82f3-acc7256f8d89",
-          "control-id": "Grundschutz_DEV.5.3",
+          "control-id": "DEV.5.3",
           "props": [
             {
               "name": "modal_verb",
@@ -1320,7 +1320,7 @@
         },
         {
           "uuid": "b05b4599-90d8-5475-be14-9c08e1448901",
-          "control-id": "Grundschutz_DEV.6.1",
+          "control-id": "DEV.6.1",
           "props": [
             {
               "name": "modal_verb",
@@ -1353,7 +1353,7 @@
         },
         {
           "uuid": "0403872e-9b1f-58f3-a17a-7a1609880a7f",
-          "control-id": "Grundschutz_DEV.7.1",
+          "control-id": "DEV.7.1",
           "props": [
             {
               "name": "modal_verb",
@@ -1394,7 +1394,7 @@
         },
         {
           "uuid": "b249dd16-c706-5571-ac27-91c39d0b809f",
-          "control-id": "Grundschutz_DEV.7.2",
+          "control-id": "DEV.7.2",
           "props": [
             {
               "name": "modal_verb",
@@ -1421,7 +1421,7 @@
         },
         {
           "uuid": "c5ffe41c-92c1-576b-b760-fa8a07b30a08",
-          "control-id": "Grundschutz_TEST.1.1",
+          "control-id": "TEST.1.1",
           "props": [
             {
               "name": "modal_verb",
@@ -1462,7 +1462,7 @@
         },
         {
           "uuid": "332efe2b-ae18-56c1-8ecb-522f79752837",
-          "control-id": "Grundschutz_TEST.1.1.1",
+          "control-id": "TEST.1.1.1",
           "props": [
             {
               "name": "modal_verb",
@@ -1503,7 +1503,7 @@
         },
         {
           "uuid": "f29c42be-bd21-5c46-9c76-7d4bbb2bfafb",
-          "control-id": "Grundschutz_TEST.1.1.2",
+          "control-id": "TEST.1.1.2",
           "props": [
             {
               "name": "modal_verb",
@@ -1540,7 +1540,7 @@
         },
         {
           "uuid": "4148d359-44c6-5cd7-901a-fd715ddc68a0",
-          "control-id": "Grundschutz_TEST.1.1.3",
+          "control-id": "TEST.1.1.3",
           "props": [
             {
               "name": "modal_verb",
@@ -1577,7 +1577,7 @@
         },
         {
           "uuid": "07945046-a523-5f3e-bcee-15f4e4aefe7e",
-          "control-id": "Grundschutz_TEST.1.2",
+          "control-id": "TEST.1.2",
           "props": [
             {
               "name": "modal_verb",
@@ -1614,7 +1614,7 @@
         },
         {
           "uuid": "6acdbe9c-028f-5ca8-ad04-29a76b2f91e1",
-          "control-id": "Grundschutz_TEST.1.3",
+          "control-id": "TEST.1.3",
           "props": [
             {
               "name": "modal_verb",
@@ -1651,7 +1651,7 @@
         },
         {
           "uuid": "d337a1eb-f0de-5297-8d25-6abec2dbce49",
-          "control-id": "Grundschutz_TEST.2.1",
+          "control-id": "TEST.2.1",
           "props": [
             {
               "name": "modal_verb",
@@ -1688,7 +1688,7 @@
         },
         {
           "uuid": "bc844d24-1e45-5bf6-8852-fe8e590fdb2a",
-          "control-id": "Grundschutz_TEST.2.2",
+          "control-id": "TEST.2.2",
           "props": [
             {
               "name": "modal_verb",
@@ -1729,7 +1729,7 @@
         },
         {
           "uuid": "878e9396-3666-54ec-b07a-c55aca89bd33",
-          "control-id": "Grundschutz_TEST.2.2.1",
+          "control-id": "TEST.2.2.1",
           "props": [
             {
               "name": "modal_verb",
@@ -1770,7 +1770,7 @@
         },
         {
           "uuid": "a5275a57-6087-5dc7-a2b2-ef04e926f764",
-          "control-id": "Grundschutz_TEST.2.2.2",
+          "control-id": "TEST.2.2.2",
           "props": [
             {
               "name": "modal_verb",
@@ -1807,7 +1807,7 @@
         },
         {
           "uuid": "6c2e40bf-95cb-5a25-b87c-143b5e485db2",
-          "control-id": "Grundschutz_TEST.2.2.3",
+          "control-id": "TEST.2.2.3",
           "props": [
             {
               "name": "modal_verb",
@@ -1848,7 +1848,7 @@
         },
         {
           "uuid": "e052da77-f69d-5b74-8af5-618009636f22",
-          "control-id": "Grundschutz_TEST.3.1",
+          "control-id": "TEST.3.1",
           "props": [
             {
               "name": "modal_verb",
@@ -1885,7 +1885,7 @@
         },
         {
           "uuid": "3ecfcaee-fece-5b89-9d6c-84639d3dc333",
-          "control-id": "Grundschutz_TEST.3.1.1",
+          "control-id": "TEST.3.1.1",
           "props": [
             {
               "name": "modal_verb",
@@ -1918,7 +1918,7 @@
         },
         {
           "uuid": "ec7666f7-766b-5025-b82e-edcefdd544ea",
-          "control-id": "Grundschutz_TEST.3.1.2",
+          "control-id": "TEST.3.1.2",
           "props": [
             {
               "name": "modal_verb",
@@ -1959,7 +1959,7 @@
         },
         {
           "uuid": "9b7d1e72-126f-5552-80f4-60add0210eeb",
-          "control-id": "Grundschutz_TEST.3.1.3",
+          "control-id": "TEST.3.1.3",
           "props": [
             {
               "name": "modal_verb",
@@ -2000,7 +2000,7 @@
         },
         {
           "uuid": "a887004d-3c2d-527f-9892-6c00e6ab64bd",
-          "control-id": "Grundschutz_TEST.3.1.4",
+          "control-id": "TEST.3.1.4",
           "props": [
             {
               "name": "modal_verb",
@@ -2037,7 +2037,7 @@
         },
         {
           "uuid": "23289970-07d5-54f5-adeb-855e93bdb92e",
-          "control-id": "Grundschutz_TEST.3.1.5",
+          "control-id": "TEST.3.1.5",
           "props": [
             {
               "name": "modal_verb",
@@ -2074,7 +2074,7 @@
         },
         {
           "uuid": "39963cb8-9a46-50bc-8720-12b78f98bfa0",
-          "control-id": "Grundschutz_TEST.3.1.6",
+          "control-id": "TEST.3.1.6",
           "props": [
             {
               "name": "modal_verb",
@@ -2111,7 +2111,7 @@
         },
         {
           "uuid": "b8f389f1-7f97-5b86-9a9d-79bcc0676fc8",
-          "control-id": "Grundschutz_TEST.3.1.7",
+          "control-id": "TEST.3.1.7",
           "props": [
             {
               "name": "modal_verb",
@@ -2148,7 +2148,7 @@
         },
         {
           "uuid": "0188a168-326a-5bcf-abdd-746adc28dafe",
-          "control-id": "Grundschutz_TEST.3.1.8",
+          "control-id": "TEST.3.1.8",
           "props": [
             {
               "name": "modal_verb",
@@ -2193,7 +2193,7 @@
         },
         {
           "uuid": "015d7379-dd2f-5bb5-9f17-5756153e513e",
-          "control-id": "Grundschutz_TEST.3.1.9",
+          "control-id": "TEST.3.1.9",
           "props": [
             {
               "name": "modal_verb",
@@ -2220,7 +2220,7 @@
         },
         {
           "uuid": "bb2818f5-af43-5774-96d9-d6d7acbb4606",
-          "control-id": "Grundschutz_TEST.3.1.10",
+          "control-id": "TEST.3.1.10",
           "props": [
             {
               "name": "modal_verb",
@@ -2257,7 +2257,7 @@
         },
         {
           "uuid": "3abd3986-240f-5bbd-bfb2-1e2183b5bcdf",
-          "control-id": "Grundschutz_TEST.3.1.11",
+          "control-id": "TEST.3.1.11",
           "props": [
             {
               "name": "modal_verb",
@@ -2290,7 +2290,7 @@
         },
         {
           "uuid": "2a1973b7-a1a4-595f-80fb-eee163911abe",
-          "control-id": "Grundschutz_TEST.3.2",
+          "control-id": "TEST.3.2",
           "props": [
             {
               "name": "modal_verb",
@@ -2323,7 +2323,7 @@
         },
         {
           "uuid": "dcb8b359-6240-5a97-ab62-0ea38e56cc3c",
-          "control-id": "Grundschutz_TEST.4.1",
+          "control-id": "TEST.4.1",
           "props": [
             {
               "name": "modal_verb",
@@ -2364,7 +2364,7 @@
         },
         {
           "uuid": "17444d06-6570-577c-91f3-2774714d3895",
-          "control-id": "Grundschutz_TEST.4.1.1",
+          "control-id": "TEST.4.1.1",
           "props": [
             {
               "name": "modal_verb",
@@ -2397,7 +2397,7 @@
         },
         {
           "uuid": "fc8e760d-4d69-5acc-802e-24c95138913d",
-          "control-id": "Grundschutz_TEST.4.1.2",
+          "control-id": "TEST.4.1.2",
           "props": [
             {
               "name": "modal_verb",
@@ -2438,7 +2438,7 @@
         },
         {
           "uuid": "8f7f744d-a66b-56c7-ba59-75947ae19c35",
-          "control-id": "Grundschutz_TEST.4.1.3",
+          "control-id": "TEST.4.1.3",
           "props": [
             {
               "name": "modal_verb",
@@ -2475,7 +2475,7 @@
         },
         {
           "uuid": "53dbdb16-5a78-51ff-b83c-25e28916437b",
-          "control-id": "Grundschutz_TEST.4.2",
+          "control-id": "TEST.4.2",
           "props": [
             {
               "name": "modal_verb",
@@ -2516,7 +2516,7 @@
         },
         {
           "uuid": "82be8717-5a31-52aa-9ea8-b1a2d9e50f99",
-          "control-id": "Grundschutz_TEST.4.3",
+          "control-id": "TEST.4.3",
           "props": [
             {
               "name": "modal_verb",
@@ -2557,7 +2557,7 @@
         },
         {
           "uuid": "51c0d0f7-b377-5fa5-8fb8-154bf2dac2e6",
-          "control-id": "Grundschutz_TEST.4.4",
+          "control-id": "TEST.4.4",
           "props": [
             {
               "name": "modal_verb",
@@ -2598,7 +2598,7 @@
         },
         {
           "uuid": "bf5cedf9-af78-59fa-b1d0-28eb73e3a07b",
-          "control-id": "Grundschutz_TEST.5.1",
+          "control-id": "TEST.5.1",
           "props": [
             {
               "name": "modal_verb",
@@ -2639,7 +2639,7 @@
         },
         {
           "uuid": "9060a436-5452-5b3b-87a5-a60a35e5fe18",
-          "control-id": "Grundschutz_TEST.5.2",
+          "control-id": "TEST.5.2",
           "props": [
             {
               "name": "modal_verb",
@@ -2676,7 +2676,7 @@
         },
         {
           "uuid": "6ae79eb9-48fc-5a5a-8afa-b2d6902af8b7",
-          "control-id": "Grundschutz_TEST.5.3",
+          "control-id": "TEST.5.3",
           "props": [
             {
               "name": "modal_verb",
@@ -2713,7 +2713,7 @@
         },
         {
           "uuid": "0d96ad51-cc1f-5402-ab53-f77940fb8080",
-          "control-id": "Grundschutz_TEST.5.4",
+          "control-id": "TEST.5.4",
           "props": [
             {
               "name": "modal_verb",
@@ -2750,7 +2750,7 @@
         },
         {
           "uuid": "e39ac4eb-179c-5ff2-b059-21ea49287ebc",
-          "control-id": "Grundschutz_TEST.5.5",
+          "control-id": "TEST.5.5",
           "props": [
             {
               "name": "modal_verb",
@@ -2787,7 +2787,7 @@
         },
         {
           "uuid": "5d2a5a48-1955-53b5-87a1-55501c87b14e",
-          "control-id": "Grundschutz_ASST.1.1",
+          "control-id": "ASST.1.1",
           "props": [
             {
               "name": "modal_verb",
@@ -2828,7 +2828,7 @@
         },
         {
           "uuid": "80783bb0-93ac-5304-b23f-d8020095776f",
-          "control-id": "Grundschutz_ASST.1.1.1",
+          "control-id": "ASST.1.1.1",
           "props": [
             {
               "name": "modal_verb",
@@ -2869,7 +2869,7 @@
         },
         {
           "uuid": "b5429430-3f62-5d29-9624-2ab0c5835e3e",
-          "control-id": "Grundschutz_ASST.1.1.2",
+          "control-id": "ASST.1.1.2",
           "props": [
             {
               "name": "modal_verb",
@@ -2902,7 +2902,7 @@
         },
         {
           "uuid": "8ae0ca48-212b-5502-b73e-bbb5bcaf0201",
-          "control-id": "Grundschutz_ASST.1.1.3",
+          "control-id": "ASST.1.1.3",
           "props": [
             {
               "name": "modal_verb",
@@ -2939,7 +2939,7 @@
         },
         {
           "uuid": "03d17d86-beed-5e19-907d-3b92042490ad",
-          "control-id": "Grundschutz_ASST.1.2",
+          "control-id": "ASST.1.2",
           "props": [
             {
               "name": "modal_verb",
@@ -2976,7 +2976,7 @@
         },
         {
           "uuid": "e0e0e6f9-a5f6-5631-a6a0-d7eebcd3b9ed",
-          "control-id": "Grundschutz_ASST.2.1",
+          "control-id": "ASST.2.1",
           "props": [
             {
               "name": "modal_verb",
@@ -3013,7 +3013,7 @@
         },
         {
           "uuid": "7ec3701b-78a6-560c-8f6f-0fa34c160d9e",
-          "control-id": "Grundschutz_ASST.2.1.1",
+          "control-id": "ASST.2.1.1",
           "props": [
             {
               "name": "modal_verb",
@@ -3050,7 +3050,7 @@
         },
         {
           "uuid": "73d5007d-f84b-5452-9923-bfc591fe3850",
-          "control-id": "Grundschutz_ASST.2.2",
+          "control-id": "ASST.2.2",
           "props": [
             {
               "name": "modal_verb",
@@ -3083,7 +3083,7 @@
         },
         {
           "uuid": "7a8bca06-d12f-5c69-87dd-083bcbf0e3f2",
-          "control-id": "Grundschutz_ASST.2.2.1",
+          "control-id": "ASST.2.2.1",
           "props": [
             {
               "name": "modal_verb",
@@ -3110,7 +3110,7 @@
         },
         {
           "uuid": "0d756eb2-91dd-5987-8284-fb80262b702d",
-          "control-id": "Grundschutz_ASST.2.3",
+          "control-id": "ASST.2.3",
           "props": [
             {
               "name": "modal_verb",
@@ -3151,7 +3151,7 @@
         },
         {
           "uuid": "c5619e31-3a65-5e02-9798-b61935c88cf8",
-          "control-id": "Grundschutz_ASST.2.3.1",
+          "control-id": "ASST.2.3.1",
           "props": [
             {
               "name": "modal_verb",
@@ -3188,7 +3188,7 @@
         },
         {
           "uuid": "79d81df0-ccd8-5c32-9b47-236b81f2b916",
-          "control-id": "Grundschutz_ASST.2.4",
+          "control-id": "ASST.2.4",
           "props": [
             {
               "name": "modal_verb",
@@ -3229,7 +3229,7 @@
         },
         {
           "uuid": "5bb35e76-d4ae-51a8-81bf-a6e5b452502a",
-          "control-id": "Grundschutz_ASST.2.4.1",
+          "control-id": "ASST.2.4.1",
           "props": [
             {
               "name": "modal_verb",
@@ -3270,7 +3270,7 @@
         },
         {
           "uuid": "5539c09c-5cc8-5216-920b-4dd9af3b80eb",
-          "control-id": "Grundschutz_ASST.2.5",
+          "control-id": "ASST.2.5",
           "props": [
             {
               "name": "modal_verb",
@@ -3307,7 +3307,7 @@
         },
         {
           "uuid": "a6091941-a393-55cb-9785-59c7d8a8e413",
-          "control-id": "Grundschutz_ASST.3.1",
+          "control-id": "ASST.3.1",
           "props": [
             {
               "name": "modal_verb",
@@ -3352,7 +3352,7 @@
         },
         {
           "uuid": "42218bc6-e54c-51a9-bfeb-b91d7bf9c051",
-          "control-id": "Grundschutz_ASST.3.1.1",
+          "control-id": "ASST.3.1.1",
           "props": [
             {
               "name": "modal_verb",
@@ -3389,7 +3389,7 @@
         },
         {
           "uuid": "a4ff4898-50cc-5d7b-8de1-38ea62e868aa",
-          "control-id": "Grundschutz_ASST.3.2",
+          "control-id": "ASST.3.2",
           "props": [
             {
               "name": "modal_verb",
@@ -3430,7 +3430,7 @@
         },
         {
           "uuid": "c7c24bf5-3712-50b5-9773-b6f60c75694e",
-          "control-id": "Grundschutz_ASST.3.3",
+          "control-id": "ASST.3.3",
           "props": [
             {
               "name": "modal_verb",
@@ -3467,7 +3467,7 @@
         },
         {
           "uuid": "62bf0ccc-0c30-561d-a802-184f29509667",
-          "control-id": "Grundschutz_ASST.3.4",
+          "control-id": "ASST.3.4",
           "props": [
             {
               "name": "modal_verb",
@@ -3500,7 +3500,7 @@
         },
         {
           "uuid": "80f67063-631d-5bd0-918e-86e12d001555",
-          "control-id": "Grundschutz_ASST.3.5",
+          "control-id": "ASST.3.5",
           "props": [
             {
               "name": "modal_verb",
@@ -3527,7 +3527,7 @@
         },
         {
           "uuid": "e7df6ef9-f2f4-59c6-8ede-6511d4cec04a",
-          "control-id": "Grundschutz_ASST.3.6",
+          "control-id": "ASST.3.6",
           "props": [
             {
               "name": "modal_verb",
@@ -3560,7 +3560,7 @@
         },
         {
           "uuid": "fa740b3c-9fd4-58d4-a367-2d720f4083b7",
-          "control-id": "Grundschutz_ASST.3.7",
+          "control-id": "ASST.3.7",
           "props": [
             {
               "name": "modal_verb",
@@ -3593,7 +3593,7 @@
         },
         {
           "uuid": "62dfe50c-e0db-5ffa-b988-e06ae0b1d5df",
-          "control-id": "Grundschutz_ASST.3.8",
+          "control-id": "ASST.3.8",
           "props": [
             {
               "name": "modal_verb",
@@ -3620,7 +3620,7 @@
         },
         {
           "uuid": "09a27813-b6ef-5c98-a49b-a73b1c6dd3ae",
-          "control-id": "Grundschutz_ASST.3.9",
+          "control-id": "ASST.3.9",
           "props": [
             {
               "name": "modal_verb",
@@ -3653,7 +3653,7 @@
         },
         {
           "uuid": "7304984b-48b5-5578-8674-ae208d6a8627",
-          "control-id": "Grundschutz_ASST.3.10",
+          "control-id": "ASST.3.10",
           "props": [
             {
               "name": "modal_verb",
@@ -3694,7 +3694,7 @@
         },
         {
           "uuid": "695ec0a2-6685-58c2-9ea2-bc5504f12b34",
-          "control-id": "Grundschutz_ASST.3.11",
+          "control-id": "ASST.3.11",
           "props": [
             {
               "name": "modal_verb",
@@ -3727,7 +3727,7 @@
         },
         {
           "uuid": "bd71600b-5e18-5c4a-8d96-336e6a66cfc2",
-          "control-id": "Grundschutz_ASST.3.11.1",
+          "control-id": "ASST.3.11.1",
           "props": [
             {
               "name": "modal_verb",
@@ -3754,7 +3754,7 @@
         },
         {
           "uuid": "6b7aeb6b-68b5-57fa-ae28-c72be8c0c2ee",
-          "control-id": "Grundschutz_ASST.3.12",
+          "control-id": "ASST.3.12",
           "props": [
             {
               "name": "modal_verb",
@@ -3791,7 +3791,7 @@
         },
         {
           "uuid": "f990e558-df8e-5b36-aedc-0ab81315e220",
-          "control-id": "Grundschutz_ASST.3.13",
+          "control-id": "ASST.3.13",
           "props": [
             {
               "name": "modal_verb",
@@ -3818,7 +3818,7 @@
         },
         {
           "uuid": "0ff7b686-019f-5b41-b6e3-11841bc53754",
-          "control-id": "Grundschutz_ASST.3.14",
+          "control-id": "ASST.3.14",
           "props": [
             {
               "name": "modal_verb",
@@ -3845,7 +3845,7 @@
         },
         {
           "uuid": "fbf6db61-1e75-5a79-ae95-26320e2e61fb",
-          "control-id": "Grundschutz_ASST.3.15",
+          "control-id": "ASST.3.15",
           "props": [
             {
               "name": "modal_verb",
@@ -3872,7 +3872,7 @@
         },
         {
           "uuid": "6b1c462d-046f-51ee-a0a4-732e32c934af",
-          "control-id": "Grundschutz_ASST.4.1",
+          "control-id": "ASST.4.1",
           "props": [
             {
               "name": "modal_verb",
@@ -3909,7 +3909,7 @@
         },
         {
           "uuid": "b07c311f-9766-51d8-b5d4-cf8c7ea83a26",
-          "control-id": "Grundschutz_ASST.4.2",
+          "control-id": "ASST.4.2",
           "props": [
             {
               "name": "modal_verb",
@@ -3946,7 +3946,7 @@
         },
         {
           "uuid": "2dd6988c-fe0c-5e1d-9b78-2efa7a6e0c95",
-          "control-id": "Grundschutz_ASST.4.3",
+          "control-id": "ASST.4.3",
           "props": [
             {
               "name": "modal_verb",
@@ -3987,7 +3987,7 @@
         },
         {
           "uuid": "c6fced47-7f51-5427-b451-0b599e93ba53",
-          "control-id": "Grundschutz_ASST.4.4",
+          "control-id": "ASST.4.4",
           "props": [
             {
               "name": "modal_verb",
@@ -4020,7 +4020,7 @@
         },
         {
           "uuid": "1062b93a-0949-5d38-bd59-4ea4efb9cdfb",
-          "control-id": "Grundschutz_ASST.4.5",
+          "control-id": "ASST.4.5",
           "props": [
             {
               "name": "modal_verb",
@@ -4057,7 +4057,7 @@
         },
         {
           "uuid": "5ea74024-83a2-516a-8f66-a7e4045c9289",
-          "control-id": "Grundschutz_ASST.5.1",
+          "control-id": "ASST.5.1",
           "props": [
             {
               "name": "modal_verb",
@@ -4098,7 +4098,7 @@
         },
         {
           "uuid": "1879c19f-9fee-59ca-9bc1-2ef90167cd59",
-          "control-id": "Grundschutz_ASST.5.2",
+          "control-id": "ASST.5.2",
           "props": [
             {
               "name": "modal_verb",
@@ -4143,7 +4143,7 @@
         },
         {
           "uuid": "91025d14-4562-5a58-a4ca-55d1fd5a191b",
-          "control-id": "Grundschutz_ASST.5.3",
+          "control-id": "ASST.5.3",
           "props": [
             {
               "name": "modal_verb",
@@ -4180,7 +4180,7 @@
         },
         {
           "uuid": "d524265b-0888-5b0c-9f19-7586e8fe743a",
-          "control-id": "Grundschutz_ASST.5.4",
+          "control-id": "ASST.5.4",
           "props": [
             {
               "name": "modal_verb",
@@ -4213,7 +4213,7 @@
         },
         {
           "uuid": "467ac77a-06ac-51d3-a51e-df49219c2751",
-          "control-id": "Grundschutz_ASST.5.5",
+          "control-id": "ASST.5.5",
           "props": [
             {
               "name": "modal_verb",
@@ -4246,7 +4246,7 @@
         },
         {
           "uuid": "4c0ca75b-df1f-594f-be24-af3525c070a3",
-          "control-id": "Grundschutz_ASST.5.6",
+          "control-id": "ASST.5.6",
           "props": [
             {
               "name": "modal_verb",
@@ -4283,7 +4283,7 @@
         },
         {
           "uuid": "d198d2a1-d378-5a67-8b19-84e2b1ac303b",
-          "control-id": "Grundschutz_ASST.5.7",
+          "control-id": "ASST.5.7",
           "props": [
             {
               "name": "modal_verb",
@@ -4320,7 +4320,7 @@
         },
         {
           "uuid": "0f5e5fdf-7121-5247-8582-96d652cbbf4d",
-          "control-id": "Grundschutz_ASST.6.1",
+          "control-id": "ASST.6.1",
           "props": [
             {
               "name": "modal_verb",
@@ -4357,7 +4357,7 @@
         },
         {
           "uuid": "2995fedf-6f33-528e-9c8e-9af9a0f3c6e1",
-          "control-id": "Grundschutz_ASST.6.2",
+          "control-id": "ASST.6.2",
           "props": [
             {
               "name": "modal_verb",
@@ -4390,7 +4390,7 @@
         },
         {
           "uuid": "6c44abc6-446b-59c7-b382-387366d20926",
-          "control-id": "Grundschutz_ASST.6.3",
+          "control-id": "ASST.6.3",
           "props": [
             {
               "name": "modal_verb",
@@ -4417,7 +4417,7 @@
         },
         {
           "uuid": "279ddd87-1213-5086-9c10-e6bb0d6fe169",
-          "control-id": "Grundschutz_ASST.6.4",
+          "control-id": "ASST.6.4",
           "props": [
             {
               "name": "modal_verb",
@@ -4444,7 +4444,7 @@
         },
         {
           "uuid": "b1707fc0-32e5-56aa-8a2b-fa3d19786342",
-          "control-id": "Grundschutz_ASST.7.1",
+          "control-id": "ASST.7.1",
           "props": [
             {
               "name": "modal_verb",
@@ -4481,7 +4481,7 @@
         },
         {
           "uuid": "7aba6807-451e-5d4d-abcb-f2ae51715c36",
-          "control-id": "Grundschutz_ASST.7.2",
+          "control-id": "ASST.7.2",
           "props": [
             {
               "name": "modal_verb",
@@ -4518,7 +4518,7 @@
         },
         {
           "uuid": "cad87658-2d8d-56b5-a6e0-17868d7a9b77",
-          "control-id": "Grundschutz_ASST.7.2.1",
+          "control-id": "ASST.7.2.1",
           "props": [
             {
               "name": "modal_verb",
@@ -4555,7 +4555,7 @@
         },
         {
           "uuid": "a7ce7521-0e43-58dd-b066-b835385af991",
-          "control-id": "Grundschutz_ASST.7.3",
+          "control-id": "ASST.7.3",
           "props": [
             {
               "name": "modal_verb",
@@ -4592,7 +4592,7 @@
         },
         {
           "uuid": "a07acab4-d9c2-518a-88b7-0258738713ec",
-          "control-id": "Grundschutz_ASST.7.3.1",
+          "control-id": "ASST.7.3.1",
           "props": [
             {
               "name": "modal_verb",
@@ -4619,7 +4619,7 @@
         },
         {
           "uuid": "2d036644-9f84-5d16-8bf9-f569b8c0fa1e",
-          "control-id": "Grundschutz_ASST.7.3.2",
+          "control-id": "ASST.7.3.2",
           "props": [
             {
               "name": "modal_verb",
@@ -4660,7 +4660,7 @@
         },
         {
           "uuid": "f2030e1d-14ee-5b84-b943-48288cf8f73a",
-          "control-id": "Grundschutz_ASST.7.3.3",
+          "control-id": "ASST.7.3.3",
           "props": [
             {
               "name": "modal_verb",
@@ -4693,7 +4693,7 @@
         },
         {
           "uuid": "ffcaa16e-220c-53e7-bba6-0d949ec384a6",
-          "control-id": "Grundschutz_ASST.7.4",
+          "control-id": "ASST.7.4",
           "props": [
             {
               "name": "modal_verb",
@@ -4730,7 +4730,7 @@
         },
         {
           "uuid": "06b7fb63-4662-52c8-98e6-89c5537c48ef",
-          "control-id": "Grundschutz_ASST.7.5",
+          "control-id": "ASST.7.5",
           "props": [
             {
               "name": "modal_verb",
@@ -4757,7 +4757,7 @@
         },
         {
           "uuid": "b4c43a6a-1ddf-5744-935a-4c77ed2340b2",
-          "control-id": "Grundschutz_ASST.7.6",
+          "control-id": "ASST.7.6",
           "props": [
             {
               "name": "modal_verb",
@@ -4784,7 +4784,7 @@
         },
         {
           "uuid": "e68d8765-00e1-5707-863f-f2a8c5c5ba8a",
-          "control-id": "Grundschutz_ASST.7.7",
+          "control-id": "ASST.7.7",
           "props": [
             {
               "name": "modal_verb",
@@ -4811,7 +4811,7 @@
         },
         {
           "uuid": "bd183d28-5aa3-58dd-9ac5-37f9e370f9ca",
-          "control-id": "Grundschutz_KONF.1.1",
+          "control-id": "KONF.1.1",
           "props": [
             {
               "name": "modal_verb",
@@ -4852,7 +4852,7 @@
         },
         {
           "uuid": "cc4a729a-06fe-534a-b919-527c7758ea93",
-          "control-id": "Grundschutz_KONF.1.1.1",
+          "control-id": "KONF.1.1.1",
           "props": [
             {
               "name": "modal_verb",
@@ -4889,7 +4889,7 @@
         },
         {
           "uuid": "b5bbe594-fe60-5374-80cd-3ea8837c7295",
-          "control-id": "Grundschutz_KONF.1.1.2",
+          "control-id": "KONF.1.1.2",
           "props": [
             {
               "name": "modal_verb",
@@ -4922,7 +4922,7 @@
         },
         {
           "uuid": "a87cd584-ca6a-5145-8bcc-277890359914",
-          "control-id": "Grundschutz_KONF.1.1.3",
+          "control-id": "KONF.1.1.3",
           "props": [
             {
               "name": "modal_verb",
@@ -4963,7 +4963,7 @@
         },
         {
           "uuid": "da2b24aa-9ed6-5980-bc0c-ac314275d10e",
-          "control-id": "Grundschutz_KONF.1.2",
+          "control-id": "KONF.1.2",
           "props": [
             {
               "name": "modal_verb",
@@ -5000,7 +5000,7 @@
         },
         {
           "uuid": "aee4a511-5b61-57ff-a9f9-3469f3fda631",
-          "control-id": "Grundschutz_KONF.1.3",
+          "control-id": "KONF.1.3",
           "props": [
             {
               "name": "modal_verb",
@@ -5037,7 +5037,7 @@
         },
         {
           "uuid": "3ee4c2de-6f04-5d08-acbc-9f5325460960",
-          "control-id": "Grundschutz_KONF.1.4",
+          "control-id": "KONF.1.4",
           "props": [
             {
               "name": "modal_verb",
@@ -5074,7 +5074,7 @@
         },
         {
           "uuid": "dc466fa8-138b-5218-98d1-7b88c8bfc462",
-          "control-id": "Grundschutz_KONF.1.5",
+          "control-id": "KONF.1.5",
           "props": [
             {
               "name": "modal_verb",
@@ -5111,7 +5111,7 @@
         },
         {
           "uuid": "e54edff9-4907-5325-b95e-4169c4f1f7b2",
-          "control-id": "Grundschutz_KONF.2.1",
+          "control-id": "KONF.2.1",
           "props": [
             {
               "name": "modal_verb",
@@ -5160,7 +5160,7 @@
         },
         {
           "uuid": "212c41b1-18a2-5058-808d-48958944b220",
-          "control-id": "Grundschutz_KONF.2.1.1",
+          "control-id": "KONF.2.1.1",
           "props": [
             {
               "name": "modal_verb",
@@ -5197,7 +5197,7 @@
         },
         {
           "uuid": "ed372035-ed9c-55c8-a908-6d074d2d3e04",
-          "control-id": "Grundschutz_KONF.2.2",
+          "control-id": "KONF.2.2",
           "props": [
             {
               "name": "modal_verb",
@@ -5230,7 +5230,7 @@
         },
         {
           "uuid": "11c3d3c8-1fb2-5df5-9f93-61986effba73",
-          "control-id": "Grundschutz_KONF.2.3",
+          "control-id": "KONF.2.3",
           "props": [
             {
               "name": "modal_verb",
@@ -5271,7 +5271,7 @@
         },
         {
           "uuid": "ccac5dee-adc9-57d3-9cda-d7838b136c8a",
-          "control-id": "Grundschutz_KONF.2.4",
+          "control-id": "KONF.2.4",
           "props": [
             {
               "name": "modal_verb",
@@ -5312,7 +5312,7 @@
         },
         {
           "uuid": "5221d86b-b20d-55f1-90dc-be2bfe74ef7a",
-          "control-id": "Grundschutz_KONF.2.4.1",
+          "control-id": "KONF.2.4.1",
           "props": [
             {
               "name": "modal_verb",
@@ -5339,7 +5339,7 @@
         },
         {
           "uuid": "977f596a-06e2-50f1-be5d-d55ddc00243f",
-          "control-id": "Grundschutz_KONF.2.4.2",
+          "control-id": "KONF.2.4.2",
           "props": [
             {
               "name": "modal_verb",
@@ -5376,7 +5376,7 @@
         },
         {
           "uuid": "b369e1bc-2b5c-5d0f-9be6-d97ee6d2ad2f",
-          "control-id": "Grundschutz_KONF.2.5",
+          "control-id": "KONF.2.5",
           "props": [
             {
               "name": "modal_verb",
@@ -5417,7 +5417,7 @@
         },
         {
           "uuid": "feef8703-23ea-5513-8212-0738c7402811",
-          "control-id": "Grundschutz_KONF.2.5.1",
+          "control-id": "KONF.2.5.1",
           "props": [
             {
               "name": "modal_verb",
@@ -5454,7 +5454,7 @@
         },
         {
           "uuid": "749d7b99-442f-5234-bdfe-c5428f791006",
-          "control-id": "Grundschutz_KONF.2.6",
+          "control-id": "KONF.2.6",
           "props": [
             {
               "name": "modal_verb",
@@ -5481,7 +5481,7 @@
         },
         {
           "uuid": "c434b80c-089b-51e7-b4bf-aefae350d3e3",
-          "control-id": "Grundschutz_KONF.2.7",
+          "control-id": "KONF.2.7",
           "props": [
             {
               "name": "modal_verb",
@@ -5518,7 +5518,7 @@
         },
         {
           "uuid": "6a088d27-9911-5db3-b85b-daa75a9054a2",
-          "control-id": "Grundschutz_KONF.2.8",
+          "control-id": "KONF.2.8",
           "props": [
             {
               "name": "modal_verb",
@@ -5551,7 +5551,7 @@
         },
         {
           "uuid": "74d66b10-56ba-52ca-8a0c-662ba6130586",
-          "control-id": "Grundschutz_KONF.2.9",
+          "control-id": "KONF.2.9",
           "props": [
             {
               "name": "modal_verb",
@@ -5578,7 +5578,7 @@
         },
         {
           "uuid": "8a24d35b-197b-5f82-98e6-02edce1646ea",
-          "control-id": "Grundschutz_KONF.3.1",
+          "control-id": "KONF.3.1",
           "props": [
             {
               "name": "modal_verb",
@@ -5605,7 +5605,7 @@
         },
         {
           "uuid": "cc54f665-cf45-57e2-b378-b713c72f8078",
-          "control-id": "Grundschutz_KONF.3.2",
+          "control-id": "KONF.3.2",
           "props": [
             {
               "name": "modal_verb",
@@ -5632,7 +5632,7 @@
         },
         {
           "uuid": "44744a96-719c-57e8-9afd-a17dc11feabc",
-          "control-id": "Grundschutz_KONF.3.3",
+          "control-id": "KONF.3.3",
           "props": [
             {
               "name": "modal_verb",
@@ -5659,7 +5659,7 @@
         },
         {
           "uuid": "a159ac13-8a9e-5133-abfc-63c6b0f129b3",
-          "control-id": "Grundschutz_KONF.3.4",
+          "control-id": "KONF.3.4",
           "props": [
             {
               "name": "modal_verb",
@@ -5686,7 +5686,7 @@
         },
         {
           "uuid": "e5e15246-8340-5de3-a530-bda0c788e423",
-          "control-id": "Grundschutz_KONF.3.5",
+          "control-id": "KONF.3.5",
           "props": [
             {
               "name": "modal_verb",
@@ -5713,7 +5713,7 @@
         },
         {
           "uuid": "f5b45c3b-893a-5788-b517-2d409653f348",
-          "control-id": "Grundschutz_KONF.3.6",
+          "control-id": "KONF.3.6",
           "props": [
             {
               "name": "modal_verb",
@@ -5740,7 +5740,7 @@
         },
         {
           "uuid": "32f31749-0c04-590c-b519-32d7631979fd",
-          "control-id": "Grundschutz_KONF.3.6.1",
+          "control-id": "KONF.3.6.1",
           "props": [
             {
               "name": "modal_verb",
@@ -5767,7 +5767,7 @@
         },
         {
           "uuid": "98bab9f2-3539-5bbd-af83-636dbf38f598",
-          "control-id": "Grundschutz_KONF.3.7",
+          "control-id": "KONF.3.7",
           "props": [
             {
               "name": "modal_verb",
@@ -5794,7 +5794,7 @@
         },
         {
           "uuid": "59dc976a-a762-5201-a7e5-a6269d583b30",
-          "control-id": "Grundschutz_KONF.3.8",
+          "control-id": "KONF.3.8",
           "props": [
             {
               "name": "modal_verb",
@@ -5821,7 +5821,7 @@
         },
         {
           "uuid": "02edde82-bb64-5cc3-89af-cdc15480c90a",
-          "control-id": "Grundschutz_KONF.4.1",
+          "control-id": "KONF.4.1",
           "props": [
             {
               "name": "modal_verb",
@@ -5858,7 +5858,7 @@
         },
         {
           "uuid": "978137bd-5d37-5356-9652-291b55683fe6",
-          "control-id": "Grundschutz_KONF.4.1.1",
+          "control-id": "KONF.4.1.1",
           "props": [
             {
               "name": "modal_verb",
@@ -5891,7 +5891,7 @@
         },
         {
           "uuid": "520f6ff7-d997-5c16-b4c7-ff560d5abec3",
-          "control-id": "Grundschutz_KONF.4.2",
+          "control-id": "KONF.4.2",
           "props": [
             {
               "name": "modal_verb",
@@ -5918,7 +5918,7 @@
         },
         {
           "uuid": "4dfb6dbe-c04a-5fdc-8384-a2929a256e0d",
-          "control-id": "Grundschutz_KONF.4.2.1",
+          "control-id": "KONF.4.2.1",
           "props": [
             {
               "name": "modal_verb",
@@ -5945,7 +5945,7 @@
         },
         {
           "uuid": "3909ff9a-67e4-539c-93e2-d8d1ad8110a0",
-          "control-id": "Grundschutz_KONF.4.3",
+          "control-id": "KONF.4.3",
           "props": [
             {
               "name": "modal_verb",
@@ -5972,7 +5972,7 @@
         },
         {
           "uuid": "b4f9612c-2a56-52d2-9b8c-05d25373c6cf",
-          "control-id": "Grundschutz_KONF.4.4",
+          "control-id": "KONF.4.4",
           "props": [
             {
               "name": "modal_verb",
@@ -5999,7 +5999,7 @@
         },
         {
           "uuid": "301d134f-54e0-5a5c-bd02-233666e3c90f",
-          "control-id": "Grundschutz_KONF.4.5",
+          "control-id": "KONF.4.5",
           "props": [
             {
               "name": "modal_verb",
@@ -6026,7 +6026,7 @@
         },
         {
           "uuid": "a5f5b2fe-164c-52a4-bdcb-8219a5774bd9",
-          "control-id": "Grundschutz_KONF.5.1",
+          "control-id": "KONF.5.1",
           "props": [
             {
               "name": "modal_verb",
@@ -6063,7 +6063,7 @@
         },
         {
           "uuid": "0244ea0f-eb11-5b8d-923d-2cc20be0ecfe",
-          "control-id": "Grundschutz_KONF.5.1.1",
+          "control-id": "KONF.5.1.1",
           "props": [
             {
               "name": "modal_verb",
@@ -6090,7 +6090,7 @@
         },
         {
           "uuid": "3a173bd2-55da-58fa-8f79-5cc9633c3143",
-          "control-id": "Grundschutz_KONF.5.1.2",
+          "control-id": "KONF.5.1.2",
           "props": [
             {
               "name": "modal_verb",
@@ -6117,7 +6117,7 @@
         },
         {
           "uuid": "5f0b57c8-b275-5929-aaa3-3687c32b4a43",
-          "control-id": "Grundschutz_KONF.5.2",
+          "control-id": "KONF.5.2",
           "props": [
             {
               "name": "modal_verb",
@@ -6144,7 +6144,7 @@
         },
         {
           "uuid": "85451647-fcb6-5fd0-b9aa-607db1520360",
-          "control-id": "Grundschutz_KONF.6.1",
+          "control-id": "KONF.6.1",
           "props": [
             {
               "name": "modal_verb",
@@ -6185,7 +6185,7 @@
         },
         {
           "uuid": "f760a145-ef90-52c8-99bb-465271556bf3",
-          "control-id": "Grundschutz_KONF.6.1.1",
+          "control-id": "KONF.6.1.1",
           "props": [
             {
               "name": "modal_verb",
@@ -6222,7 +6222,7 @@
         },
         {
           "uuid": "d4cc3d57-5577-588f-801a-8a988a6060a1",
-          "control-id": "Grundschutz_KONF.6.1.2",
+          "control-id": "KONF.6.1.2",
           "props": [
             {
               "name": "modal_verb",
@@ -6259,7 +6259,7 @@
         },
         {
           "uuid": "1a26ef80-335b-5826-a946-ae277ed90d9b",
-          "control-id": "Grundschutz_KONF.6.1.3",
+          "control-id": "KONF.6.1.3",
           "props": [
             {
               "name": "modal_verb",
@@ -6286,7 +6286,7 @@
         },
         {
           "uuid": "33c170c4-82e4-590f-82ce-4ab29d05ae01",
-          "control-id": "Grundschutz_KONF.6.2",
+          "control-id": "KONF.6.2",
           "props": [
             {
               "name": "modal_verb",
@@ -6313,7 +6313,7 @@
         },
         {
           "uuid": "768c0003-bfb1-5ac0-bd26-a1d3c27644bd",
-          "control-id": "Grundschutz_KONF.6.3",
+          "control-id": "KONF.6.3",
           "props": [
             {
               "name": "modal_verb",
@@ -6340,7 +6340,7 @@
         },
         {
           "uuid": "51b80617-ac7d-5a85-920d-8718b1b9dcba",
-          "control-id": "Grundschutz_KONF.6.4",
+          "control-id": "KONF.6.4",
           "props": [
             {
               "name": "modal_verb",
@@ -6377,7 +6377,7 @@
         },
         {
           "uuid": "e15db4d1-118f-5034-b2cb-96283c43b81c",
-          "control-id": "Grundschutz_KONF.6.4.1",
+          "control-id": "KONF.6.4.1",
           "props": [
             {
               "name": "modal_verb",
@@ -6410,7 +6410,7 @@
         },
         {
           "uuid": "02a2203e-f48f-54a3-a2ce-fff8aa01e3f3",
-          "control-id": "Grundschutz_KONF.6.5",
+          "control-id": "KONF.6.5",
           "props": [
             {
               "name": "modal_verb",
@@ -6437,7 +6437,7 @@
         },
         {
           "uuid": "f169c506-6715-5044-af86-0b2b2ed5e0a1",
-          "control-id": "Grundschutz_KONF.6.6",
+          "control-id": "KONF.6.6",
           "props": [
             {
               "name": "modal_verb",
@@ -6474,7 +6474,7 @@
         },
         {
           "uuid": "1c6a8e8a-ffb4-5920-ac3a-0244d58bdc26",
-          "control-id": "Grundschutz_KONF.6.6.1",
+          "control-id": "KONF.6.6.1",
           "props": [
             {
               "name": "modal_verb",
@@ -6511,7 +6511,7 @@
         },
         {
           "uuid": "500e411b-f527-5c66-b5d6-45ee74a2cbfc",
-          "control-id": "Grundschutz_KONF.6.7",
+          "control-id": "KONF.6.7",
           "props": [
             {
               "name": "modal_verb",
@@ -6548,7 +6548,7 @@
         },
         {
           "uuid": "f2cb9337-3da1-59d0-8785-87aa7e9cd332",
-          "control-id": "Grundschutz_KONF.6.8",
+          "control-id": "KONF.6.8",
           "props": [
             {
               "name": "modal_verb",
@@ -6585,7 +6585,7 @@
         },
         {
           "uuid": "8b87a31e-7a0b-5828-958c-c901816e4e36",
-          "control-id": "Grundschutz_KONF.6.9",
+          "control-id": "KONF.6.9",
           "props": [
             {
               "name": "modal_verb",
@@ -6618,7 +6618,7 @@
         },
         {
           "uuid": "6a274ba6-20c7-5b38-9562-c0f22f04cee0",
-          "control-id": "Grundschutz_KONF.6.10",
+          "control-id": "KONF.6.10",
           "props": [
             {
               "name": "modal_verb",
@@ -6651,7 +6651,7 @@
         },
         {
           "uuid": "af4c0659-a140-58d0-a360-973abdd94363",
-          "control-id": "Grundschutz_KONF.6.11",
+          "control-id": "KONF.6.11",
           "props": [
             {
               "name": "modal_verb",
@@ -6692,7 +6692,7 @@
         },
         {
           "uuid": "5a03d480-5617-522c-8234-21da35603c06",
-          "control-id": "Grundschutz_KONF.6.12",
+          "control-id": "KONF.6.12",
           "props": [
             {
               "name": "modal_verb",
@@ -6719,7 +6719,7 @@
         },
         {
           "uuid": "838403b1-d9a2-590e-bef8-83e71fa36143",
-          "control-id": "Grundschutz_KONF.6.13",
+          "control-id": "KONF.6.13",
           "props": [
             {
               "name": "modal_verb",
@@ -6752,7 +6752,7 @@
         },
         {
           "uuid": "8fe2e75f-b753-55a8-9ad8-60c1c049c374",
-          "control-id": "Grundschutz_KONF.6.14",
+          "control-id": "KONF.6.14",
           "props": [
             {
               "name": "modal_verb",
@@ -6779,7 +6779,7 @@
         },
         {
           "uuid": "43dac4e6-a5d3-509d-b63b-8246a2fc9d96",
-          "control-id": "Grundschutz_KONF.6.15",
+          "control-id": "KONF.6.15",
           "props": [
             {
               "name": "modal_verb",
@@ -6806,7 +6806,7 @@
         },
         {
           "uuid": "ae441f14-362d-5552-9793-f8ee812d9f81",
-          "control-id": "Grundschutz_KONF.6.16",
+          "control-id": "KONF.6.16",
           "props": [
             {
               "name": "modal_verb",
@@ -6833,7 +6833,7 @@
         },
         {
           "uuid": "720170ca-145e-5e53-a036-27df4a2a0076",
-          "control-id": "Grundschutz_KONF.7.1",
+          "control-id": "KONF.7.1",
           "props": [
             {
               "name": "modal_verb",
@@ -6860,7 +6860,7 @@
         },
         {
           "uuid": "12326ea0-b394-59af-9f8c-63358665e37c",
-          "control-id": "Grundschutz_KONF.7.2",
+          "control-id": "KONF.7.2",
           "props": [
             {
               "name": "modal_verb",
@@ -6887,7 +6887,7 @@
         },
         {
           "uuid": "1060ecff-996f-53fe-a47c-44003834a3a8",
-          "control-id": "Grundschutz_KONF.7.3",
+          "control-id": "KONF.7.3",
           "props": [
             {
               "name": "modal_verb",
@@ -6914,7 +6914,7 @@
         },
         {
           "uuid": "56678dfc-1d2e-5512-8614-11762a162424",
-          "control-id": "Grundschutz_KONF.7.4",
+          "control-id": "KONF.7.4",
           "props": [
             {
               "name": "modal_verb",
@@ -6941,7 +6941,7 @@
         },
         {
           "uuid": "f987ae3b-1aad-5b10-8833-7021235a1b42",
-          "control-id": "Grundschutz_KONF.7.5",
+          "control-id": "KONF.7.5",
           "props": [
             {
               "name": "modal_verb",
@@ -6968,7 +6968,7 @@
         },
         {
           "uuid": "7ce3c7a5-485c-5338-9f60-0f7f64e202e6",
-          "control-id": "Grundschutz_KONF.7.6",
+          "control-id": "KONF.7.6",
           "props": [
             {
               "name": "modal_verb",
@@ -6995,7 +6995,7 @@
         },
         {
           "uuid": "25421394-c179-5ada-97dd-f7bef69b67c9",
-          "control-id": "Grundschutz_KONF.7.7",
+          "control-id": "KONF.7.7",
           "props": [
             {
               "name": "modal_verb",
@@ -7022,7 +7022,7 @@
         },
         {
           "uuid": "5dc296d8-753a-5fae-900e-9b6c198c7404",
-          "control-id": "Grundschutz_KONF.7.8",
+          "control-id": "KONF.7.8",
           "props": [
             {
               "name": "modal_verb",
@@ -7049,7 +7049,7 @@
         },
         {
           "uuid": "d29a155c-a15b-5a5f-810e-18729141af9d",
-          "control-id": "Grundschutz_KONF.7.9",
+          "control-id": "KONF.7.9",
           "props": [
             {
               "name": "modal_verb",
@@ -7082,7 +7082,7 @@
         },
         {
           "uuid": "887674be-e1c0-526b-9191-db98379138c6",
-          "control-id": "Grundschutz_KONF.7.10",
+          "control-id": "KONF.7.10",
           "props": [
             {
               "name": "modal_verb",
@@ -7119,7 +7119,7 @@
         },
         {
           "uuid": "1210ede7-fccb-5a47-843b-b068eeed46ba",
-          "control-id": "Grundschutz_KONF.7.11",
+          "control-id": "KONF.7.11",
           "props": [
             {
               "name": "modal_verb",
@@ -7146,7 +7146,7 @@
         },
         {
           "uuid": "7785ecb6-e032-5979-a8db-530085152cf2",
-          "control-id": "Grundschutz_KONF.7.12",
+          "control-id": "KONF.7.12",
           "props": [
             {
               "name": "modal_verb",
@@ -7173,7 +7173,7 @@
         },
         {
           "uuid": "53be88db-93af-5432-9df2-e2b576f977f2",
-          "control-id": "Grundschutz_KONF.7.13",
+          "control-id": "KONF.7.13",
           "props": [
             {
               "name": "modal_verb",
@@ -7200,7 +7200,7 @@
         },
         {
           "uuid": "219c5387-8dbb-5447-a015-12e91299f5a2",
-          "control-id": "Grundschutz_KONF.7.14",
+          "control-id": "KONF.7.14",
           "props": [
             {
               "name": "modal_verb",
@@ -7227,7 +7227,7 @@
         },
         {
           "uuid": "b3f242f3-4cc3-5f44-ab84-8e232d0f17af",
-          "control-id": "Grundschutz_KONF.7.15",
+          "control-id": "KONF.7.15",
           "props": [
             {
               "name": "modal_verb",
@@ -7268,7 +7268,7 @@
         },
         {
           "uuid": "d4bc9ffb-649c-599d-a30d-617468a8a685",
-          "control-id": "Grundschutz_KONF.7.16",
+          "control-id": "KONF.7.16",
           "props": [
             {
               "name": "modal_verb",
@@ -7295,7 +7295,7 @@
         },
         {
           "uuid": "cc48b9a8-2107-5a26-be74-19fa5070d902",
-          "control-id": "Grundschutz_KONF.7.16.1",
+          "control-id": "KONF.7.16.1",
           "props": [
             {
               "name": "modal_verb",
@@ -7322,7 +7322,7 @@
         },
         {
           "uuid": "b053a5bb-75d1-50eb-bbc9-0596ff51b7fa",
-          "control-id": "Grundschutz_KONF.8.1",
+          "control-id": "KONF.8.1",
           "props": [
             {
               "name": "modal_verb",
@@ -7363,7 +7363,7 @@
         },
         {
           "uuid": "8829a023-7c4a-5f57-843f-60303b290272",
-          "control-id": "Grundschutz_KONF.8.1.1",
+          "control-id": "KONF.8.1.1",
           "props": [
             {
               "name": "modal_verb",
@@ -7400,7 +7400,7 @@
         },
         {
           "uuid": "119aa607-0ad2-5105-864c-7297510ac30e",
-          "control-id": "Grundschutz_KONF.8.2",
+          "control-id": "KONF.8.2",
           "props": [
             {
               "name": "modal_verb",
@@ -7437,7 +7437,7 @@
         },
         {
           "uuid": "07efd7ec-e2eb-5a94-b66a-fab176edb8a6",
-          "control-id": "Grundschutz_KONF.9.1",
+          "control-id": "KONF.9.1",
           "props": [
             {
               "name": "modal_verb",
@@ -7464,7 +7464,7 @@
         },
         {
           "uuid": "5ba3bac0-ca4a-59cf-91aa-acc70788627c",
-          "control-id": "Grundschutz_KONF.9.2",
+          "control-id": "KONF.9.2",
           "props": [
             {
               "name": "modal_verb",
@@ -7501,7 +7501,7 @@
         },
         {
           "uuid": "55a56c50-ab6c-5cf1-b882-e199c01462f7",
-          "control-id": "Grundschutz_KONF.9.3",
+          "control-id": "KONF.9.3",
           "props": [
             {
               "name": "modal_verb",
@@ -7542,7 +7542,7 @@
         },
         {
           "uuid": "e0201369-c9d9-5569-ae9a-6f83d01280e8",
-          "control-id": "Grundschutz_KONF.10.1",
+          "control-id": "KONF.10.1",
           "props": [
             {
               "name": "modal_verb",
@@ -7579,7 +7579,7 @@
         },
         {
           "uuid": "a1ccebed-2749-5d26-97a9-349fe19140f1",
-          "control-id": "Grundschutz_KONF.10.1.1",
+          "control-id": "KONF.10.1.1",
           "props": [
             {
               "name": "modal_verb",
@@ -7616,7 +7616,7 @@
         },
         {
           "uuid": "1505f153-3bdb-546a-9ff1-f934559893e6",
-          "control-id": "Grundschutz_KONF.10.2",
+          "control-id": "KONF.10.2",
           "props": [
             {
               "name": "modal_verb",
@@ -7649,7 +7649,7 @@
         },
         {
           "uuid": "e44ddbfe-00b2-5c88-a236-b74104a5fff6",
-          "control-id": "Grundschutz_KONF.10.3",
+          "control-id": "KONF.10.3",
           "props": [
             {
               "name": "modal_verb",
@@ -7686,7 +7686,7 @@
         },
         {
           "uuid": "5bdcc82a-2b8c-577f-a577-89c726634d98",
-          "control-id": "Grundschutz_KONF.10.4",
+          "control-id": "KONF.10.4",
           "props": [
             {
               "name": "modal_verb",
@@ -7727,7 +7727,7 @@
         },
         {
           "uuid": "ea1fbcc6-d262-5476-803f-21334534073a",
-          "control-id": "Grundschutz_KONF.10.5",
+          "control-id": "KONF.10.5",
           "props": [
             {
               "name": "modal_verb",
@@ -7764,7 +7764,7 @@
         },
         {
           "uuid": "058daf6b-2c6b-5be5-a8d6-e4f22385e575",
-          "control-id": "Grundschutz_KONF.10.5.1",
+          "control-id": "KONF.10.5.1",
           "props": [
             {
               "name": "modal_verb",
@@ -7801,7 +7801,7 @@
         },
         {
           "uuid": "08866323-e369-50af-8d80-a9e831162e64",
-          "control-id": "Grundschutz_KONF.11.1",
+          "control-id": "KONF.11.1",
           "props": [
             {
               "name": "modal_verb",
@@ -7838,7 +7838,7 @@
         },
         {
           "uuid": "b64f2b47-8931-5fee-b5d0-db1ee9d487fd",
-          "control-id": "Grundschutz_KONF.11.1.1",
+          "control-id": "KONF.11.1.1",
           "props": [
             {
               "name": "modal_verb",
@@ -7865,7 +7865,7 @@
         },
         {
           "uuid": "aafb8b99-8d96-5d9e-8de8-106da235914e",
-          "control-id": "Grundschutz_KONF.11.1.2",
+          "control-id": "KONF.11.1.2",
           "props": [
             {
               "name": "modal_verb",
@@ -7898,7 +7898,7 @@
         },
         {
           "uuid": "6773c2b3-6e5c-5c57-8792-7a5473bea873",
-          "control-id": "Grundschutz_KONF.11.2",
+          "control-id": "KONF.11.2",
           "props": [
             {
               "name": "modal_verb",
@@ -7925,7 +7925,7 @@
         },
         {
           "uuid": "2ef46a38-1945-53ff-b815-cd3be805f312",
-          "control-id": "Grundschutz_KONF.11.3",
+          "control-id": "KONF.11.3",
           "props": [
             {
               "name": "modal_verb",
@@ -7952,7 +7952,7 @@
         },
         {
           "uuid": "fb0ac2dd-3d0a-59b0-9514-17b94b0199c5",
-          "control-id": "Grundschutz_KONF.11.4",
+          "control-id": "KONF.11.4",
           "props": [
             {
               "name": "modal_verb",
@@ -7985,7 +7985,7 @@
         },
         {
           "uuid": "a983b63a-491f-5c1f-a348-aef112c2d222",
-          "control-id": "Grundschutz_KONF.11.5",
+          "control-id": "KONF.11.5",
           "props": [
             {
               "name": "modal_verb",
@@ -8012,7 +8012,7 @@
         },
         {
           "uuid": "08337a35-05f0-5b8e-b467-1137a844b90d",
-          "control-id": "Grundschutz_KONF.11.6",
+          "control-id": "KONF.11.6",
           "props": [
             {
               "name": "modal_verb",
@@ -8049,7 +8049,7 @@
         },
         {
           "uuid": "d464b864-6cd4-5c8a-93d0-3fcc65004299",
-          "control-id": "Grundschutz_KONF.11.7",
+          "control-id": "KONF.11.7",
           "props": [
             {
               "name": "modal_verb",
@@ -8086,7 +8086,7 @@
         },
         {
           "uuid": "f8897e3d-ed9a-5726-adf3-04257b778d00",
-          "control-id": "Grundschutz_KONF.11.7.1",
+          "control-id": "KONF.11.7.1",
           "props": [
             {
               "name": "modal_verb",
@@ -8113,7 +8113,7 @@
         },
         {
           "uuid": "0172dba4-1f2a-538c-a762-81371fd4f280",
-          "control-id": "Grundschutz_KONF.11.7.2",
+          "control-id": "KONF.11.7.2",
           "props": [
             {
               "name": "modal_verb",
@@ -8140,7 +8140,7 @@
         },
         {
           "uuid": "d9b8111d-f50d-577c-ab47-03faadeeb210",
-          "control-id": "Grundschutz_KONF.11.7.2.1",
+          "control-id": "KONF.11.7.2.1",
           "props": [
             {
               "name": "modal_verb",
@@ -8167,7 +8167,7 @@
         },
         {
           "uuid": "12be177e-8297-5767-9087-62d7dd2f9920",
-          "control-id": "Grundschutz_KONF.11.8",
+          "control-id": "KONF.11.8",
           "props": [
             {
               "name": "modal_verb",
@@ -8200,7 +8200,7 @@
         },
         {
           "uuid": "ea5dcd43-b385-57d8-8d6c-70da530108a7",
-          "control-id": "Grundschutz_KONF.12.1",
+          "control-id": "KONF.12.1",
           "props": [
             {
               "name": "modal_verb",
@@ -8237,7 +8237,7 @@
         },
         {
           "uuid": "77527333-3b09-5238-a233-aee653baa99c",
-          "control-id": "Grundschutz_KONF.12.1.1",
+          "control-id": "KONF.12.1.1",
           "props": [
             {
               "name": "modal_verb",
@@ -8264,7 +8264,7 @@
         },
         {
           "uuid": "6d9e42b1-2bcd-576a-8121-f155884e8ab8",
-          "control-id": "Grundschutz_KONF.12.1.2",
+          "control-id": "KONF.12.1.2",
           "props": [
             {
               "name": "modal_verb",
@@ -8291,7 +8291,7 @@
         },
         {
           "uuid": "35268776-c673-5dd3-8c51-2fe8bd76cd3c",
-          "control-id": "Grundschutz_KONF.12.1.3",
+          "control-id": "KONF.12.1.3",
           "props": [
             {
               "name": "modal_verb",
@@ -8318,7 +8318,7 @@
         },
         {
           "uuid": "562b194c-8dc3-5110-b647-f37bfa43948f",
-          "control-id": "Grundschutz_KONF.12.1.4",
+          "control-id": "KONF.12.1.4",
           "props": [
             {
               "name": "modal_verb",
@@ -8345,7 +8345,7 @@
         },
         {
           "uuid": "81278342-a263-5926-a56f-8c26bc21c40a",
-          "control-id": "Grundschutz_KONF.12.1.5",
+          "control-id": "KONF.12.1.5",
           "props": [
             {
               "name": "modal_verb",
@@ -8372,7 +8372,7 @@
         },
         {
           "uuid": "ac8a2a68-ca31-5566-ac12-0c311dc20169",
-          "control-id": "Grundschutz_KONF.12.1.6",
+          "control-id": "KONF.12.1.6",
           "props": [
             {
               "name": "modal_verb",
@@ -8399,7 +8399,7 @@
         },
         {
           "uuid": "9ef92cb4-0308-5e84-83d2-59b69d6fbf6f",
-          "control-id": "Grundschutz_KONF.12.1.7",
+          "control-id": "KONF.12.1.7",
           "props": [
             {
               "name": "modal_verb",
@@ -8440,7 +8440,7 @@
         },
         {
           "uuid": "c28c15bd-e7ed-5f7c-ac60-aa934b9821d4",
-          "control-id": "Grundschutz_KONF.12.1.8",
+          "control-id": "KONF.12.1.8",
           "props": [
             {
               "name": "modal_verb",
@@ -8467,7 +8467,7 @@
         },
         {
           "uuid": "e509aba7-1deb-5a70-9dc7-b6639a75c138",
-          "control-id": "Grundschutz_KONF.12.1.9",
+          "control-id": "KONF.12.1.9",
           "props": [
             {
               "name": "modal_verb",
@@ -8494,7 +8494,7 @@
         },
         {
           "uuid": "e80dee19-ae36-5832-a442-1e1a005f1501",
-          "control-id": "Grundschutz_KONF.12.1.10",
+          "control-id": "KONF.12.1.10",
           "props": [
             {
               "name": "modal_verb",
@@ -8535,7 +8535,7 @@
         },
         {
           "uuid": "2077f17b-f6ed-50d4-b2e9-ba7b50f61110",
-          "control-id": "Grundschutz_KONF.12.1.11",
+          "control-id": "KONF.12.1.11",
           "props": [
             {
               "name": "modal_verb",
@@ -8562,7 +8562,7 @@
         },
         {
           "uuid": "1497a03f-ee51-5d45-a37b-8ba89c5a785c",
-          "control-id": "Grundschutz_KONF.12.2",
+          "control-id": "KONF.12.2",
           "props": [
             {
               "name": "modal_verb",
@@ -8589,7 +8589,7 @@
         },
         {
           "uuid": "cd1ff089-fa98-5c71-b86c-c2c7d795e2e7",
-          "control-id": "Grundschutz_KONF.12.3",
+          "control-id": "KONF.12.3",
           "props": [
             {
               "name": "modal_verb",
@@ -8616,7 +8616,7 @@
         },
         {
           "uuid": "ce007536-ea34-59c6-a66b-e33f43f8f2c9",
-          "control-id": "Grundschutz_KONF.12.4",
+          "control-id": "KONF.12.4",
           "props": [
             {
               "name": "modal_verb",
@@ -8643,7 +8643,7 @@
         },
         {
           "uuid": "b3e81f48-2e01-5ad6-8f50-2f45e6f4958e",
-          "control-id": "Grundschutz_KONF.12.5",
+          "control-id": "KONF.12.5",
           "props": [
             {
               "name": "modal_verb",
@@ -8670,7 +8670,7 @@
         },
         {
           "uuid": "64b079f2-ef6b-51f4-8513-938ef9c82b5e",
-          "control-id": "Grundschutz_KONF.12.6",
+          "control-id": "KONF.12.6",
           "props": [
             {
               "name": "modal_verb",
@@ -8697,7 +8697,7 @@
         },
         {
           "uuid": "20cbe9a7-b371-5e83-9da2-c08dc273813d",
-          "control-id": "Grundschutz_KONF.12.7",
+          "control-id": "KONF.12.7",
           "props": [
             {
               "name": "modal_verb",
@@ -8724,7 +8724,7 @@
         },
         {
           "uuid": "bfc5e254-a6a5-51cd-8c71-3d3b8eb05adb",
-          "control-id": "Grundschutz_KONF.12.8",
+          "control-id": "KONF.12.8",
           "props": [
             {
               "name": "modal_verb",
@@ -8751,7 +8751,7 @@
         },
         {
           "uuid": "9f2c5a11-5254-594b-97d3-b070d1f3deef",
-          "control-id": "Grundschutz_KONF.12.9",
+          "control-id": "KONF.12.9",
           "props": [
             {
               "name": "modal_verb",
@@ -8778,7 +8778,7 @@
         },
         {
           "uuid": "70bfe6ac-989f-5a31-bf7a-d8fe0b2c6c5a",
-          "control-id": "Grundschutz_KONF.12.10",
+          "control-id": "KONF.12.10",
           "props": [
             {
               "name": "modal_verb",
@@ -8811,7 +8811,7 @@
         },
         {
           "uuid": "e440e19e-1938-5940-b7df-c5130ce2e21c",
-          "control-id": "Grundschutz_KONF.12.11",
+          "control-id": "KONF.12.11",
           "props": [
             {
               "name": "modal_verb",
@@ -8838,7 +8838,7 @@
         },
         {
           "uuid": "30cc3ea5-16d1-5ac9-840a-6b2d1a3d0fd9",
-          "control-id": "Grundschutz_KONF.12.12",
+          "control-id": "KONF.12.12",
           "props": [
             {
               "name": "modal_verb",
@@ -8865,7 +8865,7 @@
         },
         {
           "uuid": "c5cbb6f3-8985-5ac6-a2d6-d024c16c7338",
-          "control-id": "Grundschutz_KONF.12.13",
+          "control-id": "KONF.12.13",
           "props": [
             {
               "name": "modal_verb",
@@ -8892,7 +8892,7 @@
         },
         {
           "uuid": "ac457293-a16c-5f75-84c8-fe231c95bb16",
-          "control-id": "Grundschutz_KONF.12.14",
+          "control-id": "KONF.12.14",
           "props": [
             {
               "name": "modal_verb",
@@ -8919,7 +8919,7 @@
         },
         {
           "uuid": "f864e93a-4152-5c3f-8a05-92edebace703",
-          "control-id": "Grundschutz_KONF.13.1",
+          "control-id": "KONF.13.1",
           "props": [
             {
               "name": "modal_verb",
@@ -8956,7 +8956,7 @@
         },
         {
           "uuid": "643a1075-40a6-5bcc-8d44-cca06f22caf5",
-          "control-id": "Grundschutz_KONF.13.1.1",
+          "control-id": "KONF.13.1.1",
           "props": [
             {
               "name": "modal_verb",
@@ -8983,7 +8983,7 @@
         },
         {
           "uuid": "959d5bf2-a924-5e28-ac31-3c956716e1dc",
-          "control-id": "Grundschutz_KONF.13.1.2",
+          "control-id": "KONF.13.1.2",
           "props": [
             {
               "name": "modal_verb",
@@ -9020,7 +9020,7 @@
         },
         {
           "uuid": "7886dfac-d632-55d7-a2d2-d801c8f7be12",
-          "control-id": "Grundschutz_KONF.13.2",
+          "control-id": "KONF.13.2",
           "props": [
             {
               "name": "modal_verb",
@@ -9053,7 +9053,7 @@
         },
         {
           "uuid": "01f853a1-dc40-5d60-98b9-c9277436862b",
-          "control-id": "Grundschutz_KONF.13.2.1",
+          "control-id": "KONF.13.2.1",
           "props": [
             {
               "name": "modal_verb",
@@ -9080,7 +9080,7 @@
         },
         {
           "uuid": "02a41eae-3f53-5925-8ed4-787e2728053d",
-          "control-id": "Grundschutz_KONF.13.2.2",
+          "control-id": "KONF.13.2.2",
           "props": [
             {
               "name": "modal_verb",
@@ -9107,7 +9107,7 @@
         },
         {
           "uuid": "7a238ffb-9f84-5697-9790-eb038a7f48e2",
-          "control-id": "Grundschutz_KONF.13.3",
+          "control-id": "KONF.13.3",
           "props": [
             {
               "name": "modal_verb",
@@ -9134,7 +9134,7 @@
         },
         {
           "uuid": "b01a9ec4-ead5-51fe-a5cc-0149764964be",
-          "control-id": "Grundschutz_KONF.13.4",
+          "control-id": "KONF.13.4",
           "props": [
             {
               "name": "modal_verb",
@@ -9161,7 +9161,7 @@
         },
         {
           "uuid": "d665c825-6ddb-5779-8b61-0f857fe2c4d3",
-          "control-id": "Grundschutz_KONF.13.5",
+          "control-id": "KONF.13.5",
           "props": [
             {
               "name": "modal_verb",
@@ -9188,7 +9188,7 @@
         },
         {
           "uuid": "0054293c-907e-5df2-a165-bef3b34cd285",
-          "control-id": "Grundschutz_KONF.13.5.1",
+          "control-id": "KONF.13.5.1",
           "props": [
             {
               "name": "modal_verb",
@@ -9215,7 +9215,7 @@
         },
         {
           "uuid": "5d5f1405-888e-5e3b-b387-8c83930fd7c0",
-          "control-id": "Grundschutz_KONF.13.6",
+          "control-id": "KONF.13.6",
           "props": [
             {
               "name": "modal_verb",
@@ -9242,7 +9242,7 @@
         },
         {
           "uuid": "d2f82920-6315-503f-a24a-072973a6d571",
-          "control-id": "Grundschutz_KONF.13.7",
+          "control-id": "KONF.13.7",
           "props": [
             {
               "name": "modal_verb",
@@ -9269,7 +9269,7 @@
         },
         {
           "uuid": "0b19dcbe-620f-5627-b2a4-7b7ede1560a3",
-          "control-id": "Grundschutz_KONF.13.8",
+          "control-id": "KONF.13.8",
           "props": [
             {
               "name": "modal_verb",
@@ -9296,7 +9296,7 @@
         },
         {
           "uuid": "321ac12a-47ea-525c-8595-2ef276000758",
-          "control-id": "Grundschutz_KONF.13.9",
+          "control-id": "KONF.13.9",
           "props": [
             {
               "name": "modal_verb",
@@ -9323,7 +9323,7 @@
         },
         {
           "uuid": "3df25e8a-f964-582f-a6ab-81f13d0f399c",
-          "control-id": "Grundschutz_KONF.13.10",
+          "control-id": "KONF.13.10",
           "props": [
             {
               "name": "modal_verb",
@@ -9350,7 +9350,7 @@
         },
         {
           "uuid": "ee5e8fc5-6bb3-55f1-8904-271597600e7a",
-          "control-id": "Grundschutz_KONF.13.11",
+          "control-id": "KONF.13.11",
           "props": [
             {
               "name": "modal_verb",
@@ -9377,7 +9377,7 @@
         },
         {
           "uuid": "536f40b8-2db7-5910-8c5f-cee8231c0369",
-          "control-id": "Grundschutz_KONF.14.1",
+          "control-id": "KONF.14.1",
           "props": [
             {
               "name": "modal_verb",
@@ -9418,7 +9418,7 @@
         },
         {
           "uuid": "7173c02c-2959-5ec0-92c8-fd134186606e",
-          "control-id": "Grundschutz_KONF.14.1.1",
+          "control-id": "KONF.14.1.1",
           "props": [
             {
               "name": "modal_verb",
@@ -9455,7 +9455,7 @@
         },
         {
           "uuid": "79792d99-fb74-5d6b-a68b-8499d0ad53c5",
-          "control-id": "Grundschutz_KONF.14.1.2",
+          "control-id": "KONF.14.1.2",
           "props": [
             {
               "name": "modal_verb",
@@ -9488,7 +9488,7 @@
         },
         {
           "uuid": "d3089c26-85be-530c-835f-e86fcbc64389",
-          "control-id": "Grundschutz_KONF.14.2",
+          "control-id": "KONF.14.2",
           "props": [
             {
               "name": "modal_verb",
@@ -9515,7 +9515,7 @@
         },
         {
           "uuid": "a169a090-27c2-5c96-ae46-8dcc4b0a1103",
-          "control-id": "Grundschutz_KONF.14.3",
+          "control-id": "KONF.14.3",
           "props": [
             {
               "name": "modal_verb",
@@ -9542,7 +9542,7 @@
         },
         {
           "uuid": "3cae77d6-3e0b-5be1-a8ef-7120fcb3dd86",
-          "control-id": "Grundschutz_KONF.14.4",
+          "control-id": "KONF.14.4",
           "props": [
             {
               "name": "modal_verb",
@@ -9575,7 +9575,7 @@
         },
         {
           "uuid": "cf2ca8c5-04fa-5885-a221-e5f38fcac67d",
-          "control-id": "Grundschutz_KONF.14.5",
+          "control-id": "KONF.14.5",
           "props": [
             {
               "name": "modal_verb",
@@ -9612,7 +9612,7 @@
         },
         {
           "uuid": "c9e36c1c-182b-5d5e-b006-71a220125345",
-          "control-id": "Grundschutz_KONF.15.1",
+          "control-id": "KONF.15.1",
           "props": [
             {
               "name": "modal_verb",
@@ -9639,7 +9639,7 @@
         },
         {
           "uuid": "a90a1d2a-0dc0-52ce-ad11-294f0a9025cc",
-          "control-id": "Grundschutz_KONF.15.2",
+          "control-id": "KONF.15.2",
           "props": [
             {
               "name": "modal_verb",
@@ -9676,7 +9676,7 @@
         },
         {
           "uuid": "7b29c507-6804-582f-971e-4c548ba35061",
-          "control-id": "Grundschutz_KONF.15.3",
+          "control-id": "KONF.15.3",
           "props": [
             {
               "name": "modal_verb",
@@ -9713,7 +9713,7 @@
         },
         {
           "uuid": "29881611-df47-5f47-9f97-601309160bd0",
-          "control-id": "Grundschutz_KONF.15.4",
+          "control-id": "KONF.15.4",
           "props": [
             {
               "name": "modal_verb",

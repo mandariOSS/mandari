@@ -187,9 +187,9 @@ neuen Fassung von Grundschutz++ erst `grundschutz.toml` anpassen (auch `katalog_
 `python scripts/ssp_erzeugen.py --katalog <aufgelöster Katalog als JSON>` gegen den BSI-Katalog
 abgleichen; das schreibt auch den Auszug neu.
 
-Die Kennungen im Plan tragen das Präfix `Grundschutz_` (`Grundschutz_DEV.1.1`), weil die
-Badge-Auswertung von openCode die Anforderungen daran erkennt; im BSI-Katalog heißt dieselbe
-Anforderung `DEV.1.1`.
+Die Kennungen im Plan heißen wie im BSI-Katalog (`DEV.1.1`), weil die Badge-Auswertung von openCode
+sie daran erkennt. Ob das noch stimmt, steht im Badge-Bericht: „Alle 0 Kontrollen sind implementiert“
+heißt, dass openCode keine Anforderung gefunden hat und das Badge nichts aussagt.
 
 ## Überprüfung
 
