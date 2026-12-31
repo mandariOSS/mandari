@@ -112,6 +112,8 @@ def _lauf(tmp_path: Path, *args: str, vorhanden: bool = False, **fake: str) -> t
     skript = tmp_path / "deploy.sh"
     # LF erzwingen (Checkout unter Windows kann CRLF liefern)
     skript.write_bytes(SKRIPT.read_bytes().replace(b"\r\n", b"\n"))
+    # deploy.sh gibt das Prüfskript neben sich über die Standardeingabe in den Container
+    (tmp_path / "verify_deploy.py").write_text("# Platzhalter\n", encoding="utf-8")
     (arbeit / ".env").write_text("IMAGE_TAG=dev-alt\n", encoding="utf-8")
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
