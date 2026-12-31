@@ -41,5 +41,5 @@ Falls zutreffend, füge Screenshots hinzu.
 
 ## Zusätzlicher Kontext
 
-Weitere Informationen zum Problem, etwa Auszüge aus `docker compose logs mandari` (ohne Zugangsdaten
-und ohne personenbezogene Daten).
+Weitere Informationen zum Problem. Protokolle bitte nur anonymisiert: `python3 deploy/scripts/diagnosepaket.py`
+schreibt sie ohne Zugangsdaten, Adressen und Kennungen in eine Datei. Bitte vor dem Anhängen durchlesen.

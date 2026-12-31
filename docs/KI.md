@@ -32,6 +32,15 @@ Für die Zusammenfassungen öffentlicher Dokumente kann der Betreiber stattdesse
 Orte eines Vorgangs (Issue #1222, `insight_core/services/verortung_pruefung.py`). Bei Claude erfolgt die
 Verarbeitung auch außerhalb der EU (USA).
 
+**Namen und Kontaktdaten bleiben in mandari.** Die Schreibhilfe und der Chat im Editor von Work ersetzen sie vor jedem
+Aufruf durch Platzhalter wie `[Name 1]` oder `[Telefon 1]` und setzen die Angaben in die Antwort wieder ein
+(`apps/common/pseudonyme.py`, Issue #2076). Die Zuordnung liegt nur für die Dauer des Aufrufs im Arbeitsspeicher. Erkannt
+werden Mitglieder der Organisation, Namen nach einer Anrede, unter einer Grußformel und nach „mein Name ist“, dazu
+E-Mail-Adressen, Rufnummern, IBAN, Kartennummern und vollständige Anschriften. Beim Antwortentwurf wird der Name unter
+der Anfrage ersetzt; Namen im Text bleiben, weil das Modell nach ihnen in den Ratsdaten sucht. Namen ohne einen solchen
+Hinweis erkennt mandari nicht. Ausgenommen ist der Website-Assistent: Er bearbeitet Inhalte, die für die
+Veröffentlichung bestimmt sind.
+
 **Rollen nach Art. 50.** mandari baut die KI-Funktionen selbst und ist damit **Anbieter** nach Abs. 1 und 2. Das gilt
 auch für die quelloffene Software, die Dritte selbst betreiben. **Betreiber** nach Abs. 4 ist, wer die Plattform
 einsetzt und KI-Text veröffentlicht. Auf mandari.de ist das für Insight mandari selbst. Bei Work ist es die Fraktion
@@ -155,7 +164,7 @@ Organisation und senden nur die Eingabe und öffentliche Ratsdaten an den KI-Die
 „Anfrage beantworten“ macht aus einer Bürger- oder Presseanfrage (höchstens 2.000 Zeichen) einen Brieftext:
 
 1. Die Filter des Bürgerportals laufen vor dem Aufruf. Enthält die Anfrage Kontaktdaten, geht sie nicht hinaus; die
-   Seite sagt, was zu entfernen ist. Anrede und Absender sind eigene Angaben, kommen erst nach dem Aufruf an den
+   Seite sagt, was zu entfernen ist. Den Namen unter der Anfrage sieht der KI-Dienst nur als Platzhalter (Abschnitt 1). Anrede und Absender sind eigene Angaben, kommen erst nach dem Aufruf an den
    Entwurf und stehen in keiner Nachricht an den KI-Dienst.
 2. Der Systemprompt (`ANFRAGE_PROMPT`) verlangt einen Betreff (`BETREFF:`), den Brieftext mit Markdown-Links auf die
    Fundstellen aus den Werkzeugergebnissen und danach die Zeile `OFFEN:` mit allem, wozu die Ratsdaten nichts liefern.

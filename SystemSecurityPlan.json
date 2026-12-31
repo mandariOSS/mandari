@@ -3619,13 +3619,29 @@
             {
               "component-uuid": "4c47e9a5-2020-52e6-ad39-09f44db6f1fa",
               "uuid": "404baeb8-a46f-5c73-8d48-9d7408668b0c",
-              "description": "Vor der Weitergabe an KI-Dienste entfernen Filter Kontaktdaten; der Eingang weitergeleiteter Anfragen ersetzt erkannte Kontaktdaten und Hausnummern durch Platzhalter. Namen werden nicht automatisch erkannt, eine allgemeine Pseudonymisierung gibt es nicht.",
+              "description": "Texte aus Work gehen an KI-Dienste nur mit Platzhaltern statt Namen und Kontaktdaten; die Zuordnung bleibt für die Dauer des Aufrufs im Arbeitsspeicher und stellt die Angaben in der Antwort wieder her. Erkannt werden Mitglieder, Namen nach Anrede, Grußformel oder Vorstellung sowie Kontakt- und Kontodaten. Der Eingang weitergeleiteter Anfragen speichert nur bereinigten Text, das Bürgerportal weist Fragen mit Kontaktdaten ab. Ausgenommen ist der Website-Assistent, dessen Inhalte für die Veröffentlichung bestimmt sind.",
               "implementation-status": {
-                "state": "partial"
+                "state": "implemented"
               },
               "links": [
                 {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/mandari/apps/common/pseudonyme.py",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/mandari/apps/common/tests/test_pseudonyme.py",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/mandari/apps/work/motions/tests/test_ki_pseudonyme.py",
+                  "rel": "evidence"
+                },
+                {
                   "href": "https://github.com/mandariOSS/mandari/blob/main/mandari/apps/work/ris/eingang.py",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/docs/KI.md",
                   "rel": "evidence"
                 }
               ]
@@ -3652,10 +3668,24 @@
             {
               "component-uuid": "4c47e9a5-2020-52e6-ad39-09f44db6f1fa",
               "uuid": "f847dc6a-4512-5b5f-bdee-31e7fd3bd1f4",
-              "description": "Nicht umgesetzt: Eine Anonymisierung vor der Weitergabe ist nicht eingebaut.",
+              "description": "Für die Weitergabe zu Diagnosezwecken schreibt ein Werkzeug ein anonymes Paket: Adressen, Kennungen, Rufnummern, Organisation, Domain und Rechnername werden durch zufällige Zeichenketten ersetzt, deren Zuordnung nicht gespeichert wird, Geheimnisse und Suchangaben entfallen.",
               "implementation-status": {
-                "state": "planned"
-              }
+                "state": "implemented"
+              },
+              "links": [
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/deploy/scripts/diagnosepaket.py",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/mandari/apps/common/tests/test_diagnosepaket.py",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/DEPLOYMENT.md",
+                  "rel": "evidence"
+                }
+              ]
             }
           ],
           "remarks": "Anonymisierung"

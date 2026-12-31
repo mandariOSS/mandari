@@ -29,6 +29,8 @@ from django.utils import timezone
 
 from apps.common.db_connections import release_idle_thread_connections
 from apps.common.ki_anbieter import KiEndpunkt, Preis, Stufe, endpunkt_fuer_work, laengenlimit_hinweis
+from apps.common.pseudonyme import HINWEIS as PLATZHALTER_HINWEIS
+from apps.common.pseudonyme import Pseudonyme
 
 from . import ki_credits
 from .ai_security import AIInputSanitizer, AIOutputFilter, AIRateLimiter
@@ -403,6 +405,19 @@ Verhalte dich wie ein pragmatischer Redaktionsassistent:
             if belegung is not None:
                 self._belegung_zuruecknehmen(belegung)
 
+    def _pseudonymisieren(self, messages: list[dict[str, str]]) -> tuple[Pseudonyme, list[dict[str, str]]]:
+        """Nachrichten ohne Namen und Kontaktdaten, dazu die Zuordnung für die Antwort (``apps.common.pseudonyme``)."""
+        namen: list[str] = []
+        if self.organization is not None:
+            mitglieder = self.organization.memberships.values_list("user__first_name", "user__last_name")
+            namen = [f"{vorname} {nachname}" for vorname, nachname in mitglieder if vorname and nachname]
+        pseudonyme = Pseudonyme(namen)
+        texte = pseudonyme.verbergen(m["content"] for m in messages)
+        neu = [{**m, "content": text} for m, text in zip(messages, texte, strict=True)]
+        if pseudonyme:
+            neu.insert(1, {"role": "system", "content": PLATZHALTER_HINWEIS})
+        return pseudonyme, neu
+
     def _call_endpunkt(
         self, endpunkt: KiEndpunkt, messages: list[dict], max_tokens: int, temperature: float
     ) -> tuple[AIResponse, _Belegung | None, bool]:
@@ -424,6 +439,9 @@ Verhalte dich wie ein pragmatischer Redaktionsassistent:
         allowed, budget_message, belegung = self._reserve_org_tokens(estimated_total, estimated_credits)
         if not allowed or belegung is None:
             return AIResponse(success=False, error=budget_message), None, False
+
+        # Namen und Kontaktdaten bleiben hier (#2076): Der Anbieter sieht Platzhalter, die Antwort bekommt sie zurück
+        pseudonyme, messages = self._pseudonymisieren(messages)
 
         # OpenAI-kompatible Chat-Completions; die Adresse ist geprüft (KI_ERLAUBTE_HOSTS)
         payload = {
@@ -484,7 +502,7 @@ Verhalte dich wie ein pragmatischer Redaktionsassistent:
                 if not allowed:
                     return AIResponse(success=False, error=budget_message), None, False
 
-            safe_content = AIOutputFilter.filter(content, allow_html=True)
+            safe_content = AIOutputFilter.filter(pseudonyme.einsetzen(content), allow_html=True)
             return AIResponse(success=True, content=safe_content, total_tokens=total_tokens), None, True
         except httpx.HTTPStatusError as e:
             # Ohne Antworttext: Er kann Teile der Anfrage enthalten
