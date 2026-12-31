@@ -1029,13 +1029,29 @@
             {
               "component-uuid": "4c47e9a5-2020-52e6-ad39-09f44db6f1fa",
               "uuid": "d6b494d6-67f7-597f-ad80-2cb018f08b0a",
-              "description": "Die Erstellung ist festgelegt und nachvollziehbar: Lockfiles, Build in der CI aus dem getaggten Commit, SBOM je Release. Bitgenau reproduzierbare Images sind nicht nachgewiesen.",
+              "description": "Release-Images ab 0.16 lassen sich aus dem Quellcode bitgleich nachbauen. Festgelegt und beschrieben sind Commit, Basis-Images und Pakete mit Prüfsumme, der Paketstand von Debian (snapshot.debian.org) und die Zeitstempel. Das Skript scripts/nachbau.py baut ein veröffentlichtes Image nach und vergleicht; die CI tut das nach jedem Release und jede Woche und baut den Entwicklungsstand zweimal auf getrennten Rechnern.",
               "implementation-status": {
-                "state": "partial"
+                "state": "implemented"
               },
               "links": [
                 {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/sicherheit/README.md",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/scripts/nachbau.py",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/.github/workflows/nachbau.yml",
+                  "rel": "evidence"
+                },
+                {
                   "href": "https://github.com/mandariOSS/mandari/blob/main/.github/workflows/release.yml",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/deploy/images/debian-pakete.sh",
                   "rel": "evidence"
                 },
                 {
@@ -1043,7 +1059,7 @@
                   "rel": "evidence"
                 },
                 {
-                  "href": "https://github.com/mandariOSS/mandari/blob/main/mandari/uv.lock",
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/ingestor/Dockerfile",
                   "rel": "evidence"
                 }
               ]

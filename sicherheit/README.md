@@ -180,6 +180,37 @@ Schlägt die Prüfung fehl, das Image nicht einspielen und `security@mandari.de`
 der Tabelle geben die übrigen Nachweise aus. Das Image `website` entsteht in einem eigenen Repository und trägt
 diese Nachweise nicht.
 
+### Images nachbauen
+
+Die Images `mandari` und `ingestor` jedes Releases ab 0.16 lassen sich aus dem Quellcode **bitgleich** nachbauen
+(reproducible builds). Wer es nachrechnet, muss weder GitHub noch uns glauben, dass im Image nur steckt, was im
+Repository steht. Nötig sind Linux, Python ab 3.12, Git, Docker mit buildx und rund 10 GB Platz:
+
+```bash
+git clone https://github.com/mandariOSS/mandari.git && cd mandari
+docker buildx create --use                              # einmalig: Treiber docker-container
+python3 scripts/nachbau.py release v0.16.0 --image mandari
+```
+
+Die Ausgabe endet mit `Bitgleich: sha256:…`, sonst nennt sie die Dateien, die sich unterscheiden. So ist die
+Build-Umgebung festgelegt:
+
+| Bestandteil | Festgelegt durch |
+|---|---|
+| Quellcode | Commit des Release-Tags, im Image als Label `org.opencontainers.image.revision` |
+| Basis-Images (Python, Node, uv) | Prüfsumme in jedem `FROM` der Dockerfiles |
+| Pakete aus PyPI und npm | `uv.lock` und `package-lock.json` mit Prüfsummen, nur fertige Wheels |
+| Pakete von Debian | Paketstand eines Zeitpunkts aus snapshot.debian.org, im Image als Label `dev.mandari.debian-stand` (`deploy/images/debian-pakete.sh`) |
+| Zeitstempel | Zeitpunkt des Commits (`SOURCE_DATE_EPOCH`), auch für alle Dateien im Image |
+| Bytecode der Python-Pakete | ohne Zeitstempel, an den Inhalt der Quelldatei gebunden |
+| Protokolle und Zwischenspeicher des Baus | werden entfernt |
+
+Verglichen wird die Kennung der Image-Konfiguration mit den Prüfsummen aller Schichten. Die Komprimierung zählt
+nicht mit, sie hängt von der Version von BuildKit ab. Der Release-Workflow baut jedes Release gleich nach dem
+Veröffentlichen nach, der Workflow `.github/workflows/nachbau.yml` das jüngste jede Woche, und er baut `dev`
+zweimal auf getrennten Rechnern. Images der Zweige `main` und `dev` haben keinen festen Paketstand und sind davon
+ausgenommen.
+
 Die Stücklisten der Quellen (Anwendung, Ingestor, Frontend) hängen zusätzlich als Dateien am
 GitHub-Release, nicht im openCode-Spiegel, der nur Zweige und Tags erhält.
 
