@@ -1,16 +1,21 @@
 {% extends "session/base_session.html" %}
 {% comment %}
-Anträge (Issue #944, Bereich Anträge): Kopfband mit der Zahl und der Herkunft (mandari Work) in einem Satz statt
-Hinweiskasten, darunter die Filter in einer Zeile (Suche, Status, Art; Parameter q, status, type, page) und die
+Anträge (Issue #944, Bereich Anträge; Reiter „Alle Anträge“ und „Meine Ämter“, Issue #1769): Kopfband mit der Zahl und der Herkunft (mandari Work) in einem Satz statt
+Hinweiskasten, darunter die Filter in einer Zeile (Suche, Status, Art, Amt, Frist; Parameter q, status, type,
+department, deadline, page) und die
 Anträge als Liste mit Linien statt Karten mit Symbolkacheln: Eingangsnummer, Art und Eingang über dem Titel,
-Einreicher und Dringlichkeit darunter, rechts der Stand als Punkt mit Text und das zuständige Gremium. Kontext wie
-ApplicationListView.
+Einreicher und Dringlichkeit darunter, rechts der Stand als Punkt mit Text, das federführende Amt (sonst das zuständige
+Gremium) und die Antwortfrist. Kontext wie ApplicationListView, mit nur_meine und my_departments für „Meine Ämter“.
 {% endcomment %}
 
-{% block page_title %}Anträge{% endblock %}
+{% block page_title %}{% if nur_meine %}Anträge meiner Ämter{% else %}Anträge{% endif %}{% endblock %}
 
 {% block session_header %}
-<c-rahmen.kopfband titel="Anträge" text="{{ paginator.count }} {{ paginator.count|pluralize:'Antrag,Anträge' }}{% if request.GET.q or request.GET.status or request.GET.type %} für die gewählten Filter{% endif %}, die neuesten zuerst. Fraktionen und politische Organisationen reichen Anträge über mandari Work ein; sie erscheinen hier automatisch zur Bearbeitung." dicht />
+{% if nur_meine %}
+<c-rahmen.kopfband titel="Anträge meiner Ämter" text="{{ paginator.count }} {{ paginator.count|pluralize:'offener Antrag,offene Anträge' }}, die nächste Frist zuerst{% if my_departments %}. Ihre Ämter: {% for amt in my_departments %}{{ amt.name }}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}." dicht />
+{% else %}
+<c-rahmen.kopfband titel="Anträge" text="{{ paginator.count }} {{ paginator.count|pluralize:'Antrag,Anträge' }}{% if gefiltert %} für die gewählten Filter{% endif %}, die neuesten zuerst. Fraktionen und politische Organisationen reichen Anträge über mandari Work ein; sie erscheinen hier automatisch zur Bearbeitung." dicht />
+{% endif %}
 {% endblock %}
 
 {% block page_content %}
@@ -31,9 +36,22 @@ ApplicationListView.
         <option value="">Alle Arten</option>
         {% for value, label in application_types %}<option value="{{ value }}" {% if request.GET.type == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
     </select>
+    {% if departments and not nur_meine %}
+    <label for="filter-amt" class="sr-only">Federführendes Amt</label>
+    <select id="filter-amt" name="department" class="h-9 min-w-0 flex-1 basis-32 sm:flex-none sm:max-w-48 rounded-md border border-input bg-band-hell pl-3 pr-8 text-sm text-gray-900 dark:text-white focus:border-primary-600 focus:ring-1 focus:ring-primary-600 focus:outline-hidden">
+        <option value="">Alle Ämter</option>
+        {% for amt in departments %}<option value="{{ amt.id }}" {% if request.GET.department == amt.id|stringformat:"s" %}selected{% endif %}>{{ amt.name }}</option>{% endfor %}
+    </select>
+    {% endif %}
+    <label for="filter-frist" class="sr-only">Antwortfrist</label>
+    <select id="filter-frist" name="deadline" class="h-9 min-w-0 flex-1 basis-32 sm:flex-none rounded-md border border-input bg-band-hell pl-3 pr-8 text-sm text-gray-900 dark:text-white focus:border-primary-600 focus:ring-1 focus:ring-primary-600 focus:outline-hidden">
+        <option value="">Alle Fristen</option>
+        <option value="overdue" {% if request.GET.deadline == "overdue" %}selected{% endif %}>Frist verstrichen</option>
+        <option value="soon" {% if request.GET.deadline == "soon" %}selected{% endif %}>Frist in 14 Tagen</option>
+    </select>
     <c-ui.button type="submit" variant="secondary">Filtern</c-ui.button>
-    {% if request.GET.q or request.GET.status or request.GET.type %}
-    <c-ui.textlink href="{% url 'session:applications' tenant_slug=tenant_slug %}" class="text-sm">Filter zurücksetzen</c-ui.textlink>
+    {% if gefiltert %}
+    <c-ui.textlink href="{{ request.path }}" class="text-sm">Filter zurücksetzen</c-ui.textlink>
     {% endif %}
 </form>
 
@@ -51,7 +69,8 @@ ApplicationListView.
         </div>
         <div class="md:pt-5 text-sm text-gray-700 dark:text-gray-300">
             <p>{% include "session/neu/_status.html" with wert=application.status text=application.get_status_display %}</p>
-            {% if application.target_organization %}<p class="liste-angaben">{{ application.target_organization.name }}</p>{% endif %}
+            {% if application.lead_department %}<p class="liste-angaben">{{ application.lead_department.name }}</p>{% elif application.target_organization %}<p class="liste-angaben">{{ application.target_organization.name }}</p>{% endif %}
+            {% if application.is_open and application.response_due %}<p class="liste-angaben tabular-nums">{% if application.response_overdue %}<span class="font-medium text-red-700 dark:text-red-400">Frist {{ application.response_due|date:"d.m.Y" }} verstrichen</span>{% else %}Antwort bis {{ application.response_due|date:"d.m.Y" }}{% endif %}</p>{% endif %}
         </div>
     </li>
     {% endfor %}
@@ -59,9 +78,11 @@ ApplicationListView.
 {% include "session/neu/_seiten.html" %}
 {% else %}
 <div class="mt-8 max-w-xl">
-    <p class="font-medium text-gray-900 dark:text-white">Keine Anträge vorhanden</p>
+    <p class="font-medium text-gray-900 dark:text-white">{% if nur_meine %}Nichts zu bearbeiten{% else %}Keine Anträge vorhanden{% endif %}</p>
     <p class="mt-1 text-sm">
-        {% if request.GET.q or request.GET.status or request.GET.type %}Ihre Filterkriterien ergaben keine Treffer. <c-ui.textlink href="{% url 'session:applications' tenant_slug=tenant_slug %}">Filter zurücksetzen</c-ui.textlink>
+        {% if gefiltert %}Ihre Filterkriterien ergaben keine Treffer. <c-ui.textlink href="{{ request.path }}">Filter zurücksetzen</c-ui.textlink>
+        {% elif nur_meine and not my_departments %}Sie sind bisher keinem Amt zugeordnet. Zuordnungen legt die Benutzerverwaltung unter „Mitzeichnung und Ämter“ fest.
+        {% elif nur_meine %}Ihre Ämter haben zurzeit keine offenen Anträge.
         {% else %}Es wurden noch keine Anträge eingereicht.{% endif %}
     </p>
 </div>

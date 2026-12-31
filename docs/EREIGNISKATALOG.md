@@ -99,8 +99,14 @@ die diese Person nennen, im Journal geleert.
 | `session.api_token.create` | Befehl | 1 | `apps.session` | intern | Einreichungs-Zugang anlegen |
 | `session.api_token.renew` | Befehl | 1 | `apps.session` | intern | Einreichungs-Zugang erneuern |
 | `session.api_token.revoke` | Befehl | 1 | `apps.session` | intern | Einreichungs-Zugang zurückziehen |
+| `session.application.answer` | Befehl | 1 | `apps.session` | nichtoeffentlich | Antrag beantworten |
 | `session.application.convert` | Befehl | 1 | `apps.session` | nichtoeffentlich | Antrag in eine Vorlage umwandeln |
 | `session.application.process` | Befehl | 1 | `apps.session` | nichtoeffentlich | Antrag bearbeiten |
+| `session.application_progress.delete` | Befehl | 1 | `apps.session` | nichtoeffentlich | Zwischenstand zurücknehmen |
+| `session.application_progress.report` | Befehl | 1 | `apps.session` | nichtoeffentlich | Zwischenstand melden |
+| `session.application_station.cancel` | Befehl | 1 | `apps.session` | nichtoeffentlich | Anforderung zurückziehen |
+| `session.application_station.complete` | Befehl | 1 | `apps.session` | nichtoeffentlich | Stellungnahme abgeben |
+| `session.application_station.request` | Befehl | 1 | `apps.session` | nichtoeffentlich | Stellungnahme anfordern |
 | `session.attendance.add` | Befehl | 1 | `apps.session` | personenbezogen | Person zur Anwesenheit ergänzen |
 | `session.attendance.change` | Befehl | 1 | `apps.session` | personenbezogen | Anwesenheit wechseln |
 | `session.attendance.generate` | Befehl | 1 | `apps.session` | personenbezogen | Anwesenheitsliste erzeugen |
@@ -260,6 +266,7 @@ die diese Person nennen, im Journal geleert.
 | `session.portal_publication.save` | Befehl | 1 | `apps.session` | intern | Veröffentlichung im Bürgerportal einstellen |
 | `session.privacy_purge.run` | Befehl | 1 | `apps.session` | intern | Löschlauf starten |
 | `session.privacy_settings.save` | Befehl | 1 | `apps.session` | intern | Datenschutz-Einstellungen speichern |
+| `session.processing_feedback.save` | Befehl | 1 | `apps.session` | intern | Rückmeldung zur Bearbeitung festlegen |
 | `session.protocol.approve` | Befehl | 1 | `apps.session` | nichtoeffentlich | Niederschrift genehmigen |
 | `session.protocol.create` | Befehl | 1 | `apps.session` | nichtoeffentlich | Niederschrift anlegen |
 | `session.protocol.publish` | Befehl | 1 | `apps.session` | nichtoeffentlich | Niederschrift veröffentlichen |
@@ -284,6 +291,8 @@ die diese Person nennen, im Journal geleert.
 | `session.reminder_settings.save` | Befehl | 1 | `apps.session` | intern | Erinnerungen einstellen |
 | `session.resolution_forwarding.create` | Befehl | 1 | `apps.session` | nichtoeffentlich | Übergabe eines Beschlussauszugs dokumentieren |
 | `session.resolution_number.assign` | Befehl | 1 | `apps.session` | nichtoeffentlich | Beschlussnummern vergeben |
+| `session.response_period.delete` | Befehl | 1 | `apps.session` | intern | Antwortfrist löschen |
+| `session.response_period.save` | Befehl | 1 | `apps.session` | intern | Antwortfrist festlegen |
 | `session.role.create` | Befehl | 1 | `apps.session` | intern | Rolle anlegen |
 | `session.role.delete` | Befehl | 1 | `apps.session` | intern | Rolle löschen |
 | `session.role.update` | Befehl | 1 | `apps.session` | intern | Rolle ändern |
@@ -304,6 +313,7 @@ die diese Person nennen, im Journal geleert.
 | `session.user.deactivate` | Befehl | 1 | `apps.session` | personenbezogen | Zugang deaktivieren |
 | `session.user.reactivate` | Befehl | 1 | `apps.session` | personenbezogen | Zugang reaktivieren |
 | `session.voting.record` | Befehl | 1 | `apps.session` | nichtoeffentlich | Abstimmung erfassen |
+| `submission.progress_changed` | Ereignis | 1 | `apps.session` | nichtoeffentlich | Bearbeitung einer Einreichung fortgeschritten |
 | `submission.received` | Ereignis | 1 | `apps.session` | nichtoeffentlich | Einreichung eingegangen |
 | `submission.status_changed` | Ereignis | 1 | `apps.session` | nichtoeffentlich | Bearbeitungsstand einer Einreichung geändert |
 | `submission.submit` | Befehl | 1 | `apps.session` | nichtoeffentlich | Antrag einreichen |
@@ -2506,6 +2516,56 @@ Beispiel 1:
 }
 ```
 
+### submission.progress_changed v1
+
+**Bearbeitung einer Einreichung fortgeschritten.** Im Geschäftsgang einer Einreichung hat sich etwas geändert: Federführung, Stationen der beteiligten Ämter, Zwischenstand, Termin, Antwort oder eine verstrichene Frist. Nur Kennungen, Codes und Daten, nie Texte oder Personen; den Stand liefert der Rückmeldestand der Einreichung. Aggregat: Submission.
+
+- Art: Ereignis
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`submission.progress_changed/v1.json`](../mandari/hub/contracts/schemas/submission.progress_changed/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `submission` | ja | Zeichenkette (uuid) | Kennung der Einreichung. |
+| `change` | ja | Code: `assigned`, `station_requested`, `station_completed`, `station_cancelled`, `progress_reported`, `expected_changed`, `answered`, `overdue` | Was sich geändert hat: Bearbeitung (assigned: Federführung, einreichendes Gremium oder Frist), Stellungnahme angefordert, abgegeben oder zurückgezogen, Zwischenstand, voraussichtlicher Termin, Antwort oder Frist verstrichen. |
+| `status` | ja | Code: `submitted`, `received`, `in_review`, `accepted`, `rejected`, `converted`, `answered`, `withdrawn` | Bearbeitungsstand nach der Änderung. |
+| `submitting_organization` | nein | Zeichenkette (uuid) | Einreichende Organisation. |
+| `lead_department` | nein | Zeichenkette (uuid) | Federführendes Amt. |
+| `current_departments` | nein | Liste aus Zeichenkette (uuid) | Ämter, bei denen der Vorgang gerade liegt. |
+| `waiting_reason` | nein | Code: `department`, `external`, `site_visit`, `budget`, `legal`, `coordination`, `other` | Wartegrund des geltenden Zwischenstands: Beteiligung eines weiteren Amts (department), Antwort einer externen Stelle (external), Prüfung vor Ort (site_visit), Haushalt und Finanzierung (budget), Rechtsprüfung (legal), Abstimmung im Dezernat (coordination) oder Sonstiges (other). |
+| `response_due` | nein | Zeichenkette (date) | Antwortfrist. |
+| `expected_on` | nein | Zeichenkette (date) | Voraussichtlicher Tag der Antwort. |
+| `completed_on` | nein | Zeichenkette (date) | Tag, an dem die Bearbeitung endete. |
+
+Beispiel 1:
+
+```json
+{
+  "submission": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+  "change": "station_requested",
+  "status": "in_review",
+  "lead_department": "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e",
+  "current_departments": [
+    "2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f"
+  ],
+  "response_due": "2027-03-10"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "submission": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+  "change": "answered",
+  "status": "answered",
+  "lead_department": "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e",
+  "response_due": "2027-03-10",
+  "completed_on": "2027-02-24"
+}
+```
+
 ### submission.received v1
 
 **Einreichung eingegangen.** Ein Antrag oder eine Anfrage ist bei der Verwaltung eingegangen, egal über welchen Weg (Befehl submission.submit). Aggregat: Submission. Inhalte und Einreichende liest nur, wer berechtigt ist, beim Eigentümer.
@@ -2546,7 +2606,7 @@ Beispiel 2:
 
 ### submission.status_changed v1
 
-**Bearbeitungsstand einer Einreichung geändert.** Der Bearbeitungsstand einer Einreichung hat sich geändert (in Prüfung, angenommen, zur Vorlage gemacht, zurückgewiesen, zurückgezogen). Aggregat: Submission.
+**Bearbeitungsstand einer Einreichung geändert.** Der Bearbeitungsstand einer Einreichung hat sich geändert (in Prüfung, angenommen, zur Vorlage gemacht, beantwortet, zurückgewiesen, zurückgezogen). Aggregat: Submission.
 
 - Art: Ereignis
 - Eigentümer: `apps.session`
@@ -2556,8 +2616,8 @@ Beispiel 2:
 | Feld | Pflicht | Typ | Beschreibung |
 |---|---|---|---|
 | `submission` | ja | Zeichenkette (uuid) | Kennung der Einreichung. |
-| `status` | ja | Code: `submitted`, `received`, `in_review`, `accepted`, `rejected`, `converted`, `withdrawn` | Neuer Bearbeitungsstand. |
-| `previous_status` | nein | Code: `submitted`, `received`, `in_review`, `accepted`, `rejected`, `converted`, `withdrawn` | Bearbeitungsstand vor der Änderung. |
+| `status` | ja | Code: `submitted`, `received`, `in_review`, `accepted`, `rejected`, `converted`, `answered`, `withdrawn` | Neuer Bearbeitungsstand. |
+| `previous_status` | nein | Code: `submitted`, `received`, `in_review`, `accepted`, `rejected`, `converted`, `answered`, `withdrawn` | Bearbeitungsstand vor der Änderung. |
 | `paper` | nein | Zeichenkette (uuid) | Vorlage, die aus der Einreichung entstanden ist (bei status converted). |
 | `submitting_organization` | nein | Zeichenkette (uuid) | Einreichende Organisation. |
 
@@ -4012,6 +4072,48 @@ Beispiel 1:
 }
 ```
 
+### session.application.answer v1
+
+**Antrag beantworten.** Die Verwaltung erteilt die Antwort auf einen Antrag oder eine Anfrage, als Text, als Dokument oder beides. Damit ist die Bearbeitung beendet: Der Status ist „Beantwortet“, offene Anforderungen und der Zwischenstand enden. Eine erteilte Antwort lässt sich mit demselben Befehl berichtigen; ein neues Dokument wird eine neue Fassung. Nicht möglich nach Umwandlung, Ablehnung oder Rücknahme (409). Steuern darf, wer das Recht „Anträge bearbeiten“ hat oder dem federführenden Amt zugeordnet ist; Vertretungen im Umfang „Arbeitsvorrat“ zählen mit. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Antrags ergeben 409. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.application.answer/v1.json`](../mandari/hub/contracts/schemas/session.application.answer/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `application` | ja | Zeichenkette (uuid) | Kennung des Antrags. |
+| `text` | nein, Inhalt | Zeichenkette (höchstens 50000 Zeichen) | Text der Antwort; die Einreichenden sehen ihn. |
+| `answered_on` | nein | Zeichenkette (date) | Tag der Antwort zwischen Eingang und heute; ohne Angabe heute. |
+| `upload` | nein, Inhalt | Objekt | Name, Größe in Bytes und SHA-256 (hexadezimal) der Datei. Die Datei selbst geht als Anlage des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data; ohne Datei 422. Geprüft werden Größe und Hash, Dateityp, Höchstgröße und Virenscan. |
+| `upload.name` | ja | Zeichenkette (höchstens 255 Zeichen) |  |
+| `upload.size` | ja | Ganzzahl (0 bis …) |  |
+| `upload.sha256` | ja | Zeichenkette (Muster `^[0-9a-f]{64}$`) |  |
+
+Beispiel 1:
+
+```json
+{
+  "application": "6a7b8c9d-0e1f-4a2b-9c3d-4e5f6a7b8c9d",
+  "text": "Die Beleuchtung wird im zweiten Quartal erneuert.",
+  "answered_on": "2027-02-24"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "application": "6a7b8c9d-0e1f-4a2b-9c3d-4e5f6a7b8c9d",
+  "upload": {
+    "name": "Antwort_A-2027-0012.pdf",
+    "size": 48213,
+    "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+  }
+}
+```
+
 ### session.application.convert v1
 
 **Antrag in eine Vorlage umwandeln.** Die Verwaltung wandelt einen Antrag oder eine Anfrage in eine Vorlage um. Die Vorlage entsteht öffentlich im Entwurf und durchläuft Mitzeichnung, Prüfung und Freigabe; ihre Nummer vergibt der Nummernkreis. Sie übernimmt Begründung, Beschlussvorschlag und finanzielle Auswirkungen, die Anhänge des Antrags hängen nichtöffentlich an ihr. Der Antrag wechselt auf „In Vorlage umgewandelt“. Die Quittung nennt die Kennung der Vorlage; ein schon umgewandelter Antrag liefert seine Vorlage mit angelegt false. Abgelehnte und zurückgezogene Anträge werden nicht umgewandelt, und ohne Nummer aus dem Nummernkreis entsteht keine Vorlage (409). Ein federführendes Gremium, das es im Mandanten nicht gibt, ergibt 422 mit der Art unzulaessig. Rechte im Mandanten: Anträge bearbeiten und Vorlagen anlegen. Handler: apps.session.
@@ -4049,7 +4151,7 @@ Beispiel 2:
 
 ### session.application.process v1
 
-**Antrag bearbeiten.** Die Verwaltung bearbeitet einen eingereichten Antrag oder eine Anfrage: Status, zuständiges Gremium und interne Bearbeitungsnotizen. Nur die genannten Felder ändern sich; target_organization mit null hebt die Zuordnung auf. „In Vorlage umgewandelt“ setzt nur die Umwandlung (session.application.convert), und ein umgewandelter Antrag bleibt dabei, solange seine Vorlage besteht; sonst kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail. Mit dem Status „Eingegangen“ hält Session Eingangszeit und bearbeitende Person fest. Die einreichende Organisation erfährt Statuswechsel, nie die Bearbeitungsnotizen. Recht im Mandanten: Anträge bearbeiten. Handler: apps.session.
+**Antrag bearbeiten.** Die Verwaltung bearbeitet einen eingereichten Antrag oder eine Anfrage: Status, zuständiges Gremium, federführendes Amt, Antwortfrist und interne Bearbeitungsnotizen. Nur die genannten Felder ändern sich; target_organization mit null hebt die Zuordnung auf. „In Vorlage umgewandelt“ setzt nur die Umwandlung (session.application.convert), und ein umgewandelter Antrag bleibt dabei, solange seine Vorlage besteht; „Beantwortet“ setzt nur die Antwort (session.application.answer); sonst kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail. Mit dem Status „Eingegangen“ hält Session Eingangszeit und bearbeitende Person fest; ein federführendes Amt nimmt einen eingereichten Antrag zugleich an und bekommt eine E-Mail. Die einreichende Organisation erfährt Statuswechsel, nie die Bearbeitungsnotizen. Recht im Mandanten: Anträge bearbeiten. Handler: apps.session.
 
 - Art: Befehl
 - Eigentümer: `apps.session`
@@ -4059,9 +4161,13 @@ Beispiel 2:
 | Feld | Pflicht | Typ | Beschreibung |
 |---|---|---|---|
 | `application` | ja | Zeichenkette (uuid) | Kennung des Antrags (aus der Quittung von submission.submit). |
-| `status` | nein | Code: `submitted`, `received`, `in_review`, `accepted`, `rejected`, `converted`, `withdrawn` | Bearbeitungsstand: submitted (eingereicht), received (eingegangen), in_review (in Prüfung), accepted (angenommen), rejected (abgelehnt), converted (in Vorlage umgewandelt, nur durch die Umwandlung) oder withdrawn (zurückgezogen). |
+| `status` | nein | Code: `submitted`, `received`, `in_review`, `accepted`, `rejected`, `converted`, `answered`, `withdrawn` | Bearbeitungsstand: submitted (eingereicht), received (eingegangen), in_review (in Prüfung), accepted (angenommen), rejected (abgelehnt), converted (in Vorlage umgewandelt, nur durch die Umwandlung), answered (beantwortet, nur durch die Antwort) oder withdrawn (zurückgezogen). |
 | `target_organization` | nein | Zeichenkette oder null (uuid) | Kennung eines aktiven Gremiums des Mandanten; null hebt die Zuordnung auf. |
 | `processing_notes` | nein, Inhalt | Zeichenkette (höchstens 20000 Zeichen) | Interne Notizen der Verwaltung zur Bearbeitung; leer löscht sie. Die einreichende Organisation sieht sie nie. |
+| `lead_department` | nein | Zeichenkette oder null (uuid) | Kennung eines aktiven Amts des Mandanten; null hebt die Federführung auf. |
+| `origin_organization` | nein | Zeichenkette oder null (uuid) | Kennung des Gremiums, von dem der Antrag kommt (etwa ein Ortsrat); null hebt die Angabe auf. Eine Antwortfrist aus einer Regel richtet sich danach neu. |
+| `response_due` | nein | Zeichenkette oder null (date) | Abweichende Antwortfrist für diesen Antrag; null setzt die Frist nach den Regeln des Mandanten. |
+| `expected_on` | nein | Zeichenkette oder null (date) | Voraussichtlicher Tag der Antwort, frühestens heute; null nimmt ihn zurück. |
 
 Beispiel 1:
 
@@ -4089,6 +4195,162 @@ Beispiel 3:
 {
   "application": "6a7b8c9d-0e1f-4a2b-9c3d-4e5f6a7b8c9d",
   "target_organization": null
+}
+```
+
+Beispiel 4:
+
+```json
+{
+  "application": "6a7b8c9d-0e1f-4a2b-9c3d-4e5f6a7b8c9d",
+  "lead_department": "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e",
+  "response_due": "2027-03-10"
+}
+```
+
+### session.application_progress.delete v1
+
+**Zwischenstand zurücknehmen.** Eine Meldung zum Bearbeitungsstand wird gelöscht, etwa wenn sie versehentlich Internes nennt. War sie die geltende, gilt wieder die davor. Steuern darf, wer das Recht „Anträge bearbeiten“ hat oder dem federführenden Amt zugeordnet ist; Vertretungen im Umfang „Arbeitsvorrat“ zählen mit. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.application_progress.delete/v1.json`](../mandari/hub/contracts/schemas/session.application_progress.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `progress` | ja | Zeichenkette (uuid) | Kennung der Meldung (aus der Quittung von session.application_progress.report). |
+
+Beispiel 1:
+
+```json
+{
+  "progress": "3d4e5f6a-7b8c-4d9e-8f1a-2b3c4d5e6f7a"
+}
+```
+
+### session.application_progress.report v1
+
+**Zwischenstand melden.** Zwischenstand eines Antrags für die Einreichenden: eine kurze Meldung und der Grund, warum der Vorgang wartet. Die jüngste Meldung gilt, frühere bleiben im Verlauf. Melden darf, wer den Vorgang steuert, und jedes Amt, das gerade an der Reihe ist; den voraussichtlichen Termin setzt nur, wer steuert. Steuern darf, wer das Recht „Anträge bearbeiten“ hat oder dem federführenden Amt zugeordnet ist; Vertretungen im Umfang „Arbeitsvorrat“ zählen mit. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Antrags ergeben 409. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.application_progress.report/v1.json`](../mandari/hub/contracts/schemas/session.application_progress.report/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `application` | ja | Zeichenkette (uuid) | Kennung des Antrags. |
+| `message` | nein, Inhalt | Zeichenkette (höchstens 2000 Zeichen) | Was gerade geklärt wird und wie es weitergeht. Die Einreichenden dürfen den Text sehen; keine Namen von Beschäftigten. |
+| `waiting_reason` | nein | Code: `department`, `external`, `site_visit`, `budget`, `legal`, `coordination`, `other` | Warum der Vorgang wartet: Beteiligung eines weiteren Amts (department), Antwort einer externen Stelle (external), Prüfung vor Ort (site_visit), Haushalt und Finanzierung (budget), Rechtsprüfung (legal), Abstimmung im Dezernat (coordination) oder Sonstiges (other). |
+| `expected_on` | nein | Zeichenkette oder null (date) | Voraussichtlicher Tag der Antwort, frühestens heute; null nimmt ihn zurück. Ohne Angabe bleibt er, wie er ist. |
+
+Beispiel 1:
+
+```json
+{
+  "application": "6a7b8c9d-0e1f-4a2b-9c3d-4e5f6a7b8c9d",
+  "message": "Das Tiefbauamt prüft die Verkehrszählung aus dem Herbst.",
+  "waiting_reason": "site_visit",
+  "expected_on": "2027-03-05"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "application": "6a7b8c9d-0e1f-4a2b-9c3d-4e5f6a7b8c9d",
+  "expected_on": null
+}
+```
+
+### session.application_station.cancel v1
+
+**Anforderung zurückziehen.** Eine offene Anforderung einer Stellungnahme wird zurückgezogen; danach ist die nächste Station an der Reihe. Steuern darf, wer das Recht „Anträge bearbeiten“ hat oder dem federführenden Amt zugeordnet ist; Vertretungen im Umfang „Arbeitsvorrat“ zählen mit. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Antrags ergeben 409. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.application_station.cancel/v1.json`](../mandari/hub/contracts/schemas/session.application_station.cancel/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `station` | ja | Zeichenkette (uuid) | Kennung der offenen Station. |
+
+Beispiel 1:
+
+```json
+{
+  "station": "3d4e5f6a-7b8c-4d9e-8f1a-2b3c4d5e6f7a"
+}
+```
+
+### session.application_station.complete v1
+
+**Stellungnahme abgeben.** Ein beteiligtes Amt gibt seine Stellungnahme ab: opinion ist intern, result ist der Satz, den die Einreichenden sehen dürfen. Danach ist die nächste Station an der Reihe. Zuständig ist, wer dem Amt der Station zugeordnet ist (auch in Vertretung), dazu wer den Vorgang steuert. Steuern darf, wer das Recht „Anträge bearbeiten“ hat oder dem federführenden Amt zugeordnet ist; Vertretungen im Umfang „Arbeitsvorrat“ zählen mit. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Antrags ergeben 409. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.application_station.complete/v1.json`](../mandari/hub/contracts/schemas/session.application_station.complete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `station` | ja | Zeichenkette (uuid) | Kennung der Station (aus der Quittung von session.application_station.request). |
+| `opinion` | nein, Inhalt | Zeichenkette (höchstens 20000 Zeichen) | Nur für die Verwaltung; die einreichende Organisation sieht sie nie. |
+| `result` | nein, Inhalt | Zeichenkette (höchstens 1000 Zeichen) | Kurzes Ergebnis, das die Einreichenden sehen dürfen, ohne Namen von Beschäftigten. |
+
+Beispiel 1:
+
+```json
+{
+  "station": "3d4e5f6a-7b8c-4d9e-8f1a-2b3c4d5e6f7a",
+  "opinion": "Mittel stehen im Produkt 541 bereit, Deckung über die Unterhaltung.",
+  "result": "Die Finanzierung ist im laufenden Haushalt möglich."
+}
+```
+
+### session.application_station.request v1
+
+**Stellungnahme anfordern.** Ein oder mehrere Ämter werden an einem Antrag beteiligt; sie arbeiten gleichzeitig. Ohne after_open sind sie sofort an der Reihe, mit after_open erst, wenn alle offenen Stationen erledigt sind. Die Ämter bekommen eine E-Mail, sobald sie an der Reihe sind. Ein eingegangener Antrag steht danach auf „In Prüfung“. Steuern darf, wer das Recht „Anträge bearbeiten“ hat oder dem federführenden Amt zugeordnet ist; Vertretungen im Umfang „Arbeitsvorrat“ zählen mit. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Antrags ergeben 409. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: nichtoeffentlich
+- Schema: [`session.application_station.request/v1.json`](../mandari/hub/contracts/schemas/session.application_station.request/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `application` | ja | Zeichenkette (uuid) | Kennung des Antrags. |
+| `departments` | ja | Liste aus Zeichenkette (uuid) (1 bis 20 Einträge) | Kennungen aktiver Ämter des Mandanten, nicht das federführende. |
+| `after_open` | nein | Wahrheitswert | Die Ämter warten, bis alle offenen Stationen erledigt sind. |
+| `question` | nein, Inhalt | Zeichenkette (höchstens 5000 Zeichen) | Interne Frage oder Auftrag; die einreichende Organisation sieht sie nie. |
+| `due_on` | nein | Zeichenkette oder null (date) | Interne Frist, frühestens heute. |
+
+Beispiel 1:
+
+```json
+{
+  "application": "6a7b8c9d-0e1f-4a2b-9c3d-4e5f6a7b8c9d",
+  "departments": [
+    "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e",
+    "2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f"
+  ],
+  "question": "Reichen die Haushaltsmittel im laufenden Jahr?",
+  "due_on": "2027-02-12"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "application": "6a7b8c9d-0e1f-4a2b-9c3d-4e5f6a7b8c9d",
+  "departments": [
+    "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e"
+  ],
+  "after_open": true
 }
 ```
 
@@ -8509,6 +8771,27 @@ Beispiel 2:
 }
 ```
 
+### session.processing_feedback.save v1
+
+**Rückmeldung zur Bearbeitung festlegen.** Legt fest, was Einreichende von der Bearbeitung ihrer Anträge und Anfragen sehen, bis die Verwaltung antwortet. Gilt sofort, auch für laufende Anträge. Die Antwort sehen sie immer; Personen, Fragen an die Ämter und interne Stellungnahmen nie. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.processing_feedback.save/v1.json`](../mandari/hub/contracts/schemas/session.processing_feedback.save/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `scope` | ja | Code: `full`, `progress`, `status` | Beteiligte Ämter, Zwischenstand und Termine (full), Zwischenstand und Termine ohne Ämter (progress) oder nur der Status (status). |
+
+Beispiel 1:
+
+```json
+{
+  "scope": "progress"
+}
+```
+
 ### session.protocol.approve v1
 
 **Niederschrift genehmigen.** Eine Niederschrift in der Prüfung wird genehmigt, mit Genehmigungsvermerk und TOP bzw. Folgesitzung, in der sie genehmigt wurde. Danach sind Ergebnisse, Stimmen und Texte schreibgeschützt. Mandanten ohne Genehmigungsschritt veröffentlichen direkt. Mit Vier-Augen-Prinzip genehmigt nicht, wer die Niederschrift erstellt oder zuletzt bearbeitet hat. Recht im Mandanten: Niederschriften genehmigen, für nichtöffentliche Sitzungen dazu nichtöffentliche Sitzungen sehen. Handler: apps.session.
@@ -9062,7 +9345,7 @@ Beispiel 1:
 
 ### session.reminder_settings.save v1
 
-**Erinnerungen einstellen.** Die Verwaltung stellt die Fristen-Erinnerungen ein (Ladungs-, Vorlagen- und Wiedervorlagefrist) und die Erinnerung an fehlende Rückmeldungen zur Ladung mit Anlass, Empfängerkreis und bis zu drei Zeitpunkten. Ohne rsvp_days bleiben die bisherigen Zeitpunkte. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+**Erinnerungen einstellen.** Die Verwaltung stellt die Fristen-Erinnerungen ein (Ladungs-, Vorlagen-, Wiedervorlage- und Antwortfrist) und die Erinnerung an fehlende Rückmeldungen zur Ladung mit Anlass, Empfängerkreis und bis zu drei Zeitpunkten. Ohne rsvp_days bleiben die bisherigen Zeitpunkte. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
 
 - Art: Befehl
 - Eigentümer: `apps.session`
@@ -9081,6 +9364,8 @@ Beispiel 1:
 | `rsvp_reason` | ja | Code: `response`, `acknowledgement`, `both` | Wann erinnert wird: Zu- oder Absage fehlt (response), Empfangsbestätigung fehlt (acknowledgement) oder eines von beiden (both). |
 | `rsvp_audience` | ja | Code: `all`, `members`, `voting` | Wer erinnert wird: alle Geladenen (all), Mitglieder der Gremien ohne Gäste (members) oder nur stimmberechtigte Mitglieder und ihre Vertretungen (voting). |
 | `rsvp_days` | nein | Liste aus Ganzzahl (0 bis 60) (1 bis 3 Einträge) | Tage vor der Sitzung, an denen erinnert wird (0 bis 60, höchstens drei). |
+| `application_enabled` | nein | Wahrheitswert | Erinnerung zur Antwortfrist von Anträgen und zu Stellungnahmen eingeschaltet; ohne Angabe wie bisher. |
+| `application_days_before` | nein | Ganzzahl (0 bis 60) | Tage vor der Frist, an denen zu Anträgen und Stellungnahmen erinnert wird (0 bis 60). |
 
 Beispiel 1:
 
@@ -9162,6 +9447,65 @@ Beispiel 1:
 ```json
 {
   "meeting": "3f6c2b1a-8d4e-4c7f-9a2b-5e1d0c3b7a9f"
+}
+```
+
+### session.response_period.delete v1
+
+**Antwortfrist löschen.** Eine Antwortfrist wird gelöscht. Fristen laufender Anträge bleiben stehen. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.response_period.delete/v1.json`](../mandari/hub/contracts/schemas/session.response_period.delete/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `period` | ja | Zeichenkette (uuid) | Kennung der Antwortfrist. |
+
+Beispiel 1:
+
+```json
+{
+  "period": "3d4e5f6a-7b8c-4d9e-8f1a-2b3c4d5e6f7a"
+}
+```
+
+### session.response_period.save v1
+
+**Antwortfrist festlegen.** Frist, in der die Verwaltung Anträge und Anfragen beantwortet, je Art und Typ des einreichenden Gremiums. Leere Angaben gelten für alle; es gilt die genaueste Regel, die Art vor dem Gremium. Eine Regel mit derselben Kombination wird ersetzt. Die Frist zählt ab dem Tag nach dem Eingang und gilt für neue Einreichungen; Fristen laufender Anträge bleiben. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.response_period.save/v1.json`](../mandari/hub/contracts/schemas/session.response_period.save/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `application_type` | nein | Code: ``, `motion`, `inquiry`, `resolution`, `urgent`, `amendment`, `other` | Antrag (motion), Anfrage (inquiry), Resolution, Dringlichkeitsantrag (urgent), Änderungsantrag (amendment) oder Sonstiges (other); leer für alle. |
+| `organization_type` | nein | Code: ``, `committee`, `council`, `local_council`, `faction`, `group`, `advisory`, `youth_council`, `commission`, `other` | Typ des einreichenden Gremiums, etwa Ortsrat (local_council) oder Fraktion (faction); leer für alle. |
+| `amount` | ja | Ganzzahl (1 bis 365) | Anzahl der Tage, Wochen oder Monate. |
+| `unit` | ja | Code: `days`, `weeks`, `months` | Tage (days), Wochen (weeks) oder Monate (months). |
+| `source` | nein, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Woraus die Frist folgt, etwa der Paragraf der Geschäftsordnung. |
+
+Beispiel 1:
+
+```json
+{
+  "application_type": "inquiry",
+  "organization_type": "local_council",
+  "amount": 6,
+  "unit": "weeks",
+  "source": "§ 14 Abs. 2 Geschäftsordnung"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "amount": 3,
+  "unit": "months"
 }
 ```
 

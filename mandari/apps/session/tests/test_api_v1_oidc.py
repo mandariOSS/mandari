@@ -15,6 +15,7 @@ from collections.abc import Iterator
 from typing import Any, cast
 
 import pytest
+from django.core.files.base import ContentFile
 from django.test import Client, override_settings
 from django.utils import timezone
 
@@ -25,6 +26,8 @@ from apps.common.feldverschluesselung import filtern
 from apps.common.tests.factories import UserFactory
 from apps.session.models import (
     SessionApplication,
+    SessionAuditLog,
+    SessionFile,
     SessionMeeting,
     SessionOrganization,
     SessionPaper,
@@ -124,6 +127,32 @@ class TestImNamenEinerPerson:
         )
         assert response.status_code in (401, 422)
         assert not SessionApplication.objects.exists()
+
+    def test_dokument_der_antwort_mit_recht_auf_antraege(self, tenant: SessionTenant) -> None:
+        """Dokument der Antwort (Issue #1769): Person mit „Anträge anzeigen“ und Scope session:lesen, sonst niemand."""
+        app = h.anwendung(name="Sitzungsapp", scopes=["ratsdaten:lesen", "session:lesen"])[0]
+        antrag = SessionApplication.objects.create(tenant=tenant, title="Radweg", submitter_name="Ortsrat")
+        datei = SessionFile.objects.create(tenant=tenant, application=antrag, name="antwort.pdf", is_public=False)
+        datei.file.save("antwort.pdf", ContentFile(b"%PDF-1.4 Antwort"))
+        antrag.answer_file = datei
+        antrag.save()
+        pfad = f"{tenant.slug}/applications/{antrag.pk}/answer/"
+        wer = person(tenant, **ALLE_RECHTE)
+        raw = h.access_token(app, wer, scope="session:lesen")
+        assert get(pfad, raw).status_code == 404, "Noch nicht beantwortet"
+
+        antrag.status = "answered"
+        antrag.save()
+        antwort = get(pfad, raw)
+        assert antwort.status_code == 200 and b"".join(antwort) == b"%PDF-1.4 Antwort"
+        eintrag = SessionAuditLog.objects.filter(tenant=tenant, action="download").latest("created_at")
+        assert eintrag.user is not None and eintrag.user.user == wer
+        ohne = person(tenant, can_access_api=True, can_view_applications=False)
+        assert get(pfad, h.access_token(app, ohne, scope="session:lesen")).status_code == 403
+        assert get(pfad, h.access_token(app, wer, scope="ratsdaten:lesen")).status_code in (401, 403)
+        fremd = SessionTenant.objects.create(name="Fremd", slug="fremd")
+        fremder = h.access_token(app, person(fremd, **ALLE_RECHTE), scope="session:lesen")
+        assert get(f"{fremd.slug}/applications/{antrag.pk}/answer/", fremder).status_code == 404
 
     def test_vor_freischaltung_wie_eigene_anmeldung_mit_api_zugang(
         self, unveroeffentlicht: SessionTenant, app: OAuthApplication

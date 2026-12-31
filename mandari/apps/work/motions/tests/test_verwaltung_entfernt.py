@@ -81,7 +81,11 @@ def gegenstelle(monkeypatch: pytest.MonkeyPatch, settings: Any, tmp_path: Any) -
             anfragen.append(request)
             return super().handle_request(request)
 
-    monkeypatch.setattr(verwaltung_entfernt, "transport", lambda: verwaltung_entfernt._Begrenzt(Mitschnitt()))
+    monkeypatch.setattr(
+        verwaltung_entfernt,
+        "transport",
+        lambda **grenzen: verwaltung_entfernt._Begrenzt(Mitschnitt(), **grenzen),
+    )
     monkeypatch.setattr(safe_fetch, "_resolve", lambda host: ["93.184.216.34"])
     return anfragen
 

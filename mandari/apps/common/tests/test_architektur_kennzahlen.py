@@ -857,10 +857,11 @@ def test_mails_von_session_und_buergerportal_mit_aktiv_nicht_in_der_anfrage(stan
     assert "apps/session/services/rsvp_reminders.py::send" in k3c["bei_aktiv"]
     assert "apps/session/services/user_invitations.py::send_user_invitation" in k3c["bei_aktiv"]
     # Die Anfrage stößt sie nur an, zugestellt werden sie immer als Auftrag: Einladung zum Mandatskonto (#1899),
-    # Hinweis auf einen Gesamtexport (#1795)
+    # Hinweis auf einen Gesamtexport (#1795), Mitteilungen im Geschäftsgang von Anträgen (#1769)
     als_auftrag = {
         "session.mandatskonto": "apps/session/services/mandatskonten.py::versenden",
         "session.gesamtexport": "apps/session/services/gesamtexport_service.py::benachrichtigen",
+        "session.geschaeftsgang": "apps/session/services/geschaeftsgang_service.py::_senden",
     }
     assert set(als_auftrag) <= set(mail.ALWAYS_QUEUED)
     bei_aktiv = [weg for weg in k3c["bei_aktiv"] if weg not in als_auftrag.values()]

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:mandari:command:session.reminder_settings.save:v1",
   "title": "Erinnerungen einstellen",
-  "description": "Die Verwaltung stellt die Fristen-Erinnerungen ein (Ladungs-, Vorlagen- und Wiedervorlagefrist) und die Erinnerung an fehlende Rückmeldungen zur Ladung mit Anlass, Empfängerkreis und bis zu drei Zeitpunkten. Ohne rsvp_days bleiben die bisherigen Zeitpunkte. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "description": "Die Verwaltung stellt die Fristen-Erinnerungen ein (Ladungs-, Vorlagen-, Wiedervorlage- und Antwortfrist) und die Erinnerung an fehlende Rückmeldungen zur Ladung mit Anlass, Empfängerkreis und bis zu drei Zeitpunkten. Ohne rsvp_days bleiben die bisherigen Zeitpunkte. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
   "x-kind": "command",
   "x-owner": "apps.session",
   "x-visibility": "intern",
@@ -93,6 +93,18 @@
         "minimum": 0,
         "maximum": 60
       }
+    },
+    "application_enabled": {
+      "title": "Erinnerung zur Antwortfrist",
+      "description": "Erinnerung zur Antwortfrist von Anträgen und zu Stellungnahmen eingeschaltet; ohne Angabe wie bisher.",
+      "type": "boolean"
+    },
+    "application_days_before": {
+      "title": "Vorlauf zur Antwortfrist",
+      "description": "Tage vor der Frist, an denen zu Anträgen und Stellungnahmen erinnert wird (0 bis 60).",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 60
     }
   },
   "examples": [

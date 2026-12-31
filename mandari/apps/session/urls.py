@@ -16,6 +16,7 @@ from .api import views as api_views
 from .sso import views as sso_views
 from .views import ablage as ablage_views
 from .views import anmeldedienst as anmeldedienst_views
+from .views import antwortfristen as antwortfristen_views
 from .views import approvals as approval_views
 from .views import bodies as body_views
 from .views import cockpit as cockpit_views
@@ -415,10 +416,21 @@ urlpatterns = [
         views.ApplicationListView.as_view(),
         name="applications",
     ),
+    # Anträge der eigenen Ämter und Schritte im Geschäftsgang (Issue #1769)
+    path(
+        "<slug:tenant_slug>/applications/mine/",
+        views.MyApplicationsView.as_view(),
+        name="applications_mine",
+    ),
     path(
         "<slug:tenant_slug>/applications/<uuid:application_id>/",
         views.ApplicationDetailView.as_view(),
         name="application_detail",
+    ),
+    path(
+        "<slug:tenant_slug>/applications/<uuid:application_id>/workflow/<slug:action>/",
+        views.ApplicationWorkflowView.as_view(),
+        name="application_workflow",
     ),
     path(
         "<slug:tenant_slug>/applications/<uuid:application_id>/process/",
@@ -1044,6 +1056,12 @@ urlpatterns = [
         "<slug:tenant_slug>/settings/vorlagenarten/<uuid:kind_id>/",
         vorlagen_einstellungen_views.PaperKindEditView.as_view(),
         name="settings_paper_kind",
+    ),
+    # Antwortfristen für Anträge und Anfragen (Issue #1769)
+    path(
+        "<slug:tenant_slug>/settings/antwortfristen/",
+        antwortfristen_views.ResponsePeriodSettingsView.as_view(),
+        name="settings_response_periods",
     ),
     path(
         "<slug:tenant_slug>/settings/hausvorlagen/",

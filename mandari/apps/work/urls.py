@@ -554,6 +554,12 @@ urlpatterns = [
         motions_views.MotionSubmitToAdministrationView.as_view(),
         name="document_submit_ris",
     ),
+    # Dokument der Antwort der Verwaltung (Issue #1769), geholt beim Sitzungsdienst
+    path(
+        "<slug:org_slug>/documents/<uuid:motion_id>/verwaltung/antwort/",
+        motions_views.AdministrationAnswerView.as_view(),
+        name="document_administration_answer",
+    ),
     # Briefkopf-PDF (nie über /media/, siehe apps/work/files.py)
     path(
         "<slug:org_slug>/documents/letterheads/<uuid:letterhead_id>/file/",

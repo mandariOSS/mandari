@@ -32,6 +32,9 @@ DELEGIERT: dict[str, str] = {
     "accounts/views_bestaetigung.py": (
         "nimmt keine Datei an: erkennt nur, ob eine dabei ist, und verlangt dann die Bestätigung vor dem Hochladen"
     ),
+    "session/views/applications.py": (
+        "reicht das Dokument der Antwort als Anlage an den Befehl session.application.answer weiter (anlagen._pruefen)"
+    ),
     "work/faction/views/internal_import.py": (
         "reicht als Anlage an den Befehl work.factionmeeting.upload_internal_document weiter (validate_upload)"
     ),

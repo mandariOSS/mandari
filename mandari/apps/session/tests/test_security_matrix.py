@@ -136,6 +136,7 @@ GET_MATRIX: list[tuple[str, frozenset[str]]] = [
     ("/papers/{paper_pub}/edit/", frozenset({"edit_papers"})),
     ("/papers/review/", frozenset({"approve_papers"})),
     ("/applications/", frozenset({"view_applications"})),
+    ("/applications/mine/", frozenset({"view_applications"})),
     ("/applications/{app_a}/", frozenset({"view_applications"})),
     ("/applications/{app_a}/process/", frozenset({"process_applications"})),
     ("/applications/{app_a}/convert/", frozenset({"process_applications", "create_papers"})),
@@ -176,6 +177,7 @@ GET_MATRIX: list[tuple[str, frozenset[str]]] = [
     ("/settings/numbering/", frozenset({"manage_settings"})),
     ("/settings/textblocks/", frozenset({"manage_settings"})),
     ("/settings/cosign/", frozenset({"manage_settings"})),
+    ("/settings/antwortfristen/", frozenset({"manage_settings"})),
     ("/settings/privacy/", frozenset({"manage_settings"})),
     ("/settings/terms/", frozenset({"manage_settings"})),
     # Körperschaften im Mandanten (Issue #756)
@@ -220,6 +222,11 @@ MUTATIONS: list[tuple[str, dict[str, str]]] = [
     ("/persons/{person_a}/deactivate/", {}),
     ("/settings/users/invite/", {"email": "x@example.org"}),
     ("/applications/{app_a}/process/", {"status": "received"}),
+    # Geschäftsgang (Issue #1769)
+    ("/applications/{app_a}/workflow/report/", {"message": "x"}),
+    ("/applications/{app_a}/workflow/answer/", {"text": "x"}),
+    ("/settings/antwortfristen/", {"amount": "6", "unit": "weeks"}),
+    ("/settings/antwortfristen/", {"scope": "status"}),
     # Beratungsfolge (Issue #34)
     ("/papers/{paper_pub}/consultations/add/", {"organization": "{org_a}"}),
     ("/consultations/{consultation_a}/update/", {"role": "hearing"}),
@@ -258,6 +265,7 @@ LIST_PATHS = [
     "/meetings/",
     "/papers/",
     "/applications/",
+    "/applications/mine/",
     "/organizations/",
     "/persons/",
     "/settings/users/",

@@ -335,6 +335,7 @@ def test_reiter_und_unterpunkte_je_rolle() -> None:
             "Hausvorlagen",
             "Nummernkreise",
             "Mitzeichnung und Ämter",
+            "Anträge und Anfragen",
         ], name
     for name in ("datenschutz", "zugaenge"):
         navi = _navi(client.get(welt["seiten"][name]))

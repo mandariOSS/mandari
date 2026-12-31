@@ -10,7 +10,8 @@ Seiten zeigt sie als Unterpunkte:
   Rechte, Vertretungen, Vier-Augen-Prinzip
 - **Sitzungen**: Sitzungsformate und Landesprofil (mit Ortsrecht je Körperschaft), Körperschaften, Wahlperioden,
   Textbausteine und Standard-TOPs
-- **Vorlagen**: Vorlagenarten, Hausvorlagen (Issue #150), Nummernkreise, Mitzeichnung und Ämter
+- **Vorlagen**: Vorlagenarten, Hausvorlagen (Issue #150), Nummernkreise, Mitzeichnung und Ämter,
+  Antwortfristen für Anträge (Issue #1769)
 - **Datenschutz und Zugänge**: Datenschutz, Einreichungs-Zugänge für Fraktionen, Anbindung an einen Protokolldienst,
   Anwendungen (nur mit eingeschalteter Anmeldung über mandari, Issue #1591)
 - **Ablage und DMS**: Aktenplan mit Zuordnungsregeln, DMS-Anbindung (Zielsystem, Zeitpunkte der Übergabe, Löschfrist
@@ -85,6 +86,7 @@ REITER: tuple[Reiter, ...] = (
             Seite("hausvorlagen", "Hausvorlagen", "settings_house_templates", SETTINGS),
             Seite("nummernkreise", "Nummernkreise", "settings_numbering", SETTINGS),
             Seite("mitzeichnung", "Mitzeichnung und Ämter", "settings_cosign", SETTINGS),
+            Seite("antwortfristen", "Anträge und Anfragen", "settings_response_periods", SETTINGS),
         ),
     ),
     Reiter(

@@ -1,7 +1,7 @@
 {% extends "session/base_session.html" %}
 {% comment %}
 Start des Sitzungsdienstes (Issue #944): Kopfband mit Datum und einem Satz zum Stand statt Zählerkacheln, darunter
-Fristen (Ladung, Umsetzung von Beschlüssen), nächste Sitzungen, offene Anträge, zu prüfende und neue Vorlagen; für
+Fristen (Ladung, Umsetzung von Beschlüssen), nächste Sitzungen, Anträge der eigenen Ämter (Issue #1769), offene Anträge, zu prüfende und neue Vorlagen; für
 Kontrollrollen Protokoll und Wegweiser. Jeder Abschnitt nur mit seinem Fachrecht (Funktionstrennung, Issue #221). Zwei
 gleich breite Spalten, alle Einträge gleich aufgebaut (c-rahmen.eintrag, Issue #1967). Bausteine c-rahmen.kopfband,
 c-rahmen.abschnitt, c-ui.textlink wie Work. Daten: apps/session/views/dashboard.py.
@@ -59,6 +59,22 @@ c-rahmen.abschnitt, c-ui.textlink wie Work. Daten: apps/session/views/dashboard.
             {% else %}
             <c-rahmen.satz>In den nächsten 30 Tagen stehen keine Sitzungen an.</c-rahmen.satz>
             {% endif %}
+        </c-rahmen.abschnitt>
+        {% endif %}
+
+        {% if department_applications %}
+        <c-rahmen.abschnitt titel="Anträge meiner Ämter" titel_id="start-aemter" data-testid="start-aemter">
+            <c-slot name="link"><c-ui.textlink href="{% url 'session:applications_mine' tenant_slug=tenant_slug %}">Alle meiner Ämter</c-ui.textlink></c-slot>
+            <ul class="liste">
+                {% for app in department_applications %}
+                {% url 'session:application_detail' tenant_slug=tenant_slug application_id=app.id as ziel %}
+                <c-rahmen.eintrag :titel="app.title" :href="ziel">
+                    <c-slot name="kopf">{{ app.reference }} · {{ app.get_application_type_display }}</c-slot>
+                    <c-slot name="zeile">{% if app.response_overdue %}<span class="font-medium text-red-700 dark:text-red-400">Antwortfrist am {{ app.response_due|date:"d.m.Y" }} verstrichen</span>{% elif app.response_due %}Antwort bis {{ app.response_due|date:"d.m.Y" }}{% else %}{{ app.submitter_name }}{% endif %}</c-slot>
+                    <c-slot name="aktion">{% include "session/neu/_status.html" with wert=app.status text=app.get_status_display %}</c-slot>
+                </c-rahmen.eintrag>
+                {% endfor %}
+            </ul>
         </c-rahmen.abschnitt>
         {% endif %}
 

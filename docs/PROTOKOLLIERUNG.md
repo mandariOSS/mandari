@@ -60,6 +60,7 @@ Dabei gelten vier Grundsätze:
 | Änderungen an Kernobjekten | Sitzungen, TOPs, Vorlagen, Anträge, Niederschriften, Personen, Gremien, Mitgliedschaften, Anwesenheiten, Beratungsfolge, Wahlperioden, Anlagen, Nutzer | Erstellt, Geändert, Gelöscht, Freigegeben, Veröffentlicht, Abgesetzt, Ersetzt, Einladung versandt |
 | Stimmabgaben | Erfassung der Einzelstimmen je TOP mit alter und neuer Stimme je Person; Rückläufe bei Umlaufbeschlüssen; Feststellung des Ergebnisses | Stimmabgabe erfasst, Abstimmungsergebnis festgestellt |
 | Mitzeichnungen | Entscheidung je Station (mitgezeichnet oder zurückgewiesen, mit Kommentar) | Mitzeichnung entschieden |
+| Geschäftsgang von Anträgen | Federführung, Fristen und Termine; Stellungnahme angefordert, abgegeben oder zurückgezogen (Amt, nie der Text); Zwischenstand mit Wartegrund; Antwort mit Datum; Antwortfristen und Umfang der Rückmeldung | Erstellt, Geändert, Gelöscht |
 | Entschädigungen | Jeder Posten eines Sitzungsgelds und jeder Monatspauschale einzeln: festgesetzt, genehmigt, ausgezahlt, storniert | Entschädigung festgesetzt/genehmigt/ausgezahlt/storniert |
 | Rollen und Rechte | Zuweisen und Entziehen von Rollen; Anlegen und Ändern einer Rolle mit erteilten und entzogenen Rechten; Rollen aus einer angenommenen Einladung mit der einladenden Person als Vergebende | Rollen geändert, Rechte geändert |
 | Vertrauliches | Stufe gesetzt oder aufgehoben; Kreis geändert (wer dazukam, wer entfiel); Zugang durch die Administration wiederhergestellt, mit Grund – nie der Titel | Geändert |

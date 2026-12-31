@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import httpx
 import pytest
@@ -89,7 +89,7 @@ class DjangoTransport(httpx.BaseTransport):
         return httpx.Response(
             status_code=response.status_code,
             headers=[(name, value) for name, value in response.items()],
-            content=response.content,
+            content=b"".join(cast(Any, response).streaming_content) if response.streaming else response.content,
         )
 
 

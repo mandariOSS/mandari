@@ -7,7 +7,7 @@ unten am Handy) mit den Bereichen des Sitzungsdienstes: Start, Sitzungen, Vorlag
 Personen, darunter Leitstellen, Verwaltung (aufklappbar: Sitzungsgelder, Endgeräte, Berichte, Audit-Log) und
 Einstellungen. Jeder Eintrag erscheint nur mit dem Recht, das auch die Seite verlangt; einige Ziele stehen als Reiter
 über ihrer Liste
-(Sitzungen: Liste, Kalender, Jahresplanung, Archiv; Vorlagen: Alle, Zu prüfen, Meine Mitzeichnungen; Beschlüsse:
+(Sitzungen: Liste, Kalender, Jahresplanung, Archiv; Vorlagen: Alle, Zu prüfen, Meine Mitzeichnungen; Anträge: Alle, Meine Ämter; Beschlüsse:
 Beschlussregister, Umlaufbeschlüsse). Welcher Bereich aktiv ist, folgt aus dem Namen der aufgerufenen Adresse.
 
 Brotkrumen: Mandant › Bereich › Reiter › Seite. Kennt der Rahmen die Seite nicht selbst (Detail- und Formularseiten),
@@ -89,6 +89,11 @@ REITER: dict[str, tuple[Ziel, ...]] = {
         Ziel("pruefen", "Zu prüfen", "session:papers_review", rechte=("approve_papers",)),
         Ziel("mitzeichnungen", "Meine Mitzeichnungen", "session:my_cosignatures", rechte=("view_papers",)),
     ),
+    # Anträge aller Ämter und die der eigenen (Issue #1769)
+    "antraege": (
+        Ziel("antraege_alle", "Alle Anträge", "session:applications", rechte=("view_applications",)),
+        Ziel("antraege_meine", "Meine Ämter", "session:applications_mine", rechte=("view_applications",)),
+    ),
     "beschluesse": (
         Ziel("register", "Beschlussregister", "session:resolutions", rechte=MEETINGS),
         Ziel("umlauf", "Umlaufbeschlüsse", "session:circulars", rechte=MEETINGS),
@@ -115,6 +120,8 @@ SEITEN: dict[str, tuple[str, str | None, str | None]] = {
     "papers": ("vorlagen", "alle", None),
     "papers_review": ("vorlagen", "pruefen", None),
     "my_cosignatures": ("vorlagen", "mitzeichnungen", None),
+    "applications": ("antraege", "antraege_alle", None),
+    "applications_mine": ("antraege", "antraege_meine", None),
     "resolutions": ("beschluesse", "register", None),
     "circulars": ("beschluesse", "umlauf", None),
     # Ein Umlaufbeschluss steht unter seinem Reiter: Beschlüsse › Umlaufbeschlüsse › Seite

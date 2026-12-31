@@ -3443,6 +3443,7 @@ class MotionAdministrationEvent(models.Model):
     KIND_CHOICES = [
         ("submitted", "Eingereicht"),
         ("status", "Antragsstatus"),
+        ("processing", "Bearbeitung in der Verwaltung"),
         ("paper", "Vorlagennummer"),
         ("scheduled", "Beratung terminiert"),
         ("result", "Beratungsergebnis"),

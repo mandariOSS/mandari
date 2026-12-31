@@ -20,6 +20,13 @@ email_submission, can_submit_ris
         {% if ris_feedback.paper_reference %}
         <p class="text-xs text-gray-700 dark:text-gray-200">{{ ris_feedback.reference_label }} <strong>{{ ris_feedback.paper_reference }}</strong></p>
         {% endif %}
+        {% with stand=ris_feedback.processing %}
+        {% if stand.answer %}
+        <p class="text-xs text-gray-700 dark:text-gray-200" data-testid="bearbeitung-kurz">Beantwortet{% if stand.answer.answered_on %} am {{ stand.answer.answered_on|date:"d.m.Y" }}{% endif %}{% if stand.answer.document %}: <a href="{% url 'work:document_administration_answer' org_slug=organization.slug motion_id=motion.id %}" class="text-primary-600 dark:text-primary-400 hover:underline wrap-break-word">{{ stand.answer.document }}</a>{% endif %}</p>
+        {% elif stand %}
+        <p class="text-xs text-gray-700 dark:text-gray-200" data-testid="bearbeitung-kurz">{% if stand.current %}Liegt bei {{ stand.current|join:", " }}{% if stand.expected_on or stand.overdue %} · {% endif %}{% endif %}{% if stand.expected_on %}Antwort voraussichtlich {{ stand.expected_on|date:"d.m.Y" }}{% elif stand.overdue %}Antwortfrist abgelaufen{% endif %}</p>
+        {% endif %}
+        {% endwith %}
         {% if ris_feedback.decision %}
         <p class="text-xs text-gray-700 dark:text-gray-200 flex flex-wrap items-center gap-1.5">
             <c-ui.badge color="{{ ris_feedback.decision.result_tone }}">{{ ris_feedback.decision.result_label }}</c-ui.badge>

@@ -66,7 +66,8 @@ DEFAULT_QUEUE_MAX_BYTES: Final = 20 * 1024 * 1024
 #: übrigen Hinweise halten so auch die Anfrage nicht mehr auf, die sie auslöst. Der Anmeldelink (#1923) folgt
 #: derselben Regel wie „Passwort vergessen“. Rundmails an alle Konten (#1935) brauchen den Idempotenzschlüssel je
 #: Konto, damit ein wiederholter Auftrag niemanden zweimal anschreibt. Einladungen zu Mandatskonten (#1899) gehen oft
-#: an alle Mandatstragenden auf einmal; die Anfrage wartet nicht auf hundert Zustellungen.
+#: an alle Mandatstragenden auf einmal; die Anfrage wartet nicht auf hundert Zustellungen. Mitteilungen im
+#: Geschäftsgang (#1769) gehen an alle Personen eines Amts.
 ALWAYS_QUEUED: Final = (
     "konto.passwort",
     "konto.anmeldelink",
@@ -74,6 +75,7 @@ ALWAYS_QUEUED: Final = (
     "konto.rundmail",
     "session.mandatskonto",
     "session.gesamtexport",
+    "session.geschaeftsgang",
 )
 
 

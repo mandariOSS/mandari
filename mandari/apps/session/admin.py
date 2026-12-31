@@ -1351,6 +1351,7 @@ class SessionApplicationAdmin(GeheimtextSucheMixin, GeheimtextNichtSortierbarMix
             "received": "#60a5fa",  # blue
             "in_review": "#a78bfa",  # purple
             "accepted": "#34d399",  # green
+            "answered": "#34d399",  # green
             "rejected": "#f87171",  # red
             "withdrawn": "#9ca3af",  # gray
         }
@@ -1382,14 +1383,14 @@ class SessionApplicationAdmin(GeheimtextSucheMixin, GeheimtextNichtSortierbarMix
     @admin.action(description="Annehmen", permissions=["change"])
     def mark_accepted(self, request, queryset):
         count = _save_each(
-            queryset.exclude(status__in=["accepted", "rejected", "withdrawn", "converted"]), status="accepted"
+            queryset.exclude(status__in=["accepted", *SessionApplication.FINAL_STATUSES]), status="accepted"
         )
         messages.success(request, f"{count} Antrag/Anträge angenommen.")
 
     @admin.action(description="Ablehnen", permissions=["change"])
     def mark_rejected(self, request, queryset):
         count = _save_each(
-            queryset.exclude(status__in=["accepted", "rejected", "withdrawn", "converted"]), status="rejected"
+            queryset.exclude(status__in=["accepted", *SessionApplication.FINAL_STATUSES]), status="rejected"
         )
         messages.success(request, f"{count} Antrag/Anträge abgelehnt.")
 

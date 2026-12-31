@@ -1,7 +1,8 @@
 {% extends "session/base_session.html" %}
 {% comment %}
 Antrag (Issue #944): Kopfband mit Eingangsnummer, Art, Titel, Stand und Dringlichkeit; die eine Hauptaktion ist „In
-Vorlage umwandeln“ (nur wenn möglich und mit den Rechten dazu), daneben „Bearbeiten“. Darunter Begründung,
+Vorlage umwandeln“ (nur wenn möglich und mit den Rechten dazu), daneben „Bearbeiten“. Darunter die Bearbeitung (Issue
+#1769: Federführung, Frist, Stellungnahmen, Zwischenstand, Antwort; _antrag_bearbeitung.html), dann Begründung,
 Beschlussvorschlag, finanzielle Auswirkungen, Dringlichkeitsbegründung, Anhänge aus mandari Work und die erstellten
 Vorlagen; rechts Angaben (ohne das, was schon im Kopfband steht), Mitzeichner und Bearbeitungsnotizen. Rechte und
 Kontext wie ApplicationDetailView.
@@ -34,6 +35,8 @@ Kontext wie ApplicationDetailView.
 {% block page_content %}
 <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] min-[1600px]:grid-cols-[minmax(0,1fr)_24rem]">
     <div class="min-w-0 space-y-4">
+        {% include "session/neu/_antrag_bearbeitung.html" %}
+
         {% if application.is_urgent and application.urgency_reason %}
         <c-rahmen.abschnitt titel="Dringlichkeitsbegründung" titel_id="dringlichkeit-titel">
             <p class="mt-2 max-w-3xl text-[0.9375rem] leading-relaxed text-gray-800 dark:text-gray-200 whitespace-pre-wrap wrap-break-word">{{ application.urgency_reason }}</p>

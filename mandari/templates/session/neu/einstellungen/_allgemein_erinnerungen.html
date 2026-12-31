@@ -1,6 +1,6 @@
 {% load befehle %}
 {% comment %}
-Einstellungen › Allgemein: Fristen-Erinnerungen (Issues #83, #619, #944). Die drei Fristen als Liste mit Linien
+Einstellungen › Allgemein: Fristen-Erinnerungen (Issues #83, #619, #944). Die vier Fristen als Liste mit Linien
 (Ankreuzfeld und Tage vorher je Zeile), darunter die Erinnerung zur Ladung mit Anlass, Empfängerkreis und Zeitpunkten.
 Ein Formular wie bisher, „Speichern“ ohne Füllfarbe. Nur mit „Einstellungen verwalten“ eingebunden; Kontext
 reminder_config, rsvp_reason_choices, rsvp_audience_choices.
@@ -15,6 +15,7 @@ reminder_config, rsvp_reason_choices, rsvp_audience_choices.
             {% include "session/neu/einstellungen/_allgemein_frist.html" with name="invitation_enabled" an=cfg.invitation_enabled tage_name="invitation_days_before" tage=cfg.invitation_days_before id="frist-ladung" label="Ladungsfrist (an Sitzungsdienst)" %}
             {% include "session/neu/einstellungen/_allgemein_frist.html" with name="paper_enabled" an=cfg.paper_enabled tage_name="paper_days_before" tage=cfg.paper_days_before id="frist-vorlage" label="Vorlagenfrist (an Sachbearbeitung)" %}
             {% include "session/neu/einstellungen/_allgemein_frist.html" with name="resolution_enabled" an=cfg.resolution_enabled tage_name="resolution_days_before" tage=cfg.resolution_days_before id="frist-beschluss" label="Wiedervorlage Beschlusskontrolle" %}
+            {% include "session/neu/einstellungen/_allgemein_frist.html" with name="application_enabled" an=cfg.application_enabled tage_name="application_days_before" tage=cfg.application_days_before id="frist-antrag" label="Antwortfrist von Anträgen und Stellungnahmen (an die Ämter)" %}
         </c-rahmen.liste>
 
         <fieldset class="mt-6" data-testid="erinnerung-ladung">
