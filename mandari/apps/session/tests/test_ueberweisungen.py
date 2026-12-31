@@ -278,6 +278,21 @@ def test_zip_mit_mehreren_auszuegen() -> None:
     assert [b.kennung for b in kontoauszug.lesen(puffer.getvalue(), konto=KONTO).buchungen] == [f"{_ref(1)}-0001"]
 
 
+def _beschaedigtes_zip() -> bytes:
+    puffer = io.BytesIO()
+    with zipfile.ZipFile(puffer, "w", zipfile.ZIP_DEFLATED) as archiv:
+        archiv.writestr("a.xml", auszug(umsatz("25.00", kennung=f"{_ref(1)}-0001")))
+    inhalt = bytearray(puffer.getvalue())
+    inhalt[40:80] = b"\xff" * 40
+    return bytes(inhalt)
+
+
+@pytest.mark.parametrize("betrag", ["9" * 400, "1e999", "NaN", "10000000000.00"])
+def test_unmoeglicher_betrag_zaehlt_als_fremde_buchung(betrag: str) -> None:
+    gelesen = kontoauszug.lesen(auszug(umsatz(betrag, kennung=f"{_ref(1)}-0001")), konto=KONTO)
+    assert (gelesen.buchungen, gelesen.andere) == ([], 1)
+
+
 BOMBE = b'<?xml version="1.0"?><!DOCTYPE d [<!ENTITY a "aaaa">]><Document><BkToCstmrStmt>&a;</BkToCstmrStmt></Document>'
 
 
@@ -286,13 +301,14 @@ BOMBE = b'<?xml version="1.0"?><!DOCTYPE d [<!ENTITY a "aaaa">]><Document><BkToC
     [
         (lambda: b"kein XML", kontoauszug.NICHT_LESBAR),
         (lambda: b"PK\x03\x04kaputt", kontoauszug.NICHT_LESBAR),
+        (_beschaedigtes_zip, kontoauszug.NICHT_LESBAR),
         (lambda: b"<Document><CstmrCdtTrfInitn/></Document>", kontoauszug.NICHT_LESBAR),
         (lambda: BOMBE, kontoauszug.NICHT_LESBAR),
         (lambda: auszug(umsatz("1.00"), art="BkToCstmrAcctRpt"), kontoauszug.TAGESUMSAETZE),
         (lambda: auszug(umsatz("1.00"), konto=FREMDE_IBAN), kontoauszug.ANDERES_KONTO),
         (lambda: b" " * (kontoauszug.MAX_BYTES + 1), "Die Kontoauszugsdatei darf höchstens 10 MB groß sein."),
     ],
-    ids=["text", "zip", "pain", "entitaet", "camt052", "konto", "gross"],
+    ids=["text", "zip", "zip_inhalt", "pain", "entitaet", "camt052", "konto", "gross"],
 )
 def test_unbrauchbare_dateien_nennen_den_grund(inhalt: Any, meldung: str) -> None:
     assert _einlesen(kasse(), inhalt()) == meldung

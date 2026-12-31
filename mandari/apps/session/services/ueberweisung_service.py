@@ -34,8 +34,8 @@ from django.utils import timezone
 from . import allowance_service
 
 #: Ende-zu-Ende-Kennung einer Überweisung und Referenz einer Datei, wie der Export sie vergibt
-KENNUNG: Final = re.compile(r"(SG-\d{4}-\d{4,8})-(\d{4,8})")
-REFERENZ: Final = re.compile(r"SG-(\d{4})-(\d{4,8})")
+KENNUNG: Final = re.compile(r"(SG-[0-9]{4}-[0-9]{4,8})-([0-9]{4,8})")
+REFERENZ: Final = re.compile(r"SG-([0-9]{4})-([0-9]{4,8})")
 
 
 @dataclass(frozen=True)

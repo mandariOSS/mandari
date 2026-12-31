@@ -17,8 +17,10 @@ Summe, ihre Referenz (``SG-2026-0004``); alles andere wird nur gezählt. Die Dat
 from __future__ import annotations
 
 import io
+import lzma
 import re
 import zipfile
+import zlib
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import date
@@ -37,7 +39,7 @@ MAX_DATEIEN: Final = 200
 MAX_BUCHUNGEN: Final = 10000
 
 #: Referenz einer Datei im freien Text, nicht der Anfang einer Ende-zu-Ende-Kennung
-_REFERENZ_IM_TEXT: Final = re.compile(REFERENZ.pattern + r"(?![-\d])")
+_REFERENZ_IM_TEXT: Final = re.compile(REFERENZ.pattern + r"(?![-0-9])")
 
 #: Rückgabegründe im SEPA-Verfahren (ISO 20022, ExternalReturnReason1Code) → Gründe in mandari
 GRUENDE: Final = {
@@ -63,6 +65,23 @@ ANDERES_KONTO: Final = (
     "Der Kontoauszug gehört nicht zum Auftraggeberkonto der Sitzungsgelder. Es wurde nichts übernommen."
 )
 ZU_VIELE: Final = "Der Kontoauszug enthält zu viele Buchungen zu Sitzungsgeldern. Bitte einen kürzeren Zeitraum wählen."
+
+
+#: Beschädigt, mit Kennwort geschützt oder mit einem unbekannten Verfahren gepackt
+_ZIP_FEHLER: Final = (
+    zipfile.BadZipFile,
+    zlib.error,
+    lzma.LZMAError,
+    EOFError,
+    KeyError,
+    NotImplementedError,
+    OSError,
+    RuntimeError,
+    ValueError,
+)
+
+#: Mehr Stellen vor dem Komma hat keine Überweisung aus mandari (Vertrag ``session.payment.import_statement``)
+_BETRAG_GRENZE: Final = Decimal(10) ** 10
 
 
 class KontoauszugError(Exception):
@@ -113,7 +132,7 @@ def _dateien(inhalt: bytes) -> Iterator[bytes]:
                 raise KontoauszugError(NICHT_LESBAR)
             for eintrag in eintraege:
                 yield archiv.read(eintrag)
-    except (zipfile.BadZipFile, NotImplementedError, RuntimeError, EOFError):
+    except _ZIP_FEHLER:
         raise KontoauszugError(NICHT_LESBAR) from None
 
 
@@ -147,7 +166,9 @@ def _betrag(element: Any, *pfade: str) -> Decimal | None:
         betrag = Decimal(_text(element, *pfade))
     except InvalidOperation:
         return None
-    return abs(betrag).quantize(Decimal("0.01")) if betrag.is_finite() else None
+    if not betrag.is_finite() or abs(betrag) >= _BETRAG_GRENZE:
+        return None
+    return abs(betrag).quantize(Decimal("0.01"))
 
 
 def _tag(umsatz: Any) -> date | None:
