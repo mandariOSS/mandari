@@ -1554,17 +1554,22 @@ def year_summary_csv(rows: Iterable[dict[str, Any]], year: int) -> str:
 # =============================================================================
 
 
-def build_notice_pdf(tenant, person, allowances, period_start, period_end) -> bytes:
-    """Abrechnungsmitteilung als PDF je Empfänger (Issue #38)."""
+def build_notice_pdf(tenant, person, allowances, period_start, period_end, *, pauschalen=()) -> bytes:
+    """
+    Abrechnungsmitteilung als PDF je Empfänger (Issue #38); ``pauschalen`` ergänzt die Monatspauschalen des Zeitraums
+    (Selbstauskunft „Meine Entschädigung“, Issue #152).
+    """
     from django.template.loader import render_to_string
 
     from apps.common.pdf import html_to_pdf
 
-    total = sum((a.amount for a in allowances), Decimal("0.00"))
+    total = sum((a.amount for a in [*allowances, *pauschalen]), Decimal("0.00"))
     context = {
         "tenant": tenant,
         "person": person,
         "allowances": allowances,
+        "pauschalen": pauschalen,
+        "anzahl": len(allowances) + len(pauschalen),
         "period_start": period_start,
         "period_end": period_end,
         "total": total,

@@ -363,6 +363,10 @@ class LoginView(View):
         if leitstelle:
             return f"/session/leitstelle/{leitstelle.group.slug}/"
 
+        # Nur ein Mandat, ohne Fraktion in Work (Issue #152): zur eigenen Entschädigung
+        if request.user.session_persons.filter(tenant__is_active=True).exists():
+            return "/session/mandat/"
+
         # Fallback to home
         return "/"
 

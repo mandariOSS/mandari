@@ -3,7 +3,8 @@
 {% comment %}
 Mein Profil › Angaben (Issue #951, Teilpaket 4): sechs Reiter statt neun, Abschnitte statt
 Kästen. Profilbild (profilBild: Vorschau, dann absenden; Felder wie bisher im Formular #avatar-form), persönliche Daten,
-Mitgliedschaft und Konto als Begriff und Wert, der Sicherheitsstand als Punkt mit Text und der Kalender-Feed. Rollen
+Mitgliedschaft und Konto als Begriff und Wert, der Sicherheitsstand als Punkt mit Text, bei verknüpften Mandaten der
+Weg zur eigenen Entschädigung (Issue #152) und der Kalender-Feed. Rollen
 als Text statt farbiger Pillen. Kontext: ProfileView.
 {% endcomment %}
 
@@ -98,6 +99,16 @@ als Text statt farbiger Pillen. Kontext: ProfileView.
                 <li class="flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-gray-400" aria-hidden="true"></span>{{ sessions_count }} aktive Sitzung{{ sessions_count|pluralize:"en" }}</li>
             </ul>
         </c-rahmen.abschnitt>
+
+        {% if eigene_mandate %}
+        <c-rahmen.abschnitt titel="Mandat" titel_id="profil-mandat" text="Sitzungsgeld und Pauschalen, Abrechnungen und Bescheinigungen zum Herunterladen." data-testid="profil-mandat">
+            <c-rahmen.liste class="mt-2">
+                {% for mandat in eigene_mandate %}
+                <c-rahmen.eintrag titel="Meine Entschädigung" :href="mandat.compensation_url" :zeile="mandat.name" />
+                {% endfor %}
+            </c-rahmen.liste>
+        </c-rahmen.abschnitt>
+        {% endif %}
 
         {% include "work/profile/neu/_kalender_feed.html" %}
     </div>

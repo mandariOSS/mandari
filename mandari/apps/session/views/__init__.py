@@ -21,6 +21,7 @@ from .agenda import (
 from .allowances import (
     AllowanceApproveView,
     AllowanceCancelView,
+    AllowanceCertificateView,
     AllowanceCsvExportView,
     AllowanceDebtorSaveView,
     AllowanceGenerateView,
@@ -294,6 +295,7 @@ __all__ = [
     "AllowanceRateDeleteView",
     "AllowanceRateSaveView",
     "AllowanceSepaExportView",
+    "AllowanceCertificateView",
     "AllowanceYearView",
     "ArchiveView",
     "TermChangeView",

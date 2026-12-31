@@ -50,7 +50,7 @@ auch die passende öffentliche Seite (oder legt im Docs-Repository ein Issue an)
 | `SESSION_STAMMDATEN_IMPORT.md` | Umstieg aus SessionNet und Übernahme der Stammdaten | – |
 | `SESSION_SITZUNGSFORMAT_LANDESRECHT.md` | Sitzungsformate und Landesrecht je Bundesland | – |
 | `session/anmeldedienst.md` | Single Sign-on je Mandant über OpenID Connect oder SAML 2.0: Einrichtung mit Entra ID und Keycloak, Konten, Rollen aus Gruppen, zweiter Faktor | – (vorbereitet für `session/anmeldedienst/`) |
-| `session/mandatskonten.md` | Konten für Mandatstragende: Sammeleinladung, Annahme mit zweitem Faktor, Verknüpfung von Person und Konto | – (vorbereitet für `session/mandatskonten/`) |
+| `session/mandatskonten.md` | Konten für Mandatstragende: Sammeleinladung, Annahme mit zweitem Faktor, Verknüpfung von Person und Konto, Meine Entschädigung | – (vorbereitet für `session/mandatskonten/`) |
 | `session/hausvorlagen.md` | Eigene Word-Vorlagen für Einladung, Niederschrift und Beschlussauszug: Einrichten, Platzhalter, Ausgabe als Word und PDF, Unterschriftenliste | – (vorbereitet für `session/hausvorlagen/`) |
 | `session/office-anlagen.md` | Word-, Excel- und PowerPoint-Anlagen: Ansicht im Browser, Seiten in der Sitzungsmappe, Text für die Suche, Nachholen nach dem Update | – (vorbereitet für `session/office-anlagen/`) |
 | `session/geraete.md` | Unterstützte Bildschirmgrößen, Bedienung mit dem Finger, Prüfung aller Seiten auf Smartphone und Tablet | – (vorbereitet für `session/geraete/`) |

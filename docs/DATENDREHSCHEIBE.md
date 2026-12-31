@@ -1132,6 +1132,7 @@ Regeln:
 | `session.invitation.portal_recipient` | Session | ein Versand an die Person mit Sitzung, Person und Rückmeldefrist |
 | `session.invitation.portal_agenda` | Session | Tagesordnung eines Versands als PDF in der Fassung, die der Person zusteht |
 | `session.person.names` | Session | Namen von Personen des Mandanten (benachrichtigte Stellvertretungen) |
+| `session.mandate.own` | Session | Verwaltungen, bei denen das Konto des Auslösers mit einer Person verknüpft ist, mit der Adresse von „Meine Entschädigung“ (Issue #152) |
 | `session.api_token.lookup` | Session | Verwaltung und Stand eines Tokens zu einem Hash, zum Verbinden einer Organisation |
 | `session.application.feedback` | Session | Rückmeldestand eines Antrags für die einreichende Organisation (Form der Session-API v1) |
 | `session.application.paper_references` | Session | veröffentlichte Drucksachennummern zu Anträgen einer Organisation (Listen) |

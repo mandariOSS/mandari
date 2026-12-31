@@ -330,6 +330,21 @@ sehen (#593).
   den Stand melden kann. Seite „Überweisungen“ unter Sitzungsgelder.
 - **Offen aus Paket 2c:** Monatspauschalen über SAP und SAP ECC (IDoc), wenn eine Kommune sie braucht.
 
+## Umsetzung Paket 3, Selbstauskunft (Stand 31.12.2026)
+
+„Meine Entschädigung“ (`/session/mandat/<mandant>/entschaedigung/`, #152): eigene Posten je Jahr, Abrechnungsmitteilung
+und Jahresbescheinigung als PDF.
+
+- **Zugang ist die Verknüpfung.** Es zählt allein `SessionPerson.account`, nie eine gleiche E-Mail-Adresse und nie eine
+  Rolle; auch die Verwaltung erhält dort 404 und nutzt ihre eigenen Seiten. Nach dem Mandatsende bleibt die Seite,
+  solange die Verknüpfung besteht: Die Bescheinigung für das letzte Jahr entsteht erst danach.
+- **Zwei Zählweisen, beide benannt.** Übersicht und Mitteilung zählen nach dem Tag des Anlasses wie die Jahresübersicht,
+  die Bescheinigung nach dem Tag der Auszahlung. Erstattungen an den Arbeitgeber stehen getrennt und nicht in der Summe.
+- **Keine steuerliche Bewertung.** Die Bescheinigung nennt die Einordnung, die die Verwaltung je Posten hinterlegt hat.
+- **Work fragt, Session antwortet:** Die Abfrage `session.mandate.own` nennt Verwaltung und Adresse der Seite, keine
+  Beträge.
+- **Offen aus Paket 3:** Fraktionssitzungen aus Work melden; Kilometer, Stunden und Belege selbst einreichen.
+
 ## Umsetzung Paket 5b (Stand 09.12.2026)
 
 Übergabe an das DMS über die Datendrehscheibe (#154), aufbauend auf der Ablage aus Paket 5a und dem Rahmen für

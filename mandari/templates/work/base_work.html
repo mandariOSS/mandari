@@ -104,12 +104,7 @@
                 {% endif %}
                 {% include "work/rahmen/_noe_knopf.html" with klasse="inline-flex items-center justify-center w-11 h-11 lg:w-8 lg:h-8 rounded-md text-foreground hover:bg-accent" icon="w-5 h-5 lg:w-4 lg:h-4" %}
                 {% include "work/rahmen/_glocke.html" %}
-                <button type="button" @click="darkMode = !darkMode"
-                        class="hidden lg:inline-flex items-center justify-center w-8 h-8 rounded-md text-foreground hover:bg-accent"
-                        :aria-label="darkMode ? 'Zum hellen Modus wechseln' : 'Zum dunklen Modus wechseln'" aria-label="Zum dunklen Modus wechseln" :aria-pressed="darkMode.toString()">
-                    <i x-show="!darkMode" data-lucide="moon" class="w-4 h-4" aria-hidden="true"></i>
-                    <i x-show="darkMode" data-lucide="sun" class="w-4 h-4" aria-hidden="true" x-cloak></i>
-                </button>
+                {% include "work/rahmen/_hell_dunkel.html" %}
             </div>
         </header>
         {% endblock %}

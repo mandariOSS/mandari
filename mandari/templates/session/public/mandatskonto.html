@@ -22,7 +22,8 @@ MandateAcceptView (``schritt``: konto, anmelden, anderes_konto, zweiter_faktor, 
         Ihr Konto gehört jetzt zu <b class="font-medium text-foreground">{{ person.display_name }}</b> bei {{ tenant.name }}.
         Melden Sie sich künftig mit Ihrer E-Mail-Adresse, Ihrem Passwort und dem Code aus der App an.
     </p>
-    <c-ui.button href="/" size="lg" full>Weiter zu mandari</c-ui.button>
+    <c-ui.button href="{% url 'session:mandate_compensation' mandant=tenant.slug %}" size="lg" full>Meine Entschädigung ansehen</c-ui.button>
+    <p class="text-center text-sm"><c-ui.textlink href="/">Weiter zu mandari</c-ui.textlink></p>
 </div>
 {% else %}
 <div class="space-y-6">

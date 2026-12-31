@@ -41,6 +41,7 @@ AllowanceYearView.
                     <th scope="col" class="pl-5 text-right font-medium">Genehmigt</th>
                     <th scope="col" class="pl-5 text-right font-medium">Ausstehend</th>
                     <th scope="col" class="pl-5 text-right font-medium">Gesamt</th>
+                    <th scope="col" class="pl-5 text-right font-medium">Bescheinigung</th>
                 </tr>
             </thead>
             <tbody class="divide-y divide-gray-200 dark:divide-gray-800 tabular-nums text-gray-800 dark:text-gray-200">
@@ -59,6 +60,7 @@ AllowanceYearView.
                     <td>{{ row.approved }} €</td>
                     <td>{{ row.pending }} €</td>
                     <td class="font-medium text-gray-900 dark:text-white">{{ row.total }} €</td>
+                    <td>{% if row.paid %}<c-ui.textlink href="{% url 'session:allowance_certificate' tenant_slug=tenant_slug person_id=row.person.id %}?year={{ year|stringformat:'d' }}">PDF<span class="sr-only">: Bescheinigung {{ row.person.display_name }}</span></c-ui.textlink>{% endif %}</td>
                 </tr>
                 {% endfor %}
             </tbody>
@@ -71,6 +73,7 @@ AllowanceYearView.
                     <td>{{ totals.approved }} €</td>
                     <td>{{ totals.pending }} €</td>
                     <td>{{ totals.total }} €</td>
+                    <td></td>
                 </tr>
             </tfoot>
         </table>
@@ -78,6 +81,6 @@ AllowanceYearView.
     {% else %}
     <c-rahmen.satz>Keine Sitzungsgeld- oder Pauschalen-Positionen im Jahr {{ year }}.</c-rahmen.satz>
     {% endif %}
-    <c-rahmen.satz>Sitzungsgeld zählt im Jahr der Sitzung, Pauschalen im Jahr des Abrechnungsmonats. Zuschüsse, etwa für Endgeräte, sind nicht enthalten.</c-rahmen.satz>
+    <c-rahmen.satz>Sitzungsgeld zählt im Jahr der Sitzung, Pauschalen im Jahr des Abrechnungsmonats. Zuschüsse, etwa für Endgeräte, sind nicht enthalten. Die Bescheinigung zählt nach dem Tag der Auszahlung und kann deshalb von der Zeile abweichen; Mandatstragende mit verknüpftem Konto laden sie auch selbst herunter.</c-rahmen.satz>
 </section>
 {% endblock %}

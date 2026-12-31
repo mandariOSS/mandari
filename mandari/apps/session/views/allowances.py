@@ -44,8 +44,9 @@ from ..models import (
     SessionPerson,
 )
 from ..permissions import SessionViewMixin
-from ..services import allowance_service, entschaedigung_service, zahlungsauftrag_service
+from ..services import allowance_service, entschaedigung_service, meine_entschaedigung, zahlungsauftrag_service
 from . import entschaedigung as entschaedigung_views
+from .meine_entschaedigung import pdf_antwort
 
 logger = logging.getLogger(__name__)
 
@@ -579,6 +580,26 @@ class AllowanceNoticePdfView(SessionViewMixin, View):
             f'{period_start.isoformat()}-{period_end.isoformat()}.pdf"'
         )
         return response
+
+
+class AllowanceCertificateView(SessionViewMixin, View):
+    """Jahresbescheinigung einer Person als PDF (Issue #152), dieselbe wie in „Meine Entschädigung“."""
+
+    permission_required = "manage_allowances"
+
+    def get(self, request, tenant_slug, person_id):
+        year = allowance_service.parse_year(request.GET.get("year"))
+        if year is None:
+            return HttpResponse(status=400)
+        person = get_object_or_404(
+            SessionPerson.objects.select_related("tenant"), pk=person_id, tenant=self.session_tenant
+        )
+        inhalt = meine_entschaedigung.bescheinigung_pdf(person, year)
+        if inhalt is None:
+            messages.info(request, f"{year} wurde für {person.display_name} nichts ausgezahlt.")
+            jahr_url = reverse("session:allowance_year", kwargs={"tenant_slug": tenant_slug})
+            return redirect(f"{jahr_url}?year={year}")
+        return pdf_antwort(inhalt, f"bescheinigung-entschaedigung-{year}.pdf")
 
 
 class AllowanceYearView(SessionViewMixin, TemplateView):

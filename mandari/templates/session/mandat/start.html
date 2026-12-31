@@ -1,0 +1,29 @@
+{% extends "session/mandat/basis.html" %}
+{% comment %}
+Einstieg für Mandatstragende (Issue #152): bei mehreren Mandaten die Auswahl, ohne verknüpfte Person der nächste Schritt.
+Mit genau einem Mandat leitet MandateStartView gleich weiter.
+{% endcomment %}
+
+{% block page_title %}Mein Mandat{% endblock %}
+
+{% block session_header %}
+<c-rahmen.kopfband titel="Mein Mandat" dicht />
+{% endblock %}
+
+{% block page_content %}
+{% if mandate %}
+<c-rahmen.abschnitt titel="Entschädigung" titel_id="mandate-titel" text="Sie haben mehrere Mandate. Jede Verwaltung rechnet für sich ab.">
+    <c-rahmen.liste class="mt-2">
+        {% for person in mandate %}
+        {% url 'session:mandate_compensation' mandant=person.tenant.slug as ziel %}
+        <c-rahmen.eintrag :titel="person.tenant.name" :href="ziel" />
+        {% endfor %}
+    </c-rahmen.liste>
+</c-rahmen.abschnitt>
+{% else %}
+<c-ui.empty-state icon="user-check" title="Noch kein Mandat verknüpft">
+    <p>Ihr Konto gehört noch zu keiner Person im Sitzungsdienst. Bitten Sie Ihren Sitzungsdienst um eine Einladung zum Mandatskonto; der Link darin verknüpft beides.</p>
+    <p class="mt-4"><c-ui.button href="/" variant="secondary">Zu mandari</c-ui.button></p>
+</c-ui.empty-state>
+{% endif %}
+{% endblock %}

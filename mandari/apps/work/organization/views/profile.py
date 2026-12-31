@@ -22,6 +22,7 @@ from apps.common.tokens import new_token
 from apps.work.befehle import _dienste, ausfuehren, formulare, profil
 
 from .. import selectors, services
+from ..mandate import eigene_mandate
 
 # Neue Feed-URL bis zur nächsten Anzeige der Profilseite (Post/Redirect/Get), danach verworfen
 SESSION_KEY_NEW_FEED_URL = "calendar_feed_url_once"
@@ -53,6 +54,7 @@ class ProfileView(WorkViewMixin, TemplateView):
         # deshalb genau einmal – auf der Seite direkt nach dem Erzeugen
         context["calendar_feed"] = selectors.calendar_feed(user)
         context["calendar_feed_url"] = self.request.session.pop(SESSION_KEY_NEW_FEED_URL, None)
+        context["eigene_mandate"] = eigene_mandate(user)["mandates"]
         return context
 
     def post(self, request, *args, **kwargs):

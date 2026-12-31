@@ -1,0 +1,10 @@
+{% comment %}
+Knopf für den hellen und dunklen Modus in der Kopfzeile von Work und Session (Komponente workRahmen). Am Handy steht er
+im Menü der Leiste unten; ``immer`` zeigt ihn auch dort, wo es keine Leiste gibt (session/mandat/basis.html).
+{% endcomment %}
+<button type="button" @click="darkMode = !darkMode"
+        class="{% if immer %}inline-flex h-11 w-11 lg:h-8 lg:w-8{% else %}hidden lg:inline-flex w-8 h-8{% endif %} items-center justify-center rounded-md text-foreground hover:bg-accent"
+        :aria-label="darkMode ? 'Zum hellen Modus wechseln' : 'Zum dunklen Modus wechseln'" aria-label="Zum dunklen Modus wechseln" :aria-pressed="darkMode.toString()">
+    <i x-show="!darkMode" data-lucide="moon" class="w-4 h-4" aria-hidden="true"></i>
+    <i x-show="darkMode" data-lucide="sun" class="w-4 h-4" aria-hidden="true" x-cloak></i>
+</button>
