@@ -207,7 +207,8 @@ if not os.statvfs("/").f_flag & os.ST_RDONLY:
 for ordner in (tempfile.gettempdir(), sys.argv[1]):
     with tempfile.NamedTemporaryFile(dir=ordner) as datei:
         datei.write(b"x")
-sys.exit("; ".join(maengel))
+# Leerer Text wäre Exitcode 1
+sys.exit("; ".join(maengel) or None)
 ' "$3" || fehler "$1 ist nicht gehärtet"
     echo "$1: nur lesbar, ohne Rechte, mit Seccomp-Filter"
 }
