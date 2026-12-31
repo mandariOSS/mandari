@@ -1,0 +1,74 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# =============================================================================
+# DMS-Anbindung gegen xdomea-Schema und CMIS-Server prüfen (Issue #154)
+# =============================================================================
+# scripts/dms_nachweis.py prüft die xdomea-Nachrichten gegen die amtlichen Schemadateien
+# und legt Akten über CMIS in Apache Chemistry OpenCMIS ab (mandari/tests_dms).
+#
+#   - bei Pull Requests, die die Anbindung oder die Ablage ändern,
+#   - einmal im Monat auf dev,
+#   - von Hand.
+#
+# Keine Pflichtprüfung: Sie hängt an fremden Servern (XRepository, Maven Central). Die
+# Dateien liegen nach dem ersten Lauf im Zwischenspeicher. Bei jedem Pull Request läuft
+# apps/session/tests/test_ablage_dms.py mit einer Nachbildung des DMS.
+# =============================================================================
+
+name: DMS-Nachweis
+
+on:
+  schedule:
+    # am 3. des Monats, 04:41 UTC; prüft dev, nicht den Standardzweig (siehe Checkout)
+    - cron: '41 4 3 * *'
+  workflow_dispatch:
+  pull_request:
+    branches: [dev, main]
+    paths:
+      - '.github/workflows/dms-nachweis.yml'
+      - 'scripts/dms_nachweis.py'
+      - 'mandari/tests_dms/**'
+      - 'mandari/hub/adapters/dms/**'
+      - 'mandari/hub/adapters/verbindung.py'
+      - 'mandari/apps/session/ablage/**'
+      - 'mandari/apps/session/tests/test_ablage_dms.py'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dms-nachweis-${{ github.event_name }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  nachweis:
+    name: xdomea-Schema und CMIS-Server
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'dev' || '' }}
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.14'
+
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+
+      - name: Abhängigkeiten
+        working-directory: mandari
+        run: uv sync --frozen --extra dev
+
+      - name: Schemadateien und CMIS-Server aus dem Zwischenspeicher
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ runner.temp }}/dms-ablage
+          key: dms-nachweis-${{ hashFiles('scripts/dms_nachweis.py') }}
+
+      - name: Prüfen
+        env:
+          DEBUG: 'true'
+        run: uv run --project mandari --no-sync python scripts/dms_nachweis.py --ablage "$RUNNER_TEMP/dms-ablage"

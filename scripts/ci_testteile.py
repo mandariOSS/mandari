@@ -14,7 +14,7 @@ VERZEICHNIS enthält je Job ein Unterverzeichnis mit ``auswahl.json`` und ``erge
   ergeben zusammen genau die Sammlung. So kann kein Test zwischen den Teilen verloren gehen.
 - Jede Testdatei gehört je Job zu genau einem Teil (verteilt werden ganze Dateien, Issue #1113).
 - Mit ``--testwurzel``: Jede Testdatei unter diesem Verzeichnis (Muster ``python_files`` aus ``pyproject.toml``, mit
-  mindestens einer Testfunktion oder -klasse, ohne ``tests_e2e`` und ``tests_fuzz``) ist gesammelt worden. Eine Datei,
+  mindestens einer Testfunktion oder -klasse, ohne die Ordner in ``NICHT_GESAMMELT``) ist gesammelt worden. Eine Datei,
   die pytest nicht sammelt (falscher Name, Abbruch beim Import, übersprungenes Modul), liefe sonst in keinem Teil, ohne
   dass es auffällt.
 - Jeder ausgewählte Test hat ein Ergebnis, keiner ist fehlgeschlagen.
@@ -46,10 +46,10 @@ ALLE_MIGRATIONSTESTS = "alle"
 NEUE_MIGRATIONSTESTS = "neue"
 #: python_files aus mandari/pyproject.toml
 TESTDATEI = re.compile(r"test_.*\.py|.*_test\.py")
-#: Verzeichnisse, in die pytest nicht absteigt (norecursedirs), die Browsertests (eigener Job, --ignore=tests_e2e) und
-#: das Fuzzing (eigener Workflow fuzzing.yml, sammelt nur mit MANDARI_FUZZ=1)
+#: Verzeichnisse, in die pytest nicht absteigt (norecursedirs), die Browsertests (eigener Job, --ignore=tests_e2e), das
+#: Fuzzing (eigener Workflow fuzzing.yml, sammelt nur mit MANDARI_FUZZ=1) und der DMS-Nachweis (dms-nachweis.yml)
 NICHT_GESAMMELT = re.compile(
-    r"\..*|node_modules|venv|build|dist|.*\.egg|_darcs|CVS|\{arch\}|tests_e2e|tests_fuzz|__pycache__"
+    r"\..*|node_modules|venv|build|dist|.*\.egg|_darcs|CVS|\{arch\}|tests_e2e|tests_fuzz|tests_dms|__pycache__"
 )
 #: Testfunktion oder -klasse, wie pytest sie sammelt
 TESTFUNKTION = re.compile(r"^\s*(?:async\s+)?def test|^class Test", re.MULTILINE)
