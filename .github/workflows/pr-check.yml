@@ -346,6 +346,7 @@ jobs:
               - 'ingestor/Dockerfile'
               - '.dockerignore'
               - 'mandari/docker-entrypoint.sh'
+              - 'deploy/scripts/images_pruefen.sh'
               - 'ingestor/README.md'
               - 'shared/**'
               - 'mandari/frontend/**'
@@ -2249,6 +2250,8 @@ jobs:
           context: .
           file: ./mandari/Dockerfile
           push: false
+          load: true
+          tags: mandari:pruefung
           cache-from: type=gha,scope=mandari
           cache-to: type=gha,scope=mandari,mode=max
 
@@ -2258,8 +2261,14 @@ jobs:
           context: .
           file: ./ingestor/Dockerfile
           push: false
+          load: true
+          tags: ingestor:pruefung
           cache-from: type=gha,scope=ingestor
           cache-to: type=gha,scope=ingestor,mode=max
+
+      # Die Anwendung darf ihren eigenen Code nicht ändern und läuft mit nur lesbarem Dateisystem (#2076)
+      - name: Images prüfen (Rechte, nur lesbares Dateisystem)
+        run: deploy/scripts/images_pruefen.sh mandari:pruefung ingestor:pruefung
 
   # ===========================================================================
   # Kubernetes: Helm-Chart, Roh-Manifeste und Installer statisch prüfen (Issue #963)
@@ -2361,7 +2370,7 @@ jobs:
       - name: Installer und Rauchtest (ausführbar, Syntax, ShellCheck-Fehler)
         run: |
           # Die README ruft ./install-k8s.sh auf: ohne Ausführungsrecht im Repository „Permission denied“
-          for skript in install-k8s.sh deploy/kubernetes/rauchtest.sh deploy/scripts/firewall.sh deploy/geheimnisse/geheimnisse.sh; do
+          for skript in install-k8s.sh deploy/kubernetes/rauchtest.sh deploy/scripts/firewall.sh deploy/scripts/images_pruefen.sh deploy/geheimnisse/geheimnisse.sh; do
             [ "$(git ls-files -s "$skript" | cut -c1-6)" = "100755" ] || { echo "::error::$skript ist nicht ausführbar (git update-index --chmod=+x)"; exit 1; }
           done
           bash -n install-k8s.sh
@@ -2369,8 +2378,9 @@ jobs:
           bash -n deploy/kubernetes/schema_pruefen.sh
           bash -n deploy/scripts/installation_rauchtest.sh
           bash -n deploy/scripts/firewall.sh
+          bash -n deploy/scripts/images_pruefen.sh
           bash -n deploy/geheimnisse/geheimnisse.sh
-          shellcheck -S error install-k8s.sh deploy/kubernetes/rauchtest.sh deploy/kubernetes/schema_pruefen.sh deploy/scripts/firewall.sh deploy/geheimnisse/geheimnisse.sh
+          shellcheck -S error install-k8s.sh deploy/kubernetes/rauchtest.sh deploy/kubernetes/schema_pruefen.sh deploy/scripts/firewall.sh deploy/scripts/images_pruefen.sh deploy/geheimnisse/geheimnisse.sh
 
   # ===========================================================================
   # Kubernetes-Rauchtest: echte Installation in k3d (Issue #963)
@@ -2445,6 +2455,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+
+      # Auf den Rechnern von GitHub belegt „outbound-proxy“ zeitweise 127.0.0.2:443. Caddy kann den Port dann nicht
+      # für alle Adressen öffnen; der Test fragt ohnehin nur localhost.
+      - name: Caddy nur an 127.0.0.1
+        run: |
+          sed -i -E 's/^( +- )"(80|443):(80|443)"$/\1"127.0.0.1:\2:\3"/' docker-compose.yml
+          [ "$(grep -c '"127.0.0.1:\(80:80\|443:443\)"' docker-compose.yml)" = 2 ]
 
       - name: Installation und Update
         run: deploy/scripts/installation_rauchtest.sh --tag dev
