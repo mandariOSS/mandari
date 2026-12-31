@@ -281,14 +281,28 @@ chair_allowance.refresh_from_db()
 member_allowance.refresh_from_db()
 no_iban_allowance = SessionAllowance.objects.get(attendance__person=person_no_iban)
 check(
-    "Exportierte Positionen ausgezahlt + Referenz",
-    chair_allowance.status == "paid"
+    "Exportierte Positionen übergeben + Referenz",
+    chair_allowance.status == "transferred"
     and chair_allowance.export_reference.startswith("SG-")
-    and member_allowance.status == "paid",
+    and member_allowance.status == "transferred",
 )
 check(
     "Position ohne IBAN bleibt genehmigt",
     no_iban_allowance.status == "approved" and not no_iban_allowance.export_reference,
+)
+
+resp = kaemmerei.get(f"{base}/allowances/transfers/")
+check("Überweisungen -> 200", resp.status_code == 200, f"got {resp.status_code}")
+resp = kaemmerei.post(
+    f"{base}/allowances/transfers/confirm/",
+    {"reference": chair_allowance.export_reference, "paid_on": timezone.localdate().isoformat()},
+)
+chair_allowance.refresh_from_db()
+member_allowance.refresh_from_db()
+check(
+    "Auszahlung bestätigt -> ausgezahlt",
+    chair_allowance.status == "paid" and member_allowance.status == "paid",
+    f"got {resp.status_code} {chair_allowance.status}",
 )
 
 check(

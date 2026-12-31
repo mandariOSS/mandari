@@ -96,8 +96,10 @@ from apps.session.models import (  # noqa: E402
     SessionFile,
     SessionGesamtexport,
     SessionPaper,
+    SessionPerson,
     SessionRole,
     SessionTenant,
+    SessionUeberweisung,
     SessionUser,
 )
 from apps.session.services import file_version_service  # noqa: E402
@@ -112,7 +114,7 @@ BEREICHE = {"work": ("org_slug", Organization), "session": ("tenant_slug", Sessi
 #: Parametername → Modellnamen, wenn der Name nicht auf das Modell schließen lässt (sonst: Endung des Klassennamens)
 ALIASE: dict[str, dict[str, list[str]]] = {
     "work": {"member_id": ["Membership"], "org_id": ["OParlOrganization"]},
-    "session": {"org_id": ["SessionOrganization"]},
+    "session": {"org_id": ["SessionOrganization"], "transfer_id": ["SessionUeberweisung"]},
 }
 
 #: Gemeinsame Daten, die jede Organisation derselben Kommune sieht (Ratsinformationen). Sie kommen als Objekte für
@@ -231,9 +233,24 @@ def _antwort_in_b() -> None:
     Motion.objects.filter(pk=dokument.pk).update(session_application=antrag)
 
 
+def _ueberweisung_in_b() -> None:
+    """Eine Überweisung aus einer SEPA-Datei von B (Issue #593); die Demo erzeugt keine SEPA-Datei."""
+    SessionUeberweisung.objects.create(
+        tenant=tenant_b,
+        person=SessionPerson.objects.filter(tenant=tenant_b).order_by("pk").first(),
+        jahr=timezone.localdate().year,
+        nummer=1,
+        position=1,
+        art="sitzungsgeld",
+        betrag=30,
+        anzahl=1,
+    )
+
+
 _fertige_exporte()
 _anlage_in_b()
 _antwort_in_b()
+_ueberweisung_in_b()
 
 org_a = Organization.objects.create(name="Prüffraktion A", slug="pruef-fraktion-a")
 tenant_a = SessionTenant.objects.create(name="Prüfstadt A", slug="pruef-stadt-a")

@@ -494,7 +494,7 @@ class AllowanceSepaExportView(SessionViewMixin, View):
     """
     SEPA-pain.001-Export der GENEHMIGTEN Positionen (auditiert).
 
-    Markiert die exportierten Positionen als ausgezahlt und vergibt eine
+    Kennzeichnet die exportierten Positionen als übergeben (ausgezahlt erst nach der Bestätigung, Issue #593) und vergibt eine
     fortlaufende Export-Referenz fürs Finanzverfahren. Atomar und unter Sperre
     (``allowance_service.export_sepa``): Ein doppelt ausgelöster Export gibt
     keine Position zweimal aus (Issue #428).
@@ -518,7 +518,7 @@ class AllowanceSepaExportView(SessionViewMixin, View):
         back = redirect(_list_url(self, period_start, period_end, organization))
 
         # Der Befehl prüft das Auftraggeberkonto, zieht die Korrekturen seit der Genehmigung nach (ohne Grundlage
-        # keine Überweisung) und kennzeichnet nur Positionen von Personen MIT IBAN als exportiert und ausgezahlt
+        # keine Überweisung) und kennzeichnet nur Positionen von Personen MIT IBAN als übergeben
         ergebnis = ausfuehren(request, abrechnung.SEPA_EXPORT, _period_body(period_start, period_end, organization))
         if ergebnis.quittung is None:
             messages.error(request, ergebnis.meldung)

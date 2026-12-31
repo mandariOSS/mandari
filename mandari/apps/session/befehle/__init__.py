@@ -328,6 +328,7 @@ def register() -> None:
         anlagen,
         anmeldedienst,
         antraege,
+        auszahlung,
         benutzer,
         beratungsfolge,
         beschluesse,

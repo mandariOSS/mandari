@@ -2464,7 +2464,7 @@
       "post": {
         "operationId": "befehl_session_allowance_export_sepa_v1",
         "summary": "SEPA-Datei Sitzungsgeld erzeugen",
-        "description": "Die Verwaltung exportiert die genehmigten, noch nicht exportierten Positionen eines Zeitraums als Überweisungen (SEPA pain.001, je Person eine). Vorher werden offene Positionen ohne Grundlage storniert. Die Positionen von Personen mit IBAN erhalten unter Sperre eine fortlaufende Referenz (SG-Jahr-Nummer) und gelten als ausgezahlt; die übrigen bleiben genehmigt. Die Quittung nennt Referenz, Überweisungen, Positionen, Summe und die Kennungen der Personen ohne IBAN; ohne Export ist die Referenz leer. Die Datei liefert die Oberfläche aus den gekennzeichneten Positionen. Ohne gültiges Auftraggeberkonto der Kommune: 409. Je Export entsteht das Ereignis session.payment.exported. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "description": "Die Verwaltung exportiert die genehmigten, noch nicht exportierten Positionen eines Zeitraums als Überweisungen (SEPA pain.001, je Person eine). Vorher werden offene Positionen ohne Grundlage storniert. Die Positionen von Personen mit IBAN erhalten unter Sperre eine fortlaufende Referenz (SG-Jahr-Nummer) und gelten als übergeben; ausgezahlt sind sie nach session.payment.import_statement oder session.payment.confirm. Die übrigen bleiben genehmigt. Die Quittung nennt Referenz, Überweisungen, Positionen, Summe und die Kennungen der Personen ohne IBAN; ohne Export ist die Referenz leer. Die Datei liefert die Oberfläche aus den gekennzeichneten Positionen. Ohne gültiges Auftraggeberkonto der Kommune: 409. Je Export entsteht das Ereignis session.payment.exported. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
         "x-mandari-command": "session.allowance.export_sepa",
         "security": [
           {
@@ -12983,7 +12983,7 @@
       "post": {
         "operationId": "befehl_session_monthly_allowance_export_sepa_v1",
         "summary": "SEPA-Datei Monatspauschalen erzeugen",
-        "description": "Die Verwaltung exportiert die genehmigten, noch nicht exportierten Posten eines Monats als Überweisungen (SEPA pain.001, Verwendungszweck Monatspauschale). Die Posten von Personen mit IBAN erhalten unter Sperre eine Referenz aus dem gemeinsamen Zähler mit dem Sitzungsgeld und gelten als ausgezahlt; die übrigen bleiben genehmigt. Die Quittung nennt Referenz, Überweisungen, Posten, Summe und die Kennungen der Personen ohne IBAN; ohne Export ist die Referenz leer. Die Datei liefert die Oberfläche. Ohne gültiges Auftraggeberkonto der Kommune: 409. Je Export entsteht das Ereignis session.payment.exported. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "description": "Die Verwaltung exportiert die genehmigten, noch nicht exportierten Posten eines Monats als Überweisungen (SEPA pain.001, Verwendungszweck Monatspauschale). Die Posten von Personen mit IBAN erhalten unter Sperre eine Referenz aus dem gemeinsamen Zähler mit dem Sitzungsgeld und gelten als übergeben; ausgezahlt sind sie nach session.payment.import_statement oder session.payment.confirm. Die übrigen bleiben genehmigt. Die Quittung nennt Referenz, Überweisungen, Posten, Summe und die Kennungen der Personen ohne IBAN; ohne Export ist die Referenz leer. Die Datei liefert die Oberfläche. Ohne gültiges Auftraggeberkonto der Kommune: 409. Je Export entsteht das Ereignis session.payment.exported. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
         "x-mandari-command": "session.monthly_allowance.export_sepa",
         "security": [
           {
@@ -15011,6 +15011,314 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/befehl.session.paperversion.restore.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.payment.confirm/v1": {
+      "post": {
+        "operationId": "befehl_session_payment_confirm_v1",
+        "summary": "SEPA-Datei als ausgezahlt bestätigen",
+        "description": "Die Kasse bestätigt von Hand, dass die Überweisungen einer SEPA-Datei ausgeführt sind, etwa ohne elektronischen Kontoauszug. Alle noch offenen Überweisungen der Datei und ihre Posten gelten danach als ausgezahlt; Rückläufer bleiben Rückläufer. Unbekannte Referenz: 404, nichts mehr offen: 409. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.payment.confirm",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.payment.confirm.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.payment.import_statement/v1": {
+      "post": {
+        "operationId": "befehl_session_payment_import_statement_v1",
+        "summary": "Kontoauszug zu SEPA-Dateien übernehmen",
+        "description": "Die Kasse übernimmt die Buchungen eines Kontoauszugs (camt.053) zu den SEPA-Dateien von Sitzungsgeld und Monatspauschalen. Eine Belastung bestätigt die Überweisung als ausgezahlt, eine Gutschrift setzt sie und ihre Posten auf Rückläufer. Je Buchung steht entweder die Kennung der Überweisung (end_to_end_id) oder, wenn die Bank die Datei in einer Summe bucht, deren Referenz (reference). Der Betrag muss passen, sonst ändert sich nichts und die Quittung nennt die Kennung unter abweichend; unbekannte Kennungen stehen unter unbekannt. Wiederholt ändert der Befehl nichts. Es gehören nur Buchungen zu eigenen Dateien hinein, keine Namen und keine Bankverbindungen; der Kontoauszug selbst wird nicht gespeichert. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.payment.import_statement",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.payment.import_statement.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.payment.reissue/v1": {
+      "post": {
+        "operationId": "befehl_session_payment_reissue_v1",
+        "summary": "Rückläufer noch einmal auszahlen",
+        "description": "Gibt die Posten eines Rückläufers ohne neues Konto noch einmal in die Genehmigung, etwa nach einem Irrtum der Bank. Sie verlieren ihre Referenz und kommen nach der Genehmigung in die nächste SEPA-Datei. Mit Vier-Augen-Prinzip genehmigt nicht, wer den Befehl sendet. Ohne offene Rückläufer: 409. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.payment.reissue",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.payment.reissue.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.payment.report_return/v1": {
+      "post": {
+        "operationId": "befehl_session_payment_report_return_v1",
+        "summary": "Rückläufer einer Überweisung erfassen",
+        "description": "Eine Überweisung aus einer SEPA-Datei kam zurück: Sie und ihre Posten stehen auf Rückläufer. Ändert die Verwaltung danach das Konto der Person, gehen die Posten zurück in die Genehmigung; ohne neues Konto geht das mit session.payment.reissue. Schon erfasst: 409. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.payment.report_return",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.payment.report_return.v1"
               }
             }
           }
@@ -65485,7 +65793,7 @@
       },
       "befehl.session.allowance.export_sepa.v1": {
         "title": "SEPA-Datei Sitzungsgeld erzeugen",
-        "description": "Die Verwaltung exportiert die genehmigten, noch nicht exportierten Positionen eines Zeitraums als Überweisungen (SEPA pain.001, je Person eine). Vorher werden offene Positionen ohne Grundlage storniert. Die Positionen von Personen mit IBAN erhalten unter Sperre eine fortlaufende Referenz (SG-Jahr-Nummer) und gelten als ausgezahlt; die übrigen bleiben genehmigt. Die Quittung nennt Referenz, Überweisungen, Positionen, Summe und die Kennungen der Personen ohne IBAN; ohne Export ist die Referenz leer. Die Datei liefert die Oberfläche aus den gekennzeichneten Positionen. Ohne gültiges Auftraggeberkonto der Kommune: 409. Je Export entsteht das Ereignis session.payment.exported. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
+        "description": "Die Verwaltung exportiert die genehmigten, noch nicht exportierten Positionen eines Zeitraums als Überweisungen (SEPA pain.001, je Person eine). Vorher werden offene Positionen ohne Grundlage storniert. Die Positionen von Personen mit IBAN erhalten unter Sperre eine fortlaufende Referenz (SG-Jahr-Nummer) und gelten als übergeben; ausgezahlt sind sie nach session.payment.import_statement oder session.payment.confirm. Die übrigen bleiben genehmigt. Die Quittung nennt Referenz, Überweisungen, Positionen, Summe und die Kennungen der Personen ohne IBAN; ohne Export ist die Referenz leer. Die Datei liefert die Oberfläche aus den gekennzeichneten Positionen. Ohne gültiges Auftraggeberkonto der Kommune: 409. Je Export entsteht das Ereignis session.payment.exported. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
         "x-kind": "command",
         "x-owner": "apps.session",
         "x-visibility": "intern",
@@ -72534,7 +72842,7 @@
       },
       "befehl.session.monthly_allowance.export_sepa.v1": {
         "title": "SEPA-Datei Monatspauschalen erzeugen",
-        "description": "Die Verwaltung exportiert die genehmigten, noch nicht exportierten Posten eines Monats als Überweisungen (SEPA pain.001, Verwendungszweck Monatspauschale). Die Posten von Personen mit IBAN erhalten unter Sperre eine Referenz aus dem gemeinsamen Zähler mit dem Sitzungsgeld und gelten als ausgezahlt; die übrigen bleiben genehmigt. Die Quittung nennt Referenz, Überweisungen, Posten, Summe und die Kennungen der Personen ohne IBAN; ohne Export ist die Referenz leer. Die Datei liefert die Oberfläche. Ohne gültiges Auftraggeberkonto der Kommune: 409. Je Export entsteht das Ereignis session.payment.exported. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
+        "description": "Die Verwaltung exportiert die genehmigten, noch nicht exportierten Posten eines Monats als Überweisungen (SEPA pain.001, Verwendungszweck Monatspauschale). Die Posten von Personen mit IBAN erhalten unter Sperre eine Referenz aus dem gemeinsamen Zähler mit dem Sitzungsgeld und gelten als übergeben; ausgezahlt sind sie nach session.payment.import_statement oder session.payment.confirm. Die übrigen bleiben genehmigt. Die Quittung nennt Referenz, Überweisungen, Posten, Summe und die Kennungen der Personen ohne IBAN; ohne Export ist die Referenz leer. Die Datei liefert die Oberfläche. Ohne gültiges Auftraggeberkonto der Kommune: 409. Je Export entsteht das Ereignis session.payment.exported. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
         "x-kind": "command",
         "x-owner": "apps.session",
         "x-visibility": "intern",
@@ -74491,6 +74799,207 @@
           {
             "paper": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",
             "number": 3
+          }
+        ]
+      },
+      "befehl.session.payment.confirm.v1": {
+        "title": "SEPA-Datei als ausgezahlt bestätigen",
+        "description": "Die Kasse bestätigt von Hand, dass die Überweisungen einer SEPA-Datei ausgeführt sind, etwa ohne elektronischen Kontoauszug. Alle noch offenen Überweisungen der Datei und ihre Posten gelten danach als ausgezahlt; Rückläufer bleiben Rückläufer. Unbekannte Referenz: 404, nichts mehr offen: 409. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reference",
+          "paid_on"
+        ],
+        "properties": {
+          "reference": {
+            "title": "Referenz",
+            "description": "Referenz der SEPA-Datei, z. B. SG-2026-0004.",
+            "type": "string",
+            "pattern": "^SG-[0-9]{4}-[0-9]{4,8}$"
+          },
+          "paid_on": {
+            "title": "Ausgezahlt am",
+            "description": "Tag der Ausführung, nicht in der Zukunft.",
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "examples": [
+          {
+            "reference": "SG-2026-0004",
+            "paid_on": "2026-12-03"
+          }
+        ]
+      },
+      "befehl.session.payment.import_statement.v1": {
+        "title": "Kontoauszug zu SEPA-Dateien übernehmen",
+        "description": "Die Kasse übernimmt die Buchungen eines Kontoauszugs (camt.053) zu den SEPA-Dateien von Sitzungsgeld und Monatspauschalen. Eine Belastung bestätigt die Überweisung als ausgezahlt, eine Gutschrift setzt sie und ihre Posten auf Rückläufer. Je Buchung steht entweder die Kennung der Überweisung (end_to_end_id) oder, wenn die Bank die Datei in einer Summe bucht, deren Referenz (reference). Der Betrag muss passen, sonst ändert sich nichts und die Quittung nennt die Kennung unter abweichend; unbekannte Kennungen stehen unter unbekannt. Wiederholt ändert der Befehl nichts. Es gehören nur Buchungen zu eigenen Dateien hinein, keine Namen und keine Bankverbindungen; der Kontoauszug selbst wird nicht gespeichert. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "personenbezogen",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "bookings"
+        ],
+        "properties": {
+          "bookings": {
+            "title": "Buchungen",
+            "description": "Buchungen zu den eigenen Dateien, in beliebiger Reihenfolge.",
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10000,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "booked_on",
+                "amount",
+                "direction"
+              ],
+              "properties": {
+                "booked_on": {
+                  "title": "Buchungstag",
+                  "description": "Tag der Buchung auf dem Konto der Kommune.",
+                  "type": "string",
+                  "format": "date"
+                },
+                "amount": {
+                  "title": "Betrag",
+                  "description": "Gebuchter Betrag in Euro, immer positiv.",
+                  "type": "string",
+                  "pattern": "^[0-9]{1,10}[.][0-9]{2}$"
+                },
+                "direction": {
+                  "title": "Richtung",
+                  "description": "debit: Belastung, die Zahlung ist ausgeführt; credit: Gutschrift, die Zahlung kam zurück.",
+                  "type": "string",
+                  "enum": [
+                    "debit",
+                    "credit"
+                  ]
+                },
+                "end_to_end_id": {
+                  "title": "Ende-zu-Ende-Kennung",
+                  "description": "Kennung der Überweisung aus der SEPA-Datei, z. B. SG-2026-0004-0001.",
+                  "type": "string",
+                  "pattern": "^SG-[0-9]{4}-[0-9]{4,8}-[0-9]{4,8}$"
+                },
+                "reference": {
+                  "title": "Referenz",
+                  "description": "Referenz der SEPA-Datei, z. B. SG-2026-0004.",
+                  "type": "string",
+                  "pattern": "^SG-[0-9]{4}-[0-9]{4,8}$"
+                },
+                "code": {
+                  "title": "Grund",
+                  "description": "Grund des Rückläufers nach den Rückgabegründen im SEPA-Verfahren; ohne Angabe sonstiger_grund.",
+                  "type": "string",
+                  "enum": [
+                    "konto_aufgeloest",
+                    "konto_ungueltig",
+                    "konto_gesperrt",
+                    "empfaenger_verstorben",
+                    "sonstiger_grund"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "examples": [
+          {
+            "bookings": [
+              {
+                "booked_on": "2026-12-03",
+                "amount": "75.00",
+                "direction": "debit",
+                "end_to_end_id": "SG-2026-0004-0001"
+              },
+              {
+                "booked_on": "2026-12-07",
+                "amount": "75.00",
+                "direction": "credit",
+                "end_to_end_id": "SG-2026-0004-0001",
+                "code": "konto_aufgeloest"
+              }
+            ]
+          }
+        ]
+      },
+      "befehl.session.payment.reissue.v1": {
+        "title": "Rückläufer noch einmal auszahlen",
+        "description": "Gibt die Posten eines Rückläufers ohne neues Konto noch einmal in die Genehmigung, etwa nach einem Irrtum der Bank. Sie verlieren ihre Referenz und kommen nach der Genehmigung in die nächste SEPA-Datei. Mit Vier-Augen-Prinzip genehmigt nicht, wer den Befehl sendet. Ohne offene Rückläufer: 409. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "personenbezogen",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "transfer"
+        ],
+        "properties": {
+          "transfer": {
+            "title": "Überweisung",
+            "description": "Kennung der Überweisung.",
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "examples": [
+          {
+            "transfer": "5d6e7f8a-9b0c-4d1e-8f2a-3b4c5d6e7f8a"
+          }
+        ]
+      },
+      "befehl.session.payment.report_return.v1": {
+        "title": "Rückläufer einer Überweisung erfassen",
+        "description": "Eine Überweisung aus einer SEPA-Datei kam zurück: Sie und ihre Posten stehen auf Rückläufer. Ändert die Verwaltung danach das Konto der Person, gehen die Posten zurück in die Genehmigung; ohne neues Konto geht das mit session.payment.reissue. Schon erfasst: 409. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "personenbezogen",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "transfer",
+          "returned_on",
+          "code"
+        ],
+        "properties": {
+          "transfer": {
+            "title": "Überweisung",
+            "description": "Kennung der Überweisung.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "returned_on": {
+            "title": "Zurückgekommen am",
+            "description": "Tag der Gutschrift, nicht in der Zukunft.",
+            "type": "string",
+            "format": "date"
+          },
+          "code": {
+            "title": "Grund",
+            "description": "Grund nach den Rückgabegründen im SEPA-Verfahren (Liste: apps.session.models.RUECKLAEUFERCODES).",
+            "type": "string",
+            "enum": [
+              "konto_aufgeloest",
+              "konto_ungueltig",
+              "konto_gesperrt",
+              "empfaenger_verstorben",
+              "sonstiger_grund"
+            ]
+          }
+        },
+        "examples": [
+          {
+            "transfer": "5d6e7f8a-9b0c-4d1e-8f2a-3b4c5d6e7f8a",
+            "returned_on": "2026-12-07",
+            "code": "konto_aufgeloest"
           }
         ]
       },

@@ -18,6 +18,7 @@ from .views import ablage as ablage_views
 from .views import anmeldedienst as anmeldedienst_views
 from .views import antwortfristen as antwortfristen_views
 from .views import approvals as approval_views
+from .views import auszahlung as auszahlung_views
 from .views import bodies as body_views
 from .views import cockpit as cockpit_views
 from .views import dokumentvorlagen as dokumentvorlagen_views
@@ -643,6 +644,32 @@ urlpatterns = [
         "<slug:tenant_slug>/allowances/transfer/",
         finanzverfahren_views.UebergabeView.as_view(),
         name="allowance_transfer",
+    ),
+    # Überweisungen der SEPA-Dateien: Kontoauszug, Bestätigung, Rückläufer (Issue #593)
+    path(
+        "<slug:tenant_slug>/allowances/transfers/",
+        auszahlung_views.UeberweisungenView.as_view(),
+        name="allowance_transfers",
+    ),
+    path(
+        "<slug:tenant_slug>/allowances/transfers/statement/",
+        auszahlung_views.KontoauszugView.as_view(),
+        name="allowance_statement",
+    ),
+    path(
+        "<slug:tenant_slug>/allowances/transfers/confirm/",
+        auszahlung_views.DateiBestaetigenView.as_view(),
+        name="allowance_transfers_confirm",
+    ),
+    path(
+        "<slug:tenant_slug>/allowances/transfers/<uuid:transfer_id>/return/",
+        auszahlung_views.RuecklaeuferView.as_view(),
+        name="allowance_transfer_return",
+    ),
+    path(
+        "<slug:tenant_slug>/allowances/transfers/<uuid:transfer_id>/reissue/",
+        auszahlung_views.ErneutAuszahlenView.as_view(),
+        name="allowance_transfer_reissue",
     ),
     path(
         "<slug:tenant_slug>/allowances/notice/<uuid:person_id>.pdf",

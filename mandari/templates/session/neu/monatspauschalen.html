@@ -28,7 +28,7 @@ zur EntschVO NRW steht aufklappbar beim Katalog statt als Hinweiskasten. Rechte 
             <c-ui.button type="submit" variant="secondary">Anzeigen</c-ui.button>
         </form>
 
-        <p class="mt-4 text-sm text-gray-700 dark:text-gray-300 tabular-nums" data-testid="monatssummen">Ausstehend {{ sum_pending }} €, genehmigt {{ sum_approved }} €, ausgezahlt {{ sum_paid }} €.</p>
+        <p class="mt-4 text-sm text-gray-700 dark:text-gray-300 tabular-nums" data-testid="monatssummen">Ausstehend {{ sum_pending }} €, genehmigt {{ sum_approved }} €, übergeben {{ sum_transferred }} €, ausgezahlt {{ sum_paid }} €.</p>
         <div class="mt-2 flex flex-wrap items-center gap-2">
             <form method="post" action="{% url 'session:monthly_generate' tenant_slug=tenant_slug %}">
                 {% csrf_token %}
@@ -47,12 +47,14 @@ zur EntschVO NRW steht aufklappbar beim Katalog statt als Hinweiskasten. Rechte 
                 <input type="hidden" name="year" value="{{ period.year }}"><input type="hidden" name="month" value="{{ period.month }}">
                 <c-ui.button type="submit" variant="secondary" size="sm" icon="download">CSV</c-ui.button>
             </form>
-            <form method="post" action="{% url 'session:monthly_export_sepa' tenant_slug=tenant_slug %}" data-confirm="SEPA-Datei erzeugen und genehmigte Posten als ausgezahlt markieren?">
+            <form method="post" action="{% url 'session:monthly_export_sepa' tenant_slug=tenant_slug %}" data-confirm="SEPA-Datei mit den genehmigten Posten erzeugen?">
                 {% csrf_token %}
                 <input type="hidden" name="year" value="{{ period.year }}"><input type="hidden" name="month" value="{{ period.month }}">
                 <c-ui.button type="submit" variant="secondary" size="sm" icon="landmark">SEPA (genehmigte)</c-ui.button>
             </form>
         </div>
+
+        <p class="mt-2 text-sm text-gray-600 dark:text-gray-400">Nach der SEPA-Datei gelten die Posten als übergeben. Ausgezahlt sind sie, sobald die Zahlung unter <c-ui.textlink href="{% url 'session:allowance_transfers' tenant_slug=tenant_slug %}">Überweisungen</c-ui.textlink> bestätigt ist.</p>
 
         {% if allowances %}
         <c-rahmen.liste class="mt-4" data-testid="monatsposten">
