@@ -24,6 +24,7 @@ from typing import Final
 from urllib.parse import urlsplit
 
 from django.conf import settings
+from django.utils import timezone
 
 from .kern import Befund, Kontext, fehler, ok, pruefung, uebersprungen, warnung
 
@@ -186,3 +187,13 @@ def pruefe_csp(kontext: Kontext) -> Befund:
         "suchen (docs/MONITORING.md, „CSP-Verstoßmeldungen“), die Zeile danach aus der .env entfernen und die Dienste "
         "neu erstellen: docker compose up -d.",
     )
+
+
+@pruefung("nutzungsbedingungen", "Nutzungsbedingungen für Konten", rang=14)
+def pruefe_nutzungsbedingungen(kontext: Kontext) -> Befund:
+    gilt = settings.NUTZUNGSBEDINGUNGEN_FASSUNG
+    if gilt is None:
+        return uebersprungen("keine Fassung eingerichtet, Konten entstehen ohne Zustimmung")
+    if gilt > timezone.localdate():
+        return ok(f"Fassung vom {gilt:%d.%m.%Y} gilt ab diesem Tag")
+    return ok(f"Fassung vom {gilt:%d.%m.%Y}, Text unter {settings.NUTZUNGSBEDINGUNGEN_URL}")

@@ -48,6 +48,7 @@ MandateAcceptView (``schritt``: konto, anmelden, anderes_konto, zweiter_faktor, 
         <c-form.field name="last_name" label="Nachname" value="{{ nachname }}" autocomplete="family-name" />
         <c-form.password name="password" label="Passwort" autocomplete="new-password" required />
         <c-form.password name="password_confirm" label="Passwort wiederholen" autocomplete="new-password" required />
+        {% include "accounts/_zustimmung.html" with gesetzt=request.POST.terms %}
         <c-ui.button type="submit" size="lg" full>Konto anlegen</c-ui.button>
     </form>
     {% elif schritt == "anmelden" %}

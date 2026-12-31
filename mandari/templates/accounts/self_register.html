@@ -33,6 +33,7 @@
     {% if form.password1 %}
     <c-form.password :field="form.password1" label="{{ form.password1.label }}" autocomplete="new-password" help="Mindestens 12 Zeichen" required />
     <c-form.field :field="form.password2" label="{{ form.password2.label }}" type="password" autocomplete="new-password" required />
+    {% include "accounts/_zustimmung.html" with fehler=form.terms.errors gesetzt=form.terms.value %}
     {% endif %}
     <c-form.errors :form="form" />
 

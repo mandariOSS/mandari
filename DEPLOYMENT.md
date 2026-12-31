@@ -346,6 +346,7 @@ ebenso und zeigt, was dort ankommt.
 | `umgebung-datei` | nur mit `--env-datei`: Jede Zuweisung der `.env` ist im Prozess angekommen und hat dort denselben Wert. Abweichen dürfen nur Werte, die `docker-compose.yml` selbst setzt. Ein anderer Wert heißt meist: Die Dienste wurden nach der Änderung nicht neu erstellt (`docker compose up -d`, ein `restart` liest die Datei nicht neu). Gemeldet werden nur Namen |
 | `csp` | die strenge Content-Security-Policy der Anwendung wird erzwungen (Vorgabe); mit `CSP_ERZWINGEN=false` eine Warnung |
 | `aktualisierung` | mit `AUTO_UPDATE=patch` oder `alle`: Die Installation läuft mit der jüngsten Version; sonst eine Warnung mit der Version, die nachts kommt oder auf Freigabe wartet. Ohne automatische Updates übersprungen, ohne Anfrage nach außen |
+| `nutzungsbedingungen` | geltende Fassung der Nutzungsbedingungen für Konten und die Adresse ihres Textes; ohne `NUTZUNGSBEDINGUNGEN_FASSUNG` übersprungen ([docs/ACCOUNT_SECURITY.md](docs/ACCOUNT_SECURITY.md)) |
 | `datenbank` | Datenbank erreichbar |
 | `tresor` | Schlüsseltresor für Personenschlüssel (Issue #1696): eigener Tresor eingerichtet und erreichbar, Vorrat gesicherter Schlüssel; ohne eigenen Tresor Warnung, mit `TRESOR_PFLICHT=an` Fehler |
 | `cache` | Redis erreichbar (Leseprobe); ohne Redis übersprungen |

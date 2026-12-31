@@ -28,6 +28,7 @@ from .views_adresse import AdresseBestaetigenLinkView, AdresseBestaetigenView
 from .views_bestaetigung import BestaetigenView
 from .views_leerlauf import AktivView
 from .views_neues_geraet import MailNeuesGeraetView, NichtIchView
+from .views_nutzungsbedingungen import NutzungsbedingungenView
 from .views_webauthn import (
     LoginOptionsView,
     LoginVerifyView,
@@ -69,6 +70,7 @@ urlpatterns = [
     path("nicht-ich/<str:token>/", NichtIchView.as_view(), name="nicht_ich"),
     path("neues-geraet/", MailNeuesGeraetView.as_view(), name="mail_neues_geraet"),
     # E-Mail-Adresse nachträglich bestätigen (Issue #1923)
+    path("nutzungsbedingungen/", NutzungsbedingungenView.as_view(), name="terms"),
     path("adresse-bestaetigen/", AdresseBestaetigenView.as_view(), name="adresse_bestaetigen"),
     path("adresse-bestaetigen/<str:token>/", AdresseBestaetigenLinkView.as_view(), name="adresse_bestaetigen_link"),
     # OpenID-Connect-Anbieter (Issue #1206): Anwendungen, die im eigenen Namen handeln, mit Widerruf

@@ -8,6 +8,7 @@ Mandari Insight - Kommunalpolitische Transparenz
 import os
 import sys
 import uuid
+from datetime import date
 from pathlib import Path
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -257,6 +258,8 @@ MIDDLEWARE = [
     "apps.accounts.middleware.AdminNetworkMiddleware",
     # Verwaltungsrollen nach längerer Zeit ohne Eingabe abmelden (#1885); vor der 2FA-Pflicht, die eine Sitzung braucht
     "apps.accounts.middleware.LeerlaufMiddleware",
+    # Offene Zustimmung zu den Nutzungsbedingungen beim nächsten Seitenaufruf abfragen (#1953), vor dem zweiten Faktor
+    "apps.accounts.middleware.NutzungsbedingungenMiddleware",
     # 2FA-Pflicht auch für bereits angemeldete Sitzungen durchsetzen
     "apps.accounts.middleware.TwoFactorEnforcementMiddleware",
     # Heikle Schritte: Bestätigungsseite zeigen und ihre Eingabe prüfen (#1885); liest Felder erst nach der CSRF-Prüfung
@@ -394,6 +397,19 @@ LEERLAUF_ABMELDEN = os.environ.get("LEERLAUF_ABMELDEN", "false" if DEBUG else "t
     "yes",
 )
 PLATTFORM_LEERLAUF_MINUTEN = int(os.environ.get("PLATTFORM_LEERLAUF_MINUTEN", "120"))
+# Nutzungsbedingungen für das Konto (apps/accounts/nutzungsbedingungen.py, Issue #1953): Datum, ab dem die Fassung unter
+# NUTZUNGSBEDINGUNGEN_URL gilt. Leer = mandari verlangt keine Zustimmung. Ein späteres Datum fragt alle Konten erneut.
+_nutzungsbedingungen_fassung = os.environ.get("NUTZUNGSBEDINGUNGEN_FASSUNG", "").strip()
+try:
+    NUTZUNGSBEDINGUNGEN_FASSUNG = (
+        date.fromisoformat(_nutzungsbedingungen_fassung) if _nutzungsbedingungen_fassung else None
+    )
+except ValueError:
+    from django.core.exceptions import ImproperlyConfigured
+
+    raise ImproperlyConfigured(
+        f"NUTZUNGSBEDINGUNGEN_FASSUNG muss ein Datum wie 2027-02-01 sein, nicht {_nutzungsbedingungen_fassung!r}."
+    ) from None
 
 # =============================================================================
 # OpenID-Connect-Anbieter (Issue #1206, apps/accounts/oidc, docs/schnittstelle/anmeldung.md)
@@ -984,6 +1000,11 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # Marketing-Website URL (lokal: http://localhost:8001, Produktion: leer = gleiche Domain)
 MARKETING_URL = os.environ.get("MARKETING_URL", "http://localhost:8001" if DEBUG else "")
+# Rechtstexte zum Konto auf den Seiten zur Kontoanlage (Issue #1953); ohne Angabe auf der Website
+NUTZUNGSBEDINGUNGEN_URL = (
+    os.environ.get("NUTZUNGSBEDINGUNGEN_URL", "").strip() or f"{MARKETING_URL}/nutzungsbedingungen/"
+)
+DATENSCHUTZ_URL = os.environ.get("DATENSCHUTZ_URL", "").strip() or f"{MARKETING_URL}/datenschutz/"
 
 # Elasticsearch
 ELASTICSEARCH_URL = os.environ.get("ELASTICSEARCH_URL", "http://localhost:9200")

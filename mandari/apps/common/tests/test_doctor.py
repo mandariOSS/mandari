@@ -220,6 +220,7 @@ def test_register_kennt_die_pruefungen_in_fester_reihenfolge() -> None:
         "umgebung-datei",
         "csp",
         "aktualisierung",
+        "nutzungsbedingungen",
         "datenbank",
         "tresor",
         "cache",
@@ -1118,6 +1119,7 @@ def test_keine_ausgabe_nennt_ein_geheimnis(
         "umgebung-datei": "warnung",
         "csp": "ok",
         "aktualisierung": "uebersprungen",
+        "nutzungsbedingungen": "uebersprungen",
         "datenbank": "ok",
         # ohne eigenen Schlüsseltresor (TRESOR_DATABASE_URL leer) ein Hinweis, Issue #1696
         "tresor": "warnung",

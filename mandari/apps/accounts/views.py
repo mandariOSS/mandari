@@ -58,6 +58,7 @@ from . import (
     bestaetigung,
     known_device,
     neues_geraet,
+    nutzungsbedingungen,
     security_audit,
     security_notifications,
     webauthn_service,
@@ -1097,6 +1098,7 @@ class RegisterView(View):
         if form.is_valid():
             # Konto anlegen; die Adresse ist mit dem Einladungslink bestätigt
             user = create_invited_account(form)
+            nutzungsbedingungen.festhalten(user, request)
 
             # Log the user in
             auth_login(request, user)
@@ -1314,7 +1316,9 @@ class SelfRegisterView(View):
                 password=form.cleaned_data["password1"],
                 first_name=form.cleaned_data["first_name"],
                 last_name=form.cleaned_data["last_name"],
+                **nutzungsbedingungen.angaben(),
             )
+            nutzungsbedingungen.festhalten(user, request)
             mail_sent = organization_services.start_self_registration(self.org, user)
         return render(
             request,

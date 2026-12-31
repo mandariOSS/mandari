@@ -532,6 +532,8 @@ class DsgvoExportService:
             "date_joined": _dt(user.date_joined),
             "last_login": _dt(user.last_login),
             "email_verified": user.email_verified,
+            "terms_version": user.terms_version.strftime("%d.%m.%Y") if user.terms_version else None,
+            "terms_accepted_at": _dt(user.terms_accepted_at),
             "settings": user.settings or {},
         }
 

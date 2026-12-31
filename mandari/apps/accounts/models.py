@@ -184,6 +184,12 @@ class User(AbstractBaseUser, PermissionsMixin):
     date_joined = models.DateTimeField(default=timezone.now, verbose_name="Beigetreten")
     last_login = models.DateTimeField(blank=True, null=True, verbose_name="Letzter Login")
 
+    # Nutzungsbedingungen (Issue #1953, nutzungsbedingungen.py): Fassung nach ihrem Datum und Zeitpunkt der Zustimmung
+    terms_version = models.DateField(blank=True, null=True, editable=False, verbose_name="Nutzungsbedingungen, Fassung")
+    terms_accepted_at = models.DateTimeField(
+        blank=True, null=True, editable=False, verbose_name="Nutzungsbedingungen, zugestimmt am"
+    )
+
     # Settings
     settings = models.JSONField(default=dict, blank=True, verbose_name="Einstellungen")
     #: Kennung des Personenschlüssels im Tresor (Issue #1696); der Schlüssel selbst liegt nie in dieser Datenbank.
@@ -542,7 +548,8 @@ class SecurityAuditLog(models.Model):
     pausieren oder ein geparktes Ereignis verwerfen) mit Aktion und Kennungen in ``details``.
     Der OpenID-Connect-Anbieter (Issue #1206) schreibt hier die Ausgabe von Tokens (``oidc_token``), jeden
     Widerruf (``oidc_widerruf``) und Änderungen an Anwendungen (``oidc_anwendung``), mit Client-ID und Scopes,
-    nie mit einem Token oder Secret.
+    nie mit einem Token oder Secret. Die Zustimmung zu den Nutzungsbedingungen (``terms_accepted``, Issue #1953) nennt
+    die Fassung.
 
     Datensparsam: kein Passwort, keine eingegebene Kennung im Klartext. Für Fehlversuche mit
     unbekannter Kennung steht nur ein geheimer, schlüsselgebundener Hash (HMAC-SHA-256) darin –
@@ -559,6 +566,7 @@ class SecurityAuditLog(models.Model):
         ("login_failed", "Anmeldung fehlgeschlagen"),
         ("login_throttled", "Anmeldung durch Drosselung abgewiesen"),
         ("betrieb", "Eingriff in den Betrieb"),
+        ("terms_accepted", "Nutzungsbedingungen zugestimmt"),
         # OpenID-Connect-Anbieter (Issue #1206, apps/accounts/oidc/audit.py)
         ("oidc_token", "Token für eine Anwendung ausgegeben"),
         ("oidc_widerruf", "Zugang einer Anwendung widerrufen"),

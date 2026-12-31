@@ -128,6 +128,27 @@ def record_operation(request: Any, action: str, **details: Any) -> None:
     )
 
 
+def record_terms(request: Any, user: Any, fassung: dt.date) -> None:
+    """
+    Zustimmung zu den Nutzungsbedingungen (Issue #1953) mit ihrer Fassung festhalten. Immer im Sicherheitsprotokoll,
+    auch bei Session-Nutzern: Vertragspartner ist der Betreiber, nicht der Mandant. Fehlertolerant, der Nachweis am Konto
+    (``User.terms_version``) steht unabhängig davon.
+    """
+    from apps.accounts.models import SecurityAuditLog
+
+    try:
+        ip_address, user_agent = audit_core.get_client_meta(request)
+        SecurityAuditLog.objects.create(
+            event="terms_accepted",
+            user_ref=user.pk,
+            ip_address=ip_address,
+            user_agent=user_agent[:300],
+            details={"fassung": fassung.isoformat()},
+        )
+    except Exception:
+        logger.exception("Zustimmung zu den Nutzungsbedingungen konnte nicht protokolliert werden")
+
+
 def _throttle_scope(ip_address: str | None) -> str:
     """Adresse für die Zusammenfassung: IPv6 je /64-Netz (wie die Drosselung), IPv4 je Adresse."""
     if not ip_address:
