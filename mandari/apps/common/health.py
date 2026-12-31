@@ -93,7 +93,7 @@ def check_cache() -> str:
     cache.set(schluessel, "1", 5)
     if cache.get(schluessel) != "1":
         raise RuntimeError("Wert nicht lesbar")
-    return settings.CACHES["default"]["BACKEND"].rsplit(".", 1)[-1]
+    return str(settings.CACHES["default"]["BACKEND"]).rsplit(".", 1)[-1]
 
 
 def check_elasticsearch() -> str:

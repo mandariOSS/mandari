@@ -105,7 +105,7 @@ class _Wecker:
 @pytest.fixture(autouse=True)
 def wecker(monkeypatch: pytest.MonkeyPatch) -> type[_Wecker]:
     _Wecker.geplant = []
-    monkeypatch.setattr(cache_ausfall.threading, "Timer", _Wecker)
+    monkeypatch.setattr("apps.common.cache_ausfall.threading.Timer", _Wecker)
     return _Wecker
 
 
@@ -150,7 +150,12 @@ def test_ohne_server_gilt_der_cache_als_leer(
 def test_get_or_set_rechnet_genau_einmal(ausfallcache: AusfallsichererRedisCache, server: _Server) -> None:
     server.fehler = RedisConnectionError("weg")
     aufrufe: list[int] = []
-    assert ausfallcache.get_or_set("a", lambda: aufrufe.append(1) or "wert") == "wert"
+
+    def rechnen() -> str:
+        aufrufe.append(1)
+        return "wert"
+
+    assert ausfallcache.get_or_set("a", rechnen) == "wert"
     assert aufrufe == [1]
 
 
