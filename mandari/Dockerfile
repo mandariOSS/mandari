@@ -35,6 +35,7 @@ ENV UV_NO_BUILD=1
 # Das Build-Backend von ../shared (Gruppe build-backend: hatchling) kommt ebenso mit Hashes aus uv.lock, aber in
 # die System-Python des Builders statt nach /install: Ins fertige Image geht nur /install.
 # scripts/check_image_hashes.py prüft diese Regeln.
+# --no-compile: Den Bytecode erzeugt der Schritt nach dem letzten Paket.
 COPY shared/pyproject.toml /build/shared/pyproject.toml
 COPY mandari/pyproject.toml mandari/uv.lock /build/mandari/
 WORKDIR /build/mandari
@@ -42,14 +43,19 @@ RUN uv export --quiet --locked --offline --no-dev --no-emit-project --no-emit-pa
         --format requirements.txt -o /tmp/requirements.lock \
     && uv export --quiet --locked --offline --only-group build-backend --no-emit-project \
         --format requirements.txt -o /tmp/build-backend.lock \
-    && pip install --no-cache-dir --prefix=/install --only-binary :all: --require-hashes -r /tmp/requirements.lock \
+    && pip install --no-cache-dir --no-compile --prefix=/install --only-binary :all: --require-hashes -r /tmp/requirements.lock \
     && pip install --no-cache-dir --only-binary :all: --require-hashes -r /tmp/build-backend.lock
 
 # Shared package ohne eigene Abhängigkeitsauflösung (pydantic kommt aus der Lock-Datei) und ohne Netz:
 # --no-build-isolation nimmt das Build-Backend aus dem Schritt davor, --no-index und --network=none verhindern,
 # dass pip etwas nachlädt.
 COPY shared/ /tmp/shared/
-RUN --network=none pip install --no-cache-dir --prefix=/install --no-deps --no-build-isolation --no-index /tmp/shared/
+RUN --network=none pip install --no-cache-dir --no-compile --prefix=/install --no-deps --no-build-isolation --no-index /tmp/shared/
+
+# Bytecode der Pakete ohne Zeitstempel: Mit der Vorgabe von pip stünde darin, wann das Image gebaut wurde, und nach dem
+# Angleichen der Zeitstempel eines Release passte er nicht mehr zur Quelldatei; Python übersetzte dann bei jedem Start
+# alles neu. „|| true“ wie bei pip: Manche Pakete enthalten Vorlagen, die kein gültiges Python sind.
+RUN PYTHONHASHSEED=0 python -m compileall -qq --invalidation-mode unchecked-hash -s /install -p /usr/local /install/lib || true
 
 # =============================================================================
 # Stage 2: Frontend assets bauen
@@ -59,8 +65,8 @@ FROM node:26-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a5
 WORKDIR /build
 
 # npm dependencies (cached layer)
-COPY mandari/package.json mandari/package-lock.json* ./
-RUN npm ci --ignore-scripts 2>/dev/null || npm install
+COPY mandari/package.json mandari/package-lock.json ./
+RUN npm ci --ignore-scripts
 
 # Tailwind + Vite sources
 COPY mandari/vite.config.ts mandari/tsconfig.json ./
@@ -107,10 +113,11 @@ WORKDIR /app
 # curl: Health-Checks
 # gnupg: verschlüsselt den Gesamtexport auf Wunsch mit dem OpenPGP-Schlüssel der Organisation (Issue #1795).
 # xmlsec1: pysaml2 prüft damit die Signaturen der SAML-Anmeldung je Session-Mandant (Issue #95).
-# Vorher die Sicherheitsupdates von Debian einspielen: Das Basisimage wird nur gelegentlich neu gebaut,
-# Korrekturen (etwa für perl-base) kämen sonst erst mit dem nächsten Basisimage ins Laufzeitimage.
-RUN apt-get update && apt-get upgrade -y --no-install-recommends \
-    && apt-get install -y --no-install-recommends \
+# Das Skript spielt vorher die Sicherheitsupdates von Debian ein. SOURCE_DATE_EPOCH und DEBIAN_STAND setzt nur der
+# Bau eines Release: Damit lässt sich das Image bitgleich nachbauen (sicherheit/README.md, „Images nachbauen“).
+ARG SOURCE_DATE_EPOCH
+ARG DEBIAN_STAND
+RUN --mount=type=bind,source=deploy/images/debian-pakete.sh,target=/run/debian-pakete.sh sh /run/debian-pakete.sh \
     libpq5 \
     libcairo2 \
     libpango-1.0-0 \
@@ -122,8 +129,7 @@ RUN apt-get update && apt-get upgrade -y --no-install-recommends \
     tesseract-ocr-deu \
     xmlsec1 \
     gnupg \
-    curl \
-    && rm -rf /var/lib/apt/lists/*
+    curl
 
 # Non-root user
 RUN useradd --create-home --shell /bin/bash mandari

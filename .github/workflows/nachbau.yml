@@ -1,0 +1,149 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# =============================================================================
+# Images nachbauen (Issue #2076, Grundschutz++ DEV.4.7 „Deterministischer Binärcode“)
+# =============================================================================
+# 1. Jeder Stand baut die Images zweimal auf getrennten Rechnern, in verschiedenen
+#    Ordnern und zu verschiedenen Zeiten. Beide müssen Bit für Bit gleich sein.
+# 2. Einmal in der Woche entsteht das jüngste Release noch einmal aus seinem Commit
+#    und wird mit dem veröffentlichten Image verglichen.
+#
+# Direkt nach einem Release baut es der Job „Nachbau“ in release.yml nach. Ablauf
+# und Anleitung für alle anderen: sicherheit/README.md, „Images nachbauen“.
+# =============================================================================
+
+name: Nachbau der Images
+
+on:
+  schedule:
+    # Sonntags, 02:43 UTC; Zeitpläne laufen auf dem Standardzweig und prüfen dann dev
+    - cron: '43 2 * * 0'
+  workflow_dispatch:
+  pull_request:
+    branches: [dev, main]
+    paths:
+      - '.github/workflows/nachbau.yml'
+      - 'scripts/nachbau.py'
+      - 'deploy/images/**'
+      - 'mandari/Dockerfile'
+      - 'ingestor/Dockerfile'
+      - '.dockerignore'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nachbau-${{ github.event_name }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  stand:
+    name: Paketstand festlegen
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      stand: ${{ steps.stand.outputs.stand }}
+    steps:
+      # Beide Läufe mit demselben Paketstand von Debian; zwölf Stunden zurück, damit das Archiv ihn sicher schon hat
+      - id: stand
+        run: echo "stand=$(date -u -d '12 hours ago' +%Y%m%dT%H%M%SZ)" >> "$GITHUB_OUTPUT"
+
+  bauen:
+    name: Bauen (${{ matrix.image }}, Lauf ${{ matrix.lauf }})
+    needs: stand
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      matrix:
+        image: [mandari, ingestor]
+        lauf: [1, 2]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'dev' || '' }}
+          persist-credentials: false
+
+      - name: Docker Buildx einrichten
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+
+      - name: Bauen
+        env:
+          IMAGE: ${{ matrix.image }}
+          LAUF: ${{ matrix.lauf }}
+          STAND: ${{ needs.stand.outputs.stand }}
+        run: |
+          quelle="$PWD"
+          # Der zweite Lauf baut in einem anderen Ordner, später und mit anderen Zeitstempeln der Dateien
+          if [ "$LAUF" = 2 ]; then
+            quelle="$RUNNER_TEMP/anderer-ordner"
+            cp -r "$PWD" "$quelle"
+            sleep 70
+          fi
+          python3 "$quelle/scripts/nachbau.py" bauen "$IMAGE" --stand "$STAND" --ziel "$RUNNER_TEMP/image.tar"
+          python3 "$quelle/scripts/nachbau.py" verzeichnis "$RUNNER_TEMP/image.tar" > "$IMAGE-$LAUF.json"
+
+      - name: Inhaltsverzeichnis ablegen
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: nachbau-${{ matrix.image }}-${{ matrix.lauf }}
+          path: ${{ matrix.image }}-${{ matrix.lauf }}.json
+          retention-days: 7
+
+  vergleich:
+    name: Zwei Läufe, ein Image
+    needs: bauen
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Inhaltsverzeichnisse holen
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: nachbau-*
+          merge-multiple: true
+
+      - name: Vergleichen
+        run: |
+          rc=0
+          for image in mandari ingestor; do
+            echo "=== $image"
+            python3 scripts/nachbau.py vergleichen "$image-1.json" "$image-2.json" || rc=1
+          done
+          exit "$rc"
+
+  release:
+    name: Jüngstes Release (${{ matrix.image }})
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [mandari, ingestor]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Docker Buildx einrichten
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+
+      - name: Nachbauen und mit dem veröffentlichten Image vergleichen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE: ${{ matrix.image }}
+        run: |
+          version=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          rc=0
+          python3 scripts/nachbau.py release "$version" --image "$IMAGE" || rc=$?
+          if [ "$rc" = 3 ]; then
+            echo "::notice::$version ist älter als die nachbaubaren Images (ab 0.16)."
+            exit 0
+          fi
+          exit "$rc"

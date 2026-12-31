@@ -252,9 +252,9 @@ id = "DEV.4.7"
 titel = "Deterministischer Binärcode"
 modalverb = "KANN"
 stufe = "erhöht"
-status = "partial"
-umsetzung = "Die Erstellung ist festgelegt und nachvollziehbar: Lockfiles, Build in der CI aus dem getaggten Commit, SBOM je Release. Bitgenau reproduzierbare Images sind nicht nachgewiesen."
-nachweise = [".github/workflows/release.yml", "mandari/Dockerfile", "mandari/uv.lock"]
+status = "implemented"
+umsetzung = "Release-Images ab 0.16 lassen sich aus dem Quellcode bitgleich nachbauen. Festgelegt und beschrieben sind Commit, Basis-Images und Pakete mit Prüfsumme, der Paketstand von Debian (snapshot.debian.org) und die Zeitstempel. Das Skript scripts/nachbau.py baut ein veröffentlichtes Image nach und vergleicht; die CI tut das nach jedem Release und jede Woche und baut den Entwicklungsstand zweimal auf getrennten Rechnern."
+nachweise = ["sicherheit/README.md", "scripts/nachbau.py", ".github/workflows/nachbau.yml", ".github/workflows/release.yml", "deploy/images/debian-pakete.sh", "mandari/Dockerfile", "ingestor/Dockerfile"]
 
 [[anforderung]]
 id = "DEV.4.8"
