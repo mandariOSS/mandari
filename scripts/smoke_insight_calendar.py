@@ -104,7 +104,8 @@ def meeting(num, org, when, cancelled=False, b=None):
 jan = timezone.make_aware(timezone.datetime(year, 1, 12, 17, 0))
 m1 = meeting(1, rat, jan)
 m2 = meeting(2, rat, timezone.make_aware(timezone.datetime(year, 3, 9, 17, 0)))
-m3 = meeting(3, rat, timezone.make_aware(timezone.datetime(year, 6, 15, 17, 0)), cancelled=True)
+# Ende Januar: Das Kalender-Abo reicht 400 Tage voraus, Anfang Januar also nur bis in den Februar des Folgejahres
+m3 = meeting(3, rat, timezone.make_aware(timezone.datetime(year, 1, 26, 17, 0)), cancelled=True)
 m4 = meeting(4, bau, timezone.make_aware(timezone.datetime(year, 2, 3, 16, 30)))
 m5 = meeting(5, None, timezone.make_aware(timezone.datetime(year, 5, 20, 18, 0)))
 m_prev = meeting(6, rat, timezone.make_aware(timezone.datetime(year - 1, 11, 5, 17, 0)))
