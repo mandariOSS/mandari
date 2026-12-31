@@ -66,11 +66,8 @@
   },
   "am_katalog_vorbei": {
     "apps/session/models.py": 1,
-    "apps/session/services/cosign_service.py": 1,
     "apps/session/services/delegation_service.py": 4,
-    "apps/session/services/four_eyes_service.py": 2,
-    "apps/session/services/leitstelle_service.py": 1,
-    "apps/session/services/paper_mail.py": 1,
-    "apps/session/services/staff_recipients.py": 1
+    "apps/session/services/four_eyes_service.py": 1,
+    "apps/session/services/leitstelle_service.py": 1
   }
 }

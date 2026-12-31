@@ -96,7 +96,7 @@ def _cache() -> Iterator[None]:
 
 @pytest.fixture
 def tenant() -> SessionTenant:
-    return cast(SessionTenant, SessionTenant.objects.create(name="Samtgemeinde", slug="samtgemeinde"))
+    return SessionTenant.objects.create(name="Samtgemeinde", slug="samtgemeinde")
 
 
 @pytest.fixture
@@ -109,7 +109,7 @@ def _person(tenant: SessionTenant, rechte: tuple[str, ...], art: str, kennung: A
     konto = SessionUser.objects.create(user=cast(Any, UserFactory)(), tenant=tenant)
     konto.roles.add(_rolle(tenant, "uebersicht.sehen", *ueberall))
     zuweisungen.zuweisen(konto, _rolle(tenant, *rechte), bereich_art=art, bereich_kennung=kennung)
-    return cast(SessionUser, SessionUser.objects.get(pk=konto.pk))
+    return SessionUser.objects.get(pk=konto.pk)
 
 
 @pytest.fixture
@@ -386,10 +386,7 @@ class TestStationen:
         self, tenant: SessionTenant, a: dict[str, Any], bauamt: SessionUser
     ) -> None:
         def antrag(titel: str, amt: str) -> SessionApplication:
-            return cast(
-                SessionApplication,
-                SessionApplication.objects.create(tenant=tenant, title=titel, lead_department=a[amt]),
-            )
+            return SessionApplication.objects.create(tenant=tenant, title=titel, lead_department=a[amt])
 
         eigener, beteiligt, fremder = (
             antrag("Eigen", "bauamt"),
@@ -413,15 +410,12 @@ class TestStationen:
         """Das Recht am Antrag öffnet den Weg; ob die neue Vorlage im Bereich liegt, entscheidet der Befehl."""
 
         def antrag(amt: str) -> SessionApplication:
-            return cast(
-                SessionApplication,
-                SessionApplication.objects.create(
-                    tenant=tenant,
-                    title="Radweg",
-                    status="accepted",
-                    lead_department=a[amt],
-                    target_organization=a["sg_rat"],
-                ),
+            return SessionApplication.objects.create(
+                tenant=tenant,
+                title="Radweg",
+                status="accepted",
+                lead_department=a[amt],
+                target_organization=a["sg_rat"],
             )
 
         eigener, fremder = antrag("bauamt"), antrag("hauptamt")
@@ -452,11 +446,11 @@ class TestStartUndSuche:
         for name in ("mg_oe", "sg_oe"):
             SessionProtocol.objects.create(meeting=a[name], content=f"<p>Suchwort {name}</p>")
 
-        def treffer(konto: SessionUser, wort: str) -> dict[str, list[str]]:
+        def treffer(konto: SessionUser, wort: str) -> dict[str, list[Any]]:
             client = Client()
             client.force_login(konto.user)
             url = reverse("session:search", args=[tenant.slug])
-            return cast(dict[str, list[str]], client.get(url, {"q": wort}).context["results"])
+            return cast(dict[str, list[Any]], client.get(url, {"q": wort}).context["results"])
 
         assert [x.title for x in treffer(bauamt, "Suchwort")["applications"]] == ["Suchwort bauamt"]
         assert [x.pk for x in treffer(bauamt, "-OE")["papers"]] == [a["v_bau_oe"].pk]
@@ -619,7 +613,7 @@ def test_jeder_befehl_mit_bereichsrecht_ist_eingeordnet() -> None:
 
 def test_bezugswege_fuehren_zu_feldern_der_modelle() -> None:
     for name, feld in _BEZUGSWEGE.items():
-        ziel = django_apps.get_model("session", name)._meta.get_field(feld).related_model.__name__  # type: ignore[union-attr]
+        ziel = django_apps.get_model("session", name)._meta.get_field(feld).related_model.__name__
         assert ziel in BEZUGSARTEN or ziel in _BEZUGSWEGE, (name, feld, ziel)
     assert {art for arten in BEZUGSARTEN.values() for art in arten} <= set(BEREICHSARTEN)
 

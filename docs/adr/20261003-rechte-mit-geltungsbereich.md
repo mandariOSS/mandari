@@ -192,6 +192,23 @@ zunächst in Session, umgestellt ohne Verhaltensänderung.
   deaktiviert, reaktiviert oder gelöscht, mit erteilten und entzogenen Einzelrechten, ohne Namen der Rolle oder von
   Personen.
 
+**Schreibrechte (#773)**
+
+- Ein Recht mit Geltungsbereich gilt erst an einem geladenen Objekt: `Zugriff.an(objekt)` „verortet“ den Zugriff der
+  Anfrage. Seine Rechtemenge enthält danach auch, was dort über einen Geltungsbereich gilt, und nur Rechte der passenden
+  Objektart. Prüfungen in Seiten, Vorlagen und Befehlen bleiben `recht in rechte`.
+- Befehle und Seiten melden sich dafür an (`befehl(im_bereich=True)`, `im_bereich = AM_OBJEKT` oder `LISTE`). Wer das
+  vergisst, verlangt das Recht im ganzen Mandanten; ein Befehl, der kein Objekt geprüft hat, wird abgelehnt. Ein Test
+  hält fest, dass jede Seite und jeder Befehl mit einem solchen Recht angemeldet oder begründet ausgenommen ist
+  (Ablage, Berichte).
+- Am Ende eines Befehls wird jedes berührte Objekt mit seinem gespeicherten Stand noch einmal geprüft. So verlässt kein
+  Objekt den Geltungsbereich, und keines kommt von außen hinein. Neue Gremien einer gemeinsamen Sitzung müssen selbst im
+  Geltungsbereich liegen.
+- Stationen (Mitzeichnung, Geschäftsgang) geben ihrem Amt das Leserecht an der Vorlage oder am Antrag und das
+  Mitzeichnen an der eigenen Station, sonst nichts.
+- Befristete Zuweisungen für den ganzen Mandanten zählen in ihrem Zeitraum wie eine Rolle. Wer Rechte vergibt, tut das
+  weiterhin nur aus dauerhaften eigenen Rollen; Vertretungen geben nur Rechte weiter, die im ganzen Mandanten gelten.
+
 **Protokoll und Auskunft**
 
 - Jede Zuweisung, jedes abgeleitete Recht (Beginn und Ende) und jede Vertretung steht mit Anlass in der
@@ -229,8 +246,8 @@ zunächst in Session, umgestellt ohne Verhaltensänderung.
 
 - Bis zum Entfernen der Häkchen gibt es zwei Darstellungen derselben Rollenrechte (Häkchen und Katalog) und
   eine Spiegelung `SessionUser.roles` ↔ Zuweisung, die nachgeführt werden muss.
-- Bis zur Umstellung der Prüfstellen (#773) wirken befristete Zuweisungen und Zuweisungen mit Geltungsbereich
-  nur im Zugriffskontext, noch nicht in Oberfläche und API.
+- Jede neue Seite und jeder neue Befehl muss sagen, wie er mit Geltungsbereichen umgeht; Auswertungen über alle Ämter
+  und Gremien bleiben dem Recht im ganzen Mandanten vorbehalten.
 - Die Datenbankregeln für das Mitlöschen stehen außerhalb der Django-Felddefinition; ändert eine spätere
   Migration diese Fremdschlüssel, muss sie die Regeln neu setzen (der PostgreSQL-Test schlägt sonst fehl).
 

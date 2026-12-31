@@ -64,7 +64,7 @@ def _konto(tenant: SessionTenant, *rollen: SessionRole) -> SessionUser:
 
 
 def _antrag(tenant: SessionTenant) -> SessionApplication:
-    return cast(SessionApplication, SessionApplication.objects.create(tenant=tenant, title="Radweg am Hafen"))
+    return SessionApplication.objects.create(tenant=tenant, title="Radweg am Hafen")
 
 
 def _zuweisen(konto: SessionUser, rolle: SessionRole, amt: SessionOrganization, **mehr: Any) -> SessionRoleAssignment:
