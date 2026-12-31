@@ -85,6 +85,11 @@ class SessionConfig(AppConfig):
 
         echtzeit.register()
 
+        # Entzogene Rechte wirken in offenen Seiten sofort (Issue #1883)
+        from .rechte import entzug
+
+        entzug.register()
+
         # Befehle der Befehlsschicht (Issue #1588): Mandantenbereich der Schnittstelle und Befehle von Session
         from .befehle import register as befehle_anmelden
 

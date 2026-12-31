@@ -31,6 +31,8 @@ nach der Prüffrist (``sitzung``, Gruppe des Kontos, Issue #1885). Ist die Verbi
 gescheitert), prüft sie die Sitzung vor jeder Zustellung, bis das Eintragen beim nächsten Abo gelingt. Geht nur die
 Nachricht beim Sitzungsende verloren, greift die Prüffrist: Später als ``NEU_PRUEFEN`` Sekunden nach dem Ende erreicht
 eine beendete Sitzung nichts mehr.
+Verliert das Konto Rechte (Mitgliedschaft, Rolle, Organisation gesperrt), prüft die Verbindung Themen und Anwesenheit
+ebenso sofort neu (``echtzeit_rechte``, Issue #1883) und bleibt für die übrigen Themen des Kontos offen.
 Scheitert dabei die Kanalschicht (Gruppen ein- oder austragen), bleibt die Verbindung offen: Die Abos folgen trotzdem den
 Rechten (Hinweise filtert der Consumer selbst), die Prüfung gilt als unvollständig und wiederholt sich mit der nächsten
 Nachricht der Seite, bis dahin gibt es keine Anwesenheit. Den Abgleich mit ``seit`` holt der Consumer je Thema nach,
@@ -51,6 +53,7 @@ ihn neu. Hinweise und Seite arbeiten wie zuvor.
 from __future__ import annotations
 
 import logging
+import math
 import re
 import time
 from typing import Any, Final
@@ -282,6 +285,16 @@ class EchtzeitConsumer(AsyncJsonWebsocketConsumer):  # type: ignore[misc]  # cha
         if self.konto is None or await database_sync_to_async(self._sitzung_gilt)():
             return
         await self._sitzung_beendet()
+
+    async def echtzeit_rechte(self, event: dict[str, Any]) -> None:
+        """
+        Rechte des Kontos geändert (aus einer Organisation entfernt, Rolle entzogen, Issue #1883): Themen und Anwesenheit
+        sofort neu prüfen statt erst nach ``NEU_PRUEFEN`` Sekunden. Was wegfällt, erfährt die Seite mit ``abonniert``.
+        """
+        if self.konto is None:
+            return
+        self._geprueft_um = self._kreis_geprueft_um = -math.inf
+        await self._noch_erlaubt()
 
     # -- Anwesenheit -----------------------------------------------------------------------------------------------
 

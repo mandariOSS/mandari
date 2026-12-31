@@ -716,6 +716,54 @@ def test_sitzungsende_ueberlebt_ausfall_der_kanalschicht(monkeypatch: pytest.Mon
 
 
 @pytest.mark.django_db(transaction=True)
+def test_entzogenes_recht_wirkt_sofort_und_die_uebrigen_themen_bleiben(freigaben: dict[str, Any]) -> None:
+    """Aus einer Organisation entfernt (Issue #1883): innerhalb der Prüffrist, ohne Hinweis und ohne neues Abo."""
+    konto: Any = cast(Any, factories).UserFactory()
+    bleibt = uuid.uuid4()
+    freigaben["erlaubt"] = {ERLAUBT, bleibt}
+    thema, weiteres = f"{ART}.{ERLAUBT}", f"{ART}.{bleibt}"
+
+    async def lauf() -> list[dict[str, Any]]:
+        kommunikator = await _verbinden(konto)
+        await kommunikator.send_json_to({"type": "abonnieren", "themen": [thema, weiteres]})
+        await kommunikator.receive_json_from()
+        freigaben["erlaubt"] = {bleibt}
+        await get_channel_layer().group_send(sitzung.konto_gruppe(konto.pk), dict(sitzung.RECHTE))
+        erhalten = [await kommunikator.receive_json_from()]
+        await _hinweis(thema)
+        assert await kommunikator.receive_nothing(timeout=0.2), "das entzogene Thema schweigt"
+        await _hinweis(weiteres)
+        erhalten.append(await kommunikator.receive_json_from())
+        await kommunikator.disconnect()
+        return erhalten
+
+    assert asyncio.run(lauf()) == [
+        {"type": "abonniert", "themen": [weiteres], "abgelehnt": [thema]},
+        {"type": "geaendert", "thema": weiteres},
+    ]
+
+
+@pytest.mark.django_db
+def test_rechte_geaendert_meldet_je_konto_einmal_nach_dem_commit(
+    monkeypatch: pytest.MonkeyPatch, django_capture_on_commit_callbacks: Any
+) -> None:
+    gesendet: list[tuple[str, Any]] = []
+
+    def merken(gruppe: str, ereignis: Any) -> bool:
+        gesendet.append((gruppe, ereignis))
+        return True
+
+    monkeypatch.setattr(sitzung, "senden", merken)
+    anna, bert = uuid.uuid4(), uuid.uuid4()
+
+    with django_capture_on_commit_callbacks(execute=True):
+        sitzung.rechte_geaendert([anna, bert, str(anna), None])
+        assert gesendet == [], "erst nach dem Commit"
+
+    assert gesendet == [(gruppe, sitzung.RECHTE) for gruppe in sorted(map(sitzung.konto_gruppe, (anna, bert)))]
+
+
+@pytest.mark.django_db(transaction=True)
 def test_zu_viele_nachrichten_schliessen() -> None:
     konto: Any = cast(Any, factories).UserFactory()
 

@@ -33,6 +33,7 @@ from django.db.models import Q
 from django.db.models.deletion import Collector
 from django.utils import timezone
 
+from apps.common.echtzeit import rechte_geaendert
 from apps.common.feldverschluesselung import mit_adresse
 
 from .models import Membership, Organization, UserInvitation
@@ -257,6 +258,8 @@ def abgelaufene_sperren(jetzt: datetime | None = None) -> list[Organization]:
     for org in faellig:
         org.is_active = False
         logger.info("Demo %s abgelaufen (Ende %s), Organisation gesperrt", org.slug, org.demo_endet_am)
+    # ``update`` löst kein Signal aus: offene Seiten der Mitglieder prüfen ihre Rechte trotzdem sofort neu (Issue #1883)
+    rechte_geaendert(Membership.objects.filter(organization__in=faellig).values_list("user_id", flat=True))
     return faellig
 
 
