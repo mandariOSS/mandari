@@ -92,6 +92,7 @@ prepare_database(PROJECT_DIR)
 from apps.accounts.models import User  # noqa: E402
 from apps.common.demo_daten import DEMO_ORG_SLUG, DEMO_SESSION_SLUG  # noqa: E402
 from apps.session.models import (  # noqa: E402
+    SessionApplication,
     SessionFile,
     SessionGesamtexport,
     SessionPaper,
@@ -101,6 +102,7 @@ from apps.session.models import (  # noqa: E402
 )
 from apps.session.services import file_version_service  # noqa: E402
 from apps.tenants.models import Membership, Organization, Role  # noqa: E402
+from apps.work.motions.models import Motion  # noqa: E402
 from apps.work.organization.models import DataExport, Gesamtexport  # noqa: E402
 from apps.work.ris.selectors import DECIDED_RESULTS  # noqa: E402
 
@@ -199,8 +201,39 @@ def _anlage_in_b() -> None:
     )
 
 
+def _antwort_in_b() -> None:
+    """Ein Antrag der Fraktion B, den ihre Verwaltung mit einem Dokument beantwortet hat (Issue #1769)."""
+    antrag = SessionApplication.objects.create(
+        tenant=tenant_b,
+        title="Antrag aus B",
+        justification="Begründung aus B",
+        resolution_proposal="Beschluss aus B",
+        submitting_organization=org_b,
+        status=SessionApplication.ANSWERED,
+    )
+    datei = SimpleUploadedFile("antwort.txt", b"Antwort an B", content_type="text/plain")
+    file_version_service.attach_upload(
+        SessionFile(
+            tenant=tenant_b,
+            name=datei.name,
+            mime_type="text/plain",
+            size=datei.size,
+            is_public=False,
+            application=antrag,
+        ),
+        datei,
+        user=SessionUser.objects.get(user=admin_b, tenant=tenant_b),
+    )
+    SessionApplication.objects.filter(pk=antrag.pk).update(answer_file=antrag.files.get())
+    # Der Lauf nimmt die ersten Dokumente der Fraktion in der Reihenfolge des Modells
+    dokument = Motion.objects.filter(organization=org_b).first()
+    assert dokument is not None, "Die Demo hat kein Dokument"
+    Motion.objects.filter(pk=dokument.pk).update(session_application=antrag)
+
+
 _fertige_exporte()
 _anlage_in_b()
+_antwort_in_b()
 
 org_a = Organization.objects.create(name="Prüffraktion A", slug="pruef-fraktion-a")
 tenant_a = SessionTenant.objects.create(name="Prüfstadt A", slug="pruef-stadt-a")
@@ -293,6 +326,10 @@ for bereich in BEREICHE:
 # =============================================================================
 #: Parameter mit fester Auswahl statt Objekt (Art eines Schreibens): Ein gültiger Wert genügt
 FESTE_WERTE: dict[str, dict[str, str]] = {"session": {"art": "einladung"}, "work": {}}
+#: Dasselbe für eine einzelne Route, wenn der Name anderswo etwas anderes meint (Schritt im Geschäftsgang)
+FESTE_WERTE_ROUTE: dict[str, dict[str, str]] = {
+    "session/<slug:tenant_slug>/applications/<uuid:application_id>/workflow/<slug:action>/": {"action": "answer"},
+}
 
 
 @dataclass
@@ -303,11 +340,15 @@ class Route:
     parameter: list[tuple[str, str]]
 
     @property
+    def feste_werte(self) -> dict[str, str]:
+        return FESTE_WERTE[self.bereich] | FESTE_WERTE_ROUTE.get(self.muster, {})
+
+    @property
     def objekt_parameter(self) -> list[str]:
         return [name for typ, name in self.parameter if typ == "uuid"]
 
     def url(self, werte: dict[str, str]) -> str:
-        alle = {**FESTE_WERTE[self.bereich], **werte}
+        alle = {**self.feste_werte, **werte}
         return "/" + PARAMETER.sub(lambda m: alle[m.group(2)], self.muster)
 
 
@@ -521,9 +562,7 @@ def _praefix(route: Route) -> str:
 for route in itertools.chain(ROUTEN, NACHHOLEN):
     slug_name = BEREICHE[route.bereich][0]
     andere = [
-        name
-        for typ, name in route.parameter
-        if typ != "uuid" and name != slug_name and name not in FESTE_WERTE[route.bereich]
+        name for typ, name in route.parameter if typ != "uuid" and name != slug_name and name not in route.feste_werte
     ]
     if andere:
         # Parameter ohne Objektbezug (Format, Aktion, Token) und ohne festen Wert: bisher nicht befüllbar

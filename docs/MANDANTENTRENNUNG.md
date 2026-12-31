@@ -59,7 +59,9 @@ Meldet der Lauf `neue Route ohne Prüfung`, findet er kein passendes Objekt aus 
    `FactionMeeting`). Passt er nicht, ordnet `ALIASE` im Skript ihn zu.
 2. **Demo-Daten:** Die Demo hat kein Objekt dieser Art. Dann gehört eines in `setup_demo_environment` bzw.
    `setup_demo_work` oder `setup_demo_session`; davon profitieren auch Demo und Vorführung.
-3. **Weitere Parameter** (Format, Aktion, Token) kann der Lauf noch nicht befüllen.
+3. **Weitere Parameter:** Reicht ein gültiger Wert (Art eines Schreibens, Schritt im Ablauf), steht er in
+   `FESTE_WERTE` oder für eine einzelne Route in `FESTE_WERTE_ROUTE`. Andere (Format, Token) kann der Lauf noch nicht
+   befüllen.
 
 Erst wenn nichts davon geht, kommt die Route in `scripts/smoke_mandantentrennung_offen.txt`, mit Begründung im Pull
 Request. Die Liste soll nur kürzer werden: Wird eine Route dort prüfbar, meldet der Lauf das, und der Eintrag fällt
