@@ -3184,7 +3184,7 @@
             {
               "component-uuid": "4c47e9a5-2020-52e6-ad39-09f44db6f1fa",
               "uuid": "8ce1f0be-b049-54b2-9b0d-989f1345d8ec",
-              "description": "Neue Abhängigkeiten und Werkzeuge kommen nur über einen geprüften Pull Request; Vorschläge von Dependabot führt ein Maintainer zusammen.",
+              "description": "Neue Abhängigkeiten und Werkzeuge kommen nur über einen geprüften Pull Request; auch jede neue Hauptversion führt ein Maintainer zusammen. Für kleine Updates bereits freigegebener Pakete (minor, patch) gilt eine allgemeine Freigabe: Sie gehen nach fünf Tagen Wartezeit und grüner CI über die Merge-Queue.",
               "implementation-status": {
                 "state": "implemented"
               },
@@ -3195,6 +3195,10 @@
                 },
                 {
                   "href": "https://github.com/mandariOSS/mandari/blob/main/.github/dependabot.yml",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/.github/workflows/dependabot-automerge.yml",
                   "rel": "evidence"
                 }
               ]
@@ -4180,13 +4184,17 @@
             {
               "component-uuid": "4c47e9a5-2020-52e6-ad39-09f44db6f1fa",
               "uuid": "f67d49e0-3a2e-57f5-b6af-7bc0d191071f",
-              "description": "Wartungsänderungen (Updates von Abhängigkeiten und Basis-Images) führt ein Maintainer nach bestandener CI zusammen.",
+              "description": "Die Projektleitung legt fest, welche Wartungsänderungen freigegeben sind: Kleine Updates von Abhängigkeiten und neue Digests der Basis-Images gehen nach bestandener CI automatisch nach dev, Hauptversionen und Änderungen an der CI führt ein Maintainer zusammen. Jedes Release gibt die Projektleitung einzeln frei.",
               "implementation-status": {
                 "state": "implemented"
               },
               "links": [
                 {
                   "href": "https://github.com/mandariOSS/mandari/blob/main/.github/dependabot.yml",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/.github/workflows/dependabot-automerge.yml",
                   "rel": "evidence"
                 },
                 {

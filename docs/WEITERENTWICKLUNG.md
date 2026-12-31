@@ -142,6 +142,21 @@ Innerhalb einer Stufe: Begonnenes vor Neuem; bei gleichem Nutzen das Kleinere zu
 5. **Auslieferung** mit dem nächsten Release-PR `dev` → `main`; das Issue schließt, sobald der
    Stand auf `main` ankommt.
 
+### Updates von Abhängigkeiten
+
+Dependabot stellt sie wöchentlich gegen `dev` (Actions monatlich), Regeln in
+[`.github/dependabot.yml`](../.github/dependabot.yml). Neue Versionen liegen vorher fünf Tage.
+
+| Update | Weg |
+|---|---|
+| minor und patch, neue Digests der Basis-Images | gehen nach grüner CI von selbst über die Merge-Queue nach `dev` ([Workflow](../.github/workflows/dependabot-automerge.yml)) |
+| Hauptversion | Maintainer liest die Release Notes, passt den Code an und führt zusammen |
+| GitHub Actions | Maintainer führt zusammen |
+| Sicherheitsupdate | Dependabot stellt es immer gegen `main`. Die Korrektur kommt über einen eigenen Pull Request gegen `dev`, der von Dependabot wird geschlossen; Fristen in der [Release-Politik](RELEASE_POLITIK.md) |
+
+Ist die CI bei einem kleinen Update rot, bleibt der Pull Request offen und wird wie jede rote
+Prüfung behandelt. In Produktion kommt ein Update erst mit dem nächsten Release.
+
 ## 8. Wann ist etwas fertig
 
 - Akzeptanzkriterien erfüllt, Tests ergänzt, CI grün, über die Merge-Queue in `dev`.

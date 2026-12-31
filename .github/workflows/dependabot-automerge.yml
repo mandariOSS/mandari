@@ -1,0 +1,46 @@
+# Kleine Updates von Dependabot ohne Handgriff nach dev (Issue #2072)
+#
+# Schaltet für Pull Requests von Dependabot gegen dev das automatische Zusammenführen ein. Zusammengeführt
+# wird erst, wenn die Pflichtprüfung „CI-Ergebnis“ grün ist, und wie jeder andere Pull Request über die
+# Merge-Queue. Ausgeliefert wird damit nichts: Produktion bekommt den Stand erst mit dem nächsten Release.
+#
+# Automatisch: minor und patch, dazu neue Digests der Basis-Images (gleicher Tag, neue Prüfsumme).
+# Von Hand: Hauptversionen, GitHub Actions (das Token darf keine Workflows ändern) und alles gegen main.
+name: Dependabot zusammenführen
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+    branches: [dev]
+
+permissions: {}
+
+concurrency:
+  group: dependabot-automerge-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  vormerken:
+    name: Zusammenführen vormerken
+    # Beides muss stimmen: Der Pull Request stammt von Dependabot, und der letzte Push auch
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.actor == 'dependabot[bot]' # zizmor: ignore[bot-conditions]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write        # automatisches Zusammenführen einschalten
+      pull-requests: write
+    steps:
+      # Liest die Angaben aus dem signierten Commit von Dependabot; checkt den Stand nicht aus
+      - name: Art des Updates lesen
+        id: update
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+      - name: Nach grüner CI zusammenführen
+        if: >-
+          steps.update.outputs.package-ecosystem != 'github_actions' &&
+          (steps.update.outputs.update-type == 'version-update:semver-minor' ||
+          steps.update.outputs.update-type == 'version-update:semver-patch' ||
+          (steps.update.outputs.package-ecosystem == 'docker' && steps.update.outputs.update-type == ''))
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: gh pr merge "$PR_URL" --auto

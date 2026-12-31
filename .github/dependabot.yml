@@ -10,6 +10,13 @@
 # verschiedene Wochentage. Sicherheitsupdates kommen weiterhin sofort, aber
 # ebenfalls je Ökosystem gebündelt.
 #
+# Zusammenführen: Minor- und Patch-Updates gehen nach grüner CI von selbst nach dev
+# (.github/workflows/dependabot-automerge.yml, #2072). Hauptversionen und Actions führt ein Maintainer
+# zusammen. `cooldown` lässt neue Versionen fünf Tage liegen: Manipulierte Pakete fallen meist in den
+# ersten Tagen auf. Für Sicherheitsupdates und Basis-Images gilt die Wartezeit nicht.
+# Sicherheitsupdates stellt Dependabot immer gegen den Standardzweig main, `target-branch` wirkt dort
+# nicht; die Korrektur kommt von Hand über dev.
+#
 # Python (/mandari und /ingestor): Ökosystem `uv`. Die direkten Abhängigkeiten stehen in
 # pyproject.toml, die gesperrten Versionen in uv.lock; Dependabot pflegt beide Dateien im
 # selben PR. Image und CI installieren ausschließlich aus uv.lock, ein Dependabot-PR prüft
@@ -33,6 +40,8 @@ updates:
       day: monday
       time: "05:00"
       timezone: Europe/Berlin
+    cooldown:
+      default-days: 5
     groups:
       django:
         patterns: ["django*"]
@@ -84,6 +93,8 @@ updates:
       day: tuesday
       time: "05:00"
       timezone: Europe/Berlin
+    cooldown:
+      default-days: 5
     groups:
       # SQLAlchemy kommt als eigener PR (Dependabot ordnet ein Paket der ersten passenden Gruppe zu):
       # Minor-Versionen ändern Verhalten (2.1: greenlet nur noch über das Extra) und werden vor der
@@ -104,6 +115,8 @@ updates:
       day: wednesday
       time: "05:00"
       timezone: Europe/Berlin
+    cooldown:
+      default-days: 5
     groups:
       npm-minor-und-patch:
         update-types: [minor, patch]
@@ -121,6 +134,8 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 5
     # Actions sind auf Major-Tags gepinnt, Updates sind also fast immer Majors
     groups:
       actions:
@@ -142,6 +157,7 @@ updates:
     schedule:
       interval: weekly
       day: tuesday
+    # Ohne Wartezeit: Neue Digests der Basis-Images sind Sicherheitsupdates der Distribution
     groups:
       docker:
         patterns: ["*"]
