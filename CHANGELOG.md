@@ -93,6 +93,7 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 - KI-Zusammenfassungen, zweiter Versuch (#2028): Verwirft die Prüfung einen Text nach dem Klick auf „Zusammenfassen“, bekommt das Modell den Grund und schreibt ihn einmal neu. Bisher erschien sofort eine Fehlermeldung. Mit Hetzner Inference liefert das Modell die Antwort jetzt in einem festen Format.
 
 ### Behoben
+- Work, „Was ist neu?“ (#1463): Läuft eine Version schon vor ihrem Release-Tag, blieb der Punkt neben der Versionsnummer bis dahin stehen, auch nach dem Öffnen der Seite. Er verschwindet jetzt sofort.
 - Session, Sitzungsgelder: Wer abrechnet, aber keine nichtöffentlichen Sitzungen sehen darf, bekam in der Liste, im CSV-Export und unter „Posten hinzufügen“ statt des Sitzungsnamens eine unlesbare Zeichenkette (seit 0.15.0). Jetzt steht dort der Name, bei nichtöffentlichen Sitzungen wie vorgesehen die neutrale Bezeichnung.
 - Sicherheitsplan nach Grundschutz++ (#1942): Die Kennungen in `SystemSecurityPlan.json` heißen jetzt wie im BSI-Katalog (`DEV.1.1` statt `Grundschutz_DEV.1.1`). openCode fand mit der Vorsilbe keine Anforderung und wertete den Plan deshalb als vollständig erfüllt.
 - Alle Bereiche, Auswahlknöpfe: Solange nichts gewählt war, sahen alle Antworten einer Frage ausgewählt aus, etwa „Angenommen“ und „Abgelehnt“ nach einer Abstimmung im Cockpit. Jetzt ist ohne Auswahl keine gefüllt (#944).

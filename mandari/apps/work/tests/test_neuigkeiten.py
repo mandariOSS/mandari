@@ -11,12 +11,14 @@ from __future__ import annotations
 
 import re
 from dataclasses import replace
+from datetime import timedelta
 from html import unescape
 from pathlib import Path
 from typing import Any, cast
 
 import pytest
 from django.urls import reverse
+from django.utils import timezone
 
 from apps.common.tests import factories
 from apps.common.tests.versionstage import pruefe_jede_version_hat_einen_eintrag, pruefe_tag_je_version
@@ -251,6 +253,20 @@ def test_punkt_kommt_mit_einem_neuen_eintrag_wieder(
     monkeypatch.setattr(neuigkeiten, "neuigkeiten", lambda: (*bisher, neu))
 
     assert _hat_punkt(kunde.get(_start(org)).content.decode()), "auch ein weiterer Eintrag am selben Tag zählt"
+
+
+def test_punkt_verschwindet_auch_vor_dem_release_tag(
+    org: Any, person: Any, client_for: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Zwischen Deploy und Release-Tag liegt der Tag der neuesten Version in der Zukunft; gelesen ist sie trotzdem."""
+    bisher = neuigkeiten.neuigkeiten()
+    kommt = replace(bisher[0], datum=timezone.localdate() + timedelta(days=5), titel="Kommt mit dem Release.")
+    monkeypatch.setattr(neuigkeiten, "neuigkeiten", lambda: (kommt, *bisher))
+    kunde = client_for(person.user)
+
+    assert _hat_punkt(kunde.get(_start(org)).content.decode())
+    assert not _hat_punkt(kunde.get(_seite(org)).content.decode())
+    assert not _hat_punkt(kunde.get(_start(org)).content.decode())
 
 
 def test_seite_schreibt_nur_wenn_sich_der_stand_aendert(

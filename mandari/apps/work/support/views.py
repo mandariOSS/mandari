@@ -90,7 +90,11 @@ class NeuigkeitenView(WorkViewMixin, TemplateView):
         context = super().get_context_data(**kwargs)
         context["versionen"] = neuigkeiten.versionen()
         if neuigkeiten.ungesehen(self.request.user):
-            ausfuehren(self.request, NEUIGKEITEN_GESEHEN, {"until": timezone.localdate().isoformat()})
+            # Die Seite zeigt auch den jüngsten Eintrag. Läuft eine Version schon vor ihrem Release-Tag, liegt er in der
+            # Zukunft; mit dem heutigen Tag bliebe der Punkt bis dahin stehen.
+            heute = timezone.localdate()
+            gesehen_bis = max(heute, neuigkeiten.juengster_tag() or heute)
+            ausfuehren(self.request, NEUIGKEITEN_GESEHEN, {"until": gesehen_bis.isoformat()})
             # Der Punkt in der Seitenleiste entfällt schon auf dieser Seite (der Kontextprozessor liest beim Zeichnen)
             self.request.user.refresh_from_db(fields=["settings"])
         return context
