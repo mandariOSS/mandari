@@ -151,6 +151,19 @@ Innerhalb einer Stufe: Begonnenes vor Neuem; bei gleichem Nutzen das Kleinere zu
   Bedienung, Betrieb oder eine Schnittstelle ändert.
 - In Produktion; ein Schalter ist an oder bewusst als Option dokumentiert.
 
+**Fuzzing.** Der Workflow [`Fuzzing`](../.github/workflows/fuzzing.yml) gibt jede Nacht Zufallsdaten in alle Stellen,
+die fremde Eingaben lesen (`ingestor/tests_fuzz`, `mandari/tests_fuzz`), und bei Pull Requests, die eine davon ändern.
+Er ist keine Pflichtprüfung, weil er auch ältere Fehler findet. Ein Fund wird wie eine rote Prüfung behandelt: Das
+Protokoll nennt die kleinste auslösende Eingabe; sie kommt als fester Test in die CI
+(`ingestor/tests/test_unerwartete_felder.py`, `mandari/apps/common/tests/test_fuzzing_funde.py`), dann wird der Leser
+behoben. Wer einen neuen Leser für fremde Dateien oder Antworten schreibt, ergänzt dort eine Prüfung. Lokal, mit den
+Abhängigkeiten aus `uv sync --frozen --extra dev`:
+
+```bash
+cd ingestor && FUZZ_BEISPIELE=500 uv run pytest tests_fuzz
+cd mandari && MANDARI_FUZZ=1 FUZZ_BEISPIELE=500 uv run pytest tests_fuzz
+```
+
 ## 9. Rückportierung in Pflegelinien
 
 **Gilt nur noch bis 31.01.2027.** Pflegeversionen gibt es nicht mehr, neue Pflegelinien entstehen

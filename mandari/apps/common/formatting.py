@@ -10,7 +10,7 @@ dieselbe bleiben.
 import re
 from collections.abc import Iterable
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 #: Monatsnamen, Index = Monatsnummer (Index 0 bleibt leer)
@@ -66,7 +66,7 @@ def parse_money(value: Any) -> Decimal | None:
 
     Deutsch mit Tausenderpunkt („1.000“, „1.000,50“) wie im Platzhalter „300,00“, dazu „300.50“.
     Mehr als zwei Nachkommastellen, Exponenten („1e3“) und Vorzeichen gelten als ungültig – nichts wird
-    stillschweigend gerundet.
+    stillschweigend gerundet. Ungültig ist auch eine Zahl mit mehr Stellen, als ``Decimal`` genau rechnet.
     """
     text = "".join(str(value or "").replace("€", "").split())
     if _MONEY_GROUPED.match(text):
@@ -75,7 +75,10 @@ def parse_money(value: Any) -> Decimal | None:
         text = text.replace(",", ".")
     else:
         return None
-    return Decimal(text).quantize(Decimal("0.01"))
+    try:
+        return Decimal(text).quantize(Decimal("0.01"))
+    except InvalidOperation:
+        return None
 
 
 def format_money(amount: Decimal) -> str:

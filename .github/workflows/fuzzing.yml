@@ -1,0 +1,102 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# =============================================================================
+# Fuzzing: Zufallsdaten gegen alle Stellen, die fremde Eingaben lesen (Issue #2076)
+# =============================================================================
+# Prüfungen in ingestor/tests_fuzz (Webseiten der Ratsinformationssysteme, OParl, PDF,
+# Office) und mandari/tests_fuzz (HTML-Positivlisten, Word, Tabellen, Kalender, Mails,
+# Aufgabenimport, Formularwerte); Bausteine in scripts/zufallsdaten.py.
+#
+#   - jede Nacht auf dev mit vielen Eingaben,
+#   - bei Pull Requests, die einen Leser oder die Prüfungen ändern, mit wenigen,
+#   - von Hand mit wählbarer Zahl.
+#
+# Keine Pflichtprüfung: Zufallsdaten finden auch Fehler, die der Pull Request nicht
+# eingebaut hat. Ein Fund steht mit der kleinsten auslösenden Eingabe im Protokoll und
+# wird mit einem festen Test in der CI abgesichert (docs/WEITERENTWICKLUNG.md, Abschnitt 8).
+# =============================================================================
+
+name: Fuzzing
+
+on:
+  schedule:
+    # 02:29 UTC; prüft dev, nicht den Standardzweig (siehe Checkout)
+    - cron: '29 2 * * *'
+  workflow_dispatch:
+    inputs:
+      beispiele:
+        description: 'Eingaben je Prüfung'
+        required: false
+        default: '2000'
+  pull_request:
+    branches: [dev, main]
+    paths:
+      - '.github/workflows/fuzzing.yml'
+      - 'scripts/zufallsdaten.py'
+      - 'shared/**'
+      - 'ingestor/tests_fuzz/**'
+      - 'ingestor/src/client/**'
+      - 'ingestor/src/scrapers/**'
+      - 'ingestor/src/sync/processor.py'
+      - 'mandari/tests_fuzz/**'
+      - 'mandari/apps/common/editor_html.py'
+      - 'mandari/apps/common/dokumentformate/**'
+      - 'mandari/apps/common/dokumentimport.py'
+      - 'mandari/apps/common/wordvorlage.py'
+      - 'mandari/apps/session/services/stammdaten_tabellen.py'
+      - 'mandari/apps/work/meetings/sanitize.py'
+      - 'mandari/apps/work/motions/import_text.py'
+      - 'mandari/apps/work/ris/eingang.py'
+      - 'mandari/apps/work/tasks/import_service.py'
+      - 'mandari/apps/work/termine/ics_lesen.py'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzzing-${{ github.event_name }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  fuzzing:
+    name: Fuzzing (${{ matrix.projekt }}, ${{ matrix.teil }})
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 20 || 90 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {projekt: ingestor, teil: seiten}
+          - {projekt: ingestor, teil: oparl}
+          - {projekt: ingestor, teil: dokumente}
+          - {projekt: mandari, teil: editor_html}
+          - {projekt: mandari, teil: dateien}
+          - {projekt: mandari, teil: eingaben}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'dev' || '' }}
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.14'
+
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+
+      - name: Abhängigkeiten
+        working-directory: ${{ matrix.projekt }}
+        run: uv sync --frozen --extra dev
+
+      - name: Zufallsdaten
+        working-directory: ${{ matrix.projekt }}
+        env:
+          MANDARI_FUZZ: '1'
+          TEIL: ${{ matrix.teil }}
+          FUZZ_BEISPIELE: ${{ github.event_name == 'pull_request' && '300' || inputs.beispiele || '2000' }}
+          # Ein Läufer der CI ist zeitweise deutlich langsamer; 20 s je Eingabe heißt trotzdem: blockiert
+          FUZZ_SEKUNDEN: '20'
+        run: >-
+          uv run --no-sync pytest "tests_fuzz/test_$TEIL.py" -q -p no:cacheprovider --durations=10
+          -o faulthandler_timeout=300

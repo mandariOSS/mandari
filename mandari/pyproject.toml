@@ -138,6 +138,7 @@ dev = [
     "pytest>=8.3.0",
     "pytest-django>=4.9.0",
     "pytest-cov>=6.0.0",
+    "hypothesis>=6.140",  # Fuzzing (tests_fuzz/, .github/workflows/fuzzing.yml, #2076)
     "factory-boy>=3.3.0",
     "pytest-playwright>=0.7.0",  # E2E (tests_e2e/), Browser: playwright install chromium
     "ruff==0.14.6",  # wie CI und pre-commit (Format weicht zwischen Versionen ab)
