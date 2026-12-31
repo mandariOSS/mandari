@@ -187,7 +187,7 @@ def unbekannt(tenant: Any, empfaenger: Empfaenger, bisher: Empfaenger) -> list[s
     fehlend = []
     for art, abfrage in (
         ("personen", SessionUser.objects.filter(tenant=tenant, is_active=True, user__is_active=True)),
-        ("rollen", SessionRole.objects.filter(tenant=tenant)),
+        ("rollen", SessionRole.objects.filter(tenant=tenant, is_active=True)),
         ("gremien", SessionOrganization.objects.filter(tenant=tenant, is_active=True)),
     ):
         neu: Collection[str] = getattr(empfaenger, art) - getattr(bisher, art)

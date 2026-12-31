@@ -336,13 +336,13 @@ class MeetingDetailView(SessionViewMixin, DetailView):
         # Genehmigte Niederschrift: Tagesordnung und Anwesenheit sind gesperrt – keine Bearbeitungsknöpfe
         protocol = getattr(meeting, "protocol", None)
         context["protocol_locked"] = protocol is not None and protocol.is_locked
-        context["agenda_can_edit"] = self.has_permission("edit_meetings") and not context["protocol_locked"]
+        context["agenda_can_edit"] = self.has_permission("tagesordnung.bearbeiten") and not context["protocol_locked"]
         # Tagesordnungsvorlagen des Landesprofils, z. B. konstituierende Sitzung (Issue #757) – bis zur Ladung
         planning = self.object.meeting_state in ("draft", "scheduled") and not self.object.invitation_sent_at
         context["agenda_templates"] = (
             agenda_template_service.available(self.session_tenant) if context["agenda_can_edit"] and planning else []
         )
-        context["agenda_can_retract"] = self.has_permission("edit_meetings") and context["protocol_locked"]
+        context["agenda_can_retract"] = self.has_permission("tagesordnung.bearbeiten") and context["protocol_locked"]
 
         # Lesezugriff auf Nichtöffentliches protokollieren (Issue #221): nur Objekt, nie Inhalt
         if not meeting.is_public or agenda["non_public"]:

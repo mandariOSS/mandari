@@ -53,6 +53,7 @@ FRIST_VOR_EINGANG: Final = "Die Antwortfrist liegt vor dem Eingang des Antrags."
 BLEIBT_UMGEWANDELT: Final = (
     "Der Antrag ist in eine Vorlage umgewandelt und behält diesen Status, solange die Vorlage besteht."
 )
+ZUWEISEN_OHNE_RECHT: Final = "Gremien und Amt eines Antrags festlegen darf nur, wer Anträge zuweisen darf."
 GREMIUM_UNBEKANNT: Final = "Das gewählte Gremium gibt es in diesem Mandanten nicht, oder es ist nicht aktiv."
 
 
@@ -68,6 +69,7 @@ def bearbeiten(kontext: Kontext) -> HandlerResult:
             bleibt = antrag.status == CONVERTED and status != CONVERTED
             raise CommandError.rule(BLEIBT_UMGEWANDELT if bleibt else nur_durch[status], "status")
         antrag.status = status
+    zugewiesen = _zuweisung(antrag)
     if "target_organization" in inhalt:
         antrag.target_organization = _gremium(kontext, antrag, inhalt["target_organization"])
     if "processing_notes" in inhalt:
@@ -75,6 +77,8 @@ def bearbeiten(kontext: Kontext) -> HandlerResult:
     bisher = (antrag.lead_department_id, antrag.origin_organization_id, antrag.response_due)
     termin = antrag.expected_on
     neues_amt = _geschaeftsgang(kontext, antrag)
+    if zugewiesen != _zuweisung(antrag):
+        kontext.verlange("antrag.zuweisen", ZUWEISEN_OHNE_RECHT)
     if antrag.status == EINGEGANGEN and not antrag.received_at and ("status" in inhalt or neues_amt):
         antrag.received_at = timezone.now()
         antrag.received_by = kontext.session_user
@@ -87,6 +91,11 @@ def bearbeiten(kontext: Kontext) -> HandlerResult:
     elif termin != antrag.expected_on:
         geschaeftsgang_service.melden(antrag, "expected_changed")
     return kontext.quittung(antrag, status=antrag.status)
+
+
+def _zuweisung(antrag: SessionApplication) -> tuple[Any, ...]:
+    """Wem der Antrag zugewiesen ist: beratendes Gremium, federführendes Amt, einreichendes Gremium."""
+    return antrag.target_organization_id, antrag.lead_department_id, antrag.origin_organization_id
 
 
 def _geschaeftsgang(kontext: Kontext, antrag: SessionApplication) -> bool:

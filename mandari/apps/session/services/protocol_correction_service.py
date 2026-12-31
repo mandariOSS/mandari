@@ -299,7 +299,9 @@ def propose(
         raise CorrectionError(f"Der Grund ist zu lang (höchstens {REASON_MAX} Zeichen).")
 
     # Recht und Vertretung (Vier-Augen erst bei der Bestätigung)
-    on_behalf_of = four_eyes_service.authorize(four_eyes_service.PROCESS_PROTOCOL, protocol, user, four_eyes=False)
+    on_behalf_of = four_eyes_service.authorize(
+        four_eyes_service.PROCESS_PROTOCOL, protocol, user, four_eyes=False, recht="niederschrift.berichtigen"
+    )
 
     source: Model = item if item is not None else protocol
     specs = field_specs(target, item, can_view_np=can_view_np)

@@ -84,7 +84,7 @@ class Kontext:
     command: Command
     tenant: Any
     session_user: Any
-    #: Zugriff der Person (``apps.session.rechte.pruefung``): bisherige Rechtenamen und Geltungsbereiche
+    #: Zugriff der Person (``apps.session.rechte.pruefung``): Katalogrechte, bisherige Namen und Geltungsbereiche
     rechte: frozenset[str] = field(default_factory=frozenset)
 
     @property
@@ -121,6 +121,11 @@ class Kontext:
         if objekt is None:
             raise CommandError.of(404, "nicht-gefunden", meldung)
         return objekt
+
+    def verlange(self, recht: str, meldung: str) -> None:
+        """403 mit ``meldung``, wenn der Person das Recht fehlt (für Schritte, die erst der Inhalt zeigt)."""
+        if recht not in self.rechte:
+            raise CommandError.of(403, "keine-berechtigung", meldung)
 
     def texte(self, *felder: str) -> dict[str, str]:
         """
@@ -172,7 +177,8 @@ def befehl(
     """
     Registriert eine Fachfunktion als Befehl von Session und gibt ihn für die Schnittstelle frei.
 
-    ``recht``: ein Recht oder mehrere (alle nötig) aus dem Rechtemodell von Session. ``eines_von``: Rechte, von denen
+    ``recht``: ein Recht oder mehrere (alle nötig) aus dem Rechtekatalog von Session (``tagesordnung.bearbeiten``; ein
+    bisheriger Name wie ``edit_papers`` steht für sein Leitrecht). ``eines_von``: Rechte, von denen
     mindestens eines nötig ist, wenn das genaue Recht vom Objekt abhängt (eine Anlage an einer Vorlage braucht
     „Vorlagen bearbeiten“, an einer Sitzung „Sitzungen bearbeiten“); die Fachfunktion prüft dann das genaue. Ohne
     Recht gibt es keinen Befehl; was darüber hinaus objektbezogen gilt, prüft die Fachfunktion.
@@ -224,9 +230,10 @@ def befehl(
 
 
 def _pruefe_rechte(name: str, noetig: tuple[str, ...]) -> None:
-    from apps.session.permissions import ALL_PERMISSIONS, AUDIT_PERMISSIONS
+    from apps.session.rechte import katalog
 
-    unbekannt = sorted(set(noetig) - ALL_PERMISSIONS - AUDIT_PERMISSIONS)
+    # Kennungen des Katalogs; ein bisheriger Rechtename steht für sein Leitrecht
+    unbekannt = sorted(name for name in noetig if name not in katalog.KATALOG and name not in katalog.LEITRECHTE)
     if not noetig or unbekannt:
         raise ImproperlyConfigured(f"Befehl {name}: Recht fehlt oder ist unbekannt ({', '.join(unbekannt) or '–'})")
 

@@ -4,7 +4,7 @@ Arbeitsschritt der Niederschrift im Kopfband (Issues #31, #222, #318, #944): Sta
 schreibgeschützt und Genehmigungsvermerk in einer Zeile. In Prüfung mit dem Genehmigungsrecht darunter der Schritt
 selbst: Genehmigen mit TOP der Folgesitzung oder Sitzung (bzw. ohne Genehmigungsschritt „Freigeben und
 veröffentlichen“) als Hauptaktion, sofern das Vier-Augen-Prinzip es erlaubt, daneben Zurückweisen mit Anmerkung. Nach
-der Genehmigung ein Satz zum Schreibschutz. Kontext: protocol, meeting, can_approve, locked, direct_mode, freigabe,
+der Genehmigung ein Satz zum Schreibschutz. Kontext: protocol, meeting, can_approve, can_publish, locked, direct_mode, freigabe,
 approval_items, approval_meetings.
 {% endcomment %}
 <p class="kopf-angaben" data-testid="niederschrift-stand">
@@ -13,11 +13,11 @@ approval_items, approval_meetings.
     {% if protocol.approval_note %}<span class="wrap-break-word">{{ protocol.approval_note }}</span>{% endif %}
 </p>
 
-{% if can_approve and protocol.status == 'review' %}
+{% if protocol.status == 'review' and can_approve or protocol.status == 'review' and can_publish and direct_mode %}
 <div class="mt-4 max-w-4xl space-y-3" data-testid="genehmigung">
     {% include "session/partials/four_eyes_hint.html" with decision=freigabe %}
     <div class="flex flex-wrap items-end gap-x-6 gap-y-3">
-        {% if freigabe.allowed and direct_mode %}
+        {% if freigabe.allowed and direct_mode and can_publish %}
         <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
             <form method="post" action="{% url 'session:meeting_protocol_action' tenant_slug=tenant_slug meeting_id=meeting.id action='publish' %}">
                 {% csrf_token %}
@@ -26,7 +26,7 @@ approval_items, approval_meetings.
             </form>
             <p class="text-sm text-gray-600 dark:text-gray-400">Dieser Mandant veröffentlicht Niederschriften ohne Genehmigungsschritt.</p>
         </div>
-        {% elif freigabe.allowed %}
+        {% elif freigabe.allowed and can_approve and not direct_mode %}
         <form method="post" action="{% url 'session:meeting_protocol_action' tenant_slug=tenant_slug meeting_id=meeting.id action='approve' %}"
               class="flex flex-wrap items-end gap-2 min-w-0" data-testid="genehmigen-formular">
             {% csrf_token %}
@@ -46,6 +46,7 @@ approval_items, approval_meetings.
             <c-ui.button type="submit" size="sm" icon="check">Genehmigen</c-ui.button>
         </form>
         {% endif %}
+        {% if can_approve %}
         <form method="post" action="{% url 'session:meeting_protocol_action' tenant_slug=tenant_slug meeting_id=meeting.id action='reject' %}"
               class="flex items-center gap-2 min-w-0 basis-full sm:basis-auto">
             {% csrf_token %}
@@ -55,6 +56,7 @@ approval_items, approval_meetings.
                    class="h-9 flex-1 sm:flex-none sm:w-72 min-w-0 rounded-md border border-input bg-band-hell px-3 text-sm text-gray-900 dark:text-white placeholder-gray-500 focus:border-primary-600 focus:ring-1 focus:ring-primary-600 focus:outline-hidden">
             <c-ui.button type="submit" variant="secondary" size="sm" icon="undo-2">Zurückweisen</c-ui.button>
         </form>
+        {% endif %}
     </div>
 </div>
 {% endif %}

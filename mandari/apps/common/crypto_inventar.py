@@ -229,6 +229,7 @@ KLARTEXT_BEGRUENDET: dict[str, str] = {
     "session.SessionProtokolldienstMeldung.error_code": TECHNIK,
     "session.SessionReminderLog.dedup_key": TECHNIK,
     "session.SessionRole.color": DARSTELLUNG,
+    "session.SessionRole.rechte": SCHALTER,  # nur Kennungen des Rechtekatalogs (Issue #775)
     # Konto beim Anmeldedienst: Aussteller und Kennung zum Nachschlagen bei der Anmeldung, zuletzt vergebene Rollen
     "session.SessionSsoKonto.issuer": KENNUNG,
     "session.SessionSsoKonto.subject": KENNUNG,

@@ -202,7 +202,7 @@ def _terminiert(request, ergebnis):
 class ConsultationScheduleView(ConsultationBaseView):
     """Station terminieren (TOP anlegen) — Tagesordnungs-Mutation."""
 
-    permission_required = "edit_meetings"
+    permission_required = "vorlage.terminieren"
 
     def post(self, request, tenant_slug, consultation_id):
         consultation = self.get_consultation(consultation_id)
@@ -227,7 +227,7 @@ class ConsultationForwardView(ConsultationBaseView):
     hinterlegt ist — sonst Hinweis, die Zielsitzung zu wählen.
     """
 
-    permission_required = "edit_meetings"
+    permission_required = "vorlage.terminieren"
 
     def post(self, request, tenant_slug, consultation_id):
         consultation = self.get_consultation(consultation_id)

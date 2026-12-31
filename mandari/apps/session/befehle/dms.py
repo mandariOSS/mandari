@@ -76,7 +76,7 @@ def _adapter(kontext: Kontext) -> str:
     return name
 
 
-@befehl(EINRICHTEN, recht=EINSTELLUNGEN, nur_person=True)
+@befehl(EINRICHTEN, recht="einstellung.schnittstellen_verwalten", nur_person=True)
 def einrichten(kontext: Kontext) -> HandlerResult:
     """Anbindung an das DMS anlegen oder ändern; ohne ``password`` bleibt das gespeicherte Kennwort."""
     from hub.adapters import anbindungen
@@ -122,7 +122,7 @@ def einrichten(kontext: Kontext) -> HandlerResult:
     return HandlerResult(reference=str(anbindung.pk), data={"adapter": name, "geaendert": geaendert})
 
 
-@befehl(PRUEFEN, recht=EINSTELLUNGEN)
+@befehl(PRUEFEN, recht="einstellung.schnittstellen_verwalten")
 def pruefen(kontext: Kontext) -> HandlerResult:
     """Verbindung prüfen; die Quittung nennt den festen Code (``ok`` bei Erfolg)."""
     from hub.adapters import anbindungen

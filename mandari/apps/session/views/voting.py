@@ -219,7 +219,7 @@ class CircularListView(SessionViewMixin, TemplateView):
     """Liste der Umlaufbeschlüsse."""
 
     template_name = "session/neu/umlaufbeschluesse.html"
-    permission_required = "view_meetings"
+    permission_required = "umlauf.sehen"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -227,7 +227,7 @@ class CircularListView(SessionViewMixin, TemplateView):
         context.update(
             {
                 "circulars": qs[:200],
-                "can_manage": self.has_permission("edit_meetings"),
+                "can_create": self.has_permission("umlauf.anlegen"),
                 "organizations": sortiert(
                     SessionOrganization.objects.filter(tenant=self.session_tenant, is_active=True).exclude(
                         organization_type="department"
@@ -244,7 +244,7 @@ class CircularListView(SessionViewMixin, TemplateView):
 class CircularCreateView(SessionViewMixin, View):
     """Umlaufbeschluss anlegen (startet den Umlauf)."""
 
-    permission_required = "edit_meetings"
+    permission_required = "umlauf.anlegen"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug):
@@ -277,7 +277,7 @@ class CircularDetailView(SessionViewMixin, TemplateView):
     """Umlaufbeschluss: Rückläufe erfassen, Ergebnis feststellen."""
 
     template_name = "session/neu/umlaufbeschluss.html"
-    permission_required = "view_meetings"
+    permission_required = "umlauf.sehen"
 
     def _get_circular(self):
         qs = _circulars(self).select_related("organization", "paper", "created_by__user")
@@ -298,7 +298,8 @@ class CircularDetailView(SessionViewMixin, TemplateView):
                 "paper_visible": circular.paper is not None and paper_visible(self.session_permissions, circular.paper),
                 "tally": tally,
                 "members": members,
-                "can_manage": self.has_permission("edit_meetings"),
+                "can_record": self.has_permission("umlauf.stimmen_erfassen"),
+                "can_close": self.has_permission("umlauf.feststellen"),
                 "vote_choices": SessionCircularVote.VOTE_CHOICES,
                 "today": timezone.localdate(),
             }
@@ -309,7 +310,7 @@ class CircularDetailView(SessionViewMixin, TemplateView):
 class CircularVoteView(SessionViewMixin, View):
     """Rücklauf eines Mitglieds erfassen bzw. korrigieren."""
 
-    permission_required = "edit_meetings"
+    permission_required = "umlauf.stimmen_erfassen"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug, circular_id):
@@ -333,7 +334,7 @@ class CircularVoteView(SessionViewMixin, View):
 class CircularCloseView(SessionViewMixin, View):
     """Umlauf abschließen: Ergebnis feststellen oder abbrechen."""
 
-    permission_required = "edit_meetings"
+    permission_required = "umlauf.feststellen"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug, circular_id):

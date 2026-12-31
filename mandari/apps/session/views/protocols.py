@@ -102,7 +102,9 @@ class ProtocolDetailView(SessionViewMixin, TemplateView):
         can_view_np = self.session_permissions.sieht_noe_niederschrift(meeting)
         agenda = _tagesordnung(self, meeting, can_view_np=can_view_np)
 
-        can_approve = self.has_permission("approve_protocols")
+        can_approve = self.has_permission("niederschrift.genehmigen")
+        can_publish = self.has_permission("niederschrift.veroeffentlichen")
+        direct_mode = self.session_tenant.protocol_direct_publication
         corrections = (
             protocol_correction_service.internal_rows(
                 protocol, zugriff=self.session_permissions, actor=self.session_user
@@ -122,11 +124,14 @@ class ProtocolDetailView(SessionViewMixin, TemplateView):
                 "can_create": self.has_permission("create_protocols"),
                 "can_edit": self.has_permission("edit_protocols"),
                 "can_approve": can_approve,
+                "can_publish": can_publish,
                 "locked": bool(protocol and protocol.is_locked),
                 "status_tone": STATUS_TONES.get(protocol.status, "gray") if protocol else "gray",
-                "direct_mode": self.session_tenant.protocol_direct_publication,
+                "direct_mode": direct_mode,
                 "corrections": corrections,
-                "can_correct": bool(protocol and protocol.is_locked and can_approve),
+                "can_correct": bool(
+                    protocol and protocol.is_locked and self.has_permission("niederschrift.berichtigen")
+                ),
                 # Vorschläge eines angebundenen Protokolldienstes (docs/PROTOKOLLDIENST.md)
                 "vorschlaege": protokolldienst_vorschlaege.offene(meeting, zugriff=self.session_permissions),
                 "vorschlaege_editierbar": self.has_permission("edit_protocols")
@@ -134,7 +139,7 @@ class ProtocolDetailView(SessionViewMixin, TemplateView):
             }
         )
         # Genehmigungsvermerk: TOP „Genehmigung der Niederschrift“ bzw. Folgesitzung des Gremiums
-        if protocol and protocol.status == "review" and can_approve:
+        if protocol and protocol.status == "review" and (can_approve or can_publish and direct_mode):
             context["approval_items"] = protocol_service.approval_candidates(
                 meeting, permissions=self.session_permissions
             )
@@ -150,7 +155,10 @@ class ProtocolDetailView(SessionViewMixin, TemplateView):
             )
             # Vier-Augen-Prinzip und Vertretung (Issue #222): Hinweis statt wirkungslosem Knopf
             context["freigabe"] = four_eyes_service.evaluate(
-                four_eyes_service.PROCESS_PROTOCOL, protocol, self.session_user
+                four_eyes_service.PROCESS_PROTOCOL,
+                protocol,
+                self.session_user,
+                recht="niederschrift.veroeffentlichen" if direct_mode else None,
             )
         # Lesezugriff auf nichtöffentliche Niederschriftteile protokollieren (Issue #221)
         np_corrections = any(not row["correction"].is_public for row in corrections)
@@ -304,11 +312,11 @@ class ProtocolWorkflowView(SessionViewMixin, View):
 
     # Aktion -> benötigte Berechtigung
     ACTION_PERMS = {
-        "submit": "edit_protocols",
-        "reject": "approve_protocols",
-        "approve": "approve_protocols",
-        "publish": "approve_protocols",
-        "unpublish": "approve_protocols",
+        "submit": "niederschrift.bearbeiten",
+        "reject": "niederschrift.genehmigen",
+        "approve": "niederschrift.genehmigen",
+        "publish": "niederschrift.veroeffentlichen",
+        "unpublish": "niederschrift.veroeffentlichen",
     }
 
     def check_view_permissions(self):
@@ -355,7 +363,7 @@ class ProtocolCorrectionView(SessionViewMixin, TemplateView):
     """
 
     template_name = "session/neu/niederschrift_berichtigen.html"
-    permission_required = "approve_protocols"
+    permission_required = "niederschrift.berichtigen"
 
     TARGETS = {
         "allgemein": SessionProtocolCorrection.TARGET_GENERAL,
@@ -507,7 +515,7 @@ class ProtocolCorrectionView(SessionViewMixin, TemplateView):
 class ProtocolCorrectionDecisionView(SessionViewMixin, View):
     """Beantragte Berichtigung bestätigen oder ablehnen (Vier-Augen-Prinzip, Issue #318)."""
 
-    permission_required = "approve_protocols"
+    permission_required = "niederschrift.berichtigen"
     http_method_names = ["post"]
 
     #: Entscheidung aus der Adresse -> Befehl und Meldung

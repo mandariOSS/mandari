@@ -309,7 +309,7 @@ def einordnen(kontext: Kontext) -> HandlerResult:
 # =============================================================================
 
 
-@befehl(ABLAGE_EINSTELLEN, recht=EINSTELLUNGEN, nur_person=True)
+@befehl(ABLAGE_EINSTELLEN, recht="einstellung.schnittstellen_verwalten", nur_person=True)
 def ablage_einstellen(kontext: Kontext) -> HandlerResult:
     """Zielsystem, Zeitpunkte der Übergabe und Löschfrist der Kopie; nur die genannten Felder ändern sich."""
     try:

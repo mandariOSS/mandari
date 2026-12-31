@@ -10,7 +10,6 @@ from __future__ import annotations
 import pytest
 
 from apps.session.models import SessionRole, SessionTenant
-from apps.session.permissions import role_flags
 from apps.session.rechte import katalog
 
 pytestmark = pytest.mark.django_db
@@ -51,15 +50,15 @@ def test_neue_mandanten_erhalten_die_rollen(tenant: SessionTenant) -> None:
     rollen = SessionRole.create_default_roles(tenant)
     for schluessel, rechte in ERWARTET.items():
         rolle = rollen[schluessel]
-        flags = role_flags(rolle)
+        flags = katalog.haekchen_der_rolle(rolle)
         assert rechte <= flags, schluessel
         assert not flags & NIE, schluessel
         assert not rolle.is_admin and rolle.is_system_role
         # Im Rechtekatalog: nur Rechte, die auch die Administrator-Vollmacht kennt
         assert katalog.rechte_der_rolle(rolle) <= katalog.ADMIN_RECHTE, schluessel
     # Kämmerei sieht kein Nichtöffentliches; das Dezernat bearbeitet keine Vorlagen
-    assert not role_flags(rollen["treasury"]) & {"view_non_public_meetings", "view_non_public_papers"}
-    assert "edit_papers" not in role_flags(rollen["division"])
+    assert not katalog.haekchen_der_rolle(rollen["treasury"]) & {"view_non_public_meetings", "view_non_public_papers"}
+    assert "edit_papers" not in katalog.haekchen_der_rolle(rollen["division"])
     assert len({rolle.name for rolle in rollen.values()}) == len(rollen)
 
 

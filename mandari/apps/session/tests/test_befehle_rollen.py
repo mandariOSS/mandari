@@ -25,6 +25,7 @@ from apps.common.tests.factories import UserFactory
 from apps.session import befehle
 from apps.session.befehle import rollen as r
 from apps.session.models import SessionAuditLog, SessionRole, SessionTenant, SessionUser
+from apps.session.rechte import katalog
 from hub.commands import get_dispatcher
 
 pytestmark = pytest.mark.django_db
@@ -84,7 +85,8 @@ def test_anlegen_aendern_loeschen_mit_pruefprotokoll(tenant: SessionTenant) -> N
     rolle.refresh_from_db()
     assert rolle.can_view_meetings and not rolle.can_edit_meetings and rolle.name == "Sitzungsdienst"
     eintrag = SessionAuditLog.objects.filter(tenant=tenant, action="permissions_changed").latest("created_at")
-    assert eintrag.changes["entzogen"] == ["edit_meetings"]
+    # Das Sammelrecht entzieht alle Einzelrechte, die daraus folgen (Issue #775)
+    assert set(eintrag.changes["entzogen"]) == katalog.rechte_aus_haekchen(["edit_meetings"])
 
     doppelt = api(admin, tenant, r.ANLEGEN, {"name": "Sitzungsdienst"})
     assert doppelt.status_code == 422 and doppelt.json()["detail"] == "Eine Rolle „Sitzungsdienst“ existiert bereits."

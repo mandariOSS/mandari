@@ -54,6 +54,7 @@ auch die passende öffentliche Seite (oder legt im Docs-Repository ein Issue an)
 | `session/hausvorlagen.md` | Eigene Word-Vorlagen für Einladung, Niederschrift und Beschlussauszug: Einrichten, Platzhalter, Ausgabe als Word und PDF, Unterschriftenliste | – (vorbereitet für `session/hausvorlagen/`) |
 | `session/office-anlagen.md` | Word-, Excel- und PowerPoint-Anlagen: Ansicht im Browser, Seiten in der Sitzungsmappe, Text für die Suche, Nachholen nach dem Update | – (vorbereitet für `session/office-anlagen/`) |
 | `session/geraete.md` | Unterstützte Bildschirmgrößen, Bedienung mit dem Finger, Prüfung aller Seiten auf Smartphone und Tablet | – (vorbereitet für `session/geraete/`) |
+| `session/rollen-und-rechte.md` | Rollen aus Einzelrechten: Matrix je Objekt, getrennte Aufgaben, Deaktivieren statt Löschen, Umstellung mit 0.16, Schnittstelle | – (vorbereitet für `session/rollen-und-rechte/`) |
 | `session/mandatsrechte.md` | Was Mandatstragende an Nichtöffentlichem sehen: Regeln je Funktion, Vorgabe Niedersachsen, Einstellungen, Einsicht ohne Mandat | – (vorbereitet für `session/mandatsrechte/`) |
 | `session/vertraulich.md` | Stufe „vertraulich“ für Vorlagen, TOPs und Anlagen: benannter Kreis, was andere sehen, Zugang wiederherstellen | – (vorbereitet für `session/vertraulich/`) |
 | `session/geschaeftsgang.md` | Anträge und Anfragen bearbeiten: federführendes Amt, Stellungnahmen, Zwischenstand, Antwortfristen, Antwort, was Einreichende sehen, Kennzahlen | – (vorbereitet für `session/geschaeftsgang/`) |

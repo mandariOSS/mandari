@@ -1,16 +1,23 @@
 {% comment %}
-Rechte-Matrix einer Rolle (Issue #944, Teil 2b): je Kategorie eine Liste von Ankreuzfeldern statt farbiger Kästen.
-data-perm benennt das Recht für Tests. Kontext: permission_groups, edit_role_permissions.
+Rechte-Matrix einer Rolle nach Objektart (Issue #775): je Objektart eine Zeile, links ihr Name, rechts ihre Rechte aus dem
+Katalog (services/role_service.py: matrix). Alle Felder heißen „rechte“ mit der Kennung als Wert; data-perm nennt sie für
+Tests. Rechte außerhalb des eigenen Umfangs sind gesperrt und bleiben beim Speichern, wie sie sind.
+Kontext: matrix.
 {% endcomment %}
-<div class="space-y-6">
-    {% for group_name, entries in permission_groups %}
-    <fieldset>
-        <legend class="text-sm font-semibold text-gray-900 dark:text-white">{{ group_name }}</legend>
-        <div class="mt-2 grid gap-x-6 gap-y-1.5 sm:grid-cols-2 2xl:grid-cols-3">
-            {% for field_name, label in entries %}
-            <c-form.checkbox name="{{ field_name }}" id="recht-{{ field_name }}" value="1" label="{{ label }}" checked="{% if field_name in edit_role_permissions %}1{% endif %}" dicht data-perm="{{ field_name }}" />
-            {% endfor %}
+<c-rahmen.liste class="border-b border-border" data-testid="rechte-matrix">
+    {% for zeile in matrix %}
+    <li class="py-3">
+        <div class="grid gap-x-6 gap-y-1.5 lg:grid-cols-[13rem_minmax(0,1fr)]" role="group" aria-labelledby="objektart-{{ zeile.art }}">
+            <div>
+                <h3 id="objektart-{{ zeile.art }}" class="text-sm font-semibold text-foreground">{{ zeile.bezeichnung }}</h3>
+                {% if zeile.kontrolle %}<p class="mt-0.5 text-[0.8125rem] text-muted-foreground">Auch für Administratoren nur, wenn angehakt</p>{% endif %}
+            </div>
+            <div class="grid gap-x-6 gap-y-1 sm:grid-cols-2 2xl:grid-cols-3">
+                {% for recht in zeile.rechte %}
+                <c-form.checkbox name="rechte" id="recht-{{ recht.kennung }}" value="{{ recht.kennung }}" label="{{ recht.bezeichnung }}" checked="{% if recht.gesetzt %}1{% endif %}" disabled="{% if not recht.vergebbar %}1{% endif %}" dicht data-perm="{{ recht.kennung }}" />
+                {% endfor %}
+            </div>
         </div>
-    </fieldset>
+    </li>
     {% endfor %}
-</div>
+</c-rahmen.liste>

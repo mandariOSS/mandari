@@ -17,14 +17,15 @@ from django.db.models import Q
 from apps.accounts.anbindungen import Anbindung
 from apps.accounts.anbindungen import anmelden as _anmelden
 
+from .rechte.katalog import rechte_aus_haekchen
+
+#: Bisherige Rechtenamen, deren Rechte einen zweiten Faktor verlangen
+_ZWEITFAKTOR_NAMEN: Final = ("manage_users", "manage_settings", "view_audit_log", "export_audit_log")
+
 #: Katalogrechte, mit denen ein Zugang einen zweiten Faktor verlangt: Verwaltung (auch über die Administrator-Vollmacht)
-#: und die Kontrollrechte am Prüfprotokoll
-ZWEITFAKTOR_RECHTE: Final = (
-    "konto.verwalten",
-    "einstellung.verwalten",
-    "pruefprotokoll.sehen",
-    "pruefprotokoll.exportieren",
-)
+#: und die Kontrollrechte am Prüfprotokoll. Alle Einzelrechte daraus zählen: Auch wer nur Rollen zuweist oder nur
+#: Schnittstellen verwaltet, verwaltet den Mandanten (Issue #775).
+ZWEITFAKTOR_RECHTE: Final = tuple(sorted(rechte_aus_haekchen(_ZWEITFAKTOR_NAMEN)))
 
 
 def zugang(user: Any) -> bool:

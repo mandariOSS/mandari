@@ -45,6 +45,7 @@ ORTSRECHT: Final = "session.body.save_local_rules"
 EINSTELLUNGEN: Final = "manage_settings"
 
 SITZUNG_UNBEKANNT: Final = "Die Sitzung ist nicht bekannt."
+ABSAGE_OHNE_RECHT: Final = "Eine Sitzung absagen oder die Absage zurücknehmen darf nur, wer das Recht dazu hat."
 GREMIUM_UNBEKANNT: Final = "Das Gremium ist nicht bekannt oder nicht aktiv."
 WEITERES_UNBEKANNT: Final = "Ein weiteres Gremium ist nicht bekannt oder nicht aktiv."
 FEDERFUEHREND_DOPPELT: Final = "Das federführende Gremium ist bereits beteiligt – bitte abwählen."
@@ -129,6 +130,8 @@ def aendern(kontext: Kontext) -> HandlerResult:
     if {org.pk for org in weitere} != vorher_gremien:
         geaendert.add("joint_organizations")
     _absage_angleichen(sitzung, vorher, geaendert)
+    if sitzung.is_cancelled != (bool(vorher["cancelled"]) or vorher["meeting_state"] == "cancelled"):
+        kontext.verlange("sitzung.absagen", ABSAGE_OHNE_RECHT)
     # Format nur prüfen, wenn sich davon Abhängiges ändert: Eine gespeicherte Sitzung bleibt so absag- und
     # bearbeitbar, auch wenn sich das Landesprofil inzwischen geändert hat. Ein anderer Sitzungstag wählt eine
     # andere Fassung des Landesprofils (und prüft einen Notlagenbeschluss neu).
@@ -267,7 +270,7 @@ def _zugangsweg(sitzung: SessionMeeting, inhalt: Mapping[str, Any], *, neu: bool
 # =============================================================================
 
 
-@befehl(SERIE, recht="edit_meetings")
+@befehl(SERIE, recht="sitzung.planen")
 def serie_anlegen(kontext: Kontext) -> HandlerResult:
     """Termine einer Serie als Sitzungs-Entwürfe anlegen, je Termin mit den Standard-TOPs des Gremiums."""
     inhalt = kontext.inhalt
@@ -383,7 +386,7 @@ def _stand(mandant: SessionTenant) -> dict[str, str]:
     }
 
 
-@befehl(ORTSRECHT, recht=EINSTELLUNGEN)
+@befehl(ORTSRECHT, recht="koerperschaft.verwalten")
 def ortsrecht_speichern(kontext: Kontext) -> HandlerResult:
     """Ortsrecht einer Körperschaft ersetzen; Änderungen einzeln im Prüfprotokoll."""
     inhalt = kontext.inhalt

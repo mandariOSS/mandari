@@ -324,13 +324,13 @@ def genehmigen(kontext: Kontext) -> HandlerResult:
     return _schritt(kontext, "approve", daten)
 
 
-@befehl(VEROEFFENTLICHEN, recht=GENEHMIGEN_RECHT)
+@befehl(VEROEFFENTLICHEN, recht="niederschrift.veroeffentlichen")
 def veroeffentlichen(kontext: Kontext) -> HandlerResult:
     """Öffentliche Fassung über OParl und Bürgerportal veröffentlichen."""
     return _schritt(kontext, "publish", {})
 
 
-@befehl(ZURUECKNEHMEN, recht=GENEHMIGEN_RECHT)
+@befehl(ZURUECKNEHMEN, recht="niederschrift.veroeffentlichen")
 def zuruecknehmen(kontext: Kontext) -> HandlerResult:
     """Veröffentlichung zurücknehmen; die Niederschrift bleibt genehmigt."""
     return _schritt(kontext, "unpublish", {})
@@ -341,7 +341,7 @@ def zuruecknehmen(kontext: Kontext) -> HandlerResult:
 # =============================================================================
 
 
-@befehl(BERICHTIGEN, recht=GENEHMIGEN_RECHT)
+@befehl(BERICHTIGEN, recht="niederschrift.berichtigen")
 def berichtigen(kontext: Kontext) -> HandlerResult:
     """Berichtigung beantragen; ohne Vier-Augen-Prinzip sofort wirksam."""
     inhalt = kontext.inhalt
@@ -412,7 +412,7 @@ def _berichtigung(kontext: Kontext) -> SessionProtocolCorrection:
     return berichtigung
 
 
-@befehl(BERICHTIGUNG_BESTAETIGEN, recht=GENEHMIGEN_RECHT)
+@befehl(BERICHTIGUNG_BESTAETIGEN, recht="niederschrift.berichtigen")
 def berichtigung_bestaetigen(kontext: Kontext) -> HandlerResult:
     """Beantragte Berichtigung bestätigen und wirksam werden lassen (Vier-Augen-Prinzip)."""
     berichtigung = _berichtigung(kontext)
@@ -427,7 +427,7 @@ def berichtigung_bestaetigen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(berichtigung, status=berichtigung.status)
 
 
-@befehl(BERICHTIGUNG_ABLEHNEN, recht=GENEHMIGEN_RECHT)
+@befehl(BERICHTIGUNG_ABLEHNEN, recht="niederschrift.berichtigen")
 def berichtigung_ablehnen(kontext: Kontext) -> HandlerResult:
     """Beantragte Berichtigung ablehnen, auch durch die antragstellende Person (Rückzug)."""
     berichtigung = _berichtigung(kontext)

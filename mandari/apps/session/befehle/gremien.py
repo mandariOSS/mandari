@@ -74,7 +74,7 @@ PERIODE_VERKEHRT: Final = "Der Beginn der Wahlperiode liegt nach ihrem Ende."
 # =============================================================================
 
 
-@befehl(BESETZEN, recht=GREMIEN)
+@befehl(BESETZEN, recht="person.bearbeiten")
 def besetzen(kontext: Kontext) -> HandlerResult:
     """Person mit Funktion, Stimmrecht und Zeitraum in ein Gremium aufnehmen."""
     inhalt = kontext.inhalt
@@ -111,7 +111,7 @@ def besetzen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(besetzung)
 
 
-@befehl(BESETZUNG_AENDERN, recht=GREMIEN)
+@befehl(BESETZUNG_AENDERN, recht="person.bearbeiten")
 def besetzung_aendern(kontext: Kontext) -> HandlerResult:
     """Funktion, Stimmrecht, Vertretung oder Zeitraum ändern; nur die genannten Felder."""
     inhalt = kontext.inhalt
@@ -156,7 +156,7 @@ def besetzung_aendern(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(besetzung)
 
 
-@befehl(BEENDEN, recht=GREMIEN)
+@befehl(BEENDEN, recht="person.bearbeiten")
 def beenden(kontext: Kontext) -> HandlerResult:
     """Besetzung beenden (Ausscheiden); das Ende ist der letzte Tag, ohne Angabe heute."""
     inhalt = kontext.inhalt
@@ -177,7 +177,7 @@ def beenden(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(besetzung, abberufen=abberufen)
 
 
-@befehl(NACHRUECKEN, recht=GREMIEN)
+@befehl(NACHRUECKEN, recht="person.bearbeiten")
 def nachruecken(kontext: Kontext) -> HandlerResult:
     """
     Nachrücken: Die ausscheidende Person ist bis zum Vortag Mitglied, die nachrückende ab dem Wechsel.

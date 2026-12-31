@@ -121,7 +121,7 @@ def abrechnungslauf(kontext: Kontext) -> HandlerResult:
     return _quittung(kontext, **zahlen, zu_hoch=zu_hoch)
 
 
-@befehl(GENEHMIGEN, recht=RECHT)
+@befehl(GENEHMIGEN, recht="sitzungsgeld.anordnen")
 def genehmigen(kontext: Kontext) -> HandlerResult:
     """Ausstehende Positionen des Zeitraums genehmigen (Vier-Augen-Prinzip), vorher die ohne Grundlage stornieren."""
     start, ende = _zeitraum(kontext, ZEITRAUM_GENEHMIGUNG)
@@ -162,7 +162,7 @@ def stornieren(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(position, status="cancelled")
 
 
-@befehl(SEPA_EXPORT, recht=RECHT)
+@befehl(SEPA_EXPORT, recht="sitzungsgeld.exportieren")
 def sepa_export(kontext: Kontext) -> HandlerResult:
     """
     Genehmigte Positionen des Zeitraums als SEPA-Überweisungen exportieren und als übergeben kennzeichnen (ausgezahlt
@@ -195,7 +195,7 @@ def sepa_export(kontext: Kontext) -> HandlerResult:
     return _sepa_quittung(kontext, export, storniert=storniert)
 
 
-@befehl(CSV_EXPORT, recht=RECHT)
+@befehl(CSV_EXPORT, recht="sitzungsgeld.exportieren")
 def csv_export(kontext: Kontext) -> HandlerResult:
     """
     Abruf der CSV-Datei fürs Finanzverfahren protokollieren; die Quittung nennt die Zahl der Positionen.
@@ -219,7 +219,7 @@ def csv_export(kontext: Kontext) -> HandlerResult:
     return _quittung(kontext, positionen=len(positionen))
 
 
-@befehl(JAHR_CSV_EXPORT, recht=RECHT)
+@befehl(JAHR_CSV_EXPORT, recht="sitzungsgeld.exportieren")
 def jahr_csv_export(kontext: Kontext) -> HandlerResult:
     """Abruf der Jahresübersicht als CSV-Datei protokollieren."""
     jahr = int(kontext.inhalt["year"])
@@ -243,7 +243,7 @@ def monatslauf(kontext: Kontext) -> HandlerResult:
     return _quittung(kontext, erzeugt=ergebnis["created"], vorhanden=ergebnis["skipped"])
 
 
-@befehl(MONAT_GENEHMIGEN, recht=RECHT)
+@befehl(MONAT_GENEHMIGEN, recht="sitzungsgeld.anordnen")
 def monat_genehmigen(kontext: Kontext) -> HandlerResult:
     """Ausstehende Posten des Monats genehmigen (Vier-Augen-Prinzip)."""
     monat = _monat(kontext)
@@ -270,7 +270,7 @@ def monat_stornieren(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(posten, status="cancelled")
 
 
-@befehl(MONAT_SEPA_EXPORT, recht=RECHT)
+@befehl(MONAT_SEPA_EXPORT, recht="sitzungsgeld.exportieren")
 def monat_sepa_export(kontext: Kontext) -> HandlerResult:
     """Genehmigte Posten des Monats als SEPA-Überweisungen exportieren und als übergeben kennzeichnen."""
     monat = _monat(kontext)
@@ -291,7 +291,7 @@ def monat_sepa_export(kontext: Kontext) -> HandlerResult:
     return _sepa_quittung(kontext, export)
 
 
-@befehl(MONAT_CSV_EXPORT, recht=RECHT)
+@befehl(MONAT_CSV_EXPORT, recht="sitzungsgeld.exportieren")
 def monat_csv_export(kontext: Kontext) -> HandlerResult:
     """Abruf der CSV-Datei der Monatspauschalen protokollieren; ohne Posten gibt es weder Datei noch Eintrag."""
     monat = _monat(kontext)

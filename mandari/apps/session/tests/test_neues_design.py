@@ -36,6 +36,7 @@ from apps.session.models import (
     SessionTenantGroup,
     SessionTenantGroupTenant,
 )
+from apps.session.rechte.katalog import rechte_aus_haekchen
 from apps.session.services import body_service, file_version_service, paper_version_service
 from apps.session.tests.angebot import Aktion, _Aktionen, _client, angebot_je_rolle
 
@@ -393,9 +394,14 @@ def test_mandantentrennung_bleibt() -> None:
         assert client.get(welt[name]).status_code in (403, 404), name
 
 
+def _rechte(*haekchen: str) -> set[str]:
+    """Rechte einer Rolle mit diesen Häkchen, wie der Zugriff sie kennt (Einzelrechte und bisherige Namen)."""
+    return set(haekchen) | rechte_aus_haekchen(haekchen)
+
+
 def test_navigation_nach_rechten() -> None:
     tenant = _mandant("nav")
-    voll = rahmen.navigation(tenant, {"view_meetings", "view_papers", "view_applications"}, "meetings")
+    voll = rahmen.navigation(tenant, _rechte("view_meetings", "view_papers", "view_applications"), "meetings")
     assert [b["key"] for b in voll["bereiche"]] == [
         "start", "sitzungen", "vorlagen", "antraege", "beschluesse", "gremien", "personen",
     ]  # fmt: skip
@@ -406,20 +412,20 @@ def test_navigation_nach_rechten() -> None:
     assert voll["brotkrumen"][-1]["aktuell"] is True
 
     # Kontrollrolle: nur Start und das Audit-Log unter „Verwaltung“
-    kontrolle = rahmen.navigation(tenant, {"view_dashboard", "view_audit_log"}, "audit_log")
+    kontrolle = rahmen.navigation(tenant, _rechte("view_dashboard", "view_audit_log"), "audit_log")
     assert [b["key"] for b in kontrolle["bereiche"]] == ["start"]
     verwaltung = next(e for e in kontrolle["unten"] if e["key"] == "verwaltung")
     assert [u["key"] for u in verwaltung["unterpunkte"]] == ["audit"] and verwaltung["offen"] is True
     assert [k["label"] for k in kontrolle["brotkrumen"]] == ["Stadt Nav", "Verwaltung", "Audit-Log"]
 
     # Nur das Prüfrecht: „Vorlagen“ führt auf „Zu prüfen“, mit der Zahl der offenen Arbeit
-    pruefen = rahmen.navigation(tenant, {"approve_papers"}, "dashboard", zaehler={"papers_review_count": 3})
+    pruefen = rahmen.navigation(tenant, _rechte("approve_papers"), "dashboard", zaehler={"papers_review_count": 3})
     vorlagen = next(b for b in pruefen["bereiche"] if b["key"] == "vorlagen")
     assert vorlagen["url"].endswith("/papers/review/") and vorlagen["zahl"] == 3
     assert not any(e["key"] == "einstellungen" for e in pruefen["unten"])
 
     # Ein Umlaufbeschluss steht unter seinem Reiter (Weg zurück zur Liste der Umlaufbeschlüsse)
-    umlauf = rahmen.navigation(tenant, {"view_meetings"}, "circular_detail")
+    umlauf = rahmen.navigation(tenant, _rechte("view_meetings"), "circular_detail")
     assert [k["label"] for k in umlauf["brotkrumen"]] == ["Stadt Nav", "Beschlüsse", "Umlaufbeschlüsse"]
     assert umlauf["reiter"] == [] and umlauf["brotkrumen"][-1]["url"].endswith("/circulars/")
 

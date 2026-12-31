@@ -21,7 +21,7 @@ ProtocolDetailView.
         <p class="mb-1 text-sm text-gray-600 dark:text-gray-400 wrap-break-word">{{ meeting.name }}, {{ meeting.organization.name }}, <span class="tabular-nums">{{ meeting.start|date:"d.m.Y" }}</span></p>
     </c-slot>
     {% if protocol %}
-    {% if can_edit and protocol.status == 'draft' or can_edit and protocol.status == 'review' or can_approve and protocol.status == 'approved' or can_approve and protocol.status == 'published' %}
+    {% if can_edit and protocol.status == 'draft' or can_edit and protocol.status == 'review' or can_publish and protocol.status == 'approved' or can_publish and protocol.status == 'published' %}
     <c-slot name="aktionen">
         {% if can_edit and protocol.status == 'draft' or can_edit and protocol.status == 'review' %}
         <c-ui.button variant="secondary" size="sm" icon="pencil" href="{% url 'session:meeting_protocol_edit' tenant_slug=tenant_slug meeting_id=meeting.id %}">Bearbeiten</c-ui.button>
@@ -29,10 +29,10 @@ ProtocolDetailView.
         {% if can_edit and protocol.status == 'draft' %}
         {% include "session/protocols/_schritt.html" with schritt="submit" icon="send" text="Zur Prüfung geben" %}
         {% endif %}
-        {% if can_approve and protocol.status == 'approved' %}
+        {% if can_publish and protocol.status == 'approved' %}
         {% include "session/protocols/_schritt.html" with schritt="publish" icon="globe" text="Ö-Fassung veröffentlichen" %}
         {% endif %}
-        {% if can_approve and protocol.status == 'published' %}
+        {% if can_publish and protocol.status == 'published' %}
         {% include "session/protocols/_schritt.html" with schritt="unpublish" icon="eye-off" text="Veröffentlichung zurücknehmen" variant="secondary" %}
         {% endif %}
     </c-slot>

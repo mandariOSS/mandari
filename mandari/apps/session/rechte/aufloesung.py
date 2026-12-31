@@ -2,10 +2,11 @@
 """
 Rechteauflösung eines Session-Kontos (Issue #772, ADR „Rechte mit Geltungsbereich“).
 
-- :func:`bisherige_rechte` – die bisherigen Rechtenamen (``approve_papers`` …) für ``SessionPermissionChecker`` und
-  ``visible_to()``. Grundlage sind nur die Spiegelzuweisungen aus ``SessionUser.roles`` (mandantenweit, unbefristet),
-  ausgewertet über den Rechtekatalog: Ein Häkchen gilt, wenn sein Leitrecht mandantenweit gilt. Keine Abfrage, wenn
-  die Rollen vorgeladen sind – die Abfragezahl der Seiten bleibt unverändert.
+- :func:`rechte_aus_rollen` – die Katalogrechte (``vorlage.freigeben`` …) und die bisherigen Rechtenamen
+  (``approve_papers`` …) für ``SessionPermissionChecker`` und ``visible_to()``. Grundlage sind nur die
+  Spiegelzuweisungen aus ``SessionUser.roles`` (mandantenweit, unbefristet), ausgewertet über den Rechtekatalog: Ein
+  bisheriger Name gilt, wenn sein Leitrecht mandantenweit gilt. Keine Abfrage, wenn die Rollen vorgeladen sind – die
+  Abfragezahl der Seiten bleibt unverändert.
 - :func:`zugriffskontext` – der vollständige Kontext für die zentrale Prüfung (#773): zusätzlich befristete
   Zuweisungen und Zuweisungen mit Geltungsbereich, aber nur bei eingeschaltetem Schalter des Mandanten.
 """
@@ -28,10 +29,13 @@ def spiegel_zuweisungen(session_user: Any) -> list[kern.Zuweisung]:
     return [kern.Zuweisung(rechte=katalog.rechte_der_rolle(rolle)) for rolle in session_user.roles.all()]
 
 
-def bisherige_rechte(session_user: Any) -> set[str]:
-    """Bisherige Rechtenamen aus den eigenen Rollen – ohne Vertretungen, ohne befristete und begrenzte Zuweisungen."""
+def rechte_aus_rollen(session_user: Any) -> set[str]:
+    """
+    Katalogrechte und bisherige Rechtenamen aus den eigenen Rollen – ohne Vertretungen, ohne befristete und begrenzte
+    Zuweisungen.
+    """
     rechte = kern.mandantenweite_rechte(spiegel_zuweisungen(session_user), timezone.localdate())
-    return katalog.haekchen_aus_rechten(rechte)
+    return set(rechte) | katalog.haekchen_aus_rechten(rechte)
 
 
 def zusaetzliche_zuweisungen(session_user: Any) -> list[kern.Zuweisung]:
@@ -53,7 +57,7 @@ def zusaetzliche_zuweisungen(session_user: Any) -> list[kern.Zuweisung]:
     ergebnis = []
     for zeile in zeilen:
         rolle = zeile.role
-        if rolle.tenant_id != session_user.tenant_id or rolle.is_admin:
+        if rolle.tenant_id != session_user.tenant_id or rolle.is_admin or not rolle.is_active:
             continue
         begrenzt = zeile.scope_type != SessionRoleAssignment.SCOPE_TENANT and zeile.scope_id is not None
         ergebnis.append(

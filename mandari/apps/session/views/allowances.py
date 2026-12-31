@@ -254,7 +254,7 @@ class AllowanceListView(SessionViewMixin, TemplateView):
 class AllowanceRateSaveView(SessionViewMixin, View):
     """Entschädigungssatz je Gremium/Funktion speichern."""
 
-    permission_required = "manage_allowances"
+    permission_required = "sitzungsgeld.saetze_verwalten"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug):
@@ -289,7 +289,7 @@ class AllowanceRateSaveView(SessionViewMixin, View):
 class AllowanceRateDeleteView(SessionViewMixin, View):
     """Entschädigungssatz löschen (Fallback: Gremiums-Standardsatz)."""
 
-    permission_required = "manage_allowances"
+    permission_required = "sitzungsgeld.saetze_verwalten"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug, rate_id):
@@ -305,7 +305,7 @@ class AllowanceRateDeleteView(SessionViewMixin, View):
 class AllowanceDebtorSaveView(SessionViewMixin, View):
     """SEPA-Auftraggeberkonto der Kommune speichern (Mandanten-Einstellungen)."""
 
-    permission_required = "manage_allowances"
+    permission_required = "sitzungsgeld.saetze_verwalten"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug):
@@ -382,7 +382,7 @@ class AllowanceGenerateView(SessionViewMixin, View):
 class AllowanceApproveView(SessionViewMixin, View):
     """Genehmigung der Positionen im Zeitraum (Vier-Augen-Prinzip)."""
 
-    permission_required = "manage_allowances"
+    permission_required = "sitzungsgeld.anordnen"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug):
@@ -461,7 +461,7 @@ class AllowanceCancelView(SessionViewMixin, View):
 class AllowanceCsvExportView(SessionViewMixin, View):
     """Generischer CSV-Export fürs Finanzverfahren (auditiert)."""
 
-    permission_required = "manage_allowances"
+    permission_required = "sitzungsgeld.exportieren"
 
     def get(self, request, tenant_slug):
         period_start, period_end = allowance_service.parse_period(
@@ -515,7 +515,7 @@ class AllowanceSepaExportView(SessionViewMixin, View):
     keine Position zweimal aus (Issue #428).
     """
 
-    permission_required = "manage_allowances"
+    permission_required = "sitzungsgeld.exportieren"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug):
@@ -658,7 +658,7 @@ class AllowanceYearView(SessionViewMixin, TemplateView):
         context["year_min"] = allowance_service.YEAR_MIN
         context["year_max"] = allowance_service.YEAR_MAX
         # Personenseite verlangt das Sitzungs-Sichtrecht – ohne es kein Link (sonst 403)
-        context["can_view_persons"] = self.has_permission("view_meetings")
+        context["can_view_persons"] = self.has_permission("person.sehen")
         context["rows"] = allowance_service.year_summary(self.session_tenant, self.year)
         context["totals"] = allowance_service.year_summary_totals(context["rows"])
         return context

@@ -22,7 +22,7 @@ from hub.commands import CommandError, HandlerResult
 from ..models import SessionAgendaItem, SessionFile, SessionOrganization, SessionPaper, SessionRole, SessionUser
 from ..services import vertraulichkeit
 from . import Kontext, befehl
-from .anlagen import FEHLENDES_RECHT, UNBEKANNT, ZIEL_RECHTE, _anlage, _ziel
+from .anlagen import BEARBEITEN, FEHLENDES_RECHT, UNBEKANNT, ZIEL_RECHTE, _anlage, _ziel
 
 KREIS_SPEICHERN: Final = "session.confidential_access.save"
 WIEDERHERSTELLEN: Final = "session.confidential_access.recover"
@@ -40,7 +40,7 @@ GRUND_FEHLT: Final = "Bitte einen Grund angeben."
 _FELDER: Final = {"personen": "users", "rollen": "roles", "gremien": "organizations"}
 
 
-@befehl(KREIS_SPEICHERN, eines_von=("edit_papers", "edit_meetings", "process_applications"), nur_person=True)
+@befehl(KREIS_SPEICHERN, eines_von=BEARBEITEN, nur_person=True)
 def kreis_speichern(kontext: Kontext) -> HandlerResult:
     """Den Kreis einer vertraulichen Unterlage auf genau diese Personen, Rollen, Ämter und Gremien setzen."""
     inhalt = kontext.inhalt

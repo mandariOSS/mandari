@@ -482,11 +482,11 @@ def test_anfrageparameter_ohne_reihenfolge() -> None:
 
 
 def test_reiter_jahresplanung_nur_mit_dem_recht_der_seite() -> None:
-    """„Jahresplanung“ verlangt ``edit_meetings`` (MeetingPlanView): ohne das Recht kein Reiter, der in einen 403 führt."""
+    """„Jahresplanung“ verlangt ``sitzung.planen`` (MeetingPlanView): ohne das Recht kein Reiter, der in einen 403 führt."""
     tenant = _mandant("reiter2a")
-    lesen = rahmen.navigation(tenant, {"view_meetings"}, "meeting_calendar")
+    lesen = rahmen.navigation(tenant, {"sitzung.sehen", "view_meetings"}, "meeting_calendar")
     assert [r["key"] for r in lesen["reiter"]] == ["liste", "kalender", "archiv"]
-    planen = rahmen.navigation(tenant, {"view_meetings", "edit_meetings"}, "meeting_calendar")
+    planen = rahmen.navigation(tenant, {"sitzung.sehen", "view_meetings", "sitzung.planen"}, "meeting_calendar")
     assert [r["key"] for r in planen["reiter"]] == ["liste", "kalender", "jahresplanung", "archiv"]
     # Auf dem Kalender: der Lesezugriff sieht keinen Weg zur Jahresplanung, wer planen darf, nur den Reiter
     welt = _welt_2a(tenant)

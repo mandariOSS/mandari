@@ -93,6 +93,7 @@ STATUS_NICHT_WAEHLBAR: Final = (
     "Der Status wechselt über den Freigabelauf; hier sind nur Abschluss und Rücknahme einer freigegebenen Vorlage "
     "und die Rückkehr einer zurückgezogenen in den Entwurf möglich."
 )
+RUECKNAHME_OHNE_RECHT: Final = "Eine Vorlage zurückziehen oder die Rücknahme aufheben darf nur, wer das Recht dazu hat."
 
 #: Status, die beim Bearbeiten nach der Freigabe zusätzlich zum aktuellen wählbar sind
 MANUELLE_STATUS: Final = ("withdrawn", "completed")
@@ -244,6 +245,8 @@ def _speichern(kontext: Kontext, paper: SessionPaper) -> None:
     if "status" in inhalt and not neu:
         if inhalt["status"] not in erlaubt:
             raise CommandError.rule(STATUS_NICHT_WAEHLBAR, "status")
+        if paper.status != inhalt["status"] and "withdrawn" in (paper.status, inhalt["status"]):
+            kontext.verlange("vorlage.zurueckziehen", RUECKNAHME_OHNE_RECHT)
         paper.status = inhalt["status"]
         # Zurück in den Entwurf (nach der Rücknahme): Der Freigabevermerk gehört zum alten Stand – wie bei der
         # Zurückweisung im Freigabelauf; eine erneute Freigabe setzt ihn wieder
@@ -412,7 +415,7 @@ def unternummer(kontext: Kontext) -> HandlerResult:
 # =============================================================================
 
 
-@befehl(VORLEGEN, recht="edit_papers")
+@befehl(VORLEGEN, recht="vorlage.einreichen")
 def vorlegen(kontext: Kontext) -> HandlerResult:
     """
     Entwurf zur Freigabe vorlegen: Status „In Prüfung“ zusammen mit der Mitzeichnungskette (Issue #81), unter der
@@ -467,12 +470,12 @@ def freigeben(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(paper, status=paper.status, **_vertretung(vertreten))
 
 
-@befehl(ZURUECKWEISEN, recht="approve_papers")
+@befehl(ZURUECKWEISEN, recht="vorlage.zurueckweisen")
 def zurueckweisen(kontext: Kontext) -> HandlerResult:
     """Vorlage mit Anmerkungen zurück in den Entwurf; die erstellende Person erfährt es per E-Mail."""
     paper = _vorlage(kontext, kontext.inhalt["paper"], sperren=True)
     _status(paper, "review")
-    vertreten = _berechtigt(kontext, paper, vier_augen=False)
+    vertreten = _berechtigt(kontext, paper, vier_augen=False, recht="vorlage.zurueckweisen")
     kommentar = str(kontext.inhalt.get("comment", "")).strip()
     paper.status = "draft"
     paper.approved_by = None
@@ -502,11 +505,11 @@ def _status(paper: SessionPaper, erwartet: str) -> None:
         )
 
 
-def _berechtigt(kontext: Kontext, paper: SessionPaper, *, vier_augen: bool) -> Any:
+def _berechtigt(kontext: Kontext, paper: SessionPaper, *, vier_augen: bool, recht: str | None = None) -> Any:
     """Vier-Augen-Prinzip und Vertretung (Issue #222): vertretene Person oder ``None``; sonst 403."""
     try:
         return four_eyes_service.authorize(
-            four_eyes_service.PROCESS_PAPER, paper, kontext.session_user, four_eyes=vier_augen
+            four_eyes_service.PROCESS_PAPER, paper, kontext.session_user, four_eyes=vier_augen, recht=recht
         )
     except four_eyes_service.ApprovalError as exc:
         raise CommandError.of(403, "vier-augen-prinzip", exc.user_message) from None

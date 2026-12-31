@@ -34,12 +34,12 @@ ANLEGEN: Final = "session.person.create"
 AENDERN: Final = "session.person.update"
 DEAKTIVIEREN: Final = "session.person.deactivate"
 REAKTIVIEREN: Final = "session.person.reactivate"
-RECHT: Final = "manage_organizations"
+RECHT: Final = "person.bearbeiten"
 #: Recht für Bankdaten (Sitzungsgeld)
-BANKRECHT: Final = "manage_allowances"
+BANKRECHT: Final = "person.bankdaten_sehen"
 BANKFELDER: Final = ("bank_account_holder", "bank_iban", "bank_bic")
 UNBEKANNT: Final = "Die Person ist nicht bekannt."
-KEIN_BANKRECHT: Final = "Bankdaten ändern nur Personen mit dem Recht „Sitzungsgeld verwalten“."
+KEIN_BANKRECHT: Final = "Bankdaten ändern nur Personen mit dem Recht „Bankdaten von Personen sehen und ändern“."
 NICHT_LESBAR: Final = (
     "Kontakt- oder Bankdaten dieser Person sind gerade nicht lesbar (Schlüsseltresor). Bitte später erneut speichern."
 )

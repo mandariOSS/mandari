@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:mandari:command:session.role.delete:v1",
   "title": "Rolle löschen",
-  "description": "Die Verwaltung löscht eine Rolle. Nicht möglich für Standardrollen, die letzte Admin-Rolle und Rollen mit zugewiesenen Personen (409); Rollen mit Rechten außerhalb des eigenen Umfangs löscht nur ein Administrator (403). Recht im Mandanten: Benutzer verwalten. Handler: apps.session.",
+  "description": "Die Verwaltung löscht eine Rolle. Nicht möglich für Standardrollen, die letzte Admin-Rolle und Rollen mit zugewiesenen Personen (409); Rollen mit Rechten außerhalb des eigenen Umfangs löscht nur ein Administrator (403). Eine früher zugewiesene Rolle wird deaktiviert statt gelöscht, damit der Nachweis der Zuweisungen bleibt; die Quittung nennt im status geloescht, deaktiviert oder unveraendert. Recht im Mandanten: Rollen verwalten und zuweisen. Handler: apps.session.",
   "x-kind": "command",
   "x-owner": "apps.session",
   "x-visibility": "intern",

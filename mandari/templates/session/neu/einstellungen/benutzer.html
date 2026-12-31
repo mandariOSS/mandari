@@ -11,7 +11,7 @@ Unterpunkt. Seitenwahl wie die übrigen Listen (session/neu/_seiten.html). Für 
 
 {% block session_header %}
 <c-rahmen.kopfband titel="Benutzer" text="Wer im Sitzungsdienst von {{ session_tenant.name }} arbeitet und mit welchen Rollen. Was eine Rolle darf, steht unter „Rollen und Rechte“." dicht>
-    <c-slot name="aktionen"><c-ui.button href="{% url 'session:user_invite' tenant_slug=tenant_slug %}" size="sm" icon="user-plus">Benutzer einladen</c-ui.button></c-slot>
+    <c-slot name="aktionen">{% if darf_konten_verwalten %}<c-ui.button href="{% url 'session:user_invite' tenant_slug=tenant_slug %}" size="sm" icon="user-plus">Benutzer einladen</c-ui.button>{% endif %}</c-slot>
 </c-rahmen.kopfband>
 {% include "session/neu/einstellungen/_reiter.html" %}
 {% endblock %}
@@ -20,7 +20,7 @@ Unterpunkt. Seitenwahl wie die übrigen Listen (session/neu/_seiten.html). Für 
 <div class="lg:flex lg:gap-6">
     {% include "session/neu/einstellungen/_unterpunkte.html" %}
     <div class="min-w-0 flex-1 space-y-4">
-        {% if pending_invitations %}
+        {% if pending_invitations and darf_konten_verwalten %}
         {% include "session/neu/einstellungen/_benutzer_einladungen.html" %}
         {% endif %}
 

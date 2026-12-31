@@ -74,6 +74,7 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "session.payment.exported": (EVENT, "apps.session", frozenset({PB})),
     "session.payment.ordered": (EVENT, "apps.session", frozenset({PB})),
     "session.grant.changed": (EVENT, "apps.session", frozenset({PB})),
+    "session.role.changed": (EVENT, "apps.session", frozenset({INTERN})),
     # Beginn und Ende der Rechte aus dem Mandat (Issue #761)
     "session.mandate.changed": (EVENT, "apps.session", frozenset({PB})),
     # Mails aus Ereignissen (Issue #529): nur Kennungen, Abonnements session.benachrichtigung bzw. insight.benachrichtigung
@@ -1640,7 +1641,7 @@ MUSTER: dict[str, int] = {
     "^[0-9]{1,3}(?:[.][0-9]{1,3}){0,3}$": 15,  # TOP-Nummer in Normalform (Live-Übertragung, Issue #915)
     "^[0-2][0-9]:[0-5][0-9]$": 5,  # Uhrzeit HH:MM (Störungsvermerke, Anwesenheit, Jahresplanung, Issue #1589)
     "^[0-9][0-9.,]{0,11}$": 12,  # Betrag wie auf der Seite, etwa 1.000,50 (Endgeräte-Zuschuss, Issue #1589)
-    "^[a-z][a-z0-9_]{0,31}[.][a-z][a-z0-9_]{0,31}$": 65,  # Code eines Rechts in Work (Issue #1590)
+    "^[a-z][a-z0-9_]{0,31}[.][a-z][a-z0-9_]{0,31}$": 65,  # Code eines Rechts in Work (#1590), Session (#775)
     "^[A-Za-z0-9_-]{8,255}$": 255,  # Token aus einem Link, etwa einer Einladung (Issue #1590)
     "^[A-Za-z0-9_-]{1,128}$": 128,  # Token eines Links (Annahme einer Einladung, Issue #1589)
     "^[A-Za-z0-9._:-]{1,255}$": 255,  # Token des Rückmeldelinks zur Ladung (Issue #541)

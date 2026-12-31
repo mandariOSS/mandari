@@ -30,7 +30,7 @@ circular_close; angenommen, abgelehnt, abbrechen mit Rückfrage wie bisher). Kon
 {% endblock %}
 
 {% block page_content %}
-<div class="grid gap-4 {% if can_manage and circular.status == 'open' %}lg:grid-cols-[minmax(0,1fr)_22rem] min-[1600px]:grid-cols-[minmax(0,1fr)_26rem]{% endif %}">
+<div class="grid gap-4 {% if can_close and circular.status == 'open' %}lg:grid-cols-[minmax(0,1fr)_22rem] min-[1600px]:grid-cols-[minmax(0,1fr)_26rem]{% endif %}">
     <div class="min-w-0 space-y-4">
         <c-rahmen.abschnitt titel="Beschlussvorschlag" titel_id="vorschlag-titel">
             <p class="mt-2 max-w-3xl text-[0.9375rem] leading-relaxed text-gray-800 dark:text-gray-200 whitespace-pre-wrap wrap-break-word">{{ circular.resolution_text }}</p>
@@ -49,7 +49,7 @@ circular_close; angenommen, abgelehnt, abbrechen mit Rückfrage wie bisher). Kon
                             {% else %}ausstehend{% endif %}
                         </p>
                     </div>
-                    {% if can_manage and circular.status == 'open' %}
+                    {% if can_record and circular.status == 'open' %}
                     <form method="post" action="{% url 'session:circular_vote' tenant_slug=tenant_slug circular_id=circular.id %}" class="flex flex-wrap items-center gap-2">
                         {% csrf_token %}
                         {% idempotenzschluessel %}
@@ -74,7 +74,7 @@ circular_close; angenommen, abgelehnt, abbrechen mit Rückfrage wie bisher). Kon
         </c-rahmen.abschnitt>
     </div>
 
-    {% if can_manage and circular.status == 'open' %}
+    {% if can_close and circular.status == 'open' %}
     <c-rahmen.abschnitt titel="Ergebnis feststellen" titel_id="ergebnis-titel" data-testid="umlauf-ergebnis">
         <c-rahmen.satz eng>Vorschlag nach der Auszählung: {% if tally.suggestion == 'adopted' %}angenommen{% else %}abgelehnt{% endif %}.{% if not tally.quorum_met %} <span class="text-amber-800 dark:text-amber-300">Achtung: Weniger als die Hälfte der Stimmberechtigten hat geantwortet.</span>{% endif %}</c-rahmen.satz>
         <form method="post" action="{% url 'session:circular_close' tenant_slug=tenant_slug circular_id=circular.id %}" class="mt-3 space-y-3">
