@@ -3,8 +3,8 @@
     "uuid": "fd2f198a-a193-573f-a9ce-46a27695365b",
     "metadata": {
       "title": "mandari: System Security Plan nach Grundschutz++",
-      "last-modified": "2026-12-23T00:00:00Z",
-      "version": "2026-12-23",
+      "last-modified": "2026-12-31T00:00:00Z",
+      "version": "2026-12-31",
       "oscal-version": "1.1.3",
       "links": [
         {
@@ -1160,7 +1160,7 @@
             {
               "component-uuid": "4c47e9a5-2020-52e6-ad39-09f44db6f1fa",
               "uuid": "4e50d392-3a7b-5d35-a163-0761f4988d94",
-              "description": "Git protokolliert jede Änderung mit Zeitpunkt, Inhalt und ändernder Person; die Begründung steht in Commit-Nachricht, Pull Request und verknüpftem Issue. Signiert sind die Commits, die GitHub beim Zusammenführen in dev erzeugt (Schlüssel von GitHub), die Commits der Projektleitung und die Release-Tags ab Version 0.16 (SSH, Schlüssel in sicherheit/allowed_signers); Commits anderer Mitwirkender tragen deren eigene Signatur oder keine.",
+              "description": "Git protokolliert jede Änderung mit Zeitpunkt, Inhalt und ändernder Person; die Begründung steht in Commit-Nachricht, Pull Request und verknüpftem Issue. Signiert sind die Commits, die GitHub beim Zusammenführen in dev erzeugt (Schlüssel von GitHub), die Commits der Projektleitung und alle Release-Tags (SSH, Schlüssel in sicherheit/allowed_signers); Commits anderer Mitwirkender tragen deren eigene Signatur oder keine.",
               "implementation-status": {
                 "state": "implemented"
               },
@@ -1992,7 +1992,7 @@
             {
               "component-uuid": "4c47e9a5-2020-52e6-ad39-09f44db6f1fa",
               "uuid": "ba1a339a-dfa2-5f48-bdc3-a6431fd3c6ce",
-              "description": "Die CI installiert Abhängigkeiten nur gegen die Prüfsummen der Lockfiles. Signiert und damit auf Unversehrtheit prüfbar sind ab Version 0.16 die Release-Tags und die Nachweise an den Images (Digest, Herkunft, Stückliste), außerdem die Commits der Projektleitung (SSH, sicherheit/allowed_signers) sowie die Commits, die GitHub beim Zusammenführen erzeugt; Commits anderer Mitwirkender tragen deren eigene Signatur oder keine.",
+              "description": "Die CI installiert Abhängigkeiten nur gegen die Prüfsummen der Lockfiles. Signiert und damit auf Unversehrtheit prüfbar sind die Release-Tags und ab Version 0.16 die Nachweise an den Images (Digest, Herkunft, Stückliste), außerdem die Commits der Projektleitung (SSH, sicherheit/allowed_signers) sowie die Commits, die GitHub beim Zusammenführen erzeugt; Commits anderer Mitwirkender tragen deren eigene Signatur oder keine.",
               "implementation-status": {
                 "state": "implemented"
               },
@@ -2508,7 +2508,7 @@
             {
               "component-uuid": "4c47e9a5-2020-52e6-ad39-09f44db6f1fa",
               "uuid": "9ec4fe36-011a-5fba-876d-0207a503e5ad",
-              "description": "Release-Tags werden ab Version 0.16 mit SSH signiert und sind mit dem veröffentlichten Schlüssel prüfbar; frühere Tags sind nicht signiert.",
+              "description": "Alle Release-Tags sind mit SSH signiert und mit dem veröffentlichten Schlüssel prüfbar: seit Version 0.15.6 beim Setzen, die früheren nachträglich am 31.12.2026 mit unverändertem Commit. Images früherer Versionen als 0.16 sind nicht signiert.",
               "implementation-status": {
                 "state": "partial"
               },

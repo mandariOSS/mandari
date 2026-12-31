@@ -17,7 +17,7 @@ titel = "mandari: System Security Plan nach Grundschutz++"
 # Datum der letzten Prüfung durch die Projektleitung (mindestens halbjährlich, sicherheit/README.md)
 geprueft_am = 2026-12-14
 # Datum der letzten inhaltlichen Änderung (wird zu last-modified und version im Plan)
-geaendert_am = 2026-12-23
+geaendert_am = 2026-12-31
 katalog = "https://raw.githubusercontent.com/BSI-Bund/Stand-der-Technik-Bibliothek/main/control_layer/Grundschutz%2B%2B/Grundschutz%2B%2B-resolved_catalog.json"
 katalog_stand = "2026-12-18"
 geltungsbereich = """\
@@ -280,7 +280,7 @@ titel = "Protokollierung von Codeänderungen"
 modalverb = "SOLLTE"
 stufe = "normal-SdT"
 status = "implemented"
-umsetzung = "Git protokolliert jede Änderung mit Zeitpunkt, Inhalt und ändernder Person; die Begründung steht in Commit-Nachricht, Pull Request und verknüpftem Issue. Signiert sind die Commits, die GitHub beim Zusammenführen in dev erzeugt (Schlüssel von GitHub), die Commits der Projektleitung und die Release-Tags ab Version 0.16 (SSH, Schlüssel in sicherheit/allowed_signers); Commits anderer Mitwirkender tragen deren eigene Signatur oder keine."
+umsetzung = "Git protokolliert jede Änderung mit Zeitpunkt, Inhalt und ändernder Person; die Begründung steht in Commit-Nachricht, Pull Request und verknüpftem Issue. Signiert sind die Commits, die GitHub beim Zusammenführen in dev erzeugt (Schlüssel von GitHub), die Commits der Projektleitung und alle Release-Tags (SSH, Schlüssel in sicherheit/allowed_signers); Commits anderer Mitwirkender tragen deren eigene Signatur oder keine."
 nachweise = ["docs/WEITERENTWICKLUNG.md", "CONTRIBUTING.md", "sicherheit/README.md"]
 
 [[anforderung]]
@@ -478,7 +478,7 @@ titel = "Integritätstest"
 modalverb = "SOLLTE"
 stufe = "normal-SdT"
 status = "implemented"
-umsetzung = "Die CI installiert Abhängigkeiten nur gegen die Prüfsummen der Lockfiles. Signiert und damit auf Unversehrtheit prüfbar sind ab Version 0.16 die Release-Tags und die Nachweise an den Images (Digest, Herkunft, Stückliste), außerdem die Commits der Projektleitung (SSH, sicherheit/allowed_signers) sowie die Commits, die GitHub beim Zusammenführen erzeugt; Commits anderer Mitwirkender tragen deren eigene Signatur oder keine."
+umsetzung = "Die CI installiert Abhängigkeiten nur gegen die Prüfsummen der Lockfiles. Signiert und damit auf Unversehrtheit prüfbar sind die Release-Tags und ab Version 0.16 die Nachweise an den Images (Digest, Herkunft, Stückliste), außerdem die Commits der Projektleitung (SSH, sicherheit/allowed_signers) sowie die Commits, die GitHub beim Zusammenführen erzeugt; Commits anderer Mitwirkender tragen deren eigene Signatur oder keine."
 nachweise = [".github/workflows/pr-check.yml", "mandari/uv.lock", "sicherheit/README.md"]
 
 [[anforderung]]
@@ -603,7 +603,7 @@ titel = "Signatur"
 modalverb = "KANN"
 stufe = "erhöht"
 status = "partial"
-umsetzung = "Release-Tags werden ab Version 0.16 mit SSH signiert und sind mit dem veröffentlichten Schlüssel prüfbar; frühere Tags sind nicht signiert."
+umsetzung = "Alle Release-Tags sind mit SSH signiert und mit dem veröffentlichten Schlüssel prüfbar: seit Version 0.15.6 beim Setzen, die früheren nachträglich am 31.12.2026 mit unverändertem Commit. Images früherer Versionen als 0.16 sind nicht signiert."
 nachweise = ["docs/WEITERENTWICKLUNG.md", "sicherheit/README.md", "sicherheit/allowed_signers"]
 
 [[anforderung]]
