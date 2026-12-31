@@ -89,6 +89,17 @@ def test_zustaendig_wirkt_wie_die_zuordnung(
     assert Kreis(session_user=person).vorlage(geheim) and not Kreis(session_user=unbeteiligt).vorlage(geheim)
 
 
+def test_benannter_kreis_zum_stichtag(tenant: SessionTenant, bauamt: SessionOrganization, lesen: SessionRole) -> None:
+    """Der Kreis fragt nach einem Stichtag; die Zuständigkeit für das Amt richtet sich nach demselben Tag."""
+    heute = timezone.localdate()
+    person = _konto(tenant, lesen)
+    _zuweisen(person, lesen, bauamt, gueltig_bis=heute)
+    geheim = SessionPaper.objects.create(tenant=tenant, name="Grundstück", is_public=False, is_confidential=True)
+    SessionConfidentialAccess.objects.create(tenant=tenant, paper=geheim, organization=bauamt)
+    assert Kreis(session_user=person, tag=heute).vorlage(geheim)
+    assert not Kreis(session_user=person, tag=heute + timedelta(days=1)).vorlage(geheim)
+
+
 @pytest.mark.parametrize(
     ("von", "bis", "wirkt"), [(None, 0, True), (0, None, True), (1, None, False), (-9, -1, False), (-1, 1, True)]
 )
@@ -215,4 +226,20 @@ def test_aemter_auf_der_benutzerseite(tenant: SessionTenant, bauamt: SessionOrga
     antwort = client.post(f"{basis}/cosign/assignment/", daten)
     assert antwort["Location"] == f"{basis}/users/" and list(person.departments.all()) == [bauamt]
     client.post(f"{basis}/cosign/assignment/", {**daten, "action": "remove"})
+    assert not person.departments.exists()
+
+
+def test_zuordnung_zu_einem_ruhenden_amt_laesst_sich_entfernen(
+    tenant: SessionTenant, bauamt: SessionOrganization, lesen: SessionRole
+) -> None:
+    """Auch wenn kein Amt mehr aktiv ist: Bestehende Zuordnungen bleiben sichtbar, nur zuordnen geht nicht mehr."""
+    person = _konto(tenant, lesen)
+    person.departments.add(bauamt)
+    SessionOrganization.objects.filter(pk=bauamt.pk).update(is_active=False)
+    client = _client(_konto(tenant, _rolle(tenant, "konto.rollen_verwalten")))
+    basis = f"/session/{tenant.slug}/settings"
+    seite = client.get(f"{basis}/users/").content.decode()
+    assert f'name="department" value="{bauamt.pk}"' in seite and f'id="zuordnung-{person.pk}"' not in seite
+    daten = {"session_user": str(person.pk), "department": str(bauamt.pk), "seite": "benutzer", "action": "remove"}
+    client.post(f"{basis}/cosign/assignment/", daten)
     assert not person.departments.exists()

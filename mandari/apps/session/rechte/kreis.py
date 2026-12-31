@@ -97,7 +97,7 @@ class Kreis:
         benannt = (
             Q(session_user=konto)
             | Q(role__in=konto.roles.values("pk"))
-            | Q(organization__in=aemter_abfrage(konto))
+            | Q(organization__in=aemter_abfrage(konto, tag))
             | Q(organization__in=besetzungen.values("organization_id"))
         )
         if konto.tenant.scoped_permissions_enabled:

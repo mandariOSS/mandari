@@ -24,7 +24,7 @@ from django.utils import timezone
 
 
 def _wirksam(zuweisungen: QuerySet[Any], tag: date | None = None) -> QuerySet[Any]:
-    """Heute wirksame Zuweisungen mit „zuständig“. Den Schalter des Mandanten prüft der Aufrufer."""
+    """Am Stichtag wirksame Zuweisungen mit „zuständig“. Den Schalter des Mandanten prüft der Aufrufer."""
     tag = tag or timezone.localdate()
     return zuweisungen.filter(
         Q(valid_from__isnull=True) | Q(valid_from__lte=tag),
@@ -36,14 +36,17 @@ def _wirksam(zuweisungen: QuerySet[Any], tag: date | None = None) -> QuerySet[An
     ).order_by()
 
 
-def aemter_abfrage(session_user: Any) -> QuerySet[Any]:
-    """Kennungen der Ämter, für die ein Konto selbst zuständig ist – ohne Vertretungen, als Unterabfrage für ``__in``."""
+def aemter_abfrage(session_user: Any, tag: date | None = None) -> QuerySet[Any]:
+    """
+    Kennungen der Ämter, für die ein Konto am Stichtag (``None``: heute) selbst zuständig ist – ohne Vertretungen, als
+    Unterabfrage für ``__in``.
+    """
     eigene = session_user.departments.order_by().values("pk")
     if not session_user.tenant.scoped_permissions_enabled:
         return eigene  # type: ignore[no-any-return]
     from apps.session.models import SessionOrganization, SessionRoleAssignment
 
-    zustaendig = _wirksam(SessionRoleAssignment.objects.filter(user=session_user))
+    zustaendig = _wirksam(SessionRoleAssignment.objects.filter(user=session_user), tag)
     return SessionOrganization.objects.filter(
         Q(pk__in=eigene) | Q(pk__in=zustaendig.values("scope_id")),
         tenant_id=session_user.tenant_id,

@@ -49,13 +49,14 @@ available_roles, darf_konten_verwalten, darf_rollen_vergeben, tenant_slug.
         </fieldset>
         <c-ui.button type="submit" variant="secondary" size="sm" class="mt-3">Rollen speichern</c-ui.button>
     </form>
-    {% if departments %}
+    {# Auch ohne aktives Amt: Bestehende Zuordnungen bleiben sichtbar und lassen sich entfernen #}
+    {% if departments or su.departments.all or su.zustaendig %}
     <div role="group" aria-labelledby="benutzer-aemter-{{ su.id }}">
         <h3 id="benutzer-aemter-{{ su.id }}" class="text-sm font-semibold text-gray-900 dark:text-white">Ämter von {{ su.user.email }}</h3>
         <p class="liste-angaben">Zeichnet für das Amt mit und gibt seine Stellungnahmen ab.</p>
         <div class="mt-1.5 flex flex-wrap items-center gap-x-6 gap-y-2">
             {% include "session/neu/einstellungen/_amtszuordnungen.html" with aendern=1 seite="benutzer" %}
-            {% include "session/neu/einstellungen/_amt_zuordnen.html" with seite="benutzer" %}
+            {% if departments %}{% include "session/neu/einstellungen/_amt_zuordnen.html" with seite="benutzer" %}{% endif %}
         </div>
     </div>
     {% endif %}
