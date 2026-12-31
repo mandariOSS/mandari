@@ -42,6 +42,7 @@ import { bereinigeKiHtml, kiMarkdownHtml } from './ki-ausgabe'
 import { installKiFortschritt } from './ki-fortschritt'
 import { initMeetingMap } from './meeting-map'
 import { initPaperMap } from './paper-map'
+import { installReiterSichtbar } from './reiter-sichtbar'
 import { initSearchPlaceMap } from './search-place-map'
 import { installSitzungsStand } from './sitzung-stand'
 import { registerBookmarksStore } from './stores/bookmarks'
@@ -64,6 +65,8 @@ installActions()
 // Formularhelfer (URL-Kürzel, abhängige Auswahl, Textbausteine, Fehlerbericht) statt Inline-Skripten
 installFormBehaviors()
 installHellDrucken()
+// Der aktive Reiter ist auch am Handy zu sehen (#944)
+installReiterSichtbar()
 // WebMCP (#1309): Ruft ein KI-Agent ein Formular-Werkzeug auf, schickt es gewöhnlich ab statt über HTMX/Alpine
 installWebmcpFormulare()
 // KI-Recherche in Work (#1823): Schritte zeigen, während die Antwort entsteht
