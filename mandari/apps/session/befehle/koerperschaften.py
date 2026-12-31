@@ -35,7 +35,7 @@ logger = logging.getLogger(__name__)
 ANLEGEN: Final = "session.body.create"
 AENDERN: Final = "session.body.update"
 STANDARD: Final = "session.body.make_default"
-RECHT: Final = "manage_settings"
+RECHT: Final = "koerperschaft.verwalten"
 UNBEKANNT: Final = "Die Körperschaft ist nicht bekannt."
 
 

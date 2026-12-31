@@ -45,9 +45,9 @@ LOESCHEN: Final = "session.file.delete"
 INHALT_LOESCHEN: Final = "session.fileblob.purge"
 
 #: Anlagen-Ziel -> benötigtes Bearbeitungsrecht (ein TOP gehört zur Sitzung, auch mit verknüpfter Vorlage)
-ZIEL_RECHTE: Final = {"paper": "edit_papers", "meeting": "edit_meetings", "agenda_item": "edit_meetings"}
+ZIEL_RECHTE: Final = {"paper": "edit_papers", "meeting": "edit_meetings", "agenda_item": "tagesordnung.bearbeiten"}
 #: Mindestens eines davon braucht jede Änderung an Anlagen; das genaue prüft die Fachfunktion am Elternobjekt
-BEARBEITEN: Final = ("edit_papers", "edit_meetings", "process_applications")
+BEARBEITEN: Final = ("edit_papers", "edit_meetings", "tagesordnung.bearbeiten", "process_applications")
 
 UNBEKANNT: Final = "Anlage nicht gefunden."
 ZIEL_UNBEKANNT: Final = "Das Ziel der Anlage ist nicht bekannt."
@@ -67,7 +67,7 @@ SCHREIBGESCHUETZT: Final = "schreibgeschuetzt"
 _BLOCK: Final = 1024 * 1024
 
 
-@befehl(HOCHLADEN, eines_von=("edit_papers", "edit_meetings"))
+@befehl(HOCHLADEN, eines_von=("edit_papers", "edit_meetings", "tagesordnung.bearbeiten"))
 def hochladen(kontext: Kontext) -> HandlerResult:
     """Eine Datei als Anlage an Vorlage, Sitzung oder TOP; legt Fassung 1 an (Issue #226)."""
     inhalt = kontext.inhalt

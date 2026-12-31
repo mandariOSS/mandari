@@ -74,9 +74,9 @@ def rollen_aus_gruppen(dienst: SessionAnmeldedienst, gruppen: tuple[str, ...]) -
         for eintrag in dienst.group_roles
         if isinstance(eintrag, dict) and str(eintrag.get("gruppe", "")) in genannt
     }
-    rollen = list(SessionRole.objects.filter(tenant=dienst.tenant, pk__in=[k for k in kennungen if k]))
+    rollen = list(SessionRole.objects.filter(tenant=dienst.tenant, is_active=True, pk__in=[k for k in kennungen if k]))
     standard = dienst.default_role
-    if not rollen and standard is not None and standard.tenant_id == dienst.tenant_id:
+    if not rollen and standard is not None and standard.is_active and standard.tenant_id == dienst.tenant_id:
         rollen = [standard]
     return rollen
 

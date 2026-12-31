@@ -32,6 +32,7 @@ from hub.commands import ausfuehren as befehl_ausfuehren
 
 from ..befehle import BEREICH, ausfuehren, benutzer, einstellungen
 from ..befehle import zuweisungen as zuweisungs_befehle
+from ..einstellungen import ALLE as EINSTELLUNGSRECHTE
 from ..models import (
     SessionInvitation,
     SessionRole,
@@ -65,13 +66,13 @@ class SettingsView(SessionViewMixin, TemplateView):
     """
     Einstellungsübersicht.
 
-    Auch mit dem Recht „Benutzer verwalten“ allein erreichbar: Von hier führen die Kacheln zu Benutzern,
-    Rollen und Vertretungen, und deren Brotkrumen verlinken hierher. Die Bereiche für Einstellungen
-    zeigt die Seite nur mit „Einstellungen verwalten“.
+    Mit jedem Recht erreichbar, das eine Seite der Einstellungen öffnet: Von hier führen die Reiter dorthin, und
+    deren Brotkrumen verlinken hierher. Ihre Abschnitte zeigt die Übersicht mit dem Recht dazu: Anmeldung und
+    Erinnerungen mit „Einstellungen verwalten“, Bürgerportal und OParl mit „Veröffentlichung“ bzw. „Schnittstellen“.
     """
 
     template_name = "session/neu/einstellungen/allgemein.html"
-    permission_required = ["manage_settings", "manage_users"]
+    permission_required = list(EINSTELLUNGSRECHTE)
     permission_require_all = False
 
     def get_context_data(self, **kwargs):
@@ -81,7 +82,10 @@ class SettingsView(SessionViewMixin, TemplateView):
         from ..services import oparl_access, portal_publication
 
         context = super().get_context_data(**kwargs)
-        if not self.has_permission("manage_settings"):
+        context["darf_einstellen"] = self.has_permission("einstellung.verwalten")
+        context["darf_oparl"] = self.has_permission("einstellung.schnittstellen_verwalten")
+        context["darf_veroeffentlichen"] = self.has_permission("einstellung.veroeffentlichung_verwalten")
+        if not (context["darf_einstellen"] or context["darf_oparl"] or context["darf_veroeffentlichen"]):
             return context
         context["leerlauf_auswahl"] = leerlauf.AUSWAHL
         context["reminder_config"] = self.session_tenant.reminder_config()
@@ -194,7 +198,7 @@ class TwoFactorPolicyView(SessionViewMixin, View):
 class ImplementationPublishView(SessionViewMixin, View):
     """Öffentliches Beschluss-Tracking ein-/ausschalten (Issue #48)."""
 
-    permission_required = "manage_settings"
+    permission_required = "einstellung.veroeffentlichung_verwalten"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug):
@@ -233,7 +237,7 @@ class InsightPublishView(SessionViewMixin, View):
     :class:`PortalPublicationEndView` mit Auswahl, was mit dem Bestand geschieht (Issue #618).
     """
 
-    permission_required = "manage_settings"
+    permission_required = "einstellung.veroeffentlichung_verwalten"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug):
@@ -276,7 +280,7 @@ class OParlAccessView(SessionViewMixin, View):
     mit Datum am Mandanten und im Audit-Log.
     """
 
-    permission_required = "manage_settings"
+    permission_required = "einstellung.schnittstellen_verwalten"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug):
@@ -305,7 +309,7 @@ class OParlAccessView(SessionViewMixin, View):
 class OParlLicenseView(SessionViewMixin, View):
     """Lizenz der offenen Daten festlegen (OParl ``license`` an System und Body), mit Audit-Eintrag."""
 
-    permission_required = "manage_settings"
+    permission_required = "einstellung.schnittstellen_verwalten"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug):
@@ -330,7 +334,7 @@ class PortalPublicationEndView(SessionViewMixin, TemplateView):
     """
 
     template_name = "session/neu/einstellungen/veroeffentlichung_beenden.html"
-    permission_required = "manage_settings"
+    permission_required = "einstellung.veroeffentlichung_verwalten"
     http_method_names = ["get", "post"]
 
     def get_context_data(self, **kwargs):
@@ -387,7 +391,9 @@ class UserListView(SessionViewMixin, ListView):
     template_name = "session/neu/einstellungen/benutzer.html"
     context_object_name = "session_users"
     paginate_by = 50
-    permission_required = "manage_users"
+    #: Konten verwalten oder Rollen vergeben: Beides beginnt in dieser Liste (Issue #775)
+    permission_required = ["konto.verwalten", "konto.rollen_verwalten"]
+    permission_require_all = False
 
     def get_queryset(self):
         qs = super().get_queryset()
@@ -396,7 +402,11 @@ class UserListView(SessionViewMixin, ListView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["available_roles"] = SessionRole.objects.filter(tenant=self.session_tenant).order_by("-priority")
+        context["darf_konten_verwalten"] = self.has_permission("konto.verwalten")
+        context["darf_rollen_vergeben"] = self.has_permission("konto.rollen_verwalten")
+        context["available_roles"] = SessionRole.objects.filter(tenant=self.session_tenant, is_active=True).order_by(
+            "-priority"
+        )
         context["pending_invitations"] = SessionInvitation.objects.filter(
             tenant=self.session_tenant,
             accepted_at__isnull=True,
@@ -411,7 +421,7 @@ class ScopedPermissionsView(SessionViewMixin, View):
     Administration des Mandanten (prüft der Befehl).
     """
 
-    permission_required = "manage_users"
+    permission_required = "konto.rollen_verwalten"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug):
@@ -436,7 +446,10 @@ class UserInviteView(SessionViewMixin, TemplateView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["available_roles"] = SessionRole.objects.filter(tenant=self.session_tenant).order_by("-priority")
+        context["darf_rollen_vergeben"] = self.has_permission("konto.rollen_verwalten")
+        context["available_roles"] = SessionRole.objects.filter(tenant=self.session_tenant, is_active=True).order_by(
+            "-priority"
+        )
         return context
 
     def post(self, request, *args, **kwargs):
@@ -460,7 +473,7 @@ class UserInviteView(SessionViewMixin, TemplateView):
 class UserRolesUpdateView(SessionViewMixin, View):
     """Rollen eines Benutzers zuweisen/entziehen."""
 
-    permission_required = "manage_users"
+    permission_required = "konto.rollen_verwalten"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug, session_user_id):
@@ -487,7 +500,7 @@ class UserAssignmentsView(SessionViewMixin, TemplateView):
     """
 
     template_name = "session/neu/einstellungen/zuweisungen.html"
-    permission_required = "manage_users"
+    permission_required = "konto.rollen_verwalten"
 
     def _ziel(self):
         return get_object_or_404(
@@ -508,7 +521,7 @@ class UserAssignmentsView(SessionViewMixin, TemplateView):
         # Administrator-Rollen gibt es nur mandantenweit und unbefristet („Rollen“). Der Name ist verschlüsselt
         # (#1695): nach dem Laden sortieren statt in der Datenbank
         context["available_roles"] = sorted(
-            SessionRole.objects.filter(tenant=self.session_tenant, is_admin=False),
+            SessionRole.objects.filter(tenant=self.session_tenant, is_active=True, is_admin=False),
             key=lambda rolle: (-rolle.priority, rolle.name.casefold()),
         )
         return context
@@ -539,7 +552,7 @@ class UserAssignmentsView(SessionViewMixin, TemplateView):
 class UserAssignmentRevokeView(SessionViewMixin, View):
     """Zuweisung mit Geltungsbereich oder Frist aufheben (Befehl ``session.role_assignment.revoke``, Issue #775)."""
 
-    permission_required = "manage_users"
+    permission_required = "konto.rollen_verwalten"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug, session_user_id, assignment_id):

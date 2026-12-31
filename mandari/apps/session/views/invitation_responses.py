@@ -153,7 +153,7 @@ class MeetingInvitationStatusView(SessionViewMixin, TemplateView):
     """Übersicht je Sitzung: Status je Empfänger (Versand, Bestätigung, Rückmeldung, Zeitstempel)."""
 
     template_name = "session/neu/rueckmeldungen.html"
-    permission_required = "edit_meetings"
+    permission_required = "sitzung.laden"
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         context: dict[str, Any] = cast(Any, super()).get_context_data(**kwargs)
@@ -194,7 +194,7 @@ class MeetingInvitationReminderView(SessionViewMixin, View):
     """Sofort erinnern – nach Anlass und Empfängerkreis aus den Einstellungen des Mandanten (Issue #619)."""
 
     http_method_names = ["post"]
-    permission_required = "edit_meetings"
+    permission_required = "sitzung.laden"
 
     def post(self, request: HttpRequest, tenant_slug: str, meeting_id: Any) -> HttpResponse:
         meeting = _get_meeting(self, meeting_id)
@@ -218,7 +218,7 @@ class MeetingResponseEntryView(SessionViewMixin, View):
     """Rückmeldung oder Empfangsbestätigung durch den Sitzungsdienst eintragen (z. B. nach Anruf oder Brief)."""
 
     http_method_names = ["post"]
-    permission_required = ["edit_meetings", "manage_attendance"]
+    permission_required = ["sitzung.laden", "sitzung.anwesenheit_fuehren"]
 
     def post(self, request: HttpRequest, tenant_slug: str, meeting_id: Any, person_id: Any) -> HttpResponse:
         meeting = _get_meeting(self, meeting_id)
@@ -271,7 +271,7 @@ class MeetingInvitationProofView(SessionViewMixin, View):
     """Ladungsnachweis als PDF für die Akte (ohne Absagegründe)."""
 
     http_method_names = ["get"]
-    permission_required = "edit_meetings"
+    permission_required = "sitzung.laden"
 
     def get(self, request: HttpRequest, tenant_slug: str, meeting_id: Any) -> HttpResponse:
         meeting = _get_meeting(self, meeting_id)
@@ -303,7 +303,7 @@ class MeetingSerialLetterView(SessionViewMixin, View):
     """
 
     http_method_names = ["get"]
-    permission_required = ["edit_meetings", "manage_attendance"]
+    permission_required = ["sitzung.laden", "sitzung.anwesenheit_fuehren"]
 
     def get(self, request: HttpRequest, tenant_slug: str, meeting_id: Any, dispatch_id: Any, fmt: str) -> HttpResponse:
         if fmt not in ("pdf", "csv"):
@@ -339,7 +339,7 @@ class MeetingLettersSentView(SessionViewMixin, View):
     """Briefe eines Versands als zur Post gegeben vermerken (Versandzeitpunkt für den Nachweis)."""
 
     http_method_names = ["post"]
-    permission_required = "edit_meetings"
+    permission_required = "sitzung.laden"
 
     def post(self, request: HttpRequest, tenant_slug: str, meeting_id: Any, dispatch_id: Any) -> HttpResponse:
         meeting = _get_meeting(self, meeting_id)

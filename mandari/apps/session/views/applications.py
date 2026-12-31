@@ -293,7 +293,11 @@ class ApplicationProcessView(SessionViewMixin, UpdateView):
     def post(self, request, *args, **kwargs):
         # Prüfen, sperren und speichern tut der Befehl; bei einer Ablehnung zeigt die Seite das Formular mit Fehlern
         self.object = self.get_object()
-        ergebnis = ausfuehren(request, befehle.BEARBEITEN, _bearbeitung(self.object, request.POST))
+        ergebnis = ausfuehren(
+            request,
+            befehle.BEARBEITEN,
+            _bearbeitung(self.object, request.POST, zuweisen=self.has_permission("antrag.zuweisen")),
+        )
         if ergebnis.ok:
             messages.success(request, "Antrag wurde aktualisiert.")
             return redirect(self.get_success_url())
@@ -323,6 +327,7 @@ class ApplicationProcessView(SessionViewMixin, UpdateView):
         context = super().get_context_data(**kwargs)
         # Status-Verlauf: alle Stufen, auch die nicht von Hand wählbaren
         context["status_steps"] = SessionApplication._meta.get_field("status").choices
+        context["darf_zuweisen"] = self.has_permission("antrag.zuweisen")
         return context
 
     def get_success_url(self):
@@ -335,14 +340,16 @@ class ApplicationProcessView(SessionViewMixin, UpdateView):
         )
 
 
-def _bearbeitung(application: SessionApplication, daten: QueryDict) -> dict[str, Any]:
-    """Formular der Bearbeitung in der Form des Vertrags ``session.application.process``."""
+def _bearbeitung(application: SessionApplication, daten: QueryDict, *, zuweisen: bool) -> dict[str, Any]:
+    """
+    Formular der Bearbeitung in der Form des Vertrags ``session.application.process``; Amt und Gremien nur mit dem
+    Recht zum Zuweisen (ohne es zeigt das Formular die Felder nicht).
+    """
+    zuweisung = ("target_organization", "lead_department", "origin_organization") if zuweisen else ()
     return {
         "application": str(application.pk),
         "status": daten.get("status", ""),
-        "target_organization": daten.get("target_organization") or None,
-        "lead_department": daten.get("lead_department") or None,
-        "origin_organization": daten.get("origin_organization") or None,
+        **{name: daten.get(name) or None for name in zuweisung},
         "response_due": daten.get("response_due") or None,
         "expected_on": daten.get("expected_on") or None,
         "processing_notes": daten.get("processing_notes", "").strip(),

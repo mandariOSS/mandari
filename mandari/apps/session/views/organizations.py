@@ -47,7 +47,7 @@ class OrganizationListView(BodyFilterMixin, SessionViewMixin, ListView):
     template_name = "session/neu/gremien.html"
     context_object_name = "organizations"
     paginate_by = 20
-    permission_required = "view_meetings"  # Anyone who can view meetings can see orgs
+    permission_required = "gremium.sehen"  # Anyone who can view meetings can see orgs
 
     def get_queryset(self):
         qs = super().get_queryset()
@@ -99,7 +99,7 @@ class OrganizationDetailView(SessionViewMixin, DetailView):
     template_name = "session/neu/gremium.html"
     context_object_name = "organization"
     pk_url_kwarg = "organization_id"
-    permission_required = "view_meetings"
+    permission_required = "gremium.sehen"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)

@@ -47,12 +47,15 @@ ROLLEN_ZUWEISEN: Final = "session.user.assign_roles"
 DEAKTIVIEREN: Final = "session.user.deactivate"
 REAKTIVIEREN: Final = "session.user.reactivate"
 RECHT: Final = "manage_users"
+ROLLEN_VERGEBEN: Final = "konto.rollen_verwalten"
 
 #: Meldung, wenn eine Rolle außerhalb des eigenen Umfangs zugewiesen oder entzogen werden soll
 AUSSERHALB: Final = (
     "Rollen mit Rechten, die Sie selbst nicht haben – darunter die Administrator-Rolle und die "
     "Kontrollrechte –, weist nur ein Administrator zu oder entzieht sie."
 )
+#: Meldung, wenn die Person Konten verwaltet, aber keine Rollen vergibt
+ROLLEN_FEHLEN: Final = "Rollen vergibt nur, wer Rollen verwalten darf. Bitte ohne Rollen einladen."
 #: Meldung bei unbekannter oder fremder Rolle
 ROLLE_UNBEKANNT: Final = (
     "Mindestens eine der gewählten Rollen gibt es in diesem Mandanten nicht. Bitte erneut auswählen."
@@ -89,6 +92,8 @@ def einladen(kontext: Kontext) -> HandlerResult:
     if not email or "@" not in email:
         raise CommandError.rule(ADRESSE_UNGUELTIG, "email")
     rollen = _rollen(kontext, kontext.inhalt.get("roles", ()))
+    if rollen:
+        kontext.verlange(ROLLEN_VERGEBEN, ROLLEN_FEHLEN)
     if not _im_umfang(kontext.session_user, rollen):
         raise CommandError.of(403, "keine-berechtigung", AUSSERHALB)
     from apps.accounts.models import User
@@ -127,7 +132,12 @@ def erneut_senden(kontext: Kontext) -> HandlerResult:
     einladung = _offene_einladung(kontext)
     if not einladung.is_valid:
         raise CommandError.rule(f"Die Einladung an {einladung.email} ist abgelaufen. Bitte neu einladen.", "invitation")
-    if not _im_umfang(kontext.session_user, einladung.roles.all()):
+    rollen = list(einladung.roles.all())
+    if rollen:
+        kontext.verlange(
+            ROLLEN_VERGEBEN, "Diese Einladung vergibt Rollen; erneut sendet sie nur, wer Rollen verwalten darf."
+        )
+    if not _im_umfang(kontext.session_user, rollen):
         raise CommandError.of(403, "keine-berechtigung", AUSSERHALB)
     bisher = {}
     if einladung.invited_by is not None and einladung.invited_by_id != kontext.session_user.pk:
@@ -164,7 +174,8 @@ def _rollen_der_einladung(einladung: SessionInvitation) -> list[SessionRole]:
     ``_invitation_roles``). Wer seit dem Einladen Rechte verloren hat, verleiht sie über eine offene Einladung nicht
     mehr. Einladungen ohne einladende Person (Mandanteneinrichtung) bleiben unverändert.
     """
-    rollen = list(einladung.roles.all())
+    # Eine seither deaktivierte Rolle verleiht nichts mehr (#775)
+    rollen = [rolle for rolle in einladung.roles.all() if rolle.is_active]
     einladende = einladung.invited_by if einladung.invited_by_id else None
     if einladende is None:
         return rollen
@@ -263,7 +274,7 @@ def annehmen(command: Command) -> HandlerResult:
 # =============================================================================
 
 
-@befehl(ROLLEN_ZUWEISEN, recht=RECHT, nur_person=True, bestaetigung=True)
+@befehl(ROLLEN_ZUWEISEN, recht=ROLLEN_VERGEBEN, nur_person=True, bestaetigung=True)
 def rollen_zuweisen(kontext: Kontext) -> HandlerResult:
     """Rollen einer Person ersetzen; jede hinzugefügte oder entzogene Rolle liegt im eigenen Umfang."""
     ziel = kontext.hole(SessionUser, kontext.inhalt["user"], meldung=PERSON_UNBEKANNT, sperren=True)
@@ -332,9 +343,9 @@ def reaktivieren(kontext: Kontext) -> HandlerResult:
 
 
 def _rollen(kontext: Kontext, kennungen: Iterable[Any]) -> list[SessionRole]:
-    """Rollen des Mandanten zu den Kennungen; eine fremde oder unbekannte ergibt 422 an ``roles``."""
+    """Aktive Rollen des Mandanten zu den Kennungen; eine fremde oder unbekannte ergibt 422 an ``roles``."""
     gesucht = {str(kennung) for kennung in kennungen}
-    rollen = list(SessionRole.objects.filter(tenant=kontext.tenant, id__in=gesucht))
+    rollen = list(SessionRole.objects.filter(tenant=kontext.tenant, is_active=True, id__in=gesucht))
     if len(rollen) != len(gesucht):
         raise CommandError.rule(ROLLE_UNBEKANNT, "roles")
     return rollen

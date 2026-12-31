@@ -111,7 +111,7 @@ class ResolutionRegisterView(SessionViewMixin, TemplateView):
     """Beschlussregister: alle gefassten Beschlüsse mit Nummer und Filtern."""
 
     template_name = "session/neu/beschlussregister.html"
-    permission_required = "view_meetings"
+    permission_required = "beschluss.sehen"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -156,7 +156,8 @@ class ResolutionRegisterView(SessionViewMixin, TemplateView):
                     for value, label in SessionAgendaItem._meta.get_field("vote_result").choices
                     if value in resolution_service.DECIDED_RESULTS
                 ],
-                "can_manage": self.has_permission("edit_meetings"),
+                "can_track": self.has_permission("beschluss.umsetzung_bearbeiten"),
+                "can_forward": self.has_permission("beschluss.auszug_uebergeben"),
                 "filter_organization": org_id or "",
                 "filter_year": year or "",
                 "filter_result": result or "",
@@ -201,7 +202,7 @@ class ResolutionBatchView(SessionViewMixin, View):
 class ResolutionMeetingPdfView(SessionViewMixin, TemplateView):
     """Alle Beschlussauszüge einer Sitzung in einem PDF, mit ``?format=word`` in einer Word-Datei (Issue #1902)."""
 
-    permission_required = "view_meetings"
+    permission_required = "beschluss.sehen"
 
     def get(self, request, *args, **kwargs):
         meeting = _get_meeting(self, self.kwargs["meeting_id"])
@@ -242,7 +243,7 @@ class ResolutionMeetingPdfView(SessionViewMixin, TemplateView):
 class ResolutionExtractPdfView(SessionViewMixin, TemplateView):
     """Beschlussauszug für einen einzelnen TOP: PDF, mit ``?format=word`` als Word-Datei (Issue #1902)."""
 
-    permission_required = "view_meetings"
+    permission_required = "beschluss.sehen"
 
     def get(self, request, *args, **kwargs):
         item = _get_item(self, self.kwargs["item_id"])
@@ -274,7 +275,7 @@ class ResolutionExtractPdfView(SessionViewMixin, TemplateView):
 class ResolutionForwardingCreateView(SessionViewMixin, View):
     """Versand-/Übergabevermerk für einen Beschlussauszug dokumentieren."""
 
-    permission_required = "edit_meetings"
+    permission_required = "beschluss.auszug_uebergeben"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug, item_id):
@@ -302,7 +303,7 @@ class ResolutionTrackingUpdateView(SessionViewMixin, View):
     Erledigungsvermerk eines angenommenen Beschlusses pflegen.
     """
 
-    permission_required = "edit_meetings"
+    permission_required = "beschluss.umsetzung_bearbeiten"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug, item_id):
@@ -341,7 +342,7 @@ class ResolutionTrackingUpdateView(SessionViewMixin, View):
 class ResolutionCsvExportView(SessionViewMixin, View):
     """CSV-Export des Beschlussregisters inkl. Umsetzungsstand (Issue #37)."""
 
-    permission_required = "view_meetings"
+    permission_required = "beschluss.sehen"
     http_method_names = ["get"]
 
     def get(self, request, tenant_slug):

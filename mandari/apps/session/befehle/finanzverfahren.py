@@ -80,7 +80,7 @@ ARTEN: Final = frozenset(art for art, _ in POSTENARTEN)
 # =============================================================================
 
 
-@befehl(EINRICHTEN, recht=EINSTELLUNGEN, nur_person=True)
+@befehl(EINRICHTEN, recht="einstellung.schnittstellen_verwalten", nur_person=True)
 def einrichten(kontext: Kontext) -> HandlerResult:
     """Anbindung anlegen oder ändern; ohne ``password`` bleibt das gespeicherte Kennwort."""
     from hub.adapters import anbindungen
@@ -128,7 +128,7 @@ def einrichten(kontext: Kontext) -> HandlerResult:
     return HandlerResult(reference=str(anbindung.pk), data={"geaendert": geaendert})
 
 
-@befehl(PRUEFEN, recht=EINSTELLUNGEN)
+@befehl(PRUEFEN, recht="einstellung.schnittstellen_verwalten")
 def pruefen(kontext: Kontext) -> HandlerResult:
     """Verbindung prüfen; die Quittung nennt den festen Code (``ok`` bei Erfolg)."""
     from hub.adapters import anbindungen
@@ -146,7 +146,7 @@ def pruefen(kontext: Kontext) -> HandlerResult:
 # =============================================================================
 
 
-@befehl(UEBERGEBEN, recht=RECHT)
+@befehl(UEBERGEBEN, recht="sitzungsgeld.exportieren")
 def uebergeben(kontext: Kontext) -> HandlerResult:
     """
     Genehmigte Posten des Zeitraums an das Finanzverfahren übergeben (je Person ein Zahlungsauftrag).

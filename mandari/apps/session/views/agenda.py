@@ -141,7 +141,7 @@ def _nach_dem_speichern(view, form, item):
 class AgendaTemplateApplyView(SessionViewMixin, View):
     """Tagesordnungsvorlage übernehmen (Issue #757), z. B. „Konstituierende Sitzung (Niedersachsen)“."""
 
-    permission_required = "edit_meetings"
+    permission_required = "tagesordnung.bearbeiten"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug, meeting_id):
@@ -178,7 +178,7 @@ class AgendaItemCreateView(StufeFormMixin, SessionViewMixin, CreateView):
     model = SessionAgendaItem
     template_name = "session/neu/_formular_top_anlegen.html"
     fields = ["name", "is_public", "is_confidential", "paper", "parent", "requires_secrecy", "kind"]
-    permission_required = "edit_meetings"
+    permission_required = "tagesordnung.bearbeiten"
 
     def get_form(self, form_class=None):
         # Sitzung des Mandanten mit Sichtrecht – schon für das Formular, nicht erst beim Speichern
@@ -212,7 +212,7 @@ class AgendaItemUpdateView(StufeFormMixin, SessionViewMixin, UpdateView):
     template_name = "session/neu/top_formular.html"
     fields = ["name", "is_public", "is_confidential", "paper", "parent", "requires_secrecy", "kind"]
     pk_url_kwarg = "item_id"
-    permission_required = "edit_meetings"
+    permission_required = "tagesordnung.bearbeiten"
 
     def get_queryset(self):
         return _items(self)
@@ -277,7 +277,7 @@ class AgendaItemUpdateView(StufeFormMixin, SessionViewMixin, UpdateView):
 class AgendaItemWithdrawView(SessionViewMixin, View):
     """TOP absetzen (dokumentiert statt gelöscht) bzw. Absetzung aufheben."""
 
-    permission_required = "edit_meetings"
+    permission_required = "tagesordnung.bearbeiten"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug, item_id):
@@ -298,7 +298,7 @@ class AgendaItemWithdrawView(SessionViewMixin, View):
 class AgendaItemDeleteView(SessionViewMixin, View):
     """TOP löschen (für versehentlich angelegte Punkte; Absetzen bevorzugen)."""
 
-    permission_required = "edit_meetings"
+    permission_required = "tagesordnung.bearbeiten"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug, item_id):
@@ -316,7 +316,7 @@ class AgendaItemDeleteView(SessionViewMixin, View):
 class AgendaItemMoveView(SessionViewMixin, View):
     """TOP per Auf-/Ab-Schaltfläche innerhalb seines Teils verschieben."""
 
-    permission_required = "edit_meetings"
+    permission_required = "tagesordnung.bearbeiten"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug, item_id):
@@ -334,7 +334,7 @@ class AgendaItemMoveView(SessionViewMixin, View):
 class AgendaReorderView(SessionViewMixin, View):
     """Drag-and-drop-Reihenfolge übernehmen (Liste von TOP-IDs)."""
 
-    permission_required = "edit_meetings"
+    permission_required = "tagesordnung.bearbeiten"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug, meeting_id):

@@ -129,7 +129,7 @@ class SessionSearchView(SessionViewMixin, TemplateView):
                 joint_meeting_service.prefetch_joint(results["meetings"])
 
             # TOPs / Beschlüsse
-            if wants("resolutions") and self.has_permission("view_meetings"):
+            if wants("resolutions") and self.has_permission("beschluss.sehen"):
                 textfelder = ["name", "resolution_text"]
                 # Protokolltext nur mit dem Recht für Niederschriften: Sonst zeigten Treffer und Nichttreffer,
                 # was in einer Niederschrift steht, die die Person nicht öffnen darf

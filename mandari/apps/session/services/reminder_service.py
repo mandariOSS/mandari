@@ -5,7 +5,7 @@ Fristen-Erinnerungen für den Sitzungsdienst (Issue #83).
 Ein täglicher Lauf (Management-Command `send_session_reminders`) prüft je
 Mandant sechs Fristtypen und versendet E-Mails:
 
-- Ladungsfrist läuft ab / ist verstrichen  -> Sitzungsdienst (edit_meetings)
+- Ladungsfrist läuft ab / ist verstrichen  -> wer laden darf (sitzung.laden)
 - Vorlagenfrist läuft ab                   -> Vorlagen-Bearbeitung (edit_papers)
 - Rückmeldung zur Sitzung fehlt            -> eingeladene Person selbst (mit
   persönlichem Rückmeldelink, Issue #225; nicht bei Zustellweg Brief); Anlass,
@@ -90,7 +90,7 @@ def _remind_invitations(tenant, config, today, *, dry_run) -> dict:
     if not config["invitation_enabled"]:
         return sent
 
-    staff = StaffRecipients(tenant, "edit_meetings")
+    staff = StaffRecipients(tenant, "sitzung.laden")
     if not staff:
         return sent
 
@@ -260,7 +260,7 @@ def _remind_resolutions(tenant, config, today, *, dry_run) -> dict:
     if not config["resolution_enabled"]:
         return sent
 
-    staff = StaffRecipients(tenant, "edit_meetings")
+    staff = StaffRecipients(tenant, "beschluss.umsetzung_bearbeiten")
     if not staff:
         return sent
 

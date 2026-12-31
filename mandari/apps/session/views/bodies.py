@@ -62,7 +62,7 @@ class BodyFilterMixin:
 
 class BodyListView(SessionViewMixin, TemplateView):
     template_name = "session/neu/einstellungen/koerperschaften.html"
-    permission_required = "manage_settings"
+    permission_required = "koerperschaft.verwalten"
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         context: dict[str, Any] = cast(Any, super()).get_context_data(**kwargs)
@@ -86,7 +86,7 @@ class BodyCreateView(SessionViewMixin, CreateView):  # type: ignore[type-arg]
     model = SessionBody
     form_class = SessionBodyForm
     template_name = "session/neu/einstellungen/koerperschaft.html"
-    permission_required = "manage_settings"
+    permission_required = "koerperschaft.verwalten"
 
     def get_form_kwargs(self) -> dict[str, Any]:
         return _form_kwargs(self, super().get_form_kwargs())
@@ -112,7 +112,7 @@ class BodyUpdateView(SessionViewMixin, UpdateView):  # type: ignore[type-arg]
     model = SessionBody
     form_class = SessionBodyForm
     template_name = "session/neu/einstellungen/koerperschaft.html"
-    permission_required = "manage_settings"
+    permission_required = "koerperschaft.verwalten"
     pk_url_kwarg = "body_id"
 
     def get_queryset(self) -> QuerySet[SessionBody]:
@@ -140,7 +140,7 @@ class BodyDefaultView(SessionViewMixin, View):
     """Standardkörperschaft festlegen (POST)."""
 
     http_method_names = ["post"]
-    permission_required = "manage_settings"
+    permission_required = "koerperschaft.verwalten"
 
     def post(self, request: HttpRequest, tenant_slug: str, body_id: Any) -> HttpResponse:
         body = get_object_or_404(SessionBody, pk=body_id, tenant=self.session_tenant)

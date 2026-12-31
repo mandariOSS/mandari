@@ -12,10 +12,10 @@ Eine Stelle beantwortet zwei Fragen, für Oberfläche, Befehle und Schnittstelle
 
 Beide lesen nur den :class:`Zugriff`, der einmal je Anfrage entsteht (:func:`zugriff_fuer`).
 
-**Verträglich mit den bisherigen Rechtenamen.** Als Menge enthält ein ``Zugriff`` genau die bisherigen Rechtenamen
-der Person (``SessionPermissionChecker``: eigene Rollen und Vertretungen). Prüfstellen, die noch mit diesen Namen
-arbeiten (``"view_non_public_papers" in rechte``), verhalten sich unverändert; befristete Zuweisungen und Zuweisungen
-mit Geltungsbereich gewähren über die alten Namen nichts.
+**Als Menge** enthält ein ``Zugriff`` die mandantenweiten, unbefristeten Rechte der Person (``SessionPermissionChecker``:
+eigene Rollen und Vertretungen), als Kennungen des Katalogs und als bisherige Rechtenamen, deren Leitrecht darunter
+ist. Prüfstellen fragen ``"sitzung.laden" in rechte`` oder noch mit einem bisherigen Namen; befristete Zuweisungen und
+Zuweisungen mit Geltungsbereich gewähren auf diesem Weg nichts.
 
 **Regel.** Mandantenweit gelten die Rechte aus den bisherigen Namen und aus befristeten mandantenweiten Zuweisungen;
 mit Geltungsbereich gelten Rechte nur bei eingeschaltetem Schalter des Mandanten. Ein Objekt liegt in einem
@@ -140,8 +140,11 @@ class Zugriff(frozenset[str]):
     """
     Rechte einer Person in einem Mandanten, einmal je Anfrage berechnet.
 
-    Als Menge die bisherigen Rechtenamen (für Prüfstellen, die noch nicht umgestellt sind). Dazu der
-    Zugriffskontext: je Katalogrecht mandantenweit oder die Geltungsbereiche, in denen es gilt.
+    Als Menge die mandantenweiten, unbefristeten Rechte (Kennungen und bisherige Namen). Dazu der Zugriffskontext: je
+    Katalogrecht mandantenweit oder die Geltungsbereiche, in denen es gilt.
+
+    Nennt die Menge zu einem bisherigen Namen auch dessen Leitrecht, stehen alle Einzelrechte darin (Rollen speichern
+    sie, Issue #775). Ein Name ohne sein Leitrecht steht wie früher für alle Rechte seines Häkchens.
     """
 
     kontext: kern.Zugriffskontext
@@ -159,8 +162,13 @@ class Zugriff(frozenset[str]):
         session_user: Any = None,
         tag: date | None = None,
     ) -> Zugriff:
-        zugriff = super().__new__(cls, rechtenamen)
-        mandantenweit = set(katalog.rechte_aus_haekchen(zugriff))
+        namen = set(rechtenamen)
+        gewaehrt = {name for name in namen if name in katalog.KATALOG}
+        gewaehrt |= katalog.rechte_aus_haekchen(
+            name for name in namen if name in katalog.LEITRECHTE and katalog.LEITRECHTE[name] not in gewaehrt
+        )
+        zugriff = super().__new__(cls, namen | gewaehrt | katalog.haekchen_aus_rechten(gewaehrt))
+        mandantenweit = set(gewaehrt)
         bereiche: dict[str, frozenset[kern.Bereich]] = {}
         if kontext is not None:
             mandantenweit |= kontext.mandantenweit
@@ -603,7 +611,7 @@ def zugriff_fuer(session_user: Any, *, rechtenamen: Collection[str] | None = Non
     """
     Zugriff einer Person (``SessionUser``) in ihrem Mandanten.
 
-    ``rechtenamen``: die schon berechneten bisherigen Rechtenamen der Person (``SessionPermissionChecker``), damit sie
+    ``rechtenamen``: die schon berechneten Rechte der Person (``SessionPermissionChecker``), damit sie
     je Anfrage nur einmal entstehen. Ohne Schalter des Mandanten kostet der Zugriff keine weitere Abfrage
     (``aufloesung.zugriffskontext``).
     """
@@ -619,7 +627,7 @@ def zugriff_fuer(session_user: Any, *, rechtenamen: Collection[str] | None = Non
 
 
 def als_zugriff(rechte: Collection[str]) -> Zugriff:
-    """Ein ``Zugriff`` bleibt, wie er ist; eine Menge bisheriger Rechtenamen wird einer ohne Geltungsbereiche."""
+    """Ein ``Zugriff`` bleibt, wie er ist; eine Menge von Rechten wird einer ohne Geltungsbereiche."""
     return rechte if isinstance(rechte, Zugriff) else Zugriff(rechte)
 
 

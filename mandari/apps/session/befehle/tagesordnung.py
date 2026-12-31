@@ -48,7 +48,7 @@ LOESCHEN: Final = "session.agendaitem.delete"
 VERSCHIEBEN: Final = "session.agendaitem.move"
 ORDNEN: Final = "session.agendaitem.reorder"
 ANWESENHEIT: Final = "session.attendance.update"
-RECHT: Final = "edit_meetings"
+RECHT: Final = "tagesordnung.bearbeiten"
 
 SITZUNG_UNBEKANNT: Final = "Die Sitzung ist nicht bekannt."
 TOP_UNBEKANNT: Final = "Der Tagesordnungspunkt ist nicht bekannt."

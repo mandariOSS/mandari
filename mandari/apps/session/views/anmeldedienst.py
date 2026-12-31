@@ -67,7 +67,7 @@ class AnmeldedienstEinstellungenView(SessionViewMixin, TemplateView):
         context: dict[str, Any] = cast(Any, super()).get_context_data(**kwargs)
         dienst = einstellungen.fuer_mandant(self.tenant)
         # Rollennamen sind verschlüsselt (#1695): nach dem Entschlüsseln sortiert
-        rollen = sortiert(SessionRole.objects.filter(tenant=self.tenant), "name")
+        rollen = sortiert(SessionRole.objects.filter(tenant=self.tenant, is_active=True), "name")
         context.update(
             {
                 "dienst": dienst,
@@ -87,7 +87,7 @@ class AnmeldedienstEinstellungenView(SessionViewMixin, TemplateView):
         return context
 
     def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponseBase:
-        rollen = list(SessionRole.objects.filter(tenant=self.tenant))
+        rollen = list(SessionRole.objects.filter(tenant=self.tenant, is_active=True))
         gruppen, unbekannt = gruppen_lesen(str(request.POST.get("group_roles", "")), rollen)
         if unbekannt:
             messages.error(

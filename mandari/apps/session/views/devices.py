@@ -279,7 +279,7 @@ class DeviceGrantCsvExportView(SessionViewMixin, View):
             return redirect("session:devices", tenant_slug=tenant_slug)
 
         # Bankdaten wie überall nur mit dem Recht für Sitzungsgelder (Kämmerei), nicht mit der Geräteverwaltung
-        with_bank = self.has_permission("manage_allowances")
+        with_bank = self.has_permission("person.bankdaten_sehen")
         buffer = io.StringIO()
         writer = csv_safety.writer(buffer, delimiter=";", lineterminator="\r\n")
         header = ["Name", "Betrag", "Status", "Vermerk"]

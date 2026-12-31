@@ -35,7 +35,7 @@ from .nexturl import safe_next_url
 class CosignatureActionView(SessionViewMixin, View):
     """Eine Mitzeichnungsstation mitzeichnen oder zurückweisen."""
 
-    permission_required = "view_papers"
+    permission_required = "vorlage.mitzeichnen"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug, cosign_id, action):
@@ -85,7 +85,7 @@ class MyCosignaturesView(BodyFilterMixin, SessionViewMixin, TemplateView):
     """Arbeitsvorrat: offene Mitzeichnungen der eigenen Ämter; ab der zweiten Körperschaft mit Filter (#756)."""
 
     template_name = "session/neu/mitzeichnungen.html"
-    permission_required = "view_papers"
+    permission_required = "vorlage.mitzeichnen"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -111,7 +111,7 @@ class CosignSettingsView(SessionViewMixin, TemplateView):
     """Einstellungen: Mitzeichnungsregeln und Amts-Zuordnungen."""
 
     template_name = "session/neu/einstellungen/mitzeichnung.html"
-    permission_required = "manage_settings"
+    permission_required = "ablauf.verwalten"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -134,7 +134,7 @@ class CosignSettingsView(SessionViewMixin, TemplateView):
                 ),
                 # Amts-Zuordnungen ändert die Benutzerverwaltung (DepartmentAssignmentView) – ohne das Recht
                 # nur lesend, statt Knöpfe anzubieten, die mit 403 enden
-                "can_assign_departments": self.has_permission("manage_users"),
+                "can_assign_departments": self.has_permission("konto.rollen_verwalten"),
             }
         )
         return context
@@ -143,7 +143,7 @@ class CosignSettingsView(SessionViewMixin, TemplateView):
 class CosignRuleManageView(SessionViewMixin, View):
     """Mitzeichnungsregel anlegen oder löschen."""
 
-    permission_required = "manage_settings"
+    permission_required = "ablauf.verwalten"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug):
@@ -185,7 +185,7 @@ class CosignRuleManageView(SessionViewMixin, View):
 class DepartmentAssignmentView(SessionViewMixin, View):
     """Benutzer einem Amt zuordnen bzw. Zuordnung entfernen."""
 
-    permission_required = "manage_users"
+    permission_required = "konto.rollen_verwalten"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug):

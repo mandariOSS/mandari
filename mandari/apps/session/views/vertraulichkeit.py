@@ -92,7 +92,7 @@ class ConfidentialAccessView(SessionViewMixin, TemplateView):
             if str(g.pk) not in schon
         ]
         gremien.sort(key=lambda g: g[1].casefold())
-        rollen = SessionRole.objects.filter(tenant=self.session_tenant).values_list("pk", "name")
+        rollen = SessionRole.objects.filter(tenant=self.session_tenant, is_active=True).values_list("pk", "name")
         context.update(
             art=self.art,
             zurueck=self._zurueck(objekt),

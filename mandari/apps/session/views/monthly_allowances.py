@@ -157,7 +157,7 @@ class MonthlyRateSaveView(SessionViewMixin, View):
     Anpassung ändert den Betrag der vorhandenen; bereits erzeugte Posten behalten ihren Betrag.
     """
 
-    permission_required = "manage_allowances"
+    permission_required = "sitzungsgeld.saetze_verwalten"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug):
@@ -188,7 +188,7 @@ class MonthlyRateSaveView(SessionViewMixin, View):
 class MonthlyRateDeleteView(SessionViewMixin, View):
     """Pauschale löschen (blockiert, wenn bereits abgerechnet wurde – dann deaktivieren)."""
 
-    permission_required = "manage_allowances"
+    permission_required = "sitzungsgeld.saetze_verwalten"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug):
@@ -283,7 +283,7 @@ class MonthlyGenerateView(SessionViewMixin, View):
 class MonthlyApproveView(SessionViewMixin, View):
     """Alle ausstehenden Posten des Monats genehmigen (Vier-Augen-Prinzip)."""
 
-    permission_required = "manage_allowances"
+    permission_required = "sitzungsgeld.anordnen"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug):
@@ -345,7 +345,7 @@ class MonthlyCancelView(SessionViewMixin, View):
 class MonthlyCsvExportView(SessionViewMixin, View):
     """CSV-Export der Monats-Pauschalen (auditiert, enthält Bankdaten)."""
 
-    permission_required = "manage_allowances"
+    permission_required = "sitzungsgeld.exportieren"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug):
@@ -376,7 +376,7 @@ class MonthlySepaExportView(SessionViewMixin, View):
     „Monatspauschale“ (``allowance_service.export_sepa``, Issue #428).
     """
 
-    permission_required = "manage_allowances"
+    permission_required = "sitzungsgeld.exportieren"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug):

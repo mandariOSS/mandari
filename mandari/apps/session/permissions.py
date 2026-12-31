@@ -18,6 +18,7 @@ from django.http import Http404
 from apps.common.demo import ist_demo
 from apps.common.mixins import HTMXMixin
 from apps.common.params import without_nul
+from apps.session.rechte import katalog
 from apps.session.rechte.pruefung import Zugriff, zugriff_fuer
 
 USER_TENANTS_MAX_AGE = 600
@@ -116,11 +117,6 @@ ALL_PERMISSIONS = frozenset(
     }
 )
 
-#: Häkchen der Rolle ohne Wirkung, deshalb weder in der Rechte-Matrix noch beim Rechteumfang gezählt:
-#: Die OParl-Schnittstelle ist öffentlich und anonym (nur freigegebene Mandanten, nur Öffentliches) –
-#: ein Recht darauf kann nichts erlauben oder verwehren. Das Feld bleibt für ältere Images bestehen.
-HIDDEN_ROLE_FLAGS = frozenset({"can_access_oparl_api"})
-
 
 def role_permissions(session_user: Any) -> set[str]:
     """
@@ -132,13 +128,13 @@ def role_permissions(session_user: Any) -> set[str]:
     Administratoren haben alle Fachrechte; die Kontrollrechte (Protokoll einsehen und
     exportieren, Issue #221) kommen auch bei ihnen nur aus den Einzelhaken der Rolle.
 
-    Seit Issue #772 über den Rechtekatalog aufgelöst (``apps.session.rechte``): Rollen → Rechte nach Objektart und
-    Aktion → bisherige Rechtenamen über das Leitrecht je Häkchen. Grundlage sind nur die mandantenweiten,
-    unbefristeten Rollen aus ``SessionUser.roles`` – dasselbe Ergebnis wie bisher, ohne zusätzliche Abfrage.
+    Über den Rechtekatalog aufgelöst (``apps.session.rechte``, Issues #772 und #775): die Katalogrechte der Rollen
+    (``vorlage.freigeben``) und dazu die bisherigen Rechtenamen, deren Leitrecht darunter ist (``approve_papers``).
+    Grundlage sind nur die mandantenweiten, unbefristeten Rollen aus ``SessionUser.roles``, ohne zusätzliche Abfrage.
     """
-    from apps.session.rechte.aufloesung import bisherige_rechte
+    from apps.session.rechte.aufloesung import rechte_aus_rollen
 
-    return bisherige_rechte(session_user)
+    return rechte_aus_rollen(session_user)
 
 
 def is_admin_user(session_user: Any) -> bool:
@@ -157,25 +153,17 @@ def grantable_permissions(session_user: Any) -> set[str]:
     (Funktionstrennung), richten aber die Rolle der Revision bzw. des Datenschutzes ein.
     """
     own = role_permissions(session_user)
+    kontrolle = AUDIT_PERMISSIONS | katalog.KONTROLLRECHTE
     if is_admin_user(session_user):
-        return own | AUDIT_PERMISSIONS
-    return own - AUDIT_PERMISSIONS
-
-
-def role_flags(role: Any) -> set[str]:
-    """Rechte, die eine Rolle über ihre Einzelhaken gewährt (ohne ``can_``)."""
-    return {
-        field.name[4:]
-        for field in role._meta.concrete_fields
-        if field.name.startswith("can_") and field.name not in HIDDEN_ROLE_FLAGS and getattr(role, field.name)
-    }
+        return own | kontrolle
+    return own - kontrolle
 
 
 def role_within_scope(role: Any, grantable: set[str], *, admin: bool) -> bool:
     """Darf jemand mit diesem Umfang die Rolle zuweisen oder entziehen? (Administratoren: jede Rolle)"""
     if admin:
         return True
-    return not role.is_admin and role_flags(role) <= grantable
+    return not role.is_admin and katalog.vergebene_rechte(role) - katalog.OHNE_WIRKUNG <= grantable
 
 
 class SessionPermissionChecker:
@@ -230,7 +218,7 @@ class SessionPermissionChecker:
         """Check if user is an administrator."""
         if not self.session_user:
             return False
-        return self.session_user.roles.filter(is_admin=True).exists()
+        return is_admin_user(self.session_user)
 
     @property
     def schaltet_geltungsbereich(self) -> bool:
@@ -357,7 +345,7 @@ class SessionMixin(LoginRequiredMixin):
             context["papers_review_count"] = review_qs.visible_to(self.session_permissions).count()
 
         # Arbeitsvorrat-Badge (Issue #81): offene Mitzeichnungen der eigenen Ämter
-        if checker.has_permission("view_papers"):
+        if checker.has_permission("vorlage.mitzeichnen"):
             from apps.session.services import cosign_service
 
             context["cosign_count"] = cosign_service.my_pending_cosignatures(
@@ -390,9 +378,12 @@ class SessionPermissionMixin(SessionMixin):
     """
     Mixin that checks for specific permissions.
 
+    Rechte sind Kennungen des Katalogs (``apps.session.rechte.katalog``, etwa ``sitzung.laden``). Ein bisheriger
+    Rechtename (``edit_meetings``) steht für sein Leitrecht (``sitzung.bearbeiten``).
+
     Usage:
         class MyView(SessionPermissionMixin, TemplateView):
-            permission_required = "view_meetings"
+            permission_required = "sitzung.laden"
             # or
             permission_required = ["view_meetings", "edit_meetings"]
 

@@ -155,7 +155,7 @@ def _zeitraum(kontext: Kontext) -> tuple[date, date, date]:
     return von, bis, verpflichtet
 
 
-@befehl(ZUWEISEN, recht=BENUTZER, nur_person=True, bestaetigung=True)
+@befehl(ZUWEISEN, recht="konto.rollen_verwalten", nur_person=True, bestaetigung=True)
 def einsicht_zuweisen(kontext: Kontext) -> HandlerResult:
     """Befristete Einsicht in einzelne Gremien für eine Person ohne Mandat."""
     _nur_mit_noe(kontext)
@@ -197,7 +197,7 @@ def einsicht_zuweisen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(einsicht, person=str(person.pk))
 
 
-@befehl(AUFHEBEN, recht=BENUTZER, nur_person=True)
+@befehl(AUFHEBEN, recht="konto.rollen_verwalten", nur_person=True)
 def einsicht_aufheben(kontext: Kontext) -> HandlerResult:
     """Zugewiesene Einsicht sofort aufheben; sie bleibt als Nachweis."""
     einsicht: SessionMandateAccess = kontext.hole(

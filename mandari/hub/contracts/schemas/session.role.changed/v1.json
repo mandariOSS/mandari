@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:event:session.role.changed:v1",
+  "title": "Rolle geändert",
+  "description": "Eine Rolle in Session wurde angelegt, in ihren Rechten geändert, deaktiviert, reaktiviert oder gelöscht (ADR „Rechte mit Geltungsbereich“, Issue #775). Wer die Rolle hat, meldet session.grant.changed. Nur Kennungen und Codes, kein Rollenname. Aggregat: Role.",
+  "x-kind": "event",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "role",
+    "change",
+    "admin",
+    "granted",
+    "revoked"
+  ],
+  "properties": {
+    "role": {
+      "description": "Kennung der Rolle.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "change": {
+      "description": "created (angelegt), changed (Rechte geändert), deactivated (deaktiviert), reactivated (reaktiviert), deleted (gelöscht).",
+      "type": "string",
+      "enum": [
+        "created",
+        "changed",
+        "deactivated",
+        "reactivated",
+        "deleted"
+      ]
+    },
+    "admin": {
+      "description": "Hat die Rolle nach der Änderung die Administrator-Vollmacht (alle Rechte außer den Kontrollrechten)?",
+      "type": "boolean"
+    },
+    "granted": {
+      "description": "Neu erteilte Rechte des Katalogs; bei reactivated alle wieder wirksamen.",
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 200,
+      "items": {
+        "type": "string",
+        "maxLength": 65,
+        "pattern": "^[a-z][a-z0-9_]{0,31}[.][a-z][a-z0-9_]{0,31}$"
+      }
+    },
+    "revoked": {
+      "description": "Entzogene Rechte des Katalogs; bei deactivated und deleted alle bisherigen.",
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 200,
+      "items": {
+        "type": "string",
+        "maxLength": 65,
+        "pattern": "^[a-z][a-z0-9_]{0,31}[.][a-z][a-z0-9_]{0,31}$"
+      }
+    }
+  },
+  "examples": [
+    {
+      "role": "89abcdef-0123-4567-89ab-cdef01234567",
+      "change": "created",
+      "admin": false,
+      "granted": [
+        "sitzung.laden",
+        "sitzung.sehen"
+      ],
+      "revoked": []
+    },
+    {
+      "role": "89abcdef-0123-4567-89ab-cdef01234567",
+      "change": "changed",
+      "admin": false,
+      "granted": [],
+      "revoked": [
+        "sitzung.laden"
+      ]
+    }
+  ]
+}

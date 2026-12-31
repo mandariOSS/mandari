@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:mandari:command:session.role.create:v1",
   "title": "Rolle anlegen",
-  "description": "Die Verwaltung legt eine Rolle mit Rechten an. Keine Rechteausweitung: Administrator-Rollen nur durch Administratoren, sonst nur Rechte, die die Person selbst hat (403). Die letzte Admin-Rolle wird nicht entmachtet (409). Recht im Mandanten: Benutzer verwalten. Handler: apps.session.",
+  "description": "Die Verwaltung legt eine Rolle mit Rechten an. Keine Rechteausweitung: Administrator-Rollen nur durch Administratoren, sonst nur Rechte, die die Person selbst hat (403). Die letzte Admin-Rolle wird nicht entmachtet (409). Recht im Mandanten: Rollen verwalten und zuweisen. Handler: apps.session.",
   "x-kind": "command",
   "x-owner": "apps.session",
   "x-visibility": "intern",
@@ -31,14 +31,26 @@
       "type": "boolean"
     },
     "permissions": {
-      "title": "Rechte",
-      "description": "Codes der Rechte, etwa view_meetings, edit_protocols, manage_users; ersetzt die bisherigen ganz.",
+      "title": "Sammelrechte",
+      "description": "Bisherige Sammelrechte, etwa view_meetings, edit_protocols, manage_users; ersetzt die bisherigen Rechte ganz. Ein neu genanntes gibt alle seine Einzelrechte, bei einem schon vergebenen bleibt deren Auswahl. Nicht zusammen mit rights.",
       "type": "array",
       "uniqueItems": true,
       "maxItems": 100,
       "items": {
         "type": "string",
         "pattern": "^[a-z][a-z0-9_]{0,31}$"
+      }
+    },
+    "rights": {
+      "title": "Einzelrechte",
+      "description": "Kennungen des Rechtekatalogs aus Objektart und Aktion, etwa sitzung.laden, vorlage.freigeben; ersetzt die bisherigen Rechte ganz. Nicht zusammen mit permissions.",
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 200,
+      "items": {
+        "type": "string",
+        "maxLength": 65,
+        "pattern": "^[a-z][a-z0-9_]{0,31}[.][a-z][a-z0-9_]{0,31}$"
       }
     }
   },
@@ -49,6 +61,13 @@
         "view_meetings",
         "create_meetings",
         "edit_meetings"
+      ]
+    },
+    {
+      "name": "Ladung",
+      "rights": [
+        "sitzung.sehen",
+        "sitzung.laden"
       ]
     }
   ]

@@ -29,7 +29,7 @@ from .benutzer import AUSSERHALB, PERSON_UNBEKANNT, _im_umfang
 
 ANLEGEN: Final = "session.role_assignment.create"
 AUFHEBEN: Final = "session.role_assignment.revoke"
-RECHT: Final = "manage_users"
+RECHT: Final = "konto.rollen_verwalten"
 
 ABGESCHALTET: Final = (
     "Rechte mit Geltungsbereich sind in diesem Mandanten nicht eingeschaltet; eine solche Zuweisung wirkte nicht."
@@ -76,7 +76,9 @@ def anlegen(kontext: Kontext) -> HandlerResult:
     ziel: SessionUser = kontext.hole(SessionUser, inhalt["user"], meldung=PERSON_UNBEKANNT, sperren=True)
     if not ziel.is_active:
         raise CommandError.of(409, "zugang-deaktiviert", ZUGANG_DEAKTIVIERT)
-    rolle: SessionRole = kontext.hole(SessionRole, inhalt["role"], meldung=ROLLE_UNBEKANNT)
+    rolle: SessionRole = kontext.hole(
+        SessionRole.objects.filter(is_active=True), inhalt["role"], meldung=ROLLE_UNBEKANNT
+    )
     if not _im_umfang(kontext.session_user, [rolle]):
         raise CommandError.of(403, "keine-berechtigung", AUSSERHALB)
     art = str(inhalt["scope_type"])

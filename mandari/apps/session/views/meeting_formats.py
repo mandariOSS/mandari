@@ -199,7 +199,7 @@ class BodyLocalRulesView(SessionViewMixin, TemplateView):
     """Ortsrecht einer Körperschaft pflegen (Recht „Einstellungen verwalten“); Änderungen im Prüfprotokoll."""
 
     template_name = "session/neu/einstellungen/ortsrecht.html"
-    permission_required = "manage_settings"
+    permission_required = "koerperschaft.verwalten"
 
     @cached_property
     def body(self) -> SessionBody:

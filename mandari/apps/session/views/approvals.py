@@ -34,7 +34,7 @@ class FourEyesSettingsView(SessionViewMixin, TemplateView):
     """Vier-Augen-Prinzip je Vorgangsart anzeigen und speichern."""
 
     template_name = "session/neu/einstellungen/vier_augen.html"
-    permission_required = "manage_settings"
+    permission_required = "ablauf.verwalten"
 
     @property
     def tenant(self) -> SessionTenant:
@@ -92,7 +92,7 @@ class ProtocolApprovalSettingsView(SessionViewMixin, View):
     (Standard) oder direkte Veröffentlichung ohne Genehmigungsschritt.
     """
 
-    permission_required = "manage_settings"
+    permission_required = "ablauf.verwalten"
     http_method_names = ["post"]
 
     def post(self, request: HttpRequest, tenant_slug: str) -> HttpResponse:
@@ -110,7 +110,7 @@ class DelegationListView(SessionViewMixin, TemplateView):
     """Übersicht aktiver, geplanter und zuletzt beendeter Vertretungen mit Formular."""
 
     template_name = "session/neu/vertretungen.html"
-    permission_required = "manage_users"
+    permission_required = "konto.vertretungen_verwalten"
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         context: dict[str, Any] = cast(Any, super()).get_context_data(**kwargs)
@@ -126,7 +126,7 @@ class DelegationCreateView(SessionViewMixin, View):
     """Vertretung eintragen."""
 
     http_method_names = ["post"]
-    permission_required = "manage_users"
+    permission_required = "konto.vertretungen_verwalten"
 
     def post(self, request: HttpRequest, tenant_slug: str) -> HttpResponse:
         target = redirect("session:settings_delegations", tenant_slug=tenant_slug)
@@ -169,7 +169,7 @@ class DelegationRevokeView(SessionViewMixin, View):
     """Vertretung aufheben (bleibt als Nachweis in der Übersicht)."""
 
     http_method_names = ["post"]
-    permission_required = "manage_users"
+    permission_required = "konto.vertretungen_verwalten"
 
     def post(self, request: HttpRequest, tenant_slug: str, delegation_id: Any) -> HttpResponse:
         delegation = get_object_or_404(

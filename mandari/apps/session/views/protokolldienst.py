@@ -52,7 +52,7 @@ class _MandantMixin(SessionViewMixin):
 
 class ProtokolldienstEinstellungenView(_MandantMixin, TemplateView):
     template_name = "session/neu/einstellungen/protokolldienst.html"
-    permission_required = "manage_settings"
+    permission_required = "einstellung.schnittstellen_verwalten"
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         context: dict[str, Any] = cast(Any, super()).get_context_data(**kwargs)
