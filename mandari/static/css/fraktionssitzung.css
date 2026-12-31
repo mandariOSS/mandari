@@ -1675,9 +1675,9 @@ form.fs-beschluss {
 /* Teilnahme an den Sitzungsdienst melden (Issue #152) */
 .fs-melden-reihe { display: grid; grid-template-columns: 1fr 1fr 1.6fr; gap: 0 12px; }
 .fs-melden-reihe .wf-eingabe, .fs-melden-reihe .wf-auswahl { width: 100%; }
-.fs-melden-personen { border: 0; margin: 0; padding: 0; }
+.fs-melden-personen { border: 0; margin: 12px 0 0; padding: 0; }
 .fs-melden-personen label { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
-.fs-melden-zeiten { margin: 8px 0 0; }
+.fs-melden-zeiten { margin: 8px 0; }
 .fs-melden-zeiten summary { cursor: pointer; font-size: 13px; }
 .fs-melden-zeiten > div { display: grid; grid-template-columns: minmax(0, 1fr) 6.5rem 6.5rem; align-items: center; gap: 8px; padding: 4px 0; }
 @media (max-width: 479px) {
