@@ -363,6 +363,14 @@ class SessionTenantAdmin(BestaetigungAdminMixin, GeheimtextSucheMixin, Geheimtex
             },
         ),
         (
+            "Speicher",
+            {
+                "fields": ("speicher_gb",),
+                "description": "Obergrenze für die Dateien des Mandanten; den Stand zeigt Session unter Einstellungen.",
+                "classes": ("collapse",),
+            },
+        ),
+        (
             "Sitzungsformate (Issue #138)",
             {
                 "fields": (

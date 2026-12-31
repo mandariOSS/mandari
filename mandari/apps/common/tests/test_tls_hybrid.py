@@ -219,6 +219,7 @@ def test_monitor_im_gesamtlauf(eingeschaltet: None, settings: Any, monkeypatch: 
     settings.SITE_URL = "https://portal.example"
     monkeypatch.setattr(sl, "zertifikat_restlaufzeit_tage", lambda host: 60.0)
     monkeypatch.setattr(sl, "pruefe_fehlerquote", lambda: [])
+    monkeypatch.setattr(sl, "pruefe_speicherkontingente", lambda: [])
     monkeypatch.setattr(tls_hybrid, "pruefe_server", lambda host: (False, "abgelehnt (handshake_failure)"))
 
     schluessel = [befund.key for befund in sl.alle_pruefungen() if not befund.ok]

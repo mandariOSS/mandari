@@ -262,7 +262,7 @@ def ablegen(kontext: Kontext) -> HandlerResult:
     if akte.art not in ABLAGE_AKTEN:
         raise CommandError.rule(NUR_ABLAGE_AKTEN, "record")
     datei = anlagen._datei(kontext)
-    anlagen._pruefen(datei)
+    anlagen._pruefen(kontext, datei)
     mime_type = file_service.mime_type_for_name(datei.name or "")
     dokument = SessionFile(
         tenant=kontext.tenant,

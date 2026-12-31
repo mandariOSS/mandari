@@ -71,6 +71,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.common.api.idempotency import KEY_MISSING, KEY_MISSING_KIND, valid_idempotency_key
+from apps.common.speicher import SpeicherVollError
 from apps.events.idempotency import (
     FestschreibenOhneAntwort,
     IdempotencyConflictError,
@@ -305,6 +306,11 @@ class Dispatcher:
         except NestedTransactionError:
             # Programmierfehler des Aufrufers, kein Problem des Befehls: unverändert weiterreichen.
             raise
+        except SpeicherVollError as exc:
+            # Kontingent der Organisation erreicht (Issue #2076): Das Dateifeld prüft, jeder Befehl meldet es gleich
+            voll = CommandError.rule(" ".join(exc.messages))
+            self._log(command, "abgelehnt", status=voll.problem.status, kind=voll.problem.kind)
+            raise voll from None
         except Exception as exc:
             # Der Aufrufer bekommt einen festen Text. Ins Log gehen nur Typ und Aufrufstellen, bewusst
             # ohne logger.exception: Meldung und Traceback-Text einer Ausnahme können Inhalt zitieren.

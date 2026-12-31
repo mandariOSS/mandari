@@ -17,6 +17,7 @@ Farben als Angaben. Nur lesend wie bisher.
         {% if session_tenant.contact_phone %}<dt>Telefon</dt><dd>{{ session_tenant.contact_phone }}</dd>{% endif %}
         {% if session_tenant.website %}<dt>Website</dt><dd>{{ session_tenant.website }}</dd>{% endif %}
         {% if not session_tenant.contact_email and not session_tenant.contact_phone and not session_tenant.website %}<dt>Kontakt</dt><dd>Keine Kontaktdaten hinterlegt</dd>{% endif %}
+        {% if speicher %}<dt>Speicher</dt><dd>{{ speicher.text }}{% if speicher.knapp %}. Ist er voll, lassen sich keine Dateien mehr hochladen; mehr Speicher richtet der Betreiber ein.{% endif %}</dd>{% endif %}
         <dt>Farben</dt>
         <dd class="flex flex-wrap items-center gap-x-4 gap-y-1">
             <span class="inline-flex items-center gap-1.5"><svg class="w-2.5 h-2.5 shrink-0" viewBox="0 0 10 10" aria-hidden="true" focusable="false"><circle cx="5" cy="5" r="4.5" fill="{{ session_tenant.primary_color|default:'#6b7280' }}" stroke="#d1d5db"/></svg><span class="sr-only">Hauptfarbe </span><span class="font-mono text-[0.8125rem]">{{ session_tenant.primary_color }}</span></span>

@@ -49,6 +49,7 @@ from django.db.models.fields.files import FieldFile
 from django.db.models.signals import post_save, pre_save
 from django.utils.deconstruct import deconstructible
 
+from apps.common import speicher
 from apps.common.encryption import DecryptionError, TenantEncryption, aes_open, aes_seal
 
 logger = logging.getLogger(__name__)
@@ -329,6 +330,10 @@ class VerschluesselteDatei(FieldFile):
     # --- Schreiben -------------------------------------------------------------------------------------------------
 
     def save(self, name: str, content: Any, save: bool = True) -> None:
+        # Speicherkontingent der Organisation (Issue #2076), geprüft vor dem Schreiben
+        mandant, groesse = self.field.mandant(self.instance), int(getattr(content, "size", 0) or 0)
+        if mandant is not None and self.field.feldname not in speicher.OHNE_SPERRE:
+            speicher.pruefen(mandant, groesse)
         zwischen: IO[bytes] | None = None
         if getattr(settings, "FELDVERSCHLUESSELUNG", True):
             datenschluessel = os.urandom(32)
@@ -346,6 +351,8 @@ class VerschluesselteDatei(FieldFile):
         finally:
             if zwischen is not None:
                 zwischen.close()
+        if mandant is not None and self.field.feldname not in speicher.NICHT_GEZAEHLT:
+            speicher.gespeichert(mandant, groesse)
         # Gelesen wird ab jetzt aus dem Speicher (entschlüsselt), nicht mehr aus dem übergebenen Inhalt
         self._file = None
 
@@ -439,9 +446,13 @@ class VerschluesseltesDateifeld(models.FileField):
     def schluessel_attname(self) -> str:
         return f"{self.attname}{SCHLUESSEL_ENDUNG}"
 
-    def _verschluesselung(self, instance: models.Model) -> TenantEncryption:
+    def mandant(self, instance: models.Model) -> Any:
+        """Organisation bzw. Session-Mandant, dem die Datei gehört."""
         hole = getattr(instance, "get_encryption_organization", None)
-        mandant = hole() if callable(hole) else None
+        return hole() if callable(hole) else None
+
+    def _verschluesselung(self, instance: models.Model) -> TenantEncryption:
+        mandant = self.mandant(instance)
         if mandant is None:
             raise ValueError(f"{self.feldname}: kein Mandant – get_encryption_organization() fehlt oder ist leer.")
         return TenantEncryption(mandant)

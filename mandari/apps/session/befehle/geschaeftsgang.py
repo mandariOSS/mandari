@@ -355,7 +355,7 @@ def antworten(kontext: Kontext) -> HandlerResult:
 def _antwort_dokument(kontext: Kontext, antrag: SessionApplication) -> SessionFile:
     """Dokument der Antwort ablegen; ein bisheriges bekommt eine neue Fassung (Issue #226)."""
     datei = _datei(kontext)
-    _pruefen(datei)
+    _pruefen(kontext, datei)
     name = str(datei.name or "")
     mime_type = file_service.mime_type_for_name(name)
     text = file_service.extract_text(_lesen(datei), mime_type, name)

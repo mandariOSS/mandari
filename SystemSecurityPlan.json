@@ -9831,10 +9831,28 @@
             {
               "component-uuid": "4c47e9a5-2020-52e6-ad39-09f44db6f1fa",
               "uuid": "38e53ef9-ff8d-59ad-9cf8-4f027569edcd",
-              "description": "Nicht umgesetzt: Die Größe je Datei ist begrenzt, ein Speicherkontingent je Organisation gibt es nicht.",
+              "description": "Jede Organisation hat eine Obergrenze für ihre Dateien (ab Werk 50 GB in Work, 500 GB in Session, im Admin je Organisation änderbar); darüber lehnt die Anwendung neue Uploads ab. Ab 80 % meldet der tägliche Prüflauf die Organisation dem Betrieb. Zusätzlich ist die Größe je Datei begrenzt.",
               "implementation-status": {
-                "state": "planned"
-              }
+                "state": "implemented"
+              },
+              "links": [
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/mandari/apps/common/speicher.py",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/mandari/apps/common/tests/test_speicher.py",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/docs/MONITORING.md",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/.env.example",
+                  "rel": "evidence"
+                }
+              ]
             }
           ],
           "remarks": "Begrenzung des Speicherplatzes"

@@ -281,6 +281,11 @@ MIDDLEWARE = _prozessrolle.middleware(MIDDLEWARE, PROZESSROLLE)
 # Einstellungen aus der Datenbank); die Durchsetzung testet apps/common/tests/test_wartungsmodus.py.
 MAINTENANCE_MODE_ENFORCEMENT = True
 
+# Speicherkontingent für Dateien je Organisation in Work bzw. je Mandant in Session in GB (apps/common/speicher.py,
+# #2076); im Admin je Organisation änderbar, 0 = ohne Grenze
+SPEICHER_WORK_GB = int(os.environ.get("SPEICHER_WORK_GB") or 50)
+SPEICHER_SESSION_GB = int(os.environ.get("SPEICHER_SESSION_GB") or 500)
+
 # Zugangsschutz: Pflicht zum zweiten Faktor für Admins sowie je Organisation/Mandant
 # (apps/accounts/two_factor_policy.py). Standard: in Produktion aktiv, bei DEBUG aus.
 TWO_FACTOR_ENFORCEMENT = os.environ.get("TWO_FACTOR_ENFORCEMENT", "false" if DEBUG else "true").lower() in (

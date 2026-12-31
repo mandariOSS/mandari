@@ -313,6 +313,14 @@ class OrganizationAdmin(BestaetigungAdminMixin, ModelAdmin):
             },
         ),
         (
+            "Speicher",
+            {
+                "fields": ("speicher_gb",),
+                "description": "Obergrenze für die Dateien der Organisation; den Stand zeigt Work unter Einstellungen.",
+                "classes": ("collapse",),
+            },
+        ),
+        (
             "KI (DMS-Editor)",
             {
                 "fields": (
