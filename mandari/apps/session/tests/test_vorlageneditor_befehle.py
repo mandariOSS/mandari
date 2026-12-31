@@ -294,6 +294,22 @@ class TestVorlagenarten:
         stationen = SessionConsultation.objects.filter(paper=paper).order_by("order")
         assert [(s.organization_id, s.role) for s in stationen] == [(schule.pk, "preliminary"), (rat.pk, "decision")]
 
+    def test_nummer_je_amt_ueber_den_befehl(self, tenant: SessionTenant, sachbearbeitung: Any) -> None:
+        user, _ = sachbearbeitung
+        amt = SessionOrganization.objects.create(
+            tenant=tenant, name="Jugendamt", short_name="51", organization_type="department"
+        )
+        kreis = SessionNumberRange.objects.create(tenant=tenant, name="Jugend", pattern="J/{amt}/{lfd}", reset="never")
+        art = SessionPaperKind.objects.create(
+            tenant=tenant, paper_type="report", name="Jugendbericht", number_range=kreis
+        )
+        ohne = api(user, tenant, vo.ANLEGEN, {"name": "Bericht", "kind": str(art.pk)})
+        assert ohne.status_code == 409, ohne.content
+        assert "federführendes Amt mit Kurzname" in ohne.content.decode()
+        mit = api(user, tenant, vo.ANLEGEN, {"name": "Bericht", "kind": str(art.pk), "lead_department": str(amt.pk)})
+        assert mit.status_code == 201, mit.content
+        assert SessionPaper.objects.get(pk=mit.json()["aggregate_id"]).reference == "J/51/1"
+
     def test_inaktive_art_nicht_waehlbar(self, tenant: SessionTenant, sachbearbeitung: Any) -> None:
         user, _ = sachbearbeitung
         art = SessionPaperKind.objects.create(tenant=tenant, paper_type="proposal", name="Alt", is_active=False)

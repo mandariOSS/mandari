@@ -254,6 +254,39 @@ class TestWordImport:
         paper.refresh_from_db()
         assert paper.content_html == ""  # der Import speichert nichts
 
+    def test_direkte_formatierung_bleibt_draussen(self, tenant: SessionTenant, bearbeiten: Client) -> None:
+        """Schrift, Größe, Farbe, Einzüge und leere Absätze aus Word kommen nicht mit; Betonung und Liste schon."""
+        import docx
+        from docx.enum.text import WD_COLOR_INDEX
+        from docx.shared import Cm, Pt, RGBColor
+
+        dokument = docx.Document()
+        dokument.add_heading("Sachverhalt", 1)
+        absatz = dokument.add_paragraph()
+        absatz.paragraph_format.left_indent = Cm(3)
+        absatz.paragraph_format.space_after = Pt(42)
+        for text, fett in (("Der Weg ist ", False), ("schmal", True), (".", False)):
+            lauf = absatz.add_run(text)
+            lauf.bold = fett
+            lauf.font.name = "Comic Sans MS"
+            lauf.font.size = Pt(23)
+            lauf.font.color.rgb = RGBColor(0xC0, 0x00, 0x00)
+            lauf.font.highlight_color = WD_COLOR_INDEX.YELLOW
+        dokument.add_paragraph("")
+        dokument.add_paragraph("")
+        dokument.add_paragraph("Erste Variante", style="List Bullet")
+        puffer = io.BytesIO()
+        dokument.save(puffer)
+        datei = SimpleUploadedFile("vorlage.docx", puffer.getvalue(), content_type="application/octet-stream")
+
+        antwort = bearbeiten.post(adresse("paper_editor_import", tenant, paper_id=vorlage(tenant).pk), {"datei": datei})
+        assert antwort.status_code == 200, antwort.content
+        html = antwort.json()["abschnitte"]["sachverhalt"]
+        assert "<strong>schmal</strong>" in html
+        assert "<li>" in html and "Erste Variante" in html
+        for schrott in ("style=", "class=", "<span", "<font", "Comic", "Mso", "<p></p>"):
+            assert schrott not in html, html
+
     def test_falsche_datei_und_festgeschrieben(self, tenant: SessionTenant, bearbeiten: Client) -> None:
         paper = vorlage(tenant)
         ziel = adresse("paper_editor_import", tenant, paper_id=paper.pk)

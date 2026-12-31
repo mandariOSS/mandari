@@ -15,6 +15,7 @@ Platzhalter im Muster:
 ``{wp}``    Nummer der Wahlperiode (Einstellungen → Wahlperioden)
 ``{prefix}`` Präfix des Nummernkreises (z. B. ``AN``)
 ``{gremium}`` Kurzname des federführenden Gremiums (eigener Zähler je Gremium)
+``{amt}``   Kurzname des federführenden Amts (eigener Zähler je Amt)
 ``{koerperschaft}`` Kurzname der Körperschaft der Vorlage (eigener Zähler je Körperschaft)
 ========== ==========================================================================
 
@@ -47,8 +48,11 @@ if TYPE_CHECKING:
     from apps.session.models import SessionBody, SessionNumberRange, SessionPaper, SessionPaperKind, SessionTenant
 
 TOKEN_RE = re.compile(r"\{(\w+)(?::(\d{1,2}))?\}")
-HAUPT_PLATZHALTER = {"lfd", "jahr", "jj", "wp", "prefix", "gremium", "koerperschaft"}
+HAUPT_PLATZHALTER = {"lfd", "jahr", "jj", "wp", "prefix", "gremium", "amt", "koerperschaft"}
 UNTER_PLATZHALTER = {"parent", "sub"}
+#: Platz für die fertige Nummer (``SessionPaper.reference``) und den Schlüssel des Zählers (``SessionNumberCounter.scope``)
+MAX_NUMMER = 100
+MAX_SCOPE = 120
 #: Status, ab denen eine Vorlage als freigegeben gilt (Vergabe „bei Freigabe“)
 FREIGEGEBEN = {"approved", "scheduled", "completed"}
 #: Vorlagenart, die eine Unternummer je Bezugsart bekommt
@@ -103,7 +107,18 @@ def _format(pattern: str, werte: dict[str, Any]) -> str:
             return f"{wert:0{int(breite)}d}"
         return str(wert)
 
-    return TOKEN_RE.sub(ersetzen, pattern)
+    nummer = TOKEN_RE.sub(ersetzen, pattern)
+    _passt(nummer, MAX_NUMMER, "Die Nummer")
+    return nummer
+
+
+def _passt(wert: str, grenze: int, was: str) -> None:
+    """Kurznamen dürfen länger sein, als die Nummer Platz hat: dann ein Grund statt eines Datenbankfehlers."""
+    if len(wert) > grenze:
+        raise NumberingError(
+            f"{was} wäre {len(wert)} Zeichen lang, möglich sind {grenze}. Bitte die Kurznamen von Amt, Gremium und "
+            "Körperschaft oder das Muster kürzen."
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -137,8 +152,8 @@ def _werte(
 ) -> dict[str, Any]:
     """
     Werte der Platzhalter am Stichtag. ``vorschau``: ohne federführendes Gremium mit Kurzname steht
-    „GREMIUM“ für {gremium} (ohne Körperschaft mit Kurzname „KS“ für {koerperschaft}) – die Vorschau zeigt
-    dann das Schema statt eines Fehlers.
+    „GREMIUM“ für {gremium} (ohne Amt mit Kurzname „AMT“ für {amt}, ohne Körperschaft mit Kurzname „KS“ für
+    {koerperschaft}) – die Vorschau zeigt dann das Schema statt eines Fehlers.
     """
     muster = number_range.pattern
     werte: dict[str, Any] = {
@@ -156,6 +171,14 @@ def _werte(
         if not kurz:
             raise NumberingError("Das Muster enthält {gremium}: Bitte ein federführendes Gremium mit Kurzname wählen.")
         werte["gremium"] = kurz
+    if "{amt" in muster:
+        amt = getattr(paper, "lead_department", None) if paper is not None else None
+        kurz = (amt.short_name or "").strip() if amt else ""
+        if not kurz and vorschau:
+            kurz = "AMT"
+        if not kurz:
+            raise NumberingError("Das Muster enthält {amt}: Bitte ein federführendes Amt mit Kurzname wählen.")
+        werte["amt"] = kurz
     if "{koerperschaft" in muster:
         body = _body_of(number_range, paper)
         kurz = (body.short_name or "").strip() if body else ""
@@ -171,16 +194,29 @@ def _werte(
 
 
 def _scope(number_range: SessionNumberRange, werte: dict[str, Any]) -> str:
+    """
+    Schlüssel des Zählers. Mit {amt} sind die Trennzeichen in Kurznamen maskiert, damit zwei Kombinationen nie denselben
+    Schlüssel ergeben; ohne {amt} bleiben die Schlüssel, wie sie sind, sonst begänne ein laufender Zähler von vorn.
+    """
+
+    def kurz(name: str) -> str:
+        wert = str(werte[name])
+        return wert.replace("%", "%25").replace("|", "%7C") if "amt" in werte else wert
+
     teile = []
     if number_range.reset == "yearly":
         teile.append(str(werte["jahr"]))
     elif number_range.reset == "term":
         teile.append(f"wp{werte['wp']}")
     if "gremium" in werte:
-        teile.append(str(werte["gremium"]))
+        teile.append(kurz("gremium"))
+    if "amt" in werte:
+        teile.append(f"amt:{kurz('amt')}")
     if "koerperschaft" in werte:
-        teile.append(f"ks:{werte['koerperschaft']}")
-    return "|".join(teile)
+        teile.append(f"ks:{kurz('koerperschaft')}")
+    scope = "|".join(teile)
+    _passt(scope, MAX_SCOPE, "Der Zählerbereich")
+    return scope
 
 
 def range_for(
@@ -311,29 +347,31 @@ def preview(number_range: SessionNumberRange, paper: SessionPaper | None = None)
 
     try:
         werte = _werte(number_range, paper, timezone.localdate(), vorschau=True)
+        scope = _scope(number_range, werte)
+        stand = (
+            SessionNumberCounter.objects.filter(number_range=number_range, scope=scope)
+            .values_list("value", flat=True)
+            .first()
+            or 0
+        )
+        werte["lfd"] = stand + 1
+        return _format(number_range.pattern, werte)
     except NumberingError as exc:
         return f"– ({exc})"
-    scope = _scope(number_range, werte)
-    stand = (
-        SessionNumberCounter.objects.filter(number_range=number_range, scope=scope)
-        .values_list("value", flat=True)
-        .first()
-        or 0
-    )
-    werte["lfd"] = stand + 1
-    return _format(number_range.pattern, werte)
 
 
 def current_scope(number_range: SessionNumberRange) -> str:
-    if "{koerperschaft" in number_range.pattern and number_range.body_id is None:
-        # Der Kreis zählt je Körperschaft – für welche der Startwert gelten soll, ist offen
+    """Laufender Zählerbereich für den Startwert; ``NumberingError``, wenn der Kreis mehrere nebeneinander führt."""
+    muster = number_range.pattern
+    je = [name for platzhalter, name in (("{gremium", "Gremium"), ("{amt", "Amt")) if platzhalter in muster]
+    if "{koerperschaft" in muster and number_range.body_id is None:
+        je.append("Körperschaft")
+    if je:
         raise NumberingError(
-            "Bei Nummernkreisen für alle Körperschaften mit {koerperschaft} den Startwert über den Admin setzen."
+            f"Dieser Nummernkreis zählt je {' und '.join(je)} – einen gemeinsamen Startwert gibt es nicht. "
+            "Bereits belegte Nummern überspringt die Vergabe."
         )
-    werte = _werte(number_range, None, timezone.localdate()) if "{gremium" not in number_range.pattern else None
-    if werte is None:
-        raise NumberingError("Bei Nummernkreisen je Gremium den Startwert über den Admin setzen.")
-    return _scope(number_range, werte)
+    return _scope(number_range, _werte(number_range, None, timezone.localdate()))
 
 
 def set_next_number(number_range: SessionNumberRange, next_number: int) -> None:
