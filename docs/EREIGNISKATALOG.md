@@ -253,8 +253,12 @@ die diese Person nennen, im Journal geleert.
 | `session.paperkind.update` | Befehl | 1 | `apps.session` | intern | Vorlagenart ändern |
 | `session.paperversion.create` | Befehl | 1 | `apps.session` | nichtoeffentlich | Fassung sichern |
 | `session.paperversion.restore` | Befehl | 1 | `apps.session` | nichtoeffentlich | Fassung wiederherstellen |
+| `session.payment.confirm` | Befehl | 1 | `apps.session` | intern | SEPA-Datei als ausgezahlt bestätigen |
 | `session.payment.exported` | Ereignis | 1 | `apps.session` | personenbezogen | Zahlungsdatei erzeugt |
+| `session.payment.import_statement` | Befehl | 1 | `apps.session` | personenbezogen | Kontoauszug zu SEPA-Dateien übernehmen |
 | `session.payment.ordered` | Ereignis | 1 | `apps.session` | personenbezogen | Zahlungsauftrag an das Finanzverfahren |
+| `session.payment.reissue` | Befehl | 1 | `apps.session` | personenbezogen | Rückläufer noch einmal auszahlen |
+| `session.payment.report_return` | Befehl | 1 | `apps.session` | personenbezogen | Rückläufer einer Überweisung erfassen |
 | `session.payment_order.confirm_payment` | Befehl | 1 | `apps.session` | personenbezogen | Zahlungsauftrag ausgezahlt |
 | `session.payment_order.confirm_transfer` | Befehl | 1 | `apps.session` | personenbezogen | Zahlungsauftrag gebucht |
 | `session.payment_order.reject` | Befehl | 1 | `apps.session` | personenbezogen | Zahlungsauftrag abgelehnt |
@@ -3715,7 +3719,7 @@ Beispiel 1:
 
 ### session.allowance.export_sepa v1
 
-**SEPA-Datei Sitzungsgeld erzeugen.** Die Verwaltung exportiert die genehmigten, noch nicht exportierten Positionen eines Zeitraums als Überweisungen (SEPA pain.001, je Person eine). Vorher werden offene Positionen ohne Grundlage storniert. Die Positionen von Personen mit IBAN erhalten unter Sperre eine fortlaufende Referenz (SG-Jahr-Nummer) und gelten als ausgezahlt; die übrigen bleiben genehmigt. Die Quittung nennt Referenz, Überweisungen, Positionen, Summe und die Kennungen der Personen ohne IBAN; ohne Export ist die Referenz leer. Die Datei liefert die Oberfläche aus den gekennzeichneten Positionen. Ohne gültiges Auftraggeberkonto der Kommune: 409. Je Export entsteht das Ereignis session.payment.exported. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.
+**SEPA-Datei Sitzungsgeld erzeugen.** Die Verwaltung exportiert die genehmigten, noch nicht exportierten Positionen eines Zeitraums als Überweisungen (SEPA pain.001, je Person eine). Vorher werden offene Positionen ohne Grundlage storniert. Die Positionen von Personen mit IBAN erhalten unter Sperre eine fortlaufende Referenz (SG-Jahr-Nummer) und gelten als übergeben; ausgezahlt sind sie nach session.payment.import_statement oder session.payment.confirm. Die übrigen bleiben genehmigt. Die Quittung nennt Referenz, Überweisungen, Positionen, Summe und die Kennungen der Personen ohne IBAN; ohne Export ist die Referenz leer. Die Datei liefert die Oberfläche aus den gekennzeichneten Positionen. Ohne gültiges Auftraggeberkonto der Kommune: 409. Je Export entsteht das Ereignis session.payment.exported. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.
 
 - Art: Befehl
 - Eigentümer: `apps.session`
@@ -7583,7 +7587,7 @@ Beispiel 1:
 
 ### session.monthly_allowance.export_sepa v1
 
-**SEPA-Datei Monatspauschalen erzeugen.** Die Verwaltung exportiert die genehmigten, noch nicht exportierten Posten eines Monats als Überweisungen (SEPA pain.001, Verwendungszweck Monatspauschale). Die Posten von Personen mit IBAN erhalten unter Sperre eine Referenz aus dem gemeinsamen Zähler mit dem Sitzungsgeld und gelten als ausgezahlt; die übrigen bleiben genehmigt. Die Quittung nennt Referenz, Überweisungen, Posten, Summe und die Kennungen der Personen ohne IBAN; ohne Export ist die Referenz leer. Die Datei liefert die Oberfläche. Ohne gültiges Auftraggeberkonto der Kommune: 409. Je Export entsteht das Ereignis session.payment.exported. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.
+**SEPA-Datei Monatspauschalen erzeugen.** Die Verwaltung exportiert die genehmigten, noch nicht exportierten Posten eines Monats als Überweisungen (SEPA pain.001, Verwendungszweck Monatspauschale). Die Posten von Personen mit IBAN erhalten unter Sperre eine Referenz aus dem gemeinsamen Zähler mit dem Sitzungsgeld und gelten als übergeben; ausgezahlt sind sie nach session.payment.import_statement oder session.payment.confirm. Die übrigen bleiben genehmigt. Die Quittung nennt Referenz, Überweisungen, Posten, Summe und die Kennungen der Personen ohne IBAN; ohne Export ist die Referenz leer. Die Datei liefert die Oberfläche. Ohne gültiges Auftraggeberkonto der Kommune: 409. Je Export entsteht das Ereignis session.payment.exported. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.
 
 - Art: Befehl
 - Eigentümer: `apps.session`
@@ -8428,6 +8432,116 @@ Beispiel 1:
 {
   "paper": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",
   "number": 3
+}
+```
+
+### session.payment.confirm v1
+
+**SEPA-Datei als ausgezahlt bestätigen.** Die Kasse bestätigt von Hand, dass die Überweisungen einer SEPA-Datei ausgeführt sind, etwa ohne elektronischen Kontoauszug. Alle noch offenen Überweisungen der Datei und ihre Posten gelten danach als ausgezahlt; Rückläufer bleiben Rückläufer. Unbekannte Referenz: 404, nichts mehr offen: 409. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.payment.confirm/v1.json`](../mandari/hub/contracts/schemas/session.payment.confirm/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `reference` | ja | Zeichenkette (Muster `^SG-[0-9]{4}-[0-9]{4,8}$`) | Referenz der SEPA-Datei, z. B. SG-2026-0004. |
+| `paid_on` | ja | Zeichenkette (date) | Tag der Ausführung, nicht in der Zukunft. |
+
+Beispiel 1:
+
+```json
+{
+  "reference": "SG-2026-0004",
+  "paid_on": "2026-12-03"
+}
+```
+
+### session.payment.import_statement v1
+
+**Kontoauszug zu SEPA-Dateien übernehmen.** Die Kasse übernimmt die Buchungen eines Kontoauszugs (camt.053) zu den SEPA-Dateien von Sitzungsgeld und Monatspauschalen. Eine Belastung bestätigt die Überweisung als ausgezahlt, eine Gutschrift setzt sie und ihre Posten auf Rückläufer. Je Buchung steht entweder die Kennung der Überweisung (end_to_end_id) oder, wenn die Bank die Datei in einer Summe bucht, deren Referenz (reference). Der Betrag muss passen, sonst ändert sich nichts und die Quittung nennt die Kennung unter abweichend; unbekannte Kennungen stehen unter unbekannt. Wiederholt ändert der Befehl nichts. Es gehören nur Buchungen zu eigenen Dateien hinein, keine Namen und keine Bankverbindungen; der Kontoauszug selbst wird nicht gespeichert. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.payment.import_statement/v1.json`](../mandari/hub/contracts/schemas/session.payment.import_statement/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `bookings` | ja | Liste aus Objekt (1 bis 10000 Einträge) | Buchungen zu den eigenen Dateien, in beliebiger Reihenfolge. |
+| `bookings[].booked_on` | ja | Zeichenkette (date) | Tag der Buchung auf dem Konto der Kommune. |
+| `bookings[].amount` | ja | Zeichenkette (Muster `^[0-9]{1,10}[.][0-9]{2}$`) | Gebuchter Betrag in Euro, immer positiv. |
+| `bookings[].direction` | ja | Code: `debit`, `credit` | debit: Belastung, die Zahlung ist ausgeführt; credit: Gutschrift, die Zahlung kam zurück. |
+| `bookings[].end_to_end_id` | nein | Zeichenkette (Muster `^SG-[0-9]{4}-[0-9]{4,8}-[0-9]{4,8}$`) | Kennung der Überweisung aus der SEPA-Datei, z. B. SG-2026-0004-0001. |
+| `bookings[].reference` | nein | Zeichenkette (Muster `^SG-[0-9]{4}-[0-9]{4,8}$`) | Referenz der SEPA-Datei, z. B. SG-2026-0004. |
+| `bookings[].code` | nein | Code: `konto_aufgeloest`, `konto_ungueltig`, `konto_gesperrt`, `empfaenger_verstorben`, `sonstiger_grund` | Grund des Rückläufers nach den Rückgabegründen im SEPA-Verfahren; ohne Angabe sonstiger_grund. |
+
+Beispiel 1:
+
+```json
+{
+  "bookings": [
+    {
+      "booked_on": "2026-12-03",
+      "amount": "75.00",
+      "direction": "debit",
+      "end_to_end_id": "SG-2026-0004-0001"
+    },
+    {
+      "booked_on": "2026-12-07",
+      "amount": "75.00",
+      "direction": "credit",
+      "end_to_end_id": "SG-2026-0004-0001",
+      "code": "konto_aufgeloest"
+    }
+  ]
+}
+```
+
+### session.payment.reissue v1
+
+**Rückläufer noch einmal auszahlen.** Gibt die Posten eines Rückläufers ohne neues Konto noch einmal in die Genehmigung, etwa nach einem Irrtum der Bank. Sie verlieren ihre Referenz und kommen nach der Genehmigung in die nächste SEPA-Datei. Mit Vier-Augen-Prinzip genehmigt nicht, wer den Befehl sendet. Ohne offene Rückläufer: 409. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.payment.reissue/v1.json`](../mandari/hub/contracts/schemas/session.payment.reissue/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `transfer` | ja | Zeichenkette (uuid) | Kennung der Überweisung. |
+
+Beispiel 1:
+
+```json
+{
+  "transfer": "5d6e7f8a-9b0c-4d1e-8f2a-3b4c5d6e7f8a"
+}
+```
+
+### session.payment.report_return v1
+
+**Rückläufer einer Überweisung erfassen.** Eine Überweisung aus einer SEPA-Datei kam zurück: Sie und ihre Posten stehen auf Rückläufer. Ändert die Verwaltung danach das Konto der Person, gehen die Posten zurück in die Genehmigung; ohne neues Konto geht das mit session.payment.reissue. Schon erfasst: 409. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.payment.report_return/v1.json`](../mandari/hub/contracts/schemas/session.payment.report_return/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `transfer` | ja | Zeichenkette (uuid) | Kennung der Überweisung. |
+| `returned_on` | ja | Zeichenkette (date) | Tag der Gutschrift, nicht in der Zukunft. |
+| `code` | ja | Code: `konto_aufgeloest`, `konto_ungueltig`, `konto_gesperrt`, `empfaenger_verstorben`, `sonstiger_grund` | Grund nach den Rückgabegründen im SEPA-Verfahren (Liste: apps.session.models.RUECKLAEUFERCODES). |
+
+Beispiel 1:
+
+```json
+{
+  "transfer": "5d6e7f8a-9b0c-4d1e-8f2a-3b4c5d6e7f8a",
+  "returned_on": "2026-12-07",
+  "code": "konto_aufgeloest"
 }
 ```
 

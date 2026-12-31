@@ -9,7 +9,7 @@ Prüft:
 - Pauschalen-Katalog (anlegen, Betrag-Parsing, Löschen inkl. Schutz nach Abrechnung)
 - Zuordnungen mit Zeitraum (aktiv/abgelaufen)
 - Monatslauf (idempotent, Betrag-Snapshot), Genehmigung
-- CSV-Export mit Bankdaten, SEPA-Export (markiert als ausgezahlt)
+- CSV-Export mit Bankdaten, SEPA-Export (markiert als übergeben)
 - Jahresbericht enthält Pauschalen-Spalte
 - Berechtigungen und Tenant-Isolation
 """
@@ -202,7 +202,7 @@ check("SEPA -> 200 XML", resp.status_code == 200 and "xml" in resp["Content-Type
 xml = resp.content.decode("utf-8")
 check("SEPA: Summe beider Pauschalen", "1196.50" in xml, "")
 allowances = SessionMonthlyAllowance.objects.filter(tenant=tenant, period=period)
-check("Posten als ausgezahlt markiert", allowances.filter(status="paid").count() == 2)
+check("Posten als übergeben markiert", allowances.filter(status="transferred").count() == 2)
 check("Export-Referenz gesetzt", all(a.export_reference for a in allowances))
 
 # =============================================================================

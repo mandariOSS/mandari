@@ -6175,6 +6175,78 @@ class SessionZahlungsauftrag(Mandantenbezug, models.Model):
         return {"jahr": int(treffer[1]), "nummer": int(treffer[2])}
 
 
+class SessionUeberweisung(models.Model):
+    """
+    Überweisung einer SEPA-Datei (Issue #593): eine je Empfänger eines Exports, für Sitzungsgeld und Monatspauschalen.
+
+    Der Export (``allowance_service.export_sepa``) legt sie an; ihre Nummer steht als Ende-zu-Ende-Kennung in der Datei
+    (:attr:`kennung`, z. B. ``SG-2026-0004-0001``). Daran erkennt der Kontoauszug (camt.053) die Zahlung wieder:
+    ausgeführt heißt „ausgezahlt“, zurückgekommen „Rückläufer“. Die Posten hängen über Referenz, Person und
+    Zahlungsempfänger daran. Keine Namen, keine Bankdaten.
+    """
+
+    UEBERGEBEN = "uebergeben"
+    AUSGEZAHLT = "ausgezahlt"
+    ZURUECK = "zurueck"
+    STATUS_CHOICES = [(UEBERGEBEN, "Übergeben"), (AUSGEZAHLT, "Ausgezahlt"), (ZURUECK, "Rückläufer")]
+    #: Art der Posten, wie ``allowance_service.KIND_SESSION`` und ``KIND_MONTHLY``
+    ART_CHOICES = [("sitzungsgeld", "Sitzungsgeld"), ("pauschale", "Monatspauschale")]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    tenant = models.ForeignKey(
+        SessionTenant, on_delete=models.CASCADE, related_name="ueberweisungen", verbose_name="Mandant"
+    )
+    person = models.ForeignKey(
+        SessionPerson, on_delete=models.CASCADE, related_name="ueberweisungen", verbose_name="Person"
+    )
+    #: Referenz des Exports ``SG-<Jahr>-<Nummer>`` in Zahlen, wie beim Zahlungsauftrag
+    jahr = models.PositiveSmallIntegerField(verbose_name="Jahr der Referenz")
+    nummer = models.PositiveIntegerField(verbose_name="Nummer der Referenz")
+    position = models.PositiveIntegerField(verbose_name="Nummer in der Datei")
+    art = models.CharField(max_length=20, choices=ART_CHOICES, verbose_name="Art")
+    zahlungsempfaenger = models.CharField(
+        max_length=20,
+        choices=[("person", "Person"), ("arbeitgeber", "Arbeitgeber")],
+        default="person",
+        verbose_name="Zahlungsempfänger",
+    )
+    betrag = models.DecimalField(max_digits=10, decimal_places=2, verbose_name="Betrag")
+    anzahl = models.PositiveIntegerField(default=0, verbose_name="Posten")
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=UEBERGEBEN, verbose_name="Stand")
+    fehlercode = models.CharField(
+        max_length=40, choices=RUECKLAEUFERCODES, blank=True, default="", verbose_name="Grund des Rückläufers"
+    )
+    erstellt_am = models.DateTimeField(default=timezone.now, verbose_name="Datei erstellt am")
+    ausgezahlt_am = models.DateField(null=True, blank=True, verbose_name="Ausgezahlt am")
+    zurueck_am = models.DateField(null=True, blank=True, verbose_name="Zurückgekommen am")
+    geaendert_am = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "session_ueberweisungen"
+        verbose_name = "Überweisung"
+        verbose_name_plural = "Überweisungen"
+        ordering = ["-jahr", "-nummer", "position"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant", "jahr", "nummer", "position"], name="uniq_session_ueberweisung_position"
+            )
+        ]
+        indexes = [models.Index(fields=["tenant", "status"], name="session_ueberweisung_stand")]
+
+    def __str__(self) -> str:
+        return f"{self.kennung} ({self.get_status_display()})"
+
+    @property
+    def referenz(self) -> str:
+        """Referenz des Exports, z. B. ``SG-2026-0004``."""
+        return f"SG-{self.jahr}-{self.nummer:04d}" if self.jahr else ""
+
+    @property
+    def kennung(self) -> str:
+        """Ende-zu-Ende-Kennung in der SEPA-Datei und im Kontoauszug, z. B. ``SG-2026-0004-0001``."""
+        return f"{self.referenz}-{self.position:04d}" if self.jahr else ""
+
+
 #: Stände eines Entschädigungspostens; „übergeben“ und „Rückläufer“ seit dem Finanzverfahren (Issue #593)
 POSTEN_STATUS = [
     ("pending", "Ausstehend"),
@@ -7660,7 +7732,9 @@ class SessionMonthlyAllowance(models.Model):
     STATUS_CHOICES = [
         ("pending", "Ausstehend"),
         ("approved", "Genehmigt"),
+        ("transferred", "Übergeben"),
         ("paid", "Ausgezahlt"),
+        ("returned", "Rückläufer"),
         ("cancelled", "Storniert"),
     ]
 

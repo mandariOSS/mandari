@@ -3,7 +3,7 @@
 {% comment %}
 Sitzungsgelder (Issues #38, #944, #152): Kopfband mit einem Satz zum Zeitraum (Summe und Stand der Positionen statt
 Zählerkacheln), daneben Fraktionssitzungen, Monatliche Pauschalen und Jahresübersicht. Darunter der Zeitraum als
-Filter, der Abrechnungslauf als nummerierte Schritte (Erzeugen, Genehmigen nach dem Vier-Augen-Prinzip, SEPA-Datei;
+Filter, der Abrechnungslauf als nummerierte Schritte (Erzeugen, Genehmigen nach dem Vier-Augen-Prinzip, SEPA-Datei, Auszahlung bestätigen;
 Knöpfe ohne Füllfarbe direkt neben ihrer Erläuterung, nicht am rechten Rand), die Positionen als Liste und die
 Einstellungen (Regeln, Entschädigungssätze, Auftraggeberkonto; session/neu/_sitzungsgelder_einstellungen.html). Jede
 Position nennt Person, Art, Anlass und Prüfhinweise (Nachweis fehlt, keine IBAN, mehrere Sitzungsgelder am Tag);
@@ -79,7 +79,7 @@ Kopfbands. Rechte und Kontext wie AllowanceListView.
                     <p class="text-sm text-gray-600 dark:text-gray-400">Je Person ein Beleg im Finanzverfahren (SAP); ausgezahlt gelten die Posten nach dem Ausgleich dort. Zahlungen an Arbeitgeber gehen über die SEPA-Datei.</p>
                     {% if letzte_uebergabe %}<p class="mt-0.5 text-sm text-gray-700 dark:text-gray-300" data-testid="letzte-uebergabe">Letzte Übergabe am {{ letzte_uebergabe.zeit|date:"d.m.Y H:i" }} Uhr: {{ letzte_uebergabe.anzahl }} Beleg{{ letzte_uebergabe.anzahl|pluralize:"e" }}{% if letzte_uebergabe.gebucht %}, {{ letzte_uebergabe.gebucht }} gebucht{% endif %}{% if letzte_uebergabe.unterwegs %}, {{ letzte_uebergabe.unterwegs }} unterwegs{% endif %}{% if letzte_uebergabe.abgelehnt %}, {{ letzte_uebergabe.abgelehnt }} abgelehnt: {% for text, anzahl in letzte_uebergabe.gruende %}{{ text }}{% if not forloop.last %} {% endif %}{% endfor %} Die abgelehnten Posten sind wieder offen{% endif %}.</p>{% endif %}
                     {% else %}
-                    <p class="text-sm text-gray-600 dark:text-gray-400">Die SEPA-Datei (pain.001) umfasst die genehmigten Positionen und markiert sie als ausgezahlt.</p>
+                    <p class="text-sm text-gray-600 dark:text-gray-400">Die SEPA-Datei (pain.001) umfasst die genehmigten Positionen; sie gelten danach als übergeben.</p>
                     {% endif %}
                 </div>
                 <div class="flex flex-wrap gap-2">
@@ -101,6 +101,13 @@ Kopfbands. Rechte und Kontext wie AllowanceListView.
                         <c-ui.button type="submit" variant="secondary" size="sm" icon="landmark">SEPA-Datei erstellen</c-ui.button>
                     </form>
                 </div>
+            </li>
+            <li class="grid gap-x-6 gap-y-2 py-3 sm:grid-cols-[minmax(0,42rem)_auto] sm:items-center">
+                <div class="min-w-0">
+                    <p class="font-medium text-gray-900 dark:text-white">4. Auszahlung bestätigen</p>
+                    <p class="text-sm text-gray-600 dark:text-gray-400">Mit dem Kontoauszug oder von Hand. Erst dann gelten Positionen aus einer SEPA-Datei als ausgezahlt; Rückläufer werden sichtbar.</p>
+                </div>
+                <c-ui.button href="{% url 'session:allowance_transfers' tenant_slug=tenant_slug %}" variant="secondary" size="sm" icon="list-checks">Überweisungen</c-ui.button>
             </li>
         </c-rahmen.liste>
         <p class="mt-3 text-sm text-gray-700 dark:text-gray-300">Für das Finanzverfahren: <c-ui.textlink href="{% url 'session:allowance_export_csv' tenant_slug=tenant_slug %}?from={{ period_start|date:'Y-m-d' }}&to={{ period_end|date:'Y-m-d' }}&organization={{ selected_organization }}&status={{ selected_status }}">Positionen als CSV</c-ui.textlink></p>

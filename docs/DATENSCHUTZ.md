@@ -212,6 +212,7 @@ die Löschung bzw. Anonymisierung technisch und nachweisbar erfolgt.
 | Zugewiesene Einsicht ohne Mandat (Gremien, Zeitraum, Verpflichtung zur Verschwiegenheit mit Nachweis) | `SessionMandateAccess` | Zugriff nur mit `manage_users`; Nachweis verschlüsselt; höchstens fünf Jahre, Anonymisieren löscht sie |
 | Bankdaten (Kontoinhaber, IBAN, BIC) | `SessionPerson.bank_*_encrypted` | AES-256-GCM, Zugriff nur mit `manage_allowances` |
 | Sitzungsgeld-Positionen | `SessionAllowance` | Beträge/Status, keine Bankdaten |
+| Überweisungen einer SEPA-Datei (Person, Summe, Stand, Tag der Auszahlung oder des Rücklaufs, Grund als fester Code) | `SessionUeberweisung` | Zugriff nur mit `manage_allowances`; keine Bankdaten. Ein eingelesener Kontoauszug wird nur im Arbeitsspeicher gelesen und nicht gespeichert; Buchungen ohne Kennung einer eigenen SEPA-Datei bleiben unbeachtet |
 | Ladungsprotokoll (Empfänger, Zustellweg, Versand, Empfangsbestätigung) | `SessionInvitationRecipient` | Zugriff nur mit `edit_meetings` |
 | Rückmeldung zur Sitzung (Zu-/Absage, Zeitpunkt, Herkunft, Vertretungswunsch) | `SessionAttendance` | Zugriff nur mit Rollenberechtigung |
 | Teilnahmeart und Störungen Zugeschalteter (Zeiten, Ursache, interner Vermerk) | `SessionAttendance.participation_mode`, `SessionAttendanceDisruption` | Zugriff nur mit Rollenberechtigung; Niederschrift nennt Zeiten und Ursache, nie den Vermerk; Anonymisierung leert den Vermerk |

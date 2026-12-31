@@ -64,6 +64,9 @@ IMPORTABLE_DOCUMENTS = frozenset({".pdf", ".docx"})
 #: defusedxml), nie gespeichert oder ausgeliefert; deshalb darf XML hier stehen.
 DATA = frozenset({".csv", ".json", ".xml"})
 
+#: Kontoauszüge aus dem Online-Banking (camt.053), einzeln oder als ZIP mit mehreren; nur gelesen, nie gespeichert.
+BANK_STATEMENTS = frozenset({".xml", ".zip"})
+
 #: Endungen, die niemals angenommen werden — unabhängig vom Profil.
 #: Aktive Inhalte, die ein Browser ausführen würde, und Serverskripte. XML fehlt
 #: bewusst: Es ist Datenformat der Import-Schnittstellen, kein Dokument-Profil

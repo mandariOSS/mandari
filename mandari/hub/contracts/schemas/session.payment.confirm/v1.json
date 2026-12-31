@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.payment.confirm:v1",
+  "title": "SEPA-Datei als ausgezahlt bestätigen",
+  "description": "Die Kasse bestätigt von Hand, dass die Überweisungen einer SEPA-Datei ausgeführt sind, etwa ohne elektronischen Kontoauszug. Alle noch offenen Überweisungen der Datei und ihre Posten gelten danach als ausgezahlt; Rückläufer bleiben Rückläufer. Unbekannte Referenz: 404, nichts mehr offen: 409. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "reference",
+    "paid_on"
+  ],
+  "properties": {
+    "reference": {
+      "title": "Referenz",
+      "description": "Referenz der SEPA-Datei, z. B. SG-2026-0004.",
+      "type": "string",
+      "pattern": "^SG-[0-9]{4}-[0-9]{4,8}$"
+    },
+    "paid_on": {
+      "title": "Ausgezahlt am",
+      "description": "Tag der Ausführung, nicht in der Zukunft.",
+      "type": "string",
+      "format": "date"
+    }
+  },
+  "examples": [
+    {
+      "reference": "SG-2026-0004",
+      "paid_on": "2026-12-03"
+    }
+  ]
+}

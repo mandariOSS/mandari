@@ -349,8 +349,7 @@ def test_stornierung_und_genehmigung_aus_ueberholtem_stand_lassen_eine_auszahlun
     gelesen = modell.objects.get(pk=position.pk)  # genehmigt, noch nicht exportiert
     gelesen_ausstehend = modell.objects.get(pk=position.pk)
     gelesen_ausstehend.status = "pending"  # Stand einer Genehmigung, die noch „ausstehend“ gelesen hat
-    markieren = allowance_service.mark_exported if art == "sitzungsgeld" else allowance_service.mark_monthly_exported
-    markieren([modell.objects.get(pk=position.pk)], "SG-2026-0007")
+    allowance_service.mark_exported([modell.objects.get(pk=position.pk)], "SG-2026-0007")
 
     assert allowance_service.cancel_allowances([gelesen], note=allowance_service.MANUAL_CANCEL_NOTE) == 0
     genehmigen = (
@@ -359,7 +358,7 @@ def test_stornierung_und_genehmigung_aus_ueberholtem_stand_lassen_eine_auszahlun
     assert genehmigen([gelesen_ausstehend], kasse.pruefung)["approved"] == 0
 
     aktuell = modell.objects.get(pk=position.pk)
-    assert aktuell.status == "paid" and aktuell.export_reference == "SG-2026-0007"
+    assert aktuell.status == "transferred" and aktuell.export_reference == "SG-2026-0007"
 
 
 def _zweite_anfrage(monkeypatch: pytest.MonkeyPatch, **felder: Any) -> None:

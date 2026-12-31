@@ -301,6 +301,35 @@ Abweichungen und Grenzen:
 - **Grenzen:** Die Pfade der Dienste sind die Vorgaben von SAP S/4HANA Cloud und lassen sich je Anbindung ändern.
   Getestet ist gegen eine Nachbildung der Dienste. Ein Test gegen ein echtes SAP-System einer Kommune steht noch aus.
 
+## Umsetzung Paket 2c, Kontoauszug (Stand 31.12.2026)
+
+Der Weg ohne Finanzverfahren schließt sich: SEPA-Datei erzeugen, Kontoauszug einlesen, Auszahlung und Rückläufer
+sehen (#593).
+
+- **„Ausgezahlt“ heißt ausgezahlt.** Bisher setzte schon der SEPA-Export die Posten auf `paid`, obwohl die Bank noch
+  nichts überwiesen hatte. Jetzt stehen sie danach auf `transferred` (übergeben), wie bei SAP; `paid` folgt erst aus
+  dem Kontoauszug oder einer Bestätigung von Hand. Der CSV-Export ändert weiter keinen Status. Posten aus Exporten
+  vor 0.16 bleiben ausgezahlt.
+- **Überweisung als eigener Datensatz:** `SessionUeberweisung` (Migrationen `session.0106` und `.0107`), eine je
+  Empfänger einer SEPA-Datei, für Sitzungsgeld und Monatspauschalen. Ihre Kennung (`SG-2026-0004-0001`) steht als
+  EndToEndId in der Datei und kommt im Kontoauszug zurück. Name und IBAN braucht der Abgleich nicht.
+- **Kontoauszug:** camt.053 und camt.054 in jeder Fassung, als XML oder ZIP. camt.052 ist abgelehnt, weil
+  vorgemerkte Umsätze keine Auszahlung belegen. Das Konto des Auszugs muss das Auftraggeberkonto sein. Die Datei wird
+  im Arbeitsspeicher gelesen; an den Befehl gehen nur Buchungen mit einer eigenen Kennung, alles andere wird weder
+  gespeichert noch protokolliert.
+- **Sammelbuchung:** Bucht die Bank eine Datei in einer Summe, gilt sie als ausgezahlt, wenn Referenz und Summe
+  stimmen. Weicht die Summe ab, ändert sich nichts und die Seite nennt die Abweichung.
+- **Rückläufer:** Eine Gutschrift mit Rückgabegrund setzt die Überweisung auf „zurückgekommen“ und die Posten auf
+  `returned`. Ein neues Konto der Person bringt sie zurück in die Genehmigung; „Noch einmal auszahlen“ tut das ohne
+  neues Konto. Den Rückgabegrund der Bank (ISO 20022) bildet mandari auf
+  fünf eigene Gründe ab; Text der Bank wird nicht übernommen.
+- **Mehrfach einlesen** ändert nichts: Eine Überweisung geht nur von übergeben auf ausgezahlt und von dort oder direkt
+  auf zurückgekommen, nie zurück.
+- **Ohne elektronischen Kontoauszug** bestätigt die Kasse eine Datei mit Datum und erfasst Rückläufer einzeln.
+- Befehle `session.payment.import_statement|confirm|report_return|reissue`, damit auch das Buchungsprogramm der Kommune
+  den Stand melden kann. Seite „Überweisungen“ unter Sitzungsgelder.
+- **Offen aus Paket 2c:** Monatspauschalen über SAP und SAP ECC (IDoc), wenn eine Kommune sie braucht.
+
 ## Umsetzung Paket 5b (Stand 09.12.2026)
 
 Übergabe an das DMS über die Datendrehscheibe (#154), aufbauend auf der Ablage aus Paket 5a und dem Rahmen für
