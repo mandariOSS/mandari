@@ -14,9 +14,11 @@ sie nach demselben Muster (``apps.common.migration_rueckbau``):
   ``decision_encrypted`` wurde nie beschrieben.
 - ``MotionShare.role``/``organization``/``party_group``/``body``: nie angeboten, Freigaben gelten einzelnen Personen.
 - ``TaskComment``: work/0027 hat jeden Kommentar in den Verlauf der Aufgabe übernommen, seitdem schreibt der Code nur
-  noch dort. Die doppelten Originale werden gelöscht: Ohne Modell nähme das Löschen einer Aufgabe sie nicht mehr mit,
-  ein Löschwunsch bliebe unvollständig. Die Fremdschlüssel entfallen, weil Django die Tabelle nicht mehr kennt und
-  PostgreSQL sonst etwa ``TRUNCATE`` der Aufgaben ablehnt.
+  noch dort. Dabei bekamen die Einträge den Zeitpunkt der Migration (``auto_now_add``); diese Migration trägt den
+  ursprünglichen Zeitpunkt nach, ergänzt Kommentare ohne Gegenstück und löscht erst dann die Originale. Bleiben können
+  sie nicht: Ohne Modell nähme das Löschen einer Aufgabe sie nicht mehr mit, ein Löschwunsch bliebe unvollständig. Die
+  Fremdschlüssel entfallen, weil Django die Tabelle nicht mehr kennt und PostgreSQL sonst etwa ``TRUNCATE`` der
+  Aufgaben ablehnt.
 """
 
 from typing import Any
@@ -24,11 +26,41 @@ from typing import Any
 import django.db.models.deletion
 from django.db import migrations, models
 
+from apps.common.feldverschluesselung import verschluesseln
 from apps.common.migration_rueckbau import RemoveFieldFallsVorhanden
 
 
-def alte_kommentare_loeschen(apps: Any, schema_editor: Any) -> None:
-    apps.get_model("work", "TaskComment").objects.using(schema_editor.connection.alias).all().delete()
+def alte_kommentare_abloesen(apps: Any, schema_editor: Any) -> None:
+    alias = schema_editor.connection.alias
+    kommentare = apps.get_model("work", "TaskComment").objects.using(alias)
+    verlauf = apps.get_model("work", "TaskActivity").objects.using(alias)
+
+    vergeben: set[Any] = set()
+    for kommentar in kommentare.select_related("task__organization").order_by("created_at", "pk"):
+        # Verglichen wird nach dem Laden: Der Geheimtext desselben Inhalts ist in jeder Zeile ein anderer
+        kopie = next(
+            (
+                eintrag
+                for eintrag in verlauf.filter(
+                    task_id=kommentar.task_id,
+                    actor_id=kommentar.author_id,
+                    activity_type="comment",
+                    created_at__gte=kommentar.created_at,
+                ).order_by("created_at", "pk")
+                if eintrag.pk not in vergeben and eintrag.content == kommentar.content
+            ),
+            None,
+        )
+        if kopie is None:
+            kopie = verlauf.create(
+                task_id=kommentar.task_id,
+                actor_id=kommentar.author_id,
+                activity_type="comment",
+                content=verschluesseln(kommentar.task.organization, "work.TaskActivity.content", kommentar.content),
+            )
+        vergeben.add(kopie.pk)
+        verlauf.filter(pk=kopie.pk).update(created_at=kommentar.created_at)
+    kommentare.all().delete()
 
 
 class Migration(migrations.Migration):
@@ -78,8 +110,8 @@ class Migration(migrations.Migration):
             name="votes_abstain",
             field=models.PositiveIntegerField(db_default=0, default=0, verbose_name="Enthaltungen"),
         ),
-        # Aufgabenkommentar: doppelte Originale löschen, Verweise lösen
-        migrations.RunPython(alte_kommentare_loeschen, migrations.RunPython.noop, elidable=True),
+        # Aufgabenkommentar: Zeitpunkt in den Verlauf übernehmen, Originale löschen, Verweise lösen
+        migrations.RunPython(alte_kommentare_abloesen, migrations.RunPython.noop, elidable=True),
         migrations.AlterField(
             model_name="taskcomment",
             name="task",

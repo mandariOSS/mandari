@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -72,15 +73,14 @@ def _anzahl(tabelle: str) -> int:
     return int(zeile[0])
 
 
-def _alter_kommentar(aufgabe: Task, autor: Any) -> None:
-    jetzt = timezone.now()
+def _alter_kommentar(aufgabe: Task, autor: Any, inhalt: str, am: datetime) -> None:
     kennung = [uuid.uuid4(), aufgabe.pk, autor.pk]
     werte = kennung if connection.vendor == "postgresql" else [wert.hex for wert in kennung]
     with connection.cursor() as cursor:
         cursor.execute(
             "INSERT INTO work_taskcomment (id, task_id, author_id, content, created_at, updated_at) "
             "VALUES (%s, %s, %s, %s, %s, %s)",
-            [*werte, "enc:alt", jetzt, jetzt],
+            [*werte, inhalt, am, am],
         )
 
 
@@ -88,25 +88,39 @@ def test_rueckbau_loescht_nur_was_der_code_nicht_mehr_kennt() -> None:
     org = fabrik.OrganizationFactory()
     mitglied = fabrik.MembershipFactory(organization=org)
     aufgabe = Task.objects.create(organization=org, title="Stellungnahme", created_by=mitglied)
-    TaskActivity.objects.create(task=aufgabe, actor=mitglied, activity_type="comment", content="Entwurf liegt vor")
+    # So hat work/0027 die Kommentare übernommen: Inhalt gleich, Zeitpunkt der Migration
+    for inhalt in ("Entwurf liegt vor", "Danke", "Danke"):
+        TaskActivity.objects.create(task=aufgabe, actor=mitglied, activity_type="comment", content=inhalt)
+    neuer = TaskActivity.objects.create(task=aufgabe, actor=mitglied, activity_type="comment", content="Erst später")
 
     _migrieren(VORHER)
     assert _tabellen() >= ALTTABELLEN
     assert "target_meeting_id" in _spalten("work_motion")
     assert "email_backend" in _spalten("common_sitesettings")
-    _alter_kommentar(aufgabe, mitglied)
+    tage = [datetime(2026, 1, tag, 9, 30, tzinfo=UTC) for tag in (5, 6, 7, 8)]
+    for inhalt, am in zip(("Entwurf liegt vor", "Danke", "Danke", "Ohne Gegenstück"), tage, strict=True):
+        _alter_kommentar(aufgabe, mitglied, inhalt, am)
 
     _migrieren(NACHHER)
 
     assert not _tabellen() & ALTTABELLEN
     assert "target_meeting_id" not in _spalten("work_motion")
     assert "email_backend" not in _spalten("common_sitesettings")
-    # Bleiben für das vorherige Image stehen; die doppelten Kommentare sind weg, der Verlauf behält sie
+    # Bleiben für das vorherige Image stehen
     assert _spalten("work_factionagendaitem") >= KOPIE_AM_TOP
     assert "migrated_to_paper_comment_id" in _spalten("work_agendaitemnote")
     assert _spalten("work_motionshare") >= {"role_id", "organization_id", "party_group_id", "body_id"}
+    # Die Originale sind weg; der Verlauf hat jeden Kommentar einmal, mit seinem ursprünglichen Zeitpunkt
     assert _anzahl("work_taskcomment") == 0
-    assert TaskActivity.objects.get(task=aufgabe, activity_type="comment").content == "Entwurf liegt vor"
+    verlauf = TaskActivity.objects.filter(task=aufgabe, activity_type="comment").order_by("created_at")
+    assert [(eintrag.content, eintrag.created_at) for eintrag in verlauf] == [
+        ("Entwurf liegt vor", tage[0]),
+        ("Danke", tage[1]),
+        ("Danke", tage[2]),
+        ("Ohne Gegenstück", tage[3]),
+        ("Erst später", neuer.created_at),
+    ]
+    assert {eintrag.actor_id for eintrag in verlauf} == {mitglied.pk}
 
 
 def test_vorheriges_image_laeuft_ohne_rueckbau_weiter() -> None:
