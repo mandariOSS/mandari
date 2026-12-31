@@ -1,4 +1,4 @@
-{% load zeitangaben %}
+{% load zeitangaben nutzungsbedingungen %}
 {% comment %}
 Push-Mitteilungen auf diesem Gerät (Issue #1987): ein- und ausschalten, Titel und Text zeigen, Probe; darunter die übrigen
 Geräte der Person zum Entfernen. Wirkt sofort, gehört nicht zum Formular der Seite. Was der Browser kann, stellt erst
@@ -12,7 +12,7 @@ die Komponente pushGeraet fest (frontend/alpine/push-geraet.ts). Kontext: push_a
         <p x-show="lage === 'laedt'" class="flex min-h-8 items-center text-muted-foreground">Wird geprüft …</p>
         <div x-show="lage === 'aus'" x-cloak>
             <c-ui.button size="sm" icon="bell-ring" @click="umschalten(true)" ::disabled="beschaeftigt">Einschalten</c-ui.button>
-            <p class="mt-3 max-w-prose text-[0.8125rem] text-muted-foreground">Zugestellt wird über den Dienst Ihres Browserherstellers (Google, Apple, Mozilla oder Microsoft). Den Inhalt kann er nicht lesen, er ist für dieses Gerät verschlüsselt.</p>
+            <p class="mt-3 max-w-prose text-[0.8125rem] text-muted-foreground">Zugestellt wird über den Dienst Ihres Browserherstellers (Google, Apple, Mozilla oder Microsoft, alle mit Sitz in den USA). Den Inhalt kann er nicht lesen, er ist für dieses Gerät verschlüsselt. {% rechtstexte as texte %}Mehr dazu in der <c-ui.textlink href="{{ texte.datenschutz_url }}" extern>Datenschutzerklärung</c-ui.textlink>.</p>
         </div>
         <div x-show="lage === 'an'" x-cloak class="space-y-3">
             <c-form.checkbox name="push_inhalt" id="push-inhalt" modell="zeigen" dicht @change="inhaltUmschalten()">

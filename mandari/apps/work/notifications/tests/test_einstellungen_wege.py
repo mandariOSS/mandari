@@ -150,6 +150,17 @@ def test_ohne_push_fehlt_die_spalte(org: Any, mitglied: Any, client_for: Any, se
     assert "_push" not in seite and 'name="mit_push"' not in seite and "push-geraet" not in seite
 
 
+def test_push_nennt_vor_dem_einschalten_empfaenger_und_datenschutz(
+    org: Any, mitglied: Any, client_for: Any, settings: Any
+) -> None:
+    """Wer einwilligt, liest vorher, wohin die Zustellung geht, und findet die Datenschutzerklärung der Installation."""
+    settings.WEB_PUSH = True
+    settings.DATENSCHUTZ_URL = "https://ris.example.org/datenschutz/"
+    seite = _seite(client_for(mitglied.user), org)
+    assert "alle mit Sitz in den USA" in seite
+    assert 'href="https://ris.example.org/datenschutz/"' in seite
+
+
 def test_hinweis_fuer_alle_die_freischalten(org: Any, mitglied: Any, make_member: Any, client_for: Any) -> None:
     vorstand = make_member(org, ["dashboard.view", "members.invite"], email="vorstand@example.org")
     assert "Registrierungsanfragen erscheinen immer." in _seite(client_for(vorstand.user), org)
