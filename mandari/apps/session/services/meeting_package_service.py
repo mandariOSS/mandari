@@ -365,7 +365,7 @@ def _build(package: Package) -> bool:
     names = [str(package.pdf_file.name), str(package.zip_file.name)]
     updated = Package.objects.filter(pk=package.pk, status=Package.STATUS_BUILDING).update(
         status=Package.STATUS_READY,
-        fingerprint=plan.fingerprint(),
+        fingerprint=plan.fingerprint(unfertig=result.retry),
         contents=plan.contents(),
         content_as_of=as_of,
         # Mit den Datenschlüsseln der beiden Dateien (verschlüsselt abgelegt, Issue #1695)

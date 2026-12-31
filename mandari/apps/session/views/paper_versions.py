@@ -252,11 +252,11 @@ class PaperVersionFileDownloadView(_PaperVersionView):
         return protected_download(handle, file_service.blob_download_name(entry.name, entry.blob))
 
 
-def protected_download(handle: Any, filename: str) -> FileResponse:
+def protected_download(handle: Any, filename: str, *, inline: bool = False) -> FileResponse:
     """
-    Download mit den Schutz-Headern der Anlagen: immer als Download, Typ aus der Endung,
+    Download mit den Schutz-Headern der Anlagen: als Download (mit ``inline`` ein PDF zur Ansicht), Typ aus der Endung,
     kein MIME-Sniffing, Sandbox-CSP, kein Caching (``file_service.file_response``).
     """
-    response = file_service.file_response(handle, filename)
+    response = file_service.file_response(handle, filename, inline=inline)
     response["Cache-Control"] = "private, no-store"
     return response

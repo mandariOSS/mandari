@@ -588,20 +588,35 @@ def purge_content(blob: SessionFileBlob, *, user: SessionUser | None, reason: st
         blocker = purge_blocker(locked)
         if blocker:
             raise PurgeRefusedError(blocker)
-        name = str(locked.file.name or "")
+        # Mit dem Inhalt geht seine PDF-Fassung (Issue #1774)
+        namen = [str(locked.file.name or ""), str(locked.pdf.name or "")]
         locked.purged_at = timezone.now()
         locked.purged_by = user
         locked.purge_reason = reason
         locked.file.name = ""
         locked.file_schluessel = None
-        locked.save(update_fields=["purged_at", "purged_by", "purge_reason", "file", "file_schluessel"])
+        locked.pdf.name = ""
+        locked.pdf_schluessel = None
+        locked.pdf_size = 0
+        locked.save(
+            update_fields=[
+                "purged_at",
+                "purged_by",
+                "purge_reason",
+                "file",
+                "file_schluessel",
+                "pdf",
+                "pdf_schluessel",
+                "pdf_size",
+            ]
+        )
         _log_event(
             "delete",
             locked,
             user=user,
             changes={"inhalt": "endgültig gelöscht (Datenschutz)", "sha256": locked.sha256, "grund": reason},
         )
-        release_storage_names([name])
+        release_storage_names(namen)
 
 
 # =============================================================================

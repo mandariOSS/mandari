@@ -52,6 +52,7 @@ auch die passende öffentliche Seite (oder legt im Docs-Repository ein Issue an)
 | `session/anmeldedienst.md` | Single Sign-on je Mandant über OpenID Connect oder SAML 2.0: Einrichtung mit Entra ID und Keycloak, Konten, Rollen aus Gruppen, zweiter Faktor | – (vorbereitet für `session/anmeldedienst/`) |
 | `session/mandatskonten.md` | Konten für Mandatstragende: Sammeleinladung, Annahme mit zweitem Faktor, Verknüpfung von Person und Konto | – (vorbereitet für `session/mandatskonten/`) |
 | `session/hausvorlagen.md` | Eigene Word-Vorlagen für Einladung, Niederschrift und Beschlussauszug: Einrichten, Platzhalter, Ausgabe als Word und PDF, Unterschriftenliste | – (vorbereitet für `session/hausvorlagen/`) |
+| `session/office-anlagen.md` | Word-, Excel- und PowerPoint-Anlagen: Ansicht im Browser, Seiten in der Sitzungsmappe, Text für die Suche, Nachholen nach dem Update | – (vorbereitet für `session/office-anlagen/`) |
 | `session/mandatsrechte.md` | Was Mandatstragende an Nichtöffentlichem sehen: Regeln je Funktion, Vorgabe Niedersachsen, Einstellungen, Einsicht ohne Mandat | – (vorbereitet für `session/mandatsrechte/`) |
 | `session/vertraulich.md` | Stufe „vertraulich“ für Vorlagen, TOPs und Anlagen: benannter Kreis, was andere sehen, Zugang wiederherstellen | – (vorbereitet für `session/vertraulich/`) |
 | `PROTOKOLLDIENST.md` | Anbindung an einen Protokolldienst: Meldungen aus dem Cockpit, Entwürfe als Vorschlag für die Niederschrift | – |

@@ -32,7 +32,14 @@ MAX_PDF_BYTES = 100 * 1024 * 1024
 
 
 class ChromiumNichtVerfuegbarError(RuntimeError):
-    """Kein Dienst eingerichtet oder die Umwandlung ist gescheitert; der Aufrufer nimmt den bisherigen Weg."""
+    """
+    Kein Dienst eingerichtet oder die Umwandlung ist gescheitert; der Aufrufer nimmt den bisherigen Weg. ``status`` ist
+    die Antwort des Dienstes, sofern er geantwortet hat: 400 heißt, dass er die Datei nicht lesen kann.
+    """
+
+    def __init__(self, grund: str, status: int | None = None) -> None:
+        super().__init__(grund)
+        self.status = status
 
 
 def verfuegbar() -> bool:
@@ -103,7 +110,7 @@ def senden(weg: str, felder: dict[str, str], dateien: list[tuple[str, bytes, str
         PDF_DOCUMENTS.labels(result="failed").inc()
         # Nur der Status: Der Text der Antwort kann Inhalt des Dokuments wiedergeben
         logger.warning("PDF über %s abgelehnt: HTTP %s", weg, status)
-        raise ChromiumNichtVerfuegbarError(f"HTTP {status}")
+        raise ChromiumNichtVerfuegbarError(f"HTTP {status}", status)
     PDF_DURATION.observe(time.perf_counter() - start)
     PDF_DOCUMENTS.labels(result="ok").inc()
     return pdf

@@ -166,6 +166,11 @@ class FileQuerySet(models.QuerySet["SessionFile"]):
     def visible_to(self, permissions: Collection[str]) -> FileQuerySet:
         return self.filter(file_q(permissions))
 
+    def mit_textstand(self) -> FileQuerySet:
+        """``ohne_text`` je Anlage, ohne den Text zu laden: Ein leerer Text steht auch verschlüsselt leer da (#1774)."""
+        leer = models.ExpressionWrapper(models.Q(text_content=""), output_field=models.BooleanField())
+        return self.annotate(ohne_text=leer)
+
 
 # =============================================================================
 # Sicht einer Person oder eines Dienstes (Profil Nichtöffentliches von kommParl, Issue #565)

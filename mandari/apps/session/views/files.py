@@ -26,6 +26,7 @@ Ziel für Rechte und Rücksprung, lesen das Formular und rufen den Befehl auf; D
 """
 
 import hashlib
+from pathlib import PurePosixPath
 from typing import Any
 
 from django.contrib import messages
@@ -48,10 +49,20 @@ from ..models import (
     SessionPaper,
 )
 from ..permissions import SessionMixin, SessionPermissionChecker, SessionViewMixin
-from ..services import file_service, file_version_service
+from ..services import file_service, file_version_service, office_pdf
 from .nexturl import safe_next_url
 from .paper_versions import protected_download
 from .stufe import aus_post as stufe_aus_post
+
+#: Meldungen, wenn eine Office-Anlage keine PDF-Fassung bekommt (Issue #1774)
+OHNE_ANSICHT = (
+    "Diese Anlage lässt sich nicht als PDF anzeigen. Vielleicht ist sie beschädigt oder mit einem Kennwort geschützt. "
+    "Herunterladen können Sie sie über ihren Namen."
+)
+OHNE_ANSICHT_GERADE = (
+    "Diese Anlage lässt sich gerade nicht als PDF anzeigen. Bitte versuchen Sie es später noch einmal oder laden Sie sie "
+    "über ihren Namen herunter."
+)
 
 # =============================================================================
 # HELPERS
@@ -189,13 +200,19 @@ class FileUploadView(SessionMixin, View):
 
 
 class FileDownloadView(SessionMixin, View):
-    """Geschützte Auslieferung von Anlagen (kein direktes Media-URL-Leak)."""
+    """
+    Geschützte Auslieferung von Anlagen (kein direktes Media-URL-Leak). Mit ``?format=pdf`` zeigt der Browser die Anlage
+    an: ein PDF selbst, eine Office-Datei mit ihrer PDF-Fassung (Issue #1774).
+    """
 
     def get(self, request, tenant_slug, file_id):
         session_file = get_object_or_404(SessionFile, pk=file_id, tenant=self.session_tenant)
 
         if not can_view_file(self, session_file):
             raise PermissionDenied("Keine Berechtigung für diese Anlage")
+
+        if request.GET.get("format") == "pdf" and session_file.hat_ansicht:
+            return self._ansicht(tenant_slug, session_file)
 
         # Jeder Download ist ein Lesezugriff; nichtöffentliche sind gekennzeichnet (Issue #221)
         audit.log_event("download", session_file, changes=_download_changes(session_file))
@@ -206,6 +223,23 @@ class FileDownloadView(SessionMixin, View):
             raise Http404("Datei nicht gefunden") from None
 
         return protected_download(handle, file_service.download_name(session_file))
+
+    def _ansicht(self, tenant_slug, session_file: SessionFile):
+        """Anlage als PDF im Browser; lässt sich die Office-Datei nicht umwandeln, zurück zur Liste mit einer Meldung."""
+        name = file_service.download_name(session_file)
+        try:
+            if office_pdf.ist_office(session_file.name):
+                handle: Any = office_pdf.oeffnen(session_file)
+                name = f"{PurePosixPath(name).stem}.pdf"
+            else:
+                handle = session_file.file.open("rb")
+        except office_pdf.KeinPdfError as fehler:
+            messages.error(self.request, OHNE_ANSICHT_GERADE if fehler.voruebergehend else OHNE_ANSICHT)
+            return _redirect_to_parent(tenant_slug, session_file)
+        except (OSError, ValueError):
+            raise Http404("Datei nicht gefunden") from None
+        audit.log_event("download", session_file, changes=_download_changes(session_file, ansicht="PDF"))
+        return protected_download(handle, name, inline=True)
 
 
 class FileUpdateView(SessionMixin, View):

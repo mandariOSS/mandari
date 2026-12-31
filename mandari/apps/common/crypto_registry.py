@@ -370,6 +370,7 @@ ENCRYPTED_FIELDS += (
     # Dateien in Session (Entscheidung 4, 05.12.2026): verschlüsselt wird der Inhalt (je Mandant einmal abgelegt),
     # Anlagen und Fassungen lesen über ihn; dazu Sitzungsmappen und vorab hochgeladene Anlagen der Einreichung
     *_datei("session.SessionFileBlob", "file", paths=_SESSION),
+    *_datei("session.SessionFileBlob", "pdf", paths=_SESSION),
     *_datei("session.SessionDocumentTemplate", "file", paths=_SESSION),
     *_datei("session.SessionMeetingPackage", "pdf_file", paths=_SESSION),
     *_datei("session.SessionMeetingPackage", "zip_file", paths=_SESSION),

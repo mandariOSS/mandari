@@ -6279,6 +6279,21 @@ class SessionFile(Mandantenbezug, models.Model):
         return human_size(self.size)
 
     @property
+    def hat_ansicht(self) -> bool:
+        """Im Browser anzusehen: PDF oder Office-Datei mit PDF-Fassung (Issue #1774)."""
+        from apps.session.services import office_pdf
+
+        return self.name.lower().endswith(".pdf") or office_pdf.moeglich(self.name)
+
+    @property
+    def text_fehlt(self) -> bool:
+        """PDF oder Office-Datei, aus der sich kein Text lesen ließ (nur nach ``FileQuerySet.mit_textstand``)."""
+        from apps.session.services import office_pdf
+
+        erwartet = self.name.lower().endswith(".pdf") or office_pdf.ist_office(self.name)
+        return erwartet and bool(getattr(self, "ohne_text", False))
+
+    @property
     def dms_link(self) -> str:
         """
         Weg „Im DMS öffnen“ (Issue #154): die Adresse, die das DMS bei der Übergabe genannt hat, nur mit ``https``; eine
@@ -6572,6 +6587,17 @@ class SessionFileBlob(Mandantenbezug, models.Model):
     file = VerschluesseltesDateifeld(upload_to=Zufallsname("session/files/%Y/%m/"), blank=True, verbose_name="Datei")
     file_schluessel = models.BinaryField(null=True, blank=True, editable=False, verbose_name="Datenschlüssel (Datei)")
     created_at = models.DateTimeField(auto_now_add=True)
+
+    # Office-Datei als PDF, bei der ersten Ansicht oder für die Sitzungsmappe erzeugt (Issue #1774, office_pdf.py)
+    pdf = VerschluesseltesDateifeld(
+        upload_to=Zufallsname("session/files/%Y/%m/"), blank=True, default="", db_default="", verbose_name="PDF-Fassung"
+    )
+    pdf_schluessel = models.BinaryField(
+        null=True, blank=True, editable=False, verbose_name="Datenschlüssel (PDF-Fassung)"
+    )
+    pdf_size = models.PositiveBigIntegerField(default=0, db_default=0, verbose_name="Größe der PDF-Fassung (Bytes)")
+    #: Die Datei lässt sich nicht umwandeln (beschädigt, geschützt): kein neuer Versuch
+    pdf_failed_at = models.DateTimeField(null=True, blank=True, verbose_name="Als PDF nicht möglich seit")
 
     purged_at = models.DateTimeField(null=True, blank=True, verbose_name="Inhalt gelöscht am")
     purged_by = models.ForeignKey(
