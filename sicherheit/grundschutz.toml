@@ -17,7 +17,7 @@ titel = "mandari: System Security Plan nach Grundschutz++"
 # Datum der letzten Prüfung durch die Projektleitung (mindestens halbjährlich, sicherheit/README.md)
 geprueft_am = 2026-12-14
 # Datum der letzten inhaltlichen Änderung (wird zu last-modified und version im Plan)
-geaendert_am = 2026-12-14
+geaendert_am = 2026-12-31
 katalog = "https://raw.githubusercontent.com/BSI-Bund/Stand-der-Technik-Bibliothek/main/control_layer/Grundschutz%2B%2B/Grundschutz%2B%2B-resolved_catalog.json"
 katalog_stand = "2026-12-04"
 geltungsbereich = """\
@@ -164,7 +164,7 @@ titel = "Replay-Angriffe"
 modalverb = "SOLLTE"
 stufe = "normal-SdT"
 status = "implemented"
-umsetzung = "Gegen Wiedereinspielen: CSRF-Token, Einmal-Links mit kurzer Gültigkeit (Passwort zurücksetzen, Anmeldelink nur in dem Browser, der ihn angefordert hat), WebAuthn mit Challenge des Servers, neue Sitzungskennung bei der Anmeldung."
+umsetzung = "Gegen Wiedereinspielen: CSRF-Token, Einmal-Links mit kurzer Gültigkeit (Passwort zurücksetzen), WebAuthn mit Challenge des Servers, neue Sitzungskennung bei der Anmeldung."
 nachweise = ["docs/ACCOUNT_SECURITY.md"]
 
 [[anforderung]]
@@ -271,7 +271,7 @@ titel = "Voreinstellungen nach dem Prinzip \"Security by Default\""
 modalverb = "SOLLTE"
 stufe = "normal-SdT"
 status = "partial"
-umsetzung = "Sicher voreingestellt sind HSTS, Secure-, HttpOnly- und SameSite-Cookies, die Zwei-Faktor-Pflicht für Konten mit Verwaltungsrechten, Uploads nur nach Positivliste und der Anmeldelink (Standard aus). Offen: Die strenge Content-Security-Policy der Anwendung läuft standardmäßig nur im Berichtsmodus; bis zur Umstellung erzwingt der Proxy eine allgemeinere Richtlinie."
+umsetzung = "Sicher voreingestellt sind HSTS, Secure-, HttpOnly- und SameSite-Cookies, die Zwei-Faktor-Pflicht für Konten mit Verwaltungsrechten und Uploads nur nach Positivliste. Offen: Die strenge Content-Security-Policy der Anwendung läuft standardmäßig nur im Berichtsmodus; bis zur Umstellung erzwingt der Proxy eine allgemeinere Richtlinie."
 nachweise = ["mandari/mandari/settings.py", "docs/ACCOUNT_SECURITY.md", "docs/ENGINEERING_STANDARDS.md", "Caddyfile"]
 
 [[anforderung]]
@@ -280,7 +280,7 @@ titel = "Protokollierung von Codeänderungen"
 modalverb = "SOLLTE"
 stufe = "normal-SdT"
 status = "implemented"
-umsetzung = "Git protokolliert jede Änderung mit Zeitpunkt, Inhalt und ändernder Person; die Begründung steht in Commit-Nachricht, Pull Request und verknüpftem Issue. Signiert sind die Commits, die GitHub beim Zusammenführen in dev erzeugt (Schlüssel von GitHub), die Commits der Projektleitung und die Release-Tags ab Version 0.16 (SSH, Schlüssel in sicherheit/allowed_signers); Commits anderer Mitwirkender tragen deren eigene Signatur oder keine."
+umsetzung = "Git protokolliert jede Änderung mit Zeitpunkt, Inhalt und ändernder Person; die Begründung steht in Commit-Nachricht, Pull Request und verknüpftem Issue. Signiert sind die Commits, die GitHub beim Zusammenführen in dev erzeugt (Schlüssel von GitHub), die Commits der Projektleitung und die Release-Tags ab Version 0.15.6 (SSH, Schlüssel in sicherheit/allowed_signers); Commits anderer Mitwirkender tragen deren eigene Signatur oder keine."
 nachweise = ["docs/WEITERENTWICKLUNG.md", "CONTRIBUTING.md", "sicherheit/README.md"]
 
 [[anforderung]]
@@ -478,7 +478,7 @@ titel = "Integritätstest"
 modalverb = "SOLLTE"
 stufe = "normal-SdT"
 status = "implemented"
-umsetzung = "Die CI installiert Abhängigkeiten nur gegen die Prüfsummen der Lockfiles. Signiert und damit auf Unversehrtheit prüfbar sind die Release-Tags ab Version 0.16 und die Commits der Projektleitung (SSH, sicherheit/allowed_signers) sowie die Commits, die GitHub beim Zusammenführen erzeugt; Commits anderer Mitwirkender tragen deren eigene Signatur oder keine."
+umsetzung = "Die CI installiert Abhängigkeiten nur gegen die Prüfsummen der Lockfiles. Signiert und damit auf Unversehrtheit prüfbar sind die Release-Tags ab Version 0.15.6 und die Commits der Projektleitung (SSH, sicherheit/allowed_signers) sowie die Commits, die GitHub beim Zusammenführen erzeugt; Commits anderer Mitwirkender tragen deren eigene Signatur oder keine."
 nachweise = [".github/workflows/pr-check.yml", "mandari/uv.lock", "sicherheit/README.md"]
 
 [[anforderung]]
@@ -603,7 +603,7 @@ titel = "Signatur"
 modalverb = "KANN"
 stufe = "erhöht"
 status = "partial"
-umsetzung = "Release-Tags werden ab Version 0.16 mit SSH signiert und sind mit dem veröffentlichten Schlüssel prüfbar; frühere Tags sind nicht signiert."
+umsetzung = "Release-Tags werden ab Version 0.15.6 mit SSH signiert und sind mit dem veröffentlichten Schlüssel prüfbar; frühere Tags sind nicht signiert."
 nachweise = ["docs/WEITERENTWICKLUNG.md", "sicherheit/README.md", "sicherheit/allowed_signers"]
 
 [[anforderung]]
@@ -1685,7 +1685,7 @@ titel = "Dynamische Zugriffskontrolle in der Anwendung"
 modalverb = "KANN"
 stufe = "erhöht"
 status = "implemented"
-umsetzung = "Zugriffe hängen vom Kontext ab: Zwei-Faktor-Pflicht je Rolle, Netzbeschränkung für die Administration, Sperre bei Fehlversuchen, Anmeldelink nur im anfordernden Browser."
+umsetzung = "Zugriffe hängen vom Kontext ab: Zwei-Faktor-Pflicht je Rolle, Netzbeschränkung für die Administration, Sperre bei Fehlversuchen."
 nachweise = ["docs/ACCOUNT_SECURITY.md"]
 
 [[anforderung]]
@@ -1947,7 +1947,7 @@ titel = "Deaktivierung nicht benötigter Anwendungsfunktionen"
 modalverb = "SOLLTE"
 stufe = "normal-SdT"
 status = "implemented"
-umsetzung = "Funktionen mit Außenwirkung oder Zusatzaufwand sind Schalter und standardmäßig aus, etwa der Anmeldelink oder die Provisioning-Schnittstelle."
+umsetzung = "Funktionen mit Außenwirkung oder Zusatzaufwand sind Schalter und standardmäßig aus, etwa die Provisioning-Schnittstelle."
 nachweise = [".env.example", "docs/ACCOUNT_SECURITY.md", "SECURITY.md"]
 
 [[anforderung]]
@@ -2016,7 +2016,7 @@ titel = "Erraten von Zugriffslinks"
 modalverb = "SOLLTE"
 stufe = "normal-SdT"
 status = "implemented"
-umsetzung = "Links mit Zugriff (Passwort zurücksetzen, Anmeldelink, Bestätigung der Adresse) tragen nicht erratbare Token mit kurzer Gültigkeit und sind nur einmal verwendbar; Anforderungen und Fehlversuche werden gedrosselt."
+umsetzung = "Links mit Zugriff (Passwort zurücksetzen, Bestätigung der Adresse) tragen nicht erratbare Token mit kurzer Gültigkeit und sind nur einmal verwendbar; Anforderungen und Fehlversuche werden gedrosselt."
 nachweise = ["docs/ACCOUNT_SECURITY.md"]
 
 [[anforderung]]
@@ -2500,7 +2500,7 @@ titel = "Schutz gegen Denial of Service"
 modalverb = "KANN"
 stufe = "erhöht"
 status = "partial"
-umsetzung = "Gedrosselt werden Anmeldung, Anmeldelinks und Meldungen von CSP-Verstößen; Upload-Größe und Speicher je Container sind begrenzt. Eine allgemeine Begrenzung der Anfragen je Client gibt es nicht."
+umsetzung = "Gedrosselt werden Anmeldung und Meldungen von CSP-Verstößen; Upload-Größe und Speicher je Container sind begrenzt. Eine allgemeine Begrenzung der Anfragen je Client gibt es nicht."
 nachweise = ["docs/ACCOUNT_SECURITY.md", "docker-compose.yml"]
 
 [[anforderung]]

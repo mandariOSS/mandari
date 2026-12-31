@@ -131,7 +131,7 @@ im Kryptokonzept, Abschnitt 5.5.
 
 ## Signaturen prüfen
 
-Release-Tags ab Version 0.16 und die Commits der Projektleitung sind mit dem SSH-Schlüssel aus
+Release-Tags ab Version 0.15.6 und die Commits der Projektleitung sind mit dem SSH-Schlüssel aus
 diesem Ordner signiert. Commits, die GitHub selbst erzeugt (Merge-Queue, Zusammenführen im
 Browser), signiert GitHub mit seinem eigenen Schlüssel. GitHub zeigt beides als „Verified“.
 Commits anderer Mitwirkender tragen deren eigene Signatur oder keine; eine Signatur ist für
@@ -143,7 +143,7 @@ Unabhängig von GitHub prüft Git die Tags mit dem Schlüssel aus diesem Ordner:
 git clone https://github.com/mandariOSS/mandari.git && cd mandari
 git config gpg.ssh.allowedSignersFile sicherheit/allowed_signers
 git config gpg.ssh.revocationFile sicherheit/revoked_signers
-git verify-tag v0.16.0
+git verify-tag v0.15.8
 ```
 
 Die Ausgabe muss `Good "git" signature for mandariSoftware` enthalten. Die Images eines Releases
