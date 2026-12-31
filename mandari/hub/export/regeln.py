@@ -108,6 +108,7 @@ FELDER_AUSGENOMMEN: Final[dict[str, str]] = {
     "session.SessionAPIToken.token": _GEHEIMNIS,
     "session.SessionAPIToken.token_prefix": _GEHEIMNIS,
     "session.SessionApplication.content_digest": _PRUEFWERT,
+    "session.SessionFileBlob.pdf": "aus der Office-Datei erzeugte Ansicht; das Original steht in „file“",
     "session.SessionReminderLog.dedup_key": _PRUEFWERT,
     "session.SessionProtokolldienst.api_key_encrypted": _GEHEIMNIS,
     "session.SessionAnmeldedienst.oidc_client_secret_encrypted": _GEHEIMNIS,

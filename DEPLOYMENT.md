@@ -1059,6 +1059,11 @@ aus der eigenen Word-Vorlage der Verwaltung als PDF aus (Issue #1902, `docs/sess
 startet bei der ersten Umwandlung und endet nach zehn Minuten ohne Auftrag. Beide zusammen brauchten in der Messung
 rund 250 MB. Mit dem kleineren Image `gotenberg/gotenberg:<Version>-chromium` bleiben diese PDFs im Layout von mandari.
 
+Über LibreOffice laufen auch Office-Anlagen des Sitzungsdienstes, für die Ansicht im Browser und die Sitzungsmappe (Issue
+#1774, `docs/session/office-anlagen.md`). Ohne den Dienst gibt es keine Ansicht, und die Mappe verweist auf das ZIP-Paket.
+Den Text für die Suche liest mandari selbst; nur die alten Formate DOC, XLS, PPT und RTF brauchen auch dafür den Dienst.
+**Einmal nach dem Update:** `python manage.py anlagen_text_nachholen --anwenden` liest den Text vorhandener Anlagen.
+
 Der Dienst bekommt alle Dateien mit und lädt nichts von außen (`--chromium-allow-list` nur für die hochgeladenen
 Dateien). Ohne `GOTENBERG_URL` oder bei einem Fehler entsteht das PDF wie bisher (xhtml2pdf). Bei mehreren Servern
 läuft Gotenberg auf den web-Servern. Worker auf einem anderen Server erreichen ihn nur über eine Freigabe im privaten
@@ -2746,7 +2751,7 @@ Die Sitzungsmappen (Gesamt-PDF und ZIP-Paket, Issue #218) erzeugt der Zeitplan
 `befehl:build_meeting_packages`; die Oberfläche legt nur Anforderungen an, ohne Worker bleibt eine
 Mappe bei „wird erstellt“. Im Leerlauf schreibt der Lauf nichts. Er läuft als eigener Prozess im Worker-Container (1,5 GB);
 `SESSION_PACKAGE_MAX_EMBED_MB` (Vorgabe 200) und `SESSION_PACKAGE_MAX_PAGES` (Vorgabe 3000) begrenzen,
-wie viele PDF-Anlagen je Mappe in das Gesamt-PDF eingebunden werden – weitere erscheinen dort als
+wie viele PDF- und Office-Anlagen je Mappe in das Gesamt-PDF eingebunden werden – weitere erscheinen dort als
 Verweisseite und bleiben im ZIP-Paket vollständig.
 
 **Abos zu Themen und Orten im Bürgerportal** (`/insight/benachrichtigungen/`) sind standardmäßig

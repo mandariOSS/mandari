@@ -38,7 +38,7 @@ from apps.session.models import (
     SessionMeetingPackage,
     SessionPaper,
 )
-from apps.session.services import agenda_service, file_service
+from apps.session.services import agenda_service, file_service, office_pdf
 from apps.session.visibility import paper_visible
 
 #: Erhöhen, wenn sich Aufbau oder Gestaltung der Mappe ändern – ältere Fassungen gelten dann als veraltet
@@ -179,13 +179,17 @@ class MeetingPackagePlan:
             "files": sorted({str(planned.file.pk) for planned in self.all_files()}),
         }
 
-    def fingerprint(self) -> str:
-        """SHA-256 über alles, was in PDF und ZIP sichtbar wird."""
+    def fingerprint(self, *, unfertig: bool = False) -> str:
+        """
+        SHA-256 über alles, was in PDF und ZIP sichtbar wird. ``unfertig``: Eine Office-Anlage ließ sich gerade nicht
+        umwandeln (Dienst nicht erreichbar); die Fassung gilt dann als veraltet und lässt sich neu anfordern.
+        """
         meeting = self.meeting
         tenant = meeting.tenant
         payload = {
             "format": FORMAT_VERSION,
             "variant": self.variant,
+            **({"unfertig": True} if unfertig else {}),
             "tenant": [
                 tenant.name,
                 tenant.address,
@@ -229,6 +233,8 @@ def _file_fingerprint(session_file: SessionFile) -> list[Any]:
         session_file.mime_type,
         session_file.is_public,
         session_file.updated_at,
+        # Office-Anlagen stehen als PDF in der Mappe (Issue #1774), sobald die Installation einen PDF-Dienst hat
+        *(["pdf"] if office_pdf.moeglich(session_file.name) else []),
     ]
 
 

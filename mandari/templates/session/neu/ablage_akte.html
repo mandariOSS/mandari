@@ -35,6 +35,7 @@ Kontext AkteView.
                             {{ d.dokumentart_text }} · {% if d.status == "endgueltig" %}endgültig{% else %}Entwurf{% endif %}{% if d.stufe == "vertraulich" %} · vertraulich{% elif d.stufe == "nichtoeffentlich" %} · nichtöffentlich{% endif %} · Fassung <span class="tabular-nums">{{ d.datei.version }}</span>{% if d.aufbewahrung is not None %} · aufbewahren <span class="tabular-nums">{{ d.aufbewahrung }}</span> Jahre{% endif %}{% if d.fuehrung_text %} · {{ d.fuehrung_text }}{% endif %}
                         </p>
                     </div>
+                    {% if d.datei.hat_ansicht %}<c-ui.textlink href="{% url 'session:file_download' tenant_slug=tenant_slug file_id=d.datei.id %}?format=pdf" extern class="shrink-0 text-sm">Ansehen<span class="sr-only">: {{ d.datei.name }}</span></c-ui.textlink>{% endif %}
                     {% if d.dms_link %}<c-ui.textlink href="{{ d.dms_link }}" target="_blank" rel="noopener noreferrer" class="shrink-0 text-sm">Im DMS öffnen</c-ui.textlink>{% endif %}
                 </div>
                 {% if d.darf_bearbeiten and not d.schreibgeschuetzt %}

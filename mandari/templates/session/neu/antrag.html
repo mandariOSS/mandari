@@ -65,7 +65,10 @@ Kontext wie ApplicationDetailView.
                 {% for file in application_files %}
                 <li class="flex items-baseline justify-between gap-4 py-2 text-sm">
                     <c-ui.textlink href="{% url 'session:file_download' tenant_slug=tenant_slug file_id=file.id %}" class="min-w-0 wrap-break-word">{{ file.name }}</c-ui.textlink>
-                    <span class="shrink-0 text-[0.8125rem] text-gray-600 dark:text-gray-400">{{ file.size_human }}</span>
+                    <span class="flex shrink-0 items-baseline gap-2 text-[0.8125rem] text-gray-600 dark:text-gray-400">
+                        {% if file.hat_ansicht %}<c-ui.textlink href="{% url 'session:file_download' tenant_slug=tenant_slug file_id=file.id %}?format=pdf" extern>Ansehen<span class="sr-only">: {{ file.name }}</span></c-ui.textlink>{% endif %}
+                        {{ file.size_human }}
+                    </span>
                 </li>
                 {% endfor %}
             </c-rahmen.liste>

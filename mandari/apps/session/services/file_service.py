@@ -20,6 +20,8 @@ from django.conf import settings
 from django.http import FileResponse
 from django.utils.module_loading import import_string
 
+from apps.common import pdf_word
+
 logger = logging.getLogger(__name__)
 
 # Erlaubte Dateiendungen für Anlagen (Verwaltungs-Alltag)
@@ -78,6 +80,9 @@ MAX_FILE_SIZE_MB = getattr(settings, "SESSION_FILE_MAX_SIZE_MB", 50)
 
 # Größenlimit für die Text-Extraktion (große Dateien überspringen)
 TEXT_EXTRACTION_MAX_SIZE_MB = 25
+
+#: Office-Formate vor 2007 und RTF: kein XML, das ``mandari_dokumente.office`` lesen könnte
+ALTE_OFFICE_FORMATE: Final = frozenset({".doc", ".xls", ".ppt", ".rtf"})
 
 
 class FileValidationError(Exception):
@@ -343,7 +348,8 @@ def file_response(handle: Any, filename: str, *, inline: bool = False) -> FileRe
 
 def extract_text(data: bytes, mime_type: str, file_name: str) -> str:
     """
-    Text aus einer Anlage extrahieren (Grundlage für die Session-Suche).
+    Text aus einer Anlage extrahieren (Grundlage für die Session-Suche): PDF, Text und Office-Dateien. Alte
+    Office-Formate (DOC, XLS, PPT, RTF) liest nur LibreOffice; ihr Text kommt aus der PDF-Fassung (Issue #1774).
 
     Best effort: Fehler werden geloggt, der Upload schlägt dadurch nie fehl.
     """
@@ -353,8 +359,15 @@ def extract_text(data: bytes, mime_type: str, file_name: str) -> str:
         from insight_core.services.document_extraction import extract_text_from_file
 
         # Anlagen in Session (auch nichtöffentliche): nur Erkennung im eigenen Betrieb (Issue #950)
+        if pdf_word.endung(file_name) in ALTE_OFFICE_FORMATE:
+            if not pdf_word.verfuegbar():
+                return ""
+            data, mime_type, file_name = pdf_word.office_zu_pdf(data, file_name), "application/pdf", "anlage.pdf"
         text, _ocr_used, _pages, _method = extract_text_from_file(data, mime_type, file_name, allow_external=False)
         return text or ""
+    except pdf_word.WordPdfNichtMoeglichError as fehler:
+        logger.warning("Kein Text aus Office-Datei: %s", fehler)
+        return ""
     except Exception:
         logger.exception("Text-Extraktion für '%s' fehlgeschlagen.", file_name)
         return ""

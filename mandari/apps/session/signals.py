@@ -613,10 +613,10 @@ def blob_reference_post_delete(sender, instance, **kwargs):
 
 
 def blob_post_delete(sender, instance, **kwargs):
-    """Inhalt gelöscht (Aufräumen oder Mandanten-Löschung): Datei aus dem Speicher entfernen."""
+    """Inhalt gelöscht (Aufräumen oder Mandanten-Löschung): Datei und PDF-Fassung aus dem Speicher entfernen."""
     from apps.session.services import file_version_service
 
-    file_version_service.release_storage_names([instance.file.name] if instance.file else [])
+    file_version_service.release_storage_names([str(datei.name) for datei in (instance.file, instance.pdf) if datei])
 
 
 post_delete.connect(file_storage_post_delete, sender=SessionFile, dispatch_uid="session_file_storage_post_delete")
