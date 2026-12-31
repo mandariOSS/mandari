@@ -60,8 +60,8 @@
     "ms": 500
   },
   "session_leitstelle": {
-    "beschreibung": "Session: Leitstellen-Übersicht einer Mandantengruppe",
-    "abfragen": 20,
+    "beschreibung": "Session: Leitstellen-Übersicht einer Mandantengruppe (+1 Anträge und Anfragen aller Mandanten, #1769)",
+    "abfragen": 21,
     "ms": 500
   },
   "oparl_vorgaenge": {

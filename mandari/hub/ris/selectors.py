@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import re
 import uuid
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, Final, cast
@@ -2060,28 +2060,63 @@ def related_public_papers(paper: OParlPaper) -> dict[str, list[OParlPaper]]:
     höchstens ``MAX_VERBUNDENE_VORLAGEN`` und nach Datum (ohne Datum zuletzt). Verweise auf Vorlagen, die nicht im
     Bestand liegen, fehlen. Felder ohne Treffer stehen mit leerer Liste da.
     """
-    raw = paper.raw_json if isinstance(paper.raw_json, dict) else {}
-    per_key = {key: oparl_references(raw, key)[:MAX_VERBUNDENE_VORLAGEN] for key in VORLAGEN_VERWEISE}
-    wanted = {reference for references in per_key.values() for reference in references}
-    wanted.discard(paper.external_id)
-    if not wanted:
-        return {key: [] for key in VORLAGEN_VERWEISE}
-    found = {
-        other.external_id: other
-        for other in public_papers([paper.body_id])
-        .filter(external_id__in=list(wanted))
-        .exclude(withdrawn_q())
-        .exclude(pk=paper.pk)
-        .defer("summary", "summary_einfach", "locations")
+    return related_public_papers_of([paper])[paper.pk]
+
+
+def related_public_papers_of(papers: Sequence[OParlPaper]) -> dict[uuid.UUID, dict[str, list[OParlPaper]]]:
+    """Wie ``related_public_papers`` für mehrere Vorlagen, je Vorlage; eine Abfrage (Kennzahlen, Issue #1769)."""
+    per_paper: dict[uuid.UUID, dict[str, list[str]]] = {
+        paper.pk: {key: oparl_references(paper.raw_json, key)[:MAX_VERBUNDENE_VORLAGEN] for key in VORLAGEN_VERWEISE}
+        for paper in papers
     }
+    wanted = {
+        reference
+        for paper in papers
+        for references in per_paper[paper.pk].values()
+        for reference in references
+        if reference != paper.external_id
+    }
+    found: dict[str, OParlPaper] = {}
+    if wanted:
+        found = {
+            other.external_id: other
+            for other in public_papers({paper.body_id for paper in papers})
+            .filter(external_id__in=list(wanted))
+            .exclude(withdrawn_q())
+            .defer("summary", "summary_einfach", "locations")
+        }
 
     def _order(other: OParlPaper) -> tuple[bool, date]:
         return (other.date is None, other.date or date.min)
 
+    def _related(paper: OParlPaper, references: list[str]) -> list[OParlPaper]:
+        others = (found[reference] for reference in references if reference in found)
+        return sorted((o for o in others if o.pk != paper.pk and o.body_id == paper.body_id), key=_order)
+
     return {
-        key: sorted((found[reference] for reference in references if reference in found), key=_order)
-        for key, references in per_key.items()
+        paper.pk: {key: _related(paper, references) for key, references in per_paper[paper.pk].items()}
+        for paper in papers
     }
+
+
+#: Vorauswahl möglicher Anfragen in der Datenbank; die Entscheidung trifft ``insight_core.services.vorgang_weg``
+_ANFRAGE_ART: Final = r"anfrage|einwohnerfrage|fragestunde"
+
+
+def public_inquiry_candidates(bodies: Bodies, *, since: date) -> QuerySet[OParlPaper]:
+    """
+    Vorlagen ab ``since``, die eine Anfrage sein können: Die Art nennt eine Anfrage, oder sie fehlt und der Titel tut es
+    (Issue #1769). Nicht gelöscht und nicht zurückgenommen, ohne die KI-Felder.
+    """
+    ohne_art = Q(paper_type__isnull=True) | Q(paper_type="")
+    return (
+        public_papers(bodies)
+        .filter(date__gte=since)
+        .filter(Q(paper_type__iregex=_ANFRAGE_ART) | (ohne_art & Q(name__iregex=_ANFRAGE_ART)))
+        .exclude(withdrawn_q())
+        .defer("summary", "summary_einfach", "locations", "finanzcheck")
+        .order_by("pk")
+    )
 
 
 def organization_names_by_external_id(body_id: object, external_ids: Iterable[str]) -> dict[str, str]:

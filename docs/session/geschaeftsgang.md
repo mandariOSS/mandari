@@ -2,7 +2,7 @@
 
 Stand: 2026-12-30 (Issue #1769). Vorbereitet für docs.mandari.de unter `session/geschaeftsgang/`. Code:
 `mandari/apps/session/services/geschaeftsgang_service.py` (Regeln, Fristen, Mails), `befehle/geschaeftsgang.py`,
-`services/application_feedback.py` (was Einreichende sehen).
+`services/application_feedback.py` (was Einreichende sehen), `services/antragskennzahlen.py` (Kennzahlen).
 
 Zwischen Eingang und Antwort liegen oft Wochen. mandari hält fest, welches Amt einen Antrag bearbeitet, wo er gerade
 liegt und wann die Antwort kommt, und sagt es denen, die ihn eingereicht haben.
@@ -69,9 +69,27 @@ Work benachrichtigt Autorin oder Autor und Federführung der Fraktion bei einem 
 Zwischenstand, einem geänderten Termin, einer verstrichenen Frist und der Antwort. Mehrere Schritte zugleich ergeben
 eine Mitteilung.
 
+## Kennzahlen
+
+*Berichte › Anträge und Anfragen* zeigt je Jahr Eingänge, offene Vorgänge nach Alter, Bearbeitungsdauer, Fristquote und
+Wartegründe, aufgeschlüsselt nach Amt, Dezernat, Gremium oder Art, dazu einen Export als CSV. Zugang hat, wer Anträge
+sehen darf. In der Leitstelle stehen dieselben Werte je Mandant.
+
+- Die Bearbeitungsdauer läuft vom Eingang bis zur Antwort, Umwandlung oder Ablehnung. Zurückgezogene Anträge zählen nicht.
+- Dauer und Fristquote erscheinen ab fünf abgeschlossenen Vorgängen. Ämter und Gremien mit weniger Vorgängen stehen
+  zusammen in einer Zeile.
+- Anträge, die vor Version 0.16 abgeschlossen wurden, haben kein Abschlussdatum. Umgewandelte enden mit der Anlage ihrer
+  Vorlage, die übrigen zählen nur als Eingang.
+
+**Im Bürgerportal** erscheinen die Zahlen erst, wenn die Kommune sie unter *Einstellungen › Vorlagen › Anträge und
+Anfragen* veröffentlicht; ab Werk ist das aus und setzt voraus, dass ihre Sitzungen dort stehen. Nichtöffentliche
+Vorgänge zählen dann nicht mit, Betreffe und Personen stehen nie da, statt der Fraktionen steht „Fraktionen“. Nach
+Ämtern gliedert das Portal nur, wenn auch Einreichende die beteiligten Ämter sehen
+([Anfragen in Zahlen](../INSIGHT.md#11-anfragen-in-zahlen)).
+
 ## Personalrat
 
-Der Geschäftsgang wertet Vorgänge und Ämter aus, keine Personen. Das Prüfprotokoll hält trotzdem fest, wer wann gehandelt
+Geschäftsgang und Kennzahlen werten Vorgänge und Ämter aus, keine Personen. Das Prüfprotokoll hält trotzdem fest, wer wann gehandelt
 hat. Vor der Einführung empfiehlt sich deshalb, den Personalrat zu beteiligen; ob die Mitbestimmung greift, richtet sich
 nach dem Personalvertretungsrecht des Landes.
 
@@ -88,7 +106,9 @@ Alle Schritte sind Befehle
 | `session.application.answer` | Antwort erteilen oder berichtigen |
 | `session.response_period.save`, `.delete` | Antwortfrist festlegen, löschen |
 | `session.processing_feedback.save` | Umfang der Rückmeldung |
+| `session.processing_statistics.publish` | Zahlen im Bürgerportal zeigen oder zurücknehmen |
 
 Jede Änderung meldet die Drehscheibe als `submission.progress_changed` (Anlass, Status, Amt, Termine, ohne Texte und ohne
 Personen). Das Dokument der Antwort liefert `GET …/applications/{id}/answer/`, für das einreichende
-Token und für Personen, die Anträge sehen dürfen.
+Token und für Personen, die Anträge sehen dürfen. Anwendungen von Mandatstragenden bekommen denselben Stand über das
+[Profil Einreichung](../schnittstelle/anmeldung.md#einreichen-profil-einreichung) (`mandari:processing`).

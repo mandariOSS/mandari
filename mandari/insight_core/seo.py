@@ -834,6 +834,20 @@ def get_participation_seo(request: HttpRequest, body: Any, *, fragestunden: bool
     )
 
 
+def get_inquiries_seo(request: HttpRequest, body: Any, titel: str, *, index: bool) -> SEOContext:
+    """SEO der Seite „Anfragen in Zahlen“ (Issue #1769): „Anfragen an die Verwaltung in Zahlen, Münster“."""
+    canonical = build_canonical_url(request, body=body)
+    return SEOContext(
+        title=seitentitel([f"{titel} in Zahlen", titel], titel, _kommune(body)),
+        description=beschreibung(
+            f"{titel} {body.ortsangabe}: wie viele es je Monat sind, wie viele beantwortet sind und wie lange das dauert."
+        ),
+        canonical_url=canonical,
+        robots="index, follow" if index else "noindex, follow",
+        breadcrumbs=brotkrumen(body, "Anfragen in Zahlen", canonical),
+    )
+
+
 def get_topic_seo(request: HttpRequest, body: Any, name: str, satz: str, anzahl: int) -> SEOContext:
     """SEO der Seite eines Themas (Issue #2032): „Kita und Schule: Vorhaben und Beschlüsse, Münster“."""
     kommune = _kommune(body)

@@ -196,6 +196,7 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "session.response_period.save": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.response_period.delete": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.processing_feedback.save": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.processing_statistics.publish": (COMMAND, "apps.session", frozenset({INTERN})),
     # Erste Befehle von Work (Issue #1590): Wasserzeichen „Entwurf“ und Vorlage aus einem Dokument (#1600)
     "work.document.set_draft_mark": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.template.create_from_document": (COMMAND, "apps.work", frozenset({INTERN})),

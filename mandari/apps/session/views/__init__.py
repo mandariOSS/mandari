@@ -31,6 +31,7 @@ from .allowances import (
     AllowanceSepaExportView,
     AllowanceYearView,
 )
+from .antragsberichte import ApplicationReportCsvView, ApplicationReportView
 from .applications import (
     ApplicationConvertView,
     ApplicationDetailView,
@@ -285,6 +286,8 @@ __all__ = [
     "AllowanceCancelView",
     "AllowanceCsvExportView",
     "AllowanceDebtorSaveView",
+    "ApplicationReportCsvView",
+    "ApplicationReportView",
     "AllowanceGenerateView",
     "AllowanceListView",
     "AllowanceNoticePdfView",

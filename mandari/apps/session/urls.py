@@ -224,6 +224,17 @@ urlpatterns = [
         views.ReportCsvExportView.as_view(),
         name="reports_export_csv",
     ),
+    # Kennzahlen zu Anträgen und Anfragen (Issue #1769)
+    path(
+        "<slug:tenant_slug>/reports/applications/",
+        views.ApplicationReportView.as_view(),
+        name="report_applications",
+    ),
+    path(
+        "<slug:tenant_slug>/reports/applications/export.csv",
+        views.ApplicationReportCsvView.as_view(),
+        name="report_applications_csv",
+    ),
     # Beschlussregister und Beschlussauszüge (Issue #32)
     path(
         "<slug:tenant_slug>/resolutions/",
@@ -1377,6 +1388,11 @@ urlpatterns = [
         "<slug:tenant_slug>/api/oparl/body/kommparl/submissions/<uuid:pk>/withdraw/",
         einreichung_views.withdraw_view,
         name="oparl_kommparl_submission_withdraw",
+    ),
+    path(
+        "<slug:tenant_slug>/api/oparl/body/kommparl/submissions/<uuid:pk>/answer/",
+        einreichung_views.answer_view,
+        name="oparl_kommparl_submission_answer",
     ),
     path(
         "<slug:tenant_slug>/api/oparl/body/kommparl/uploads/",

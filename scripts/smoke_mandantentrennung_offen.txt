@@ -10,6 +10,7 @@ session/<slug:tenant_slug>/api/dcat/catalog.<str:endung>
 session/<slug:tenant_slug>/api/oparl/<str:kind>/<uuid:pk>/
 session/<slug:tenant_slug>/api/oparl/<str:segment>/
 session/<slug:tenant_slug>/api/oparl/body/kommparl/submissions/<uuid:pk>/
+session/<slug:tenant_slug>/api/oparl/body/kommparl/submissions/<uuid:pk>/answer/
 session/<slug:tenant_slug>/api/oparl/body/kommparl/submissions/<uuid:pk>/withdraw/
 session/<slug:tenant_slug>/api/oparl/body/kommparl/uploads/<uuid:pk>/
 session/<slug:tenant_slug>/api/oparl/file/<uuid:pk>/download/

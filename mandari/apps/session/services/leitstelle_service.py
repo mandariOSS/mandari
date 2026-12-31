@@ -60,7 +60,7 @@ from apps.session.models import (
 )
 from apps.session.permissions import role_permissions
 from apps.session.rechte.kreis import Kreis
-from apps.session.services import joint_meeting_service
+from apps.session.services import antragskennzahlen, joint_meeting_service
 
 #: Einträge je Liste der Übersicht (über alle Mandanten)
 LIST_LIMIT = 15
@@ -264,6 +264,8 @@ class TenantFigures:
     meetings_year: int = 0
     resolutions_year: int = 0
     resolutions_overdue: int = 0
+    #: Anträge und Anfragen des Jahres (Issue #1769)
+    applications: antragskennzahlen.Zeile | None = None
 
     COUNTERS = (
         "papers_review",
@@ -403,6 +405,8 @@ def _figures(
         entry.invitation_deadlines += 1
         if meeting.invitation_overdue:
             entry.invitation_overdue += 1
+    for tenant_id, zeile in antragskennzahlen.je_mandant(ids, year).items():
+        figures[tenant_id].applications = zeile
     return figures
 
 

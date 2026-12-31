@@ -94,6 +94,11 @@ REITER: dict[str, tuple[Ziel, ...]] = {
         Ziel("antraege_alle", "Alle Anträge", "session:applications", rechte=("view_applications",)),
         Ziel("antraege_meine", "Meine Ämter", "session:applications_mine", rechte=("view_applications",)),
     ),
+    # Berichte zu Sitzungen und Vorlagen und die Kennzahlen zu Anträgen (Issue #1769)
+    "berichte": (
+        Ziel("berichte_sitzungen", "Sitzungen und Vorlagen", "session:reports", rechte=MEETINGS),
+        Ziel("berichte_antraege", "Anträge und Anfragen", "session:report_applications", rechte=("view_applications",)),
+    ),
     "beschluesse": (
         Ziel("register", "Beschlussregister", "session:resolutions", rechte=MEETINGS),
         Ziel("umlauf", "Umlaufbeschlüsse", "session:circulars", rechte=MEETINGS),
@@ -132,7 +137,8 @@ SEITEN: dict[str, tuple[str, str | None, str | None]] = {
     "allowances_monthly": ("sitzungsgelder", None, None),
     "allowance_year": ("sitzungsgelder", None, None),
     "devices": ("endgeraete", None, None),
-    "reports": ("berichte", None, None),
+    "reports": ("berichte", "berichte_sitzungen", None),
+    "report_applications": ("berichte", "berichte_antraege", None),
     "audit_log": ("audit", None, None),
     "users": ("einstellungen", None, None),
     "terms": ("einstellungen", None, None),

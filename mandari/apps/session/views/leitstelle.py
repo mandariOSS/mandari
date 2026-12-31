@@ -21,7 +21,7 @@ from apps.common.params import text_param
 from ..models import SessionTenantGroupMembership
 from ..permissions import user_leitstellen, user_tenants
 from ..rahmen import leitstelle_navigation
-from ..services import leitstelle_service
+from ..services import antragskennzahlen, leitstelle_service
 
 
 class LeitstelleMixin(LoginRequiredMixin):
@@ -82,6 +82,7 @@ class LeitstelleOverviewView(LeitstelleMixin, TemplateView):
                 "deadline_total": totals["invitation_deadlines"] + totals["paper_deadlines"],
                 "deadline_tone": "red" if overdue else "amber",
                 "deadline_days": leitstelle_service.DEADLINE_DAYS,
+                "mindestfallzahl": antragskennzahlen.MINDESTFALLZAHL,
                 "meeting_days": leitstelle_service.MEETING_DAYS,
             }
         )

@@ -53,6 +53,7 @@ from .home import (
     clear_body,
     set_body,
 )
+from .inquiries import portal_inquiries
 from .kommunen import (
     kommunen_naehe,
     kommunen_seite,
@@ -165,6 +166,7 @@ __all__ = [
     "portal_district",
     "portal_district_feed",
     "portal_district_list",
+    "portal_inquiries",
     "portal_participation",
     "portal_topic",
     "portal_topic_feed",

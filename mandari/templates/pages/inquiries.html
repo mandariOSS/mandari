@@ -1,0 +1,103 @@
+{% extends "base_insight.html" %}
+
+{% block title %}{{ seo.title }}{% endblock %}
+{% block title_suffix %}{% include "partials/titel_marke.html" %}{% endblock %}
+
+{% block brotkrumen_aktuell %}<c-insight.brotkrume>Anfragen in Zahlen</c-insight.brotkrume>{% endblock %}
+
+{% block content %}
+{% comment %}
+Anfragen in Zahlen (Issue #1769): Eingänge je Monat, Stand und Dauer, je Gremium. Dieselbe Seite für die Zahlen der
+Verwaltung (mandari Session, nur mit deren Schalter) und für die aus dem Ratsinformationssystem abgeleiteten; woher sie
+kommen und was sie nicht sagen, steht am Ende. Nennt keine Personen. Kontext: inhalt (anfragenzahlen.Seite).
+{% endcomment %}
+<header>
+    <c-insight.zurueck href="{% url 'insight_core:insight:portal_paper_list' slug=kommune.slug %}">Vorgänge</c-insight.zurueck>
+    <h1 class="max-w-4xl text-[1.75rem] sm:text-[2.25rem] leading-tight font-semibold tracking-tight text-foreground wrap-break-word">{{ inhalt.titel }} {{ kommune.ortsangabe }}</h1>
+    <p class="mt-3 max-w-2xl text-[0.95rem] leading-relaxed text-gray-700 dark:text-gray-300">{% if inhalt.antworten_bekannt %}Wie viele es sind, wie viele beantwortet sind und wie lange das dauert.{% else %}Wie viele Anfragen die Politik an die Verwaltung stellt.{% endif %}</p>
+    {% if inhalt.jahre|length > 1 %}
+    <nav aria-label="Jahr" class="mt-5">
+        <ul class="umschalter">
+            {% for jahr in inhalt.jahre %}<c-rahmen.reiter-link href="?jahr={{ jahr }}" aktiv="{% if jahr == inhalt.jahr %}1{% endif %}">{{ jahr }}</c-rahmen.reiter-link>{% endfor %}
+        </ul>
+    </nav>
+    {% endif %}
+</header>
+
+<div class="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_23rem]">
+    <div class="min-w-0 flex flex-col gap-4">
+        <section aria-labelledby="eingaenge-titel" class="abschnitt" data-testid="anfragen-eingaenge">
+            <h2 id="eingaenge-titel" class="abschnitt-titel">Eingänge {{ inhalt.jahr }}: {{ inhalt.eingaenge }}</h2>
+            {% if inhalt.legende %}
+            <p class="mt-2 flex flex-wrap gap-x-4 text-[0.8125rem] text-gray-600 dark:text-gray-400" aria-hidden="true">
+                <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-xs bg-primary-600 dark:bg-primary-400"></span>{{ inhalt.legende.0 }}</span>
+                <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-xs bg-amber-600 dark:bg-amber-500"></span>{{ inhalt.legende.1 }}</span>
+            </p>
+            {% endif %}
+            <c-ui.saeulen :saeulen="inhalt.saeulen" />
+            <ul class="sr-only">{% for saeule in inhalt.saeulen %}<li>{{ saeule.erster|date:"F" }}: {{ saeule.summe }}</li>{% endfor %}</ul>
+        </section>
+
+        {% for tabelle in inhalt.tabellen %}
+        <section aria-labelledby="tabelle-{{ forloop.counter }}" class="abschnitt" data-testid="anfragen-tabelle">
+            <h2 id="tabelle-{{ forloop.counter }}" class="abschnitt-titel">{{ tabelle.titel }}</h2>
+            <div class="mt-3 overflow-x-auto" tabindex="0" role="region" aria-labelledby="tabelle-{{ forloop.counter }}">
+                <table class="min-w-full text-sm [&_th]:py-2 [&_td]:py-2 [&_td]:pl-5 [&_td]:text-right [&_td]:whitespace-nowrap">
+                    <thead class="border-y border-gray-200 dark:border-gray-800 text-left text-[0.8125rem] text-gray-600 dark:text-gray-400">
+                        <tr>
+                            <th scope="col" class="pr-4 font-medium">{{ tabelle.kopf }}</th>
+                            {% for spalte in tabelle.spalten %}<th scope="col" class="pl-5 text-right font-medium">{{ spalte }}</th>{% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-200 dark:divide-gray-800 tabular-nums text-gray-800 dark:text-gray-200">
+                        {% for name, werte in tabelle.zeilen %}
+                        <tr>
+                            <th scope="row" class="min-w-40 pr-4 text-left font-medium text-gray-900 dark:text-white wrap-break-word">{{ name }}</th>
+                            {% for wert in werte %}<td>{{ wert }}</td>{% endfor %}
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+        {% endfor %}
+    </div>
+
+    <div class="min-w-0 flex flex-col gap-4 max-lg:order-first">
+        {% if inhalt.antworten_bekannt %}
+        <section aria-labelledby="dauer-titel" class="abschnitt" data-testid="anfragen-dauer">
+            <h2 id="dauer-titel" class="text-base font-semibold text-foreground">Antworten {{ inhalt.jahr }}</h2>
+            <c-ui.angaben class="mt-3 tabular-nums">{% for begriff, wert in inhalt.dauer %}<dt>{{ begriff }}</dt><dd>{{ wert }}</dd>{% endfor %}</c-ui.angaben>
+            <p class="mt-3 text-[0.8125rem] text-gray-600 dark:text-gray-400">{% if inhalt.dauer_hinweis %}{{ inhalt.dauer_hinweis }}{% else %}Übliche Dauer: Die Hälfte ging schneller, die Hälfte dauerte länger.{% endif %}</p>
+        </section>
+
+        <section aria-labelledby="offen-titel" class="abschnitt" data-testid="anfragen-offen">
+            <h2 id="offen-titel" class="text-base font-semibold text-foreground">Heute offen: {{ inhalt.offen }}</h2>
+            {% if inhalt.offen %}<c-ui.angaben class="mt-3 tabular-nums">{% for stufe, anzahl in inhalt.alter %}<dt>{{ stufe }}</dt><dd>{{ anzahl }}</dd>{% endfor %}</c-ui.angaben>{% endif %}
+        </section>
+        {% endif %}
+
+        {% if inhalt.wartegruende %}
+        <section aria-labelledby="warten-titel" class="abschnitt" data-testid="anfragen-wartegruende">
+            <h2 id="warten-titel" class="text-base font-semibold text-foreground">Worauf gewartet wurde</h2>
+            <ul class="mt-2 divide-y divide-gray-200 dark:divide-gray-800">
+                {% for name, wert in inhalt.wartegruende %}
+                <li class="py-2 text-sm"><span class="block font-medium text-foreground wrap-break-word">{{ name }}</span><span class="text-gray-600 dark:text-gray-400">{{ wert }}</span></li>
+                {% endfor %}
+            </ul>
+        </section>
+        {% endif %}
+    </div>
+</div>
+
+<section aria-labelledby="herkunft-titel" class="mt-6 max-w-3xl text-[0.875rem] leading-relaxed text-gray-600 dark:text-gray-400" data-testid="anfragen-herkunft">
+    <h2 id="herkunft-titel" class="font-semibold text-foreground">Woher die Zahlen kommen</h2>
+    {% if inhalt.der_verwaltung %}
+    <p class="mt-1">Aus dem Sitzungsdienst der Verwaltung. Nichtöffentliche Vorgänge zählen nicht mit. Dauer und Fristquote stehen ab {{ mindestfallzahl }} abgeschlossenen Vorgängen da, Gremien und Ämter mit weniger Vorgängen zusammen.</p>
+    {% else %}
+    <p class="mt-1">mandari leitet sie aus dem Ratsinformationssystem ab. Als Antwort zählen eine Antwort oder Stellungnahme der Verwaltung zur Anfrage und der Vermerk einer Sitzung, dass sie beantwortet oder zur Kenntnis genommen wurde. Antworten, die dort nicht stehen, etwa per E-Mail, kennen wir nicht.</p>
+    {% if not inhalt.antworten_bekannt %}<p class="mt-2">Antworten veröffentlicht dieses Ratsinformationssystem nicht so, dass wir sie den Anfragen zuordnen können. Deshalb steht hier nicht, wie viele beantwortet sind.</p>{% endif %}
+    <p class="mt-2">Anteil und Dauer stehen ab {{ mindestfallzahl }} Anfragen da, Gremien mit weniger Anfragen zusammen. Das Gremium ist das, in dem die Anfrage zuerst auf der Tagesordnung stand.</p>
+    {% endif %}
+</section>
+{% endblock %}

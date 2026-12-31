@@ -444,3 +444,23 @@ def _parse_stamp(value: Any) -> datetime | None:
 def _oparl_tail(external_id: str) -> str:
     """``…/api/oparl/meeting/<id>/`` → ``meeting/<id>`` (Abgleich mit Session-Tombstones)."""
     return "/".join((external_id or "").rstrip("/").split("/")[-2:])
+
+
+def antragszahlen_fuer_portal(tenant: Any, jahr: int) -> dict[str, Any]:
+    """
+    Kennzahlen zu Anträgen und Anfragen fürs Bürgerportal (Issue #1769), ohne nichtöffentliche Vorgänge: Gesamtzahlen,
+    die Jahre zur Wahl und die Aufschlüsselung nach Gremium, nach Amt nur, wenn der Mandant die beteiligten Ämter auch
+    den Einreichenden zeigt. Ob er veröffentlicht, prüft der Aufrufer (``insight_core.portal.antragszahlen_quelle``).
+    """
+    from . import antragskennzahlen
+
+    auswahl = antragskennzahlen.Auswahl(jahr, nur_oeffentlich=True)
+    bestand = antragskennzahlen.vorgaenge(tenant.pk, auswahl)
+    return {
+        "jahre": antragskennzahlen.jahre(tenant.pk),
+        "zahlen": antragskennzahlen.auswerten(tenant.pk, auswahl, bestand),
+        "gremien": antragskennzahlen.aufschluesseln(tenant.pk, auswahl, "gremium", bestand),
+        "aemter": antragskennzahlen.aufschluesseln(tenant.pk, auswahl, "amt", bestand)
+        if tenant.processing_feedback == tenant.PROCESSING_FULL
+        else [],
+    }

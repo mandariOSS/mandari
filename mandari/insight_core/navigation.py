@@ -50,6 +50,7 @@ NAV_AREAS: dict[str, str] = {
     "portal_district_list": "stadtteile",
     "portal_district": "stadtteile",
     "portal_participation": "mitreden",
+    "portal_inquiries": "vorgaenge",
     "meeting_list": "sitzungen",
     "meeting_detail": "sitzungen",
     "meeting_calendar": "sitzungen",
