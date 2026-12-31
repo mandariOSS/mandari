@@ -7824,7 +7824,7 @@ Beispiel 1:
 |---|---|---|---|
 | `name` | ja | Zeichenkette (höchstens 100 Zeichen) | Name des Nummernkreises, etwa Drucksachen. |
 | `prefix` | nein | Zeichenkette (höchstens 20 Zeichen) | Wert des Platzhalters {prefix}. |
-| `pattern` | ja | Zeichenkette (höchstens 100 Zeichen) | Muster der Nummer mit genau einmal {lfd} bzw. {lfd:4}; dazu {jahr}, {jj}, {wp}, {prefix}, {gremium}, {koerperschaft}. |
+| `pattern` | ja | Zeichenkette (höchstens 100 Zeichen) | Muster der Nummer mit genau einmal {lfd} bzw. {lfd:4}; dazu {jahr}, {jj}, {wp}, {prefix}, {gremium}, {amt}, {koerperschaft}. |
 | `reset` | ja | Code: `yearly`, `term`, `never` | Zähler je Jahr, je Wahlperiode oder fortlaufend. |
 | `sub_pattern` | nein | Zeichenkette (höchstens 60 Zeichen) | Muster mit genau einmal {parent} und {sub} bzw. {sub:2}. |
 | `assign_on` | nein | Code: `create`, `release` | Beim Speichern oder bei der Freigabe. |
@@ -7862,7 +7862,7 @@ Beispiel 1:
 | `range` | ja | Zeichenkette (uuid) | Kennung des Nummernkreises. |
 | `name` | nein | Zeichenkette (höchstens 100 Zeichen) | Name des Nummernkreises, etwa Drucksachen. |
 | `prefix` | nein | Zeichenkette (höchstens 20 Zeichen) | Wert des Platzhalters {prefix}. |
-| `pattern` | nein | Zeichenkette (höchstens 100 Zeichen) | Muster der Nummer mit genau einmal {lfd} bzw. {lfd:4}; dazu {jahr}, {jj}, {wp}, {prefix}, {gremium}, {koerperschaft}. |
+| `pattern` | nein | Zeichenkette (höchstens 100 Zeichen) | Muster der Nummer mit genau einmal {lfd} bzw. {lfd:4}; dazu {jahr}, {jj}, {wp}, {prefix}, {gremium}, {amt}, {koerperschaft}. |
 | `reset` | nein | Code: `yearly`, `term`, `never` | Zähler je Jahr, je Wahlperiode oder fortlaufend. |
 | `sub_pattern` | nein | Zeichenkette (höchstens 60 Zeichen) | Muster mit genau einmal {parent} und {sub} bzw. {sub:2}. |
 | `assign_on` | nein | Code: `create`, `release` | Beim Speichern oder bei der Freigabe. |

@@ -73199,7 +73199,7 @@
           },
           "pattern": {
             "title": "Muster",
-            "description": "Muster der Nummer mit genau einmal {lfd} bzw. {lfd:4}; dazu {jahr}, {jj}, {wp}, {prefix}, {gremium}, {koerperschaft}.",
+            "description": "Muster der Nummer mit genau einmal {lfd} bzw. {lfd:4}; dazu {jahr}, {jj}, {wp}, {prefix}, {gremium}, {amt}, {koerperschaft}.",
             "type": "string",
             "minLength": 1,
             "maxLength": 100
@@ -73316,7 +73316,7 @@
           },
           "pattern": {
             "title": "Muster",
-            "description": "Muster der Nummer mit genau einmal {lfd} bzw. {lfd:4}; dazu {jahr}, {jj}, {wp}, {prefix}, {gremium}, {koerperschaft}.",
+            "description": "Muster der Nummer mit genau einmal {lfd} bzw. {lfd:4}; dazu {jahr}, {jj}, {wp}, {prefix}, {gremium}, {amt}, {koerperschaft}.",
             "type": "string",
             "minLength": 1,
             "maxLength": 100

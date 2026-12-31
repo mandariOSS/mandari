@@ -31,6 +31,7 @@ vergeben. Einstellungen → **Nummernkreise** legt fest, wie sie aussieht und wa
 | `{wp}` | Nummer der Wahlperiode (Einstellungen → Wahlperioden, Feld „Nr.“) |
 | `{prefix}` | Präfix des Kreises, z. B. `AN` |
 | `{gremium}` | Kurzname des federführenden Gremiums (eigener Zähler je Gremium) |
+| `{amt}` | Kurzname des federführenden Amts (eigener Zähler je Amt) |
 | `{koerperschaft}` | Kurzname der Körperschaft der Vorlage (eigener Zähler je Körperschaft) |
 
 Unternummern: `{parent}` (Nummer der Bezugsvorlage) und `{sub}` bzw. `{sub:2}`.

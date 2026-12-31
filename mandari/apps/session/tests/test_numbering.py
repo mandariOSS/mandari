@@ -23,6 +23,7 @@ from apps.session.models import (
     SessionLegislativeTerm,
     SessionNumberCounter,
     SessionNumberRange,
+    SessionOrganization,
     SessionPaper,
     SessionRole,
     SessionTenant,
@@ -135,6 +136,65 @@ class TestVergabe:
         numbering_service.apply_preset(tenant, "stadtstaat_bezirk")
         assert _paper(tenant).reference == "22-0002"
         assert SessionNumberRange.objects.filter(tenant=tenant, is_active=True).count() == 1
+
+
+class TestNummerJeAmt:
+    """Platzhalter {amt}: eigener Zähler je federführendem Amt (Umfang von Issue #150)."""
+
+    @staticmethod
+    def _amt(tenant: SessionTenant, name: str, kurz: str) -> SessionOrganization:
+        return SessionOrganization.objects.create(
+            tenant=tenant, name=name, short_name=kurz, organization_type="department"
+        )
+
+    @staticmethod
+    def _kreis(tenant: SessionTenant, muster: str = "{amt}/{jahr}/{lfd:3}") -> SessionNumberRange:
+        kreis = SessionNumberRange.objects.get(tenant=tenant)
+        kreis.pattern = muster
+        kreis.save()
+        return kreis
+
+    def test_jedes_amt_zaehlt_fuer_sich(self) -> None:
+        tenant = _tenant()
+        kreis = self._kreis(tenant)
+        jugend, bau = self._amt(tenant, "Jugendamt", "51"), self._amt(tenant, "Bauamt", "60")
+        refs = [_paper(tenant, lead_department=amt).reference for amt in (jugend, bau, jugend, bau, bau)]
+        assert refs == [
+            f"{kurz}/{jahr()}/{lfd}"
+            for kurz, lfd in (("51", "001"), ("60", "001"), ("51", "002"), ("60", "002"), ("60", "003"))
+        ]
+        assert sorted(kreis.counters.values_list("scope", "value")) == [
+            (f"{jahr()}|amt:51", 2),
+            (f"{jahr()}|amt:60", 3),
+        ]
+
+    def test_gremium_und_amt_mit_gleichem_kurznamen_teilen_keinen_zaehler(self) -> None:
+        tenant = _tenant()
+        amt = self._amt(tenant, "Hauptamt", "HA")
+        ausschuss = SessionOrganization.objects.create(
+            tenant=tenant, name="Hauptausschuss", short_name="HA", organization_type="committee"
+        )
+        self._kreis(tenant, "{amt}-{gremium}-{jahr}-{lfd}")
+        assert _paper(tenant, lead_department=amt, main_organization=ausschuss).reference == f"HA-HA-{jahr()}-1"
+        assert SessionNumberCounter.objects.get().scope == f"{jahr()}|HA|amt:HA"
+
+    @pytest.mark.parametrize("kurz", [None, "", "  "])
+    def test_ohne_amt_mit_kurzname_klarer_fehler_und_keine_nummer_verbraucht(self, kurz: str | None) -> None:
+        tenant = _tenant()
+        kreis = self._kreis(tenant)
+        amt = self._amt(tenant, "Jugendamt", kurz) if kurz is not None else None
+        with pytest.raises(NumberingError, match="federführendes Amt mit Kurzname"):
+            _paper(tenant, lead_department=amt)
+        assert not kreis.counters.exists()
+        assert numbering_service.preview(kreis) == f"AMT/{jahr()}/001"
+
+    def test_startwert_nennt_den_grund(self) -> None:
+        kreis = self._kreis(_tenant())
+        with pytest.raises(NumberingError, match="zählt je Amt"):
+            numbering_service.set_next_number(kreis, 50)
+
+    def test_muster_gueltig(self) -> None:
+        assert numbering_service.validate_pattern("{prefix}/{amt}/{jahr}/{lfd:3}", "yearly") == []
 
 
 class TestStartwertUndMuster:
