@@ -146,7 +146,7 @@ def test_berichte_und_sitzungsname_im_bereich(tenant: SessionTenant, aufbau: dic
     def namen(konto: Any) -> dict[Any, str]:
         ausdruck = allowance_service.meeting_label_expression(zugriff_fuer(_frisch(konto)), prefix="")
         sitzungen = SessionMeeting.objects.filter(tenant=tenant).annotate(anzeige=ausdruck)
-        return {sitzung.pk: sitzung.anzeige for sitzung in sitzungen}
+        return dict(sitzungen.values_list("pk", "anzeige"))
 
     oeffentlich = SessionMeeting.objects.filter(tenant=tenant, is_public=True, cancelled=False).count()
     assert gezaehlt(ohne) == oeffentlich
