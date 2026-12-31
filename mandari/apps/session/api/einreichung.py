@@ -1005,6 +1005,7 @@ def _reserve_uploads(uploads: Sequence[SessionSubmissionUpload], key_hash: str) 
 def _release_uploads(pks: Sequence[Any], key_hash: str) -> None:
     """Vormerkung zurücknehmen, wenn der Befehl abgelehnt wurde (die Dateien bleiben verwendbar)."""
     if pks:
+        # mandant: Kennungen der Dateien, die dieselbe Anfrage gerade für ihren Schlüssel vorgemerkt hat
         SessionSubmissionUpload.objects.filter(pk__in=pks, used_for_key=key_hash, application__isnull=True).update(
             used_at=None, used_for_key=""
         )

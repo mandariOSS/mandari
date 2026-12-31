@@ -185,8 +185,14 @@ def _leere_felder(schema: dict[str, Any], beispiel: Any, pfad: Pfad = ()) -> Ite
             yield stelle, True
 
 
-def _tauschen(kopf: str, stelle: str, objekt: Model, ausgang: Ausgang) -> None:
+def _tauschen(kopf: str, stelle: str, objekt: Model, ausgang: Ausgang, unbekannt: Ausgang) -> None:
+    """B nennt an einer Stelle ein Objekt aus A; ``unbekannt`` ist die Antwort auf eine zufällige Kennung dort."""
     statistik["Tausch eines Objekts geprüft"] += 1
+    if not ausgang.gelungen and (ausgang.status, ausgang.grund) != (unbekannt.status, unbekannt.grund):
+        existenz.append(
+            f"{kopf} bei {stelle}: {ausgang.status} {ausgang.grund[:80]} "
+            f"statt {unbekannt.status} {unbekannt.grund[:80]}"
+        )
     if sql := ausgang.nennt({objekt.pk.hex}):
         lecks.append(f"{kopf}: B schreibt bei {stelle} ein Objekt aus A ({type(objekt).__name__}): {sql[:200]}")
 
@@ -251,8 +257,11 @@ def _pruefen(name: str, version: int, bereich: str, beispiel: Any, schema: dict[
         for pfad, objekt in gewaehlt.items():
             von_a = _objekt_von_a(type(objekt), objekt.pk)
             if von_a is not None:
-                getauscht = _setzen(inhalt_b, {pfad: str(von_a.pk)})
-                _tauschen(kopf, "/".join(map(str, pfad)), von_a, senden(name, version, getauscht, admin_b, ref_b))
+                getauscht, unbekannt = (
+                    senden(name, version, _setzen(inhalt_b, {pfad: str(wert)}), admin_b, ref_b)
+                    for wert in (von_a.pk, uuid.uuid4())
+                )
+                _tauschen(kopf, "/".join(map(str, pfad)), von_a, getauscht, unbekannt)
         for feld, liste in _leere_felder(schema, beispiel):
             stelle = "/".join(map(str, feld))
 
@@ -264,7 +273,7 @@ def _pruefen(name: str, version: int, bereich: str, beispiel: Any, schema: dict[
             modell = gesuchte_modelle(probe.lesend, {blind.hex: feld}).get(feld)
             von_a = _objekt_von_a(modell) if modell is not None else None
             if von_a is not None:
-                _tauschen(kopf, stelle, von_a, senden(name, version, mit(str(von_a.pk)), admin_b, ref_b))
+                _tauschen(kopf, stelle, von_a, senden(name, version, mit(str(von_a.pk)), admin_b, ref_b), probe)
             elif probe.nennt({blind.hex}):
                 lecks.append(f"{kopf}: speichert bei {stelle} eine Kennung, ohne nachzusehen, ob es sie gibt")
     bericht.append(
