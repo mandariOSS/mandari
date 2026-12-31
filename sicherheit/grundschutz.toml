@@ -764,8 +764,8 @@ titel = "Autorisierung von Anwendungen"
 modalverb = "SOLLTE"
 stufe = "normal-SdT"
 status = "implemented"
-umsetzung = "Neue Abhängigkeiten und Werkzeuge kommen nur über einen geprüften Pull Request; Vorschläge von Dependabot führt ein Maintainer zusammen."
-nachweise = ["sicherheit/README.md", ".github/dependabot.yml"]
+umsetzung = "Neue Abhängigkeiten und Werkzeuge kommen nur über einen geprüften Pull Request; auch jede neue Hauptversion führt ein Maintainer zusammen. Für kleine Updates bereits freigegebener Pakete (minor, patch) gilt eine allgemeine Freigabe: Sie gehen nach fünf Tagen Wartezeit und grüner CI über die Merge-Queue."
+nachweise = ["sicherheit/README.md", ".github/dependabot.yml", ".github/workflows/dependabot-automerge.yml"]
 
 [[anforderung]]
 id = "ASST.2.4"
@@ -1010,8 +1010,8 @@ titel = "Autorisierung von Wartungen"
 modalverb = "KANN"
 stufe = "erhöht"
 status = "implemented"
-umsetzung = "Wartungsänderungen (Updates von Abhängigkeiten und Basis-Images) führt ein Maintainer nach bestandener CI zusammen."
-nachweise = [".github/dependabot.yml", "docs/WEITERENTWICKLUNG.md"]
+umsetzung = "Die Projektleitung legt fest, welche Wartungsänderungen freigegeben sind: Kleine Updates von Abhängigkeiten und neue Digests der Basis-Images gehen nach bestandener CI automatisch nach dev, Hauptversionen und Änderungen an der CI führt ein Maintainer zusammen. Jedes Release gibt die Projektleitung einzeln frei."
+nachweise = [".github/dependabot.yml", ".github/workflows/dependabot-automerge.yml", "docs/WEITERENTWICKLUNG.md"]
 
 [[anforderung]]
 id = "ASST.5.4"
