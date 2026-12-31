@@ -1,0 +1,21 @@
+{% extends "errors/base_error.html" %}
+
+{% block title %}Zu viele Anfragen{% endblock %}
+{% block error_code %}429{% endblock %}
+
+{% block icon %}clock{% endblock %}
+{% block icon_bg %}bg-amber-50 dark:bg-amber-900/40{% endblock %}
+{% block icon_color %}text-amber-600 dark:text-amber-400{% endblock %}
+
+{% block error_title %}Zu viele Anfragen auf einmal{% endblock %}
+
+{% block error_message %}
+Von diesem Konto oder Anschluss kamen gerade sehr viele Anfragen. In {{ warten }} Sekunden geht es weiter.
+{% endblock %}
+
+{% block error_actions %}
+<button type="button" data-action="reload"
+        class="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-medium transition-colors">
+    Seite neu laden
+</button>
+{% endblock %}

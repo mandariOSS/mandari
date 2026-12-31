@@ -437,6 +437,7 @@ export ELASTICSEARCH_URL=                              # leer: Suche fällt sofo
 export REDIS_URL=                                     # leer: Cache im Prozess, Channel-Layer im Speicher
 export ALLOWED_HOSTS=localhost,127.0.0.1
 export OPARL_API_RATE_LIMIT=0                         # alle simulierten Abnehmer kommen von einer Adresse
+export LASTGRENZE_GAST_SEKUNDEN=0 LASTGRENZE_KONTO_SEKUNDEN=0
 export DJANGO_LOG_LEVEL=WARNING
 
 python manage.py migrate --noinput
@@ -471,8 +472,8 @@ Voraussetzungen auf dem Zielsystem:
 - Die Konten des Generators melden sich per Passwort an, der Sitzungsgeldlauf mit
   dem Verwaltungskonto (Administrator). Die 2FA-Pflicht muss dafür aus sein
   (`DEBUG=true` oder `TWO_FACTOR_ENFORCEMENT=false`).
-- Die Ratenbegrenzung der OParl-Schnittstelle muss aus sein (`OPARL_API_RATE_LIMIT=0`),
-  sonst antwortet sie dem Szenario „OParl“ mit 429.
+- Die Ratenbegrenzung der OParl-Schnittstelle (`OPARL_API_RATE_LIMIT=0`) und die Lastgrenze
+  (`LASTGRENZE_GAST_SEKUNDEN=0`, `LASTGRENZE_KONTO_SEKUNDEN=0`) müssen aus sein, sonst antworten sie mit 429.
 - Über HTTPS mit eigener Zertifizierungsstelle (z. B. Caddy mit `tls internal`):
   `LOADTEST_TLS_PRUEFEN=0`.
 

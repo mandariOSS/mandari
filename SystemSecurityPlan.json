@@ -9850,11 +9850,19 @@
             {
               "component-uuid": "4c47e9a5-2020-52e6-ad39-09f44db6f1fa",
               "uuid": "1038cadd-381a-5ac5-92c8-fd506d29dcc9",
-              "description": "Rechenintensive Aufgaben laufen in eigenen Worker-Rollen mit Zeit- und Speichergrenzen, KI-Nutzung ist über Kontingente je Organisation begrenzt. Eine allgemeine Begrenzung der Rechenleistung je Organisation gibt es nicht.",
+              "description": "Die Lastgrenze beschränkt die Bearbeitungszeit je Zugangskonto (ab Werk 120 Sekunden je Minute) und je Adresse ohne Anmeldung; darüber antwortet die Anwendung mit 429. KI-Nutzung ist über Kontingente je Organisation begrenzt, rechenintensive Aufgaben laufen in eigenen Worker-Rollen mit Zeit- und Speichergrenzen.",
               "implementation-status": {
-                "state": "partial"
+                "state": "implemented"
               },
               "links": [
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/mandari/apps/common/lastgrenze.py",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/mandari/apps/common/tests/test_lastgrenze.py",
+                  "rel": "evidence"
+                },
                 {
                   "href": "https://github.com/mandariOSS/mandari/blob/main/docs/MONITORING.md",
                   "rel": "evidence"
@@ -9887,17 +9895,29 @@
             {
               "component-uuid": "4c47e9a5-2020-52e6-ad39-09f44db6f1fa",
               "uuid": "feabc2e8-feeb-575b-8b37-3c7bcab9da41",
-              "description": "Gedrosselt werden Anmeldung, Anmeldelinks und Meldungen von CSP-Verstößen; Upload-Größe und Speicher je Container sind begrenzt. Eine allgemeine Begrenzung der Anfragen je Client gibt es nicht.",
+              "description": "Die Lastgrenze begrenzt Anfragen und Bearbeitungszeit je Konto und je Adresse, abgewiesen wird vor Sitzung und Datenbank. Der Webserver trennt Verbindungen, die ihren Kopf nicht rechtzeitig senden, begrenzt dessen Größe und beantwortet Scanner-Anfragen selbst. Anmeldung, Mailformulare und Schnittstellen haben engere eigene Grenzen, Upload-Größe und Speicher je Container sind begrenzt. Verteilte Angriffe, die schon die Leitung füllen, wehrt der Betreiber beim Netzanbieter ab.",
               "implementation-status": {
-                "state": "partial"
+                "state": "implemented"
               },
               "links": [
                 {
-                  "href": "https://github.com/mandariOSS/mandari/blob/main/docs/ACCOUNT_SECURITY.md",
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/mandari/apps/common/lastgrenze.py",
                   "rel": "evidence"
                 },
                 {
-                  "href": "https://github.com/mandariOSS/mandari/blob/main/docker-compose.yml",
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/mandari/apps/common/tests/test_lastgrenze.py",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/Caddyfile",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/docs/MONITORING.md",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/docs/ACCOUNT_SECURITY.md",
                   "rel": "evidence"
                 }
               ]

@@ -317,6 +317,30 @@ Wochenende liegt der letzte Lauf bis zu 2 Stunden zurück. Die Sync-Läufe bewer
 Ingestor als Ganzes. Eine einzelne dauerhaft gestörte Quelle bewertet die Quellentabelle (siehe
 [Bewertung einer Quelle](#bewertung-einer-quelle), mit Alarm-Mail); sie hält den Systemstatus nicht auf Warnung.
 
+## Lastgrenze
+
+Damit niemand die Installation allein auslastet, hat jedes Konto und jede Adresse ein Guthaben an Bearbeitungszeit je
+Minute (`apps/common/lastgrenze.py`). Jede Anfrage kostet ihre Bearbeitungszeit, mindestens 100 ms. Ist das Guthaben
+aufgebraucht, antwortet die Anwendung bis zum Ende der Minute mit 429 und `Retry-After`; das kostet keinen
+Datenbankzugriff.
+
+| Variable | Standard | Wirkung |
+|---|---|---|
+| `LASTGRENZE_KONTO_SEKUNDEN` | `120` | Sekunden je Minute und Konto, höchstens also 1.200 Anfragen; `0` = ohne Grenze |
+| `LASTGRENZE_GAST_SEKUNDEN` | `180` | Sekunden je Minute und Adresse ohne Anmeldung (IPv6 je /64-Netz), höchstens 1.800 Anfragen; `0` = ohne Grenze |
+| `LASTGRENZE_AUSNAHMEN` | private Netze | Netze (CIDR, kommagetrennt), die ohne Anmeldung nicht zählen |
+
+- **Viele Menschen hinter einem Anschluss** (Rathaus, Ratssaal): Angemeldete zählen je Konto und teilen sich nichts. Für
+  Besucher ohne Anmeldung reicht das Guthaben bei einer großen Veranstaltung womöglich nicht; dann die Adresse des
+  Anschlusses in `LASTGRENZE_AUSNAHMEN` aufnehmen (die privaten Netze dabei wieder nennen).
+- **Vorgelagerter Proxy:** Er muss `X-Forwarded-For` durch die Adresse des Besuchers ersetzen. Reicht er sie nicht
+  durch, sieht mandari nur seine private Adresse, und die Grenze für Gäste wirkt nicht.
+- **Beobachten:** `mandari_lastgrenze_abgewiesen_total{wer="konto|gast"}`; die Adresse steht im Zugriffslog des
+  Webservers (Status 429). Dauerhaft abgewiesene Konten deuten auf ein Skript oder eine Seite, die zu oft nachlädt.
+- **Ohne Cache** (Redis nicht erreichbar) wird nicht gezählt; die Anwendung bleibt offen.
+- **Grenze der Grenze:** Angriffe aus sehr vielen Netzen zugleich oder mit mehr Verkehr, als die Leitung trägt, hält
+  sie nicht auf. Dagegen hilft nur der Schutz beim Netz- oder Serveranbieter.
+
 ## Alarmierung
 
 Zeitplan im Worker `befehl:check_source_health`, stündlich um :15 (`DEPLOYMENT.md`, „Geplante
@@ -361,6 +385,7 @@ Die Prozesskennzahlen von prometheus_client (`process_*`, `python_*`) entfallen 
 | `mandari_http_request_duration_seconds` (Histogramm) | `view`, `status_class` | Antwortzeit je View |
 | `mandari_http_requests_total` | `view`, `status_class` | Anfragen je View und Statusklasse (`2xx` … `5xx`) |
 | `mandari_http_request_errors_total` | `view` | Antworten mit Status 5xx |
+| `mandari_lastgrenze_abgewiesen_total` | `wer` (`konto`, `gast`) | von der [Lastgrenze](#lastgrenze) abgewiesene Anfragen |
 | `mandari_db_pool_connections` | `state` (`in_use`, `available`, `min`, `max`) | Belegung des psycopg-Pools |
 | `mandari_db_pool_requests_waiting` | – | Anfragen, die auf eine Pool-Verbindung warten |
 | `mandari_db_connections_open` | – | nur ohne Pool: offene Verbindungen laut `pg_stat_activity` |

@@ -225,6 +225,11 @@ x-app-environment: &app-environment
   # Streaming-Anbieter, kein Zeitplan; an = Dienst worker-live bedient die Warteschlange live
   LIVE_UEBERTRAGUNG_AKTIV: ${LIVE_UEBERTRAGUNG_AKTIV:-false}
   LIVE_PROTOKOLL_TAGE: ${LIVE_PROTOKOLL_TAGE:-90}
+  # Lastgrenze (docs/MONITORING.md#lastgrenze): Sekunden Bearbeitungszeit je Minute für ein Konto bzw. für eine Adresse
+  # ohne Anmeldung, 0 = ohne Grenze; Netze, die ohne Anmeldung nicht zählen (leer = die privaten)
+  LASTGRENZE_KONTO_SEKUNDEN: ${LASTGRENZE_KONTO_SEKUNDEN:-120}
+  LASTGRENZE_GAST_SEKUNDEN: ${LASTGRENZE_GAST_SEKUNDEN:-180}
+  LASTGRENZE_AUSNAHMEN: ${LASTGRENZE_AUSNAHMEN:-127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,::1/128,fc00::/7}
   # KI-Assistent im Bürgerportal (docs/KI.md#2-ki-assistent-im-bürgerportal): Werkzeugrunden und Zeitlimit je Antwort,
   # Tagesobergrenze aller Antworten zusammen (Kostenbremse)
   INSIGHT_CHAT_MAX_TOOL_ROUNDS: ${INSIGHT_CHAT_MAX_TOOL_ROUNDS:-4}
