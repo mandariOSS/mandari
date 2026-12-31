@@ -30,6 +30,7 @@ from typing import Any, Final
 
 from django.core.files.uploadedfile import UploadedFile
 
+from apps.common import speicher
 from hub.commands import CommandError, HandlerResult
 
 from .. import hub_events
@@ -76,7 +77,7 @@ def hochladen(kontext: Kontext) -> HandlerResult:
         raise CommandError.of(403, "keine-berechtigung", FEHLENDES_RECHT)
     ziel = _ziel(kontext, art, inhalt["target"])
     datei = _datei(kontext)
-    _pruefen(datei)
+    _pruefen(kontext, datei)
     # Typ aus der (geprüften) Endung – die Angabe des Browsers ist frei wählbar
     mime_type = file_service.mime_type_for_name(datei.name or "")
     session_file = SessionFile(
@@ -142,7 +143,7 @@ def ersetzen(kontext: Kontext) -> HandlerResult:
     if fuehrung.uebergabe_laeuft(session_file):
         raise CommandError.of(409, SCHREIBGESCHUETZT, fuehrung.UEBERGABE_LAEUFT)
     datei = _datei(kontext)
-    _pruefen(datei)
+    _pruefen(kontext, datei)
     alt_name, alt_version = session_file.name, session_file.version
     mime_type = file_service.mime_type_for_name(datei.name or "")
     text_content = file_service.extract_text(_lesen(datei), mime_type, datei.name or "")
@@ -298,10 +299,13 @@ def _lesen(datei: UploadedFile[bytes]) -> bytes:
     return data
 
 
-def _pruefen(datei: UploadedFile[bytes]) -> None:
-    """Dateityp, Größe und Virenscan; Absage mit dem Satz der Prüfung."""
+def _pruefen(kontext: Kontext, datei: UploadedFile[bytes]) -> None:
+    """Dateityp, Größe, Speicherkontingent des Mandanten und Virenscan; Absage mit dem Satz der Prüfung."""
     try:
+        speicher.pruefen(kontext.tenant, int(datei.size or 0))
         file_service.validate_upload(datei)
+    except speicher.SpeicherVollError as exc:
+        raise CommandError.rule(" ".join(exc.messages), "upload") from None
     except file_service.FileValidationError as exc:
         raise CommandError.rule(str(exc), "upload") from None
     except Exception:

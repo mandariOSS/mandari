@@ -420,6 +420,15 @@ class Organization(models.Model):
         ),
     )
 
+    # Speicherkontingent (apps/common/speicher.py, Issue #2076)
+    speicher_gb = models.PositiveIntegerField(
+        blank=True,
+        null=True,
+        default=None,
+        verbose_name="Speicher in GB",
+        help_text="Obergrenze für die Dateien der Organisation. Leer = Vorgabe der Installation, 0 = ohne Grenze.",
+    )
+
     # === ENCRYPTION ===
 
     encryption_key = models.BinaryField(

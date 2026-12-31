@@ -460,6 +460,15 @@ class SessionTenant(models.Model):
         ),
     )
 
+    # Speicherkontingent (apps/common/speicher.py, Issue #2076)
+    speicher_gb = models.PositiveIntegerField(
+        blank=True,
+        null=True,
+        default=None,
+        verbose_name="Speicher in GB",
+        help_text="Obergrenze für die Dateien des Mandanten. Leer = Vorgabe der Installation, 0 = ohne Grenze.",
+    )
+
     # Bürgerportal-Veröffentlichung (Issue #36): Erst wenn der Mandant den
     # Schalter aktiviert, wird seine OParl-API als Quelle im Insight-Ingestor
     # registriert und die öffentlichen Daten fließen ins Bürgerportal.

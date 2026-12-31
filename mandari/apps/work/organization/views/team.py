@@ -18,6 +18,7 @@ from django.utils import timezone
 from django.views.generic import TemplateView
 
 from apps.accounts import leerlauf
+from apps.common import speicher
 from apps.common.mixins import WorkViewMixin
 from apps.common.params import uuid_param
 from apps.work.befehle import ausfuehren, formulare, stammdaten
@@ -107,6 +108,8 @@ class OrganizationSettingsView(WorkViewMixin, TemplateView):
         context["linked_parties"] = selectors.linked_parties(self.organization)
         # Teilen mit anderen Organisationen (Issue #582): in der Suche der eigenen Partei auffindbar (Standard: ja)
         context["in_parteisuche"] = organisationsfreigaben.in_parteisuche(self.organization)
+        # Speicherkontingent (Issue #2076): belegt und Obergrenze
+        context["speicher"] = speicher.stand(self.organization)
         # Anmeldesicherheit (Issue #1230): alle Rollen mit ihrer Zwei-Faktor-Pflicht
         if einstellungen.ist_sicherheit(self.request):
             context["leerlauf_auswahl"] = leerlauf.AUSWAHL

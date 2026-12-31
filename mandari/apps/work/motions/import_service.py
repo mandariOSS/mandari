@@ -20,6 +20,7 @@ from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import UploadedFile
 from django.db import transaction
 
+from apps.common.speicher import SpeicherVollError
 from apps.common.uploads import IMPORTABLE_DOCUMENTS, MB, validate_upload
 from apps.work.sanitize import sanitize_editor_html
 from insight_core.services.document_extraction import extract_text_from_file
@@ -274,6 +275,8 @@ class MotionImportService:
                 notice_code=notice_code,
             )
 
+        except SpeicherVollError:
+            raise  # Kontingent der Organisation erreicht: Der Befehl lehnt mit dieser Meldung ab
         except Exception:
             logger.exception("PDF-Import fehlgeschlagen: %s", pdf_file.name)
             # Feste Meldung: Texte aus Bibliotheken bleiben im Protokoll
@@ -301,6 +304,8 @@ class MotionImportService:
             return None
         try:
             ergebnis = pdf_treu.uebernehmen(file_content)
+        except SpeicherVollError:
+            raise
         except pdf_treu.NichtGeeignetError as grund:
             logger.info("PDF-Import: treue Übernahme nicht möglich (%s), nur Text", grund)
             return None
@@ -416,6 +421,8 @@ class MotionImportService:
         except ImportError:
             logger.error("python-docx is not installed. Install with: pip install python-docx")
             return _fehlgeschlagen(FEHLER_DOCX)
+        except SpeicherVollError:
+            raise
         except Exception:
             logger.exception("DOCX-Import fehlgeschlagen: %s", docx_file.name)
             return _fehlgeschlagen(FEHLER_UNLESBAR)

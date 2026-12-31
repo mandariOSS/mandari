@@ -26,6 +26,7 @@ from django.views.generic import (
 )
 
 from apps.accounts import known_device, leerlauf
+from apps.common import speicher
 from apps.common.feldverschluesselung import mit_adresse, sortiert
 from apps.common.params import uuid_param
 from hub.commands import ausfuehren as befehl_ausfuehren
@@ -84,6 +85,8 @@ class SettingsView(SessionViewMixin, TemplateView):
         if not self.has_permission("manage_settings"):
             return context
         context["leerlauf_auswahl"] = leerlauf.AUSWAHL
+        # Speicherkontingent (Issue #2076): belegt und Obergrenze
+        context["speicher"] = speicher.stand(self.session_tenant)
         context["reminder_config"] = self.session_tenant.reminder_config()
         context["rsvp_reason_choices"] = SessionTenant.RSVP_REASON_CHOICES
         context["rsvp_audience_choices"] = SessionTenant.RSVP_AUDIENCE_CHOICES

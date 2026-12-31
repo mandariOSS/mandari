@@ -345,3 +345,18 @@ def test_inhalt_endgueltig_loeschen_ueber_beide_wege(welt: Welt) -> None:
     assert antwort.status_code == 201, antwort.content
     nochmal = api(user, welt.tenant, an.INHALT_LOESCHEN, {"blob": str(mittel.pk), "reason": "Versehen"})
     assert nochmal.status_code == 409 and nochmal.json()["detail"] == "Der Inhalt ist bereits gelöscht."
+
+
+def test_voller_speicher_lehnt_uploads_ab(welt: Welt, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Speicherkontingent des Mandanten (Issue #2076): Der Upload von Hand scheitert mit Meldung, sonst nichts."""
+    monkeypatch.setattr("apps.common.speicher.GB", 1000)
+    welt.tenant.speicher_gb = 1
+    welt.tenant.save()
+    welt.hochladen()
+    antwort, meldungen = formular(
+        welt.sachbearbeitung[0],
+        welt.url("/files/upload/"),
+        {"target_type": "paper", "target_id": str(welt.paper.pk), "files": _datei("gross.txt", b"x" * 1000)},
+    )
+    assert antwort.status_code == 302 and "passt nicht mehr in den Speicher" in str(meldungen)
+    assert SessionFile.objects.filter(paper=welt.paper).count() == 1

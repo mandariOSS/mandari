@@ -731,6 +731,7 @@ Metriken der Anwendung über `METRICS_URL` (Compose: `http://mandari:8000/metric
 | Prüfung | Schwelle (Einstellung) | Quelle |
 |---|---|---|
 | Speicherplatz Medienverzeichnis und Wurzeldateisystem | frei ≥ 10 % **und** ≥ 2 GB (`SERVICE_LEVEL_DISK_MIN_FREE_PERCENT`, `…_GB`) | `shutil.disk_usage` |
+| Speicherkontingente der Organisationen | unter 80 % der Obergrenze; ein Alarm je Organisation (Abschnitt „Speicherkontingent je Organisation“) | Größe der abgelegten Dateien (`apps/common/speicher.py`) |
 | TLS-Zertifikate der eigenen Domains | Restlaufzeit ≥ 14 Tage (`SERVICE_LEVEL_TLS_MIN_DAYS`); auch „nicht prüfbar“ ist ein Alarm | TLS-Handschlag mit dem Host aus `SITE_URL` und `MONITOR_TLS_HOSTS` |
 | Hybrider Schlüsselaustausch der eigenen Domains | X25519MLKEM768 wird angeboten (`SERVICE_LEVEL_TLS_HYBRID`, Vorgabe an). Ein nicht erreichbarer Host zählt hier nicht, den meldet die Zeile darüber | ein einzelnes ClientHello je Host aus `SITE_URL` und `MONITOR_TLS_HOSTS`, ohne Verbindungsaufbau (`apps/common/tls_hybrid.py`); von Hand `manage.py tls_hybrid_pruefen`. Hintergrund: `docs/KRYPTOKONZEPT.md`, Abschnitt 9 |
 | Fehlerquote 5xx | ≤ 1 % bei mindestens 100 Anfragen (`SERVICE_LEVEL_ERROR_RATE_MAX_PERCENT`, `…_MIN_REQUESTS`) | `/metrics/` der laufenden Instanz (`METRICS_URL`, Vorgabe `http://127.0.0.1:8000/metrics/`) |
@@ -750,6 +751,21 @@ Jeder Alarm geht **höchstens einmal je 24 h** hinaus (Sperre im Cache je Prüfo
 alle fälligen Alarme eines Laufs stehen in einer Sammelmail. Entwarnungen werden nicht
 verschickt. `--report` zeigt alle Befunde ohne Versand, `--dry-run` zeigt fällige Alarme,
 ohne die Sperre zu setzen.
+
+### Speicherkontingent je Organisation
+
+Eine Organisation darf den Speicher der Installation nicht allein füllen. Darum hat jede eine Obergrenze für ihre
+Dateien (Issue #2076, `apps/common/speicher.py`): ab Werk 50 GB je Organisation in Work (`SPEICHER_WORK_GB`) und 500 GB
+je Mandant in Session (`SPEICHER_SESSION_GB`), `0` schaltet sie aus. Im Admin ändert „Speicher in GB“ sie für eine
+einzelne Organisation; leer gilt die Vorgabe. Den Stand zeigen die Einstellungen in Work und Session.
+
+Ist die Grenze erreicht, lehnt mandari neue Uploads mit einer Meldung ab; Lesen, Löschen und Exportieren gehen weiter.
+Nie abgelehnt werden Dateien, die mandari selbst erzeugt oder die nicht am Platz scheitern dürfen: Niederschriften und
+Sitzungsmappen, Einreichungen mit Frist, Anlagen an den Support. Pakete des Gesamtexports zählen nicht mit.
+
+Gezählt werden die Dateien der Organisation. Die Datenbank (Texte, Protokolle) und der gemeinsame Bestand aus den
+Ratsinformationssystemen gehören nicht dazu; ihn bewacht der freie Platz auf dem Server (Tabelle oben). Mehrere
+gleichzeitige Uploads können die Grenze um ihre eigene Größe überschreiten.
 
 ## Verfügbarkeitsbericht
 

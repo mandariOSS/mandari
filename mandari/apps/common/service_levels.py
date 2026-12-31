@@ -6,6 +6,7 @@ Geprüft wird:
 
 - **Speicherplatz** auf dem Medienverzeichnis und dem Wurzeldateisystem (``shutil.disk_usage``)
   gegen ``SERVICE_LEVEL_DISK_MIN_FREE_PERCENT`` und ``SERVICE_LEVEL_DISK_MIN_FREE_GB``.
+- **Speicherkontingente**: Organisationen, deren Dateien mindestens 80 % ihrer Obergrenze belegen.
 - **TLS-Zertifikate** der eigenen Domains (``SITE_URL`` und ``MONITOR_TLS_HOSTS``):
   Restlaufzeit unter ``SERVICE_LEVEL_TLS_MIN_DAYS`` oder Handschlag nicht möglich.
 - **Hybrider Schlüsselaustausch** derselben Domains (Post-Quanten-Kryptografie, Issue #1924): Der Server bietet
@@ -37,12 +38,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlparse
 
+from django.apps import apps
 from django.conf import settings
 from django.core.cache import cache
 from django.utils import timezone
 from prometheus_client.parser import text_string_to_metric_families
 
-from apps.common import tls_hybrid
+from apps.common import speicher, tls_hybrid
 
 logger = logging.getLogger(__name__)
 
@@ -345,9 +347,26 @@ def pruefe_tote_ereignisse() -> list[Befund]:
 # ---------------------------------------------------------------------------
 
 
+def pruefe_speicherkontingente() -> list[Befund]:
+    """Organisationen, deren Dateien ihr Kontingent fast oder ganz füllen (``apps.common.speicher``, Issue #2076)."""
+    befunde = []
+    for label in ("tenants.Organization", "session.SessionTenant"):
+        for mandant in apps.get_model(label).objects.filter(is_active=True).iterator():
+            if not speicher.grenze(mandant):
+                continue
+            stand = speicher.stand(mandant, neu=True)
+            if stand.knapp:
+                detail = f"{stand.text} ({stand.prozent} %)"
+                befunde.append(
+                    Befund(f"kontingent:{label}:{mandant.pk}", False, f"Speicher von {mandant.name}", detail)
+                )
+    return befunde or [Befund("kontingent", True, "Speicherkontingente", "keine Organisation über 80 %")]
+
+
 def alle_pruefungen() -> list[Befund]:
     return [
         *pruefe_speicherplatz(),
+        *pruefe_speicherkontingente(),
         *pruefe_tls(),
         *pruefe_tls_hybrid(),
         *pruefe_fehlerquote(),

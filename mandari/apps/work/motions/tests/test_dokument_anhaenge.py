@@ -579,3 +579,17 @@ def test_meldung_zaehlt_die_antragsfassung_nicht_als_anhang(
     assert "Anhang" not in erfolg
     antrag.refresh_from_db()
     assert len(_antragsfassungen(antrag.session_application)) == 1
+
+
+def test_voller_speicher_meldet_verstaendlich_und_legt_nichts_an(
+    org: Any, antrag: Motion, autorin: Any, client_for: Any, ablage: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Speicherkontingent der Organisation (Issue #2076): Meldung statt Fehlerseite, der Bestand bleibt nutzbar."""
+    monkeypatch.setattr("apps.common.speicher.GB", 1000)
+    org.speicher_gb = 1
+    org.save()
+    client = client_for(autorin.user)
+    assert client.post(_url(org, antrag, "upload/"), {"file": [_datei("a.pdf")]}, **HTMX).status_code == 200
+    antwort = client.post(_url(org, antrag, "upload/"), {"file": [_datei("b.pdf", b"%PDF-1.4" + b"x" * 1000)]}, **HTMX)
+    assert "passt nicht mehr in den Speicher" in antwort.content.decode() + str(antwort.headers)
+    assert [d.filename for d in MotionDocument.objects.filter(motion=antrag)] == ["a.pdf"]

@@ -2500,8 +2500,9 @@ id = "KONF.15.1"
 titel = "Begrenzung des Speicherplatzes"
 modalverb = "KANN"
 stufe = "erhöht"
-status = "planned"
-umsetzung = "Nicht umgesetzt: Die Größe je Datei ist begrenzt, ein Speicherkontingent je Organisation gibt es nicht."
+status = "implemented"
+umsetzung = "Jede Organisation hat eine Obergrenze für ihre Dateien (ab Werk 50 GB in Work, 500 GB in Session, im Admin je Organisation änderbar); darüber lehnt die Anwendung neue Uploads ab. Ab 80 % meldet der tägliche Prüflauf die Organisation dem Betrieb. Zusätzlich ist die Größe je Datei begrenzt."
+nachweise = ["mandari/apps/common/speicher.py", "mandari/apps/common/tests/test_speicher.py", "docs/MONITORING.md", ".env.example"]
 
 [[anforderung]]
 id = "KONF.15.2"

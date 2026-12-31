@@ -51,6 +51,10 @@ organization.edit nur lesend. Kommune, Partei und weitere Parteien sind immer nu
             {% if primary_party or linked_parties %}{% include "work/organization/neu/_parteisuche.html" %}{% endif %}
             <c-rahmen.satz>Kommune und Parteien sowie den Zugang zu weiteren Ratsinformationssystemen legt der mandari-Support fest. <c-ui.textlink href="{% url 'work:support' org_slug=organization.slug %}">Anfrage an den Support</c-ui.textlink></c-rahmen.satz>
         </c-rahmen.abschnitt>
+        <c-rahmen.abschnitt titel="Speicher" titel_id="speicher-titel" data-testid="speicher">
+            <c-rahmen.satz eng>{{ speicher.text }}. Es zählen Anhänge, Unterlagen und Briefpapier.</c-rahmen.satz>
+            {% if speicher.knapp %}<c-rahmen.satz>Ist der Speicher voll, lassen sich keine Dateien mehr hochladen. Bitte nicht mehr benötigte Dateien löschen oder mehr Speicher anfragen. <c-ui.textlink href="{% url 'work:support' org_slug=organization.slug %}">Anfrage an den Support</c-ui.textlink></c-rahmen.satz>{% endif %}
+        </c-rahmen.abschnitt>
     </div>
 </div>
 {% endif %}
