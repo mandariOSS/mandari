@@ -60,7 +60,7 @@ from apps.session.models import (
 )
 from apps.session.protokolldienst import einstellungen as protokolldienst_einstellungen
 from apps.session.services import file_version_service
-from apps.work.faction.models import FactionMeeting
+from apps.work.faction.models import CalendarFeedToken, FactionMeeting
 from apps.work.motions.models import Motion
 from apps.work.motions.ris_submission import connect_with_token
 from apps.work.tasks.models import Task
@@ -120,9 +120,20 @@ class Welt:
             is_public=True,
             meeting_state="scheduled",
         )
-        SessionAgendaItem.objects.create(meeting=self.sitzung, number="1", name="Haushalt", order=1)
+        self.top = SessionAgendaItem.objects.create(meeting=self.sitzung, number="1", name="Haushalt", order=1)
+        self.noe_sitzung = SessionMeeting.objects.create(
+            tenant=self.tenant,
+            name=f"Vergabeausschuss {kuerzel}",
+            organization=gremium,
+            start=jetzt + timedelta(days=15),
+            is_public=False,
+            meeting_state="scheduled",
+        )
         self.vorlage = SessionPaper.objects.create(
             tenant=self.tenant, name=f"Radweg {kuerzel}", reference="V/1", is_public=True, status="approved"
+        )
+        self.noe_vorlage = SessionPaper.objects.create(
+            tenant=self.tenant, name=f"Grundstück {kuerzel}", reference="V/2", is_public=False, status="approved"
         )
         self.anlage = SessionFile(tenant=self.tenant, name="plan.pdf", mime_type="application/pdf", is_public=True)
         self.anlage.paper = self.vorlage
@@ -158,7 +169,11 @@ class Welt:
             organization=self.org, title="Mehr Bänke", author=self.mitglied, visibility="organization"
         )
         self.fraktionssitzung = FactionMeeting.objects.create(
-            organization=self.org, title="Fraktionssitzung", start=jetzt + timedelta(days=3), created_by=self.mitglied
+            organization=self.org,
+            title="Fraktionssitzung",
+            start=jetzt + timedelta(days=3),
+            created_by=self.mitglied,
+            status="planned",
         )
         self.termin = Termin.objects.create(
             organization=self.org,
@@ -167,6 +182,9 @@ class Welt:
             end=jetzt + timedelta(days=3, hours=1),
             created_by=self.mitglied,
         )
+        kalender = CalendarFeedToken(user=self.konto)
+        self.kalenderzugang = kalender.issue_token()
+        kalender.save()
         # Zwischen Fraktion und Verwaltung
         token, self.einreichungszugang = SessionAPIToken.create_token(
             self.tenant, f"Fraktion {kuerzel}", can_submit_applications=True
@@ -249,7 +267,10 @@ class Welt:
         """Alles, woran eine Antwort Daten dieser Welt verriete (ohne die Kommune: Der Kurzname ist kein Geheimnis)."""
         objekte = (
             self.sitzung,
+            self.top,
+            self.noe_sitzung,
             self.vorlage,
+            self.noe_vorlage,
             self.anlage,
             self.ris_vorlage,
             self.mitglied,
@@ -275,7 +296,8 @@ class Fall:
     """
     Ein Aufruf einer Route: ``objekte`` nennt zu jedem Objektparameter das Objekt einer Welt. ``erreicht``: Status der
     Gegenprobe (B unter B). Wo sie nicht 200 ist, nennt der Fall eine Antwort, die erst nach der Prüfung des Zugangs und
-    des Objekts kommt (409: Stand erlaubt es nicht, 415 und 422: Inhalt passt nicht).
+    des Objekts kommt (409: Stand erlaubt es nicht, 415 und 422: Inhalt passt nicht). Nennt der Inhalt selbst Objekte,
+    baut ihn eine Funktion aus der Welt, deren Objekte er nennen soll.
     """
 
     muster: str
@@ -283,18 +305,27 @@ class Fall:
     objekte: dict[str, Wert] | None = None
     werte: dict[str, str] | None = None
     methode: str = "GET"
-    inhalt: dict[str, Any] | None = None
+    inhalt: dict[str, Any] | Wert | None = None
     erreicht: tuple[int, ...] = (200,)
     #: Status für den Zugang von A unter der Organisation von B
     fremd: tuple[int, ...] = (401, 403, 404)
     #: Öffentliche Ausgabe: Unter der Adresse von B darf jede Person die Objekte von B lesen
     oeffentlich: bool = False
+    #: Dieses Objekt nennt die Antwort der Gegenprobe; eine leere Liste bewiese nichts
+    zeigt: str = ""
+    #: Diese Objekte von B sind öffentlich, A darf sie unter der Adresse von B sehen
+    offen: tuple[str, ...] = ()
+
+    @property
+    def nennt_objekt(self) -> bool:
+        return bool(self.objekte) or callable(self.inhalt)
 
     def adresse(self, unter: Welt, mit: Welt) -> str:
         werte = {
             "organisation": unter.org.slug,
             "tenant_slug": unter.tenant.slug,
             "mitglied": str(unter.mitglied.pk),
+            "token": unter.kalenderzugang,
             **(self.werte or {}),
             **{name: str(wert(mit)) for name, wert in (self.objekte or {}).items()},
         }
@@ -313,27 +344,42 @@ ANTRAG: Final = {
     "submitter_email": "erika@example.org",
 }
 
+
+def _vorschlag(welt: Welt, top: Welt | None = None) -> dict[str, Any]:
+    """Vorschlag des Protokolldienstes für die Sitzung einer Welt, auf Wunsch zusätzlich mit dem TOP einer anderen."""
+    tops = [welt.top] if top is None else [welt.top, top.top]
+    return {
+        "meeting": str(welt.sitzung.pk),
+        "source_document": str(uuid.uuid4()),
+        "revision": 1,
+        "items": [{"agenda_item": str(eintrag.pk), "draft_text": "Der Rat berät."} for eintrag in tops],
+    }
+
+
 FAELLE: Final[list[Fall]] = [
     # Work im Namen einer Person
     Fall("api/mandari/v1/work/", catalog.WORK_LESEN),
-    Fall(f"{WORK}aufgaben/", catalog.WORK_LESEN),
+    Fall(f"{WORK}aufgaben/", catalog.WORK_LESEN, zeigt="aufgabe"),
     Fall(f"{WORK}aufgaben/<aufgabe>/", catalog.WORK_LESEN, {"aufgabe": _pk("aufgabe")}),
-    Fall(f"{WORK}antraege/", catalog.WORK_LESEN),
+    Fall(f"{WORK}antraege/", catalog.WORK_LESEN, zeigt="antrag"),
     Fall(f"{WORK}antraege/<antrag>/", catalog.WORK_LESEN, {"antrag": _pk("antrag")}),
-    Fall(f"{WORK}fraktionssitzungen/", catalog.WORK_LESEN),
+    Fall(f"{WORK}fraktionssitzungen/", catalog.WORK_LESEN, zeigt="fraktionssitzung"),
     Fall(f"{WORK}fraktionssitzungen/<sitzung>/", catalog.WORK_LESEN, {"sitzung": _pk("fraktionssitzung")}),
-    Fall(f"{WORK}mitglieder/", catalog.WORK_LESEN),
-    Fall(f"{WORK}termine/", catalog.WORK_LESEN),
+    Fall(f"{WORK}mitglieder/", catalog.WORK_LESEN, zeigt="mitglied"),
+    Fall(f"{WORK}termine/", catalog.WORK_LESEN, zeigt="termin"),
     Fall(f"{WORK}termine/<termin>/", catalog.WORK_LESEN, {"termin": _pk("termin")}),
     Fall(f"{WORK}vorlagen/<vorlage>/beratungsverlauf/", catalog.WORK_LESEN, {"vorlage": _pk("ris_vorlage")}),
-    # Session-Schnittstelle v1 mit API-Token des Mandanten, die Liste der Anträge mit Anmeldung in Session
-    Fall(f"{SESSION}applications/", "anmeldung"),
+    # Session-Schnittstelle v1 mit API-Token des Mandanten, die Listen mit Anmeldung in Session. Sitzungen und Vorlagen
+    # stehen auch ohne Anmeldung offen: Unter der Adresse von B sieht A die öffentlichen, nicht die nichtöffentlichen
+    Fall(f"{SESSION}meetings/", "anmeldung", zeigt="noe_sitzung", offen=("sitzung",), fremd=(200,)),
+    Fall(f"{SESSION}papers/", "anmeldung", zeigt="noe_vorlage", offen=("vorlage",), fremd=(200,)),
+    Fall(f"{SESSION}applications/", "anmeldung", zeigt="einreichung"),
     Fall(f"{SESSION}applications/submit/", "api-token", methode="POST", inhalt=ANTRAG, erreicht=(200, 201)),
     Fall(f"{SESSION}applications/<application_id>/feedback/", "api-token", {"application_id": _pk("einreichung")}),
     Fall(f"{SESSION}applications/<application_id>/answer/", "api-token", {"application_id": _pk("einreichung")}),
     # Ablage und Protokolldienst mit Dienstkonto
     Fall(ABLAGE, catalog.ABLAGE_LESEN),
-    Fall(f"{ABLAGE}akten/", catalog.ABLAGE_LESEN),
+    Fall(f"{ABLAGE}akten/", catalog.ABLAGE_LESEN, zeigt="akte"),
     Fall(f"{ABLAGE}akten/<akte_id>/", catalog.ABLAGE_LESEN, {"akte_id": _pk("akte")}),
     Fall(f"{ABLAGE}akten/<akte_id>/dokumente/", catalog.ABLAGE_LESEN, {"akte_id": _pk("akte")}),
     Fall(f"{ABLAGE}dokumente/<dokument_id>/", catalog.ABLAGE_LESEN, {"dokument_id": _pk("anlage")}),
@@ -345,13 +391,14 @@ FAELLE: Final[list[Fall]] = [
         f"{PROTOKOLL}niederschrift/vorschlaege/",
         catalog.NIEDERSCHRIFT_VORSCHLAGEN,
         methode="POST",
-        erreicht=(422,),
+        inhalt=_vorschlag,
+        erreicht=(201,),
     ),
     # Öffentliche Ausgabe je Mandant
     Fall(f"{OPARL}<str:kind>/<uuid:pk>/", "api-token", {"pk": _pk("vorlage")}, {"kind": "paper"}, oeffentlich=True),
     Fall(f"{OPARL}file/<uuid:pk>/download/", "api-token", {"pk": _pk("anlage")}, oeffentlich=True),
     # Profil Einreichung im Namen einer Person: Einreichen darf jede Person bei jeder Kommune, sie sieht nur Eigenes
-    Fall(f"{EINREICHUNG}submissions/", catalog.EINREICHUNG_SCHREIBEN, fremd=(200,)),
+    Fall(f"{EINREICHUNG}submissions/", catalog.EINREICHUNG_SCHREIBEN, fremd=(200,), zeigt="einreichung"),
     Fall(f"{EINREICHUNG}submissions/<uuid:pk>/", catalog.EINREICHUNG_SCHREIBEN, {"pk": _pk("einreichung")}),
     Fall(f"{EINREICHUNG}submissions/<uuid:pk>/answer/", catalog.EINREICHUNG_SCHREIBEN, {"pk": _pk("einreichung")}),
     Fall(
@@ -390,7 +437,7 @@ FAELLE: Final[list[Fall]] = [
     Fall(NOE, catalog.RATSDATEN_NICHTOEFFENTLICH),
     Fall(f"{NOE}bodies/", catalog.RATSDATEN_NICHTOEFFENTLICH),
     Fall(f"{NOE}body/", catalog.RATSDATEN_NICHTOEFFENTLICH),
-    Fall(f"{NOE}<str:segment>/", catalog.RATSDATEN_NICHTOEFFENTLICH, werte={"segment": "papers"}),
+    Fall(f"{NOE}<str:segment>/", catalog.RATSDATEN_NICHTOEFFENTLICH, werte={"segment": "papers"}, zeigt="noe_vorlage"),
     Fall(
         f"{NOE}<str:kind>/<uuid:pk>/",
         catalog.RATSDATEN_NICHTOEFFENTLICH,
@@ -403,6 +450,8 @@ FAELLE: Final[list[Fall]] = [
     Fall(CALDAV, "geraet", methode="PROPFIND", erreicht=(207,)),
     Fall(f"{CALDAV}termine/", "geraet", methode="PROPFIND", erreicht=(207,)),
     Fall(f"{CALDAV}termine/<str:datei>", "geraet", {"datei": lambda welt: f"{welt.termin.pk}.ics"}),
+    # Persönlicher Kalender: Die Adresse mit dem Token ist der Zugang, sie zeigt nur Termine des eigenen Kontos
+    Fall("kalender/feed/<slug:token>.ics", "anmeldung", zeigt="fraktionssitzung"),
 ]
 
 _OEFFENTLICH = "gibt nur Öffentliches aus, für alle gleich und ohne Anmeldung"
@@ -412,10 +461,9 @@ _BEFEHLE = "prüft scripts/smoke_mandantentrennung_befehle.py mit allen Befehlen
 AUSNAHMEN: Final[dict[str, str]] = {
     "api/mandari/v1/fraktionen/": "Freigabe einer Fraktion für alle: Wer die Adresse kennt, darf lesen (#1591)",
     f"{SESSION}": _OEFFENTLICH,
-    f"{SESSION}meetings/": _OEFFENTLICH,
-    f"{SESSION}papers/": _OEFFENTLICH,
     f"{EINREICHUNG}changes/": _OEFFENTLICH,
     f"{EINREICHUNG}snapshot/": _OEFFENTLICH,
+    ".well-known/caldav": "leitet nur zum Kalender-Abgleich weiter",
     "api/v1/session/openapi.json": _BESCHREIBUNG,
     "api/v1/session/docs": _BESCHREIBUNG,
     "api/v1/session/": _BESCHREIBUNG,
@@ -452,7 +500,8 @@ def b() -> Welt:
 def _aufruf(fall: Fall, als: Welt, unter: Welt, mit: Welt) -> tuple[int, str, str]:
     adresse = fall.adresse(unter, mit)
     kopf = als.zugang(fall.zugang) | {"Idempotency-Key": uuid.uuid4().hex}
-    inhalt = b"" if fall.inhalt is None else json.dumps(fall.inhalt).encode()
+    daten = fall.inhalt(mit) if callable(fall.inhalt) else fall.inhalt
+    inhalt = b"" if daten is None else json.dumps(daten).encode()
     client = Client()
     if fall.zugang == "anmeldung":
         client.force_login(als.konto)
@@ -461,9 +510,13 @@ def _aufruf(fall: Fall, als: Welt, unter: Welt, mit: Welt) -> tuple[int, str, st
     return antwort.status_code, roh.decode("utf-8", "replace"), adresse
 
 
-def _verraten(text: str, adresse: str, welt: Welt) -> set[str]:
-    bekannt = {treffer.replace("-", "") for treffer in UUID.findall(adresse)}
-    return {t.replace("-", "") for t in UUID.findall(text)} & (welt.kennungen() - bekannt)
+def _genannt(text: str) -> set[str]:
+    return {treffer.replace("-", "") for treffer in UUID.findall(text)}
+
+
+def _verraten(text: str, adresse: str, welt: Welt, offen: tuple[str, ...] = ()) -> set[str]:
+    bekannt = _genannt(adresse) | {getattr(welt, name).pk.hex for name in offen}
+    return _genannt(text) & (welt.kennungen() - bekannt)
 
 
 def _name(fall: Fall) -> str:
@@ -472,12 +525,14 @@ def _name(fall: Fall) -> str:
 
 @pytest.mark.parametrize("fall", FAELLE, ids=_name)
 def test_zugang_von_a_erreicht_nichts_von_b(fall: Fall, a: Welt, b: Welt) -> None:
-    status, _text, adresse = _aufruf(fall, als=b, unter=b, mit=b)
-    assert status in fall.erreicht, f"Gegenprobe {adresse}: {status} {_text[:300]}"
+    status, text, adresse = _aufruf(fall, als=b, unter=b, mit=b)
+    assert status in fall.erreicht, f"Gegenprobe {adresse}: {status} {text[:300]}"
+    if fall.zeigt:
+        assert getattr(b, fall.zeigt).pk.hex in _genannt(text), f"Gegenprobe {adresse} nennt {fall.zeigt} nicht"
 
     # Unter der eigenen Organisation: mit einem Objekt von B wie unbekannt, eine Liste ohne Einträge aus B
     status, text, adresse = _aufruf(fall, als=a, unter=a, mit=b)
-    assert status in ((404,) if fall.objekte else fall.erreicht), f"{adresse}: {status} {text[:300]}"
+    assert status in ((404,) if fall.nennt_objekt else fall.erreicht), f"{adresse}: {status} {text[:300]}"
     assert not _verraten(text, adresse, b), adresse
 
     if fall.oeffentlich or not re.search(r"<(\w+:)?(organisation|tenant_slug|mitglied)>", fall.muster):
@@ -485,7 +540,22 @@ def test_zugang_von_a_erreicht_nichts_von_b(fall: Fall, a: Welt, b: Welt) -> Non
     # Unter der Organisation von B
     status, text, adresse = _aufruf(fall, als=a, unter=b, mit=b)
     assert status in fall.fremd, f"{adresse}: {status} {text[:300]}"
-    assert not _verraten(text, adresse, b), adresse
+    assert not _verraten(text, adresse, b, fall.offen), adresse
+
+
+def test_protokolldienst_ordnet_keinen_top_eines_anderen_mandanten_zu(a: Welt, b: Welt) -> None:
+    """Ein TOP von B in einem sonst gültigen Vorschlag für die Sitzung von A bleibt ohne Zuordnung."""
+    fall = Fall(
+        f"{PROTOKOLL}niederschrift/vorschlaege/",
+        catalog.NIEDERSCHRIFT_VORSCHLAGEN,
+        methode="POST",
+        inhalt=lambda welt: _vorschlag(welt, top=b),
+    )
+    status, text, adresse = _aufruf(fall, als=a, unter=a, mit=a)
+    assert status == 201, f"{adresse}: {status} {text[:300]}"
+    quittung = json.loads(text)
+    assert (quittung["accepted"], quittung["unassigned"]) == (1, [1])
+    assert not _verraten(text, adresse, b)
 
 
 def _routen() -> set[str]:
@@ -505,7 +575,7 @@ def _routen() -> set[str]:
 
 def test_jede_route_hat_einen_fall() -> None:
     """Neue Route der Schnittstellen: Fall ergänzen, oder mit Begründung in ``AUSNAHMEN``."""
-    bereiche = ("api/mandari/v1/", "api/v1/session/", f"{EINREICHUNG}", NOE, "caldav/")
+    bereiche = ("api/mandari/v1/", "api/v1/session/", EINREICHUNG, NOE, "caldav/", "kalender/", ".well-known/caldav")
     routen = {r for r in _routen() if r.startswith(bereiche) or (r.startswith(OPARL) and "<uuid:pk>" in r)}
     assert len(routen) > 50
     faelle = {fall.muster for fall in FAELLE}

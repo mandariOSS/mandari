@@ -341,6 +341,7 @@ class MitUnsGeteiltView(WorkViewMixin, TemplateView):
         ordner_param = self.request.GET.get("ordner")
         if ordner_param:
             try:
+                # mandant: Ordner einer anderen Organisation; gleich darunter muss er unter den geteilten sein
                 aktuell = DocumentFolder.objects.select_related("organization").get(pk=ordner_param)
             except (DocumentFolder.DoesNotExist, ValueError, ValidationError):
                 raise Http404("Ordner nicht gefunden") from None
@@ -431,6 +432,7 @@ class _GeteiltesDokumentMixin:
     kwargs: dict[str, Any]
 
     def geteiltes_dokument(self) -> Motion:
+        # mandant: Dokument einer anderen Organisation, über eine Freigabe; ``access_level`` prüft sie gleich darunter
         motion = get_object_or_404(
             Motion.objects.select_related("organization", "document_type").exclude(organization=self.organization),
             id=self.kwargs["motion_id"],

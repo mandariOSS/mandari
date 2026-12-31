@@ -2475,6 +2475,9 @@ class SessionOrganizationMembership(models.Model):
     Membership of a person in an organization.
     """
 
+    #: Weg zum Mandanten (apps/common/mandanten.py)
+    mandanten_pfad = "organization__tenant"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
 
     organization = models.ForeignKey(
@@ -4929,6 +4932,9 @@ class SessionConsultation(models.Model):
     automatisch zurückgeschrieben, siehe signals.sync_consultation_result).
     """
 
+    #: Weg zum Mandanten (apps/common/mandanten.py)
+    mandanten_pfad = "paper__tenant"
+
     ROLE_CHOICES = [
         ("preliminary", "Vorberatung"),
         ("hearing", "Anhörung"),
@@ -5372,6 +5378,9 @@ class SessionAttendance(EncryptionMixin, models.Model):
     Der Grund ist verschlüsselt und nur für den Sitzungsdienst sichtbar – weder
     OParl noch öffentliche Seiten geben ihn aus.
     """
+
+    #: Weg zum Mandanten (apps/common/mandanten.py)
+    mandanten_pfad = "meeting__tenant"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
 
@@ -6037,6 +6046,9 @@ class SessionFraktionssitzung(Mandantenbezug, models.Model):
 
 class SessionFraktionssitzungTeilnahme(models.Model):
     """Teilnahme einer Person an einer gemeldeten Fraktionssitzung, optional mit Ankunft und Abgang."""
+
+    #: Weg zum Mandanten (apps/common/mandanten.py)
+    mandanten_pfad = "sitzung__tenant"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     sitzung = models.ForeignKey(
@@ -7685,6 +7697,9 @@ class SessionMonthlyRate(Mandantenbezug, models.Model):
 class SessionPersonMonthlyRate(models.Model):
     """Zuordnung einer monatlichen Pauschale zu einer Person (mit Zeitraum)."""
 
+    #: Weg zum Mandanten (apps/common/mandanten.py)
+    mandanten_pfad = "person__tenant"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     person = models.ForeignKey(
         SessionPerson,
@@ -8153,6 +8168,9 @@ class SessionCircularResolution(Mandantenbezug, models.Model):
 
 class SessionCircularVote(models.Model):
     """Rücklauf eines Mitglieds zu einem Umlaufbeschluss (Issue #41)."""
+
+    #: Weg zum Mandanten (apps/common/mandanten.py)
+    mandanten_pfad = "circular__tenant"
 
     VOTE_CHOICES = [
         ("yes", "Ja"),

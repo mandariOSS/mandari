@@ -396,6 +396,7 @@ class DecisionDetailView(TemplateView):
     def _get_item(self):
         from apps.session.models import SessionAgendaItem
 
+        # mandant: öffentliche Seite ohne Anmeldung; was sie zeigen darf, sagt ``decision_tracking.visibility``
         item = get_object_or_404(
             SessionAgendaItem.objects.select_related("meeting__organization", "meeting__tenant__oparl_body", "paper"),
             id=self.kwargs["pk"],

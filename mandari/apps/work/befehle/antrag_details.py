@@ -376,6 +376,7 @@ def _kommentar_anlegen(
         kommentar.mark_id = uuid.UUID(inhalt["mark"]) if inhalt.get("mark") else uuid.uuid4()
     if kennung is not None:
         kommentar.pk = kennung
+        # mandant: Die Kennung vergibt der Browser; sie muss in der ganzen Tabelle neu sein
         if MotionComment.objects.filter(pk=kennung).exists():
             raise CommandError.of(409, "schon-vorhanden", KOMMENTAR_VORHANDEN)
     kommentar.save(force_insert=True)
@@ -501,6 +502,7 @@ def _kommentar_fuer_person(kontext: Kontext) -> MotionComment:
     zum Ende des Befehls.
     """
     kennung = kontext.inhalt["comment"]
+    # mandant: auch aus einer anderen Organisation, wenn sie das Dokument freigegeben hat; geprüft gleich darunter
     gefunden = MotionComment.objects.select_for_update(of=("self",)).select_related("motion").filter(pk=kennung).first()
     if gefunden is None:
         raise CommandError.of(404, "nicht-gefunden", KOMMENTAR_UNBEKANNT)

@@ -103,6 +103,9 @@ class Termin(EncryptionMixin, models.Model):
 class TerminTeilnahme(models.Model):
     """Einladung eines Mitglieds zu einem Termin mit seiner Antwort."""
 
+    #: Weg zum Mandanten (apps/common/mandanten.py)
+    mandanten_pfad = "termin__organization"
+
     OFFEN = "offen"
     ZUGESAGT = "zugesagt"
     VIELLEICHT = "vielleicht"
@@ -236,6 +239,9 @@ class Terminvorschlag(models.Model):
 class UmfrageTeilnahme(models.Model):
     """Ein Mitglied, das in einer Terminumfrage gefragt ist."""
 
+    #: Weg zum Mandanten (apps/common/mandanten.py)
+    mandanten_pfad = "umfrage__organization"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     umfrage = models.ForeignKey(
         Terminumfrage, on_delete=models.CASCADE, related_name="teilnahmen", verbose_name="Terminumfrage"
@@ -317,6 +323,9 @@ class UmfrageGast(EncryptionMixin, models.Model):
 
 class UmfrageGastAntwort(models.Model):
     """Antwort eines Gastes auf einen Vorschlag."""
+
+    #: Weg zum Mandanten (apps/common/mandanten.py)
+    mandanten_pfad = "gast__umfrage__organization"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     gast = models.ForeignKey(UmfrageGast, on_delete=models.CASCADE, related_name="antworten", verbose_name="Gast")

@@ -448,6 +448,7 @@ class DocumentCollaborationConsumer(AsyncJsonWebsocketConsumer):
         from .models import KoalitionMitglied, Motion, OrganizationShare
 
         try:
+            # mandant: auch ein freigegebenes Dokument einer anderen Organisation; die Zugriffsstufe folgt darunter
             motion = Motion.objects.defer(*Motion.YJS_FIELDS).get(id=self.document_id)
         except Motion.DoesNotExist:
             return None, None
@@ -519,6 +520,7 @@ class DocumentCollaborationConsumer(AsyncJsonWebsocketConsumer):
         from . import non_public
         from .models import Motion
 
+        # mandant: Dokument und Mitgliedschaft der Verbindung, beim Verbinden geprüft
         motion = (
             Motion.objects.select_related("folder", "organization")
             .defer("content_encrypted", *Motion.YJS_FIELDS)
@@ -527,6 +529,7 @@ class DocumentCollaborationConsumer(AsyncJsonWebsocketConsumer):
         )
         if motion is None or not motion.is_sworn_in_only():
             return
+        # mandant: siehe oben
         membership = Membership.objects.filter(id=self.membership_id).first()
         if membership is None:
             return
@@ -548,6 +551,7 @@ class DocumentCollaborationConsumer(AsyncJsonWebsocketConsumer):
 
         try:
             motion = Motion.objects.select_related("organization").only("organization", *Motion.YJS_FIELDS)
+            # mandant: Dokument der Verbindung, beim Verbinden geprüft
             return motion.get(id=self.document_id).get_yjs_state()
         except Motion.DoesNotExist:
             return None
@@ -592,6 +596,7 @@ class DocumentCollaborationConsumer(AsyncJsonWebsocketConsumer):
 
         from .models import Motion
 
+        # mandant: Dokument der Verbindung, beim Verbinden geprüft; gelesen wird nur, wem es gehört
         eigentuemerin = Motion.objects.filter(id=self.document_id).values_list("organization_id", flat=True).first()
         if eigentuemerin is None:
             return None

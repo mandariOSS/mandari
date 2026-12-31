@@ -15,11 +15,37 @@ Diese Seite beschreibt die erste Wand: wie man eine Route richtig anlegt und wie
 
 | Regel | So | Nicht so |
 |---|---|---|
-| Objekte über die Organisation laden | `get_object_or_404(Motion, pk=pk, organization=self.organization)` oder über das Elternobjekt (`meeting.items.get(pk=…)`) | `Motion.objects.get(pk=pk)` und danach prüfen |
+| Objekte über die Organisation laden | `hole_oder_404(Motion, self.organization, pk)` oder über das Elternobjekt (`meeting.items.get(pk=…)`) | `Motion.objects.get(pk=pk)` und danach prüfen |
 | Fremde und unbekannte Objekte gleich behandeln | 404 | 403 (verrät, dass es das Objekt gibt) |
-| Listen, Suche, Export | Abfrage beginnt bei der Organisation (`organization=self.organization`) | alle Objekte laden und im Template filtern |
+| Listen, Suche, Export | Abfrage beginnt bei der Organisation (`fuer_organisation(Task, self.organization)`) | alle Objekte laden und im Template filtern |
 | Schreiben | erst das Objekt über die Organisation laden, dann den Befehl senden | Kennung aus dem Formular ungeprüft an den Befehl geben |
 | Gemeinsame Daten (Ratsinformationen) | öffentlich und für alle gleich; was eine Organisation daran hängt (Notizen, Positionen), filtert nach ihr | Notizen über die Kennung des Ratsobjekts allein laden |
+
+## Abfragen im Mandanten
+
+`apps/common/mandanten.py` kennt zu jedem Modell den Weg zur Organisation oder Verwaltung und nimmt ihn aus den
+Fremdschlüsseln (`SessionProtocolCorrection` → `protocol__meeting__tenant`):
+
+```python
+from apps.common.mandanten import fuer_organisation, hole_oder_404
+
+fuer_organisation(Task, self.organization).filter(status="open")
+hole_oder_404(SessionProtocolCorrection, self.tenant, correction_id, protocol__meeting=meeting)
+```
+
+`hole_oder_404` antwortet auf ein fremdes, ein unbekanntes und ein ungültiges Kennzeichen gleich. Beide nehmen auch eine
+Abfrage (`Motion.objects.select_related("author")`). In Befehlen lädt `kontext.hole(…)` Objekte im Mandanten. Führen bei
+einem neuen Modell zwei Wege hin (Teilnahme: Person und Termin), nennt es den richtigen als `mandanten_pfad`.
+
+**Prüfregel:** `apps/common/tests/test_mandantenfilter.py` liest Ansichten, Schnittstellen, Befehle, Abfragen und
+Echtzeit-Consumer und lässt keinen Zugriff zu, der ein Modell mit Organisation nur über die Kennung sucht. In Ordnung sind
+Abfragen, die die Organisation oder ein Objekt aus ihr nennen, und Kennungen von einem schon geladenen Objekt oder aus der
+Quittung eines Befehls. Geht es im Einzelfall nur ohne, steht der Grund an der Stelle:
+
+```python
+# mandant: Dokument einer anderen Organisation, über eine Freigabe; ``access_level`` prüft sie gleich darunter
+motion = abfrage.filter(id=motion_id).first()
+```
 
 ## Die Prüfläufe
 
@@ -57,18 +83,24 @@ Transaktion, die danach zurückgerollt wird.
    - eine Absage, die sich davon unterscheidet (403 oder 400 statt 404): Sie verrät, dass es das Objekt gibt,
    - ein Serverfehler, denn er sagt nichts darüber, ob der Zugriff gesperrt ist.
 4. **Routen ohne Objekt** (Listen, Suche, Übersichten) ruft A ebenfalls auf; keine Antwort enthält eine Kennung aus B.
+5. **Suche in eigenen Inhalten:** Für jede Art (Dokument, Aufgabe, Notiz) geht der Bestand von B durch die Rechteprüfung
+   der Treffer: A sieht nichts davon. Wort-, Bedeutungs- und gemischte Suche mit zwei Organisationen prüft
+   `apps/work/tests/test_suche_eigene_inhalte.py`. Die Vektorsuche über Ratsdaten und die KI-Werkzeuge kennen nur
+   öffentliche Inhalte (`insight_search/tests/test_vektor_projektion.py`, `insight_ai/tests/test_chat_werkzeuge.py`).
 
 ### Befehle
 
 Der Lauf nimmt die Beispiele aus dem Vertrag jedes Befehls, setzt Objekte aus B ein und sendet ihn als B (Gegenprobe),
 als A in der eigenen Organisation und als A in der von B. Dazu tauscht er in einem gelungenen Befehl jedes Objekt einzeln
-gegen eines der anderen Organisation: So fällt auch auf, wenn der Befehl das eigene Dokument prüft, aber nicht die
-Person, der er es zuweist. Neue Befehle nimmt er von selbst auf.
+gegen eines der anderen Organisation, auch in Feldern, die das Beispiel leer lässt: So fällt auf, wenn der Befehl das
+eigene Dokument prüft, aber nicht die Person, der er es zuweist. Ein Fund ist auch hier eine Absage, die verrät, dass es
+das Objekt gibt, und jeder Serverfehler. Neue Befehle nimmt der Lauf von selbst auf.
 
 ### Schnittstellen
 
 Die Tabelle `FAELLE` im Test nennt je Route den Zugang (Token, Anmeldung, Abo-Adresse) und das Objekt. Der Zugang von A
-erreicht weder das Objekt von B noch dessen Organisation. Eine Route ohne Fall lässt `test_jede_route_hat_einen_fall`
+erreicht weder das Objekt von B noch dessen Organisation. Bei Listen nennt `zeigt` ein Objekt, das B dort findet: Eine
+leere Liste bewiese nichts. Eine Route ohne Fall lässt `test_jede_route_hat_einen_fall`
 scheitern.
 
 ## Neue Route
@@ -103,8 +135,6 @@ verliert nur die Themen dieser Organisation. Wie man eine neue Änderung an Rech
 Findet der Lauf ein Leck, steht es nicht in Issues, Pull Requests oder Commit-Nachrichten. Meldung und Behebung
 laufen über [`SECURITY.md`](../SECURITY.md).
 
-## Was noch folgt (Issue #1883)
+## Was noch folgt
 
-- Suche (Wort, Bedeutung, gemischt) und KI-Werkzeuge mit Daten zweier Organisationen
-- eine zentrale Abfrage `Modell.objects.fuer_organisation(org)` und eine Prüfregel gegen ungefilterte Zugriffe per
-  Kennung in Ansichten
+Die zweite Wand in der Datenbank: Row-Level Security und getrennte Datenbankrollen (#1884).

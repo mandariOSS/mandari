@@ -64,6 +64,7 @@ from apps.common.api.idempotency import IDEMPOTENCY_HEADER, KEY_MISSING, KEY_MIS
 from apps.common.api.idempotency import valid_idempotency_key as _valid_key
 from apps.common.api.pages import list_envelope
 from apps.common.api.problems import Problem, problem_response
+from apps.common.mandanten import fuer_organisation
 from apps.session import audit, commands
 from apps.session.models import (
     SessionApplication,
@@ -1004,6 +1005,7 @@ def _reserve_uploads(uploads: Sequence[SessionSubmissionUpload], key_hash: str) 
 def _release_uploads(pks: Sequence[Any], key_hash: str) -> None:
     """Vormerkung zurücknehmen, wenn der Befehl abgelehnt wurde (die Dateien bleiben verwendbar)."""
     if pks:
+        # mandant: Kennungen der Dateien, die dieselbe Anfrage gerade für ihren Schlüssel vorgemerkt hat
         SessionSubmissionUpload.objects.filter(pk__in=pks, used_for_key=key_hash, application__isnull=True).update(
             used_at=None, used_for_key=""
         )
@@ -1136,7 +1138,9 @@ def _finish_submission(
 ) -> SessionApplication:
     """Prüfsumme festhalten (nur beim ersten Mal) und verwendete Dateien vermerken; ihr Inhalt liegt jetzt in der Ablage."""
     application_id = str(receipt.aggregate_id)
-    SessionApplication.objects.filter(pk=application_id, content_digest="").update(content_digest=content_digest(raw))
+    fuer_organisation(SessionApplication, caller.tenant).filter(pk=application_id, content_digest="").update(
+        content_digest=content_digest(raw)
+    )
     application = _applications(caller.tenant).get(pk=application_id)
     for upload in uploads:
         SessionSubmissionUpload.objects.filter(pk=upload.pk, used_for_key=key_hash, application__isnull=True).update(

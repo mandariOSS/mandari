@@ -31,7 +31,7 @@ import re
 import sys
 import uuid
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -98,6 +98,10 @@ class Ausgang:
         return ""
 
 
+#: Befehl und Meldung eines Serverfehlers: Ein abgestürzter Befehl prüft nichts und ist selbst ein Fehler
+abstuerze: dict[str, str] = {}
+
+
 def senden(name: str, version: int, inhalt: Any, konto: User, mandant: str) -> Ausgang:
     status, grund = 201, ""
     # Django merkt sich höchstens 9000 Abfragen; ist das Protokoll voll (nach dem Aufbau), kämen hier keine neuen an
@@ -117,6 +121,9 @@ def senden(name: str, version: int, inhalt: Any, konto: User, mandant: str) -> A
                 )
         except CommandError as fehler:
             status, grund = fehler.problem.status, f"{fehler.problem.kind}: {fehler.problem.detail}"
+            # So kennzeichnet der Verteiler eine unerwartete Ausnahme; eine vorgesehene Absage (503) ist kein Absturz
+            if fehler.problem.kind == "interner-fehler":
+                abstuerze.setdefault(f"{name} v{version}", f"{status} {fehler.__context__!r:.200}")
     texte = [q["sql"] for q in abfragen.captured_queries]
     schreibend = [s for s in texte if s.lstrip().upper().startswith(("INSERT", "UPDATE", "DELETE"))]
     return Ausgang(status, grund, texte, schreibend)
@@ -137,7 +144,7 @@ def _stellen(wert: Any, pfad: Pfad = ()) -> Iterator[Pfad]:
         yield pfad
 
 
-def _setzen(inhalt: Any, werte: dict[Pfad, str]) -> Any:
+def _setzen(inhalt: Any, werte: Mapping[Pfad, str | list[str]]) -> Any:
     neu = copy.deepcopy(inhalt)
     for pfad, wert in werte.items():
         ziel = neu
@@ -161,19 +168,31 @@ BESTAND_B = {bereich: bestand(PFADE[bereich], mandant_b[bereich], GEMEINSAM[bere
 KENNUNGEN_B = {k.lower() for teil in BESTAND_B.values() for k in teil.kennungen if "-" not in k}
 
 
-def _fehlende_felder(schema: dict[str, Any], beispiel: Any) -> Iterator[tuple[str, bool]]:
-    """Felder mit Kennungen, die das Beispiel nicht nennt: Name und ob es eine Liste ist."""
+def _leere_felder(schema: dict[str, Any], beispiel: Any, pfad: Pfad = ()) -> Iterator[tuple[Pfad, bool]]:
+    """Felder für Kennungen, die im Beispiel fehlen oder leer sind: Stelle und ob dort eine Liste steht."""
+    if isinstance(beispiel, list):
+        for nummer, teil in enumerate(beispiel):
+            yield from _leere_felder(schema.get("items") or {}, teil, (*pfad, nummer))
+    if not isinstance(beispiel, dict):
+        return
     for name, feld in schema.get("properties", {}).items():
-        if name in beispiel:
-            continue
-        if feld.get("format") == "uuid":
-            yield name, False
+        stelle, wert = (*pfad, name), beispiel.get(name)
+        if wert not in (None, "", []):
+            yield from _leere_felder(feld, wert, stelle)
+        elif feld.get("format") == "uuid":
+            yield stelle, False
         elif isinstance(feld.get("items"), dict) and feld["items"].get("format") == "uuid":
-            yield name, True
+            yield stelle, True
 
 
-def _tauschen(kopf: str, stelle: str, objekt: Model, ausgang: Ausgang) -> None:
+def _tauschen(kopf: str, stelle: str, objekt: Model, ausgang: Ausgang, unbekannt: Ausgang) -> None:
+    """B nennt an einer Stelle ein Objekt aus A; ``unbekannt`` ist die Antwort auf eine zufällige Kennung dort."""
     statistik["Tausch eines Objekts geprüft"] += 1
+    if not ausgang.gelungen and (ausgang.status, ausgang.grund) != (unbekannt.status, unbekannt.grund):
+        existenz.append(
+            f"{kopf} bei {stelle}: {ausgang.status} {ausgang.grund[:80]} "
+            f"statt {unbekannt.status} {unbekannt.grund[:80]}"
+        )
     if sql := ausgang.nennt({objekt.pk.hex}):
         lecks.append(f"{kopf}: B schreibt bei {stelle} ein Objekt aus A ({type(objekt).__name__}): {sql[:200]}")
 
@@ -211,7 +230,7 @@ def _pruefen(name: str, version: int, bereich: str, beispiel: Any, schema: dict[
             ausgang = senden(name, version, _setzen(beispiel, werte), admin_b, ref_b)
             if not gewaehlt or _rang(ausgang) >= _rang(bester):
                 gewaehlt, bester = satz, ausgang
-            if ausgang.gelungen or ausgang.status == 409:
+            if ausgang.gelungen:
                 break
         ausgang = bester
         if bester.gelungen:
@@ -238,18 +257,25 @@ def _pruefen(name: str, version: int, bereich: str, beispiel: Any, schema: dict[
         for pfad, objekt in gewaehlt.items():
             von_a = _objekt_von_a(type(objekt), objekt.pk)
             if von_a is not None:
-                getauscht = _setzen(inhalt_b, {pfad: str(von_a.pk)})
-                _tauschen(kopf, "/".join(map(str, pfad)), von_a, senden(name, version, getauscht, admin_b, ref_b))
-        for feld, liste in _fehlende_felder(schema, beispiel):
+                getauscht, unbekannt = (
+                    senden(name, version, _setzen(inhalt_b, {pfad: str(wert)}), admin_b, ref_b)
+                    for wert in (von_a.pk, uuid.uuid4())
+                )
+                _tauschen(kopf, "/".join(map(str, pfad)), von_a, getauscht, unbekannt)
+        for feld, liste in _leere_felder(schema, beispiel):
+            stelle = "/".join(map(str, feld))
+
+            def mit(wert: str, feld: Pfad = feld, liste: bool = liste) -> Any:
+                return _setzen(inhalt_b, {feld: [wert] if liste else wert})
+
             blind = uuid.uuid4()
-            probe = senden(name, version, inhalt_b | {feld: [str(blind)] if liste else str(blind)}, admin_b, ref_b)
-            modell = gesuchte_modelle(probe.lesend, {blind.hex: (feld,)}).get((feld,))
+            probe = senden(name, version, mit(str(blind)), admin_b, ref_b)
+            modell = gesuchte_modelle(probe.lesend, {blind.hex: feld}).get(feld)
             von_a = _objekt_von_a(modell) if modell is not None else None
             if von_a is not None:
-                wert = [str(von_a.pk)] if liste else str(von_a.pk)
-                _tauschen(kopf, feld, von_a, senden(name, version, inhalt_b | {feld: wert}, admin_b, ref_b))
+                _tauschen(kopf, stelle, von_a, senden(name, version, mit(str(von_a.pk)), admin_b, ref_b), probe)
             elif probe.nennt({blind.hex}):
-                lecks.append(f"{kopf}: speichert bei {feld} eine Kennung, ohne nachzusehen, ob es sie gibt")
+                lecks.append(f"{kopf}: speichert bei {stelle} eine Kennung, ohne nachzusehen, ob es sie gibt")
     bericht.append(
         f"{kopf}\tB {bester.status} {bester.grund[:120]}\tA {eigen.status}\tA in B {fremd.status}\t"
         + ", ".join(f"{'/'.join(map(str, p))}={type(o).__name__}" for p, o in gewaehlt.items())
@@ -282,14 +308,16 @@ for name, version, bereich in befehle:
 print()
 for text, anzahl in sorted(statistik.items()):
     print(f"  {anzahl:4}  {text}")
-print(f"  {len(existenz):4}  Absagen, die die Existenz eines Objekts aus B verraten")
+fehler = [
+    *lecks,
+    *(f"{zeile} (verrät, dass es ein Objekt aus B gibt)" for zeile in existenz),
+    *(f"{kopf}: Serverfehler {grund}" for kopf, grund in abstuerze.items()),
+]
 if ARGS.bericht:
-    Path(ARGS.bericht).write_text(
-        "\n".join([*bericht, "", *lecks, "", *(f"Existenz {e}" for e in existenz)]) + "\n", "utf-8"
-    )
-for zeile in lecks:
+    Path(ARGS.bericht).write_text("\n".join([*bericht, "", *fehler]) + "\n", "utf-8")
+for zeile in fehler:
     print(f"  FAIL {zeile}")
 if not befehle:
     print("  FAIL keine Befehle gefunden")
-print(f"=== Ergebnis: {len(befehle)} Befehle geprüft, {len(lecks)} FAIL ===")
-sys.exit(1 if lecks or not befehle else 0)
+print(f"=== Ergebnis: {len(befehle)} Befehle geprüft, {len(fehler)} FAIL ===")
+sys.exit(1 if fehler or not befehle else 0)

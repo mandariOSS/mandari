@@ -336,6 +336,54 @@ def test_bedeutung_findet_thematisch_aehnliches(org: Any, make_member: Any, sett
     assert math.isclose(bedeutung.abfragevektor("Rad")[2], 0.5)
 
 
+@pytest.mark.parametrize(
+    ("suchart", "text", "quelle"),
+    [("wort", "Schulwege", "wort"), ("bedeutung", "Rad", "bedeutung"), ("beides", "Fahrradständer", "beides")],
+)
+def test_keine_suchart_ueberschreitet_die_organisation(
+    org: Any, make_member: Any, settings: Any, suchart: str, text: str, quelle: str
+) -> None:
+    """Zwei Organisationen mit gleichen Inhalten (Issue #1883): nur Eigenes, und Nichtöffentliches nur für Vereidigte."""
+    if suchart != "wort":
+        settings.WORK_SUCHE_EINBETTUNG = f"{__name__}.einbettung_fuer_tests"
+        bedeutung.einbettung.cache_clear()
+    rechte = ["tasks.view", "faction.view_public", "faction.view_non_public"]
+    personen = {}
+    for name, organisation in (("A", org), ("B", cast(Any, OrganizationFactory)())):
+        personen[name] = person = make_member(organisation, rechte)
+        vereidigt = make_member(organisation, rechte)
+        vereidigt.is_sworn_in = True
+        vereidigt.save(update_fields=["is_sworn_in"])
+        personen[f"{name} vereidigt"] = vereidigt
+        Task.objects.create(
+            organization=organisation,
+            title=f"Fahrradständer und Schulwege {name}",
+            created_by=person,
+            visibility="organization",
+        )
+        sitzung = FactionMeeting.objects.create(
+            organization=organisation, title="Haushalt", start=timezone.now() + timedelta(days=1), created_by=vereidigt
+        )
+        FactionAgendaItem.objects.create(
+            meeting=sitzung,
+            number="1",
+            title=f"Fahrradständer und Schulwege, nichtöffentlich {name}",
+            visibility="internal",
+            order=1,
+        )
+        ablage.aufbauen(organisation)
+
+    for name in ("A", "B"):
+        offen = f"Fahrradständer und Schulwege {name}"
+        intern = f"TOP 1 Fahrradständer und Schulwege, nichtöffentlich {name}"
+        ergebnis = _suchen(personen[name], text)
+        assert _titel(ergebnis) == {offen}
+        assert {t.quelle for g in ergebnis.gruppen for t in g.treffer} == {quelle}
+        assert _titel(_suchen(personen[f"{name} vereidigt"], text)) == {offen, intern}
+    # Fremde Mitgliedschaft am Index einer Organisation: Die Rechteprüfung je Art lässt nichts durch
+    assert _titel(dienst.suchen(org, personen["B vereidigt"], text)) == set()
+
+
 def test_nur_lokale_einbettung(settings: Any) -> None:
     settings.WORK_SUCHE_EINBETTUNG = f"{__name__}.fremde_einbettung"
     bedeutung.einbettung.cache_clear()

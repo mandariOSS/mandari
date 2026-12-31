@@ -135,7 +135,9 @@ def _station(kontext: Kontext) -> tuple[_Vorgang, SessionApplicationStation]:
     # Erst den Antrag sperren, dann die Station: dieselbe Reihenfolge wie beim Anfordern
     vorgang = _Vorgang(kontext, station.application_id)
     station = (
-        SessionApplicationStation.objects.select_for_update(of=("self",)).select_related("department").get(pk=kennung)
+        SessionApplicationStation.objects.select_for_update(of=("self",))
+        .select_related("department")
+        .get(pk=station.pk)
     )
     return vorgang, station
 

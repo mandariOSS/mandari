@@ -94,6 +94,7 @@ from apps.work.meetings.models import AgendaSupplementaryDocument  # noqa: E402
 from apps.work.motions.models import DocumentFolder, MotionApproval, MotionDocument, OrganizationShare  # noqa: E402
 from apps.work.motions.ris_submission import connect_with_token  # noqa: E402
 from apps.work.ris.selectors import DECIDED_RESULTS  # noqa: E402
+from apps.work.suche import arten as suche_arten  # noqa: E402
 from django.apps import apps  # noqa: E402
 from django.core.files.base import ContentFile  # noqa: E402
 from django.db import connection  # noqa: E402
@@ -261,6 +262,7 @@ VORGABEN: dict[str, Callable[[], dict[str, Any]]] = {
         "zip_file": ContentFile(b"PK", name="mappe.zip"),
         "content_as_of": timezone.now(),
     },
+    "TaskActivity": lambda: {"activity_type": "comment", "content": "Kommentar aus B"},
     "SessionDelegation": lambda: {
         "deputy": SessionUser.objects.filter(tenant=tenant_b).exclude(user=admin_b).first(),
         "end_date": timezone.localdate() + timedelta(days=7),
@@ -718,6 +720,28 @@ for route, belegung in BELEGUNGEN:
     geprueft.append(route.muster)
     art = f"Gegenprobe mit {belegung.methode}" if belegung.wirkt else "Objekt ohne Wirkung auf die Antwort"
     statistik[f"mit Objektbezug geprüft ({art})"] += 1
+
+
+# =============================================================================
+# Suche in eigenen Inhalten
+# =============================================================================
+# Die Seite sucht nur mit einem Suchwort; hier zählt die Rechteprüfung, durch die jeder Treffer geht: Was sieht A, wenn der
+# Index einen Inhalt von B lieferte? Je Art der durchsuchten Inhalte, mit Gegenprobe
+if not ARGS.nur:
+    mitglied_a, mitglied_b = (
+        Membership.objects.get(user=konto, organization=mandant["work"])
+        for konto, mandant in ((admin_a, mandant_a), (admin_b, mandant_b))
+    )
+    for quelle in suche_arten.QUELLEN:
+        with zurueckgerollt():
+            objekte = SEITE_B.objekte(quelle.model())
+            kennungen = [str(pk) for pk in quelle.objekte(org_b.pk).values_list("pk", flat=True)[:500]]
+            if not quelle.sichtbar(mitglied_b, kennungen):
+                ungeprueft.append(f"Suche, Art {quelle.art}: B sieht keinen von {len(objekte)} eigenen Inhalten")
+            elif gesehen := quelle.sichtbar(mitglied_a, kennungen):
+                lecks.append(f"Suche, Art {quelle.art}: A sieht {len(gesehen)} Inhalte von B")
+            else:
+                statistik["Arten der Suche in eigenen Inhalten geprüft"] += 1
 
 
 # =============================================================================

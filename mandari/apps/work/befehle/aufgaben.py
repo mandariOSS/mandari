@@ -314,6 +314,7 @@ def verschluesselt_kommentieren(kontext: Kontext) -> HandlerResult:
             e2e_dienste.json_aus(kontext.inhalt["ciphertext"], e2e_dienste.MAX_KOMMENTAR)
         )
     kennung = uuid.UUID(str(kontext.inhalt["comment"]))
+    # mandant: Die Kennung vergibt der Browser; sie muss in der ganzen Tabelle neu sein
     if TaskActivity.objects.filter(pk=kennung).exists():
         raise CommandError.of(409, "schon-vorhanden", KOMMENTAR_VORHANDEN)
     try:

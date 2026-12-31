@@ -21,6 +21,7 @@ from django.views.generic import TemplateView, View
 logger = logging.getLogger("apps.work.motions")
 
 from apps.common.feldverschluesselung import sortiert, treffer_im_speicher
+from apps.common.mandanten import fuer_organisation
 from apps.common.mixins import WorkViewMixin
 from apps.common.next_url import safe_next_url
 from apps.work.befehle import antrag_freigaben, ausfuehren
@@ -416,7 +417,7 @@ class DocumentFolderUpdateView(WorkViewMixin, View):
             messages.error(request, ergebnis.meldung)
             return redirect(back_url)
 
-        folder = DocumentFolder.objects.get(pk=folder_id)
+        folder = fuer_organisation(DocumentFolder, self.organization).get(pk=folder_id)
         # Wissensbasis (#1488): nur wenn der Dialog den Schalter angeboten hat, sonst bleibt die Freigabe, wie sie ist
         if request.POST.get("ki_quelle_angezeigt") == "1":
             gewuenscht = request.POST.get("ki_quelle") == "on"

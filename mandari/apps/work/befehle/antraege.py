@@ -426,6 +426,7 @@ def _im_papierkorb_sperren(kennungen: list[Any]) -> set[Any]:
     Lauf sperrt erst das Dokument, dann den Kettenkopf des Protokolls; dieselbe Reihenfolge verhindert Verklemmungen.
     Ergebnis: die Kennungen, die noch im Papierkorb liegen.
     """
+    # mandant: Die Aufrufer übergeben Dokumente, die sie in der Organisation geladen haben
     return set(
         Motion.objects.select_for_update()
         .filter(pk__in=kennungen, status="deleted")

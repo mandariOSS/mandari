@@ -278,6 +278,7 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
         abfrage = Motion.objects.select_related("organization__e2e_raum")
         motion = abfrage.filter(id=motion_id, organization=self.organization).first()
         if motion is None:
+            # mandant: Dokument einer anderen Organisation, über eine Freigabe; ``access_level`` prüft sie gleich darunter
             motion = abfrage.filter(id=motion_id).exclude(organization=self.organization).first()
             if motion is None or motion.access_level(self.membership, status_lock=False) == "none":
                 raise Http404("Dokument nicht gefunden")

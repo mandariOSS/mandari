@@ -439,6 +439,7 @@ def _sitzung(meeting_id: Any) -> list[str]:
 def _sitzung_des_tops(item_id: Any) -> list[str]:
     from .faction.models import FactionAgendaItem
 
+    # mandant: Kennung aus dem Objekt eines Signals, ergibt nur ein Thema; ob ein Konto es bekommt, prüft das Abonnement
     return _sitzung(FactionAgendaItem.objects.filter(pk=item_id).values_list("meeting_id", flat=True).first())
 
 
@@ -455,6 +456,7 @@ def _konten(membership_ids: Iterable[Any]) -> list[Any]:
     kennungen = {m for m in membership_ids if m}
     if not kennungen:
         return []
+    # mandant: Beteiligte eines geladenen Objekts; sie bekommen einen Hinweis ohne Inhalt
     return list(Membership.objects.filter(pk__in=kennungen).values_list("user_id", flat=True))
 
 
@@ -494,6 +496,7 @@ def aufgabe_melden(task: Any) -> None:
 def _aufgabe_der(task_id: Any) -> None:
     from .tasks.models import Task
 
+    # mandant: Kennung aus dem Objekt eines Signals
     task = Task.objects.filter(pk=task_id).first()
     if task is not None:
         aufgabe_melden(task)
@@ -522,6 +525,7 @@ def _dokument_pruefen(konto: Any, kennungen: list[uuid.UUID]) -> Iterable[uuid.U
     if not mitgliedschaften:
         return []
     erlaubt = []
+    # mandant: auch freigegebene Dokumente anderer Organisationen; ``access_level`` prüft jedes
     for motion in Motion.objects.defer(*Motion.YJS_FIELDS).filter(pk__in=kennungen):
         if any(motion.access_level(mitglied) != "none" for mitglied in mitgliedschaften):
             erlaubt.append(motion.pk)
@@ -539,6 +543,7 @@ def _ordnerkette(folder_id: Any) -> tuple[list[Any], bool]:
     for _ in range(DocumentFolder.MAX_DEPTH):
         felder += [f"{pfad}id", f"{pfad}sworn_in_only"]
         pfad = f"{pfad}parent__"
+    # mandant: Ordner eines geladenen Dokuments
     zeile = DocumentFolder.objects.filter(pk=folder_id).values_list(*felder).first()
     if zeile is None:
         return [], False
@@ -635,6 +640,7 @@ def _dokumentenlisten_melden(motions: list[Any]) -> None:
 def _dokumentenliste_der(motion_id: Any) -> None:
     from .motions.models import Motion
 
+    # mandant: Kennung aus dem Objekt eines Signals
     motion = (
         Motion.objects.filter(pk=motion_id)
         .only("pk", "organization_id", "folder_id", "visibility", "author_id", "responsible_id")
@@ -870,6 +876,7 @@ def termin_melden(termin_id: Any) -> None:
 def _umfrage_des_vorschlags(vorschlag_id: Any) -> list[str]:
     from .termine.models import Terminvorschlag
 
+    # mandant: Kennung aus dem Objekt eines Signals
     umfrage_id = Terminvorschlag.objects.filter(pk=vorschlag_id).values_list("umfrage_id", flat=True).first()
     return [terminumfrage(umfrage_id)] if umfrage_id else []
 
@@ -877,6 +884,7 @@ def _umfrage_des_vorschlags(vorschlag_id: Any) -> list[str]:
 def _umfrage_des_gastes(gast_id: Any) -> list[str]:
     from .termine.models import UmfrageGast
 
+    # mandant: Kennung aus dem Objekt eines Signals
     umfrage_id = UmfrageGast.objects.filter(pk=gast_id).values_list("umfrage_id", flat=True).first()
     return [terminumfrage(umfrage_id)] if umfrage_id else []
 

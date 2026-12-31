@@ -164,6 +164,7 @@ class PublicProtocolDetailView(TemplateView):
         # Get the meeting — nur genehmigte Protokolle von Organisationen,
         # die die Veröffentlichung explizit eingeschaltet haben
         meeting_id = kwargs.get("meeting_id")
+        # mandant: öffentlich für alle; die Organisation hat die Veröffentlichung ihrer Protokolle eingeschaltet
         meeting = get_object_or_404(
             FactionMeeting,
             id=meeting_id,

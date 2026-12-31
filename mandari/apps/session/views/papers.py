@@ -700,6 +700,7 @@ def _vermerk(kennung: Any) -> str:
     """„ (in Vertretung für …)“ aus der Kennung der vertretenen Person in der Quittung."""
     if not kennung:
         return ""
+    # mandant: Kennung aus der Quittung des Befehls
     vertreten = SessionUser.objects.select_related("user").filter(pk=kennung).first()
     return f" (in Vertretung für {vertreten.user.email})" if vertreten is not None else ""
 

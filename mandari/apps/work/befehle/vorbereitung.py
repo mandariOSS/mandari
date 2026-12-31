@@ -492,6 +492,7 @@ def verschluesselt_schreiben(kontext: Kontext) -> HandlerResult:
             e2e_dienste.json_aus(kontext.inhalt["ciphertext"], e2e_dienste.MAX_KOMMENTAR)
         )
     kennung = uuid.UUID(str(kontext.inhalt["comment"]))
+    # mandant: Die Kennung vergibt der Browser; sie muss in beiden Tabellen neu sein
     if AgendaItemNote.objects.filter(pk=kennung).exists() or PaperComment.objects.filter(pk=kennung).exists():
         raise CommandError.of(409, "schon-vorhanden", BEITRAG_VORHANDEN)
     angaben = {"content": "", "visibility": "organization", "is_decision": kontext.inhalt.get("is_decision", False)}
