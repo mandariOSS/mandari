@@ -177,7 +177,9 @@ select:not([multiple], [size], .wf-auswahl) {
   input[type="radio"]:not(.sr-only) {
     border-radius: 50%;
   }
-  input:is([type="checkbox"], [type="radio"]):is(:checked, :indeterminate):not(.sr-only) {
+  /* Nur das Kästchen kennt „teilweise“: Eine Gruppe von Optionsfeldern ohne Auswahl ist auch :indeterminate */
+  input:is([type="checkbox"], [type="radio"]):checked:not(.sr-only),
+  input[type="checkbox"]:indeterminate:not(.sr-only) {
     border-color: var(--primary);
     background-color: var(--primary);
   }
