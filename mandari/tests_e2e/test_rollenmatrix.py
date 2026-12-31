@@ -56,6 +56,8 @@ def test_rolle_aus_einzelrechten(
     liste.get_by_role("link", name="Rolle Ladung bearbeiten").click()
     expect(formular.get_by_label("Zur Sitzung laden")).to_be_checked()
     expect(formular.get_by_label("Sitzungen bearbeiten")).not_to_be_checked()
+    # Ohne Sprungmarke: Zum Formular gescrollt, liegt je nach Umbruch eine Rolle halb unter der Kopfleiste
+    goto(f"{adresse}?edit={next(r.pk for r in SessionRole.objects.filter(tenant=tenant) if r.name == 'Ladung')}")
     _bilder(page, screenshot, dark_mode, axe, "rollenmatrix")
     formular.get_by_label("Zur Sitzung laden").uncheck()
     formular.get_by_role("button", name="Rolle speichern").click()
