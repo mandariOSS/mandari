@@ -302,6 +302,8 @@ export function setupHtmx(): void {
     const status = (event as CustomEvent<{ xhr: XMLHttpRequest }>).detail?.xhr?.status
     if (autosaveFormular(event) || ausEchtzeit(event)) return
     if (status && status >= 500) showToast('Der Server hat einen Fehler gemeldet. Bitte erneut versuchen.', 'error')
+    // Lastgrenze (apps/common/lastgrenze.py): sonst bliebe der Klick ohne sichtbare Wirkung
+    if (status === 429) showToast('Zu viele Anfragen auf einmal. Bitte eine Minute warten.', 'error')
   })
   document.body.addEventListener('htmx:sendError', (event) => {
     if (autosaveFormular(event) || ausEchtzeit(event)) return

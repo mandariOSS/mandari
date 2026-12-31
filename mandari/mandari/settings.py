@@ -232,6 +232,9 @@ MIDDLEWARE = [
     # Live-Stand öffentlicher Sitzungen (Issue #1821): Versionsadresse und Teile der Sitzungsseite ebenso vor Sitzung
     # und Anmeldung, aus dem Cache; sonst schriebe jeder Abruf die Sitzung zurück (insight_core/sitzung_stand.py)
     "insight_core.sitzung_stand.SitzungsStandMiddleware",
+    # Lastgrenze je Konto und Adresse (#2076): nach allem, was ohne Datenbank antwortet, und vor der Sitzung, damit
+    # eine abgewiesene Anfrage keinen Datenbankzugriff kostet
+    "apps.common.lastgrenze.LastgrenzeMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     # Keine neuen Sitzungen für Crawler und Kalender-Abos ohne Cookie (Issue #1091); direkt hinter SessionMiddleware
     "insight_core.sitzung.KeineSitzungFuerCrawlerMiddleware",
@@ -280,6 +283,19 @@ MIDDLEWARE = _prozessrolle.middleware(MIDDLEWARE, PROZESSROLLE)
 # wirkt nur, wenn die Durchsetzung an ist. Die Tests schalten sie ab (jede Anfrage läse sonst die
 # Einstellungen aus der Datenbank); die Durchsetzung testet apps/common/tests/test_wartungsmodus.py.
 MAINTENANCE_MODE_ENFORCEMENT = True
+
+# Lastgrenze (apps/common/lastgrenze.py, #2076): so viele Sekunden Bearbeitungszeit je Minute darf ein Konto bzw. eine
+# Adresse ohne Anmeldung verbrauchen, danach folgt 429 bis zum Ende der Minute; 0 = ohne Grenze
+LASTGRENZE_KONTO_SEKUNDEN = int(os.environ.get("LASTGRENZE_KONTO_SEKUNDEN") or 120)
+LASTGRENZE_GAST_SEKUNDEN = int(os.environ.get("LASTGRENZE_GAST_SEKUNDEN") or 180)
+# Netze (CIDR, kommagetrennt), die ohne Anmeldung nicht zählen: die eigenen Dienste
+LASTGRENZE_AUSNAHMEN = [
+    netz.strip()
+    for netz in (
+        os.environ.get("LASTGRENZE_AUSNAHMEN") or "127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,::1/128,fc00::/7"
+    ).split(",")
+    if netz.strip()
+]
 
 # Zugangsschutz: Pflicht zum zweiten Faktor für Admins sowie je Organisation/Mandant
 # (apps/accounts/two_factor_policy.py). Standard: in Produktion aktiv, bei DEBUG aus.

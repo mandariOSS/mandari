@@ -24,6 +24,15 @@
 	# Keine Platzhalter wie admin@example.com: Let's Encrypt lehnt sie ab (Issue #962).
 	{$ACME_EMAIL_OPTION}
 
+	# Langsame Verbindungen nicht offen halten (Slowloris) und übergroße Köpfe abweisen. Nur der Kopf der Anfrage hat
+	# die kurze Frist; große Uploads und lange Antworten bleiben unberührt.
+	servers {
+		timeouts {
+			read_header 15s
+		}
+		max_header_size 64KB
+	}
+
 	# Eigene Domains der Kommunenportale (docs/KOMMUNENPORTAL.md): Vor jedem Zertifikat fragt Caddy die Anwendung, ob die
 	# Domain dazugehört. Ohne diese Frage könnte jeder Name, dessen DNS hierher zeigt, Zertifikate auslösen.
 	on_demand_tls {

@@ -2508,18 +2508,18 @@ id = "KONF.15.2"
 titel = "Begrenzung der Rechenleistung"
 modalverb = "KANN"
 stufe = "erhöht"
-status = "partial"
-umsetzung = "Rechenintensive Aufgaben laufen in eigenen Worker-Rollen mit Zeit- und Speichergrenzen, KI-Nutzung ist über Kontingente je Organisation begrenzt. Eine allgemeine Begrenzung der Rechenleistung je Organisation gibt es nicht."
-nachweise = ["docs/MONITORING.md", "docker-compose.yml"]
+status = "implemented"
+umsetzung = "Die Lastgrenze beschränkt die Bearbeitungszeit je Zugangskonto (ab Werk 120 Sekunden je Minute) und je Adresse ohne Anmeldung; darüber antwortet die Anwendung mit 429. KI-Nutzung ist über Kontingente je Organisation begrenzt, rechenintensive Aufgaben laufen in eigenen Worker-Rollen mit Zeit- und Speichergrenzen."
+nachweise = ["mandari/apps/common/lastgrenze.py", "mandari/apps/common/tests/test_lastgrenze.py", "docs/MONITORING.md", "docker-compose.yml"]
 
 [[anforderung]]
 id = "KONF.15.3"
 titel = "Schutz gegen Denial of Service"
 modalverb = "KANN"
 stufe = "erhöht"
-status = "partial"
-umsetzung = "Gedrosselt werden Anmeldung, Anmeldelinks und Meldungen von CSP-Verstößen; Upload-Größe und Speicher je Container sind begrenzt. Eine allgemeine Begrenzung der Anfragen je Client gibt es nicht."
-nachweise = ["docs/ACCOUNT_SECURITY.md", "docker-compose.yml"]
+status = "implemented"
+umsetzung = "Die Lastgrenze begrenzt Anfragen und Bearbeitungszeit je Konto und je Adresse, abgewiesen wird vor Sitzung und Datenbank. Der Webserver trennt Verbindungen, die ihren Kopf nicht rechtzeitig senden, begrenzt dessen Größe und beantwortet Scanner-Anfragen selbst. Anmeldung, Mailformulare und Schnittstellen haben engere eigene Grenzen, Upload-Größe und Speicher je Container sind begrenzt. Verteilte Angriffe, die schon die Leitung füllen, wehrt der Betreiber beim Netzanbieter ab."
+nachweise = ["mandari/apps/common/lastgrenze.py", "mandari/apps/common/tests/test_lastgrenze.py", "Caddyfile", "docs/MONITORING.md", "docs/ACCOUNT_SECURITY.md"]
 
 [[anforderung]]
 id = "KONF.15.4"

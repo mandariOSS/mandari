@@ -98,6 +98,8 @@ HEIKLE_SCHRITTE_BESTAETIGEN = True
 LEERLAUF_ABMELDEN = True
 # Wartungsmodus in Tests aus (keine Einstellungsabfrage je Anfrage); geprüft in apps/common/tests/test_wartungsmodus.py
 MAINTENANCE_MODE_ENFORCEMENT = False
+# Lastgrenze in Tests aus: Alle Tests teilen Adresse und Kontonummern; geprüft in apps/common/tests/test_lastgrenze.py
+LASTGRENZE_KONTO_SEKUNDEN = LASTGRENZE_GAST_SEKUNDEN = 0
 ADMIN_ALLOWED_NETWORKS = []
 # Provisioning-API v2 in Tests aus, unabhängig von einer lokalen .env; die Tests setzen den Schlüssel selbst
 PROVISIONING_V2_API_KEY = ""
