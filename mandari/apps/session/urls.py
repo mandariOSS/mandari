@@ -29,6 +29,7 @@ from .views import invitation_responses as invitation_response_views
 from .views import leitstelle as leitstelle_views
 from .views import mandatskonten as mandatskonten_views
 from .views import mandatsrechte as mandatsrechte_views
+from .views import meine_entschaedigung as meine_entschaedigung_views
 from .views import protokolldienst as protokolldienst_views
 from .views import vertraulichkeit as vertraulichkeit_views
 from .views import vorlagen_einstellungen as vorlagen_einstellungen_views
@@ -64,6 +65,28 @@ urlpatterns = [
         "leitstelle/<slug:group_slug>/suche/",
         leitstelle_views.LeitstelleSearchView.as_view(),
         name="leitstelle_search",
+    ),
+    # Bereich der Mandatstragenden (Issue #152): eigene Entschädigung, ohne Zugang zum Sitzungsdienst. Auch „mandat“ ist
+    # als Mandanten-Slug reserviert; der Mandant heißt hier „mandant“, weil kein Zugang zu ihm nötig ist
+    path(
+        "mandat/",
+        meine_entschaedigung_views.MandateStartView.as_view(),
+        name="mandate_start",
+    ),
+    path(
+        "mandat/<slug:mandant>/entschaedigung/",
+        meine_entschaedigung_views.MandateCompensationView.as_view(),
+        name="mandate_compensation",
+    ),
+    path(
+        "mandat/<slug:mandant>/entschaedigung/mitteilung.pdf",
+        meine_entschaedigung_views.MandateStatementView.as_view(),
+        name="mandate_statement",
+    ),
+    path(
+        "mandat/<slug:mandant>/entschaedigung/bescheinigung.pdf",
+        meine_entschaedigung_views.MandateCertificateView.as_view(),
+        name="mandate_certificate",
     ),
     # Dashboard
     path(
@@ -680,6 +703,11 @@ urlpatterns = [
         "<slug:tenant_slug>/allowances/year/",
         views.AllowanceYearView.as_view(),
         name="allowance_year",
+    ),
+    path(
+        "<slug:tenant_slug>/allowances/year/<uuid:person_id>.pdf",
+        views.AllowanceCertificateView.as_view(),
+        name="allowance_certificate",
     ),
     # Entschädigung 2.0 (Issue #152): Regeln, Profil, Fraktionssitzungen, Posten von Hand
     path(

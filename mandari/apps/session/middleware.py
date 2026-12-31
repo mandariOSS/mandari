@@ -14,7 +14,7 @@ from django.utils.deprecation import MiddlewareMixin
 from apps.session.audit import clear_current_request, set_current_request
 
 #: Erste Pfadsegmente unter /session/, die kein Mandant sind. Ein Mandant darf keinen dieser Slugs tragen.
-RESERVED_SLUGS = frozenset({"static", "api", "health", "invite", "leitstelle"})
+RESERVED_SLUGS = frozenset({"static", "api", "health", "invite", "leitstelle", "mandat"})
 
 
 class SessionTenantMiddleware(MiddlewareMixin):
@@ -61,7 +61,8 @@ class SessionTenantMiddleware(MiddlewareMixin):
 
         # Skip for static paths like /session/static/, die tenant-unabhängige
         # Einladungs-Annahme (/session/invite/<token>/) und die mandantenübergreifende
-        # Leitstellen-Übersicht (/session/leitstelle/<gruppe>/, Issue #317)
+        # Leitstellen-Übersicht (/session/leitstelle/<gruppe>/, Issue #317) und der Bereich
+        # der Mandatstragenden (/session/mandat/, Issue #152)
         if tenant_slug in RESERVED_SLUGS:
             request.session_tenant = None
             request.session_user = None

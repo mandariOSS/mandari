@@ -1,18 +1,19 @@
 {% extends "session/pdf/base_pdf.html" %}
 {% comment %}
-Abrechnungsmitteilung Sitzungsgeld je Empfänger (Issue #38).
+Abrechnungsmitteilung je Empfänger (Issue #38), in der Selbstauskunft auch mit den Monatspauschalen (Issue #152).
 Enthält KEINE Bankdaten — nur Positionen und Summen.
 {% endcomment %}
 
 {% block content %}
-<h1>Abrechnungsmitteilung Sitzungsgeld</h1>
+<h1>Abrechnungsmitteilung {% if pauschalen %}Entschädigung{% else %}Sitzungsgeld{% endif %}</h1>
 
 <table class="meta-table">
     <tr><td>Empfänger/in:</td><td><strong>{{ person.display_name }}</strong></td></tr>
     <tr><td>Zeitraum:</td><td>{{ period_start|date:"d.m.Y" }} – {{ period_end|date:"d.m.Y" }}</td></tr>
-    <tr><td>Positionen:</td><td>{{ allowances|length }}</td></tr>
+    <tr><td>Positionen:</td><td>{{ anzahl }}</td></tr>
 </table>
 
+{% if allowances %}
 <div class="section-title">Abgerechnete Posten</div>
 <table class="agenda">
     <tr>
@@ -20,7 +21,7 @@ Enthält KEINE Bankdaten — nur Positionen und Summen.
         <td><strong>Gremium / Anlass</strong></td>
         <td><strong>Art</strong></td>
         <td><strong>Status</strong></td>
-        <td style="text-align: right;"><strong>Betrag</strong></td>
+        <td class="zahl"><strong>Betrag</strong></td>
     </tr>
     {% for allowance in allowances %}
     <tr>
@@ -28,17 +29,44 @@ Enthält KEINE Bankdaten — nur Positionen und Summen.
         <td>{% if allowance.gremium %}{{ allowance.gremium.name }} — {% endif %}{{ allowance.anlass_bezeichnung }}</td>
         <td>{{ allowance.get_kind_display }}{% if allowance.menge is not None %} ({{ allowance.menge }}{% if allowance.einzelsatz is not None %} × {{ allowance.einzelsatz }}{% endif %}){% endif %}{% if allowance.funktion_text %}, {{ allowance.funktion_text }}{% endif %}</td>
         <td>{{ allowance.get_status_display }}{% if allowance.export_reference %} ({{ allowance.export_reference }}){% endif %}</td>
-        <td style="text-align: right;">{{ allowance.amount }} {{ allowance.currency }}</td>
+        <td class="zahl">{{ allowance.amount }} {{ allowance.currency }}</td>
+    </tr>
+    {% endfor %}
+    {% if not pauschalen %}
+    <tr>
+        <td colspan="4"><strong>Gesamt</strong></td>
+        <td class="zahl"><strong>{{ total }} EUR</strong></td>
+    </tr>
+    {% endif %}
+</table>
+{% endif %}
+
+{% if pauschalen %}
+<div class="section-title">Monatspauschalen</div>
+<table class="agenda">
+    <tr>
+        <td><strong>Monat</strong></td>
+        <td><strong>Pauschale</strong></td>
+        <td><strong>Status</strong></td>
+        <td class="zahl"><strong>Betrag</strong></td>
+    </tr>
+    {% for pauschale in pauschalen %}
+    <tr>
+        <td>{{ pauschale.period|date:"F Y" }}</td>
+        <td>{{ pauschale.rate.name }}</td>
+        <td>{{ pauschale.get_status_display }}{% if pauschale.export_reference %} ({{ pauschale.export_reference }}){% endif %}</td>
+        <td class="zahl">{{ pauschale.amount }} EUR</td>
     </tr>
     {% endfor %}
     <tr>
-        <td colspan="4"><strong>Gesamt</strong></td>
-        <td style="text-align: right;"><strong>{{ total }} EUR</strong></td>
+        <td colspan="3"><strong>Gesamt{% if allowances %} mit den Posten oben{% endif %}</strong></td>
+        <td class="zahl"><strong>{{ total }} EUR</strong></td>
     </tr>
 </table>
+{% endif %}
 
-<p class="muted" style="margin-top: 14pt; font-size: 8.5pt;">
-    Diese Mitteilung dient Ihrer Information über die abgerechneten Sitzungsgelder.
-    Grundlage sind die dokumentierten Anwesenheiten der aufgeführten Sitzungen.
+<p class="hinweis">
+    Diese Mitteilung dient Ihrer Information über die abgerechneten {% if pauschalen %}Entschädigungen{% else %}Sitzungsgelder{% endif %}.
+    {% if allowances %}Grundlage sind die dokumentierten Anwesenheiten der aufgeführten Sitzungen.{% endif %}
 </p>
 {% endblock %}

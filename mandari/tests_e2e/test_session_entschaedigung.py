@@ -6,7 +6,8 @@ Mit den Demo-Daten: Sitzungsgelder (mit einer Regel), Fraktionssitzungen und die
 Personenseite mit dem Entschädigungsprofil laufen am Handy, am Tablet und am Desktop nicht seitlich über und zeigen
 keine Fehler im Browser. Eine Fraktionssitzung lässt sich mit den Mitgliedern der gewählten Fraktion melden und
 anerkennen; im Profil erscheinen die Angaben zum Arbeitgeber nur bei „Erstattung an den Arbeitgeber“. Ein Kontoauszug
-bestätigt die Auszahlung einer SEPA-Datei und zeigt den Rückläufer mit Grund (Issue #593).
+bestätigt die Auszahlung einer SEPA-Datei und zeigt den Rückläufer mit Grund (Issue #593). Ein Mandatskonto sieht seine
+Posten unter „Meine Entschädigung“ und lädt die Bescheinigung herunter.
 """
 
 from __future__ import annotations
@@ -181,3 +182,68 @@ def test_kontoauszug_bestaetigt_auszahlung_und_zeigt_ruecklaeufer(
     page.get_by_test_id("datei-bestaetigen").get_by_role("button", name="Bestätigen").click()
     expect(page.get_by_test_id("sepa-datei")).to_contain_text("2 ausgezahlt")
     problems.assert_clean("Überweisungen")
+
+
+def test_mandatskonto_sieht_seine_entschaedigung(
+    page: Any,
+    live_server: Any,
+    demo: dict[str, str],  # noqa: F811
+    problems: BrowserProblems,
+    screenshot: Any,
+) -> None:
+    from datetime import datetime, timedelta
+
+    from apps.accounts.models import User
+    from apps.session.models import (
+        SessionAllowance,
+        SessionAttendance,
+        SessionMeeting,
+        SessionMonthlyAllowance,
+        SessionMonthlyRate,
+        SessionOrganization,
+        SessionPerson,
+        SessionTenant,
+    )
+
+    tenant = SessionTenant.objects.get(slug=MANDANT)
+    konto = User.objects.create_user(email="mandat@example.org", password=PASSWORT, email_verified=True)
+    person = SessionPerson.objects.create(tenant=tenant, given_name="Marta", family_name="Mandat", account=konto)
+    person.set_bank_iban_encrypted("DE02120300000000202051")
+    person.save()
+    jahr = timezone.localdate().year
+    gremium = SessionOrganization.objects.filter(tenant=tenant).order_by("created_at").first()
+    beginn = timezone.make_aware(datetime(jahr, 1, 5, 17))
+    pauschale = SessionMonthlyRate.objects.create(tenant=tenant, name="Aufwandsentschädigung", amount=Decimal("322.50"))
+    for nummer, (stand, oeffentlich) in enumerate(
+        [("paid", True), ("paid", False), ("returned", True), ("transferred", True), ("pending", True)]
+    ):
+        tag = beginn + timedelta(days=nummer * 9)
+        sitzung = SessionMeeting.objects.create(
+            tenant=tenant, name=f"{nummer + 1}. Sitzung", organization=gremium, start=tag, is_public=oeffentlich
+        )
+        SessionAllowance.objects.create(
+            attendance=SessionAttendance.objects.create(meeting=sitzung, person=person, status="present"),
+            amount=Decimal("1030.00") if nummer == 0 else Decimal("30.00"),
+            status=stand,
+            paid_at=tag + timedelta(days=20) if stand == "paid" else None,
+        )
+    SessionMonthlyAllowance.objects.create(
+        tenant=tenant, person=person, rate=pauschale, period=beginn.date().replace(day=1), amount=Decimal("322.50")
+    )
+
+    login_via_form(page, live_server.url, "mandat@example.org", PASSWORT)
+    adresse = reverse("session:mandate_compensation", kwargs={"mandant": MANDANT})
+    # Ohne Fraktion in Work führt die Anmeldung gleich zum eigenen Mandat
+    expect(page).to_have_url(f"{live_server.url}{adresse}")
+    expect(page.get_by_test_id("summen")).to_contain_text("1.060,00 €")
+    expect(page.get_by_test_id("ruecklaeufer")).to_contain_text("30,00 €")
+    expect(page.get_by_test_id("posten-eintrag")).to_have_count(6)
+    expect(page.get_by_test_id("posten")).to_contain_text("Auszahlung läuft")
+    for breite in (*BREITEN, 1920):
+        page.set_viewport_size({"width": breite, "height": 1080 if breite == 1920 else 900})
+        page.goto(f"{live_server.url}{adresse}")
+        wait_for_bundle(page)
+        masse = page.evaluate(UEBERLAUF)
+        assert masse["scroll"] <= masse["breite"] + 1, f"Meine Entschädigung bei {breite} px läuft über: {masse}"
+        screenshot(f"meine-entschaedigung-{breite}")
+    problems.assert_clean("Meine Entschädigung")

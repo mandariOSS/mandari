@@ -34,6 +34,12 @@ aktive Person des Mandanten mit dieser Adresse.
 - ``session.person.names``: Namen von Personen des Mandanten in der Reihenfolge der Kennungen (``ids``), etwa der
   benachrichtigten Stellvertretungen aus der Quittung von ``attendance.respond``; nur für eine zugeordnete Person.
 
+**Eigene Mandate** (Issue #152):
+
+- ``session.mandate.own``: Verwaltungen, bei denen das Konto des Auslösers mit einer Person verknüpft ist
+  (``SessionPerson.account``), je mit Name und Adresse der Seite „Meine Entschädigung“, dazu die Einstiegsseite. Nennt
+  nichts über die Person und keine Beträge; ohne Mandat eine leere Liste.
+
 **Einreichung und Rückmeldung** (Issues #316, #540, #584): Work fragt für eine seiner Organisationen
 (``organization``) und nur nach dem, was diese Organisation selbst eingereicht hat; die Rückmeldung ist für sie bestimmt
 und enthält nur, was sie auch öffentlich sehen dürfte (``application_feedback``). Ob die angemeldete Person die
@@ -95,6 +101,7 @@ from datetime import date, datetime
 from typing import Any, Final
 
 from django.db.models import F
+from django.urls import reverse
 
 from apps.common.feldverschluesselung import treffer_im_speicher
 from hub.abfragen import Abfrage, Datei, abfrage_handler
@@ -113,7 +120,13 @@ from .models import (
     SessionPerson,
     SessionTenant,
 )
-from .services import application_feedback, file_service, invitation_response_service, invitation_service
+from .services import (
+    application_feedback,
+    file_service,
+    invitation_response_service,
+    invitation_service,
+    meine_entschaedigung,
+)
 from .services.application_service import ApplicationService, attachment_accepted
 from .services.resolution_service import DECIDED_RESULTS
 from .visibility import SICHTBARKEITSFELD
@@ -124,6 +137,7 @@ PORTAL_LIST: Final = "session.invitation.portal_list"
 PORTAL_RECIPIENT: Final = "session.invitation.portal_recipient"
 PORTAL_AGENDA: Final = "session.invitation.portal_agenda"
 PERSON_NAMES: Final = "session.person.names"
+MANDATE_OWN: Final = "session.mandate.own"
 APPLICATION_FEEDBACK: Final = "session.application.feedback"
 ANSWER_DOCUMENT: Final = "session.application.answer_document"
 PAPER_REFERENCES: Final = "session.application.paper_references"
@@ -361,6 +375,28 @@ def _uuid(roh: Any) -> uuid.UUID | None:
 
 def _zeit(wert: datetime | None) -> str | None:
     return wert.isoformat() if wert is not None else None
+
+
+# =============================================================================
+# Eigene Mandate (Issue #152)
+# =============================================================================
+
+
+@abfrage_handler(MANDATE_OWN)
+def mandate_own(abfrage: Abfrage) -> dict[str, Any]:
+    """Verwaltungen, bei denen das Konto des Auslösers ein Mandat hat (siehe Moduldokumentation)."""
+    konto = person_aus(abfrage.akteur)
+    mandate = meine_entschaedigung.mandate(konto) if konto is not None else []
+    return {
+        "start_url": reverse("session:mandate_start") if mandate else "",
+        "mandates": [
+            {
+                "name": person.tenant.name,
+                "compensation_url": reverse("session:mandate_compensation", kwargs={"mandant": person.tenant.slug}),
+            }
+            for person in mandate
+        ],
+    }
 
 
 # =============================================================================

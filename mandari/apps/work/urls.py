@@ -17,6 +17,7 @@ from apps.work.motions import views as motions_views
 from apps.work.notifications import abbestellen_views, geraet_views
 from apps.work.notifications import views as notifications_views
 from apps.work.organization import views as organization_views
+from apps.work.organization.mandate import eigene_mandate
 from apps.work.ris import views as ris_views
 from apps.work.suche import views as suche_views
 from apps.work.support import views as support_views
@@ -30,8 +31,8 @@ app_name = "work"
 
 def _work_root_redirect(request):
     """
-    /work/ ohne Org-Slug: eingeloggte Nutzer zur eigenen Organisation,
-    alle anderen zum Login (mit Rücksprung hierher).
+    /work/ ohne Org-Slug: eingeloggte Nutzer zur eigenen Organisation, ohne Organisation
+    zum eigenen Mandat, alle anderen zum Login (mit Rücksprung hierher).
     """
     from django.shortcuts import redirect
 
@@ -59,7 +60,8 @@ def _work_root_redirect(request):
         # Nur noch eine abgelaufene Demo-Organisation (Issue #1406): Hinweis, die Seite meldet ab
         if demo.abgelaufene_demo_fuer(request.user) is not None:
             return redirect("accounts:demo_abgelaufen")
-        return redirect("/insight/")
+        # Mandatskonto ohne Fraktion in Work (Issue #152)
+        return redirect(eigene_mandate(request.user)["start_url"] or "/insight/")
     return redirect("/accounts/login/?next=/work/")
 
 

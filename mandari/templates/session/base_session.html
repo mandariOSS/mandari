@@ -53,10 +53,12 @@
     {% if demo_instance %}{% include "partials/demo_hinweis.html" with ueber_leiste=True %}{% endif %}
     <a href="#inhalt" class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-100 focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-primary-foreground">Zum Inhalt springen</a>
 
-    {% include "session/rahmen/_leiste.html" %}
+    {# „leiste“, „flaeche“, „kopfzeile“ und „leiste_unten“ ersetzt der Bereich für Mandatstragende (session/mandat/basis.html) #}
+    {% block leiste %}{% include "session/rahmen/_leiste.html" %}{% endblock %}
 
     {# Seitliche Safe-Area (Querformat mit Aussparung); unten Platz für die Leiste am Handy; im Druck nur der Inhalt #}
-    <div class="work-main min-h-screen flex flex-col pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] eingelassen lg:pl-60 pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0 print:p-0! print:min-h-0">
+    <div class="work-main min-h-screen flex flex-col pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] {% block flaeche %}eingelassen lg:pl-60 pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0{% endblock %} print:p-0! print:min-h-0">
+        {% block kopfzeile %}
         {# Kopfzeile: Brotkrumen, Suche (Strg+K), Dunkelmodus; am Handy Mandant und Suche #}
         <header class="sticky top-0 z-30 shrink-0 print:hidden pt-[env(safe-area-inset-top)] bg-background/95 backdrop-blur-xs border-b">
             <div class="rahmen-zeile h-12 flex items-center gap-2">
@@ -95,14 +97,9 @@
                     <i data-lucide="search" class="w-5 h-5 lg:w-4 lg:h-4" aria-hidden="true"></i>
                 </a>
                 {% endif %}
-                <button type="button" @click="darkMode = !darkMode"
-                        class="hidden lg:inline-flex items-center justify-center w-8 h-8 rounded-md text-foreground hover:bg-accent"
-                        :aria-label="darkMode ? 'Zum hellen Modus wechseln' : 'Zum dunklen Modus wechseln'" aria-label="Zum dunklen Modus wechseln" :aria-pressed="darkMode.toString()">
-                    <i x-show="!darkMode" data-lucide="moon" class="w-4 h-4" aria-hidden="true"></i>
-                    <i x-show="darkMode" data-lucide="sun" class="w-4 h-4" aria-hidden="true" x-cloak></i>
-                </button>
+                {% include "work/rahmen/_hell_dunkel.html" %}
             </div>
-        </header>
+        </header>{% endblock %}
 
         <main id="inhalt" tabindex="-1" class="flex-1 flex flex-col min-h-0 focus:outline-hidden">
             {# Kopfband (Titel, ein Satz, eine Hauptaktion) #}
@@ -114,8 +111,10 @@
         </main>
     </div>
 
+    {% block leiste_unten %}
     {% include "session/rahmen/_leiste_unten.html" %}
     {% include "session/rahmen/_raum_dialog.html" %}
+    {% endblock %}
     {% include "work/rahmen/_bestaetigung.html" %}
     {% include "accounts/_leerlauf.html" %}
     {% include "partials/toasts.html" %}

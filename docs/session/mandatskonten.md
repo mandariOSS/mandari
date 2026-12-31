@@ -38,6 +38,25 @@ Danach verlangt mandari den zweiten Faktor bei jeder Anmeldung dieses Kontos ([A
 Konten des [Anmeldedienstes](anmeldedienst.md) dieses Mandanten brauchen keinen eigenen, wenn der Mandant dessen
 Mehr-Faktor-Anmeldung anerkennt.
 
+## Meine Entschädigung
+
+Mit dem Mandatskonto sieht die Person unter `/session/mandat/` ihr Sitzungsgeld, ihre Auslagen und Monatspauschalen, je
+Jahr und Monat mit Stand („In Prüfung“, „Genehmigt“, „Auszahlung läuft“, „Ausgezahlt“ mit Tag, „Zurückgekommen“). Wer
+nur ein Mandatskonto hat, landet nach der Anmeldung dort; in Work führt „Mein Profil“ hin, bei mehreren Mandaten erscheint
+zuerst die Auswahl.
+
+- **Abrechnungsmitteilung:** alle Posten eines Monats oder Jahres als PDF, nach dem Tag der Sitzung.
+- **Bescheinigung:** was in einem Kalenderjahr ausgezahlt wurde, je Art und nach der steuerlichen Einordnung, die die
+  Verwaltung hinterlegt hat. Es zählt der Tag der Auszahlung: Das Sitzungsgeld für Dezember steht, im Januar ausgezahlt,
+  in der Bescheinigung des neuen Jahres. Im laufenden Jahr ist sie als Zwischenstand gekennzeichnet. Dieselbe
+  Bescheinigung lädt die Verwaltung unter Sitzungsgelder › Jahresübersicht.
+- **Rückläufer:** Kam eine Zahlung zurück, steht das oben mit der Bitte, dem Sitzungsdienst eine aktuelle Bankverbindung
+  zu nennen. Vom hinterlegten Konto sieht die Person die letzten vier Zeichen.
+
+Stornierte Posten erscheinen nicht. Die Seite zeigt nur die eigenen Posten, auch wenn das Konto zusätzlich Zugang zum
+Sitzungsdienst hat. Nach dem Mandatsende bleibt sie erreichbar, bis die Verknüpfung gelöst oder die Person anonymisiert
+ist; wer danach noch eine Bescheinigung braucht, bekommt sie von der Verwaltung.
+
 ## Regeln
 
 - Verknüpft wird **nur über die Einladung**. Eine gleiche E-Mail-Adresse allein verknüpft nichts.

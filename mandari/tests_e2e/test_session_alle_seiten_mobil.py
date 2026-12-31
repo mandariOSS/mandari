@@ -48,6 +48,9 @@ DATEIEN = frozenset(
         "resolutions_meeting_pdf",
         "resolution_extract_pdf",
         "allowance_notice_pdf",
+        "allowance_certificate",
+        "mandate_statement",
+        "mandate_certificate",
         "settings_house_template_preview",
         "settings_document_template_file",
         "settings_document_template_preview",
@@ -123,6 +126,7 @@ def _beispiele(bestand: dict[str, Any]) -> dict[str, Any]:  # noqa: F811
         SessionPaper,
         SessionPaperKind,
         SessionPerson,
+        SessionTenant,
         SessionTenantGroup,
     )
     from apps.session.services import attendance_service, file_version_service, mandatskonten, vertraulichkeit
@@ -169,8 +173,13 @@ def _beispiele(bestand: dict[str, Any]) -> dict[str, Any]:  # noqa: F811
     )
     for objekt in (geheim, anlage, geheimer_top):
         vertraulichkeit.gespeichert(objekt, vorher=False, von=konto)
+    # Mandate des Kontos bei zwei Verwaltungen (Issue #152): Die Einstiegsseite zeigt dann die Auswahl
+    kreis = SessionTenant.objects.create(name="Kreisverwaltung Musterkreis", slug="musterkreis-mandat")
+    for verwaltung in (tenant, kreis):
+        SessionPerson.objects.create(tenant=verwaltung, given_name="Marta", family_name="Mandat", account=konto.user)
     return {
         "tenant_slug": MANDANT,
+        "mandant": MANDANT,
         "paper_confidential:paper_id": geheim.pk,
         "file_confidential:file_id": anlage.pk,
         "agenda_item_confidential:item_id": geheimer_top.pk,
