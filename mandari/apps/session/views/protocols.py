@@ -40,7 +40,7 @@ from ..models import (
     SessionUser,
     SessionVote,
 )
-from ..permissions import SessionViewMixin
+from ..permissions import AM_OBJEKT, SessionViewMixin
 from ..protokolldienst import vorschlaege as protokolldienst_vorschlaege
 from ..services import (
     agenda_service,
@@ -62,7 +62,7 @@ STATUS_TONES = {"draft": "gray", "review": "amber", "approved": "blue", "publish
 def _get_meeting(view, meeting_id):
     qs = SessionMeeting.objects.filter(tenant=view.session_tenant).select_related("organization", "tenant")
     qs = qs.visible_to(view.session_permissions)
-    return get_object_or_404(qs, pk=meeting_id)
+    return view.bezug(get_object_or_404(qs, pk=meeting_id))
 
 
 def _protocol_redirect(view, meeting):
@@ -93,10 +93,11 @@ class ProtocolDetailView(SessionViewMixin, TemplateView):
 
     template_name = "session/neu/niederschrift.html"
     permission_required = "view_protocols"
+    im_bereich = AM_OBJEKT
 
     def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
         meeting = _get_meeting(self, self.kwargs["meeting_id"])
+        context = super().get_context_data(**kwargs)
         protocol = getattr(meeting, "protocol", None)
 
         can_view_np = self.session_permissions.sieht_noe_niederschrift(meeting)
@@ -177,6 +178,7 @@ class ProtocolCreateView(SessionViewMixin, View):
     """Protokoll zu einer Sitzung anlegen (vorbefüllt aus den Sitzungsdaten)."""
 
     permission_required = "create_protocols"
+    im_bereich = AM_OBJEKT
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug, meeting_id):
@@ -199,6 +201,7 @@ class ProtocolEditView(SessionViewMixin, TemplateView):
 
     template_name = "session/neu/niederschrift_bearbeiten.html"
     permission_required = "edit_protocols"
+    im_bereich = AM_OBJEKT
 
     def _load(self):
         meeting = _get_meeting(self, self.kwargs["meeting_id"])
@@ -220,8 +223,8 @@ class ProtocolEditView(SessionViewMixin, TemplateView):
         return super().get(request, *args, **kwargs)
 
     def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
         meeting, protocol = self._load()
+        context = super().get_context_data(**kwargs)
         can_view_np = self.session_permissions.sieht_noe_niederschrift(meeting)
         agenda = _tagesordnung(self, meeting, can_view_np=can_view_np)
         context.update(
@@ -309,6 +312,7 @@ class ProtocolWorkflowView(SessionViewMixin, View):
     """
 
     http_method_names = ["post"]
+    im_bereich = AM_OBJEKT
 
     # Aktion -> benötigte Berechtigung
     ACTION_PERMS = {
@@ -364,6 +368,7 @@ class ProtocolCorrectionView(SessionViewMixin, TemplateView):
 
     template_name = "session/neu/niederschrift_berichtigen.html"
     permission_required = "niederschrift.berichtigen"
+    im_bereich = AM_OBJEKT
 
     TARGETS = {
         "allgemein": SessionProtocolCorrection.TARGET_GENERAL,
@@ -410,8 +415,8 @@ class ProtocolCorrectionView(SessionViewMixin, TemplateView):
         return super().get(request, *args, **kwargs)
 
     def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
         meeting, protocol, target, item = self._load()
+        context = super().get_context_data(**kwargs)
         can_view_np = (
             self.session_permissions.sieht_noe_top(item)
             if item is not None
@@ -516,6 +521,7 @@ class ProtocolCorrectionDecisionView(SessionViewMixin, View):
     """Beantragte Berichtigung bestätigen oder ablehnen (Vier-Augen-Prinzip, Issue #318)."""
 
     permission_required = "niederschrift.berichtigen"
+    im_bereich = AM_OBJEKT
     http_method_names = ["post"]
 
     #: Entscheidung aus der Adresse -> Befehl und Meldung
@@ -562,6 +568,7 @@ class ProtocolPdfView(SessionViewMixin, TemplateView):
     """
 
     permission_required = "view_protocols"
+    im_bereich = AM_OBJEKT
 
     def get(self, request, *args, **kwargs):
         meeting = _get_meeting(self, self.kwargs["meeting_id"])

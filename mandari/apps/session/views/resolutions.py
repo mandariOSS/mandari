@@ -33,7 +33,7 @@ from apps.common.params import uuid_param
 from .. import audit
 from ..befehle import ausfuehren, beschluesse
 from ..models import SessionAgendaItem, SessionMeeting, SessionOrganization
-from ..permissions import SessionViewMixin
+from ..permissions import AM_OBJEKT, LISTE, SessionViewMixin
 from ..services import resolution_service
 from .dokumentvorlagen import dokument, will_word
 from .nexturl import safe_next_url
@@ -42,7 +42,7 @@ from .nexturl import safe_next_url
 def _get_meeting(view, meeting_id):
     qs = SessionMeeting.objects.filter(tenant=view.session_tenant).select_related("organization", "tenant")
     qs = qs.visible_to(view.session_permissions)
-    return get_object_or_404(qs, pk=meeting_id)
+    return view.bezug(get_object_or_404(qs, pk=meeting_id))
 
 
 def _get_item(view, item_id):
@@ -50,7 +50,7 @@ def _get_item(view, item_id):
         "meeting__organization", "meeting__tenant"
     )
     qs = qs.visible_to(view.session_permissions)
-    return get_object_or_404(qs, pk=item_id)
+    return view.bezug(get_object_or_404(qs, pk=item_id))
 
 
 #: Filter des Beschlussregisters – der CSV-Export übernimmt alle
@@ -60,7 +60,21 @@ IMPLEMENTATION_VALUES = frozenset(value for value, _ in SessionAgendaItem.IMPLEM
 
 def _decided_items(view):
     """Gefasste Beschlüsse, die diese Person sehen darf (ungefiltert)."""
-    return resolution_service.decided_items(view.session_tenant).visible_to(view.session_permissions)
+    zugriff = view.session_permissions
+    sichtbar = resolution_service.decided_items(view.session_tenant).visible_to(zugriff)
+    return sichtbar.filter(zugriff.recht_q("beschluss.sehen", "meeting__"))
+
+
+def mit_recht(view, items, recht):
+    """Kennungen der Beschlüsse, an denen ``recht`` gilt: mit dem Recht im ganzen Mandanten ohne Abfrage alle."""
+    zugriff = view.session_permissions
+    kennungen = {item.pk for item in items}
+    if zugriff.mandantenweit(recht):
+        return kennungen
+    if recht not in zugriff.irgendwo_menge:
+        return set()
+    auswahl = SessionAgendaItem.objects.filter(zugriff.recht_q(recht, "meeting__"), pk__in=kennungen)
+    return set(auswahl.values_list("pk", flat=True))
 
 
 def _overdue_q():
@@ -112,6 +126,7 @@ class ResolutionRegisterView(SessionViewMixin, TemplateView):
 
     template_name = "session/neu/beschlussregister.html"
     permission_required = "beschluss.sehen"
+    im_bereich = LISTE
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -140,6 +155,14 @@ class ResolutionRegisterView(SessionViewMixin, TemplateView):
         result = params.get("result")
 
         items = list(qs.prefetch_related("forwardings")[:300])
+        sitzungen, umsetzung, uebergabe = (
+            mit_recht(self, items, recht)
+            for recht in ("sitzung.sehen", "beschluss.umsetzung_bearbeiten", "beschluss.auszug_uebergeben")
+        )
+        for item in items:
+            item.can_view_meeting = item.pk in sitzungen
+            item.can_track = item.pk in umsetzung and item.vote_result == "approved"
+            item.can_forward = item.pk in uebergabe
 
         context.update(
             {
@@ -156,9 +179,6 @@ class ResolutionRegisterView(SessionViewMixin, TemplateView):
                     for value, label in SessionAgendaItem._meta.get_field("vote_result").choices
                     if value in resolution_service.DECIDED_RESULTS
                 ],
-                "can_view_meetings": self.has_permission("sitzung.sehen"),
-                "can_track": self.has_permission("beschluss.umsetzung_bearbeiten"),
-                "can_forward": self.has_permission("beschluss.auszug_uebergeben"),
                 "filter_organization": org_id or "",
                 "filter_year": year or "",
                 "filter_result": result or "",
@@ -179,6 +199,7 @@ class ResolutionBatchView(SessionViewMixin, View):
     """
 
     permission_required = "edit_meetings"
+    im_bereich = AM_OBJEKT
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug, meeting_id):
@@ -204,6 +225,7 @@ class ResolutionMeetingPdfView(SessionViewMixin, TemplateView):
     """Alle Beschlussauszüge einer Sitzung in einem PDF, mit ``?format=word`` in einer Word-Datei (Issue #1902)."""
 
     permission_required = "beschluss.sehen"
+    im_bereich = AM_OBJEKT
 
     def get(self, request, *args, **kwargs):
         meeting = _get_meeting(self, self.kwargs["meeting_id"])
@@ -245,6 +267,7 @@ class ResolutionExtractPdfView(SessionViewMixin, TemplateView):
     """Beschlussauszug für einen einzelnen TOP: PDF, mit ``?format=word`` als Word-Datei (Issue #1902)."""
 
     permission_required = "beschluss.sehen"
+    im_bereich = AM_OBJEKT
 
     def get(self, request, *args, **kwargs):
         item = _get_item(self, self.kwargs["item_id"])
@@ -277,6 +300,7 @@ class ResolutionForwardingCreateView(SessionViewMixin, View):
     """Versand-/Übergabevermerk für einen Beschlussauszug dokumentieren."""
 
     permission_required = "beschluss.auszug_uebergeben"
+    im_bereich = AM_OBJEKT
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug, item_id):
@@ -305,6 +329,7 @@ class ResolutionTrackingUpdateView(SessionViewMixin, View):
     """
 
     permission_required = "beschluss.umsetzung_bearbeiten"
+    im_bereich = AM_OBJEKT
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug, item_id):
@@ -344,6 +369,7 @@ class ResolutionCsvExportView(SessionViewMixin, View):
     """CSV-Export des Beschlussregisters inkl. Umsetzungsstand (Issue #37)."""
 
     permission_required = "beschluss.sehen"
+    im_bereich = LISTE
     http_method_names = ["get"]
 
     def get(self, request, tenant_slug):

@@ -55,6 +55,7 @@ from apps.session.models import (
     SessionPaper,
     SessionTenant,
 )
+from apps.session.rechte.pruefung import als_zugriff
 from apps.session.visibility import meeting_q, paper_q
 
 from . import aenderungen
@@ -391,9 +392,12 @@ def darf_ablage_sehen(rechte: Collection[str]) -> bool:
 def akten_q(rechte: Collection[str]) -> Q:
     """Bedingung für die Akten, die diese Rechte zeigen (siehe Moduldokumentation)."""
     bedingung = Q(pk__in=[])
-    if VORLAGEN_SEHEN in rechte:
+    # Mit einem Geltungsbereich (Issue #773) die Akten der Vorlagen und Sitzungen darin: Die Filter grenzen ein.
+    # Gremienakten und Ordner gehören zu keinem Geltungsbereich; sie zeigt nur ein Recht im ganzen Mandanten.
+    irgendwo = als_zugriff(rechte).irgendwo_menge
+    if VORLAGEN_SEHEN in irgendwo:
         bedingung |= Q(art=AKTE_VORGANG) & paper_q(rechte, "paper__")
-    if SITZUNGEN_SEHEN in rechte:
+    if SITZUNGEN_SEHEN in irgendwo:
         bedingung |= Q(art=AKTE_SITZUNG) & meeting_q(rechte, "meeting__")
     if darf_ablage_sehen(rechte):
         bedingung |= Q(art__in=[AKTE_GREMIUM, AKTE_ORDNER])

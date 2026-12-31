@@ -32,7 +32,8 @@ from django.urls import reverse
 from django.utils import timezone
 
 from ..rechte.aemter import eigene_aemter, konten_der_aemter
-from ..rechte.rollen import hat_rolle_mit_recht
+from ..rechte.bereiche import AMT
+from ..rechte.pruefung import eigener_zugriff
 from . import delegation_service
 
 if TYPE_CHECKING:
@@ -104,10 +105,12 @@ def aemter(session_user: SessionUser) -> dict[Any, SessionUser | None]:
     """Ämter, für die diese Person handelt: die eigenen (``None``) und die vertretener Personen (die Person)."""
     ergebnis: dict[Any, SessionUser | None] = dict.fromkeys(eigene_aemter(session_user))
     for person in delegation_service.principals(session_user, delegation_service.SCOPE_WORKLIST):
-        if not hat_rolle_mit_recht(person, SEHEN_RECHT):
-            continue
+        # Nie mehr, als die vertretene Person selbst darf: mit Geltungsbereich nur ihre Ämter darin
+        zugriff = eigener_zugriff(person)
+        ueberall, im_bereich = zugriff.mandantenweit(SEHEN_RECHT), zugriff.kontext.kennungen(SEHEN_RECHT, AMT)
         for kennung in eigene_aemter(person):
-            ergebnis.setdefault(kennung, person)
+            if ueberall or str(kennung) in im_bereich:
+                ergebnis.setdefault(kennung, person)
     return ergebnis
 
 
@@ -249,23 +252,26 @@ def _ereignis(antrag: SessionApplication, nutzlast: dict[str, Any]) -> None:
 # =============================================================================
 
 
-def empfaenger(tenant_id: Any, amt_ids: Iterable[Any], *, ausser: SessionUser | None = None) -> list[str]:
-    """Adressen der Personen eines Amts, die Anträge sehen dürfen, und ihrer Vertretungen; ohne ``ausser``."""
+def empfaenger(antrag: SessionApplication, amt_ids: Iterable[Any], *, ausser: SessionUser | None = None) -> list[str]:
+    """Adressen der Personen eines Amts, die diesen Antrag sehen dürfen, und ihrer Vertretungen; ohne ``ausser``."""
     from ..models import SessionUser
 
     personen = [
         person
         for person in SessionUser.objects.filter(
-            konten_der_aemter(tenant_id, list(amt_ids)), tenant_id=tenant_id, is_active=True, user__is_active=True
+            konten_der_aemter(antrag.tenant_id, list(amt_ids)),
+            tenant_id=antrag.tenant_id,
+            is_active=True,
+            user__is_active=True,
         )
-        .select_related("user")
+        .select_related("user", "tenant")
         .prefetch_related("roles")
-        if hat_rolle_mit_recht(person, SEHEN_RECHT)
+        if eigener_zugriff(person).gilt_fuer(SEHEN_RECHT, antrag)
     ]
     alle = personen + [
         vertretung
         for vertretung, _ in delegation_service.notification_deputies(personen)
-        if hat_rolle_mit_recht(vertretung, SEHEN_RECHT)
+        if eigener_zugriff(vertretung).gilt_fuer(SEHEN_RECHT, antrag)
     ]
     return sorted({p.user.email for p in alle if p.user.email and (ausser is None or p.pk != ausser.pk)})
 
@@ -294,9 +300,7 @@ def _senden(antrag: SessionApplication, an: list[str], betreff: str, satz: str) 
 def _nach_commit(antrag: SessionApplication, amt_ids: list[Any], betreff: str, satz: str, von: Any) -> None:
     if not amt_ids:
         return
-    transaction.on_commit(
-        lambda: _senden(antrag, empfaenger(antrag.tenant_id, amt_ids, ausser=von), betreff, satz), robust=True
-    )
+    transaction.on_commit(lambda: _senden(antrag, empfaenger(antrag, amt_ids, ausser=von), betreff, satz), robust=True)
 
 
 def federfuehrung_mitteilen(antrag: SessionApplication, von: SessionUser | None) -> None:

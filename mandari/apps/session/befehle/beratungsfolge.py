@@ -67,7 +67,7 @@ HINWEIS: Final = frozenset({"schon-terminiert", "letzte-station"})
 WARNUNG: Final = frozenset({"zielsitzung-fehlt"})
 
 
-@befehl(ANLEGEN, recht=PLANEN)
+@befehl(ANLEGEN, recht=PLANEN, im_bereich=True)
 def anlegen(kontext: Kontext) -> HandlerResult:
     """Station am Ende der Beratungsfolge anlegen; Entscheidungs-Stationen sind standardmäßig entscheidend (OParl)."""
     inhalt = kontext.inhalt
@@ -94,7 +94,7 @@ def anlegen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(station, order=station.order)
 
 
-@befehl(AENDERN, recht=PLANEN)
+@befehl(AENDERN, recht=PLANEN, im_bereich=True)
 def aendern(kontext: Kontext) -> HandlerResult:
     """
     Rolle, Zielsitzung, Entscheidungsbefugnis und Ergebnis (nur Stationen ohne TOP) ändern; nur die genannten Felder.
@@ -152,7 +152,7 @@ def aendern(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(station, order=station.order)
 
 
-@befehl(LOESCHEN, recht=PLANEN)
+@befehl(LOESCHEN, recht=PLANEN, im_bereich=True)
 def loeschen(kontext: Kontext) -> HandlerResult:
     """Station entfernen (ein schon angelegter TOP bleibt) und die Lücke in der Reihenfolge schließen."""
     station = _station(kontext, kontext.inhalt["consultation"], sperren=True)
@@ -169,7 +169,7 @@ def loeschen(kontext: Kontext) -> HandlerResult:
     return quittung
 
 
-@befehl(VERSCHIEBEN, recht=PLANEN)
+@befehl(VERSCHIEBEN, recht=PLANEN, im_bereich=True)
 def verschieben(kontext: Kontext) -> HandlerResult:
     """Station mit der davor bzw. danach tauschen; am Anfang bzw. Ende bleibt alles, wie es ist."""
     station = _station(kontext, kontext.inhalt["consultation"], sperren=True)
@@ -189,14 +189,14 @@ def verschieben(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(station, order=station.order, moved=True)
 
 
-@befehl(TERMINIEREN, recht="vorlage.terminieren")
+@befehl(TERMINIEREN, recht="vorlage.terminieren", im_bereich=True)
 def terminieren(kontext: Kontext) -> HandlerResult:
     """Station terminieren: TOP auf der Zielsitzung anlegen; ohne Zielsitzung die aus ``meeting``."""
     station = _station(kontext, kontext.inhalt["consultation"])
     return _terminieren(kontext, station, kontext.inhalt.get("meeting"))
 
 
-@befehl(WEITERLEITEN, recht="vorlage.terminieren")
+@befehl(WEITERLEITEN, recht="vorlage.terminieren", im_bereich=True)
 def weiterleiten(kontext: Kontext) -> HandlerResult:
     """Nach dem Ergebnis dieser Station die nächste terminieren; sie braucht eine Zielsitzung."""
     station = _station(kontext, kontext.inhalt["consultation"])

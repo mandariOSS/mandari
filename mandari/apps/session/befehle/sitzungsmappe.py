@@ -27,7 +27,7 @@ KEINE_MAPPE: Final = "Fehlende Berechtigung für die Sitzungsmappe"
 NICHT_ABRUFBAR: Final = "Diese Fassung ist für Sie nicht abrufbar"
 
 
-@befehl(ANFORDERN, recht="view_meetings")
+@befehl(ANFORDERN, recht="view_meetings", im_bereich=True)
 def anfordern(kontext: Kontext) -> HandlerResult:
     """Fassung der Sitzungsmappe anfordern (öffentliche oder nichtöffentliche)."""
     sichtbar = SessionMeeting.objects.filter(meeting_q(kontext.rechte)).select_related(

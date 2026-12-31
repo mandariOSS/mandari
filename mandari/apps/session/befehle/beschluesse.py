@@ -63,7 +63,7 @@ def _top(kontext: Kontext, *, sperren: bool = False) -> SessionAgendaItem:
     return top
 
 
-@befehl(NUMMERN_VERGEBEN, recht=RECHT)
+@befehl(NUMMERN_VERGEBEN, recht=RECHT, im_bereich=True)
 def nummern_vergeben(kontext: Kontext) -> HandlerResult:
     """Beschlussnummern für alle gefassten Beschlüsse einer Sitzung; das Prüfprotokoll schreiben die Signale."""
     sichtbar = SessionMeeting.objects.all().visible_to(kontext.rechte).select_related("organization", "tenant")
@@ -72,7 +72,7 @@ def nummern_vergeben(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(sitzung, vergeben=vergeben)
 
 
-@befehl(UEBERGABE, recht="beschluss.auszug_uebergeben")
+@befehl(UEBERGABE, recht="beschluss.auszug_uebergeben", im_bereich=True)
 def uebergabe_vermerken(kontext: Kontext) -> HandlerResult:
     """Übergabe eines Beschlussauszugs dokumentieren (wer, wann, an wen, auf welchem Weg)."""
     inhalt = kontext.inhalt
@@ -103,7 +103,7 @@ def uebergabe_vermerken(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(uebergabe, top=str(top.pk))
 
 
-@befehl(BESCHLUSSKONTROLLE, recht="beschluss.umsetzung_bearbeiten")
+@befehl(BESCHLUSSKONTROLLE, recht="beschluss.umsetzung_bearbeiten", im_bereich=True)
 def beschlusskontrolle(kontext: Kontext) -> HandlerResult:
     """Umsetzungsstand, Zuständigkeit, Frist und Vermerke eines angenommenen Beschlusses; nur genannte Felder."""
     inhalt = kontext.inhalt

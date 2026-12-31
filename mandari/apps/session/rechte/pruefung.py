@@ -14,8 +14,12 @@ Beide lesen nur den :class:`Zugriff`, der einmal je Anfrage entsteht (:func:`zug
 
 **Als Menge** enthält ein ``Zugriff`` die mandantenweiten, unbefristeten Rechte der Person (``SessionPermissionChecker``:
 eigene Rollen und Vertretungen), als Kennungen des Katalogs und als bisherige Rechtenamen, deren Leitrecht darunter
-ist. Prüfstellen fragen ``"sitzung.laden" in rechte`` oder noch mit einem bisherigen Namen; befristete Zuweisungen und
-Zuweisungen mit Geltungsbereich gewähren auf diesem Weg nichts.
+ist. Prüfstellen fragen ``"sitzung.laden" in rechte`` oder noch mit einem bisherigen Namen. Befristete Zuweisungen für
+den ganzen Mandanten zählen dazu, solange sie gelten; Zuweisungen mit Geltungsbereich gewähren auf diesem Weg nichts.
+
+**Am Objekt** (:meth:`Zugriff.an`) kommen die Rechte dazu, die an einer bestimmten Vorlage, Sitzung, einem Umlauf oder
+Antrag über einen Geltungsbereich gelten. Seiten (``SessionPermissionMixin.bezug``) und Befehle (``Kontext.bezug``)
+verorten ihren Zugriff, sobald sie das Objekt geladen haben; danach fragen dieselben Prüfstellen dieselbe Menge.
 
 **Regel.** Mandantenweit gelten die Rechte aus den bisherigen Namen und aus befristeten mandantenweiten Zuweisungen;
 mit Geltungsbereich gelten Rechte nur bei eingeschaltetem Schalter des Mandanten. Ein Objekt liegt in einem
@@ -70,12 +74,19 @@ SITZUNG_NOE: Final = ("sitzung.noe_sehen", "sitzung.sehen")
 VORLAGE_NOE: Final = ("vorlage.noe_sehen", "vorlage.sehen")
 #: Rechte, die nichtöffentliche Inhalte einer Sitzung zeigen (die Niederschrift folgt der Sitzung)
 SITZUNG_NOE_RECHTE: Final = frozenset({"sitzung.noe_sehen", "niederschrift.noe_sehen"})
+#: Anträge und Anfragen: ein Grundrecht, keine Stufe
+ANTRAG_SEHEN: Final = "antrag.sehen"
+#: Stationsrecht: gilt auch am Amt der Station (Issue #773, ADR „Rechte mit Geltungsbereich“)
+MITZEICHNEN: Final = "vorlage.mitzeichnen"
+#: Leserechte, die auch am Vorgang gelten, zu dem ein Amt im Geltungsbereich eine Station hat (Mitzeichnung,
+#: Stellungnahme im Geschäftsgang) – sonst sähe die mitzeichnende Person nicht, worüber sie entscheidet
+STATION_LESEN: Final = frozenset({*VORLAGE_NOE, ANTRAG_SEHEN})
 #: Arten von Geltungsbereichen, die Objekte einer Objektart tragen (:func:`geltungsbereiche`); Zuweisungen für andere
 #: Arten (etwa „Sitzungen bearbeiten“ für ein Amt) wirken an keinem Objekt und zählen deshalb auch ohne Objekt nicht
 BEREICHSARTEN: Final[dict[str, frozenset[str]]] = {
     **{art: frozenset({GREMIUM}) for art in ("sitzung", "tagesordnung", "niederschrift", "beschluss", "umlauf")},
     "vorlage": frozenset({KOERPERSCHAFT, AMT}),
-    "antrag": frozenset({GREMIUM}),
+    "antrag": frozenset({GREMIUM, AMT}),
 }
 #: Objektarten je Bereich der Oberfläche; ein Recht darin, das mehr als Lesen erlaubt, schließt das Mandat aus (#761).
 #: Mitzeichnen hängt an der Station einer Vorlage und kommt mit „Vorlagen sehen“; es ändert die Vorlage nicht.
@@ -120,9 +131,17 @@ def sitzungen_der_gremien_q(gremien: Collection[str], prefix: str = "") -> Q | N
 
 
 def vorlagen_der_bereiche_q(
-    koerperschaften: Collection[str], aemter: Collection[str], gremien: Collection[str], prefix: str = ""
+    koerperschaften: Collection[str],
+    aemter: Collection[str],
+    gremien: Collection[str],
+    prefix: str = "",
+    *,
+    stationen: Collection[str] = (),
 ) -> Q | None:
-    """Vorlagen dieser Körperschaften, federführenden Ämter oder mit Beratung in diesen Gremien; ``None`` ohne Bereich."""
+    """
+    Vorlagen dieser Körperschaften, federführenden Ämter, mit Beratung in diesen Gremien oder mit einer
+    Mitzeichnungsstation dieser Ämter (``stationen``); ``None`` ohne Bereich.
+    """
     teile: list[Q] = []
     if koerperschaften:
         teile.append(Q(**{f"{prefix}body_id__in": sorted(koerperschaften)}))
@@ -133,6 +152,31 @@ def vorlagen_der_bereiche_q(
 
         beratungen = SessionConsultation.objects.filter(organization_id__in=sorted(gremien))
         teile.append(Q(**{f"{prefix}pk__in": beratungen.values("paper_id")}))
+    if stationen:
+        from apps.session.models import SessionCosignature
+
+        mitzeichnungen = SessionCosignature.objects.filter(department_id__in=sorted(stationen))
+        teile.append(Q(**{f"{prefix}pk__in": mitzeichnungen.values("paper_id")}))
+    return _oder(teile)
+
+
+def antraege_der_bereiche_q(
+    gremien: Collection[str], aemter: Collection[str], prefix: str = "", *, stationen: Collection[str] = ()
+) -> Q | None:
+    """
+    Anträge an diese Gremien, unter Federführung dieser Ämter oder mit einer Station dieser Ämter im Geschäftsgang
+    (``stationen``); ``None`` ohne Bereich.
+    """
+    teile: list[Q] = []
+    if gremien:
+        teile.append(Q(**{f"{prefix}target_organization_id__in": sorted(gremien)}))
+    if aemter:
+        teile.append(Q(**{f"{prefix}lead_department_id__in": sorted(aemter)}))
+    if stationen:
+        from apps.session.models import SessionApplicationStation
+
+        beteiligt = SessionApplicationStation.objects.filter(department_id__in=sorted(stationen))
+        teile.append(Q(**{f"{prefix}pk__in": beteiligt.values("application_id")}))
     return _oder(teile)
 
 
@@ -153,6 +197,9 @@ class Zugriff(frozenset[str]):
     kreis: Kreis
     #: Stichtag; ``None`` heißt heute
     tag: date | None
+    #: Objekte, an denen dieser Zugriff verortet ist (:meth:`an`), und der Zugriff ohne sie
+    bezuege: tuple[Any, ...]
+    _basis: Zugriff | None
 
     def __new__(
         cls,
@@ -177,7 +224,66 @@ class Zugriff(frozenset[str]):
         zugriff.session_user = session_user
         zugriff.kreis = Kreis(session_user, tag)
         zugriff.tag = tag
+        zugriff.bezuege = ()
+        zugriff._basis = None
         return zugriff
+
+    def an(self, objekt: Any) -> Zugriff:
+        """
+        Derselbe Zugriff, verortet an einem Objekt: Zur Menge kommen die Rechte, die an ihm über einen Geltungsbereich
+        gelten, mit ihren bisherigen Namen. Kontext und Listenfilter bleiben unverändert.
+
+        Jede Objektart hat eigene Rechte: An einer Vorlage kommen nur Rechte an Vorlagen dazu, an einer Sitzung nur
+        Rechte an Sitzung, Tagesordnung, Niederschrift und Beschluss. Nacheinander an mehreren Objekten derselben Art
+        verortet, bleiben nur Rechte, die an allen gelten. Objekte ohne Geltungsbereich ändern nichts.
+        """
+        if not self.kontext.bereiche:
+            return self
+        bezug = bezugsobjekt(objekt)
+        if bezug is None:
+            return self
+        basis = self._basis or self
+        arten = BEZUGSARTEN[type(bezug).__name__]
+        # Objektarten, für die schon ein Objekt verortet ist: Dort bleibt nur, was bisher galt
+        bekannt = frozenset().union(*(BEZUGSARTEN[type(b).__name__] for b in self.bezuege))
+        dazu = {
+            recht
+            for recht in self.kontext.bereiche
+            if (
+                (recht in self or art not in bekannt) and basis.gilt_fuer(recht, bezug)
+                if (art := recht.split(".", 1)[0]) in arten
+                else recht in self
+            )
+        }
+        verortet = Zugriff(set(basis) | dazu, kontext=self.kontext, session_user=self.session_user, tag=self.tag)
+        # Nur die Menge ist verortet: Die Listenfilter lesen weiter, was mandantenweit und was im Bereich gilt
+        verortet.kontext = self.kontext
+        verortet.kreis = self.kreis
+        verortet.bezuege = (*self.bezuege, bezug)
+        verortet._basis = basis
+        return verortet
+
+    @cached_property
+    def irgendwo_menge(self) -> frozenset[str]:
+        """
+        Rechte, die mandantenweit oder in mindestens einem Geltungsbereich gelten, mit ihren bisherigen Namen: für den
+        Zugang zu Seiten, die ihre Listen filtern oder den Zugriff verorten, und für die Navigation. Nie für die
+        Entscheidung an einem Objekt.
+        """
+        dazu = {recht for recht in self.kontext.bereiche if self._im_bereich(recht)}
+        return frozenset(self) | dazu | katalog.haekchen_aus_rechten(dazu) if dazu else frozenset(self)
+
+    def moeglich(self, recht: str) -> bool:
+        """
+        Gilt das Recht hier, oder ist die Frage noch offen? Offen ist sie für Rechte einer Objektart, für die noch kein
+        Objekt verortet ist (am Antrag das Recht, daraus eine Vorlage anzulegen): Dann genügt ein Geltungsbereich, und
+        der Befehl entscheidet am neuen Objekt.
+        """
+        if recht in self:
+            return True
+        art = katalog.LEITRECHTE.get(recht, recht).split(".", 1)[0]
+        bekannt = frozenset().union(*(BEZUGSARTEN[type(b).__name__] for b in self.bezuege))
+        return art not in bekannt and recht in self.irgendwo_menge
 
     # -- Rechte und Geltungsbereiche -----------------------------------------------------------------------------
 
@@ -205,8 +311,26 @@ class Zugriff(frozenset[str]):
         """
         if self.mandantenweit(recht):
             return True
+        if type(objekt).__name__ == "SessionCosignature":
+            if recht == MITZEICHNEN and self.kontext.gilt_in(recht, [bereich(AMT, objekt.department_id)]):
+                return True
+            objekt = objekt.paper
         arten = BEREICHSARTEN.get(recht.split(".", 1)[0], frozenset())
-        return self.kontext.gilt_in(recht, [b for b in geltungsbereiche(objekt) if b.art in arten])
+        bereiche = geltungsbereiche(objekt)
+        if self.kontext.gilt_in(recht, [b for b in bereiche if b.art in arten]):
+            return True
+        return recht in STATION_LESEN and self._an_station(objekt, self.kontext.kennungen(recht, AMT))
+
+    def _an_station(self, objekt: Any, aemter: Collection[str]) -> bool:
+        """Hat eines der Ämter eine Station an dieser Vorlage (Mitzeichnung) oder diesem Antrag (Stellungnahme)?"""
+        if not aemter:
+            return False
+        name = type(objekt).__name__
+        if name == "SessionPaper":
+            return bool(objekt.cosignatures.filter(department_id__in=sorted(aemter)).exists())
+        if name == "SessionApplication":
+            return bool(objekt.stations.filter(department_id__in=sorted(aemter)).exists())
+        return False
 
     def _noe_kennungen(self, rechte: tuple[str, str], art: str) -> frozenset[str]:
         """Kennungen der Bereiche einer Art, in denen das NÖ-Recht mit Geltungsbereich gilt und dort das Grundrecht."""
@@ -274,6 +398,45 @@ class Zugriff(frozenset[str]):
 
     # -- Listenfilter --------------------------------------------------------------------------------------------
 
+    def recht_q(self, recht: str, prefix: str = "") -> Q:
+        """
+        Objekte, an denen ``recht`` gilt: alle mit dem Recht im ganzen Mandanten, sonst die in den Geltungsbereichen,
+        ohne das Recht keines. Je Objektart des Rechts über Vorlagen, Sitzungen, Umlaufverfahren oder Anträge; dazu
+        gehört immer der Listenfilter für Nichtöffentliches (``visible_to``).
+        """
+        if self.mandantenweit(recht):
+            return Q()
+        art = recht.split(".", 1)[0]
+        kennungen = self.kontext.kennungen
+        if art == "vorlage":
+            teile = vorlagen_der_bereiche_q(kennungen(recht, KOERPERSCHAFT), kennungen(recht, AMT), (), prefix)
+            return teile or _leer(prefix)
+        gremien = kennungen(recht, GREMIUM)
+        if art in _SITZUNGSARTEN - {"umlauf"}:
+            return sitzungen_der_gremien_q(gremien, prefix) or _leer(prefix)
+        if art == "umlauf" and gremien:
+            return Q(**{f"{prefix}organization_id__in": sorted(gremien)})
+        if art == "antrag":
+            return antraege_der_bereiche_q(gremien, kennungen(recht, AMT), prefix) or _leer(prefix)
+        return _leer(prefix)
+
+    def mitzeichnen_q(self, prefix: str = "") -> Q:
+        """Mitzeichnungsstationen, an denen „mitzeichnen“ gilt: am Amt der Station oder an ihrer Vorlage."""
+        if self.mandantenweit(MITZEICHNEN):
+            return Q()
+        am_amt = Q(**{f"{prefix}department_id__in": sorted(self.kontext.kennungen(MITZEICHNEN, AMT))})
+        return am_amt | self.recht_q(MITZEICHNEN, f"{prefix}paper__")
+
+    def antrag_q(self, prefix: str = "") -> Q:
+        """
+        Anträge und Anfragen: mit „Anträge sehen“ im ganzen Mandanten alle; nur mit Geltungsbereich die an seine
+        Gremien, unter Federführung seiner Ämter und mit einer Station seiner Ämter im Geschäftsgang.
+        """
+        if not self.nur_im_bereich(ANTRAG_SEHEN):
+            return Q()
+        gremien, aemter = (self.kontext.kennungen(ANTRAG_SEHEN, art) for art in (GREMIUM, AMT))
+        return antraege_der_bereiche_q(gremien, aemter, prefix, stationen=aemter) or _leer(prefix)
+
     def _sitzung_grund_q(self, prefix: str) -> Q | None:
         """Sitzungen im Geltungsbereich von ``sitzung.sehen``; ``None`` = keine Einschränkung (siehe Moduldoku)."""
         if not self.nur_im_bereich(SITZUNG_NOE[1]):
@@ -286,8 +449,10 @@ class Zugriff(frozenset[str]):
         recht = VORLAGE_NOE[1]
         if not self.nur_im_bereich(recht):
             return None
-        kennungen = self.kontext.kennungen
-        teile = vorlagen_der_bereiche_q(kennungen(recht, KOERPERSCHAFT), kennungen(recht, AMT), (), prefix)
+        aemter = self.kontext.kennungen(recht, AMT)
+        teile = vorlagen_der_bereiche_q(
+            self.kontext.kennungen(recht, KOERPERSCHAFT), aemter, (), prefix, stationen=aemter
+        )
         return teile or _leer(prefix)
 
     def _sitzung_noe_q(self, prefix: str, oeffentlich: Q) -> Q | None:
@@ -301,7 +466,8 @@ class Zugriff(frozenset[str]):
         """Ö/NÖ-Teil für Vorlagen: ``oeffentlich`` oder Vorlage mit sichtbarem Nichtöffentlichen; ``None`` = alle."""
         if self.alle_noe_vorlagen:
             return None
-        bereich_q = vorlagen_der_bereiche_q(self.vorlage_koerperschaften, self.vorlage_aemter, (), prefix)
+        aemter = self.vorlage_aemter
+        bereich_q = vorlagen_der_bereiche_q(self.vorlage_koerperschaften, aemter, (), prefix, stationen=aemter)
         return _oder(q for q in (oeffentlich, bereich_q, self._mandat_vorlagen.vorlage_q(prefix)) if q is not None)
 
     def sitzung_q(self, prefix: str = "") -> Q:
@@ -405,10 +571,11 @@ class Zugriff(frozenset[str]):
                 self._sitzung_grund_q(sitzung), self._sitzung_noe_q(sitzung, sitzung_oe)
             )
             teile += [an_top, an_sitzung, self._eingefroren_q(cond)]
-        if self.mandantenweit("antrag.sehen"):
-            teile.append(
-                cond(paper__isnull=True, agenda_item__isnull=True, meeting__isnull=True, application__isnull=False)
+        if self.irgendwo(ANTRAG_SEHEN):
+            am_antrag = cond(
+                paper__isnull=True, agenda_item__isnull=True, meeting__isnull=True, application__isnull=False
             )
+            teile.append(am_antrag & self.antrag_q(f"{prefix}application__"))
         sichtbar = _oder(teile)
         return _leer(prefix) if sichtbar is None else sichtbar & self.kreis.anlage_q(prefix)
 
@@ -480,6 +647,8 @@ class Zugriff(frozenset[str]):
         if self.alle_noe_vorlagen:
             return True
         if str(paper.body_id) in self.vorlage_koerperschaften or str(paper.lead_department_id) in self.vorlage_aemter:
+            return True
+        if self._an_station(paper, self.vorlage_aemter):
             return True
         return self._mandat_vorlagen.sieht_vorlage(paper)
 
@@ -576,7 +745,7 @@ class Zugriff(frozenset[str]):
         eltern = file_parent(session_file)
         if is_application_file(session_file):
             # Anträge sind intern: sichtbar nur mit dem Recht, Anträge zu sehen (#584), gleich ob öffentlich markiert
-            return self.mandantenweit("antrag.sehen")
+            return self.gilt_fuer(ANTRAG_SEHEN, session_file.application)
         if eltern is None and getattr(session_file, "erzeugt_aus", None):
             # Eingefrorenes Dokument, dessen Sitzung es nicht mehr gibt: wie in ``anlage_q`` für niemanden
             return False
@@ -623,7 +792,22 @@ def zugriff_fuer(session_user: Any, *, rechtenamen: Collection[str] | None = Non
         return Zugriff()
     if rechtenamen is None:
         rechtenamen = SessionPermissionChecker(session_user).permissions
-    return Zugriff(rechtenamen, kontext=zugriffskontext(session_user, tag=tag), session_user=session_user, tag=tag)
+    kontext = zugriffskontext(session_user, tag=tag)
+    # Befristete Zuweisungen für den ganzen Mandanten gelten wie eine Rolle, solange sie wirken
+    namen = {*rechtenamen, *kontext.mandantenweit}
+    return Zugriff(namen, kontext=kontext, session_user=session_user, tag=tag)
+
+
+def eigener_zugriff(session_user: Any, *, tag: date | None = None) -> Zugriff:
+    """
+    Zugriff nur aus den eigenen Rollen und Zuweisungen, ohne Vertretungen: für Empfänger von Mails, für das
+    Vier-Augen-Prinzip und für die Frage, was eine vertretene Person selbst darf (keine Kettenvertretung).
+    """
+    from apps.session.permissions import role_permissions
+
+    if not session_user:
+        return Zugriff()
+    return zugriff_fuer(session_user, rechtenamen=role_permissions(session_user), tag=tag)
 
 
 def als_zugriff(rechte: Collection[str]) -> Zugriff:
@@ -636,6 +820,55 @@ def als_zugriff(rechte: Collection[str]) -> Zugriff:
 # =============================================================================
 
 
+#: Objekte mit eigenem Geltungsbereich und die Objektarten der Rechte, die an ihnen gelten
+BEZUGSARTEN: Final[dict[str, frozenset[str]]] = {
+    "SessionPaper": frozenset({"vorlage"}),
+    # Station: das Mitzeichnen gilt auch an ihrem Amt, alles andere an der Vorlage (``Zugriff.gilt_fuer``)
+    "SessionCosignature": frozenset({"vorlage"}),
+    "SessionMeeting": frozenset({"sitzung", "tagesordnung", "niederschrift", "beschluss"}),
+    "SessionCircularResolution": frozenset({"umlauf"}),
+    "SessionApplication": frozenset({"antrag"}),
+}
+#: Weg von abhängigen Objekten zu ihrem Bezugsobjekt, auch über mehrere Schritte (Empfänger → Versand → Sitzung)
+_BEZUGSWEGE: Final[dict[str, str]] = {
+    "SessionAgendaItem": "meeting",
+    "SessionApplicationProgress": "application",
+    "SessionApplicationStation": "application",
+    "SessionAttendance": "meeting",
+    "SessionAttendanceDisruption": "attendance",
+    "SessionCircularVote": "circular",
+    "SessionConsultation": "paper",
+    "SessionInvitationDispatch": "meeting",
+    "SessionInvitationRecipient": "dispatch",
+    "SessionMeetingPackage": "meeting",
+    "SessionNiederschriftVorschlag": "meeting",
+    "SessionPaperVersion": "paper",
+    "SessionProtocol": "meeting",
+    "SessionProtocolCorrection": "protocol",
+    "SessionResolutionForwarding": "agenda_item",
+    "SessionVote": "agenda_item",
+}
+
+
+def bezugsobjekt(objekt: Any) -> Any:
+    """
+    Vorlage, Sitzung, Umlaufverfahren oder Antrag, nach denen sich der Geltungsbereich eines Objekts richtet; ``None``
+    für Objekte ohne Geltungsbereich (Personen, Gremien, Einstellungen).
+    """
+    name = type(objekt).__name__
+    if name in BEZUGSARTEN:
+        return objekt
+    if name in _BEZUGSWEGE:
+        eltern = getattr(objekt, _BEZUGSWEGE[name])
+        return bezugsobjekt(eltern) if eltern is not None else None
+    if name == "SessionFile":
+        from apps.session.services.file_service import file_parent
+
+        eltern = file_parent(objekt)
+        return bezugsobjekt(eltern) if eltern is not None else None
+    return None
+
+
 def geltungsbereiche(objekt: Any, *, lesen: bool = False) -> list[kern.Bereich]:
     """
     Geltungsbereiche eines Objekts (ADR „Rechte mit Geltungsbereich“).
@@ -643,7 +876,8 @@ def geltungsbereiche(objekt: Any, *, lesen: bool = False) -> list[kern.Bereich]:
     Sitzung, TOP und Niederschrift: die beteiligten Gremien (die Körperschaft erfasst der Bereichsbaum). Umlaufverfahren:
     sein Gremium. Vorlage: ihre Körperschaft, das federführende Amt und mit ``lesen`` die Gremien der Beratungsfolge
     (nur für die lesende Sicht der Schnittstelle; Oberfläche und Befehle fragen ohne ``lesen``). Antrag: das
-    Zielgremium. Anlage: die ihres Elternobjekts. Andere Objekte haben keinen; für sie wirken nur mandantenweite Rechte.
+    Zielgremium und das federführende Amt. Stationen (Mitzeichnung, Geschäftsgang) ergänzt :meth:`Zugriff.gilt_fuer`
+    nur für die Leserechte und das Mitzeichnen. Anlage: die ihres Elternobjekts. Andere Objekte haben keinen; für sie wirken nur mandantenweite Rechte.
     """
     name = type(objekt).__name__
     if name == "SessionMeeting":
@@ -657,9 +891,13 @@ def geltungsbereiche(objekt: Any, *, lesen: bool = False) -> list[kern.Bereich]:
         if lesen:
             bereiche += [bereich(GREMIUM, c.organization_id) for c in objekt.consultations.all() if c.organization_id]
         return bereiche
-    if name in ("SessionApplication", "SessionCircularResolution"):
-        kennung = objekt.target_organization_id if name == "SessionApplication" else objekt.organization_id
-        return [bereich(GREMIUM, kennung)] if kennung else []
+    if name == "SessionApplication":
+        bereiche = [bereich(GREMIUM, objekt.target_organization_id)] if objekt.target_organization_id else []
+        if objekt.lead_department_id:
+            bereiche.append(bereich(AMT, objekt.lead_department_id))
+        return bereiche
+    if name == "SessionCircularResolution":
+        return [bereich(GREMIUM, objekt.organization_id)] if objekt.organization_id else []
     if name == "SessionFile":
         from apps.session.services.file_service import file_parent
 

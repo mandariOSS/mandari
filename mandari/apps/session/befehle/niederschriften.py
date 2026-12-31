@@ -125,14 +125,14 @@ def _niederschrift(sitzung: SessionMeeting) -> SessionProtocol:
 # =============================================================================
 
 
-@befehl(ANLEGEN, recht=ANLEGEN_RECHT)
+@befehl(ANLEGEN, recht=ANLEGEN_RECHT, im_bereich=True)
 def anlegen(kontext: Kontext) -> HandlerResult:
     """Niederschrift anlegen; eine vorhandene bleibt unverändert."""
     protokoll, neu = protocol_service.get_or_create_protocol(_sitzung(kontext), created_by=kontext.session_user)
     return kontext.quittung(protokoll, angelegt=neu)
 
 
-@befehl(BEARBEITEN, recht=BEARBEITEN_RECHT)
+@befehl(BEARBEITEN, recht=BEARBEITEN_RECHT, im_bereich=True)
 def bearbeiten(kontext: Kontext) -> HandlerResult:
     """
     Allgemeiner Teil, Unterschriften und TOPs in einer Transaktion unter der Sperre von Sitzung und Niederschrift.
@@ -305,32 +305,32 @@ def _schritt(kontext: Kontext, action: str, daten: Mapping[str, Any]) -> Handler
     )
 
 
-@befehl(ZUR_PRUEFUNG, recht=BEARBEITEN_RECHT)
+@befehl(ZUR_PRUEFUNG, recht=BEARBEITEN_RECHT, im_bereich=True)
 def zur_pruefung(kontext: Kontext) -> HandlerResult:
     """Entwurf zur Prüfung geben."""
     return _schritt(kontext, "submit", {})
 
 
-@befehl(ZURUECKWEISEN, recht=GENEHMIGEN_RECHT)
+@befehl(ZURUECKWEISEN, recht=GENEHMIGEN_RECHT, im_bereich=True)
 def zurueckweisen(kontext: Kontext) -> HandlerResult:
     """Prüfung zurück in den Entwurf, mit Anmerkung im Prüfprotokoll."""
     return _schritt(kontext, "reject", {"comment": kontext.inhalt.get("comment", "")})
 
 
-@befehl(GENEHMIGEN, recht=GENEHMIGEN_RECHT)
+@befehl(GENEHMIGEN, recht=GENEHMIGEN_RECHT, im_bereich=True)
 def genehmigen(kontext: Kontext) -> HandlerResult:
     """Niederschrift genehmigen, mit Genehmigungsvermerk und TOP bzw. Folgesitzung."""
     daten = {name: kontext.inhalt.get(name, "") for name in ("approval_item", "approval_meeting", "approval_note")}
     return _schritt(kontext, "approve", daten)
 
 
-@befehl(VEROEFFENTLICHEN, recht="niederschrift.veroeffentlichen")
+@befehl(VEROEFFENTLICHEN, recht="niederschrift.veroeffentlichen", im_bereich=True)
 def veroeffentlichen(kontext: Kontext) -> HandlerResult:
     """Öffentliche Fassung über OParl und Bürgerportal veröffentlichen."""
     return _schritt(kontext, "publish", {})
 
 
-@befehl(ZURUECKNEHMEN, recht="niederschrift.veroeffentlichen")
+@befehl(ZURUECKNEHMEN, recht="niederschrift.veroeffentlichen", im_bereich=True)
 def zuruecknehmen(kontext: Kontext) -> HandlerResult:
     """Veröffentlichung zurücknehmen; die Niederschrift bleibt genehmigt."""
     return _schritt(kontext, "unpublish", {})
@@ -341,7 +341,7 @@ def zuruecknehmen(kontext: Kontext) -> HandlerResult:
 # =============================================================================
 
 
-@befehl(BERICHTIGEN, recht="niederschrift.berichtigen")
+@befehl(BERICHTIGEN, recht="niederschrift.berichtigen", im_bereich=True)
 def berichtigen(kontext: Kontext) -> HandlerResult:
     """Berichtigung beantragen; ohne Vier-Augen-Prinzip sofort wirksam."""
     inhalt = kontext.inhalt
@@ -412,7 +412,7 @@ def _berichtigung(kontext: Kontext) -> SessionProtocolCorrection:
     return berichtigung
 
 
-@befehl(BERICHTIGUNG_BESTAETIGEN, recht="niederschrift.berichtigen")
+@befehl(BERICHTIGUNG_BESTAETIGEN, recht="niederschrift.berichtigen", im_bereich=True)
 def berichtigung_bestaetigen(kontext: Kontext) -> HandlerResult:
     """Beantragte Berichtigung bestätigen und wirksam werden lassen (Vier-Augen-Prinzip)."""
     berichtigung = _berichtigung(kontext)
@@ -427,7 +427,7 @@ def berichtigung_bestaetigen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(berichtigung, status=berichtigung.status)
 
 
-@befehl(BERICHTIGUNG_ABLEHNEN, recht="niederschrift.berichtigen")
+@befehl(BERICHTIGUNG_ABLEHNEN, recht="niederschrift.berichtigen", im_bereich=True)
 def berichtigung_ablehnen(kontext: Kontext) -> HandlerResult:
     """Beantragte Berichtigung ablehnen, auch durch die antragstellende Person (Rückzug)."""
     berichtigung = _berichtigung(kontext)

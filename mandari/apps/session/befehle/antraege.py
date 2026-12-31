@@ -57,7 +57,7 @@ ZUWEISEN_OHNE_RECHT: Final = "Gremien und Amt eines Antrags festlegen darf nur, 
 GREMIUM_UNBEKANNT: Final = "Das gewählte Gremium gibt es in diesem Mandanten nicht, oder es ist nicht aktiv."
 
 
-@befehl(BEARBEITEN, recht=RECHT)
+@befehl(BEARBEITEN, recht=RECHT, im_bereich=True)
 def bearbeiten(kontext: Kontext) -> HandlerResult:
     """Status, Zuständigkeiten, Fristen und Bearbeitungsnotizen; nur die genannten Felder ändern sich."""
     inhalt = kontext.inhalt
@@ -155,7 +155,7 @@ def _einreichendes_gremium(kontext: Kontext, antrag: SessionApplication, kennung
     return gremium
 
 
-@befehl(UMWANDELN, recht=RECHTE_UMWANDELN)
+@befehl(UMWANDELN, recht=RECHTE_UMWANDELN, im_bereich=True)
 def umwandeln(kontext: Kontext) -> HandlerResult:
     """Antrag in eine Vorlage im Entwurf umwandeln; ein schon umgewandelter Antrag liefert seine Vorlage."""
     inhalt = kontext.inhalt

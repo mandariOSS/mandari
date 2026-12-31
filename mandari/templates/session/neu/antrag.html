@@ -20,7 +20,7 @@ Kontext wie ApplicationDetailView.
     {% if "process_applications" in permission_checker.permissions %}
     <c-slot name="aktionen">
         <c-ui.button href="{% url 'session:application_process' tenant_slug=tenant_slug application_id=application.id %}" variant="secondary" size="sm" icon="pencil">Bearbeiten</c-ui.button>
-        {% if can_convert and "create_papers" in permission_checker.permissions %}
+        {% if can_convert %}
         <c-ui.button href="{% url 'session:application_convert' tenant_slug=tenant_slug application_id=application.id %}" size="sm" icon="file-output">In Vorlage umwandeln</c-ui.button>
         {% endif %}
     </c-slot>

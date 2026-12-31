@@ -35,7 +35,7 @@ from ..models import (
     SessionOrganization,
     SessionPaper,
 )
-from ..permissions import SessionViewMixin
+from ..permissions import AM_OBJEKT, LISTE, SessionViewMixin
 from ..rechte.aemter import aemter_mit_namen
 from ..services import file_service, geschaeftsgang_service
 from ..services.application_service import (
@@ -61,9 +61,11 @@ class ApplicationListView(SessionViewMixin, ListView):
     context_object_name = "applications"
     paginate_by = 20
     permission_required = "view_applications"
+    im_bereich = LISTE
 
     def get_queryset(self):
-        qs = super().get_queryset()
+        # Mit Geltungsbereich (Issue #773) nur die Anträge darin
+        qs = super().get_queryset().filter(self.session_permissions.antrag_q())
         qs = qs.select_related(
             "submitting_organization", "target_organization", "origin_organization", "lead_department"
         ).order_by("-submitted_at")
@@ -144,6 +146,7 @@ class ApplicationDetailView(SessionViewMixin, DetailView):
     context_object_name = "application"
     pk_url_kwarg = "application_id"
     permission_required = "view_applications"
+    im_bereich = AM_OBJEKT
 
     def get_queryset(self):
         qs = super().get_queryset()
@@ -169,7 +172,10 @@ class ApplicationDetailView(SessionViewMixin, DetailView):
         ]
         context["bearbeitung"] = self._bearbeitung()
         # Abgelehnte, zurückgezogene und umgewandelte Anträge werden nicht (erneut) umgewandelt
-        context["can_convert"] = conversion_blocker(self.object) is None
+        # Ob die neue Vorlage im Geltungsbereich liegt, prüft der Befehl (Issue #773)
+        context["can_convert"] = conversion_blocker(self.object) is None and self.session_permissions.moeglich(
+            "vorlage.anlegen"
+        )
         return context
 
     def _bearbeitung(self) -> dict[str, Any]:
@@ -290,6 +296,7 @@ class ApplicationProcessView(SessionViewMixin, UpdateView):
     ]
     pk_url_kwarg = "application_id"
     permission_required = "process_applications"
+    im_bereich = AM_OBJEKT
 
     def post(self, request, *args, **kwargs):
         # Prüfen, sperren und speichern tut der Befehl; bei einer Ablehnung zeigt die Seite das Formular mit Fehlern
@@ -363,6 +370,7 @@ class ApplicationConvertView(SessionViewMixin, TemplateView):
     template_name = "session/neu/antrag_umwandeln.html"
     permission_required = ["process_applications", "create_papers"]
     permission_require_all = True
+    im_bereich = AM_OBJEKT
 
     def get(self, request, *args, **kwargs):
         application = self._application()
@@ -379,10 +387,8 @@ class ApplicationConvertView(SessionViewMixin, TemplateView):
         return super().get(request, *args, **kwargs)
 
     def _application(self):
-        return get_object_or_404(
-            SessionApplication,
-            pk=self.kwargs["application_id"],
-            tenant=self.session_tenant,
+        return self.bezug(
+            get_object_or_404(SessionApplication, pk=self.kwargs["application_id"], tenant=self.session_tenant)
         )
 
     def get_context_data(self, **kwargs):

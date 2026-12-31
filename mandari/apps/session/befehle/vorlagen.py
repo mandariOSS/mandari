@@ -134,7 +134,7 @@ def erlaubte_status(paper: SessionPaper) -> set[str]:
 # =============================================================================
 
 
-@befehl(ANLEGEN, recht="create_papers")
+@befehl(ANLEGEN, recht="create_papers", im_bereich=True)
 def anlegen(kontext: Kontext) -> HandlerResult:
     """Vorlage anlegen; die Nummer vergibt der Nummernkreis (beim Speichern oder bei der Freigabe)."""
     paper = SessionPaper(tenant=kontext.tenant, created_by=kontext.session_user)
@@ -166,7 +166,7 @@ def _beratungsfolge_anlegen(kontext: Kontext, paper: SessionPaper) -> None:
             )
 
 
-@befehl(AENDERN, recht="edit_papers")
+@befehl(AENDERN, recht="edit_papers", im_bereich=True)
 def aendern(kontext: Kontext) -> HandlerResult:
     """Vorlage ändern; nur die genannten Felder ändern sich."""
     paper = _vorlage(kontext, kontext.inhalt["paper"], sperren=True)
@@ -368,7 +368,7 @@ def _nummer(kontext: Kontext, paper: SessionPaper, hatte_nummer: bool) -> None:
     paper.reference = ref
 
 
-@befehl(UNTERNUMMER, recht="create_papers")
+@befehl(UNTERNUMMER, recht="create_papers", im_bereich=True)
 def unternummer(kontext: Kontext) -> HandlerResult:
     """
     Unternummer anlegen (Issue #150): Ergänzung, Neufassung, Änderungsantrag, Antwort oder Beschlussempfehlung. Die neue
@@ -415,7 +415,7 @@ def unternummer(kontext: Kontext) -> HandlerResult:
 # =============================================================================
 
 
-@befehl(VORLEGEN, recht="vorlage.einreichen")
+@befehl(VORLEGEN, recht="vorlage.einreichen", im_bereich=True)
 def vorlegen(kontext: Kontext) -> HandlerResult:
     """
     Entwurf zur Freigabe vorlegen: Status „In Prüfung“ zusammen mit der Mitzeichnungskette (Issue #81), unter der
@@ -441,7 +441,7 @@ def vorlegen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(paper, status=paper.status, mitzeichnungen=stationen)
 
 
-@befehl(FREIGEBEN, recht="approve_papers")
+@befehl(FREIGEBEN, recht="approve_papers", im_bereich=True)
 def freigeben(kontext: Kontext) -> HandlerResult:
     """
     Vorlage freigeben: erst nach vollständiger Mitzeichnung (Issue #81), mit Vier-Augen-Prinzip und Vertretung
@@ -470,7 +470,7 @@ def freigeben(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(paper, status=paper.status, **_vertretung(vertreten))
 
 
-@befehl(ZURUECKWEISEN, recht="vorlage.zurueckweisen")
+@befehl(ZURUECKWEISEN, recht="vorlage.zurueckweisen", im_bereich=True)
 def zurueckweisen(kontext: Kontext) -> HandlerResult:
     """Vorlage mit Anmerkungen zurück in den Entwurf; die erstellende Person erfährt es per E-Mail."""
     paper = _vorlage(kontext, kontext.inhalt["paper"], sperren=True)
@@ -524,7 +524,7 @@ def _vertretung(vertreten: Any) -> dict[str, str]:
 # =============================================================================
 
 
-@befehl(FASSUNG_SICHERN, recht="edit_papers")
+@befehl(FASSUNG_SICHERN, recht="edit_papers", im_bereich=True)
 def fassung_sichern(kontext: Kontext) -> HandlerResult:
     """„Fassung sichern“: aktuellen Stand von Hand festhalten."""
     paper = _vorlage(kontext, kontext.inhalt["paper"])
@@ -534,7 +534,7 @@ def fassung_sichern(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(version, number=version.number)
 
 
-@befehl(FASSUNG_WIEDERHERSTELLEN, recht="edit_papers")
+@befehl(FASSUNG_WIEDERHERSTELLEN, recht="edit_papers", im_bereich=True)
 def fassung_wiederherstellen(kontext: Kontext) -> HandlerResult:
     """Fassung als neue Fassung wiederherstellen (nur im Entwurf); Hinweise in der Quittung nur mit Kennungen."""
     paper = _vorlage(kontext, kontext.inhalt["paper"])
@@ -570,7 +570,7 @@ def pflicht_luecken(paper: SessionPaper) -> list[str]:
     return fehlt
 
 
-@befehl(DOKUMENT_SPEICHERN, recht="edit_papers")
+@befehl(DOKUMENT_SPEICHERN, recht="edit_papers", im_bereich=True)
 def dokument_speichern(kontext: Kontext) -> HandlerResult:
     """
     Dokument aus dem Vorlageneditor speichern: bereinigt, in der Gliederung der Art, mit abgeleiteten Textfeldern.

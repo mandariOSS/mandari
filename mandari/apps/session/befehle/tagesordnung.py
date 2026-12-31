@@ -149,7 +149,7 @@ def _regeln(punkt: SessionAgendaItem, *, vorlage_neu: bool) -> None:
 # =============================================================================
 
 
-@befehl(VORLAGE_UEBERNEHMEN, recht=RECHT)
+@befehl(VORLAGE_UEBERNEHMEN, recht=RECHT, im_bereich=True)
 def vorlage_uebernehmen(kontext: Kontext) -> HandlerResult:
     """Punkte einer Tagesordnungsvorlage anhängen, z. B. „Konstituierende Sitzung (Niedersachsen)“."""
     sitzung = _sitzung(kontext, sperren=True)
@@ -183,7 +183,7 @@ def vorlage_uebernehmen(kontext: Kontext) -> HandlerResult:
 # =============================================================================
 
 
-@befehl(ANLEGEN, recht=RECHT)
+@befehl(ANLEGEN, recht=RECHT, im_bereich=True)
 def anlegen(kontext: Kontext) -> HandlerResult:
     """TOP anlegen: vor den Ende-TOPs seines Teils, nach Versand der Ladung als Nachtrag."""
     inhalt = kontext.inhalt
@@ -211,7 +211,7 @@ def anlegen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(punkt, nummer=punkt.number)
 
 
-@befehl(AENDERN, recht=RECHT)
+@befehl(AENDERN, recht=RECHT, im_bereich=True)
 def aendern(kontext: Kontext) -> HandlerResult:
     """TOP ändern; nur die genannten Felder. Nach genehmigter Niederschrift nur die Rücknahme auf nichtöffentlich."""
     inhalt = kontext.inhalt
@@ -267,7 +267,7 @@ def _werte(punkt: SessionAgendaItem, kontext: Kontext) -> None:
         raise CommandError.rule(fehler, "is_public")
 
 
-@befehl(ABSETZEN, recht=RECHT)
+@befehl(ABSETZEN, recht=RECHT, im_bereich=True)
 def absetzen(kontext: Kontext) -> HandlerResult:
     """TOP absetzen (dokumentiert statt gelöscht)."""
     punkt = _punkt(kontext)
@@ -281,7 +281,7 @@ def absetzen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(punkt, nummer=punkt.number)
 
 
-@befehl(WIEDER_AUFNEHMEN, recht=RECHT)
+@befehl(WIEDER_AUFNEHMEN, recht=RECHT, im_bereich=True)
 def wieder_aufnehmen(kontext: Kontext) -> HandlerResult:
     """Absetzung aufheben; der Absetzungsgrund entfällt."""
     punkt = _punkt(kontext)
@@ -294,7 +294,7 @@ def wieder_aufnehmen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(punkt, nummer=punkt.number)
 
 
-@befehl(LOESCHEN, recht=RECHT)
+@befehl(LOESCHEN, recht=RECHT, im_bereich=True)
 def loeschen(kontext: Kontext) -> HandlerResult:
     """TOP samt Unterpunkten löschen (für versehentlich angelegte Punkte; Absetzen bevorzugen)."""
     punkt = _punkt(kontext)
@@ -309,7 +309,7 @@ def loeschen(kontext: Kontext) -> HandlerResult:
     return quittung
 
 
-@befehl(VERSCHIEBEN, recht=RECHT)
+@befehl(VERSCHIEBEN, recht=RECHT, im_bereich=True)
 def verschieben(kontext: Kontext) -> HandlerResult:
     """TOP innerhalb seines Teils und seiner Ebene nach oben oder unten; am Rand bleibt alles, wie es ist."""
     punkt = _punkt(kontext)
@@ -321,7 +321,7 @@ def verschieben(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(punkt, verschoben=verschoben)
 
 
-@befehl(ORDNEN, recht=RECHT)
+@befehl(ORDNEN, recht=RECHT, im_bereich=True)
 def ordnen(kontext: Kontext) -> HandlerResult:
     """Neue Reihenfolge (Ziehen und Ablegen) übernehmen und neu nummerieren."""
     sitzung = _sitzung(kontext, sperren=True)
@@ -338,7 +338,7 @@ def ordnen(kontext: Kontext) -> HandlerResult:
 # =============================================================================
 
 
-@befehl(ANWESENHEIT, recht="manage_attendance")
+@befehl(ANWESENHEIT, recht="manage_attendance", im_bereich=True)
 def anwesenheit_erfassen(kontext: Kontext) -> HandlerResult:
     """
     Zeile der Anwesenheitsliste erfassen; nur die genannten Felder ändern sich.

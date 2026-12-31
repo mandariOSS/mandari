@@ -28,7 +28,7 @@ from django.views.generic.base import ContextMixin
 from .. import audit
 from ..befehle import ausfuehren, vorlagen
 from ..models import SessionPaper, SessionPaperVersion, SessionPaperVersionFile, SessionTenant, SessionUser
-from ..permissions import SessionViewMixin
+from ..permissions import AM_OBJEKT, SessionViewMixin
 from ..rechte.pruefung import Zugriff
 from ..services import file_service, file_version_service, paper_version_diff, paper_version_service
 
@@ -39,6 +39,7 @@ class _PaperVersionView(SessionViewMixin, ContextMixin, View):
     """Gemeinsame Grundlage: Vorlage laden (Mandant, Ö/NÖ) und Fassungen prüfen."""
 
     permission_required = "view_papers"
+    im_bereich = AM_OBJEKT
 
     @property
     def tenant(self) -> SessionTenant:
@@ -54,7 +55,7 @@ class _PaperVersionView(SessionViewMixin, ContextMixin, View):
 
     def get_paper(self) -> SessionPaper:
         qs = SessionPaper.objects.filter(tenant=self.tenant).visible_to(self.permissions())
-        return get_object_or_404(qs, pk=self.kwargs["paper_id"])
+        return cast(SessionPaper, self.bezug(get_object_or_404(qs, pk=self.kwargs["paper_id"])))
 
     def get_version(self, paper: SessionPaper, number: Any) -> SessionPaperVersion:
         version = (

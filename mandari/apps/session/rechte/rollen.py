@@ -7,16 +7,18 @@ Administrator-Zugang) und die Pflicht zum zweiten Faktor.
 Welche Rolle ein Katalogrecht gewährt, beantwortet :func:`rollen_mit_recht_q` in der Datenbank genauso wie
 ``katalog.rechte_der_rolle`` für eine geladene Rolle: gespeicherte Rechte, abgeglichen mit den Häkchen (Issue #775);
 die Administrator-Vollmacht umfasst alle Rechte außer den Kontrollrechten (``katalog.ADMIN_RECHTE``); deaktivierte
-Rollen gewähren nichts. Grundlage sind wie bei ``permissions.role_permissions`` nur die mandantenweiten, unbefristeten
-Rollen aus ``SessionUser.roles``. Befristete und begrenzte Zuweisungen gewähren Schreib- und Verwaltungsrechte erst mit den Schreibrechten mit Geltungsbereich
-(0.16); dann ändert sich die Antwort an dieser Stelle.
+Rollen gewähren nichts. Grundlage sind die mandantenweiten, unbefristeten Rollen aus ``SessionUser.roles`` und – bei
+eingeschaltetem Schalter des Mandanten – die heute wirksamen befristeten oder begrenzten Zuweisungen (Issue #773). Ob ein
+begrenztes Recht an einem bestimmten Objekt gilt, sagt erst ``pruefung.eigener_zugriff(person).gilt_fuer(recht, objekt)``.
+Für den letzten Administrator-Zugang zählen Zuweisungen nie (:func:`ist_administration`).
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-from django.db.models import Q
+from django.db.models import F, Q
+from django.utils import timezone
 
 from . import katalog
 
@@ -79,20 +81,20 @@ def rollen_mit_recht_q(*rechte: str) -> Q:
 def rolle_mit_recht_q(*rechte: str) -> Q:
     """
     Suchbedingung auf ``SessionUser``: Eine Rolle der Person gewährt mindestens eines der Katalogrechte
-    (:func:`rollen_mit_recht_q`).
+    (:func:`rollen_mit_recht_q`), fest oder über eine heute wirksame Zuweisung, gleich mit welchem Geltungsbereich.
     """
-    from apps.session.models import SessionRole
+    from apps.session.models import SessionRole, SessionRoleAssignment
 
-    return Q(roles__in=SessionRole._base_manager.filter(rollen_mit_recht_q(*rechte)).values("pk"))
-
-
-def hat_rolle_mit_recht(session_user: Any, recht: str) -> bool:
-    """
-    Gewährt eine Rolle der Person das Katalogrecht? Dieselbe Frage wie :func:`rolle_mit_recht_q`, für eine schon
-    geladene Person (nutzt vorgeladene Rollen) und ohne Vertretungen – etwa für Personen, die jemand vertritt.
-    """
-    if recht not in katalog.KATALOG:
-        raise ValueError(f"Unbekanntes Recht: {recht}")
-    if not session_user:
-        return False
-    return any(recht in katalog.rechte_der_rolle(rolle) for rolle in session_user.roles.all())
+    rollen = SessionRole._base_manager.filter(rollen_mit_recht_q(*rechte))
+    tag = timezone.localdate()
+    # Dieselben Bedingungen wie ``aufloesung.zusaetzliche_zuweisungen``: nur mit Schalter, nie die Vollmacht
+    zuweisungen = SessionRoleAssignment.objects.filter(
+        Q(valid_from__isnull=True) | Q(valid_from__lte=tag),
+        Q(valid_until__isnull=True) | Q(valid_until__gte=tag),
+        revoked_at__isnull=True,
+        tenant__scoped_permissions_enabled=True,
+        user__tenant_id=F("tenant_id"),
+        role__tenant_id=F("tenant_id"),
+        role__in=rollen.filter(is_admin=False).values("pk"),
+    )
+    return Q(roles__in=rollen.values("pk")) | Q(pk__in=zuweisungen.order_by().values("user_id"))

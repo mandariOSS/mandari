@@ -12,7 +12,7 @@ NÖ-Recht auch vorlagen_noe.<mandant>); die Filterzeile liegt außerhalb und ble
 
 {% block session_header %}
 <c-rahmen.kopfband titel="Vorlagen" id="vorlagen-kopf" data-echtzeit="{{ echtzeit_liste }}" data-echtzeit-seite="1" text="{{ paginator.count }} Vorlage{{ paginator.count|pluralize:'n' }}{% if request.GET.q or request.GET.type or request.GET.status or request.GET.term or request.GET.body or request.GET.organization %} für die gewählten Filter{% endif %}, die neuesten zuerst." dicht>
-    {% if "create_papers" in permission_checker.permissions %}
+    {% if "create_papers" in permission_checker.irgendwo %}
     <c-slot name="aktionen"><c-ui.button href="{% url 'session:paper_create' tenant_slug=tenant_slug %}" size="sm" icon="plus">Neue Vorlage</c-ui.button></c-slot>
     {% endif %}
 </c-rahmen.kopfband>
@@ -74,7 +74,7 @@ NÖ-Recht auch vorlagen_noe.<mandant>); die Filterzeile liegt außerhalb und ble
     <p class="font-medium text-gray-900 dark:text-white">Keine Vorlagen gefunden</p>
     <p class="mt-1 text-sm text-gray-700 dark:text-gray-300">
         {% if request.GET.q or request.GET.type or request.GET.status or request.GET.term or request.GET.body or request.GET.organization %}Für diese Filter gibt es keine Vorlage. <c-ui.textlink href="{% url 'session:papers' tenant_slug=tenant_slug %}">Filter zurücksetzen</c-ui.textlink>
-        {% elif "create_papers" in permission_checker.permissions %}Legen Sie die erste Vorlage an. <c-ui.textlink href="{% url 'session:paper_create' tenant_slug=tenant_slug %}">Erste Vorlage anlegen</c-ui.textlink>
+        {% elif "create_papers" in permission_checker.irgendwo %}Legen Sie die erste Vorlage an. <c-ui.textlink href="{% url 'session:paper_create' tenant_slug=tenant_slug %}">Erste Vorlage anlegen</c-ui.textlink>
         {% else %}Es sind noch keine Vorlagen vorhanden.{% endif %}
     </p>
 </div>

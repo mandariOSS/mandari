@@ -42,7 +42,8 @@ from ..models import (
     SessionPerson,
     SessionProtocol,
 )
-from ..permissions import SessionViewMixin
+from ..permissions import AM_OBJEKT, LISTE, SessionViewMixin
+from ..rechte.bereiche import GREMIUM
 from ..services import (
     agenda_template_service,
     body_service,
@@ -51,6 +52,7 @@ from ..services import (
     state_law_service,
 )
 from ..visibility import consultation_hidden, paper_visible
+from .bereich import nur_im_bereich
 from .bodies import BodyFilterMixin
 
 # =============================================================================
@@ -216,6 +218,7 @@ class MeetingListView(BodyFilterMixin, SessionViewMixin, ListView):
     context_object_name = "meetings"
     paginate_by = 20
     permission_required = "view_meetings"
+    im_bereich = LISTE
 
     def get_queryset(self):
         qs = super().get_queryset()
@@ -309,6 +312,7 @@ class MeetingDetailView(SessionViewMixin, DetailView):
     context_object_name = "meeting"
     pk_url_kwarg = "meeting_id"
     permission_required = "view_meetings"
+    im_bereich = AM_OBJEKT
 
     def get_queryset(self):
         qs = super().get_queryset()
@@ -446,6 +450,14 @@ class MeetingCreateView(MeetingFormMixin, SessionViewMixin, CreateView):
     template_name = "session/neu/sitzung_formular.html"
     form_class = MeetingForm
     permission_required = "create_meetings"
+    # Das Recht am neuen Objekt prüft der Befehl (Issue #773)
+    im_bereich = LISTE
+
+    def get_form(self, form_class=None):
+        form = super().get_form(form_class)
+        for feld in ("organization", "joint_organizations"):
+            nur_im_bereich(form, feld, self.session_permissions, "sitzung.anlegen", GREMIUM)
+        return form
 
     def get_initial(self):
         """Aus einem Gremium heraus angelegt (``?organization=``): Gremium und dessen Öffentlichkeit vorbelegen."""
@@ -501,6 +513,7 @@ class MeetingUpdateView(MeetingFormMixin, SessionViewMixin, UpdateView):
     form_class = MeetingUpdateForm
     pk_url_kwarg = "meeting_id"
     permission_required = "edit_meetings"
+    im_bereich = AM_OBJEKT
 
     def get_queryset(self):
         qs = super().get_queryset()

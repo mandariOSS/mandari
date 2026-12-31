@@ -35,7 +35,7 @@ from ..models import (
     SessionOrganizationMembership,
     SessionPaper,
 )
-from ..permissions import SessionViewMixin
+from ..permissions import LISTE, SessionViewMixin
 from ..services import membership_service
 
 # =============================================================================
@@ -239,12 +239,13 @@ class ArchiveView(SessionViewMixin, TemplateView):
 
     template_name = "session/neu/archiv.html"
     permission_required = "view_meetings"
+    im_bereich = LISTE
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         permissions = self.session_permissions
         # Vorlagen nur mit eigenem Sichtrecht: Zahl und Link führen sonst ins 403 der Vorlagenliste
-        can_papers = self.has_permission("view_papers")
+        can_papers = "view_papers" in permissions.irgendwo_menge
 
         current = SessionLegislativeTerm.current_for(self.session_tenant)
         rows = []

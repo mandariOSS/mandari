@@ -147,7 +147,7 @@ def _station(kontext: Kontext) -> tuple[_Vorgang, SessionApplicationStation]:
 # =============================================================================
 
 
-@befehl(ANFORDERN, recht=geschaeftsgang_service.SEHEN)
+@befehl(ANFORDERN, recht=geschaeftsgang_service.SEHEN, im_bereich=True)
 def anfordern(kontext: Kontext) -> HandlerResult:
     """Stellungnahme eines oder mehrerer Ämter anfordern; sie arbeiten gleichzeitig."""
     inhalt = kontext.inhalt
@@ -188,7 +188,7 @@ def anfordern(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(antrag, stations=[str(station.pk) for station in stationen], status=antrag.status)
 
 
-@befehl(ABGEBEN, recht=geschaeftsgang_service.SEHEN)
+@befehl(ABGEBEN, recht=geschaeftsgang_service.SEHEN, im_bereich=True)
 def abgeben(kontext: Kontext) -> HandlerResult:
     """Stellungnahme abgeben: intern für die Federführung, als Ergebnis für die Einreichenden."""
     vorgang, station = _station(kontext)
@@ -215,7 +215,7 @@ def abgeben(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(station, application=str(antrag.pk), status=station.status)
 
 
-@befehl(ZURUECKZIEHEN, recht=geschaeftsgang_service.SEHEN)
+@befehl(ZURUECKZIEHEN, recht=geschaeftsgang_service.SEHEN, im_bereich=True)
 def zurueckziehen(kontext: Kontext) -> HandlerResult:
     """Anforderung zurückziehen; die nächste Station ist dann an der Reihe."""
     vorgang, station = _station(kontext)
@@ -239,7 +239,7 @@ def zurueckziehen(kontext: Kontext) -> HandlerResult:
 # =============================================================================
 
 
-@befehl(ZWISCHENSTAND, recht=geschaeftsgang_service.SEHEN)
+@befehl(ZWISCHENSTAND, recht=geschaeftsgang_service.SEHEN, im_bereich=True)
 def zwischenstand(kontext: Kontext) -> HandlerResult:
     """Zwischenstand für die Einreichenden melden und den voraussichtlichen Termin setzen."""
     inhalt = kontext.inhalt
@@ -299,7 +299,7 @@ def termin_pruefen(termin: date | None) -> None:
         raise CommandError.rule(TERMIN_VERGANGEN, "expected_on")
 
 
-@befehl(ZWISCHENSTAND_LOESCHEN, recht=geschaeftsgang_service.SEHEN)
+@befehl(ZWISCHENSTAND_LOESCHEN, recht=geschaeftsgang_service.SEHEN, im_bereich=True)
 def zwischenstand_loeschen(kontext: Kontext) -> HandlerResult:
     """Eine Meldung zurücknehmen; war es die geltende, gilt wieder die davor."""
     meldung: SessionApplicationProgress = kontext.hole(
@@ -328,7 +328,7 @@ def zwischenstand_loeschen(kontext: Kontext) -> HandlerResult:
 # =============================================================================
 
 
-@befehl(ANTWORTEN, recht=geschaeftsgang_service.SEHEN)
+@befehl(ANTWORTEN, recht=geschaeftsgang_service.SEHEN, im_bereich=True)
 def antworten(kontext: Kontext) -> HandlerResult:
     """Antwort erteilen oder berichtigen; offene Anforderungen und der Zwischenstand enden damit."""
     inhalt = kontext.inhalt

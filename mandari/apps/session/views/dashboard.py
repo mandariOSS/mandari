@@ -98,9 +98,12 @@ class DashboardView(SessionViewMixin, TemplateView):
         permissions = self.session_permissions
         # Jede Kachel nur mit ihrem Fachrecht (Funktionstrennung, Issue #221): Das Dashboard-Recht
         # allein zeigt keine Sitzungen, Vorlagen oder Anträge
-        can_meetings = "view_meetings" in permissions
-        can_papers = "view_papers" in permissions
-        can_applications = "view_applications" in permissions
+        # (mit Geltungsbereich die Objekte darin, Issue #773; die Filter grenzen die Listen ein)
+        irgendwo = permissions.irgendwo_menge
+        can_meetings = "view_meetings" in irgendwo
+        can_papers = "view_papers" in irgendwo
+        can_applications = "view_applications" in irgendwo
+        can_review = "approve_papers" in irgendwo
         context.update(
             {
                 "can_view_meetings": can_meetings,
@@ -114,7 +117,7 @@ class DashboardView(SessionViewMixin, TemplateView):
             context["audit_summary"] = audit_log_service.dashboard_summary(
                 tenant, with_verify="export_audit_log" in permissions
             )
-        if not (can_meetings or can_papers or can_applications or "approve_papers" in permissions):
+        if not (can_meetings or can_papers or can_applications or can_review):
             context["without_content_tiles"] = True
             context["role_areas"] = role_areas(permissions, tenant.slug)
         meetings = SessionMeeting.objects.filter(tenant=tenant).visible_to(permissions)
@@ -174,6 +177,7 @@ class DashboardView(SessionViewMixin, TemplateView):
 
         # Pending applications
         open_applications = SessionApplication.objects.filter(
+            permissions.antrag_q(),
             tenant=tenant,
             status__in=OFFENE_ANTRAEGE,
         )
@@ -187,8 +191,8 @@ class DashboardView(SessionViewMixin, TemplateView):
             )
 
         # Arbeitsvorrat „Meine zu prüfenden Vorlagen" (Issue #33)
-        if "approve_papers" in permissions:
-            review_papers = papers.filter(status="review")
+        if can_review:
+            review_papers = papers.filter(permissions.recht_q("vorlage.freigeben"), status="review")
             context["review_papers"] = review_papers.select_related("main_organization").order_by("created_at")[:5]
 
         # Zahlen für den Satz im Kopfband – nur, was die Person auch in den Listen sähe
@@ -200,7 +204,5 @@ class DashboardView(SessionViewMixin, TemplateView):
         if can_applications:
             stats["applications_pending"] = open_applications.count()
         context["stats"] = stats
-        context["start_satz"] = start_satz(
-            stats, context.get("papers_review_count", 0) if "approve_papers" in permissions else None
-        )
+        context["start_satz"] = start_satz(stats, context.get("papers_review_count", 0) if can_review else None)
         return context
