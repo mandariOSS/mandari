@@ -71,7 +71,7 @@ spec:
             - {{ . | quote }}
             {{- end }}
           securityContext:
-            {{- toYaml $root.Values.securityContext | nindent 12 }}
+            {{- include "mandari.appSecurityContext" $root | nindent 12 }}
           env:
             {{- include "mandari.appEnvMit" (dict "root" $root "ocrMemoryLimitMb" (.ocrMemoryLimitMb | default $root.Values.files.ocrMemoryLimitMb)) | nindent 12 }}
             {{- if $root.Values.tracing.otlpEndpoint }}
@@ -103,6 +103,7 @@ spec:
               mountPath: /app/media
             - name: files
               mountPath: /app/files
+            {{- include "mandari.tmpMount" $root | nindent 12 }}
           startupProbe:
             httpGet:
               path: /health
@@ -130,6 +131,7 @@ spec:
         - name: files
           persistentVolumeClaim:
             claimName: {{ include "mandari.fullname" $root }}-files
+        {{- include "mandari.tmpVolume" $root | nindent 8 }}
       {{- with $w.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

@@ -480,13 +480,15 @@ spec:
       annotations:
         # Neustart, wenn sich Zugangsdaten oder die Regeln des Webservers ändern
         checksum/secret: ohne-helm
-        checksum/proxy: dd32f33d844dffa3945728b8854eaea340026f7f3e6b3167c3d15e6956d7d372
+        checksum/proxy: 1a837d2566ad9083a8205becb71c3cb668224065ef626c49627fc3c966c52402
     spec:
       serviceAccountName: mandari
       securityContext:
         fsGroup: 1000
         runAsNonRoot: true
         runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
       initContainers:
         - name: wait-for-schema
           image: "ghcr.io/mandarioss/mandari:latest"
@@ -496,6 +498,7 @@ spec:
             capabilities:
               drop:
               - ALL
+            readOnlyRootFilesystem: true
           command: ["python", "manage.py", "shell", "-c"]
           args:
             - |
@@ -544,6 +547,9 @@ spec:
               value: ""
             - name: TZ
               value: "Europe/Berlin"
+            # Zwischenspeicher der Bibliotheken (Schriften, Word- und PDF-Werkzeuge): Das übrige Dateisystem ist nur lesbar
+            - name: XDG_CACHE_HOME
+              value: /tmp/cache
             - name: LOG_FORMAT
               value: "json"
             - name: LOG_LEVEL
@@ -620,6 +626,9 @@ spec:
               value: "an"
             - name: MODUL_PORTAL
               value: "an"
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
           resources:
             requests:
               cpu: 50m
@@ -635,6 +644,7 @@ spec:
             capabilities:
               drop:
               - ALL
+            readOnlyRootFilesystem: true
           env:
             - name: DEBUG
               value: "false"
@@ -648,6 +658,9 @@ spec:
               value: ""
             - name: TZ
               value: "Europe/Berlin"
+            # Zwischenspeicher der Bibliotheken (Schriften, Word- und PDF-Werkzeuge): Das übrige Dateisystem ist nur lesbar
+            - name: XDG_CACHE_HOME
+              value: /tmp/cache
             - name: LOG_FORMAT
               value: "json"
             - name: LOG_LEVEL
@@ -733,6 +746,8 @@ spec:
               mountPath: /app/media
             - name: files
               mountPath: /app/files
+            - name: tmp
+              mountPath: /tmp
           startupProbe:
             # Erster Start kann dauern (Datenbankverbindung, Caches)
             httpGet:
@@ -780,6 +795,7 @@ spec:
           command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
           securityContext:
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             capabilities:
               drop:
                 - ALL
@@ -802,6 +818,8 @@ spec:
             - name: proxy-config
               mountPath: /etc/caddy
               readOnly: true
+            - name: proxy-tmp
+              mountPath: /tmp
           readinessProbe:
             tcpSocket:
               port: proxy
@@ -824,9 +842,13 @@ spec:
         - name: files
           persistentVolumeClaim:
             claimName: mandari-files
+        - name: tmp
+          emptyDir: {}
         - name: proxy-config
           configMap:
             name: mandari-proxy
+        - name: proxy-tmp
+          emptyDir: {}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -864,6 +886,8 @@ spec:
         fsGroup: 1000
         runAsNonRoot: true
         runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
       # Beim Beenden darf eine laufende Sicherung zu Ende laufen (trap in zeitplan.sh); ohne Sicherung endet er sofort
       terminationGracePeriodSeconds: 600
       containers:
@@ -951,6 +975,8 @@ spec:
         fsGroup: 1000
         runAsNonRoot: true
         runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
       # Der Ingestor schreibt in Tabellen aus den Django-Migrationen: erst starten, wenn das Schema steht
       initContainers:
         - name: wait-for-schema
@@ -961,6 +987,7 @@ spec:
             capabilities:
               drop:
               - ALL
+            readOnlyRootFilesystem: true
           command: ["python", "manage.py", "shell", "-c"]
           args:
             - |
@@ -1009,6 +1036,9 @@ spec:
               value: ""
             - name: TZ
               value: "Europe/Berlin"
+            # Zwischenspeicher der Bibliotheken (Schriften, Word- und PDF-Werkzeuge): Das übrige Dateisystem ist nur lesbar
+            - name: XDG_CACHE_HOME
+              value: /tmp/cache
             - name: LOG_FORMAT
               value: "json"
             - name: LOG_LEVEL
@@ -1085,6 +1115,9 @@ spec:
               value: "an"
             - name: MODUL_PORTAL
               value: "an"
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
           resources:
             requests:
               cpu: 50m
@@ -1100,6 +1133,7 @@ spec:
             capabilities:
               drop:
               - ALL
+            readOnlyRootFilesystem: true
           command:
             - python
             - -m
@@ -1126,6 +1160,9 @@ spec:
               value: ""
             - name: TZ
               value: "Europe/Berlin"
+            # Zwischenspeicher der Bibliotheken (Schriften, Word- und PDF-Werkzeuge): Das übrige Dateisystem ist nur lesbar
+            - name: XDG_CACHE_HOME
+              value: /tmp/cache
             - name: LOG_FORMAT
               value: "json"
             - name: LOG_LEVEL
@@ -1201,6 +1238,8 @@ spec:
               mountPath: /app/data
             - name: files
               mountPath: /app/files
+            - name: tmp
+              mountPath: /tmp
           # /health antwortet, sobald der Daemon seinen Metrik-Server gestartet hat
           startupProbe:
             httpGet:
@@ -1228,6 +1267,8 @@ spec:
         - name: files
           persistentVolumeClaim:
             claimName: mandari-files
+        - name: tmp
+          emptyDir: {}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -1264,6 +1305,8 @@ spec:
         fsGroup: 1000
         runAsNonRoot: true
         runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
       initContainers:
         - name: wait-for-schema
           image: "ghcr.io/mandarioss/mandari:latest"
@@ -1273,6 +1316,7 @@ spec:
             capabilities:
               drop:
               - ALL
+            readOnlyRootFilesystem: true
           command: ["python", "manage.py", "shell", "-c"]
           args:
             - |
@@ -1321,6 +1365,9 @@ spec:
               value: ""
             - name: TZ
               value: "Europe/Berlin"
+            # Zwischenspeicher der Bibliotheken (Schriften, Word- und PDF-Werkzeuge): Das übrige Dateisystem ist nur lesbar
+            - name: XDG_CACHE_HOME
+              value: /tmp/cache
             - name: LOG_FORMAT
               value: "json"
             - name: LOG_LEVEL
@@ -1397,6 +1444,9 @@ spec:
               value: "an"
             - name: MODUL_PORTAL
               value: "an"
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
           resources:
             requests:
               cpu: 50m
@@ -1426,6 +1476,7 @@ spec:
             capabilities:
               drop:
               - ALL
+            readOnlyRootFilesystem: true
           env:
             - name: DEBUG
               value: "false"
@@ -1439,6 +1490,9 @@ spec:
               value: ""
             - name: TZ
               value: "Europe/Berlin"
+            # Zwischenspeicher der Bibliotheken (Schriften, Word- und PDF-Werkzeuge): Das übrige Dateisystem ist nur lesbar
+            - name: XDG_CACHE_HOME
+              value: /tmp/cache
             - name: LOG_FORMAT
               value: "json"
             - name: LOG_LEVEL
@@ -1531,6 +1585,8 @@ spec:
               mountPath: /app/media
             - name: files
               mountPath: /app/files
+            - name: tmp
+              mountPath: /tmp
           startupProbe:
             httpGet:
               path: /health
@@ -1562,6 +1618,8 @@ spec:
         - name: files
           persistentVolumeClaim:
             claimName: mandari-files
+        - name: tmp
+          emptyDir: {}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -1598,6 +1656,8 @@ spec:
         fsGroup: 1000
         runAsNonRoot: true
         runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
       initContainers:
         - name: wait-for-schema
           image: "ghcr.io/mandarioss/mandari:latest"
@@ -1607,6 +1667,7 @@ spec:
             capabilities:
               drop:
               - ALL
+            readOnlyRootFilesystem: true
           command: ["python", "manage.py", "shell", "-c"]
           args:
             - |
@@ -1655,6 +1716,9 @@ spec:
               value: ""
             - name: TZ
               value: "Europe/Berlin"
+            # Zwischenspeicher der Bibliotheken (Schriften, Word- und PDF-Werkzeuge): Das übrige Dateisystem ist nur lesbar
+            - name: XDG_CACHE_HOME
+              value: /tmp/cache
             - name: LOG_FORMAT
               value: "json"
             - name: LOG_LEVEL
@@ -1731,6 +1795,9 @@ spec:
               value: "an"
             - name: MODUL_PORTAL
               value: "an"
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
           resources:
             requests:
               cpu: 50m
@@ -1762,6 +1829,7 @@ spec:
             capabilities:
               drop:
               - ALL
+            readOnlyRootFilesystem: true
           env:
             - name: DEBUG
               value: "false"
@@ -1775,6 +1843,9 @@ spec:
               value: ""
             - name: TZ
               value: "Europe/Berlin"
+            # Zwischenspeicher der Bibliotheken (Schriften, Word- und PDF-Werkzeuge): Das übrige Dateisystem ist nur lesbar
+            - name: XDG_CACHE_HOME
+              value: /tmp/cache
             - name: LOG_FORMAT
               value: "json"
             - name: LOG_LEVEL
@@ -1867,6 +1938,8 @@ spec:
               mountPath: /app/media
             - name: files
               mountPath: /app/files
+            - name: tmp
+              mountPath: /tmp
           startupProbe:
             httpGet:
               path: /health
@@ -1898,6 +1971,8 @@ spec:
         - name: files
           persistentVolumeClaim:
             claimName: mandari-files
+        - name: tmp
+          emptyDir: {}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -1934,6 +2009,8 @@ spec:
         fsGroup: 1000
         runAsNonRoot: true
         runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
       initContainers:
         - name: wait-for-schema
           image: "ghcr.io/mandarioss/mandari:latest"
@@ -1943,6 +2020,7 @@ spec:
             capabilities:
               drop:
               - ALL
+            readOnlyRootFilesystem: true
           command: ["python", "manage.py", "shell", "-c"]
           args:
             - |
@@ -1991,6 +2069,9 @@ spec:
               value: ""
             - name: TZ
               value: "Europe/Berlin"
+            # Zwischenspeicher der Bibliotheken (Schriften, Word- und PDF-Werkzeuge): Das übrige Dateisystem ist nur lesbar
+            - name: XDG_CACHE_HOME
+              value: /tmp/cache
             - name: LOG_FORMAT
               value: "json"
             - name: LOG_LEVEL
@@ -2067,6 +2148,9 @@ spec:
               value: "an"
             - name: MODUL_PORTAL
               value: "an"
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
           resources:
             requests:
               cpu: 50m
@@ -2098,6 +2182,7 @@ spec:
             capabilities:
               drop:
               - ALL
+            readOnlyRootFilesystem: true
           env:
             - name: DEBUG
               value: "false"
@@ -2111,6 +2196,9 @@ spec:
               value: ""
             - name: TZ
               value: "Europe/Berlin"
+            # Zwischenspeicher der Bibliotheken (Schriften, Word- und PDF-Werkzeuge): Das übrige Dateisystem ist nur lesbar
+            - name: XDG_CACHE_HOME
+              value: /tmp/cache
             - name: LOG_FORMAT
               value: "json"
             - name: LOG_LEVEL
@@ -2203,6 +2291,8 @@ spec:
               mountPath: /app/media
             - name: files
               mountPath: /app/files
+            - name: tmp
+              mountPath: /tmp
           startupProbe:
             httpGet:
               path: /health
@@ -2234,6 +2324,8 @@ spec:
         - name: files
           persistentVolumeClaim:
             claimName: mandari-files
+        - name: tmp
+          emptyDir: {}
 ---
 apiVersion: apps/v1
 kind: StatefulSet
@@ -2263,10 +2355,17 @@ spec:
     spec:
       securityContext:
         fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: elasticsearch
           image: "docker.elastic.co/elasticsearch/elasticsearch:8.19.27"
           imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
           env:
             # Ein-Knoten-Betrieb ohne Authentifizierung; nur clusterintern erreichbar.
             - name: discovery.type
@@ -2340,10 +2439,23 @@ spec:
     spec:
       securityContext:
         fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: postgres
           image: "postgres:16-alpine"
           imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+              add:
+                - CHOWN
+                - DAC_OVERRIDE
+                - FOWNER
+                - SETGID
+                - SETUID
           # Grundeinstellungen wie in docker-compose.yml (postgres.settings, postgres.sharedPreloadLibraries). Der
           # Einstiegspunkt des Images stellt "postgres" voran, wenn das erste Argument mit "-" beginnt
           args:
@@ -2439,10 +2551,22 @@ spec:
     spec:
       securityContext:
         fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: redis
           image: "valkey/valkey:8.1-alpine"
           imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+              add:
+                - CHOWN
+                - DAC_OVERRIDE
+                - SETGID
+                - SETUID
           command:
             - valkey-server
             - --requirepass

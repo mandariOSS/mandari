@@ -40,6 +40,8 @@ spec:
         fsGroup: 1000
         runAsNonRoot: true
         runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
       initContainers:
         - name: wait-for-database
           image: "postgres:16-alpine"
@@ -77,6 +79,7 @@ spec:
             capabilities:
               drop:
               - ALL
+            readOnlyRootFilesystem: true
           command:
             - sh
             - -c
@@ -103,6 +106,9 @@ spec:
               value: ""
             - name: TZ
               value: "Europe/Berlin"
+            # Zwischenspeicher der Bibliotheken (Schriften, Word- und PDF-Werkzeuge): Das übrige Dateisystem ist nur lesbar
+            - name: XDG_CACHE_HOME
+              value: /tmp/cache
             - name: LOG_FORMAT
               value: "json"
             - name: LOG_LEVEL
@@ -179,9 +185,15 @@ spec:
               value: "an"
             - name: MODUL_PORTAL
               value: "an"
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
           resources:
             limits:
               memory: 2Gi
             requests:
               cpu: 250m
               memory: 512Mi
+      volumes:
+        - name: tmp
+          emptyDir: {}

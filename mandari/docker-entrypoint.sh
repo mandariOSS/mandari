@@ -49,6 +49,12 @@ except Exception as e:
     return 1
 }
 
+# Liegengebliebene Zwischendateien (Prozess beendet, etwa vom Speicherwächter): Sie liegen im Volume mandari_tmp und
+# überleben anders als früher einen neuen Container. Älter als ein Tag ist kein laufender Auftrag.
+if [ -n "${TMPDIR:-}" ] && [ -d "$TMPDIR" ] && [ "$TMPDIR" != "/" ]; then
+    find "$TMPDIR" -mindepth 1 -maxdepth 1 -user "$(id -u)" -mmin +1440 -exec rm -rf -- {} + 2>/dev/null || true
+fi
+
 # Static Files: nur wenn Verzeichnis leer (im Docker-Image bereits vorhanden)
 if [ -z "$(ls -A /app/staticfiles/ 2>/dev/null)" ]; then
     echo "Collecting static files..."

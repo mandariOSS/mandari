@@ -76,7 +76,7 @@ spec:
           image: {{ include "mandari.appImage" $root | quote }}
           imagePullPolicy: {{ $root.Values.image.pullPolicy }}
           securityContext:
-            {{- toYaml $root.Values.securityContext | nindent 12 }}
+            {{- include "mandari.appSecurityContext" $root | nindent 12 }}
           env:
             {{- include "mandari.appEnvMit" (dict "root" $root "ocrMemoryLimitMb" $root.Values.files.ocrMemoryLimitMb "ohne" $ohne) | nindent 12 }}
             {{- with .rolle }}
@@ -103,6 +103,7 @@ spec:
               mountPath: /app/media
             - name: files
               mountPath: /app/files
+            {{- include "mandari.tmpMount" $root | nindent 12 }}
           startupProbe:
             # Erster Start kann dauern (Datenbankverbindung, Caches)
             httpGet:
@@ -147,6 +148,7 @@ spec:
           command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
           securityContext:
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             capabilities:
               drop:
                 - ALL
@@ -169,6 +171,8 @@ spec:
             - name: proxy-config
               mountPath: /etc/caddy
               readOnly: true
+            - name: proxy-tmp
+              mountPath: /tmp
             {{- if $root.Values.proxy.fileAccel }}
             - name: files
               mountPath: /app/files
@@ -193,10 +197,13 @@ spec:
         - name: files
           persistentVolumeClaim:
             claimName: {{ include "mandari.fullname" $root }}-files
+        {{- include "mandari.tmpVolume" $root | nindent 8 }}
         {{- if $root.Values.proxy.enabled }}
         - name: proxy-config
           configMap:
             name: {{ include "mandari.fullname" $root }}-proxy
+        - name: proxy-tmp
+          emptyDir: {}
         {{- end }}
       {{- with .werte.nodeSelector }}
       nodeSelector:

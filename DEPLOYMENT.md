@@ -68,7 +68,7 @@ ist optional: Ohne Adresse holt Caddy die Zertifikate ohne Kontaktadresse. Platz
 
 ### Ohne install.sh
 
-Wer nur `docker-compose.yml`, `Caddyfile`, `scripts/init-website-db.sh` und eine `.env` herunterlädt (Kopf von
+Wer nur `docker-compose.yml`, `Caddyfile`, `scripts/init-website-db.sh`, `deploy/seccomp/anwendung.json` und eine `.env` herunterlädt (Kopf von
 `docker-compose.yml`, „Download Only“), richtet die Datenbank selbst ein. Die Anwendung migriert beim Start
 bewusst nicht (`mandari/docker-entrypoint.sh`, Abschnitt „Datenbank-Migration“): Worker und Ingestor
 liefen sonst gegen ein leeres Schema. `scripts/init-website-db.sh` legt beim ersten Start von
@@ -76,11 +76,12 @@ PostgreSQL die Datenbank der Website an; fehlt die Datei, legt Docker an ihrer S
 PostgreSQL bricht die Einrichtung ab.
 
 ```bash
-mkdir -p mandari/scripts && cd mandari
+mkdir -p mandari/scripts mandari/deploy/seccomp && cd mandari
 base=https://raw.githubusercontent.com/mandariOSS/mandari/main
 curl -LO $base/docker-compose.yml
 curl -LO $base/Caddyfile
 curl -Lo scripts/init-website-db.sh $base/scripts/init-website-db.sh
+curl -Lo deploy/seccomp/anwendung.json $base/deploy/seccomp/anwendung.json
 curl -Lo .env $base/.env.example
 chmod 600 .env
 # .env bearbeiten: DOMAIN, POSTGRES_PASSWORD, SECRET_KEY, ENCRYPTION_MASTER_KEY, REDIS_PASSWORD
@@ -3263,6 +3264,46 @@ Statusseite: [docs/MONITORING.md](docs/MONITORING.md), Abschnitte „Liveness un
 - Daten verschlüsselt (AES-256-GCM)
 - Härtung des Hosts (SSH nur mit Schlüssel, fail2ban) richtet der Installer nicht ein; sie liegt beim
   Betreiber. Für die Firewall gibt es unten eine Vorlage
+
+### Container-Härtung
+
+`docker-compose.yml` schränkt ein, was ein Angreifer nach einem Einbruch in einen Container noch könnte. Alles ist
+standardmäßig an, einzurichten ist nichts.
+
+| Maßnahme | Eigene Images (Anwendung, Worker, Ingestor) | Zusatzdienste |
+|----------|---------------------------------------------|---------------|
+| Dateisystem nur lesbar | ja; beschreibbar sind die Volumes und `/tmp` | Caddy, Valkey, PgBouncer |
+| Kein Programmstart aus `/tmp` (`noexec`) | ja | PgBouncer |
+| Rechte des Kernels (`cap_drop: ALL`) | keine | nur die nötigen, etwa Ports 80 und 443 für Caddy |
+| Systemaufrufe (seccomp) | eigenes Profil, 251 statt 359 Aufrufe ([deploy/seccomp](deploy/seccomp/README.md)) | Standardprofil von Docker |
+| Keine neuen Rechte (`no-new-privileges`) | ja | ja |
+
+Der Code in den Images gehört root, die Anwendung kann ihn auch ohne nur lesbares Dateisystem nicht ändern.
+Zwischendateien (Uploads, PDFs, Exporte) liegen auf der Platte in den Volumes `mandari_tmp` und `mandari_ingestor_tmp`
+(`TMPDIR=/var/tmp`). Sie gehören in keine Sicherung; der Start der Anwendung löscht Reste, die älter als ein Tag sind.
+
+**Beim ersten Update auf 0.17** legt `docker compose up -d` jeden Container einmal neu an, auch PostgreSQL und Valkey:
+Das dauert unter einer Minute, in der die Anwendung nicht antwortet. `docker cp` in einen dieser Container geht danach
+nicht mehr. Dateien kommen über die Standardeingabe hinein:
+
+```bash
+docker exec -i mandari python manage.py shell -c "import sys; exec(sys.stdin.buffer.read())" < skript.py
+docker exec -i mandari sh -c 'cat > /var/tmp/daten.csv' < daten.csv
+```
+
+**Rückweg**, falls eine Funktion mit `Read-only file system` oder `Operation not permitted` scheitert: in der `.env`
+`CONTAINER_NUR_LESBAR=false` oder `SECCOMP_PROFIL=unconfined` setzen, dann `docker compose up -d`. Bitte melden, damit
+die Ausnahme in die Vorlage kommt.
+
+**Auch Volumes ohne Programmstart (empfohlen):** Docker kennt für Volumes kein `noexec`, der Server kann es aber für den
+ganzen Ordner setzen. Aus einem hochgeladenen Dokument lässt sich dann auch über Umwege kein Programm und keine
+Bibliothek laden. Eine Zeile in `/etc/fstab`, wirksam nach `mount -a` und einem Neustart der Container:
+
+```text
+/var/lib/docker/volumes /var/lib/docker/volumes none bind,noexec,nosuid,nodev,x-systemd.before=docker.service 0 0
+```
+
+Nicht auf einem Server, auf dem andere Projekte Programme aus Volumes starten (etwa `node_modules` in einem Volume).
 
 ### Firewall des Servers
 

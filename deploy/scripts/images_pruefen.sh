@@ -7,7 +7,8 @@
 #   - Benutzer ohne Verwaltungsrechte; außerhalb der Volumes ist kein Verzeichnis beschreibbar (auch ohne --read-only)
 #   - statische Dateien liegen fertig im Image, der Start sammelt sie nicht erst ein
 #   - neue Volumes gehören dem Benutzer der Anwendung
-#   - Django und die Texterkennung laufen so
+#   - Django, Texterkennung, PDF, Word-Datei, Verschlüsselung und Unterprozesse laufen so, auch mit dem Profil der
+#     Systemaufrufe (deploy/seccomp/anwendung.json)
 #
 #   deploy/scripts/images_pruefen.sh <image mandari> <image ingestor>
 # =============================================================================
@@ -16,6 +17,8 @@ set -euo pipefail
 
 MANDARI="${1:?Image der Anwendung fehlt}"
 INGESTOR="${2:?Image des Ingestors fehlt}"
+
+PROFIL="$(cd "$(dirname "${BASH_SOURCE[0]}")/../seccomp" && pwd)/anwendung.json"
 
 fehler() { echo "FEHLER: $*" >&2; exit 1; }
 
@@ -30,8 +33,10 @@ beschreibbar() {
 gehaertet() {
     local image="$1"
     shift
-    docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true \
-        --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m --entrypoint "$1" "$image" "${@:2}"
+    # Wie x-haertung in docker-compose.yml
+    docker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+        --security-opt "seccomp=$PROFIL" --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m -v /var/tmp \
+        -e TMPDIR=/var/tmp -e XDG_CACHE_HOME=/tmp/cache --entrypoint "$1" "$image" "${@:2}"
 }
 
 for image in "$MANDARI" "$INGESTOR"; do
@@ -62,6 +67,8 @@ echo "=== Anwendung mit nur lesbarem Dateisystem"
 gehaertet "$MANDARI" sh -c '
     [ -f staticfiles/staticfiles.json ] || { echo "Statische Dateien fehlen im Image"; exit 1; }
     ls staticfiles | wc -l
-    SECRET_KEY=nur-fuer-die-pruefung DEBUG=false python manage.py check' || fehler "manage.py check scheitert"
-gehaertet "$INGESTOR" python -m src.main --help > /dev/null || fehler "Ingestor startet nicht"
+    SECRET_KEY=nur-fuer-die-pruefung DEBUG=false python manage.py check' < /dev/null || fehler "manage.py check scheitert"
+gehaertet "$MANDARI" sh -c 'SECRET_KEY=nur-fuer-die-pruefung DEBUG=false python -' \
+    < "$(dirname "$PROFIL")/funktionen_pruefen.py" || fehler "Funktion scheitert mit der Härtung"
+gehaertet "$INGESTOR" python -m src.main --help < /dev/null > /dev/null || fehler "Ingestor startet nicht"
 echo "In Ordnung"

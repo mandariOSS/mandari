@@ -96,6 +96,8 @@ PR-Prüfung vergleicht sie mit dem Chart). Für Updates ist Helm deutlich bequem
 | `redis.enabled` | `true` | Analog mit `externalRedis.url` |
 | `elasticsearch.enabled` | `true` | Aus: Suche läuft über die Datenbank, spart etwa 2 GB Arbeitsspeicher |
 | `postgres.settings` | wie Compose | Grundeinstellungen der mitgelieferten Datenbank (`shared_buffers`, `work_mem`, `max_connections`, `temp_file_limit` …), je Eintrag `-c name=wert`; ausgelegt auf 1 GB, Anpassung wie in [DEPLOYMENT.md](../../DEPLOYMENT.md#-postgresql-grundeinstellungen). Eine Änderung startet die Datenbank neu |
+| `readOnlyRootFilesystem` | `true` | Anwendung, Worker, Ingestor und Migrations-Schritte laufen mit nur lesbarem Dateisystem; beschreibbar sind die Volumes und `/tmp`. Alle Dienste laufen dazu ohne nicht benötigte Rechte des Kernels und mit dem Seccomp-Profil der Container-Laufzeit |
+| `tmp.sizeLimit` | leer | Obergrenze für `/tmp` dieser Pods auf der Platte des Knotens (Zwischendateien von PDF-Erzeugung und Texterkennung), z. B. `10Gi` |
 | `proxy.enabled` | `true` | Webserver (Caddy) im Pod der Anwendung wie der Dienst `caddy` in Compose: sperrt Scanner-Pfade (`/.env`, `*.php`, `/wp-*` …) mit 404, setzt Sicherheits-Header (`Permissions-Policy`, Ersatz-CSP, HSTS bei TLS), komprimiert. Unabhängig vom Ingress-Controller |
 | `proxy.fileAccel` | `false` | Dokumente aus der Ablage liefert der Webserver aus (`FILE_ACCEL_REDIRECT`, [`docs/FILE_CACHE.md`](../../docs/FILE_CACHE.md)) |
 | `gotenberg.enabled` | `false` | PDF der Dokumente über Gotenberg wie das Compose-Profil `pdf` (`GOTENBERG_URL`, DEPLOYMENT.md, „PDF der Dokumente über Chromium“) |

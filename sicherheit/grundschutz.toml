@@ -1817,24 +1817,27 @@ id = "KONF.7.11"
 titel = "Einschränkung von Softwarebibliotheken"
 modalverb = "KANN"
 stufe = "erhöht"
-status = "planned"
-umsetzung = "Nicht umgesetzt: In den Images liegen nur die Bibliotheken aus den Lockfiles, das Laden anderer Bibliotheken zur Laufzeit wird aber nicht technisch verhindert."
+status = "implemented"
+umsetzung = "In den Images liegen nur die Bibliotheken aus den Lockfiles, sie gehören root. Anwendung, Worker und Ingestor laufen ohne root und mit nur lesbarem Dateisystem: Im laufenden Betrieb lässt sich dort keine Bibliothek ablegen oder austauschen, und /tmp erlaubt mit Docker Compose keine Ausführung (noexec), auch nicht das Laden von .so-Dateien. Für die Volumes mit Dokumenten und Zwischendateien richtet der Betreiber noexec am Server ein (DEPLOYMENT.md); in Kubernetes gibt es diese Einstellung für /tmp nicht. Datenbank, Suche und Gotenberg laufen mit den Images ihrer Hersteller und beschreibbarem Dateisystem, aber ohne Rechte des Kernels, die sie nicht brauchen."
+nachweise = ["docker-compose.yml", "deploy/kubernetes/helm/mandari/templates/_helpers.tpl", "mandari/Dockerfile", "ingestor/Dockerfile", "deploy/scripts/images_pruefen.sh", "deploy/scripts/installation_rauchtest.sh", "deploy/kubernetes/rauchtest.sh", "DEPLOYMENT.md"]
 
 [[anforderung]]
 id = "KONF.7.12"
 titel = "Einschränkung von Skripten"
 modalverb = "KANN"
 stufe = "erhöht"
-status = "planned"
-umsetzung = "Nicht umgesetzt: Die Ausführung nicht autorisierter Skripte wird in den Containern nicht technisch verhindert."
+status = "implemented"
+umsetzung = "Zwei Schranken: Der Code gehört root und liegt auf einem nur lesbaren Dateisystem, ein Angreifer kann also kein Skript der Anwendung ändern und keines daneben ablegen; /tmp ist mit Docker Compose noexec. Was ein Skript trotzdem tun kann, begrenzt das Seccomp-Profil: Mounts, Kernelmodule, Namensräume, Zugriff auf andere Prozesse und eBPF sind gesperrt, neue Rechte bekommt kein Prozess (no-new-privileges, alle Capabilities entzogen). Ein vorhandener Interpreter lässt sich weiterhin mit einer Datei aus einem Volume aufrufen; dieses Skript läuft dann nur innerhalb dieser Schranken."
+nachweise = ["docker-compose.yml", "deploy/kubernetes/helm/mandari/templates/_helpers.tpl", "deploy/seccomp/anwendung.json", "deploy/seccomp/funktionen_pruefen.py", "deploy/scripts/images_pruefen.sh", "deploy/scripts/installation_rauchtest.sh", "deploy/kubernetes/rauchtest.sh"]
 
 [[anforderung]]
 id = "KONF.7.13"
 titel = "Einschränkung von Systemaufrufen"
 modalverb = "KANN"
 stufe = "erhöht"
-status = "partial"
-umsetzung = "Es greift das seccomp-Standardprofil der Container-Laufzeit; ein eigenes Profil je Dienst gibt es nicht."
+status = "implemented"
+umsetzung = "Mit Docker Compose laufen Anwendung, Worker und Ingestor mit einem eigenen Seccomp-Profil: Es erlaubt nur die Systemaufrufe, die Python, Texterkennung, PDF-Erzeugung und GnuPG brauchen, rund 30 Prozent weniger als das Standardprofil von Docker; alles andere lehnt der Kernel ab. Die CI prüft an den gebauten Images beides, dass die Funktionen laufen und dass gesperrte Aufrufe scheitern. Webserver, Datenbank, Cache, Suche und Gotenberg laufen mit dem Standardprofil der Container-Laufzeit, in Kubernetes alle Dienste; dort gibt das Chart es ausdrücklich vor."
+nachweise = ["docker-compose.yml", "deploy/kubernetes/helm/mandari/templates/_helpers.tpl", "deploy/seccomp/anwendung.json", "deploy/seccomp/README.md", "deploy/seccomp/funktionen_pruefen.py", "deploy/scripts/images_pruefen.sh", "deploy/scripts/installation_rauchtest.sh", "deploy/kubernetes/rauchtest.sh"]
 
 [[anforderung]]
 id = "KONF.7.14"

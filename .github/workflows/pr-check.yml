@@ -347,6 +347,7 @@ jobs:
               - '.dockerignore'
               - 'mandari/docker-entrypoint.sh'
               - 'deploy/scripts/images_pruefen.sh'
+              - 'deploy/seccomp/**'
               - 'ingestor/README.md'
               - 'shared/**'
               - 'mandari/frontend/**'
@@ -375,6 +376,7 @@ jobs:
               - 'scripts/init-website-db.sh'
               - 'deploy/scripts/installation_rauchtest.sh'
               - 'deploy/scripts/firewall.sh'
+              - 'deploy/seccomp/**'
               - 'deploy/geheimnisse/**'
               - 'shared/mandari_oparl/geheimnisse.py'
             # Backup-Stack mit der Wiederherstellung auf einen Zeitpunkt (Issue #1303) und Schlüsseltresor (#1696)

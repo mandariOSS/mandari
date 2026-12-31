@@ -66,7 +66,7 @@ spec:
           image: "{{ .Values.image.registry }}/{{ .Values.image.repository }}/ingestor:{{ .Values.image.tag }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           securityContext:
-            {{- toYaml .Values.securityContext | nindent 12 }}
+            {{- include "mandari.appSecurityContext" . | nindent 12 }}
           command:
             - python
             - -m
@@ -110,6 +110,7 @@ spec:
               mountPath: /app/data
             - name: files
               mountPath: /app/files
+            {{- include "mandari.tmpMount" . | nindent 12 }}
           # /health antwortet, sobald der Daemon seinen Metrik-Server gestartet hat
           startupProbe:
             httpGet:
@@ -133,4 +134,5 @@ spec:
         - name: files
           persistentVolumeClaim:
             claimName: {{ include "mandari.fullname" . }}-files
+        {{- include "mandari.tmpVolume" . | nindent 8 }}
 {{- end }}

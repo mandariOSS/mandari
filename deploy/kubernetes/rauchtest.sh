@@ -13,6 +13,7 @@
 #   - der Ingestor-Daemon läuft (/health auf seinem Metrik-Port)
 #   - das Admin-Konto aus dem Migrations-Job existiert
 #   - manage.py doctor ohne Fehler
+#   - Härtung: Dateisystem nur lesbar, keine Rechte des Kernels, Seccomp-Filter aktiv
 #   - Netzwerkrichtlinien: nach außen nur öffentliche Adressen, nicht ins Netz des Clusters (k3s setzt sie durch)
 #   - Gotenberg erreichbar, die Sicherung der Datenbank läuft durch (rauchtest-werte.yaml)
 #
@@ -179,6 +180,36 @@ pruefen() {
     schritt "manage.py doctor ($1)"
     kubectl -n "$NAMESPACE" exec "deploy/$RELEASE" -c mandari -- python manage.py doctor \
         || fehler "manage.py doctor meldet Fehler"
+
+    schritt "Container-Härtung ($1)"
+    haertung "$RELEASE" mandari /app/files
+    haertung "$RELEASE-ingestor" ingestor /app/data
+}
+
+# Prozess 1 des Containers: nicht root, ohne Rechte des Kernels, mit Seccomp-Filter und ohne Rechteausweitung. Der
+# Code ist nicht änderbar, /tmp und das Volume $3 sind beschreibbar.
+haertung() {
+    kubectl -n "$NAMESPACE" exec "deploy/$1" -c "$2" -- python -c '
+import os, sys, tempfile
+stand = dict(z.split(":\t", 1) for z in open("/proc/1/status").read().splitlines() if ":\t" in z)
+maengel = []
+if stand["Uid"].split()[0] == "0":
+    maengel.append("läuft als root")
+for menge in ("CapPrm", "CapEff", "CapBnd"):
+    if int(stand[menge], 16):
+        maengel.append(f"{menge} {stand[menge]} statt 0")
+if stand["Seccomp"].strip() != "2":
+    maengel.append("ohne Seccomp-Filter")
+if stand["NoNewPrivs"].strip() != "1":
+    maengel.append("Rechteausweitung möglich")
+if not os.statvfs("/").f_flag & os.ST_RDONLY:
+    maengel.append("Dateisystem beschreibbar")
+for ordner in (tempfile.gettempdir(), sys.argv[1]):
+    with tempfile.NamedTemporaryFile(dir=ordner) as datei:
+        datei.write(b"x")
+sys.exit("; ".join(maengel))
+' "$3" || fehler "$1 ist nicht gehärtet"
+    echo "$1: nur lesbar, ohne Rechte, mit Seccomp-Filter"
 }
 
 kubectl cluster-info >/dev/null || fehler "Kein Cluster im aktuellen kubectl-Kontext."

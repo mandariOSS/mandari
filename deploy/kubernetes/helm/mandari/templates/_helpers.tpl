@@ -138,6 +138,9 @@ Umgebung, die Anwendung, Ingestor und Migrations-Job gemeinsam brauchen.
   value: {{ .Values.indexnow.key | default "" | quote }}
 - name: TZ
   value: {{ .Values.timezone | quote }}
+# Zwischenspeicher der Bibliotheken (Schriften, Word- und PDF-Werkzeuge): Das übrige Dateisystem ist nur lesbar
+- name: XDG_CACHE_HOME
+  value: /tmp/cache
 - name: LOG_FORMAT
   value: {{ .Values.logging.format | quote }}
 - name: LOG_LEVEL
@@ -291,6 +294,29 @@ selbst setzt, etwa PROZESSROLLE und DB_POOL_MAX der Prozessrolle web-public).
 {{- end -}}
 
 {{/*
+securityContext der eigenen Images: wie .Values.securityContext, dazu ein nur lesbares Dateisystem
+(readOnlyRootFilesystem). Beschreibbar bleiben die Volumes und /tmp ("mandari.tmpMount", "mandari.tmpVolume").
+*/}}
+{{- define "mandari.appSecurityContext" -}}
+{{- toYaml (merge (dict "readOnlyRootFilesystem" .Values.readOnlyRootFilesystem) .Values.securityContext) -}}
+{{- end -}}
+
+{{- define "mandari.tmpMount" -}}
+- name: tmp
+  mountPath: /tmp
+{{- end -}}
+
+{{- define "mandari.tmpVolume" -}}
+- name: tmp
+  {{- if (.Values.tmp).sizeLimit }}
+  emptyDir:
+    sizeLimit: {{ .Values.tmp.sizeLimit | quote }}
+  {{- else }}
+  emptyDir: {}
+  {{- end }}
+{{- end -}}
+
+{{/*
 initContainer "wait-for-schema": wartet, bis alle Migrationen eingespielt sind, die vor dem Ausrollen
 laufen dürfen (Installation: Job <release>-migrate; Upgrade: Hook <release>-migrate-pre mit
 safemigrate). Migrationen, die django-safemigrate erst nach dem Ausrollen erlaubt
@@ -304,7 +330,7 @@ Erstinstallation mit "helm install --wait".
   image: {{ include "mandari.appImage" . | quote }}
   imagePullPolicy: {{ .Values.image.pullPolicy }}
   securityContext:
-    {{- toYaml .Values.securityContext | nindent 4 }}
+    {{- include "mandari.appSecurityContext" . | nindent 4 }}
   command: ["python", "manage.py", "shell", "-c"]
   args:
     - |
@@ -347,6 +373,8 @@ Erstinstallation mit "helm install --wait".
     - secretRef:
         name: {{ .Values.app.extraEnvFromSecret }}
   {{- end }}
+  volumeMounts:
+    {{- include "mandari.tmpMount" . | nindent 4 }}
   resources:
     requests:
       cpu: 50m
