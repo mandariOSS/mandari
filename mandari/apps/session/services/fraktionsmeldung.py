@@ -27,8 +27,8 @@ from dataclasses import dataclass
 from datetime import date, time
 from typing import Any, Final
 
+from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
-from django.utils import timezone
 
 from hub.abfragen import abfragen
 from hub.commands import CommandError
@@ -103,14 +103,18 @@ def kennung(tenant: SessionTenant, meeting: Any) -> uuid.UUID:
     return uuid.uuid5(tenant.pk, f"work:factionmeeting:{uuid.UUID(str(meeting))}")
 
 
-def nimmt_an(tenant: SessionTenant) -> bool:
-    """Rechnet die Verwaltung Fraktionssitzungen ab (Regel oder Standard-Sitzungsgeld einer Fraktion)?"""
-    heute = timezone.localdate()
+def nimmt_an(tenant: SessionTenant, tag: date) -> bool:
+    """
+    Rechnet die Verwaltung Fraktionssitzungen dieses Tages ab (Regel oder Standard-Sitzungsgeld einer Fraktion)?
+
+    Es zählt der Tag der Sitzung wie bei der Abrechnung, nicht der Tag der Meldung.
+    """
     regeln = SessionEntschaedigungsregel.objects.filter(
-        Q(gueltig_bis__isnull=True) | Q(gueltig_bis__gte=heute),
+        Q(gueltig_bis__isnull=True) | Q(gueltig_bis__gte=tag),
         Q(gremiumsart__in=("", *FRAKTIONSARTEN)),
         Q(organization__isnull=True) | Q(organization__organization_type__in=FRAKTIONSARTEN),
         tenant=tenant,
+        gueltig_ab__lte=tag,
         anlass__in=("", SessionEntschaedigungsregel.ANLASS_FRAKTION),
     )
     return (
@@ -172,10 +176,10 @@ def melden(
     """
     Meldung anlegen oder die offene ändern. Liefert sie und die Konten, zu denen die Verwaltung keine Person führt.
 
-    Läuft in der Transaktion des Befehls. Die Zeile der Fraktion ist dabei gesperrt: Zwei gleichzeitige Meldungen
-    derselben Sitzung ändern nacheinander dieselbe Meldung.
+    Läuft in der Transaktion des Befehls. Die Meldung ist dabei gesperrt: Zwei gleichzeitige Meldungen derselben
+    Sitzung ändern nacheinander dieselbe, auch wenn sie verschiedene Fraktionen nennen.
     """
-    if not nimmt_an(tenant):
+    if not nimmt_an(tenant, stand.tag):
         raise CommandError.of(409, "keine-meldungen", NIMMT_NICHT_AN)
     gewaehlt = list(teilnahmen)
     bestaetigt = {uuid.UUID(konto) for konto in stand.nachweis["accounts"]}
@@ -187,26 +191,58 @@ def melden(
     if not bekannt:
         raise CommandError.of(409, "niemand-zugeordnet", NIEMAND_BEKANNT)
     gremium = _fraktion(tenant, fraktion, fraktionen(tenant, bekannt, stand.tag))
-    meldung = (
-        SessionFraktionssitzung.objects.select_for_update().filter(tenant=tenant, pk=kennung(tenant, meeting)).first()
+    meldung = _schreiben(
+        tenant,
+        kennung(tenant, meeting),
+        {
+            "fraktion": gremium,
+            "datum": stand.tag,
+            "beginn": beginn,
+            "ende": ende,
+            "art": art,
+            "bezeichnung": bezeichnung.strip(),
+        },
     )
-    if meldung is None:
-        meldung = SessionFraktionssitzung(
-            pk=kennung(tenant, meeting), tenant=tenant, quelle=QUELLE, status=SessionFraktionssitzung.STATUS_GEMELDET
-        )
-    elif meldung.status != SessionFraktionssitzung.STATUS_GEMELDET:
-        raise CommandError.of(409, "schon-entschieden", SCHON_ENTSCHIEDEN)
-    meldung.fraktion = gremium
-    meldung.datum = stand.tag
-    meldung.beginn, meldung.ende, meldung.art, meldung.bezeichnung = beginn, ende, art, bezeichnung.strip()
-    meldung.save()
     personen = SessionPerson.objects.filter(tenant=tenant, pk__in=bekannt)
     teilnahmen_schreiben(meldung, {p: (bekannt[p.pk].ankunft, bekannt[p.pk].abgang) for p in personen})
     return meldung, [t.konto for t in gewaehlt if t.konto not in stand.personen]
 
 
+def _schreiben(tenant: SessionTenant, pk: uuid.UUID, werte: Mapping[str, Any]) -> Any:
+    """
+    Meldung mit diesen Werten anlegen oder die offene unter Zeilensperre ändern.
+
+    Legt eine gleichzeitige Anfrage sie zuerst an, scheitert das eigene Anlegen an der gemeinsamen Kennung; dann gilt
+    dasselbe wie für jede vorhandene Meldung.
+    """
+    meldung = _gesperrt(tenant, pk)
+    if meldung is None:
+        neu = SessionFraktionssitzung(
+            pk=pk, tenant=tenant, quelle=QUELLE, status=SessionFraktionssitzung.STATUS_GEMELDET, **werte
+        )
+        try:
+            with transaction.atomic():
+                neu.save(force_insert=True)
+        except IntegrityError:
+            meldung = _gesperrt(tenant, pk)
+            if meldung is None:
+                raise
+        else:
+            return neu
+    if meldung.status != SessionFraktionssitzung.STATUS_GEMELDET:
+        raise CommandError.of(409, "schon-entschieden", SCHON_ENTSCHIEDEN)
+    for feld, wert in werte.items():
+        setattr(meldung, feld, wert)
+    meldung.save()
+    return meldung
+
+
+def _gesperrt(tenant: SessionTenant, pk: uuid.UUID) -> Any | None:
+    return SessionFraktionssitzung.objects.select_for_update().filter(tenant=tenant, pk=pk).first()
+
+
 def _fraktion(tenant: SessionTenant, gewaehlt: Any, moeglich: list[Any]) -> Any:
-    """Fraktion der Meldung unter Zeilensperre: die gewählte, sonst die einzig mögliche."""
+    """Fraktion der Meldung: die gewählte, sonst die einzig mögliche. Gesperrt, damit sie bis dahin nicht entfällt."""
     if not moeglich:
         raise CommandError.of(409, "keine-fraktion", KEINE_FRAKTION)
     if gewaehlt is None:
@@ -238,7 +274,7 @@ def auskunft(tenant: SessionTenant, stand: Lage) -> dict[str, Any]:
     """Stand für die Seite in Work (Abfrage ``session.faction_meeting.report_state``), nur JSON-Werte."""
     meldung = stand.meldung
     return {
-        "accepts": nimmt_an(tenant),
+        "accepts": nimmt_an(tenant, stand.tag),
         "administration": tenant.name,
         "attendance": dict(stand.nachweis),
         "assigned": [str(konto) for konto in stand.personen],

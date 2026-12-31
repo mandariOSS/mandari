@@ -48,6 +48,12 @@ pending_proposals aus _get_meeting_context).
 </c-work.neben-abschnitt>
 {% endif %}
 {% else %}
+{% if meldung %}
+{# Wer nur die Teilnahme bestätigen darf, sieht statt der Schritte seine Teilnahme, dazu die Meldung #}
+<c-work.neben-abschnitt titel="{{ meldung.titel }}" kennung="md-h" data-testid="fs-pr-meldung">
+    <p>{{ meldung.satz }}{% if meldung.moeglich %} <button type="button" class="wf-textlink" @click="$dialogOeffnen('fs-melden')" aria-haspopup="dialog">{% if meldung.offen %}Teilnahme melden …{% else %}Meldung ändern …{% endif %}</button>{% endif %}</p>
+</c-work.neben-abschnitt>
+{% endif %}
 {% if teilnahme %}
 <c-work.neben-abschnitt titel="Ihre Teilnahme" kennung="tn-h" data-testid="fs-pr-teilnahme">
     <p>{{ teilnahme.satz }}</p>

@@ -66,6 +66,8 @@ class Meldung:
     ende: str
     art: str
     bezeichnung: str
+    #: Rechnet die Verwaltung Fraktionssitzungen dieses Tages ab?
+    angenommen: bool = True
     fraktion: str = ""
     fraktionen: list[dict[str, str]] = field(default_factory=list)
     personen: list[Person] = field(default_factory=list)
@@ -78,8 +80,8 @@ class Meldung:
 
     @property
     def moeglich(self) -> bool:
-        """Lässt sich (noch) melden oder ändern: Der Sitzungsdienst kennt jemanden und hat noch nicht entschieden."""
-        return self.status in ("", GEMELDET) and bool(self.fraktionen)
+        """Lässt sich (noch) melden oder ändern: Der Sitzungsdienst rechnet ab, kennt jemanden und hat nicht entschieden."""
+        return self.angenommen and self.status in ("", GEMELDET) and bool(self.fraktionen)
 
     @property
     def erledigt(self) -> bool:
@@ -138,6 +140,7 @@ def _meldung(meeting: FactionMeeting, daten: dict[str, Any]) -> Meldung:
         ende=bericht["end"] if bericht else anwesenheit["end"] or "",
         art=art,
         bezeichnung=bezeichnung,
+        angenommen=daten["accepts"],
         fraktion=bericht["faction"] if bericht else "",
         fraktionen=list(daten["factions"]),
         personen=personen,
@@ -152,16 +155,17 @@ def _personen(meeting: FactionMeeting, zugeordnet: set[str], bericht: dict[str, 
         if teilnahme.membership is None:
             continue
         konto = str(teilnahme.membership.user_id)
-        eintrag = (gemeldet or {}).get(konto) or {}
-        # Vorbelegt ist nur das ausdrückliche Auschecken; „anwesend seit“ hält fest, wann jemand den Haken gesetzt hat
-        abgang = eintrag.get("departure") or ("" if gemeldet is not None else _frueher_weg(meeting, teilnahme))
+        eintrag = (gemeldet or {}).get(konto)
+        # Vorbelegt ist nur das ausdrückliche Auschecken; „anwesend seit“ hält fest, wann jemand den Haken gesetzt hat.
+        # Für Gemeldete gilt, was gemeldet ist, auch ein leerer Abgang.
+        abgang = _frueher_weg(meeting, teilnahme) if eintrag is None else eintrag.get("departure") or ""
         personen.append(
             Person(
                 konto=konto,
                 name=teilnahme.get_display_name(),
                 zugeordnet=konto in zugeordnet,
                 gewaehlt=konto in zugeordnet and (gemeldet is None or konto in gemeldet),
-                ankunft=eintrag.get("arrival") or "",
+                ankunft=(eintrag or {}).get("arrival") or "",
                 abgang=abgang,
             )
         )

@@ -275,7 +275,8 @@ def test_ohne_abrechnung_oder_verbindung_kein_schritt(welt: Welt, client_for: An
     if grund == "ohne_regel":
         regeln.delete()
     elif grund == "abgelaufen":
-        regeln.update(gueltig_bis=timezone.localdate() - timedelta(days=1))
+        # Galt bis zum Tag vor der Sitzung
+        regeln.update(gueltig_bis=timezone.localdate(welt.meeting.start) - timedelta(days=1))
     elif grund == "nur_gremien":
         regeln.update(anlass="gremium")
     else:
@@ -291,9 +292,77 @@ def test_ohne_abrechnung_oder_verbindung_kein_schritt(welt: Welt, client_for: An
 
 def test_standardsitzungsgeld_der_fraktion_genuegt(welt: Welt) -> None:
     SessionEntschaedigungsregel.objects.all().delete()
-    assert not fraktionsmeldung.nimmt_an(welt.tenant)
+    tag = timezone.localdate(welt.meeting.start)
+    assert not fraktionsmeldung.nimmt_an(welt.tenant, tag)
     SessionOrganization.objects.filter(pk=welt.fraktion.pk).update(allowance_amount=Decimal("20"))
-    assert fraktionsmeldung.nimmt_an(welt.tenant)
+    assert fraktionsmeldung.nimmt_an(welt.tenant, tag)
+
+
+def test_regel_zaehlt_am_tag_der_sitzung(welt: Welt) -> None:
+    """Die Regel endete am Tag der Sitzung: Wer erst danach meldet, wird trotzdem angenommen und abgerechnet."""
+    welt.bestaetigen()
+    tag = timezone.localdate(welt.meeting.start)
+    SessionEntschaedigungsregel.objects.filter(tenant=welt.tenant).update(gueltig_bis=tag)
+    assert not fraktionsmeldung.nimmt_an(welt.tenant, tag + timedelta(days=1))
+    welt.befehl(welt.vorsitz, welt.vorsitz.user_id)
+    assert welt.meldung.datum == tag
+
+
+def test_gleichzeitige_erste_meldung_aendert_dieselbe(welt: Welt, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Zwei Anfragen sehen noch keine Meldung: Die zweite scheitert nicht an der gemeinsamen Kennung."""
+    welt.bestaetigen()
+    welt.befehl(welt.vorsitz, welt.vorsitz.user_id, welt.rat.user_id)
+    gesperrt = fraktionsmeldung._gesperrt
+    aufrufe: list[Any] = []
+
+    def erst_nichts(*argumente: Any) -> Any:
+        aufrufe.append(argumente)
+        return None if len(aufrufe) == 1 else gesperrt(*argumente)
+
+    monkeypatch.setattr(fraktionsmeldung, "_gesperrt", erst_nichts)
+    welt.befehl(welt.vorsitz, welt.vorsitz.user_id, beginn="18:30")
+    assert len(aufrufe) == 2
+    assert (f"{welt.meldung.beginn:%H:%M}", welt.meldung.teilnahmen.count()) == ("18:30", 1)
+
+    # Hat der Sitzungsdienst inzwischen entschieden, gilt das auch hier
+    SessionFraktionssitzung.objects.update(status="anerkannt")
+    aufrufe.clear()
+    with pytest.raises(CommandError) as fehler:
+        welt.befehl(welt.vorsitz, welt.vorsitz.user_id, beginn="18:45")
+    assert fehler.value.problem.detail == fraktionsmeldung.SCHON_ENTSCHIEDEN
+
+
+def test_stand_bleibt_sichtbar_wenn_die_verwaltung_nicht_mehr_abrechnet(welt: Welt, client_for: Any) -> None:
+    welt.bestaetigen()
+    welt.befehl(welt.vorsitz, welt.vorsitz.user_id)
+    SessionEntschaedigungsregel.objects.all().delete()
+    html = client_for(welt.vorsitz.user).get(welt.seite).content.decode()
+    assert "An den Sitzungsdienst gemeldet" in html
+    assert "fs-melden" not in html, "Ändern lehnte die Verwaltung ab"
+
+
+def test_frueher_gegangen_bleibt_fuer_spaeter_gewaehlte_vorbelegt(welt: Welt, client_for: Any) -> None:
+    welt.bestaetigen()
+    client = client_for(welt.vorsitz.user)
+    welt.befehl(welt.vorsitz, welt.vorsitz.user_id)
+    assert f'name="abgang-{welt.rat.user_id}" value="19:30"' in client.get(welt.seite).content.decode()
+    # Gemeldet ohne Abgang: So steht es auch im Dialog
+    welt.befehl(welt.vorsitz, welt.vorsitz.user_id, welt.rat.user_id)
+    assert f'name="abgang-{welt.rat.user_id}" value=""' in client.get(welt.seite).content.decode()
+
+
+def test_vorstand_ohne_protokollrechte_kann_melden(welt: Welt, make_member: Any, client_for: Any) -> None:
+    """Wer bestätigen darf, aber weder verwaltet noch protokolliert, sieht die Schritte nicht, die Meldung schon."""
+    stellvertretung = make_member(welt.org, ["faction.view_public"], email="stellv@example.org")
+    # Rolle aus der Grundausstattung, von der Fraktion auf das Nötigste beschnitten
+    rolle = next(rolle for rolle in welt.org.roles.all() if str(rolle.name) == "Stellv. Vorsitz")
+    rolle.permissions.clear()
+    stellvertretung.roles.add(rolle)
+    welt.bestaetigen()
+    FactionMeeting.objects.filter(pk=welt.meeting.pk).update(protocol_status="approved", protocol_approved=True)
+    html = client_for(stellvertretung.user).get(welt.seite).content.decode()
+    assert "fs-pr-schritte" not in html
+    assert 'data-testid="fs-pr-meldung"' in html and 'id="fs-melden"' in html
 
 
 def test_abfrage_nennt_weder_titel_noch_namen(welt: Welt) -> None:

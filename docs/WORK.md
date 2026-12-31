@@ -301,7 +301,8 @@ Anwesende sind vorbelegt, wer früher ausgecheckt hat, mit dieser Uhrzeit.
 - **Voraussetzung:** dieselbe Verbindung zur Verwaltung wie beim Einreichen, in derselben Installation, und bei der
   Verwaltung eine Entschädigungsregel für Fraktionssitzungen oder ein Sitzungsgeld an der Fraktion. Sonst fehlt der
   Schritt.
-- **Wer melden darf:** Vorsitz und Vorstand, also wer die Teilnahme bestätigt.
+- **Wer melden darf:** wer die Teilnahme bestätigt, also Vorsitz und Vorstand. Ist keine Vorstandsrolle besetzt, genügt
+  das Recht `faction.manage`.
 - **Was die Verwaltung bekommt:** Tag, Uhrzeiten, Art der Sitzung und die ausgewählten Anwesenden, die sie als Person
   führt. Titel, Tagesordnung, Gäste und Abwesende nicht.
 - **Danach:** Bis zur Entscheidung lässt sich die Meldung ändern. Ob anerkannt oder abgelehnt, mit Begründung, steht auf
