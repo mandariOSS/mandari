@@ -171,6 +171,11 @@ IM_INHALT: dict[str, set[str]] = {
 
 #: Geroutete Views ohne eigenes Häkchen: Sie prüfen das Objekt, zu dem sie gehören
 OHNE_KLASSENRECHT: dict[str, str] = {
+    "files.FileUploadView": "Anlage hochladen: Bearbeitungsrecht am Ziel (Vorlage, Sitzung, TOP) samt Geltungsbereich",
+    "files.FileDownloadView": "Anlage öffnen: sichtbar genau wie die Vorlage, die Sitzung oder der TOP dazu",
+    "files.FileUpdateView": "Anlage kennzeichnen: Bearbeitungsrecht am Objekt, zu dem sie gehört",
+    "files.FileReplaceView": "Anlage ersetzen: Bearbeitungsrecht am Objekt, zu dem sie gehört",
+    "files.FileDeleteView": "Anlage löschen: Bearbeitungsrecht am Objekt, zu dem sie gehört",
     "files.FileVersionListView": "Verlauf einer Anlage: sichtbar genau wie die Anlage selbst",
     "files.FileVersionDownloadView": "frühere Fassung einer Anlage: sichtbar genau wie die Anlage selbst",
     "vertraulichkeit.ConfidentialAccessView": "Kreis einer Vorlage, eines TOPs oder einer Anlage: Recht je Art, Kreis",
