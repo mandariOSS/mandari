@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
 import os
 import shutil
 import socket
@@ -125,7 +126,7 @@ def _abrufen(adresse: str) -> bytes:
         try:
             with urllib.request.urlopen(anfrage, timeout=120) as antwort:  # noqa: S310
                 return bytes(antwort.read())
-        except (urllib.error.URLError, TimeoutError) as fehler:
+        except (urllib.error.URLError, http.client.HTTPException, ConnectionError, TimeoutError) as fehler:
             letzter = fehler
             time.sleep(2 * (versuch + 1))
     raise SystemExit(f"{adresse} nicht erreichbar: {letzter}")

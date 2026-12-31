@@ -30,6 +30,8 @@ on:
       - 'mandari/hub/adapters/dms/**'
       - 'mandari/hub/adapters/verbindung.py'
       - 'mandari/apps/session/ablage/**'
+      - 'mandari/apps/session/befehle/ablage.py'
+      - 'mandari/apps/session/views/ablage.py'
       - 'mandari/apps/session/tests/test_ablage_dms.py'
 
 permissions:
