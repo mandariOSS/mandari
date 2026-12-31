@@ -1,0 +1,101 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "serialNumber": "urn:uuid:0a787edd-d0d2-5e4d-a4df-fe866882d0e9",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-31T07:18:23Z",
+    "component": {
+      "type": "application",
+      "bom-ref": "mandari@v0.15.8",
+      "name": "mandari",
+      "version": "v0.15.8",
+      "purl": "pkg:github/mandariOSS/mandari@v0.15.8",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/mandariOSS/mandari"
+        }
+      ]
+    },
+    "supplier": {
+      "name": "mandari",
+      "url": [
+        "https://mandari.de"
+      ]
+    },
+    "properties": [
+      {
+        "name": "mandari:umfang",
+        "value": "Ausgelieferte Abhängigkeiten aus scripts/build_sbom.sh (Anwendung, Ingestor, Frontend)"
+      }
+    ]
+  },
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "pkg:pypi/pillow@13.0.0",
+      "name": "pillow",
+      "version": "13.0.0",
+      "purl": "pkg:pypi/pillow@13.0.0"
+    }
+  ],
+  "vulnerabilities": [
+    {
+      "bom-ref": "CVE-2026-137940@pkg:pypi/pillow@13.0.0",
+      "id": "CVE-2026-137940",
+      "ratings": [
+        {
+          "source": {
+            "name": "ghsa"
+          },
+          "score": 5.7,
+          "severity": "medium",
+          "method": "CVSSv4",
+          "vector": "CVSS:4.0/AV:L/AC:H/AT:P/PR:N/UI:P/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N"
+        },
+        {
+          "source": {
+            "name": "redhat"
+          },
+          "score": 4.7,
+          "severity": "medium",
+          "method": "CVSSv31",
+          "vector": "CVSS:3.1/AV:L/AC:H/PR:N/UI:R/S:U/C:N/I:N/A:H"
+        }
+      ],
+      "affects": [
+        {
+          "ref": "pkg:pypi/pillow@13.0.0"
+        }
+      ],
+      "analysis": {
+        "state": "in_triage",
+        "firstIssued": "2026-12-31T07:18:13Z",
+        "lastUpdated": "2026-12-31T07:18:23Z"
+      },
+      "source": {
+        "name": "GitHub Security Advisory pip",
+        "url": "https://github.com/advisories?query=type%3Areviewed+ecosystem%3Apip"
+      },
+      "cwes": [
+        190
+      ],
+      "description": "pillow: pillow: Denial of Service via integer overflow in ImageMath division",
+      "advisories": [
+        {
+          "url": "https://avd.aquasec.com/nvd/cve-2026-137940"
+        }
+      ],
+      "published": "2026-11-27T14:17:05.01Z",
+      "references": [
+        {
+          "id": "GHSA-rr9w-vmjp-9cg9",
+          "source": {
+            "name": "GitHub Advisory Database"
+          }
+        }
+      ]
+    }
+  ]
+}
