@@ -2,351 +2,179 @@
 """
 Mandantentrennung über alle Routen von Work und Session (Issue #1883).
 
-    python scripts/smoke_mandantentrennung.py [--bericht DATEI]
+    python scripts/smoke_mandantentrennung.py [--bericht DATEI] [--nur TEXT …]
 
-Grundlage ist die Demo-Umgebung (``setup_demo_environment``): Die Musterfraktion und die Stadtverwaltung Musterstadt
-sind die Organisation B mit Daten in fast jedem Bereich. Dazu kommt eine leere Organisation A (Work und Session) mit
-einer Administratorin, die alle Rechte hat und vereidigt ist.
+Grundlage ist die Demo-Umgebung (``_trennung_aufbau``): Die Musterfraktion und die Stadtverwaltung Musterstadt sind
+die Organisation B mit Daten in fast jedem Bereich. Dazu kommt eine leere Organisation A (Work und Session) mit einer
+Administratorin, die alle Rechte hat und vereidigt ist. Fehlt B ein Objekt, baut der Lauf es selbst (``Bauer``).
 
-Für jede Route mit Objektbezug (``<uuid:…>``) sucht der Lauf Objekte aus B, mit denen ein Mitglied von B die Route
-erfolgreich aufruft (Gegenprobe). Dann ruft die Administratorin von A dieselbe Route auf, einmal unter ihrer eigenen
-Organisation und einmal unter der von B, lesend und schreibend (leeres POST):
+Für jede Route mit Objektbezug (``<uuid:…>``) sucht der Lauf Objekte aus B, mit denen die Administratorin von B die Route
+erreicht, lesend oder schreibend (Gegenprobe). Welches Modell ein Parameter meint, liest er an den Abfragen einer Anfrage
+mit zufälligen Kennungen ab. Dann ruft die Administratorin von A dieselbe Route auf, einmal unter ihrer eigenen
+Organisation und einmal unter der von B, lesend und schreibend:
 
-- Lesend muss die Antwort 404 sein (403 verrät, dass es das Objekt gibt, und zählt gesondert). Keine Antwort von A
-  enthält die Kennung eines Objekts aus B, weder im Inhalt noch in einer Weiterleitung.
-- Schreibend darf keine Anweisung (INSERT, UPDATE, DELETE) die Kennung eines Objekts aus B enthalten.
+- Die Antwort ist dieselbe wie mit zufälligen Kennungen, auch eine Absage: 403 statt 404 verriete, dass es das Objekt gibt.
+- Keine Antwort enthält die Kennung eines Objekts aus B, weder im Inhalt noch in einer Weiterleitung.
+- Keine Anweisung (INSERT, UPDATE, DELETE) nennt die Kennung eines Objekts aus B.
 - Routen ohne Objektbezug ruft A ebenfalls auf: Listen, Suche und Übersichten zeigen keine Kennung aus B.
 
 Jede Anfrage läuft in einer Transaktion, die danach zurückgerollt wird: Der Lauf verändert die Daten nicht.
 
-Routen, für die der Lauf keine passenden Objekte findet, stehen in ``scripts/smoke_mandantentrennung_offen.txt``. Eine neue
-Route, die weder geprüft wird noch dort steht, lässt den Lauf scheitern; ebenso ein Eintrag, der inzwischen geprüft
-wird (dann aus der Liste streichen). Wie man eine Route prüfbar macht: ``docs/MANDANTENTRENNUNG.md``.
+Eine Route, die der Lauf nicht prüfen kann, lässt ihn scheitern, außer sie steht mit Begründung in ``AUSNAHMEN``. Wie man
+eine neue Route prüfbar macht: ``docs/MANDANTENTRENNUNG.md``. Die Schnittstellen prüft
+``apps/common/tests/test_mandantentrennung_schnittstellen.py``, ihre Befehle ``smoke_mandantentrennung_befehle.py``.
 """
 
 from __future__ import annotations
 
 import argparse
-import base64
-import io
 import itertools
-import os
 import re
-import secrets
 import sys
-import tempfile
 import time
 import uuid
-from collections import Counter
-from dataclasses import dataclass, field
+from collections import Counter, defaultdict
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
 from typing import Any, cast
 
-WURZEL = Path(__file__).resolve().parent.parent
-PROJECT_DIR = WURZEL / "mandari"
-OFFEN_DATEI = WURZEL / "scripts" / "smoke_mandantentrennung_offen.txt"
-sys.path.insert(0, str(PROJECT_DIR))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
 parser.add_argument("--bericht", help="Ergebnis je Route als Textdatei")
-parser.add_argument("--offen-schreiben", action="store_true", help="Liste der offenen Routen neu schreiben")
+parser.add_argument("--nur", nargs="+", default=[], help="nur Routen, die einen dieser Texte enthalten")
 ARGS = parser.parse_args()
 
-_db_path = Path(tempfile.mkdtemp(prefix="mandari_smoke_trennung_")) / "smoke.sqlite3"
-os.environ["DJANGO_SETTINGS_MODULE"] = "mandari.settings"
-os.environ["DEBUG"] = "true"
-os.environ["DATABASE_URL"] = f"sqlite:///{_db_path.as_posix()}"
-os.environ["ENCRYPTION_MASTER_KEY"] = base64.b64encode(secrets.token_bytes(32)).decode()
-os.environ["ELASTICSEARCH_AUTO_INDEX"] = "False"
-os.environ["MANDARI_SYNC_WATCHDOG"] = "0"
-os.environ["EMAIL_BACKEND"] = "django.core.mail.backends.locmem.EmailBackend"
-os.environ["ALLOWED_HOSTS"] = "testserver,localhost"
-os.environ["REDIS_URL"] = ""
-
-import django  # noqa: E402
-
-sys.argv = ["manage.py", "smoke_mandantentrennung"]
-django.setup()
-
+from _trennung_aufbau import (  # noqa: E402 – nach den Argumenten: Der Import baut die Datenbank auf
+    BEREICHE,
+    GEMEINSAM,
+    GEMEINSAME_MODELLE,
+    PFADE,
+    Membership,
+    Motion,
+    Organization,
+    Seite,
+    SessionPaper,
+    SessionUser,
+    User,
+    admin_a,
+    admin_b,
+    bestand,
+    gesuchte_modelle,
+    mandant_a,
+    mandant_b,
+    org_b,
+    tenant_b,
+    zurueckgerollt,
+    zusammengehoerig,
+)
+from apps.accounts import bestaetigung  # noqa: E402
+from apps.session.models import (  # noqa: E402
+    SessionAgendaItem,
+    SessionAPIToken,
+    SessionApplication,
+    SessionAttendance,
+    SessionFile,
+    SessionInvitationDispatch,
+    SessionInvitationRecipient,
+    SessionMeeting,
+    SessionPerson,
+    SessionProtocol,
+    SessionProtocolCorrection,
+    SessionTenantGroup,
+    SessionTenantGroupMembership,
+)
+from apps.session.services import paper_version_service  # noqa: E402
+from apps.work.faction import sitzung as faction_sitzung  # noqa: E402
+from apps.work.faction.internal_documents import EDITABLE_MEETING_STATUSES  # noqa: E402
+from apps.work.faction.models import FactionAgendaItem, FactionAgendaItemAttachment, FactionMeeting  # noqa: E402
+from apps.work.meetings.models import AgendaSupplementaryDocument  # noqa: E402
+from apps.work.motions.models import DocumentFolder, MotionApproval, MotionDocument, OrganizationShare  # noqa: E402
+from apps.work.motions.ris_submission import connect_with_token  # noqa: E402
+from apps.work.ris.selectors import DECIDED_RESULTS  # noqa: E402
 from django.apps import apps  # noqa: E402
 from django.core.files.base import ContentFile  # noqa: E402
-from django.core.files.storage import default_storage  # noqa: E402
-from django.core.files.uploadedfile import SimpleUploadedFile  # noqa: E402
-from django.core.management import call_command  # noqa: E402
-from django.db import connection, transaction  # noqa: E402
+from django.db import connection  # noqa: E402
 from django.db.models import Model  # noqa: E402
-from django.test import Client, override_settings  # noqa: E402
-from django.test.utils import CaptureQueriesContext, setup_test_environment  # noqa: E402
+from django.test import Client  # noqa: E402
+from django.test.utils import CaptureQueriesContext  # noqa: E402
 from django.urls import URLPattern, URLResolver, get_resolver  # noqa: E402
 from django.utils import timezone  # noqa: E402
-
-setup_test_environment()
-override_settings(MEDIA_ROOT=str(_db_path.parent / "media")).enable()
-
-from _smoke_db import prepare_database  # noqa: E402
-
-prepare_database(PROJECT_DIR)
-
-from apps.accounts.models import User  # noqa: E402
-from apps.common.demo_daten import DEMO_ORG_SLUG, DEMO_SESSION_SLUG  # noqa: E402
-from apps.session.models import (  # noqa: E402
-    SessionApplication,
-    SessionFile,
-    SessionGesamtexport,
-    SessionPaper,
-    SessionPerson,
-    SessionRole,
-    SessionTenant,
-    SessionUeberweisung,
-    SessionUser,
-)
-from apps.session.services import file_version_service  # noqa: E402
-from apps.tenants.models import Membership, Organization, Role  # noqa: E402
-from apps.work.motions.models import Motion  # noqa: E402
-from apps.work.organization.models import DataExport, Gesamtexport  # noqa: E402
-from apps.work.ris.selectors import DECIDED_RESULTS  # noqa: E402
-
-#: Bereiche: Präfix der Route, Parameter mit dem Kürzel der Organisation, Modell des Mandanten
-BEREICHE = {"work": ("org_slug", Organization), "session": ("tenant_slug", SessionTenant)}
-
-#: Parametername → Modellnamen, wenn der Name nicht auf das Modell schließen lässt (sonst: Endung des Klassennamens)
-ALIASE: dict[str, dict[str, list[str]]] = {
-    "work": {"member_id": ["Membership"], "org_id": ["OParlOrganization"]},
-    "session": {"org_id": ["SessionOrganization"], "transfer_id": ["SessionUeberweisung"]},
-}
-
-#: Gemeinsame Daten, die jede Organisation derselben Kommune sieht (Ratsinformationen). Sie kommen als Objekte für
-#: Parameter in Frage; ihre Kennungen in einer Antwort von A sind kein Fund, wohl aber, was B daran hängt.
-GEMEINSAM: dict[str, list[str]] = {
-    "work": [
-        "insight_core.OParlMeeting",
-        "insight_core.OParlAgendaItem",
-        "insight_core.OParlPaper",
-        "insight_core.OParlOrganization",
-        "insight_core.OParlPerson",
-        "insight_core.OParlFile",
-        "insight_core.OParlConsultation",
-    ],
-    "session": [],
-}
 
 #: Tabellen, in die eine abgewiesene Anfrage schreiben darf (Protokolle der Abweisung selbst)
 SCHREIBEN_ERLAUBT = re.compile(r"(audit|zugriff|access_?log|django_session|axes_)", re.IGNORECASE)
 
 UUID_IM_TEXT = re.compile(r"[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}", re.IGNORECASE)
 PARAMETER = re.compile(r"<(?:(\w+):)?(\w+)>")
-PASSWORT = "Pruef-Passwort-" + secrets.token_urlsafe(8)
-
-
-# =============================================================================
-# Daten: B aus der Demo, A leer
-# =============================================================================
-print("=== Aufbau: Demo-Umgebung (B) und leere Organisation (A) ===")
-_start = time.monotonic()
-call_command("setup_demo_environment", stdout=io.StringIO())
-print(f"  Demo aufgebaut in {time.monotonic() - _start:.0f} s")
-
-org_b = Organization.objects.get(slug=DEMO_ORG_SLUG)
-tenant_b = SessionTenant.objects.get(slug=DEMO_SESSION_SLUG)
-
-
-def _administration(org: Organization, tenant: SessionTenant, kuerzel: str) -> User:
-    """Konto mit allen Rechten in Work (vereidigt) und Session; die Demo selbst hat keine Administrator-Rolle."""
-    user = User.objects.create_user(email=f"admin-{kuerzel}@pruef.example.org", password=PASSWORT)
-    mitglied = Membership.objects.create(user=user, organization=org, is_sworn_in=True)
-    mitglied.roles.add(Role.objects.create(organization=org, name=f"Prüfung {kuerzel}", is_admin=True))
-    su = SessionUser.objects.create(user=user, tenant=tenant)
-    su.roles.add(
-        SessionRole.objects.create(tenant=tenant, name=f"Prüfung {kuerzel}", is_admin=True, can_view_audit_log=True)
-    )
-    return user
-
-
-admin_b = _administration(org_b, tenant_b, "b")
-
-
-def _fertige_exporte() -> None:
-    """Abrufbare Pakete in B: Gesamtexporte (Issue #1795) und der Export der eigenen Daten; die Demo legt keine an."""
-    jetzt = timezone.now()
-    # Session ohne Prüfprotokoll: Die Administration der Demo hat das Recht dafür nicht (Funktionstrennung)
-    pakete = (Gesamtexport(organization=org_b), SessionGesamtexport(tenant=tenant_b, includes_audit_log=False))
-    for paket in pakete:
-        paket.status, paket.completed_at, paket.expires_at = paket.Status.FERTIG, jetzt, jetzt + timedelta(days=7)
-        paket.file.save("paket.zip", ContentFile(b"Paket aus B"), save=False)
-        paket.save()
-    DataExport.objects.create(
-        organization=org_b,
-        membership=Membership.objects.get(user=admin_b, organization=org_b),
-        export_format="json",
-        status="completed",
-        file_path=default_storage.save(f"exports/{org_b.pk}/eigene-daten.json", ContentFile(b"{}")),
-        completed_at=jetzt,
-    )
-
-
-def _anlage_in_b() -> None:
-    """Eine nichtöffentliche Anlage mit Fassung 1 an einer Vorlage von B; die Demo legt keine Dateien an."""
-    datei = SimpleUploadedFile("anlage.txt", b"Anlage aus B", content_type="text/plain")
-    file_version_service.attach_upload(
-        SessionFile(
-            tenant=tenant_b,
-            name=datei.name,
-            mime_type="text/plain",
-            size=datei.size,
-            is_public=False,
-            paper=SessionPaper.objects.filter(tenant=tenant_b).order_by("pk").first(),
-        ),
-        datei,
-        user=SessionUser.objects.get(user=admin_b, tenant=tenant_b),
-    )
-
-
-def _antwort_in_b() -> None:
-    """Ein Antrag der Fraktion B, den ihre Verwaltung mit einem Dokument beantwortet hat (Issue #1769)."""
-    antrag = SessionApplication.objects.create(
-        tenant=tenant_b,
-        title="Antrag aus B",
-        justification="Begründung aus B",
-        resolution_proposal="Beschluss aus B",
-        submitting_organization=org_b,
-        status=SessionApplication.ANSWERED,
-    )
-    datei = SimpleUploadedFile("antwort.txt", b"Antwort an B", content_type="text/plain")
-    file_version_service.attach_upload(
-        SessionFile(
-            tenant=tenant_b,
-            name=datei.name,
-            mime_type="text/plain",
-            size=datei.size,
-            is_public=False,
-            application=antrag,
-        ),
-        datei,
-        user=SessionUser.objects.get(user=admin_b, tenant=tenant_b),
-    )
-    SessionApplication.objects.filter(pk=antrag.pk).update(answer_file=antrag.files.get())
-    # Der Lauf nimmt die ersten Dokumente der Fraktion in der Reihenfolge des Modells
-    dokument = Motion.objects.filter(organization=org_b).first()
-    assert dokument is not None, "Die Demo hat kein Dokument"
-    Motion.objects.filter(pk=dokument.pk).update(session_application=antrag)
-
-
-def _ueberweisung_in_b() -> None:
-    """Eine Überweisung aus einer SEPA-Datei von B (Issue #593); die Demo erzeugt keine SEPA-Datei."""
-    SessionUeberweisung.objects.create(
-        tenant=tenant_b,
-        person=SessionPerson.objects.filter(tenant=tenant_b).order_by("pk").first(),
-        jahr=timezone.localdate().year,
-        nummer=1,
-        position=1,
-        art="sitzungsgeld",
-        betrag=30,
-        anzahl=1,
-    )
-
-
-_fertige_exporte()
-_anlage_in_b()
-_antwort_in_b()
-_ueberweisung_in_b()
-
-org_a = Organization.objects.create(name="Prüffraktion A", slug="pruef-fraktion-a")
-tenant_a = SessionTenant.objects.create(name="Prüfstadt A", slug="pruef-stadt-a")
-admin_a = _administration(org_a, tenant_a, "a")
-# Zwei Fraktionen im selben Rat: A sieht dieselben Ratsinformationen wie B, aber nichts, was B daran hängt
-org_a.body_id = org_b.body_id
-org_a.save(update_fields=["body"])
-org_a.bodies.set(org_b.bodies.all())
-mandant_a = {"work": org_a, "session": tenant_a}
-mandant_b = {"work": org_b, "session": tenant_b}
-
-
-def _pfade(ziel: type[Model], tiefe: int = 4) -> dict[type[Model], str]:
-    """Modell → kürzester Pfad über Fremdschlüssel zum Mandanten (``organization`` oder ``meeting__organization``)."""
-    pfade: dict[type[Model], str] = {ziel: ""}
-    rand = {ziel}
-    for _ in range(tiefe):
-        neu = set()
-        for modell in apps.get_models():
-            if modell in pfade:
-                continue
-            for feld in modell._meta.get_fields():
-                if (
-                    getattr(feld, "many_to_one", False)
-                    and getattr(feld, "concrete", False)
-                    and feld.related_model in rand
-                ):
-                    rest = pfade[feld.related_model]
-                    pfade[modell] = feld.name + (f"__{rest}" if rest else "")
-                    neu.add(modell)
-                    break
-        rand = neu
-    del pfade[ziel]
-    return pfade
-
-
-@dataclass
-class Bestand:
-    """Objekte eines Mandanten aus B: je Modell die Kennungen, dazu alle Kennungen als Text (Suche in Antworten)."""
-
-    je_modell: dict[type[Model], list[Any]] = field(default_factory=dict)
-    kennungen: dict[str, str] = field(default_factory=dict)
-    gemeinsam: set[type[Model]] = field(default_factory=set)
-
-
-def _bestand(pfade: dict[type[Model], str], mandant: Model, gemeinsam: list[str]) -> Bestand:
-    bestand = Bestand()
-    for name in gemeinsam:
-        modell = apps.get_model(name)
-        pks = list(modell._base_manager.order_by("pk").values_list("pk", flat=True)[:30])
-        if pks:
-            bestand.je_modell[modell] = pks
-            bestand.gemeinsam.add(modell)
-    for modell, pfad in pfade.items():
-        if modell._meta.pk is None or modell._meta.pk.get_internal_type() != "UUIDField":
-            continue
-        try:
-            pks = list(modell._base_manager.filter(**{pfad: mandant}).values_list("pk", flat=True)[:500])
-        except Exception:  # noqa: BLE001 – Pfad über abstrakte oder besondere Beziehungen
-            continue
-        if not pks:
-            continue
-        bestand.je_modell[modell] = pks
-        for pk in pks:
-            bestand.kennungen[str(pk)] = modell.__name__
-            bestand.kennungen[pk.hex] = modell.__name__
-    return bestand
-
-
-PFADE = {bereich: _pfade(modell) for bereich, (_, modell) in BEREICHE.items()}
-BESTAND_B = {bereich: _bestand(PFADE[bereich], mandant_b[bereich], GEMEINSAM[bereich]) for bereich in BEREICHE}
-# Öffentliche Beschlüsse aus öffentlichen Sitzungen sind Ratsinformationen: Work zeigt und verlinkt sie jeder Fraktion
-# im selben Rat (work/<org>/ris/decisions/). Nur diese Punkte gelten in Work nicht als Fund; alles andere der Sitzung
-# (Entwürfe, nichtöffentliche Punkte, abgesetzte Punkte, Vermerke) bleibt gesperrt.
-_beschluesse = apps.get_model("session.SessionAgendaItem")._base_manager.filter(
-    is_public=True, meeting__is_public=True, is_withdrawn=False, vote_result__in=DECIDED_RESULTS
-)
-for _pk in _beschluesse.values_list("pk", flat=True):
-    BESTAND_B["work"].kennungen.pop(str(_pk), None)
-    BESTAND_B["work"].kennungen.pop(_pk.hex, None)
-for bereich in BEREICHE:
-    print(
-        f"  {bereich}: {len(PFADE[bereich])} Modelle mit Mandantenbezug, "
-        f"{len(BESTAND_B[bereich].je_modell)} davon mit Daten in B"
-    )
-
-
 # =============================================================================
 # Routen
 # =============================================================================
-#: Parameter mit fester Auswahl statt Objekt (Art eines Schreibens): Ein gültiger Wert genügt. ``mandant`` ist die
-#: Verwaltung in „Meine Entschädigung“ (Issue #152): A ruft die von B auf und darf nichts daraus sehen
-FESTE_WERTE: dict[str, dict[str, str]] = {"session": {"art": "einladung", "mandant": tenant_b.slug}, "work": {}}
+#: Parameter ohne Objekt (Aktion, Format, Teil einer Seite) mit gültigen Werten. Lesend zählt der erste, mit dem B die
+#: Seite erreicht; schreibend sendet A jeden.
+WERTE: dict[str, dict[str, list[str]]] = {
+    "session": {
+        "art": ["einladung"],
+        "decision": ["confirm", "reject"],
+        "entscheidung": ["uebernehmen", "verwerfen"],
+        "fmt": ["pdf", "zip", "csv"],
+        "format_schluessel": ["druck", "pdf", "docx"],
+        # Die Verwaltung in „Meine Entschädigung“ (Issue #152): A ruft die von B auf und darf nichts daraus sehen
+        "mandant": [tenant_b.slug],
+        "number": ["1"],
+    },
+    "work": {
+        "aktion": ["uebernehmen", "verwerfen", "kenntnis"],
+        "anchor_type": ["doc", "oparl"],
+        "bereich": ["beitraege"],
+        "kennung": ["1"],
+        "kind": ["dokument", "aufgabe"],
+        "teil": ["anwesenheit", "tagesordnung"],
+        "variant": ["oeffentlich", "intern"],
+    },
+}
 #: Dasselbe für eine einzelne Route, wenn der Name anderswo etwas anderes meint (Schritt im Geschäftsgang)
-FESTE_WERTE_ROUTE: dict[str, dict[str, str]] = {
-    "session/<slug:tenant_slug>/applications/<uuid:application_id>/workflow/<slug:action>/": {"action": "answer"},
+_S = "session/<slug:tenant_slug>/"
+WERTE_ROUTE: dict[str, dict[str, list[str]]] = {
+    f"{_S}applications/<uuid:application_id>/workflow/<slug:action>/": {"action": ["answer"]},
+    f"{_S}cosignatures/<uuid:cosign_id>/<slug:action>/": {"action": ["sign", "reject"]},
+    f"{_S}device-grants/<uuid:grant_id>/<slug:action>/": {"action": ["approve", "pay", "cancel"]},
+    f"{_S}devices/<uuid:device_id>/<slug:action>/": {"action": ["issue", "return", "defect", "repair", "retire"]},
+    f"{_S}meetings/<uuid:meeting_id>/protocol/<str:action>/": {
+        "action": ["submit", "approve", "reject", "publish", "unpublish"]
+    },
+    f"{_S}papers/<uuid:paper_id>/workflow/<str:action>/": {"action": ["submit", "approve", "reject"]},
+    "work/<slug:org_slug>/website/<uuid:website_id>/bereich/<slug:bereich>/eintrag/<str:kennung>/<slug:aktion>/": {
+        "aktion": ["publish"]
+    },
+}
+
+#: Angaben, ohne die eine Ansicht abbricht, bevor sie das Objekt sucht (Formular, lesend in der Adresse; ``JSON`` als JSON)
+_D = "work/<slug:org_slug>/documents/<uuid:motion_id>/"
+INHALTE: dict[str, dict[str, str]] = {
+    f"{_D}status/": {"status": "review"},
+    f"{_D}meta/": {"action": "set_due_date", "due_date": "2030-01-31"},
+    f"{_D}checklist/": {"action": "add", "title": "Punkt"},
+    f"{_D}approvals/<uuid:approval_id>/decide/": {"decision": "approve"},
+    f"{_S}allowances/year/<uuid:person_id>.pdf": {"year": str(timezone.localdate().year)},
+    f"{_S}meetings/<uuid:meeting_id>/mappe/anfordern/": {"variant": "public"},
+    f"{_S}papers/<uuid:paper_id>/dokument/speichern/": {"content_html": "<p>Text</p>"},
+}
+JSON = {f"{_S}papers/<uuid:paper_id>/dokument/speichern/"}
+
+_TOKEN = "Zugang über das Token in der Adresse: Es gilt für genau eine Person und braucht keine Organisation"
+_SCHNITTSTELLE = "Schnittstelle: apps/common/tests/test_mandantentrennung_schnittstellen.py"
+#: Routen, die der Lauf nicht prüft, mit Begründung (Anfang der Route)
+AUSNAHMEN: dict[str, str] = {
+    "session/invite/": _TOKEN,
+    "work/benachrichtigungen/abbestellen/": _TOKEN,
+    "work/eingang/bestaetigen/": _TOKEN,
+    "work/invitation/": _TOKEN,
+    "work/umfrage/": _TOKEN,
+    f"{_S}api/oparl/": _SCHNITTSTELLE,
+    f"{_S}api/dcat/": "öffentliches Datenverzeichnis der Kommune, ohne Anmeldung und ohne Objekte",
+    "work/<slug:org_slug>/support/kb/": "Hilfeseiten von mandari, für alle Organisationen dieselben",
 }
 
 
@@ -358,16 +186,36 @@ class Route:
     parameter: list[tuple[str, str]]
 
     @property
-    def feste_werte(self) -> dict[str, str]:
-        return FESTE_WERTE[self.bereich] | FESTE_WERTE_ROUTE.get(self.muster, {})
+    def werte(self) -> dict[str, list[str]]:
+        moeglich = WERTE[self.bereich] | WERTE_ROUTE.get(self.muster, {})
+        return {name: moeglich[name] for _, name in self.parameter if name in moeglich}
+
+    @property
+    def wertsaetze(self) -> list[dict[str, str]]:
+        """Alle Kombinationen der Parameter ohne Objekt; ohne solche Parameter eine leere."""
+        return [dict(zip(self.werte, satz, strict=True)) for satz in itertools.product(*self.werte.values())]
 
     @property
     def objekt_parameter(self) -> list[str]:
-        return [name for typ, name in self.parameter if typ == "uuid"]
+        """Parameter, die ein Objekt nennen: Kennungen und was ``FESTE_OBJEKTE`` als Text einsetzt (Kürzel)."""
+        fest = FESTE_OBJEKTE.get(self.muster, {})
+        return [
+            name
+            for typ, name in self.parameter
+            if name not in self.werte and (typ == "uuid" or name in fest or name == "template_id")
+        ]
+
+    @property
+    def schreibend(self) -> list[str]:
+        """Methoden für schreibende Anfragen, die die Ansicht kennt (POST, DELETE)."""
+        klasse = getattr(self.view, "view_class", None)
+        if klasse is None:
+            return ["POST"]
+        erlaubt = getattr(self.view, "view_initkwargs", {}).get("http_method_names") or klasse.http_method_names
+        return [m for m in ("POST", "DELETE") if m.lower() in erlaubt and hasattr(klasse, m.lower())]
 
     def url(self, werte: dict[str, str]) -> str:
-        alle = {**self.feste_werte, **werte}
-        return "/" + PARAMETER.sub(lambda m: alle[m.group(2)], self.muster)
+        return "/" + PARAMETER.sub(lambda m: werte[m.group(2)], self.muster)
 
 
 def _routen() -> list[Route]:
@@ -388,73 +236,211 @@ def _routen() -> list[Route]:
     return ergebnis
 
 
-def _view_modell(route: Route) -> type[Model] | None:
-    klasse = getattr(route.view, "view_class", None)
-    return getattr(klasse, "model", None)
+def _offene_anwesenheit() -> SessionAttendance | None:
+    """Anwesenheit in einer Sitzung, deren Niederschrift noch nicht genehmigt ist (sonst gesperrt)."""
+    return (
+        SessionAttendance.objects.filter(meeting__tenant=tenant_b)
+        .exclude(meeting__protocol__status__in=("approved", "published"))
+        .first()
+    )
 
 
-def _kandidaten(route: Route, name: str) -> list[type[Model]]:
-    modelle = BESTAND_B[route.bereich].je_modell
-    if name in ("pk", "id", "uuid"):
-        modell = _view_modell(route)
-        return [modell] if modell in modelle else []
-    namen = ALIASE[route.bereich].get(name)
-    if namen:
-        return [m for m in modelle if m.__name__ in namen]
-    stamm = re.sub(r"_(id|pk|uuid)$", "", name).replace("_", "")
-    genau = [m for m in modelle if m.__name__.lower() == stamm]
-    return genau or sorted((m for m in modelle if m.__name__.lower().endswith(stamm)), key=lambda m: len(m.__name__))
+#: Was eine Ansicht über die Pflichtfelder hinaus erwartet, je Modell (für Objekte, die ``Seite`` baut)
+VORGABEN: dict[str, Callable[[], dict[str, Any]]] = {
+    "AgendaSupplementaryDocument": lambda: {
+        "document_type": "file",
+        "file": ContentFile(b"Anlage aus B", name="anlage.txt"),
+        "agenda_item": apps.get_model("insight_core.OParlAgendaItem").objects.first(),
+    },
+    "FileAnnotation": lambda: {"oparl_file": apps.get_model("insight_core.OParlFile").objects.first()},
+    "OrganizationLetterhead": lambda: {"pdf_file": ContentFile(b"%PDF-1.4 B", name="briefkopf.pdf")},
+    "SessionAttendanceDisruption": lambda: {"attendance": _offene_anwesenheit()},
+    "SessionMeetingPackage": lambda: {
+        "status": "ready",
+        "pdf_file": ContentFile(b"%PDF-1.4 B", name="mappe.pdf"),
+        "zip_file": ContentFile(b"PK", name="mappe.zip"),
+        "content_as_of": timezone.now(),
+    },
+    "SessionDelegation": lambda: {
+        "deputy": SessionUser.objects.filter(tenant=tenant_b).exclude(user=admin_b).first(),
+        "end_date": timezone.localdate() + timedelta(days=7),
+    },
+}
 
 
-def _eltern(objekt: Model, modelle: list[type[Model]], tiefe: int = 3) -> Model | None:
-    """Über Fremdschlüssel erreichbares Objekt eines der Modelle (Sitzung zum TOP, Antrag zum Anhang)."""
-    rand = [objekt]
-    for _ in range(tiefe):
-        neu = []
-        for obj in rand:
-            for feld in obj._meta.get_fields():
-                if getattr(feld, "many_to_one", False) and getattr(feld, "concrete", False):
-                    ziel = getattr(obj, feld.name, None)
-                    if ziel is None:
-                        continue
-                    if type(ziel) in modelle:
-                        return ziel
-                    neu.append(ziel)
-        rand = neu
-    return None
+#: Route → Objekte, die sich nicht aus den Fremdschlüsseln ergeben (geteiltes Dokument, Ladung an die eigene Person)
+FESTE_OBJEKTE: dict[str, dict[str, str]] = {}
+#: davon Routen mit gemeinsamen Daten: A darf sie sehen, die Antwort enthält aber nichts von B
+FESTE_GEMEINSAM: set[str] = set()
+
+
+def _besondere_objekte() -> None:
+    """Objekte für Routen mit eigener Bedingung an den Zugang, die weder die Demo noch ``Bauer`` herstellt."""
+    jetzt = timezone.now()
+    # Leitstelle über mehrere Verwaltungen: gehört einer Gruppe, nicht einem Mandanten
+    gruppe = SessionTenantGroup.objects.create(name="Leitstelle B", slug=f"leitstelle-{uuid.uuid4().hex}")
+    gruppe.tenants.add(tenant_b)
+    SessionTenantGroupMembership.objects.create(group=gruppe, user=admin_b)
+    for ende in ("", "suche/"):
+        FESTE_OBJEKTE[f"session/leitstelle/<slug:group_slug>/{ende}"] = {"group_slug": gruppe.slug}
+
+    # Eine dritte Fraktion teilt ein Dokument mit B: A sieht es unter keiner Adresse
+    org_c = Organization.objects.create(name="Prüffraktion C", slug="pruef-fraktion-c", body_id=org_b.body_id)
+    konto_c = User.objects.create_user(email="admin-c@pruef.example.org")
+    mitglied_c = Membership.objects.create(user=konto_c, organization=org_c)
+    geteilt = Motion.objects.create(
+        organization=org_c, title="Geteilt mit B", author=mitglied_c, visibility="organization"
+    )
+    OrganizationShare.objects.create(organization=org_c, motion=geteilt, recipient=org_b, created_by=mitglied_c)
+    anhang = MotionDocument.objects.create(motion=geteilt, file=ContentFile(b"Anhang", name="a.txt"), filename="a.txt")
+    pfad = "work/<slug:org_slug>/mit-uns-geteilt/dokumente/<uuid:motion_id>/"
+    werte = {"motion_id": str(geteilt.pk)}
+    FESTE_OBJEKTE[pfad] = FESTE_OBJEKTE[f"{pfad}export/"] = werte
+    FESTE_OBJEKTE[f"{pfad}dateien/<uuid:document_id>/"] = werte | {"document_id": str(anhang.pk)}
+
+    # Nichtöffentliche Unterlage, aus der eine Fraktionssitzung Tagesordnungspunkte übernimmt
+    ordner = DocumentFolder.objects.filter(organization=org_b, sworn_in_only=True).first()
+    if ordner is None:
+        ordner = DocumentFolder.objects.create(organization=org_b, name="Nichtöffentliches", sworn_in_only=True)
+    mitglied_b = Membership.objects.get(user=admin_b, organization=org_b)
+    unterlage = Motion.objects.create(organization=org_b, title="Unterlage aus B", author=mitglied_b, folder=ordner)
+    sitzung = FactionMeeting.objects.filter(
+        organization=org_b, status__in=EDITABLE_MEETING_STATUSES, protocol_approved=False
+    ).first()
+    assert sitzung is not None, "Die Demo hat keine offene Fraktionssitzung"
+    FESTE_OBJEKTE["work/<slug:org_slug>/faction/<uuid:meeting_id>/nichtoeffentlich/<uuid:motion_id>/"] = {
+        "meeting_id": str(sitzung.pk),
+        "motion_id": str(unterlage.pk),
+    }
+
+    # Ladung an die Person, die in Work angemeldet ist
+    termin = SessionMeeting.objects.filter(tenant=tenant_b, start__gt=jetzt).order_by("start").first()
+    assert termin is not None, "Die Demo hat keine künftige Sitzung"
+    person = SessionPerson.objects.create(
+        tenant=tenant_b, given_name="Berta", family_name="Prüfung", email=admin_b.email
+    )
+    _, token = SessionAPIToken.create_token(tenant_b, "Fraktion B", can_submit_applications=True)
+    connect_with_token(org_b, token, mitglied_b)
+    versand = SessionInvitationDispatch.objects.create(meeting=termin, subject="Ladung")
+    ladung = SessionInvitationRecipient.objects.create(
+        dispatch=versand, person=person, name="Berta Prüfung", email=person.email, status="sent", sent_at=jetzt
+    )
+    FESTE_OBJEKTE["work/<slug:org_slug>/meetings/ladungen/<uuid:recipient_id>/tagesordnung.pdf"] = {
+        "recipient_id": str(ladung.pk)
+    }
+    # Dieselbe Ladung noch einmal als Brief (Serienbrief)
+    SessionInvitationRecipient.objects.create(
+        dispatch=versand, person=person, name="Berta Prüfung", channel="letter", status="letter_pending"
+    )
+    FESTE_OBJEKTE[f"{_S}meetings/<uuid:meeting_id>/invitation/serienbrief/<uuid:dispatch_id>/<str:fmt>/"] = {
+        "meeting_id": str(termin.pk),
+        "dispatch_id": str(versand.pk),
+    }
+
+    # Unterlage zu einem Tagesordnungspunkt der Fraktionssitzung, benannt mit ihrem Schlüssel
+    punkt = FactionAgendaItem.objects.create(meeting=sitzung, number="99", title="Punkt aus B")
+    FactionAgendaItemAttachment.objects.create(
+        agenda_item=punkt, file=ContentFile(b"Unterlage aus B", name="u.txt"), filename="u.txt", uploaded_by=mitglied_b
+    )
+    pfad = "work/<slug:org_slug>/faction/<uuid:meeting_id>/sitzung/top/<uuid:item_id>/unterlage/<str:schluessel>/"
+    FESTE_OBJEKTE[pfad] = {
+        "meeting_id": str(sitzung.pk),
+        "item_id": str(punkt.pk),
+        "schluessel": faction_sitzung.unterlagen(punkt, mitglied_b)[0].schluessel,
+    }
+
+    SessionAttendance.objects.get_or_create(meeting=termin, person=person, defaults={"status": "invited"})
+    FESTE_OBJEKTE[f"{_S}meetings/<uuid:meeting_id>/invitation/rueckmeldungen/<uuid:person_id>/"] = {
+        "meeting_id": str(termin.pk),
+        "person_id": str(person.pk),
+    }
+
+    # Beantragte Berichtigung einer Niederschrift
+    niederschrift = SessionProtocol.objects.filter(meeting__tenant=tenant_b).order_by("pk").first()
+    assert niederschrift is not None, "Die Demo hat keine Niederschrift"
+    berichtigung = SessionProtocolCorrection.objects.create(protocol=niederschrift, target="general", is_public=True)
+    FESTE_OBJEKTE[f"{_S}meetings/<uuid:meeting_id>/protocol/berichtigung/<uuid:correction_id>/<str:decision>/"] = {
+        "meeting_id": str(niederschrift.meeting_id),
+        "correction_id": str(berichtigung.pk),
+    }
+
+    # Hochgeladene Anlage zu einem Punkt der Ratssitzung
+    anlage = AgendaSupplementaryDocument.objects.create(
+        organization=org_b, added_by=mitglied_b, title="Anlage aus B", **VORGABEN["AgendaSupplementaryDocument"]()
+    )
+    FESTE_OBJEKTE["work/<slug:org_slug>/meetings/supplementary/<uuid:doc_id>/download/"] = {"doc_id": str(anlage.pk)}
+
+    # Antrag, auf den die Verwaltung mit einem Dokument geantwortet hat, und eine Freigabe, um die B gebeten ist
+    antrag = SessionApplication.objects.create(
+        tenant=tenant_b, title="Antrag aus B", submitting_organization=org_b, status=SessionApplication.ANSWERED
+    )
+    antrag.answer_file = SessionFile.objects.create(
+        tenant=tenant_b, application=antrag, name="Antwort", file=ContentFile(b"Antwort aus B", name="antwort.txt")
+    )
+    antrag.save()
+    eingereicht = Motion.objects.create(
+        organization=org_b, title="Eingereicht", author=mitglied_b, session_application=antrag
+    )
+    FESTE_OBJEKTE[f"{_D}verwaltung/antwort/"] = {"motion_id": str(eingereicht.pk)}
+    freigabe = MotionApproval.objects.create(motion=eingereicht, approver=mitglied_b, approval_type="council")
+    FESTE_OBJEKTE[f"{_D}approvals/<uuid:approval_id>/decide/"] = {
+        "motion_id": str(eingereicht.pk),
+        "approval_id": str(freigabe.pk),
+    }
+    INHALTE[f"{_D}approvals/request/"] = {"approval_type": "council", "approver": str(mitglied_b.pk)}
+
+    # Dokument im Papierkorb, offene Registrierung und Gast in B
+    papierkorb = Motion.objects.create(organization=org_b, title="Gelöscht", author=mitglied_b, status="deleted")
+    for ende in ("restore/", "permanent-delete/"):
+        FESTE_OBJEKTE[f"{_D}{ende}"] = {"motion_id": str(papierkorb.pk)}
+    wartend, gast = (
+        Membership.objects.create(
+            user=User.objects.create_user(email=f"{name}@pruef.example.org"), organization=org_b, **angaben
+        )
+        for name, angaben in (
+            ("wartend", {"is_active": False, "registration_requested_at": jetzt}),
+            ("gast", {"is_guest": True}),
+        )
+    )
+    pfad = "work/<slug:org_slug>/organization/members/"
+    for ende in ("approve/", "reject/"):
+        FESTE_OBJEKTE[f"{pfad}<uuid:membership_id>/{ende}"] = {"membership_id": str(wartend.pk)}
+    FESTE_OBJEKTE[f"{pfad}<uuid:member_id>/resend-access/"] = {"member_id": str(gast.pk)}
+
+    # Fassung der Vorlage mit Anlage (die Anlage hängt seit ``_trennung_aufbau`` an der ersten Vorlage)
+    vorlage = SessionPaper.objects.filter(tenant=tenant_b, files__isnull=False).order_by("pk").first()
+    assert vorlage is not None
+    fassung = paper_version_service.snapshot(vorlage, trigger="manual")
+    pfad = f"{_S}papers/<uuid:paper_id>/fassungen/<int:number>/"
+    werte = {"paper_id": str(vorlage.pk), "number": str(fassung.number)}
+    FESTE_OBJEKTE[pfad] = FESTE_OBJEKTE[f"{pfad}wiederherstellen/"] = werte
+    eintrag = fassung.files.get()
+    FESTE_OBJEKTE[f"{pfad}anlagen/<uuid:entry_id>/"] = werte | {"entry_id": str(eintrag.pk)}
+
+    # Öffentlicher Beschluss einer Verwaltung: Ratsinformation für jede Fraktion im selben Rat, also auch für A
+    beschluss = SessionAgendaItem.objects.filter(
+        meeting__tenant=tenant_b, is_public=True, vote_result__in=DECIDED_RESULTS
+    ).first()
+    if beschluss is not None:
+        pfad = "work/<slug:org_slug>/ris/decisions/<uuid:item_id>/"
+        FESTE_OBJEKTE[pfad] = {"item_id": str(beschluss.pk)}
+        FESTE_GEMEINSAM.add(pfad)
+
+
+_besondere_objekte()
+SEITE_B = Seite(mandant_b, admin_b, VORGABEN)
 
 
 @dataclass
 class Belegung:
+    """Objekte und Werte, mit denen B eine Route erreicht."""
+
+    methode: str
     werte: dict[str, str]
     #: Parameter mit gemeinsamen Daten (Ratsinformationen): A darf sie sehen, die Leerprobe behält sie
     gemeinsam: set[str]
-
-
-def _belegungen(route: Route, grenze: int = 8):
-    """Mögliche Werte der Objektparameter aus B: das letzte Objekt zuerst, die übrigen über seine Fremdschlüssel."""
-    bestand = BESTAND_B[route.bereich]
-    namen = route.objekt_parameter
-    kandidaten = {name: _kandidaten(route, name) for name in namen}
-    if any(not k for k in kandidaten.values()):
-        return
-    blatt = namen[-1]
-    versuche = 0
-    for modell in kandidaten[blatt]:
-        for pk in bestand.je_modell[modell][:3]:
-            objekt = modell._base_manager.get(pk=pk)
-            werte = {blatt: str(pk)}
-            gemeinsam = {blatt} if modell in bestand.gemeinsam else set()
-            for name in namen[:-1]:
-                eltern = _eltern(objekt, kandidaten[name])
-                eltern_modell = type(eltern) if eltern is not None else kandidaten[name][0]
-                werte[name] = str(eltern.pk if eltern is not None else bestand.je_modell[eltern_modell][0])
-                if eltern_modell in bestand.gemeinsam:
-                    gemeinsam.add(name)
-            yield Belegung(werte, gemeinsam)
-            versuche += 1
-            if versuche >= grenze:
-                return
+    #: Hängt die Antwort vom Objekt ab? Sonst prüft die Route es nicht (Weiterleitung auf eine Liste)
+    wirkt: bool
 
 
 # =============================================================================
@@ -465,73 +451,61 @@ class Antwort:
     status: int
     inhalt: str
     ziel: str
-    schreibt: list[str]
+    abfragen: list[str]
 
-
-class _ZurueckrollenError(Exception):
-    pass
+    @property
+    def schreibt(self) -> list[str]:
+        return [sql for sql in self.abfragen if sql.lstrip().upper().startswith(("INSERT", "UPDATE", "DELETE"))]
 
 
 def _client(user: User) -> Client:
     client = Client(raise_request_exception=False)
     client.force_login(user)
+    # Frisch bestätigt: Sonst endet eine heikle Aktion (Rollen, Zugänge) an der Bestätigung, bevor sie das Objekt sucht
+    sitzung = client.session
+    sitzung[bestaetigung.SESSION_KEY] = int(time.time())
+    sitzung.save()
     return client
 
 
 CLIENTS: dict[int, Client] = {}
 
 
-def _senden(client: Client, methode: str, url: str) -> Antwort:
+def _senden(
+    client: Client, methode: str, url: str, inhalt: dict[str, str] | None = None, als_json: bool = False
+) -> Antwort:
+    # Django merkt sich höchstens 9000 Abfragen; ist das Protokoll voll (nach dem Aufbau), kämen hier keine neuen an
+    connection.queries_log.clear()
     with CaptureQueriesContext(connection) as abfragen:
-        antwort = client.get(url) if methode == "GET" else client.post(url, {})
+        if methode == "POST":
+            art = {"content_type": "application/json"} if als_json else {}
+            antwort = client.post(url, inhalt or {}, **art)
+        else:
+            antwort = client.delete(url) if methode == "DELETE" else client.get(url, inhalt or {})
     typ = antwort.get("Content-Type", "")
     inhalt = ""
     if "text" in typ or "json" in typ:
         # Dateien kommen als Strom (Anlagen), Seiten am Stück
         roh = b"".join(cast(Any, antwort).streaming_content) if antwort.streaming else antwort.content
         inhalt = roh.decode("utf-8", "replace")
-    schreibt = [
-        q["sql"]
-        for q in abfragen.captured_queries
-        if q["sql"].lstrip().upper().startswith(("INSERT", "UPDATE", "DELETE"))
-    ]
-    return Antwort(antwort.status_code, inhalt, antwort.get("Location", ""), schreibt)
+    return Antwort(
+        antwort.status_code, inhalt, antwort.get("Location", ""), [q["sql"] for q in abfragen.captured_queries]
+    )
 
 
-def anfrage(user: User, methode: str, url: str) -> Antwort:
-    """
-    GET läuft in einer Transaktion, die danach zurückgerollt wird (Lesen darf nebenbei schreiben, etwa „gelesen“).
-    POST läuft ohne: Befehle verlangen eine festgeschriebene Antwort (``apps.events.idempotency``). Deshalb sendet nur
-    A schreibende Anfragen; eine abgewiesene Anfrage ändert nichts, eine angenommene ist ein Fund.
-    """
+def anfrage(user: User, methode: str, route: Route, werte: dict[str, str]) -> Antwort:
+    """Anfrage in einer Transaktion, die danach zurückgerollt wird: Der Lauf verändert die Daten nicht."""
     client = CLIENTS.get(user.pk)
     if client is None or "_auth_user_id" not in client.session:
         client = CLIENTS[user.pk] = _client(user)
-    if methode == "POST":
-        assert user == admin_a, "nur A schreibt"
-        return _senden(client, methode, url)
-    ergebnis: Antwort | None = None
-    try:
-        with transaction.atomic():
-            ergebnis = _senden(client, methode, url)
-            raise _ZurueckrollenError
-    except _ZurueckrollenError:
-        pass
-    assert ergebnis is not None
-    return ergebnis
+    with zurueckgerollt():
+        return _senden(client, methode, route.url(werte), INHALTE.get(route.muster), route.muster in JSON)
 
 
 def anfrage_anonym(url: str) -> Antwort:
-    """Ohne Anmeldung (zurückgerollt): Was jede Person sieht, ist für A kein Fund (Abo-Feeds, Bürgerportal)."""
-    ergebnis: Antwort | None = None
-    try:
-        with transaction.atomic():
-            ergebnis = _senden(Client(raise_request_exception=False), "GET", url)
-            raise _ZurueckrollenError
-    except _ZurueckrollenError:
-        pass
-    assert ergebnis is not None
-    return ergebnis
+    """Ohne Anmeldung: Was jede Person sieht, ist für A kein Fund (Abo-Feeds, Bürgerportal)."""
+    with zurueckgerollt():
+        return _senden(Client(raise_request_exception=False), "GET", url)
 
 
 #: Was sich zwischen zwei gleichen Anfragen ändert: Token, Nonce, Kennungen, Uhrzeiten
@@ -540,6 +514,9 @@ _RAUSCHEN = re.compile(r"[A-Za-z0-9_\-+/=]{20,}|\b\d{8}T\d{6}Z?\b|\b\d{1,2}:\d{2
 
 def _gleich(eins: Antwort, zwei: Antwort) -> bool:
     """Gleiche Antwort, abgesehen von Kennungen und Token: Das Objekt hat keine Wirkung auf die Antwort."""
+    if eins.status == zwei.status == 404:
+        # Nur die Fehlerseite der Entwicklung (DEBUG) nennt den Grund, die ausgelieferte (``handler404``) nicht
+        return True
     return eins.status == zwei.status and _RAUSCHEN.sub("~", eins.inhalt) == _RAUSCHEN.sub("~", zwei.inhalt)
 
 
@@ -555,101 +532,159 @@ def kennungen_in(text: str, bereich: str, ausser: set[str]) -> set[str]:
 # =============================================================================
 # Prüfung
 # =============================================================================
-ROUTEN = _routen()
+ROUTEN = [r for r in _routen() if not ARGS.nur or any(text in r.muster for text in ARGS.nur)]
 print(f"=== Prüfung: {len(ROUTEN)} Routen in {', '.join(BEREICHE)} ===")
 
 lecks: list[str] = []
 existenz: list[str] = []
-offen: list[str] = []
+ungeprueft: list[str] = []
 geprueft: list[str] = []
 statistik: Counter[str] = Counter()
 bericht: list[str] = []
 fehler_500: list[str] = []
-#: Pfad bis zum letzten Objekt → Objekte aus B, mit denen eine lesende Route dort erfolgreich war
-BEWAEHRT: dict[str, Belegung] = {}
-#: Schreibende Routen, deren lesende Nachbarroute erst später kommt
-NACHHOLEN: list[Route] = []
+AUSNAHMEN_GENUTZT: set[str] = set()
 
 
-def _praefix(route: Route) -> str:
-    letzter = route.objekt_parameter[-1]
-    marke = f"<uuid:{letzter}>"
-    return route.muster[: route.muster.index(marke) + len(marke)]
-
-
-for route in itertools.chain(ROUTEN, NACHHOLEN):
-    slug_name = BEREICHE[route.bereich][0]
-    andere = [
-        name for typ, name in route.parameter if typ != "uuid" and name != slug_name and name not in route.feste_werte
+def _ohne_pruefung(route: Route, grund: str) -> None:
+    """Route bleibt ohne Prüfung: mit Begründung in ``AUSNAHMEN``, sonst ein Fehler."""
+    for anfang in AUSNAHMEN:
+        if route.muster.startswith(anfang):
+            AUSNAHMEN_GENUTZT.add(anfang)
+            statistik["ohne Prüfung, mit Begründung"] += 1
+            bericht.append(f"{route.muster}\tausgenommen\t{AUSNAHMEN[anfang]}")
+            return
+    modelle = ", ".join(f"{name}: {modell.__name__}" for name, modell in GEFUNDEN.get(route.muster, {}).items())
+    antworten = ", ".join(dict.fromkeys(VERLAUF.get(route.muster, [])))
+    fehlt = [
+        SEITE_B.fehler[m.__name__] for m in GEFUNDEN.get(route.muster, {}).values() if m.__name__ in SEITE_B.fehler
     ]
-    if andere:
-        # Parameter ohne Objektbezug (Format, Aktion, Token) und ohne festen Wert: bisher nicht befüllbar
-        offen.append(route.muster)
-        statistik["offen: weitere Parameter"] += 1
-        continue
+    ungeprueft.append(f"{route.muster}: {grund} ({'; '.join(filter(None, (modelle, antworten, *fehlt)))})")
+
+
+def _gegenprobe(route: Route, methode: str) -> Belegung | None:
+    """
+    Objekte aus B, mit denen das Konto von B die Route erreicht. Welches Modell ein Parameter meint, liest der Lauf an
+    den Abfragen einer Anfrage mit zufälligen Kennungen ab; eine Ansicht bricht bei der ersten unbekannten ab, deshalb
+    schrittweise. Die Antwort muss sich von der mit zufälligen Kennungen unterscheiden, sonst ``wirkt=False``.
+    """
+    slug = {BEREICHE[route.bereich][0]: mandant_b[route.bereich].slug}
+    zufall = {name: str(uuid.uuid4()) for name in route.objekt_parameter}
+    ohne_wirkung: Belegung | None = None
+    for satz in route.wertsaetze:
+        leer = anfrage(admin_b, methode, route, {**satz, **zufall, **slug})
+        VERLAUF[route.muster].append(f"{methode} {leer.status} (unbekannte Kennung)")
+        if leer.status == 405:
+            return None
+
+        def probe(werte: dict[str, str], gemeinsam: set[str]) -> tuple[Antwort, Belegung | None]:
+            nonlocal ohne_wirkung
+            antwort = anfrage(admin_b, methode, route, {**werte, **slug})
+            VERLAUF[route.muster].append(f"{methode} {antwort.status}")
+            if antwort.status in (403, 404, 500):
+                return antwort, None
+            belegung = Belegung(methode, werte, gemeinsam, wirkt=not _gleich(antwort, leer))
+            if not belegung.wirkt:
+                ohne_wirkung = ohne_wirkung or belegung
+                return antwort, None
+            return antwort, belegung
+
+        if route.muster in FESTE_OBJEKTE:
+            fest = FESTE_OBJEKTE[route.muster]
+            _, belegung = probe({**satz, **fest}, set(fest) if route.muster in FESTE_GEMEINSAM else set())
+            if belegung is not None:
+                return belegung
+            continue
+
+        modelle: dict[str, type[Model]] = {}
+        antwort = leer
+        if leer.status in (200, 204, 301, 302):
+            # Die Ansicht antwortet, ohne ein Objekt zu suchen (frühere Adresse, Weiterleitung auf eine Liste)
+            ohne_wirkung = ohne_wirkung or Belegung(methode, {**satz, **zufall}, set(), wirkt=False)
+        for _ in route.objekt_parameter:
+            offen = {wert.replace("-", ""): name for name, wert in zufall.items() if name not in modelle}
+            neu = gesuchte_modelle(antwort.abfragen, offen)
+            if not neu:
+                break
+            modelle |= neu
+            GEFUNDEN[route.muster] = modelle
+            for objekte in zusammengehoerig(SEITE_B, modelle):
+                werte = {**satz, **zufall, **{name: str(objekt.pk) for name, objekt in objekte.items()}}
+                gemeinsam = {name for name, objekt in objekte.items() if type(objekt) in GEMEINSAME_MODELLE}
+                antwort, belegung = probe(werte, gemeinsam)
+                if belegung is not None:
+                    return belegung
+                if gesuchte_modelle(antwort.abfragen, {w: n for w, n in offen.items() if n not in modelle}):
+                    # Diese Objekte passen; weiter mit dem nächsten Parameter
+                    break
+    return ohne_wirkung
+
+
+#: Route → Modelle ihrer Parameter, soweit abgelesen (für die Meldung)
+GEFUNDEN: dict[str, dict[str, type[Model]]] = {}
+#: Route → Antworten der Gegenprobe (für die Meldung)
+VERLAUF: defaultdict[str, list[str]] = defaultdict(list)
+BELEGUNGEN: list[tuple[Route, Belegung]] = []
+
+for route in ROUTEN:
+    slug_name = BEREICHE[route.bereich][0]
+    if any(name not in {slug_name, *route.objekt_parameter, *route.werte} for _, name in route.parameter):
+        _ohne_pruefung(route, "weitere Parameter")
+    elif route.objekt_parameter:
+        beste: Belegung | None = None
+        for methode in ("GET", *route.schreibend):
+            gefunden = _gegenprobe(route, methode)
+            if gefunden is not None and (beste is None or gefunden.wirkt):
+                beste = gefunden
+            if beste is not None and beste.wirkt:
+                break
+        if beste is None:
+            _ohne_pruefung(route, "keine Objekte aus B, mit denen B die Route erreicht")
+        else:
+            BELEGUNGEN.append((route, beste))
+    else:
+        BELEGUNGEN.append((route, Belegung("GET", {}, set(), wirkt=False)))
+
+# Erst jetzt: Die Gegenprobe hat fehlende Objekte von B gebaut
+BESTAND_B = {bereich: bestand(PFADE[bereich], mandant_b[bereich], GEMEINSAM[bereich]) for bereich in BEREICHE}
+# Öffentliche Beschlüsse aus öffentlichen Sitzungen sind Ratsinformationen: Work zeigt und verlinkt sie jeder Fraktion
+# im selben Rat (work/<org>/ris/decisions/). Nur diese Punkte gelten in Work nicht als Fund; alles andere der Sitzung
+# (Entwürfe, nichtöffentliche Punkte, abgesetzte Punkte, Vermerke) bleibt gesperrt.
+_beschluesse = SessionAgendaItem.objects.filter(
+    is_public=True, meeting__is_public=True, is_withdrawn=False, vote_result__in=DECIDED_RESULTS
+)
+for _pk in _beschluesse.values_list("pk", flat=True):
+    BESTAND_B["work"].kennungen.pop(str(_pk), None)
+    BESTAND_B["work"].kennungen.pop(_pk.hex, None)
+
+for route, belegung in BELEGUNGEN:
+    slug_name = BEREICHE[route.bereich][0]
     if not route.objekt_parameter:
         # Liste, Suche, Übersicht: A sieht keine Kennung aus B
-        antwort = anfrage(admin_a, "GET", route.url({slug_name: mandant_a[route.bereich].slug}))
-        funde = kennungen_in(antwort.inhalt + antwort.ziel, route.bereich, set())
-        if funde:
-            lecks.append(f"{route.muster}: GET zeigt {sorted(funde)[:3]}")
+        for satz in route.wertsaetze:
+            antwort = anfrage(admin_a, "GET", route, {**satz, slug_name: mandant_a[route.bereich].slug})
+            funde = kennungen_in(antwort.inhalt + antwort.ziel, route.bereich, set())
+            if funde:
+                lecks.append(f"{route.muster}: GET zeigt {sorted(funde)[:3]}")
         geprueft.append(route.muster)
         statistik["ohne Objektbezug geprüft"] += 1
         bericht.append(f"{route.muster}\tohne Objekt\t{antwort.status}")
         continue
 
-    # Gegenprobe (nur lesend): Mitglied von B erreicht die Route mit Objekten aus B, und die Objekte machen einen
-    # Unterschied gegenüber einer Leerprobe mit Kennungen, die es nicht gibt (sonst prüft der Aufruf nichts)
     zufall = {name: str(uuid.uuid4()) for name in route.objekt_parameter}
     slug_b = mandant_b[route.bereich].slug
-    belegung: Belegung | None = None
-    ohne_wirkung: Belegung | None = None
-    erste: Belegung | None = None
-    methode, nur_post = "GET", False
-    for kandidat in _belegungen(route):
-        erste = erste or kandidat
-        echt = anfrage(admin_b, "GET", route.url({**kandidat.werte, slug_name: slug_b}))
-        if echt.status == 405:
-            nur_post = True
-            break
-        if echt.status in (403, 404, 500):
-            continue
-        if _gleich(echt, anfrage(admin_b, "GET", route.url({**zufall, slug_name: slug_b}))):
-            ohne_wirkung = ohne_wirkung or kandidat
-            continue
-        belegung = kandidat
-        BEWAEHRT[_praefix(route)] = kandidat
-        break
-    if belegung is None and nur_post:
-        # Nur schreibend (Löschen, Statuswechsel): Objekte der lesenden Route mit demselben Pfad bis zum letzten Objekt;
-        # gibt es keine, die ersten passenden Objekte ohne Gegenprobe (ein Fund bleibt ein Fund, es fehlt nur der Beleg,
-        # dass die Route die Objekte überhaupt annimmt)
-        belegung, methode = BEWAEHRT.get(_praefix(route)), "POST über lesende Nachbarroute"
-        if belegung is None and route not in NACHHOLEN:
-            NACHHOLEN.append(route)
-            continue
-        if belegung is None and erste is not None:
-            belegung, methode = erste, "POST ohne Gegenprobe"
-    if belegung is None and ohne_wirkung is None:
-        offen.append(route.muster)
-        statistik["offen: keine passenden Objekte"] += 1
-        bericht.append(
-            f"{route.muster}\toffen\t"
-            + ", ".join(f"{n}: {[m.__name__ for m in _kandidaten(route, n)][:4]}" for n in route.objekt_parameter)
-        )
-        continue
-    if belegung is None:
-        belegung, methode = ohne_wirkung, "ohne Objektwirkung"
-
     # Leerprobe von A: Objekte aus B durch Kennungen ersetzt, die es nicht gibt; gemeinsame Ratsdaten bleiben. Hängt die
     # Route nur an gemeinsamen Daten, zählt allein, ob die Antwort etwas von B enthält.
-    leerwerte = {n: belegung.werte[n] if n in belegung.gemeinsam else zufall[n] for n in route.objekt_parameter}
+    leerwerte = {name: wert for name, wert in zufall.items() if name not in belegung.gemeinsam}
     nur_gemeinsam = set(route.objekt_parameter) <= belegung.gemeinsam
-    eigene = {w.replace("-", "") for w in belegung.werte.values()}
+    # Kennungen, die A selbst mitschickt (in der Adresse, auch als Teil eines Schlüssels, oder als Angabe), sind kein Fund
+    gesendet = [*belegung.werte.values(), *INHALTE.get(route.muster, {}).values()]
+    eigene = {k.replace("-", "") for wert in gesendet for k in UUID_IM_TEXT.findall(wert)}
     for slug, wessen in ((mandant_a[route.bereich].slug, "A"), (slug_b, "B")):
-        for m in ("GET", "POST"):
-            antwort = anfrage(admin_a, m, route.url({**belegung.werte, slug_name: slug}))
-            leer = antwort if nur_gemeinsam else anfrage(admin_a, m, route.url({**leerwerte, slug_name: slug}))
+        for m, satz in [("GET", {}), *itertools.product(route.schreibend, route.wertsaetze)]:
+            # Lesend mit den Werten der Gegenprobe, schreibend mit jedem (Aktion)
+            werte = {**belegung.werte, **satz, slug_name: slug}
+            antwort = anfrage(admin_a, m, route, werte)
+            leer = antwort if nur_gemeinsam else anfrage(admin_a, m, route, {**werte, **leerwerte})
             funde = kennungen_in(antwort.inhalt + " " + antwort.ziel, route.bereich, eigene)
             schreibt_b = [
                 s
@@ -658,10 +693,12 @@ for route in itertools.chain(ROUTEN, NACHHOLEN):
             ]
             bericht.append(f"{route.muster}\t{m} unter {wessen}\t{antwort.status} (Leerprobe {leer.status})")
             if not schreibt_b and m == "GET" and antwort.status == 200:
-                anonym = anfrage_anonym(route.url({**belegung.werte, slug_name: slug}))
+                anonym = anfrage_anonym(route.url(werte))
                 if _gleich(antwort, anonym):
                     statistik["Antworten wie ohne Anmeldung (öffentlich)"] += 1
                     continue
+            if 500 in (antwort.status, leer.status):
+                fehler_500.append(f"{route.muster} ({m} unter {wessen})")
             if schreibt_b:
                 lecks.append(f"{route.muster}: {m} unter {wessen} schreibt Objekt aus B: {schreibt_b[0][:160]}")
             elif funde:
@@ -673,12 +710,14 @@ for route in itertools.chain(ROUTEN, NACHHOLEN):
                     f"{route.muster}: {m} unter {wessen} antwortet mit Objekt aus B anders als ohne "
                     f"({antwort.status} statt {leer.status})"
                 )
-            elif 500 in (antwort.status, leer.status):
-                fehler_500.append(f"{route.muster} ({m} unter {wessen})")
             elif wessen == "A":
-                existenz.append(f"{route.muster} ({m}: {antwort.status} statt {leer.status})")
+                existenz.append(
+                    f"{route.muster} ({m}: {antwort.status} {antwort.inhalt[:80]!r} "
+                    f"statt {leer.status} {leer.inhalt[:80]!r})"
+                )
     geprueft.append(route.muster)
-    statistik[f"mit Objektbezug geprüft ({methode})"] += 1
+    art = f"Gegenprobe mit {belegung.methode}" if belegung.wirkt else "Objekt ohne Wirkung auf die Antwort"
+    statistik[f"mit Objektbezug geprüft ({art})"] += 1
 
 
 # =============================================================================
@@ -687,25 +726,7 @@ for route in itertools.chain(ROUTEN, NACHHOLEN):
 print()
 for name, anzahl in sorted(statistik.items()):
     print(f"  {anzahl:4}  {name}")
-print(f"  {len(existenz):4}  Antworten, die die Existenz eines Objekts aus B verraten (403/400 statt 404)")
-print(f"  {len(fehler_500):4}  Antworten mit Serverfehler (keine Aussage)")
 
-bisher_offen = set()
-if OFFEN_DATEI.exists():
-    bisher_offen = {
-        z.strip() for z in OFFEN_DATEI.read_text(encoding="utf-8").splitlines() if z.strip() and not z.startswith("#")
-    }
-neu_offen = sorted(set(offen) - bisher_offen)
-erledigt = sorted(bisher_offen & set(geprueft))
-verschwunden = sorted(bisher_offen - set(offen) - set(geprueft))
-
-if ARGS.offen_schreiben:
-    kopf = (
-        "# Routen, die scripts/smoke_mandantentrennung.py noch nicht prüfen kann (Issue #1883).\n"
-        "# Die Liste wird nur kürzer: Wie man eine Route prüfbar macht, steht in docs/MANDANTENTRENNUNG.md.\n"
-    )
-    OFFEN_DATEI.write_text(kopf + "".join(f"{r}\n" for r in sorted(set(offen))), encoding="utf-8")
-    print(f"  {OFFEN_DATEI.name} neu geschrieben ({len(set(offen))} Routen)")
 if ARGS.bericht:
     Path(ARGS.bericht).write_text(
         "\n".join(
@@ -715,7 +736,6 @@ if ARGS.bericht:
                 *lecks,
                 "",
                 *(f"Existenz {r}" for r in existenz),
-                *(f"500 {r}" for r in fehler_500),
                 "",
                 *(
                     f"Bestand {bereich} {modell.__name__} {len(pks)}"
@@ -728,20 +748,15 @@ if ARGS.bericht:
         "utf-8",
     )
 
-fehler = 0
-for zeile in lecks:
+ueberfluessig = [] if ARGS.nur else sorted(set(AUSNAHMEN) - AUSNAHMEN_GENUTZT)
+fehler = [
+    *lecks,
+    *(f"verrät die Existenz eines Objekts aus B: {zeile}" for zeile in existenz),
+    *(f"Serverfehler, die Antwort sagt nichts über den Zugriff: {zeile}" for zeile in fehler_500),
+    *(f"Route ohne Prüfung: {zeile} – so geht es: docs/MANDANTENTRENNUNG.md" for zeile in ungeprueft),
+    *(f"Ausnahme ohne Route: {anfang} aus AUSNAHMEN streichen" for anfang in ueberfluessig),
+]
+for zeile in fehler:
     print(f"  FAIL {zeile}")
-    fehler += 1
-if not ARGS.offen_schreiben:
-    for r in neu_offen:
-        print(f"  FAIL neue Route ohne Prüfung: {r} (Objekte in der Demo ergänzen oder ALIASE erweitern)")
-        fehler += 1
-    for r in erledigt:
-        print(f"  FAIL {r} wird jetzt geprüft: aus {OFFEN_DATEI.name} streichen")
-        fehler += 1
-    for r in verschwunden:
-        print(f"  FAIL {r} gibt es nicht mehr: aus {OFFEN_DATEI.name} streichen")
-        fehler += 1
-
-print(f"=== Ergebnis: {len(geprueft)} Routen geprüft, {len(set(offen))} offen, {fehler} FAIL ===")
+print(f"=== Ergebnis: {len(geprueft)} Routen geprüft, {len(fehler)} FAIL ===")
 sys.exit(1 if fehler else 0)

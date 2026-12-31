@@ -260,7 +260,7 @@ urlpatterns = [
     ),
     path(
         "<slug:org_slug>/meetings/<uuid:meeting_id>/notes/<uuid:item_id>/",
-        meetings_views.AgendaNotesAPIView.as_view(),
+        meetings_views.AgendaNotesAPIView.as_view(http_method_names=["get", "head", "post"]),
         name="meeting_notes_api",
     ),
     path(
@@ -313,7 +313,7 @@ urlpatterns = [
     # Supplementary documents (links + uploads + OParl refs)
     path(
         "<slug:org_slug>/meetings/<uuid:meeting_id>/supplementary/<uuid:item_id>/",
-        meetings_views.SupplementaryDocumentAPIView.as_view(),
+        meetings_views.SupplementaryDocumentAPIView.as_view(http_method_names=["get", "head", "post"]),
         name="meeting_supplementary_api",
     ),
     path(
@@ -329,7 +329,7 @@ urlpatterns = [
     # Legacy URL compatibility (redirects to new supplementary endpoint)
     path(
         "<slug:org_slug>/meetings/<uuid:meeting_id>/documents/<uuid:item_id>/",
-        meetings_views.SupplementaryDocumentAPIView.as_view(),
+        meetings_views.SupplementaryDocumentAPIView.as_view(http_method_names=["get", "head", "post"]),
         name="meeting_documents_api",
     ),
     path(
@@ -340,7 +340,7 @@ urlpatterns = [
     # Datei-Anmerkungen (seitenbezogen, an OParl-Dateien oder eigenen Anlagen)
     path(
         "<slug:org_slug>/meetings/annotations/<str:anchor_type>/<uuid:file_id>/",
-        meetings_views.FileAnnotationAPIView.as_view(),
+        meetings_views.FileAnnotationAPIView.as_view(http_method_names=["get", "head", "post"]),
         name="meeting_file_annotations",
     ),
     path(
@@ -351,7 +351,7 @@ urlpatterns = [
     # Paper comments (cross-committee collaboration)
     path(
         "<slug:org_slug>/paper/<uuid:paper_id>/comments/",
-        meetings_views.PaperCommentAPIView.as_view(),
+        meetings_views.PaperCommentAPIView.as_view(http_method_names=["get", "head", "post"]),
         name="paper_comments_api",
     ),
     path(
