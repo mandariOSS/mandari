@@ -30,6 +30,7 @@ from apps.session.models import (
     SessionUser,
 )
 from apps.session.services import numbering_service
+from apps.session.services.application_service import convert_to_paper
 from apps.session.services.numbering_service import NumberingError
 
 pytestmark = pytest.mark.django_db
@@ -187,6 +188,46 @@ class TestNummerJeAmt:
             _paper(tenant, lead_department=amt)
         assert not kreis.counters.exists()
         assert numbering_service.preview(kreis) == f"AMT/{jahr()}/001"
+
+    def test_umwandlung_uebernimmt_das_amt_des_antrags(self) -> None:
+        tenant = _tenant()
+        self._kreis(tenant)
+        amt = self._amt(tenant, "Jugendamt", "51")
+        antrag = SessionApplication.objects.create(tenant=tenant, title="Spielplatz", lead_department=amt)
+        vorlage, neu = convert_to_paper(antrag)
+        assert neu and vorlage.lead_department == amt and vorlage.reference == f"51/{jahr()}/001"
+        with pytest.raises(NumberingError, match="federführendes Amt mit Kurzname"):
+            convert_to_paper(SessionApplication.objects.create(tenant=tenant, title="Ohne Amt"))
+
+    @pytest.mark.parametrize(("muster", "was"), [("{amt}/{jahr}/{lfd:3}", "Die Nummer"), ("{lfd}/{amt}", "Der Zähler")])
+    def test_zu_langer_kurzname_nennt_den_grund(self, muster: str, was: str) -> None:
+        tenant = _tenant()
+        kreis = self._kreis(tenant, muster)
+        SessionNumberRange.objects.filter(pk=kreis.pk).update(reset="yearly" if "jahr" in muster else "never")
+        # 95 Zeichen passen in den Zählerbereich, aber nicht in die Nummer; maskiert wächst der Schlüssel
+        amt = self._amt(tenant, "Jugendamt", "J" * 95 if was == "Die Nummer" else "|" * 60)
+        with pytest.raises(NumberingError, match=f"{was}.* Zeichen lang"):
+            _paper(tenant, lead_department=amt)
+        assert not kreis.counters.exists()
+        kreis.refresh_from_db()
+        assert "Zeichen lang" in numbering_service.preview(kreis, SessionPaper(tenant=tenant, lead_department=amt))
+
+    def test_grenzen_wie_die_felder(self) -> None:
+        assert SessionPaper._meta.get_field("reference").max_length == numbering_service.MAX_NUMMER
+        assert SessionNumberCounter._meta.get_field("scope").max_length == numbering_service.MAX_SCOPE
+
+    def test_trennzeichen_in_kurznamen_mischen_keine_zaehler(self) -> None:
+        tenant = _tenant()
+        self._kreis(tenant, "{gremium}/{amt}/{jahr}/{lfd}")
+
+        def nummer(gremium: str, amt: str) -> str:
+            ausschuss = SessionOrganization.objects.create(
+                tenant=tenant, name=gremium, short_name=gremium, organization_type="committee"
+            )
+            return _paper(tenant, main_organization=ausschuss, lead_department=self._amt(tenant, amt, amt)).reference
+
+        assert nummer("R|amt:A", "B").endswith("/1")
+        assert nummer("R", "A|amt:B").endswith("/1")
 
     def test_startwert_nennt_den_grund(self) -> None:
         kreis = self._kreis(_tenant())

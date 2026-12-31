@@ -165,6 +165,7 @@ def convert_to_paper(
             is_public=True,
             date=timezone.localdate(),
             main_organization=main_organization,
+            lead_department=application.lead_department,
             source_application=application,
             created_by=session_user,
             # Entwurf statt „Freigegeben“ (Issue #721): keine Freigabe am Freigabelauf vorbei
