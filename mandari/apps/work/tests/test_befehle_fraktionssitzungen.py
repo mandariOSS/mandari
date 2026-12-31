@@ -46,6 +46,8 @@ from apps.work.faction.models import (
     FactionProtocolEntry,
 )
 from apps.work.motions.models import Motion
+from apps.work.notifications.models import Notification
+from apps.work.organization.models import MemberAbsence
 from apps.work.tasks.models import Task
 from hub.commands import get_dispatcher
 
@@ -779,3 +781,36 @@ def test_aufgaben_aus_der_sitzung_entstehen_wie_im_aufgabenbereich(welt: Welt) -
     for aufgabe in aufgaben:
         assert aufgabe.activities.get(activity_type="created").actor == welt.vorsitz
         assert aufgabe.created_by == welt.vorsitz
+
+
+@pytest.mark.parametrize(("vereidigt", "mit_top"), [(False, True), (True, False), (False, False)])
+def test_vertretung_bekommt_keinen_internen_protokolltext(
+    welt: Welt, make_member: Any, vereidigt: bool, mit_top: bool
+) -> None:
+    """Ein Protokolleintrag ohne TOP ist intern: Die Aufgabe daraus geht nur an eine vereidigte Vertretung weiter."""
+    rechte = ["tasks.view", "faction.view_public", "faction.view_non_public"]
+    zustaendig = make_member(welt.org, rechte, email="zustaendig@example.org")
+    vertretung = make_member(welt.org, rechte, email="vertretung@example.org")
+    for person, stand in ((zustaendig, True), (vertretung, vereidigt)):
+        person.is_sworn_in = stand
+        person.save(update_fields=["is_sworn_in"])
+    heute = timezone.localdate()
+    MemberAbsence.objects.create(
+        organization=welt.org,
+        membership=zustaendig,
+        start_date=heute - timedelta(days=1),
+        end_date=heute + timedelta(days=1),
+        deputy=vertretung,
+        notify_deputy=True,
+    )
+    eintrag = _eintrag(welt, entry_type="action", action_assignee=zustaendig)
+    if not mit_top:
+        FactionProtocolEntry.objects.filter(pk=eintrag.pk).update(agenda_item=None)
+
+    antwort = _api(
+        _client(welt.vorsitz.user), welt.org, protokoll.AUFGABE_ANLEGEN, {**_m(welt), "entry": str(eintrag.pk)}
+    )
+
+    assert antwort.status_code == 201, antwort.content
+    assert Notification.objects.filter(recipient=zustaendig).count() == 1
+    assert Notification.objects.filter(recipient=vertretung).exists() is (vereidigt or mit_top)

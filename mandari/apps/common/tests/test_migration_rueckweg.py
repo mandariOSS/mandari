@@ -18,7 +18,7 @@ from django.db.migrations.operations.base import Operation
 from django.test import override_settings
 
 from apps.common.feldverschluesselung import VerschluesseltesJSONFeld, VerschluesseltesTextfeld
-from apps.common.migration_rueckweg import _ist_dateifeld, befunde
+from apps.common.migration_rueckweg import _ist_dateifeld, befunde, rueckweg_sperre
 from apps.common.tests import factories
 from apps.work.tasks.models import Task
 
@@ -78,8 +78,11 @@ def test_jede_verschluesselungsmigration_sperrt_den_rueckweg() -> None:
 def test_sperre_haelt_geheimtext_auf() -> None:
     org = fabrik.OrganizationFactory()
     aufgabe = Task.objects.create(organization=org, title="Haushalt", description="Geheime Beschreibung")
-    sperre = _migration("work", "_verschluesselte_inhaltsfelder").operations[-1]
-    assert _ist_sperre(sperre)
+    umstellung = _migration("work", "_verschluesselte_inhaltsfelder").operations
+    assert _ist_sperre(umstellung[-1])
+    # Beim echten Rückweg liefert Django die damaligen Modelle; hier fehlen inzwischen entfernte (TaskComment, #481)
+    heutige = [o for o in umstellung if getattr(o, "model_name", "").lower() in django_apps.all_models["work"]]
+    sperre = rueckweg_sperre("work", "0110_verschluesselte_inhaltsfelder", heutige)
     rueckweg: Any = cast(migrations.RunPython, sperre).reverse_code
 
     with pytest.raises(RuntimeError, match=r"Task\.description noch verschlüsselt") as fehler:

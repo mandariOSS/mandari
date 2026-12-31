@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
+from django.db.migrations.recorder import MigrationRecorder
 from django.utils import timezone
 
 from apps.common.tests import factories
@@ -89,9 +90,15 @@ def test_rueckbau_loescht_nur_was_der_code_nicht_mehr_kennt() -> None:
     mitglied = fabrik.MembershipFactory(organization=org)
     aufgabe = Task.objects.create(organization=org, title="Stellungnahme", created_by=mitglied)
     # So hat work/0027 die Kommentare übernommen: Inhalt gleich, Zeitpunkt der Migration
+    uebernahme = MigrationRecorder.Migration.objects.get(app="work", name__startswith="0027_").applied
     for inhalt in ("Entwurf liegt vor", "Danke", "Danke"):
+        kopie = TaskActivity.objects.create(task=aufgabe, actor=mitglied, activity_type="comment", content=inhalt)
+        TaskActivity.objects.filter(pk=kopie.pk).update(created_at=uebernahme)
+    # Danach geschrieben, einmal mit dem Text eines alten Kommentars, der nie übernommen wurde
+    neuere = [
         TaskActivity.objects.create(task=aufgabe, actor=mitglied, activity_type="comment", content=inhalt)
-    neuer = TaskActivity.objects.create(task=aufgabe, actor=mitglied, activity_type="comment", content="Erst später")
+        for inhalt in ("Ohne Gegenstück", "Erst später")
+    ]
 
     _migrieren(VORHER)
     assert _tabellen() >= ALTTABELLEN
@@ -118,7 +125,7 @@ def test_rueckbau_loescht_nur_was_der_code_nicht_mehr_kennt() -> None:
         ("Danke", tage[1]),
         ("Danke", tage[2]),
         ("Ohne Gegenstück", tage[3]),
-        ("Erst später", neuer.created_at),
+        *[(eintrag.content, eintrag.created_at) for eintrag in neuere],
     ]
     assert {eintrag.actor_id for eintrag in verlauf} == {mitglied.pk}
 

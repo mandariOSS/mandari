@@ -17,7 +17,7 @@ from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 
-from apps.work.faction.models import FactionAgendaItem, FactionDecision, FactionMeeting
+from apps.work.faction.models import FactionAgendaItem, FactionAuditLog, FactionDecision, FactionMeeting
 from insight_core.models import OParlBody, OParlSource
 
 
@@ -76,6 +76,15 @@ def test_beschluss_eintrag_ueberschreibt_erfasste_abstimmung_nicht(
     entscheidung = FactionDecision.objects.get(agenda_item=top)
     assert (entscheidung.votes_yes, entscheidung.votes_no, entscheidung.votes_abstain) == (7, 2, 1)
     assert top.protocol_entries.filter(entry_type="decision").exists()
+
+    # Ein Eintrag in der Änderungshistorie, mit den Stimmen: Er bleibt auch nach dem Löschen der Abstimmung
+    historie = FactionAuditLog.objects.get(organization=org, action="decision")
+    assert {feld: wert["neu"] for feld, wert in historie.changes.items()} == {
+        "votes_yes": 7,
+        "votes_no": 2,
+        "votes_abstain": 1,
+        "result": "accepted",
+    }
 
 
 @pytest.mark.django_db

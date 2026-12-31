@@ -558,7 +558,9 @@ def audit_post_save(sender, instance, created, **kwargs):
             log_event("proposal", instance)
             return
         if instance.__class__.__name__ == "FactionDecision":
-            log_event("decision", instance)
+            # Stimmen und Ergebnis stehen im Eintrag: Er bleibt, auch wenn die Abstimmung später gelöscht wird
+            ausser = audit_core.DEFAULT_SKIP_FIELDS | {"agenda_item", "recorded_by"}
+            log_event("decision", instance, changes=audit_core.build_changes(sender(), instance, skip_fields=ausser))
             return
         log_event("create", instance)
         return
