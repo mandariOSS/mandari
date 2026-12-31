@@ -108,7 +108,7 @@ def parse_reports(raw: bytes, content_type: str) -> list[dict[str, str]]:
     """Meldungen aus dem Anfragekörper lesen; ungültige Körper ergeben eine leere Liste."""
     try:
         data = json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, ValueError):
+    except (UnicodeDecodeError, ValueError, RecursionError):  # auch zu tief verschachteltes JSON
         return []
     reports: list[dict[str, Any]] = []
     if "reports+json" in content_type and isinstance(data, list):

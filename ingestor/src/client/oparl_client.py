@@ -151,6 +151,19 @@ def encode_filter_offset(url: str) -> str:
     return head + mark + "&".join(parts)
 
 
+def invalid_url(url: str) -> bool:
+    """
+    Lässt sich die Adresse nicht abrufen, weil sie keine ist (offene Klammer, Port ohne Zahl)? Eine Quelle nennt solche
+    Adressen in Verweisen und Folgeseiten; das ist ein Fehler dieses Abrufs, kein Abbruch des Laufs (Issue #2076).
+    """
+    try:
+        _ = urlparse(url).port
+        httpx.URL(url)
+    except (ValueError, httpx.InvalidURL):
+        return True
+    return False
+
+
 def _is_list_page(data: Any) -> bool:
     """Ist die Antwort eine Seite einer OParl-Liste (``data`` als Liste, oder eine Liste ohne Hülle)?"""
     return isinstance(data, list) or (isinstance(data, dict) and isinstance(data.get("data"), list))
@@ -819,6 +832,8 @@ class OParlClient:
         if not self._client or not self._semaphore:
             raise RuntimeError("Client not initialized. Use 'async with' context manager.")
 
+        if invalid_url(url):
+            return FetchResult(url=url, data=None, status_code=0, error="Unzulässige Adresse")
         url = self.https_upgrade(url)
         blocked = await self._robots_blocked(url, quiet=True)
         if blocked is not None:
@@ -867,6 +882,9 @@ class OParlClient:
         as_text: bool = False,
     ) -> FetchResult:
         """Fetch with exponential backoff retry and circuit breaker."""
+        if invalid_url(url):
+            self.stats.errors += 1
+            return FetchResult(url=url, data=None, status_code=0, error="Unzulässige Adresse")
         url = self.https_upgrade(url)
         # Nur bei Seitenabrufen weitergeben: Tests ersetzen ``_do_fetch`` durch Funktionen mit drei Parametern
         page_mode: dict[str, bool] = {"as_text": True} if as_text else {}

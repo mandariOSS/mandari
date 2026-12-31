@@ -29,6 +29,7 @@ from mandari_oparl import (
     parse_date,
     parse_datetime,
 )
+from mandari_oparl.base import speicherbar
 from mandari_oparl.beschlussdatei import ergebnistext
 from mandari_oparl.ergebnistext import derived_agenda_item_columns
 from mandari_oparl.extensions import agenda_item_columns, meeting_columns
@@ -63,6 +64,11 @@ def _as_list(value: Any) -> list[Any]:
     if value is None:
         return []
     return value if isinstance(value, list) else [value]
+
+
+def _angaben(*werte: Any) -> str:
+    """Texte und Zahlen einer Anschrift mit Leerzeichen verbunden (Quellen liefern die Postleitzahl auch als Zahl)."""
+    return " ".join(str(wert) for wert in werte if wert and isinstance(wert, (str, int)))
 
 
 def unique_nested(entities: list[ProcessedEntity]) -> list[ProcessedEntity]:
@@ -206,6 +212,12 @@ class OParlProcessor:
         # Generic processing for unknown types
         return self._process_base(data, oparl_type, body_external_id)
 
+    @staticmethod
+    def _kennung(data: dict[str, Any]) -> str:
+        """Externe Kennung eines Objekts; ein Wert, der keine Adresse sein kann, gilt als fehlend."""
+        kennung = data.get("id")
+        return speicherbar(kennung) if isinstance(kennung, str) else ""
+
     def _process_base(
         self,
         data: dict[str, Any],
@@ -213,13 +225,13 @@ class OParlProcessor:
         body_external_id: str | None = None,
     ) -> ProcessedEntity:
         """Process base entity fields."""
-        external_id = data.get("id", "")
+        external_id = self._kennung(data)
         return ProcessedEntity(
             id=self.generate_uuid(external_id),
             external_id=external_id,
             oparl_type=oparl_type,
             raw_json=data,
-            body_external_id=body_external_id or data.get("body"),
+            body_external_id=body_external_id or self._extract_body_id(data),
             oparl_created=parse_datetime(data.get("created")),
             oparl_modified=parse_datetime(data.get("modified")),
         )
@@ -230,7 +242,7 @@ class OParlProcessor:
         body_external_id: str | None = None,
     ) -> ProcessedBody:
         """Process an OParl Body."""
-        external_id = data.get("id", "")
+        external_id = self._kennung(data)
 
         body = ProcessedBody(
             id=self.generate_uuid(external_id),
@@ -240,7 +252,7 @@ class OParlProcessor:
             body_external_id=external_id,  # Body references itself
             oparl_created=parse_datetime(data.get("created")),
             oparl_modified=parse_datetime(data.get("modified")),
-            name=data.get("name", "Unknown"),
+            name=data.get("name"),
             short_name=data.get("shortName"),
             website=data.get("website"),
             license=data.get("license"),
@@ -261,7 +273,7 @@ class OParlProcessor:
         )
 
         # Process embedded legislative terms
-        for lt_data in data.get("legislativeTerm", []):
+        for lt_data in _as_list(data.get("legislativeTerm")):
             if isinstance(lt_data, dict):
                 lt = self.process_legislative_term(lt_data, external_id)
                 body.nested_entities.append(lt)
@@ -281,7 +293,7 @@ class OParlProcessor:
         in den Namen schreibt, setzt ``cancelled`` und fällt aus dem Namen; ein Ende, das nicht nach dem Beginn liegt,
         gilt als nicht angegeben. Die Angaben der Quelle bleiben in ``raw_json``.
         """
-        external_id = data.get("id", "")
+        external_id = self._kennung(data)
         angaben = sitzungsangaben(data)
         start = parse_datetime(data.get("start"))
 
@@ -308,9 +320,9 @@ class OParlProcessor:
             # nicht als eigenes Objekt (session_location_id). Gebäude vor Raum, Anschrift mit
             # Postleitzahl und Ort – wie der Text, den Session zusätzlich mitliefert (siehe unten).
             meeting.location_name = location.get("description") or location.get("room") or None
-            locality = " ".join(part for part in (location.get("postalCode"), location.get("locality")) if part)
+            locality = _angaben(location.get("postalCode"), location.get("locality"))
             meeting.location_address = (
-                ", ".join(part for part in (location.get("streetAddress"), locality) if part) or None
+                ", ".join(part for part in (_angaben(location.get("streetAddress")), locality) if part) or None
             )
         elif isinstance(location, dict):
             meeting.location_external_id = location.get("id")
@@ -334,12 +346,12 @@ class OParlProcessor:
             meeting.location_address = session_address
 
         # Extract organization references
-        orgs = data.get("organization", [])
+        orgs = self._extract_refs(_as_list(data.get("organization")))
         if orgs:
-            meeting.references["organization"] = [o if isinstance(o, str) else o.get("id", "") for o in orgs]
+            meeting.references["organization"] = orgs
 
         # Process nested agenda items
-        for ai_data in data.get("agendaItem", []):
+        for ai_data in _as_list(data.get("agendaItem")):
             if isinstance(ai_data, dict):
                 ai = self.process_agenda_item(ai_data, body_external_id, beginn=start)
                 ai.meeting_external_id = external_id
@@ -357,12 +369,7 @@ class OParlProcessor:
         body_external_id: str | None = None,
     ) -> ProcessedPaper:
         """Process an OParl Paper."""
-        external_id = data.get("id", "")
-
-        # Truncate name to 500 chars to fit database column
-        name = data.get("name")
-        if name and len(name) > 500:
-            name = name[:497] + "..."
+        external_id = self._kennung(data)
 
         paper = ProcessedPaper(
             id=self.generate_uuid(external_id),
@@ -372,7 +379,7 @@ class OParlProcessor:
             body_external_id=body_external_id or self._extract_body_id(data),
             oparl_created=parse_datetime(data.get("created")),
             oparl_modified=parse_datetime(data.get("modified")),
-            name=name,
+            name=data.get("name"),
             reference=data.get("reference"),
             paper_type=data.get("paperType"),
             date=parse_date(data.get("date")),
@@ -382,20 +389,16 @@ class OParlProcessor:
         self._extract_files(paper, data, body_external_id)
 
         # Extract official OParl locations (list of refs or embedded objects)
-        locations = data.get("location", [])
-        if isinstance(locations, (dict, str)):
-            locations = [locations]
-        if isinstance(locations, list):
-            for loc_data in locations:
-                if isinstance(loc_data, dict) and loc_data.get("id"):
-                    loc = self.process_location(loc_data, body_external_id)
-                    paper.nested_entities.append(loc)
-                    paper.location_external_ids.append(loc_data["id"])
-                elif isinstance(loc_data, str) and loc_data:
-                    paper.location_external_ids.append(loc_data)
+        for loc_data in _as_list(data.get("location")):
+            if isinstance(loc_data, dict) and self._kennung(loc_data):
+                loc = self.process_location(loc_data, body_external_id)
+                paper.nested_entities.append(loc)
+                paper.location_external_ids.append(loc.external_id)
+            elif isinstance(loc_data, str) and loc_data:
+                paper.location_external_ids.append(loc_data)
 
         # Process nested consultations
-        for cons_data in data.get("consultation", []):
+        for cons_data in _as_list(data.get("consultation")):
             if isinstance(cons_data, dict):
                 cons = self.process_consultation(cons_data, body_external_id)
                 cons.paper_external_id = external_id
@@ -403,11 +406,11 @@ class OParlProcessor:
 
         # Extract references
         if data.get("originatorPerson"):
-            paper.references["originator_person"] = self._extract_refs(data["originatorPerson"])
+            paper.references["originator_person"] = self._extract_refs(_as_list(data["originatorPerson"]))
         if data.get("originatorOrganization"):
-            paper.references["originator_organization"] = self._extract_refs(data["originatorOrganization"])
+            paper.references["originator_organization"] = self._extract_refs(_as_list(data["originatorOrganization"]))
         if data.get("underDirectionOf"):
-            paper.references["under_direction_of"] = self._extract_refs(data["underDirectionOf"])
+            paper.references["under_direction_of"] = self._extract_refs(_as_list(data["underDirectionOf"]))
 
         paper.nested_entities = unique_nested(paper.nested_entities)
         return paper
@@ -429,7 +432,7 @@ class OParlProcessor:
         body_external_id: str | None = None,
     ) -> ProcessedPerson:
         """Process an OParl Person."""
-        external_id = data.get("id", "")
+        external_id = self._kennung(data)
 
         person = ProcessedPerson(
             id=self.generate_uuid(external_id),
@@ -449,7 +452,7 @@ class OParlProcessor:
         )
 
         # Extract embedded memberships (OParl 1.0: memberships nested in Person)
-        for mem_data in data.get("membership", []):
+        for mem_data in _as_list(data.get("membership")):
             if isinstance(mem_data, dict):
                 mem = self.process_membership(mem_data, body_external_id)
                 if not mem.person_external_id:
@@ -465,7 +468,7 @@ class OParlProcessor:
         body_external_id: str | None = None,
     ) -> ProcessedOrganization:
         """Process an OParl Organization."""
-        external_id = data.get("id", "")
+        external_id = self._kennung(data)
 
         return ProcessedOrganization(
             id=self.generate_uuid(external_id),
@@ -497,7 +500,7 @@ class OParlProcessor:
         Nennt die Quelle kein ``result``, gilt der Beschlusssatz aus dem Text der Beschlussdatei
         (``mandari_oparl.beschlussdatei``); ``beginn`` ist der Beginn der Sitzung, an dem die Datei hängt.
         """
-        external_id = data.get("id", "")
+        external_id = self._kennung(data)
 
         item = ProcessedAgendaItem(
             id=self.generate_uuid(external_id),
@@ -522,7 +525,7 @@ class OParlProcessor:
         if isinstance(cons, str):
             item.references["consultation"] = [cons]
         elif isinstance(cons, dict):
-            item.references["consultation"] = [cons.get("id", "")]
+            item.references["consultation"] = [self._kennung(cons)]
 
         # Dateien direkt am Punkt (``auxiliaryFile``, ``resolutionFile``), etwa Anträge ohne Vorlage; gespeichert
         # mit Bezug zum Punkt (``DatabaseStorage.upsert_agenda_item_files``)
@@ -545,15 +548,7 @@ class OParlProcessor:
         body_external_id: str | None = None,
     ) -> ProcessedFile:
         """Process an OParl File."""
-        external_id = data.get("id", "")
-
-        # Truncate strings to fit database columns
-        name = data.get("name")
-        if name and len(name) > 500:
-            name = name[:497] + "..."
-        file_name = data.get("fileName")
-        if file_name and len(file_name) > 255:
-            file_name = file_name[:252] + "..."
+        external_id = self._kennung(data)
 
         # Extract paper and meeting back-references (OParl spec: standalone files have these)
         paper_external_ids = self._extract_refs(_as_list(data.get("paper")))
@@ -568,8 +563,8 @@ class OParlProcessor:
             body_external_id=body_external_id,
             oparl_created=parse_datetime(data.get("created")),
             oparl_modified=parse_datetime(data.get("modified")),
-            name=name,
-            file_name=file_name,
+            name=data.get("name"),
+            file_name=data.get("fileName"),
             mime_type=data.get("mimeType"),
             size=file_size(data.get("size")),
             access_url=data.get("accessUrl"),
@@ -586,7 +581,7 @@ class OParlProcessor:
         body_external_id: str | None = None,
     ) -> ProcessedLocation:
         """Process an OParl Location."""
-        external_id = data.get("id", "")
+        external_id = self._kennung(data)
 
         return ProcessedLocation(
             id=self.generate_uuid(external_id),
@@ -610,7 +605,7 @@ class OParlProcessor:
         body_external_id: str | None = None,
     ) -> ProcessedConsultation:
         """Process an OParl Consultation."""
-        external_id = data.get("id", "")
+        external_id = self._kennung(data)
 
         cons = ProcessedConsultation(
             id=self.generate_uuid(external_id),
@@ -628,9 +623,9 @@ class OParlProcessor:
         )
 
         # Extract organization references
-        orgs = data.get("organization", [])
+        orgs = self._extract_refs(_as_list(data.get("organization")))
         if orgs:
-            cons.references["organization"] = self._extract_refs(orgs)
+            cons.references["organization"] = orgs
 
         return cons
 
@@ -640,7 +635,7 @@ class OParlProcessor:
         body_external_id: str | None = None,
     ) -> ProcessedMembership:
         """Process an OParl Membership."""
-        external_id = data.get("id", "")
+        external_id = self._kennung(data)
 
         return ProcessedMembership(
             id=self.generate_uuid(external_id),
@@ -664,7 +659,7 @@ class OParlProcessor:
         body_external_id: str | None = None,
     ) -> ProcessedLegislativeTerm:
         """Process an OParl LegislativeTerm."""
-        external_id = data.get("id", "")
+        external_id = self._kennung(data)
 
         return ProcessedLegislativeTerm(
             id=self.generate_uuid(external_id),
@@ -685,7 +680,7 @@ class OParlProcessor:
         if isinstance(body, str):
             return body
         if isinstance(body, dict):
-            return body.get("id")
+            return self._kennung(body) or None
         return None
 
     def _extract_refs(self, items: list[Any]) -> list[str]:
@@ -694,8 +689,8 @@ class OParlProcessor:
         for item in items:
             if isinstance(item, str):
                 refs.append(item)
-            elif isinstance(item, dict) and "id" in item:
-                refs.append(item["id"])
+            elif isinstance(item, dict) and self._kennung(item):
+                refs.append(self._kennung(item))
         return refs
 
     def _extract_files(
@@ -727,7 +722,7 @@ class OParlProcessor:
             if isinstance(files, dict):
                 file_entity = self.process_file(files, body_external_id)
                 entity.nested_entities.append(file_entity)
-                file_refs.append(files.get("id", ""))
+                file_refs.append(file_entity.external_id)
 
             # List of files
             elif isinstance(files, list):
@@ -735,7 +730,7 @@ class OParlProcessor:
                     if isinstance(f, dict):
                         file_entity = self.process_file(f, body_external_id)
                         entity.nested_entities.append(file_entity)
-                        file_refs.append(f.get("id", ""))
+                        file_refs.append(file_entity.external_id)
                     elif isinstance(f, str):
                         file_refs.append(f)
 

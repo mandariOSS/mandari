@@ -2226,10 +2226,32 @@
             {
               "component-uuid": "4c47e9a5-2020-52e6-ad39-09f44db6f1fa",
               "uuid": "ad4969e7-11f8-5cb3-b53b-d3f6158b127f",
-              "description": "Nicht umgesetzt: Es gibt kein Fuzzing. Naheliegende Ziele sind die Importe (OParl, PDF, Word) und die Positivliste für HTML.",
+              "description": "Jede Nacht und bei Änderungen an einem Leser laufen Zufallsdaten gegen alle Stellen, die fremde Eingaben lesen: Webseiten und OParl-Antworten der Ratsinformationssysteme, PDF, Word, Tabellen, Kalenderdateien, weitergeleitete Mails, Aufgabenimport, die Positivlisten für HTML und Formularwerte. Die Eingaben entstehen aus veränderten echten Vorlagen und aus beliebigen Werten; geprüft werden Abstürze, Laufzeit und das Ergebnis. Jeder Fund wird mit einem festen Test abgesichert.",
               "implementation-status": {
-                "state": "planned"
-              }
+                "state": "implemented"
+              },
+              "links": [
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/.github/workflows/fuzzing.yml",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/scripts/zufallsdaten.py",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/ingestor/tests_fuzz/test_oparl.py",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/mandari/tests_fuzz/test_editor_html.py",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/docs/WEITERENTWICKLUNG.md",
+                  "rel": "evidence"
+                }
+              ]
             }
           ],
           "remarks": "Fuzzing"

@@ -459,7 +459,7 @@ def docx_to_html(data: bytes) -> str:
         num = _num_pr(block)
         fmt = formats.get(num, "decimal") if num else None
         if num and num[0] != "0" and fmt != "none":
-            level = int(num[1]) if num[1].isdigit() else 0
+            level = int(num[1]) if num[1].isdecimal() else 0
             key = (num[0], level)
             counters[key] = counters.get(key, 0) + 1
             # Eine höhere Ebene beginnt die tieferen neu (Word-Standard)

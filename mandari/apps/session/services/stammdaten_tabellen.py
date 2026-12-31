@@ -19,12 +19,13 @@ import csv
 import io
 import re
 import zipfile
+import zlib
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
-from defusedxml import ElementTree
+from defusedxml import DefusedXmlException, ElementTree
 
 MAX_FILE_BYTES = 10 * 1024 * 1024
 MAX_UNPACKED_BYTES = 50 * 1024 * 1024
@@ -183,7 +184,7 @@ def _cell_text(cell: Any, shared: list[str]) -> str:
 def _read_xlsx(path: Path) -> Table:
     try:
         archive = zipfile.ZipFile(path)
-    except zipfile.BadZipFile:
+    except (zipfile.BadZipFile, NotImplementedError, OSError, ValueError):
         raise TableError("Die Datei ist keine gültige XLSX-Datei.") from None
     with archive:
         if sum(info.file_size for info in archive.infolist()) > MAX_UNPACKED_BYTES:
@@ -194,8 +195,11 @@ def _read_xlsx(path: Path) -> Table:
             sheet = _xml(archive, sheet_path)
         except KeyError:
             raise TableError("Die XLSX-Datei ist unvollständig.") from None
-        except ElementTree.ParseError:
+        except (ElementTree.ParseError, DefusedXmlException):
             raise TableError("Die XLSX-Datei enthält ungültiges XML.") from None
+        except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, OSError, RuntimeError):
+            # Beschädigter Teil, unbekanntes Packverfahren oder Kennwortschutz
+            raise TableError("Die XLSX-Datei ist beschädigt oder mit einem Kennwort geschützt.") from None
 
     rows: list[tuple[int, list[str]]] = []
     total_cells = 0

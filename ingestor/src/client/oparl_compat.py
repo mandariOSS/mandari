@@ -200,9 +200,13 @@ def oparl_10_fallback_urls(url: str) -> list[str]:
     Aus ``https://x.gremien.info/oparl/v1.1/system`` werden nacheinander
     ``.../oparl/system`` (Versionssegment entfernt) und ``.../oparl``
     (Wurzel, bei more! rubin ebenfalls das System-Objekt). Die Ausgangs-URL
-    ist nie enthalten; Reihenfolge = Probierreihenfolge.
+    ist nie enthalten; Reihenfolge = Probierreihenfolge. Eine unzulässige
+    Adresse hat keine Kandidaten.
     """
-    parsed = urlparse(url)
+    try:
+        parsed = urlparse(url)
+    except ValueError:
+        return []
     path = parsed.path or "/"
     candidates: list[str] = []
 

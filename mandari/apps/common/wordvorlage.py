@@ -28,6 +28,7 @@ import difflib
 import io
 import re
 import zipfile
+import zlib
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass, field
@@ -152,7 +153,7 @@ def _paket_pruefen(daten: bytes) -> list[str]:
                 return ["Die Datei ist entpackt zu groß."]
             namen = [e.filename.lower() for e in eintraege]
             arten = paket.read("[Content_Types].xml").lower() if "[content_types].xml" in namen else b""
-    except (zipfile.BadZipFile, KeyError, RuntimeError, OSError):
+    except (zipfile.BadZipFile, zlib.error, EOFError, KeyError, NotImplementedError, OSError, RuntimeError, ValueError):
         return [UNLESBAR]
     fehler: list[str] = []
     if any(n.endswith("vbaproject.bin") for n in namen) or b"macroenabled" in arten:

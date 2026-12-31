@@ -257,6 +257,8 @@ def rows_from_csv(text: str) -> tuple[list[Row], list[str]]:
         header = next(reader)
     except StopIteration:
         return [], ["Die CSV-Datei ist leer."]
+    except csv.Error:
+        return [], ["Die Kopfzeile ist kein gültiges CSV."]
 
     field_map: dict[int, str] = {}
     for idx, raw_name in enumerate(header):
@@ -268,15 +270,19 @@ def rows_from_csv(text: str) -> tuple[list[Row], list[str]]:
         return [], ['Keine Titel-Spalte gefunden (erwartet z. B. "Titel" oder "title").']
 
     rows: list[Row] = []
-    for line_no, cells in enumerate(reader, start=2):
-        if not any(cell.strip() for cell in cells):
-            continue
-        row: Row = {"_line": line_no}
-        for idx, mapped in field_map.items():
-            if idx < len(cells):
-                # Eigene Exporte entschärfen Formel-Anfänge mit einem Hochkomma (apps/common/csv_safety.py)
-                row[mapped] = csv_safety.csv_unescape_cell(cells[idx].strip())
-        rows.append(row)
+    try:
+        for line_no, cells in enumerate(reader, start=2):
+            if not any(cell.strip() for cell in cells):
+                continue
+            row: Row = {"_line": line_no}
+            for idx, mapped in field_map.items():
+                if idx < len(cells):
+                    # Eigene Exporte entschärfen Formel-Anfänge mit einem Hochkomma (apps/common/csv_safety.py)
+                    row[mapped] = csv_safety.csv_unescape_cell(cells[idx].strip())
+            rows.append(row)
+    except csv.Error:
+        # Fehlendes schließendes Anführungszeichen: Der Rest der Datei gilt als ein Feld und ist zu lang
+        return [], [f"Zeile {reader.line_num} ist kein gültiges CSV (Anführungszeichen prüfen)."]
     return rows, []
 
 
@@ -293,24 +299,34 @@ def rows_from_mandari_json(data: dict[str, Any]) -> tuple[list[Row], list[str]]:
             if item.get(name) is not None:
                 row[name] = item[name]
         row["labels"] = [
-            label.get("name") if isinstance(label, dict) else str(label) for label in item.get("labels") or []
+            label.get("name") if isinstance(label, dict) else str(label) for label in _liste(item.get("labels"))
         ]
         row["checklist"] = [
             {
                 "title": str(cl.get("title", "")).strip(),
                 "is_completed": bool(cl.get("is_completed")),
-                "position": cl.get("position", pos),
+                "position": _position(cl.get("position"), pos),
             }
-            for pos, cl in enumerate(item.get("checklist") or [])
+            for pos, cl in enumerate(_liste(item.get("checklist")))
             if isinstance(cl, dict) and str(cl.get("title", "")).strip()
         ]
         rows.append(row)
     return rows, []
 
 
+def _liste(value: Any) -> list[Any]:
+    """Der Wert, wenn er eine Liste ist, sonst eine leere (fremde Dateien nennen auch Zahlen oder Texte)."""
+    return value if isinstance(value, list) else []
+
+
+def _position(value: Any, sonst: int) -> int:
+    """Platz eines Listenpunkts; unbrauchbare Angaben ersetzt die Reihenfolge in der Datei."""
+    return value if isinstance(value, int) and not isinstance(value, bool) and 0 <= value < 2**31 else sonst
+
+
 def _dicts(value: Any) -> list[dict[str, Any]]:
     """Die Einträge einer Liste, die Objekte sind; alles andere (auch keine Liste) ergibt nichts."""
-    return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
+    return [item for item in _liste(value) if isinstance(item, dict)]
 
 
 def rows_from_trello_json(data: dict[str, Any]) -> tuple[list[Row], list[str]]:
@@ -356,8 +372,8 @@ def rows_from_trello_json(data: dict[str, Any]) -> tuple[list[Row], list[str]]:
         if card.get("dueComplete"):
             row["is_completed"] = True
         checklist_items = []
-        for checklist in card.get("checklists") or []:
-            for pos, check_item in enumerate(checklist.get("checkItems") or []):
+        for checklist in _dicts(card.get("checklists")):
+            for pos, check_item in enumerate(_dicts(checklist.get("checkItems"))):
                 name = str(check_item.get("name", "")).strip()
                 if name:
                     checklist_items.append(
@@ -377,6 +393,9 @@ def rows_from_json(text: str) -> tuple[list[Row], list[str]]:
         data = json.loads(text)
     except json.JSONDecodeError as exc:
         return [], [f"Ungültiges JSON (Zeile {exc.lineno}, Spalte {exc.colno})."]
+    except (ValueError, RecursionError):
+        # Zahl mit Tausenden Ziffern oder zu tiefe Verschachtelung
+        return [], ["Ungültiges JSON."]
     if not isinstance(data, dict):
         return [], ["Unbekanntes JSON-Format (Objekt erwartet)."]
     if isinstance(data.get("tasks"), list):
