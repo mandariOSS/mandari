@@ -22,12 +22,12 @@ from django.conf import settings
 from django.utils.html import escape
 from django.utils.safestring import SafeString, mark_safe
 from elasticsearch import Elasticsearch
-from elasticsearch.exceptions import ConnectionError as ElasticConnectionError
-from elasticsearch.exceptions import ConnectionTimeout, NotFoundError
+from elasticsearch.exceptions import NotFoundError
 
 from . import search_ranking
 from .search_presentation import clean_snippet
 from .search_ranking import DATE_FIELD_BY_INDEX, RelationBoost
+from .search_transport import AusfallTransport
 
 HIGHLIGHT_PRE = '<mark class="bg-yellow-200 dark:bg-yellow-800">'
 HIGHLIGHT_POST = "</mark>"
@@ -48,8 +48,6 @@ ALL_INDEXES = [INDEX_MEETINGS, INDEX_PAPERS, INDEX_PERSONS, INDEX_ORGANIZATIONS,
 # p·page_size Treffer; tiefer blättern wir nicht, weil der Aufwand mit der Seite wächst
 # (Elasticsearch selbst erlaubt höchstens 10.000, index.max_result_window).
 MAX_RESULT_DEPTH = 1000
-#: So lange sucht ein Prozess nach einem Verbindungsfehler gleich in der Datenbank, ohne Elasticsearch zu fragen
-AUSFALL_PAUSE_SEKUNDEN = 10.0
 
 #: Unter so vielen genauen Treffern läuft in v2 die unscharfe Rückfallsuche (ähnliche Schreibweisen)
 FUZZY_FALLBACK_BELOW = 3
@@ -307,21 +305,9 @@ class ElasticsearchService:
             return False
         return abbildung_der_suche(self.client, index_name) >= ABBILDUNG_NEU
 
-    #: Bis dahin (monotone Uhr) gilt Elasticsearch in diesem Prozess als ausgefallen, siehe ``_ausgefallen``
-    _pause_bis = 0.0
-
     def __init__(self) -> None:
         """Initialisiert den Elasticsearch-Client."""
-        self.client = Elasticsearch(settings.ELASTICSEARCH_URL)
-
-    def _ausgefallen(self) -> bool:
-        """
-        War Elasticsearch eben nicht erreichbar? Dann sucht die Anwendung gleich in der Datenbank (Issue #2076).
-
-        Ohne diese Pause fragte jede Suche der Reihe nach alle Indexe an und wartete bei einem hängenden Dienst je Index
-        auf das Zeitlimit, bevor sie auf die Datenbank auswich.
-        """
-        return time.monotonic() < self._pause_bis
+        self.client = Elasticsearch(settings.ELASTICSEARCH_URL, transport_class=AusfallTransport)
 
     def is_healthy(self) -> bool:
         """Prüft ob Elasticsearch verfügbar ist."""
@@ -494,18 +480,9 @@ class ElasticsearchService:
         newest_keys: dict[tuple[str, str], tuple[int, float]] = {}
 
         for position, index_name in enumerate(index_names):
-            if self._ausgefallen():
-                ranked.errors = len(index_names)
-                break
             try:
-                # Prüfen ob Index existiert. Antwortet der Dienst nicht einmal darauf, ist er weg; an einer einzelnen
-                # langsamen Suche (Zeitlimit weiter unten) liegt es dann nicht
-                try:
-                    vorhanden = self.client.indices.exists(index=index_name)
-                except (ElasticConnectionError, ConnectionTimeout):
-                    self._pause_bis = time.monotonic() + AUSFALL_PAUSE_SEKUNDEN
-                    raise
-                if not vorhanden:
+                # Prüfen ob Index existiert
+                if not self.client.indices.exists(index=index_name):
                     continue
                 es_query = build(index_name, fuzzy)
                 ranked.queries[index_name] = es_query
@@ -1270,7 +1247,7 @@ class ElasticsearchService:
         Kommune ihn enthalten und mindestens die Hälfte davon eine Schreibweise der Straße.
         """
         queries = search_ranking.name_part_count_queries(search_ranking.parse(query))
-        if queries is None or self._ausgefallen():
+        if queries is None:
             return False
         bare, forms = queries
         filters = self._filter_clauses(body_id, "papers", body_ids=body_ids)

@@ -311,7 +311,7 @@ Installation nach (Issue #2076).
 | Ausfall | Seiten | Danach |
 |---|---|---|
 | Cache (Redis/Valkey) | Bürgerportal, Suche und angemeldete Sitzungen laufen langsamer weiter. Was zählen oder sperren muss (Anmeldebremse, Einmal-Links, bestätigte Schritte), antwortet mit 503, denn ohne Zähler gäbe es keine Grenze. | Löschungen aus der Zeit des Ausfalls holt jeder Prozess innerhalb von 5 Sekunden nach, etwa für eine beendete Sitzung |
-| Suchindex (Elasticsearch) | Die Suche läuft über die Datenbank. Antwortet der Index gar nicht mehr, wartet die erste Suche bis zu 10 Sekunden, die folgenden nicht. | von selbst |
+| Suchindex (Elasticsearch) | Die Suche läuft über die Datenbank. Antwortet der Index gar nicht mehr, wartet die erste Suche rund 11 Sekunden, danach alle 10 Sekunden eine Suche eine Sekunde lang. | von selbst |
 | Datenbank (PostgreSQL) | Alle Seiten antworten mit 503 und `Retry-After`, die Liveness bleibt grün. | von selbst, ohne Neustart der Anwendung |
 | Worker | Die Seiten merken nichts; Mails, Zeitpläne und Ereignisse warten. | Der Worker startet neu und holt alles nach |
 | Anwendung | keine Seiten bis zum Neustart | startet von selbst neu, Sitzungen gelten weiter |

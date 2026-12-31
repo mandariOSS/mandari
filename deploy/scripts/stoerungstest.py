@@ -40,8 +40,10 @@ SUCHSEITE = "/insight/suche/?q=Haushalt"
 ANMELDUNG = "/accounts/login/"
 #: So lange darf eine Seite während einer Störung brauchen (Sekunden)
 GEDULD = 12.0
-#: Ein hängender Suchindex kostet die erste Suche dessen Zeitlimit (10 s), die folgenden nichts
-GEDULD_ERSTE_SUCHE = 25.0
+#: Ein hängender Suchindex kostet die erste Suche dessen Zeitlimit (10 s) und eine Probe (1 s)
+GEDULD_ERSTE_SUCHE = 15.0
+#: Danach fragt höchstens eine Suche je Pause noch einmal kurz nach
+GEDULD_WEITERE_SUCHE = 4.0
 
 
 class Mangel(AssertionError):
@@ -260,7 +262,10 @@ def suche_haengt() -> None:
     """Der Suchindex schweigt: Nur die erste Suche wartet auf ihn."""
     with angehalten(SUCHE):
         erwarte(SUCHSEITE, 200, geduld=GEDULD_ERSTE_SUCHE)
-        erwarte(SUCHSEITE, 200)
+        for _ in range(3):
+            erwarte(SUCHSEITE, 200, geduld=GEDULD_WEITERE_SUCHE)
+        time.sleep(11)
+        erwarte(SUCHSEITE, 200, geduld=GEDULD_WEITERE_SUCHE)
         erwarte(STARTSEITE, 200)
     warte_bis("bereit", bereit, 60)
 
