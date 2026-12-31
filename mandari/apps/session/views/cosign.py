@@ -27,6 +27,7 @@ from ..models import (
     SessionUser,
 )
 from ..permissions import SessionViewMixin
+from ..rechte.aemter import aemter_mit_namen, zustaendig_je_konto
 from ..services import cosign_service, delegation_service
 from .bodies import BodyFilterMixin
 from .nexturl import safe_next_url
@@ -100,7 +101,7 @@ class MyCosignaturesView(BodyFilterMixin, SessionViewMixin, TemplateView):
         context.update(
             {
                 "cosignatures": cosignatures,
-                "my_departments": list(self.session_user.departments.all()),
+                "my_departments": list(aemter_mit_namen(self.session_user)),
                 "my_delegations": delegation_service.incoming(self.session_user),
             }
         )
@@ -121,17 +122,21 @@ class CosignSettingsView(SessionViewMixin, TemplateView):
             ),
             "name",
         )
+        session_users = sortiert(
+            SessionUser.objects.filter(tenant=self.session_tenant, is_active=True)
+            .select_related("user")
+            .prefetch_related("departments"),
+            "user__email",
+        )
+        je_konto = zustaendig_je_konto(self.session_tenant, session_users)
+        for person in session_users:
+            person.zustaendig = je_konto.get(person.pk, [])
         context.update(
             {
                 "rules": SessionCosignatureRule.objects.filter(tenant=self.session_tenant).select_related("department"),
                 "departments": departments,
                 "paper_type_choices": SessionPaper._meta.get_field("paper_type").choices,
-                "session_users": sortiert(
-                    SessionUser.objects.filter(tenant=self.session_tenant, is_active=True)
-                    .select_related("user")
-                    .prefetch_related("departments"),
-                    "user__email",
-                ),
+                "session_users": session_users,
                 # Amts-Zuordnungen ändert die Benutzerverwaltung (DepartmentAssignmentView) – ohne das Recht
                 # nur lesend, statt Knöpfe anzubieten, die mit 403 enden
                 "can_assign_departments": self.has_permission("konto.rollen_verwalten"),
@@ -190,6 +195,8 @@ class DepartmentAssignmentView(SessionViewMixin, View):
 
     def post(self, request, tenant_slug):
         entfernen = request.POST.get("action") == "remove"
+        # Zuordnen geht auf „Benutzer“ und auf „Mitzeichnung“; zurück zur Seite, von der es kam
+        ziel = "session:users" if request.POST.get("seite") == "benutzer" else "session:settings_cosign"
         inhalt = {
             "session_user": request.POST.get("session_user", ""),
             "department": request.POST.get("department", ""),
@@ -199,11 +206,11 @@ class DepartmentAssignmentView(SessionViewMixin, View):
             # Ungültige Kennungen wie fehlende Auswahl
             fremd = bool({"session_user", "department"} & set(ergebnis.feldfehler))
             messages.error(request, befehle.AUSWAHL_FEHLT if fremd else ergebnis.meldung)
-            return redirect("session:settings_cosign", tenant_slug=tenant_slug)
+            return redirect(ziel, tenant_slug=tenant_slug)
         session_user = SessionUser.objects.select_related("user").get(pk=ergebnis.quittung.reference)
         department = SessionOrganization.objects.get(pk=ergebnis.quittung.data["department"])
         messages.success(
             request,
-            f"{session_user.user.email} wurde dem Amt „{department.name}“ {'entfernt' if entfernen else 'zugeordnet'}.",
+            f"{session_user.user.email} ist dem Amt „{department.name}“ {'nicht mehr zugeordnet' if entfernen else 'zugeordnet'}.",
         )
-        return redirect("session:settings_cosign", tenant_slug=tenant_slug)
+        return redirect(ziel, tenant_slug=tenant_slug)

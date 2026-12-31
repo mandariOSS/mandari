@@ -26,6 +26,7 @@ from ..models import SessionRole, SessionRoleAssignment, SessionUser
 from ..rechte import zuweisungen
 from . import Kontext, befehl
 from .benutzer import AUSSERHALB, PERSON_UNBEKANNT, _im_umfang
+from .mitzeichnung import nicht_selbst
 
 ANLEGEN: Final = "session.role_assignment.create"
 AUFHEBEN: Final = "session.role_assignment.revoke"
@@ -43,6 +44,7 @@ ROLLE_UNBEKANNT: Final = "Die Rolle gibt es in diesem Mandanten nicht."
 ZUWEISUNG_UNBEKANNT: Final = "Die Zuweisung ist nicht bekannt."
 ZUGANG_DEAKTIVIERT: Final = "Der Zugang ist deaktiviert; bitte zuerst reaktivieren."
 ENDE_VERGANGEN: Final = "Das Ende liegt in der Vergangenheit."
+NUR_AMT: Final = "Zuständig ist man nur für ein Amt. Bitte ein Amt als Geltungsbereich wählen."
 
 
 def _datum(wert: Any) -> date | None:
@@ -63,6 +65,8 @@ def _angaben(zuweisung: SessionRoleAssignment, anlass: str) -> dict[str, Any]:
         angaben["gueltig_von"] = zuweisung.valid_from.isoformat()
     if zuweisung.valid_until is not None:
         angaben["gueltig_bis"] = zuweisung.valid_until.isoformat()
+    if zuweisung.responsible:
+        angaben["zustaendig"] = True
     return angaben
 
 
@@ -84,6 +88,11 @@ def anlegen(kontext: Kontext) -> HandlerResult:
     art = str(inhalt["scope_type"])
     kennung = inhalt.get("scope_id")
     von, bis = _datum(inhalt.get("valid_from")), _datum(inhalt.get("valid_until"))
+    zustaendig = bool(inhalt.get("responsible", False))
+    if zustaendig:
+        if art != SessionRoleAssignment.SCOPE_DEPARTMENT:
+            raise CommandError.rule(NUR_AMT, "responsible")
+        nicht_selbst(kontext, ziel)
     # Im ganzen Mandanten nur befristet: unbefristet gilt allein ``SessionUser.roles`` („Rollen zuweisen“)
     if art == SessionRoleAssignment.SCOPE_TENANT and bis is None:
         raise CommandError.rule(OHNE_BEREICH, "valid_until")
@@ -97,6 +106,7 @@ def anlegen(kontext: Kontext) -> HandlerResult:
         scope_id=kennung,
         valid_from=von,
         valid_until=bis,
+        responsible=zustaendig,
         revoked_at__isnull=True,
     ).exists():
         raise CommandError.of(409, "schon-zugewiesen", DOPPELT)
@@ -111,6 +121,7 @@ def anlegen(kontext: Kontext) -> HandlerResult:
             quelle=SessionRoleAssignment.SOURCE_MANUAL,
             vermerk=anlass,
             von=kontext.session_user,
+            zustaendig=zustaendig,
         )
     except ValueError as exc:
         # Meldungen des Dienstes sind fest und ohne Werte aus dem Inhalt

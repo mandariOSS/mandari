@@ -36,6 +36,7 @@ from ..models import (
     SessionPaper,
 )
 from ..permissions import SessionViewMixin
+from ..rechte.aemter import aemter_mit_namen
 from ..services import file_service, geschaeftsgang_service
 from ..services.application_service import (
     conversion_blocker,
@@ -124,7 +125,7 @@ class MyApplicationsView(ApplicationListView):
 
     def get_context_data(self, **kwargs):
         return super().get_context_data(
-            nur_meine=True, my_departments=sortiert(self.session_user.departments.all(), "name"), **kwargs
+            nur_meine=True, my_departments=sortiert(aemter_mit_namen(self.session_user), "name"), **kwargs
         )
 
 
