@@ -606,6 +606,7 @@ def test_pruefung_findet_testdateien_die_pytest_nicht_gesammelt_hat(tmp_path: Pa
         "apps/a/tests/test_hilfe.py": "WERT = 1\n",
         "apps/a/tests/helfer.py": "def test_x():\n    pass\n",
         "tests_e2e/test_browser.py": "def test_x():\n    pass\n",
+        "tests_fuzz/test_eingaben.py": "def test_x():\n    pass\n",
         "node_modules/paket/test_y.py": "def test_x():\n    pass\n",
         ".venv/lib/test_z.py": "def test_x():\n    pass\n",
     }
