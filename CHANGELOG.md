@@ -80,6 +80,7 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 - KI-Zusammenfassungen, zweiter Versuch (#2028): Verwirft die Prüfung einen Text nach dem Klick auf „Zusammenfassen“, bekommt das Modell den Grund und schreibt ihn einmal neu. Bisher erschien sofort eine Fehlermeldung. Mit Hetzner Inference liefert das Modell die Antwort jetzt in einem festen Format.
 
 ### Behoben
+- Sicherheitsplan nach Grundschutz++ (#1942): Die Kennungen in `SystemSecurityPlan.json` heißen jetzt wie im BSI-Katalog (`DEV.1.1` statt `Grundschutz_DEV.1.1`). openCode fand mit der Vorsilbe keine Anforderung und wertete den Plan deshalb als vollständig erfüllt.
 - Session, Einladung zum Sitzungsdienst: War das neue Passwort zu schwach oder falsch wiederholt, lud die Seite ohne Grund neu. Sie nennt ihn jetzt (Teil von #1953).
 - Session, Vorlagen prüfen: Wer Vorlagen nur freigibt, etwa in Vertretung, und sie sonst nicht lesen darf, bekam auf der Startseite und unter „Zu prüfen“ Links, die ins Leere führten. Dort steht jetzt nur der Titel (Teil von #1773).
 - Work, Fraktionssitzung: Der Kopf der Seite nennt wieder die laufende Nummer der Sitzung. Schaltet der Vorsitz die Abfrage aus, stehen die bisherigen Antworten weiter in der Liste der Teilnehmenden. Das Datum der vorigen Sitzung am Punkt „Protokoll genehmigen“ sieht nur noch, wer diese Sitzung sehen darf (Teil von #1773).
