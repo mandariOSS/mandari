@@ -6,8 +6,7 @@ Inhalt ausliefert: Ein Container kann „healthy“ sein und trotzdem jede Seite
 500 beantworten oder ein leeres Layout rendern.
 
 Aufruf (durch deploy/scripts/deploy.sh):
-    docker cp verify_deploy.py <app>:/tmp/verify_deploy.py
-    docker exec <app> python manage.py shell -c "exec(open('/tmp/verify_deploy.py').read())"
+    docker exec -i <app> python manage.py shell -c "import sys; exec(sys.stdin.buffer.read())" < verify_deploy.py
 
 Steuerung über Umgebungsvariablen (im Container gesetzt oder per ``docker exec -e``):
     VERIFY_HOST        Host-Header für den Test-Client (Standard: erster ALLOWED_HOSTS-Eintrag)
