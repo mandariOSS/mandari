@@ -225,7 +225,6 @@ insight_core.views.neighborhood
 insight_core.views.organizations
 insight_core.views.papers
 insight_core.views.persons
-insight_core.views.protocols
 insight_core.views.questions
 insight_core.views.search
 insight_core.views.sitemap

@@ -204,7 +204,7 @@ insight_patterns = [
 
 
 def portal_patterns() -> list[URLPattern | URLResolver]:
-    """Adressen des Bürgerportals (Sitemaps, /insight/, öffentliche Protokolle mit Work)."""
+    """Adressen des Bürgerportals (Sitemaps, /insight/)."""
     return [
         # SEO: Sitemap-Index + Body-Sitemaps (bleiben in Mandari, da OParl-Daten hier liegen)
         # Wichtig: Index VOR dem Slug-Pattern registrieren ("index" wäre ein gültiger Slug). Alle Pfade beginnen
@@ -221,23 +221,6 @@ def portal_patterns() -> list[URLPattern | URLResolver]:
         path("sitemap-insight-<slug:body_slug>.xml", views.body_sitemap, name="body_sitemap"),
         # Insight Portal (RIS) - alle unter /insight/
         path("insight/", include((insight_patterns, "insight"))),
-        *module.nur_mit(module.WORK, oeffentliche_protokolle),
-    ]
-
-
-def oeffentliche_protokolle() -> list[URLPattern | URLResolver]:
-    """Öffentliche Fraktionsprotokolle (ohne Login); sie lesen Work."""
-    return [
-        path(
-            "public/<slug:body_slug>/protokolle/",
-            views.PublicProtocolListView.as_view(),
-            name="public_protocols",
-        ),
-        path(
-            "public/<slug:body_slug>/protokolle/<uuid:meeting_id>/",
-            views.PublicProtocolDetailView.as_view(),
-            name="public_protocol_detail",
-        ),
     ]
 
 

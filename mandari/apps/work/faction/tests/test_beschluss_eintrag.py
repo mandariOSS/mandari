@@ -112,7 +112,7 @@ def _oeffentlich(org: Any, sitzung: FactionMeeting) -> str:
     org.publish_protocols = True
     org.save(update_fields=["body", "publish_protocols"])
     FactionMeeting.objects.filter(pk=sitzung.pk).update(status="completed", protocol_status="approved")
-    return reverse("insight_core:public_protocol_detail", kwargs={"body_slug": body.slug, "meeting_id": sitzung.id})
+    return reverse("public_protocol_detail", kwargs={"body_slug": body.slug, "meeting_id": sitzung.id})
 
 
 @pytest.mark.django_db

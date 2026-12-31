@@ -42,7 +42,7 @@ Hindernisse für ein echtes „nur Session“:
 - Seine Apps bleiben in `INSTALLED_APPS`: Tabellen, Migrationen und Fremdschlüssel bleiben unverändert. Signale
   bleiben verbunden, der Admin zeigt die Modelle weiter, Verwaltungsbefehle lassen sich weiter aufrufen.
 - **Katalog an einer Stelle** (`apps/common/module.py`): je Modul der Code, der es voraussetzt (Pakete, Module,
-  Klassen, Funktionen, auch Stellen anderer Module wie die öffentlichen Fraktionsprotokolle im Bürgerportal), die
+  Klassen, Funktionen, auch Stellen anderer Module wie die öffentlichen Fraktionsprotokolle von Work im Bürgerportal), die
   Anfänge seiner Adressen und die Apps, die ganz zu ihm gehören. Der Katalog kennt die Module nur als
   Zeichenketten; die Plattform importiert weiter keine Fachmodule.
 - **Ausblenden an der Quelle:** `mandari/urls.py`, `insight_core/urls.py` und `mandari/routing.py` binden Adressen
@@ -79,16 +79,16 @@ Abonnements und Probeseiten, nicht die geladenen Einstiege.
 
 **Arbeitsliste:** `manage.py installationsprofil_stufe2` zählt je Modul mit eigenen Apps, was das Abschalten ohne
 Tabellen verhindert: Fremdschlüssel von außerhalb, Migrationen von außerhalb, die von einer Migration des Moduls
-abhängen, und Importe von außerhalb aus dem Bestand der import-linter-Verträge. Stand 06.12.2026 (Work seit #1594,
+abhängen, und Importe von außerhalb aus dem Bestand der import-linter-Verträge. Stand 31.12.2026 (Work seit #1732,
 Session unverändert seit 02.12.2026):
 
 | Modul | Fremdschlüssel | Migrationen | Importe | Größte Brocken |
 |---|---:|---:|---:|---|
 | Session | 3 | 2 | 23 | Anträge in Work (`work.Motion.session_application`, Einreichung, Rückmeldung der Verwaltung), Ladungen der Verwaltung in Work, Beschluss-Abos und Beschlussverfolgung im Bürgerportal, Verbindung Work ↔ Session-Mandant |
-| Work | 0 | 0 | 8 | Anträge in Session-Diensten, Kontoseiten (`apps.accounts.views`), öffentliche Fraktionsprotokolle, Demo- und Lastdaten |
+| Work | 0 | 0 | 7 | Anträge in Session-Diensten, Kontoseiten (`apps.accounts.views`), Demo- und Lastdaten |
 | Bürgerportal | – | – | – | noch keine eigene App (A11) |
 
-Work kommt Stufe 2 damit am nächsten: kein Fremdschlüssel und keine Migration von außerhalb mehr, acht Importe. Die
+Work kommt Stufe 2 damit am nächsten: kein Fremdschlüssel und keine Migration von außerhalb mehr, sieben Importe. Die
 Reihenfolge der Arbeit folgt dieser Liste und wird hier mit neuem Stand fortgeschrieben.
 
 **Kontaktanfrage und Support-Ticket (#1594, 06.12.2026):** Die Kontaktanfrage des Bürgerportals verwies mit einem
@@ -101,10 +101,10 @@ von Work; ist Work abgeschaltet, zeigt er nur die Kennung. Wird ein Ticket gelö
 (vorher `SET_NULL`): Sie verweist dann ins Leere, mehr nicht. Ein Ereignis oder Befehl war nicht nötig, weil kein
 Code Tickets aus Anfragen anlegt; legt ihn jemand an, gehört er als Befehl zu Work.
 
-Die acht Importe bleiben vorerst, mit Grund: Die Kontoseiten (Selbstregistrierung, 2) und die Anträge in
-Session-Diensten (2) brauchen einen Befehl bzw. eine Abfrage von Work über die gemeinsame Schnittstelle (#1591),
-die öffentlichen Fraktionsprotokolle (1) eine Abfrage für das Bürgerportal; die Befehle für Demo- und Lastdaten (3)
-verbinden bewusst alle Module und laufen nur auf Demo- und Lastinstanzen. Dass die Zahlen nicht steigen, halten
+Die sieben Importe bleiben vorerst, mit Grund: Die Kontoseiten (Selbstregistrierung, 2) und die Anträge in
+Session-Diensten (2) brauchen einen Befehl bzw. eine Abfrage von Work über die gemeinsame Schnittstelle (#1591);
+die Befehle für Demo- und Lastdaten (3) verbinden bewusst alle Module und laufen nur auf Demo- und Lastinstanzen. Die
+öffentlichen Fraktionsprotokolle sind seit #1732 Seiten von Work in der Hülle des Bürgerportals. Dass die Zahlen nicht steigen, halten
 Obergrenzen in `test_installationsprofil_stufe2.py` fest (Fremdschlüssel und Migrationen); die Importe bewacht
 der Ratchet der import-linter-Verträge.
 

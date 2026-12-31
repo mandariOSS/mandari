@@ -9,7 +9,7 @@
     <nav class="mb-6" aria-label="Breadcrumb">
         <ol class="flex items-center gap-2 text-sm">
             <li>
-                <a href="{% url 'insight_core:public_protocols' body_slug=body.slug %}"
+                <a href="{% url 'public_protocols' body_slug=body.slug %}"
                    class="text-gray-500 hover:text-primary-600 dark:text-gray-400 dark:hover:text-primary-400">
                     Protokolle
                 </a>
@@ -71,7 +71,7 @@
     <!-- Navigation -->
     <div class="flex items-center justify-between gap-4 mb-6">
         {% if previous_meeting %}
-        <a href="{% url 'insight_core:public_protocol_detail' body_slug=body.slug meeting_id=previous_meeting.id %}"
+        <a href="{% url 'public_protocol_detail' body_slug=body.slug meeting_id=previous_meeting.id %}"
            class="inline-flex items-center gap-2 px-4 py-2 text-sm text-gray-600 dark:text-gray-400 hover:text-primary-600 dark:hover:text-primary-400 transition-colors">
             <i data-lucide="chevron-left" class="w-4 h-4"></i>
             Vorheriges Protokoll
@@ -79,7 +79,7 @@
         {% endif %}
 
         {% if next_meeting %}
-        <a href="{% url 'insight_core:public_protocol_detail' body_slug=body.slug meeting_id=next_meeting.id %}"
+        <a href="{% url 'public_protocol_detail' body_slug=body.slug meeting_id=next_meeting.id %}"
            class="ml-auto inline-flex items-center gap-2 px-4 py-2 text-sm text-gray-600 dark:text-gray-400 hover:text-primary-600 dark:hover:text-primary-400 transition-colors">
             Nächstes Protokoll
             <i data-lucide="chevron-right" class="w-4 h-4"></i>
@@ -234,7 +234,7 @@
 
     <!-- Back to list -->
     <div class="mt-8 text-center">
-        <a href="{% url 'insight_core:public_protocols' body_slug=body.slug %}"
+        <a href="{% url 'public_protocols' body_slug=body.slug %}"
            class="inline-flex items-center gap-2 px-4 py-2 text-sm text-primary-600 dark:text-primary-400 hover:text-primary-700 dark:hover:text-primary-300 transition-colors">
             <i data-lucide="arrow-left" class="w-4 h-4"></i>
             Zurück zur Protokollliste

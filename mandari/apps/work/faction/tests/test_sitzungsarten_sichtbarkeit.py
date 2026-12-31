@@ -593,12 +593,10 @@ def test_oeffentliche_protokolle_nur_oeffentlicher_arten(
     FactionMeeting.objects.filter(organization=org).update(status="completed", protocol_status="approved")
 
     def detail(sitzung: FactionMeeting) -> int:
-        adresse = reverse(
-            "insight_core:public_protocol_detail", kwargs={"body_slug": body.slug, "meeting_id": sitzung.pk}
-        )
+        adresse = reverse("public_protocol_detail", kwargs={"body_slug": body.slug, "meeting_id": sitzung.pk})
         return int(client.get(adresse).status_code)
 
     assert detail(offen) == 200
     assert detail(ag_sitzung) == 404
-    liste = client.get(reverse("insight_core:public_protocols", kwargs={"body_slug": body.slug})).content.decode()
+    liste = client.get(reverse("public_protocols", kwargs={"body_slug": body.slug})).content.decode()
     assert OFFEN in liste and "AG Umwelt" not in liste
