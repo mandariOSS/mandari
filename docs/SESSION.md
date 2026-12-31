@@ -624,6 +624,16 @@ Akte), `session.record.confirm_transfer` und `session.record.reject` (Adapter im
 verwalten“; Wiederholungen ändern nichts, eine Rückmeldung gegen den Stand ergibt 409). Verträge unter
 `hub/contracts/schemas/`, Katalog in `docs/EREIGNISKATALOG.md`.
 
+### Nachweis gegen Schema und CMIS-Server
+
+`python scripts/dms_nachweis.py --ablage .cache/dms-nachweis` prüft die Abgabe 0401 und das Aussonderungspaket 0503
+gegen die amtlichen Schemadateien von xdomea 4.0.0 (XRepository) und legt eine Vorgangs- und eine Sitzungsakte über CMIS
+1.1 in Apache Chemistry OpenCMIS ab. Danach sieht es von außen nach: Ordner je Akte, Inhalt jedes Dokuments, nichts
+doppelt nach einem Ausfall, neue Fassung im selben Ordner. Nötig sind Java (ab Version 8) und beim ersten Lauf das
+Internet; weitere Läufe nehmen die Dateien aus dem Verzeichnis von `--ablage`, ohne die Angabe lädt jeder Lauf neu. In
+der CI läuft es bei Änderungen an der Anbindung und einmal im Monat (`.github/workflows/dms-nachweis.yml`). Die
+Eigenheiten eines bestimmten DMS (Pflichtfelder, eigene Dokumenttypen, Rechte) prüft die Einrichtung mit der Kommune.
+
 ### Schnittstelle zum Abholen
 
 Bereich `ablage` unter `/api/mandari/v1/ablage/{tenant_slug}/` (OpenAPI unter `/api/openapi.json`): Akten mit
