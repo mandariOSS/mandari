@@ -13,6 +13,7 @@ from collections import defaultdict
 from typing import Any, cast
 
 from django.contrib import messages
+from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect
@@ -20,12 +21,13 @@ from django.utils import timezone
 from django.views import View
 from django.views.generic import TemplateView
 
+from apps.common.uploads import BANK_STATEMENTS, validate_upload
+
 from ..befehle import ausfuehren, auszahlung
 from ..models import RUECKLAEUFERCODES, SessionUeberweisung
 from ..permissions import SessionViewMixin
 from ..services import allowance_service, kontoauszug, ueberweisung_service
 
-KEINE_DATEI = "Bitte einen Kontoauszug wählen."
 KEIN_AUFTRAGGEBERKONTO = "Bitte zuerst das Auftraggeberkonto der Kommune bei den Sitzungsgeldern hinterlegen."
 NICHTS_GEFUNDEN = "Im Kontoauszug steht keine Buchung zu den SEPA-Dateien aus mandari."
 
@@ -96,16 +98,18 @@ class KontoauszugView(_Schreiben):
     def post(self, request: HttpRequest, tenant_slug: str) -> HttpResponse:
         datei = request.FILES.get("kontoauszug")
         konto = allowance_service.debtor_settings(self.session_tenant).get("debtor_iban", "")
-        fehler = "" if datei else KEINE_DATEI
-        if datei and not konto:
-            fehler = KEIN_AUFTRAGGEBERKONTO
-        elif datei and (datei.size or 0) > kontoauszug.MAX_BYTES:
-            fehler = kontoauszug.ZU_GROSS
-        if fehler or datei is None:
-            messages.error(request, fehler)
+        try:
+            validate_upload(
+                datei, allowed=BANK_STATEMENTS, max_bytes=kontoauszug.MAX_BYTES, bezeichnung="Kontoauszugsdatei"
+            )
+        except ValidationError as ausnahme:
+            messages.error(request, " ".join(ausnahme.messages))
+            return self._zurueck()
+        if not konto:
+            messages.error(request, KEIN_AUFTRAGGEBERKONTO)
             return self._zurueck()
         try:
-            auszug = kontoauszug.lesen(datei.read(), konto=str(konto))
+            auszug = kontoauszug.lesen(datei.read() if datei else b"", konto=str(konto))
         except kontoauszug.KontoauszugError as ausnahme:
             messages.error(request, str(ausnahme))
             return self._zurueck()

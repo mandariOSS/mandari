@@ -28,7 +28,7 @@ views/auszahlung.UeberweisungenView.
             <li class="grid gap-x-6 gap-y-2 py-2.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center" data-testid="ruecklaeufer-eintrag">
                 <div class="min-w-0 wrap-break-word">
                     <p class="font-medium text-gray-900 dark:text-white">{{ u.person.display_name }}{% if u.zahlungsempfaenger == "arbeitgeber" %} (Arbeitgeber){% endif %} <span class="font-normal tabular-nums">· {{ u.betrag }} €</span></p>
-                    <p class="text-[0.8125rem] text-gray-600 dark:text-gray-400">{{ u.get_fehlercode_display }} · <span class="tabular-nums">zurück am {{ u.zurueck_am|date:"d.m.Y" }} · {{ u.kennung }}</span></p>
+                    <p class="text-[0.8125rem] text-gray-600 dark:text-gray-400">{{ u.get_fehlercode_display }} · <span class="tabular-nums">zurück am {{ u.zurueck_am|date:"d.m.Y" }} · <span class="whitespace-nowrap">{{ u.kennung }}</span></span></p>
                 </div>
                 <div class="flex flex-wrap gap-2">
                     <c-ui.button href="{% url 'session:person_detail' tenant_slug=tenant_slug person_id=u.person_id %}" variant="secondary" size="sm" icon="user">Konto prüfen</c-ui.button>
@@ -65,10 +65,10 @@ views/auszahlung.UeberweisungenView.
         <c-rahmen.liste class="mt-2">
             {% for datei in dateien %}
             <li class="py-3" data-testid="sepa-datei">
-                <div class="grid gap-x-6 gap-y-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+                <div class="grid gap-x-6 gap-y-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
                     <div class="min-w-0">
                         <p class="font-medium tabular-nums text-gray-900 dark:text-white">{{ datei.referenz }} <span class="font-normal text-gray-600 dark:text-gray-400">· {{ datei.art_text }} · {{ datei.erstellt|date:"d.m.Y" }}</span></p>
-                        <p class="text-sm tabular-nums text-gray-700 dark:text-gray-300">{{ datei.anzahl }} Überweisung{{ datei.anzahl|pluralize:"en" }} über {{ datei.summe }} €{% if datei.uebergeben %} · {{ datei.uebergeben }} übergeben{% endif %}{% if datei.ausgezahlt %} · {{ datei.ausgezahlt }} ausgezahlt{% endif %}{% if datei.zurueck %} · {{ datei.zurueck }} zurückgekommen{% endif %}</p>
+                        <p class="text-sm tabular-nums text-gray-700 dark:text-gray-300">{{ datei.anzahl }} Überweisung{{ datei.anzahl|pluralize:"en" }} über {{ datei.summe|floatformat:2 }} €{% if datei.uebergeben %} · {{ datei.uebergeben }} übergeben{% endif %}{% if datei.ausgezahlt %} · {{ datei.ausgezahlt }} ausgezahlt{% endif %}{% if datei.zurueck %} · {{ datei.zurueck }} zurückgekommen{% endif %}</p>
                     </div>
                     {% if datei.uebergeben %}
                     <c-form.reihe method="post" action="{% url 'session:allowance_transfers_confirm' tenant_slug=tenant_slug %}" data-testid="datei-bestaetigen">

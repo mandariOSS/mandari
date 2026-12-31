@@ -290,7 +290,7 @@ BOMBE = b'<?xml version="1.0"?><!DOCTYPE d [<!ENTITY a "aaaa">]><Document><BkToC
         (lambda: BOMBE, kontoauszug.NICHT_LESBAR),
         (lambda: auszug(umsatz("1.00"), art="BkToCstmrAcctRpt"), kontoauszug.TAGESUMSAETZE),
         (lambda: auszug(umsatz("1.00"), konto=FREMDE_IBAN), kontoauszug.ANDERES_KONTO),
-        (lambda: b" " * (kontoauszug.MAX_BYTES + 1), kontoauszug.ZU_GROSS),
+        (lambda: b" " * (kontoauszug.MAX_BYTES + 1), "Die Kontoauszugsdatei darf höchstens 10 MB groß sein."),
     ],
     ids=["text", "zip", "pain", "entitaet", "camt052", "konto", "gross"],
 )
