@@ -94,6 +94,7 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 
 ### Behoben
 - Session, Sitzungsgelder: Wer abrechnet, aber keine nichtöffentlichen Sitzungen sehen darf, bekam in der Liste, im CSV-Export und unter „Posten hinzufügen“ statt des Sitzungsnamens eine unlesbare Zeichenkette (seit 0.15.0). Jetzt steht dort der Name, bei nichtöffentlichen Sitzungen wie vorgesehen die neutrale Bezeichnung.
+- Work, öffentliche Fraktionsprotokolle (#1732): Eine Suche ohne Treffer blendet das Suchfeld nicht mehr aus, eine ungültige Jahreszahl in der Adresse führt nicht mehr zu einer Fehlerseite, und „Vorheriges Protokoll“ und „Nächstes Protokoll“ führen nur noch zu veröffentlichten Protokollen. Die Seiten gehören im Code jetzt zu Work; Adressen und Aussehen bleiben gleich.
 - Sicherheitsplan nach Grundschutz++ (#1942): Die Kennungen in `SystemSecurityPlan.json` heißen jetzt wie im BSI-Katalog (`DEV.1.1` statt `Grundschutz_DEV.1.1`). openCode fand mit der Vorsilbe keine Anforderung und wertete den Plan deshalb als vollständig erfüllt.
 - Alle Bereiche, Auswahlknöpfe: Solange nichts gewählt war, sahen alle Antworten einer Frage ausgewählt aus, etwa „Angenommen“ und „Abgelehnt“ nach einer Abstimmung im Cockpit. Jetzt ist ohne Auswahl keine gefüllt (#944).
 - Session, Einladung zum Sitzungsdienst: War das neue Passwort zu schwach oder falsch wiederholt, lud die Seite ohne Grund neu. Sie nennt ihn jetzt (Teil von #1953).

@@ -603,6 +603,10 @@ Zur Einordnung (die ersten drei Punkte beschreiben die erste Erhebung am 10. Nov
   Vorlage, Station, TOP und Sitzung liegen jetzt in Session und melden einen Hinweis (Abschnitt 7.1), den Work empfängt.
   Neun Ausnahmen Work → Session in `module-unabhaengig` entfallen; es bleiben die drei der Beschlussverfolgung (#538).
   Je Vertrag jetzt 13 (`schichten`), 10 (`module-unabhaengig`) und 8 (`plattform-fachfrei`) Einträge.
+- **K7 am 31. Dezember (#1732):** Die öffentlichen Protokolle der Fraktionen sind Seiten von Work
+  (`apps/work/faction/views/oeffentlich.py`) in der Hülle des Bürgerportals, unter derselben Adresse. Die Ausnahme
+  `insight_core.views.protocols` → Work in `schichten` entfällt; aus dem Bürgerportal führt damit kein Import mehr nach
+  Work. Je Vertrag jetzt 12 (`schichten`), 10 (`module-unabhaengig`) und 8 (`plattform-fachfrei`) Einträge.
 - **K5b** kam mit #1593 dazu (Etappe 7, Bürgerportal herauslösen) und ist nicht Teil dieser Erhebung: 119
   Direktzugriffe vor, 39 nach dem ersten Schritt (Stand 28. November 2026). Seiten, Einstieg je Körperschaft und
   Kontext des Portals lesen seitdem nur über die Fassade.

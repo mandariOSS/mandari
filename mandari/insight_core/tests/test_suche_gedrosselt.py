@@ -108,7 +108,7 @@ def test_protokollsuche_gedrosselt() -> None:
     body = OParlBody.objects.create(
         external_id="https://ris.example.org/body/1", source=quelle, name="Stadt Test", slug="stadt-test"
     )
-    adresse = reverse("insight_core:public_protocols", kwargs={"body_slug": body.slug})
+    adresse = reverse("public_protocols", kwargs={"body_slug": body.slug})
     client = Client()
 
     assert not client.get(adresse, {"q": "haushalt"}).context.get("suche_gedrosselt")

@@ -75,7 +75,7 @@ def seite(org: Any) -> str:
     _eintrag(meeting, cast(FactionAgendaItem, erbt), EINTRAG, 1)
     _eintrag(meeting, erbt_tief, EINTRAG, 2)
     _eintrag(meeting, unterpunkt, EINTRAG_OEFFENTLICH, 3)
-    return reverse("insight_core:public_protocol_detail", kwargs={"body_slug": body.slug, "meeting_id": meeting.pk})
+    return reverse("public_protocol_detail", kwargs={"body_slug": body.slug, "meeting_id": meeting.pk})
 
 
 def test_unterpunkte_eines_nichtoeffentlichen_tops_fehlen(client: Client, seite: str) -> None:
@@ -147,4 +147,56 @@ def test_domain_einer_kommune_zeigt_nur_ihre_protokolle(
     )
     with portaldomains.anfrage_an(domain):
         assert client.get(seite).status_code == erwartet
-        assert client.get(reverse("insight_core:public_protocols", args=[body.slug])).status_code == erwartet
+        assert client.get(reverse("public_protocols", args=[body.slug])).status_code == erwartet
+
+
+def _liste(client: Client, **angaben: str) -> Any:
+    return client.get(reverse("public_protocols", args=["stadt-test"]), angaben)
+
+
+def test_liste_nach_jahr_und_suche(client: Client, seite: str) -> None:
+    jahr = str(FactionMeeting.objects.get().start.year)
+
+    for angaben in ({}, {"year": jahr}, {"q": "fraktionssitzung"}):
+        assert seite in _liste(client, **angaben).content.decode(), angaben
+    # Eine Jahreszahl, die es nicht gibt, filtert nicht; die Seite antwortet
+    for unsinn in ("abc", "1900", "²"):
+        antwort = _liste(client, year=unsinn)
+        assert antwort.status_code == 200
+        assert seite in antwort.content.decode()
+
+
+def test_suche_ohne_treffer_behaelt_das_suchfeld(client: Client, seite: str) -> None:
+    html = _liste(client, q="Tarif & Gebühr").content.decode()
+
+    assert seite not in html
+    assert "Keine Protokolle entsprechen Ihrer Suche." in html
+    assert 'value="Tarif &amp; Gebühr"' in html
+
+
+def test_weiter_und_zurueck_nur_zu_veroeffentlichten_protokollen(client: Client, seite: str) -> None:
+    """Eine genehmigte, aber nicht abgeschlossene Sitzung hat keine öffentliche Seite, also auch keinen Link."""
+    sitzung = FactionMeeting.objects.get()
+    weitere = {
+        status: FactionMeeting.objects.create(
+            organization=sitzung.organization, title=f"Sitzung {status}", start=sitzung.start - timedelta(days=tage)
+        )
+        for tage, status in ((7, "cancelled"), (14, "completed"))
+    }
+    for status, andere in weitere.items():
+        FactionMeeting.objects.filter(pk=andere.pk).update(status=status, protocol_status="approved")
+
+    antwort = client.get(seite)
+
+    assert antwort.context["previous_meeting"].pk == weitere["completed"].pk
+    assert antwort.context["next_meeting"] is None
+    assert str(weitere["cancelled"].pk) not in antwort.content.decode()
+
+
+def test_ohne_freigabe_der_organisation_keine_seite(client: Client, seite: str) -> None:
+    organisation = FactionMeeting.objects.get().organization
+    organisation.publish_protocols = False
+    organisation.save(update_fields=["publish_protocols"])
+
+    assert client.get(seite).status_code == 404
+    assert seite not in _liste(client).content.decode()

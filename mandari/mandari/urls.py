@@ -171,6 +171,20 @@ def work_seiten() -> list[URLPattern | URLResolver]:
     ]
 
 
+def work_im_portal() -> list[URLPattern | URLResolver]:
+    """Öffentliche Seiten von Work in der Hülle des Bürgerportals (Issue #1732): Protokolle der Fraktionen."""
+    from apps.work.faction.views.oeffentlich import PublicProtocolDetailView, PublicProtocolListView
+
+    return [
+        path("public/<slug:body_slug>/protokolle/", PublicProtocolListView.as_view(), name="public_protocols"),
+        path(
+            "public/<slug:body_slug>/protokolle/<uuid:meeting_id>/",
+            PublicProtocolDetailView.as_view(),
+            name="public_protocol_detail",
+        ),
+    ]
+
+
 def mcp_adressen() -> list[URLPattern | URLResolver]:
     """
     Öffentlicher, nur lesender MCP-Server des Bürgerportals für KI-Werkzeuge (Issue #899); Standard aus
@@ -242,11 +256,12 @@ urlpatterns = [
     *nur_mit(module.SESSION, session_nichtoeffentlich),
     *nur_mit(module.SESSION, session_seiten),
     *nur_mit(module.WORK, work_seiten),
+    *nur_mit(module.PORTAL, lambda: nur_mit(module.WORK, work_im_portal)),
     *nur_mit(module.PORTAL, mcp_adressen),
     # Katalog für KI-Agenten (ARD, AI Catalog; Issue #1309)
     path(".well-known/ard.json", katalog_view, name="ki_katalog_ard"),
     path(".well-known/ai-catalog.json", katalog_view, {"medientyp": AI_CATALOG_TYPE}, name="ki_katalog"),
-    # Insight Core (RIS Portal, public protocols, body sitemaps); ohne Bürgerportal nur die gemeinsamen Adressen
+    # Insight Core (RIS Portal, body sitemaps); ohne Bürgerportal nur die gemeinsamen Adressen
     path("", include("insight_core.urls")),
 ]
 
