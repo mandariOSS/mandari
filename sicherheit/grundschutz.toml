@@ -603,9 +603,9 @@ id = "TEST.4.2"
 titel = "Signatur"
 modalverb = "KANN"
 stufe = "erhöht"
-status = "partial"
-umsetzung = "Alle Release-Tags sind mit SSH signiert und mit dem veröffentlichten Schlüssel prüfbar: seit Version 0.15.6 beim Setzen, die früheren nachträglich am 31.12.2026 mit unverändertem Commit. Images früherer Versionen als 0.16 sind nicht signiert."
-nachweise = ["docs/WEITERENTWICKLUNG.md", "sicherheit/README.md", "sicherheit/allowed_signers"]
+status = "implemented"
+umsetzung = "Ab Version 0.16 trägt jeder Release-Tag eine Freigabeerklärung (Version, Commit, Prüfergebnis, Laufzeit in Produktion, Datum, Name), signiert mit dem SSH-Schlüssel der Projektleitung. Der Release-Workflow prüft Signatur und Erklärung und baut ohne sie keine Images. Die Tags früherer Versionen sind signiert, tragen aber keine Erklärung."
+nachweise = ["scripts/freigabe.py", ".github/workflows/release.yml", "docs/WEITERENTWICKLUNG.md", "sicherheit/README.md", "sicherheit/allowed_signers"]
 
 [[anforderung]]
 id = "TEST.4.3"

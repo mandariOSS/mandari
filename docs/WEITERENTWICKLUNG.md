@@ -54,11 +54,21 @@ Unterstützt wird nur die jüngste MINOR ([Release-Politik](RELEASE_POLITIK.md),
 ```bash
 git fetch origin --tags
 # <commit>: der main-Stand, der seit dem Stichtag in Produktion läuft
-git tag -s v0.13.0 <commit> -m "mandari 0.13.0"
+python scripts/freigabe.py erklaeren v0.13.0 <commit> --produktion "seit 12.11.2026" > freigabe.txt
+# freigabe.txt lesen; erst nach dem Ja der Projektleitung signieren
+git tag -s v0.13.0 <commit> -F freigabe.txt
+python scripts/freigabe.py pruefen v0.13.0
 git push origin v0.13.0
 # Notizen: der Abschnitt [0.13.0] aus CHANGELOG.md
 gh release create v0.13.0 --verify-tag --title "mandari 0.13.0" --notes-file notizen.md
 ```
+
+**Freigabeerklärung (ab 0.16):** Die Nachricht des Tags sagt, wer welchen Stand wann freigegeben hat und worauf sich
+die Freigabe stützt (CI-Ergebnis, Laufzeit in Produktion, CHANGELOG); die Signatur darüber macht sie überprüfbar.
+Freigeben kann nur ein Mensch aus der Projektleitung. Bereitet jemand anderes oder ein KI-Assistent das Release vor,
+legt er den Text vor und signiert erst nach dem ausdrücklichen Ja zu genau dieser Version. Der Release-Workflow prüft
+Erklärung und Signatur vor dem Bau; fehlen sie, entstehen keine Images. Eine Patch-Version, die noch nicht in Produktion
+läuft, nennt bei `--produktion` den Grund.
 
 `-s` signiert den Tag mit dem SSH-Schlüssel der Projektleitung; prüfen lässt er sich mit dem Schlüssel aus
 [`sicherheit/allowed_signers`](../sicherheit/allowed_signers) (Anleitung in [`sicherheit/README.md`](../sicherheit/README.md#signaturen-prüfen)).
@@ -214,7 +224,7 @@ Linien unterstützt werden, steht in [SECURITY.md](../SECURITY.md#unterstützte-
      ```bash
      git fetch origin release/v0.12 --tags
      git log -1 --oneline origin/release/v0.12   # muss die Versionsanhebung zeigen
-     git tag -s v0.12.1 origin/release/v0.12 -m "mandari 0.12.1"
+     git tag -s v0.12.1 origin/release/v0.12 -m "mandari 0.12.1"   # ab 0.16 mit Freigabeerklärung (Abschnitt 2)
      git push origin v0.12.1
      gh release create v0.12.1 --verify-tag --latest=false --title "mandari 0.12.1" --notes-file notizen.md
      ```
