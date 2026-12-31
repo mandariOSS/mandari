@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import importlib
 import io
-from typing import Any, cast
+from typing import Any
 
 import pytest
 from django.apps import apps as django_apps
@@ -83,7 +83,7 @@ def test_sperre_haelt_geheimtext_auf() -> None:
     # Beim echten Rückweg liefert Django die damaligen Modelle; hier fehlen inzwischen entfernte (TaskComment, #481)
     heutige = [o for o in umstellung if getattr(o, "model_name", "").lower() in django_apps.all_models["work"]]
     sperre = rueckweg_sperre("work", "0110_verschluesselte_inhaltsfelder", heutige)
-    rueckweg: Any = cast(migrations.RunPython, sperre).reverse_code
+    rueckweg: Any = sperre.reverse_code
 
     with pytest.raises(RuntimeError, match=r"Task\.description noch verschlüsselt") as fehler:
         rueckweg(django_apps, None)
