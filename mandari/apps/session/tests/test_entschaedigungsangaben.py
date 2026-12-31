@@ -125,6 +125,12 @@ def _angabe(person: SessionPerson, **werte: Any) -> SessionEntschaedigungsangabe
     )
 
 
+def _beleg_angabe(
+    person: SessionPerson, anwesenheit: SessionAttendance, betrag: str, beschreibung: str
+) -> SessionEntschaedigungsangabe:
+    return _angabe(person, art="auslage", attendance=anwesenheit, betrag=Decimal(betrag), beschreibung=beschreibung)
+
+
 def _aktion(browser: Client, name: str, angabe: SessionEntschaedigungsangabe, **daten: str) -> list[str]:
     """Aktion der Verwaltung; die Meldungen der Folgeseite."""
     ziel = reverse(f"session:{name}", kwargs={"tenant_slug": angabe.tenant.slug, "claim_id": angabe.pk})
@@ -168,6 +174,7 @@ def test_beleg_liegt_verschluesselt_und_ist_nur_fuer_person_und_verwaltung_lesba
         datei: Any = browser.get(ziel)
         assert b"".join(datei.streaming_content) == PDF
         assert datei["Content-Type"] == "application/pdf"
+        assert "no-store" in datei["Cache-Control"]
     andere = _person(ada.tenant, "Bo", "Berg")
     assert _browser(andere).get(eigen).status_code == 404
     ohne_recht = verwaltungsclient(nutzer(ada.tenant, "ohne", "view_dashboard"))
@@ -244,6 +251,25 @@ def test_verdienstausfall_genuegt_eine_regel_seiner_postenarten(stadt: SessionTe
     assert [(a.wert, a.einheit) for a in dienst.arten(stadt)] == [("verdienstausfall", "stunden")]
 
 
+def test_regel_muss_am_tag_des_anlasses_gelten(ada: SessionPerson) -> None:
+    _regel(ada.tenant, "fahrtkosten_km", "0.38", gueltig_ab=timezone.localdate() - timedelta(days=5))
+    vorher, danach = _anwesend(ada, tage=10), _anwesend(ada, tage=3)
+    antwort = _einreichen(ada, art="fahrtkosten_km", anlass=f"sitzung:{vorher.meeting_id}", menge="10")
+    assert "an diesem Tag keine Regel" in " ".join(antwort.context["felder"]["art"].errors)
+    assert _einreichen(ada, art="fahrtkosten_km", anlass=f"sitzung:{danach.meeting_id}", menge="10").status_code == 302
+
+
+def test_weiterer_beleg_zu_abgerechnetem_posten_nennt_den_weg(ada: SessionPerson) -> None:
+    _regel(ada.tenant, "auslage", "0")
+    anwesenheit = _anwesend(ada)
+    SessionAllowance.objects.create(attendance=anwesenheit, kind="auslage", amount=Decimal("5"), status="approved")
+    daten = {"art": "auslage", "betrag": "7", "beschreibung": "Kopien"}
+    antwort = _einreichen(ada, anlass=f"sitzung:{anwesenheit.meeting_id}", upload=_beleg(), **daten)
+    assert "Anderer Tag" in " ".join(antwort.context["felder"]["anlass"].errors)
+    tag = (timezone.localdate() - timedelta(days=10)).isoformat()
+    assert _einreichen(ada, anlass="tag", datum=tag, upload=_beleg(), **daten).status_code == 302
+
+
 def test_zweite_offene_angabe_zum_selben_anlass(ada: SessionPerson) -> None:
     _regel(ada.tenant, "fahrtkosten_km", "0.38")
     anlass = f"sitzung:{_anwesend(ada).meeting_id}"
@@ -312,6 +338,11 @@ def test_uebernehmen_mit_anderer_menge_und_hinweis(ada: SessionPerson, verwaltun
     _aktion(verwaltung, "allowance_claim_accept", angabe, menge="18", anmerkung="Kürzeste Strecke")
     assert SessionAllowance.objects.get().amount == Decimal("9.00")
     assert angabe.begruendung == "Kürzeste Strecke"
+    # Die Person liest den Hinweis; ohne Hinweis steht nur der Posten in der Übersicht
+    seite = reverse("session:mandate_compensation", kwargs={"mandant": ada.tenant.slug})
+    assert "Hinweis: Kürzeste Strecke" in _browser(ada).get(seite).content.decode()
+    SessionEntschaedigungsangabe.objects.update(begruendung="")
+    assert dienst.eigene(ada) == []
 
 
 def test_beleg_wird_nachweis_und_regel_deckelt(ada: SessionPerson, verwaltung: Client) -> None:
@@ -337,6 +368,51 @@ def test_vorhandener_offener_posten_wird_geaendert(ada: SessionPerson, verwaltun
     assert SessionAllowance.objects.count() == 1
 
 
+def test_zweiter_beleg_kommt_zum_ersten_dazu(ada: SessionPerson, verwaltung: Client) -> None:
+    _regel(ada.tenant, "auslage", "0", hoechstbetrag=Decimal("25"))
+    anwesenheit = _anwesend(ada)
+    _aktion(verwaltung, "allowance_claim_accept", _beleg_angabe(ada, anwesenheit, "10", "Kopien"))
+    zweite = _beleg_angabe(ada, anwesenheit, "12.50", "Porto")
+    pruefung = dienst.pruefen(ada.tenant, [zweite])[0]
+    assert (pruefung.dazu, pruefung.betrag) == (True, Decimal("22.50"))
+    seite = verwaltung.get(reverse("session:allowance_claims", kwargs={"tenant_slug": ada.tenant.slug}))
+    assert "aus einem früheren Beleg" in seite.content.decode()
+    _aktion(verwaltung, "allowance_claim_accept", zweite)
+    posten = SessionAllowance.objects.get()
+    assert (posten.amount, posten.beschreibung) == (Decimal("22.50"), "Kopien; Porto")
+    # Zusammen gilt der Höchstbetrag der Regel
+    _aktion(verwaltung, "allowance_claim_accept", _beleg_angabe(ada, anwesenheit, "9", "Papier"))
+    posten.refresh_from_db()
+    assert (posten.amount, posten.beschreibung) == (Decimal("25.00"), "Kopien; Porto; Papier")
+
+
+def test_vorschlag_rechnet_mit_der_regel_am_posten(ada: SessionPerson, verwaltung: Client) -> None:
+    allgemein = _regel(ada.tenant, "auslage", "0", hoechstbetrag=Decimal("10"))
+    anwesenheit = _anwesend(ada)
+    posten = SessionAllowance.objects.create(
+        attendance=anwesenheit, kind="auslage", amount=Decimal("3"), regel=allgemein
+    )
+    _regel(ada.tenant, "auslage", "0", hoechstbetrag=Decimal("20"), organization=anwesenheit.meeting.organization)
+    angabe = _beleg_angabe(ada, anwesenheit, "18", "Kopien")
+    assert dienst.pruefen(ada.tenant, [angabe])[0].betrag == Decimal("10.00")
+    _aktion(verwaltung, "allowance_claim_accept", angabe)
+    posten.refresh_from_db()
+    assert (posten.amount, posten.regel) == (Decimal("10.00"), allgemein)
+
+
+def test_wer_uebernimmt_setzt_auch_bei_gleichen_zahlen_fest(ada: SessionPerson, verwaltung: Client) -> None:
+    _regel(ada.tenant, "fahrtkosten_km", "0.50")
+    anwesenheit = _anwesend(ada)
+    andere = nutzer(ada.tenant, "andere", "manage_allowances")
+    zahlen = {"amount": Decimal("5.00"), "menge": Decimal("10.00"), "einzelsatz": Decimal("0.50")}
+    posten = SessionAllowance.objects.create(attendance=anwesenheit, kind="fahrtkosten_km", created_by=andere, **zahlen)
+    angabe = _angabe(ada, art="fahrtkosten_km", attendance=anwesenheit, menge=Decimal("10"))
+    _aktion(verwaltung, "allowance_claim_accept", angabe)
+    posten.refresh_from_db()
+    assert {feld: getattr(posten, feld) for feld in zahlen} == zahlen
+    assert posten.created_by == angabe.entschieden_von != andere
+
+
 def test_genehmigter_posten_bleibt_unberuehrt(ada: SessionPerson, verwaltung: Client) -> None:
     _regel(ada.tenant, "fahrtkosten_km", "0.50")
     anwesenheit = _anwesend(ada)
@@ -344,6 +420,7 @@ def test_genehmigter_posten_bleibt_unberuehrt(ada: SessionPerson, verwaltung: Cl
         attendance=anwesenheit, kind="fahrtkosten_km", amount=Decimal("5"), status="approved"
     )
     angabe = _angabe(ada, art="fahrtkosten_km", attendance=anwesenheit, menge=Decimal("24"))
+    assert "nicht mehr offen" in " ".join(dienst.pruefen(ada.tenant, [angabe])[0].hinweise)
     assert "nicht mehr offen" in _aktion(verwaltung, "allowance_claim_accept", angabe)[0]
     posten.refresh_from_db()
     assert posten.amount == Decimal("5.00")
@@ -431,6 +508,13 @@ def test_auskunft_und_loeschen(ada: SessionPerson) -> None:
     _angabe(ada, art="auslage", betrag=Decimal("5"), beschreibung="Kopien", datum=date(2026, 3, 4))
     auskunft = privacy_service.subject_access_export(ada.tenant, ada)["entschaedigungsangaben"]
     assert [(a["datum"], a["betrag"], a["beschreibung"]) for a in auskunft] == [("2026-03-04", "5.00", "Kopien")]
+    # Auch wenn sonst nichts mehr da ist, zählt der Probelauf die Person mit
+    SessionPerson.objects.filter(pk=ada.pk).update(
+        email="", account=None, is_active=False, end_date=timezone.localdate() - timedelta(days=4000)
+    )
+    ada.refresh_from_db()
+    ada.tenant.settings = {"privacy": {"persons_years": 5}}
+    assert privacy_service.run_privacy_purge(ada.tenant, dry_run=True)["persons_anonymized"] == 1
     assert "Eingereichte Angaben zur Entschädigung" in privacy_service._anonymize_person(ada)
     assert not SessionEntschaedigungsangabe.objects.exists()
 

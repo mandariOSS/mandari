@@ -353,16 +353,20 @@ prüft sie unter Sitzungsgelder › Eingereichte Angaben.
   Posten gibt es erst, wenn die Verwaltung sie übernimmt. So zählt nichts Ungeprüftes in Summen, Übergaben und
   Bescheinigungen.
 - **Nur, wofür es eine Regel gibt:** Zur Wahl stehen die Arten, für die eine Entschädigungsregel gilt oder im letzten
-  Jahr galt. Ohne solche Regel fehlt der Weg ganz.
+  Jahr galt; am Tag des Anlasses muss eine gelten. Ohne solche Regel fehlt der Weg ganz.
 - **Anlass** ist eine eigene anrechenbare Anwesenheit, die eigene Teilnahme an einer Fraktionssitzung oder ein anderer
   Tag mit Beschreibung, höchstens ein Jahr zurück. Je Anlass und Art ist höchstens eine Angabe offen.
 - **Dieselbe Rechnung wie im Lauf:** Übernehmen legt den ausstehenden Posten über `session.allowance.add` an oder ändert
   den offenen Posten desselben Anlasses über `session.allowance.update`. Regel, Höchstbetrag und Nachweis gelten
-  unverändert; wer übernimmt, setzt fest und genehmigt nicht selbst. Genehmigte und übergebene Posten bleiben unberührt.
+  unverändert, bei einem vorhandenen Posten die Regel, die an ihm steht; wer übernimmt, setzt fest und genehmigt nicht
+  selbst. Genehmigte und übergebene Posten bleiben unberührt.
+- **Mehrere Belege zu einem Anlass:** Je Anlass und Art gibt es einen Posten. Ein weiterer Beleg kommt zu dessen Betrag
+  dazu, zusammen höchstens bis zum Höchstbetrag der Regel. Ist der Posten schon genehmigt, reicht die Person den Beleg
+  unter „Anderer Tag“ mit demselben Datum ein; das sagt ihr das Formular.
 - **Hinweise statt Sperren:** andere Entfernung im Profil, mehr Stunden als Anwesenheit und Regel ergeben, erreichte
   Höchstzahl, Wegepauschale zum selben Anlass. Entscheiden soll die Verwaltung, nicht die Software.
-- **Ablehnen** braucht eine Begründung, die die Person liest. Offene Angaben zieht sie selbst zurück; dabei verschwindet
-  auch der Beleg.
+- **Ablehnen** braucht eine Begründung, die die Person liest. Auch einen Hinweis zur Übernahme liest sie. Offene Angaben
+  zieht sie selbst zurück; dabei verschwindet auch der Beleg.
 - **Datenschutz:** Beschreibung, Dateiname und Begründung tragen den Schlüssel der Person, der Beleg einen eigenen. Er
   steht in der Auskunft und wird mit den übrigen Daten der Person gelöscht (`privacy_service`), spätestens mit ihr.
 - Befehle `session.allowance_claim.submit|withdraw|accept|reject`.

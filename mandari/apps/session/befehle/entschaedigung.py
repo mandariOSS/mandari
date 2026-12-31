@@ -589,13 +589,14 @@ def posten_aendern(kontext: Kontext) -> HandlerResult:
     return posten_ueberschreiben(kontext)
 
 
-def posten_ueberschreiben(kontext: Kontext) -> HandlerResult:
+def posten_ueberschreiben(kontext: Kontext, *, festsetzen: bool = False) -> HandlerResult:
     """
     Ausstehenden Posten ändern: Betrag, Menge, Satz, Beschreibung, Nachweis; von Hand oder aus einer eingereichten
     Angabe (``befehle/angaben.py``, gleiches Recht).
 
     Wer Betrag, Menge oder Satz ändert, gilt danach als festsetzende Person und genehmigt den Posten nicht selbst.
-    Den Nachweis als vorliegend zu kennzeichnen ist Teil der Prüfung und ändert das nicht.
+    Den Nachweis als vorliegend zu kennzeichnen ist Teil der Prüfung und ändert das nicht. ``festsetzen``: Die Person
+    setzt den Posten auch dann fest, wenn sich keine Zahl ändert (Übernehmen einer Angabe).
     """
     inhalt = kontext.inhalt
     posten = kontext.hole(SessionAllowance, inhalt["allowance"], meldung=POSTEN_UNBEKANNT, sperren=True)
@@ -625,7 +626,7 @@ def posten_ueberschreiben(kontext: Kontext) -> HandlerResult:
     ):
         posten.amount = posten.regel.hoechstbetrag
     _betrag_speicherbar(posten.amount)
-    if geaendert:
+    if geaendert or festsetzen:
         posten.created_by = kontext.session_user
     if "beschreibung" in inhalt:
         posten.beschreibung = str(inhalt["beschreibung"] or "").strip()

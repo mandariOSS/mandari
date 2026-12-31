@@ -151,6 +151,9 @@ def _abrechnung(w: Welt) -> dict[str, str]:
 @pytest.mark.parametrize("seite", ["session:allowance_export_csv", "session:allowances"])
 def test_abrechnung_nennt_nichtoeffentliche_sitzung_nur_mit_sichtrecht(seite: str) -> None:
     w = welt(status="review")
+    # Anders als das Gremium, sonst fiele ein fehlender Sitzungsname nicht auf
+    w.sitzung.name = "12. Sitzung im Herbst"
+    w.sitzung.save()
     zeitraum = _abrechnung(w)
     url = reverse(seite, kwargs={"tenant_slug": w.tenant.slug})
     kasse = nutzer(w.tenant, "kasse", "manage_allowances")
@@ -170,7 +173,7 @@ def test_abrechnung_nennt_nichtoeffentliche_sitzung_nur_mit_sichtrecht(seite: st
     for text in (text_ohne, text_mit):
         assert "Bauausschuss" in text
         # Den Namen der öffentlichen Sitzung lesen beide, nie seinen Geheimtext (#1695)
-        assert w.sitzung.name in text
+        assert "12. Sitzung im Herbst" in text
         assert "enc:v1" not in text
 
 

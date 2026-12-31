@@ -8,7 +8,8 @@ Angaben zur Entschädigung als Befehle (Issue #152): Mandatstragende reichen ein
 - ``session.allowance_claim.accept`` (Recht „Sitzungsgeld verwalten“): Aus der Angabe wird ein ausstehender Posten, oder
   der offene Posten desselben Anlasses übernimmt sie. Angelegt und geändert wird er über dieselben Fachfunktionen wie von
   Hand: Regel, Höchstbetrag, Nachweis und Vier-Augen-Prinzip gelten unverändert. Wer übernimmt, setzt fest und genehmigt
-  den Posten deshalb nicht selbst.
+  den Posten deshalb nicht selbst, auch wenn sich keine Zahl ändert. Ein weiterer Beleg zum selben Anlass kommt zum
+  Betrag des Postens dazu.
 - ``session.allowance_claim.reject``: mit Begründung, die die Person liest.
 """
 
@@ -42,7 +43,7 @@ ABLEHNEN: Final = "session.allowance_claim.reject"
 KEIN_MANDAT: Final = (
     "Angaben reicht nur die Person selbst ein, mit dem Konto, das der Sitzungsdienst mit ihr verknüpft hat."
 )
-NICHT_VORGESEHEN: Final = "Für diese Art hat die Verwaltung keine Regel hinterlegt."
+NICHT_VORGESEHEN: Final = "Für diese Art hat die Verwaltung an diesem Tag keine Regel hinterlegt."
 ANLASS_UNBEKANNT: Final = "Zu diesem Anlass ist keine anrechenbare Anwesenheit erfasst."
 TAG_FEHLT: Final = "Bitte die Sitzung oder den Tag angeben."
 TAG_UNGUELTIG: Final = "Der Tag darf nicht in der Zukunft und höchstens ein Jahr zurückliegen."
@@ -57,9 +58,15 @@ POSTEN_NICHT_OFFEN: Final = (
     "Für diesen Anlass gibt es schon einen Posten, der nicht mehr offen ist. Bitte dort klären oder die Angabe mit "
     "Begründung ablehnen."
 )
+SCHON_ABGERECHNET: Final = (
+    "Zu diesem Anlass ist diese Art schon abgerechnet. Reichen Sie den weiteren Beleg bitte unter „Anderer Tag“ mit "
+    "demselben Datum ein."
+)
 FRAKTION_NICHT_ANERKANNT: Final = "Bitte zuerst die Fraktionssitzung anerkennen."
 ART_PASST_NICHT: Final = "Diese Postenart passt nicht zur Angabe."
 
+#: Beschreibung eines Postens nach dem Vertrag von „Posten ändern“
+MAX_BESCHREIBUNG: Final = 200
 _GRENZEN: Final = {dienst.KM: dienst.MAX_KM, dienst.STUNDEN: dienst.MAX_STUNDEN}
 _MENGE_FEHLT: Final = {
     dienst.KM: "Bitte die gefahrenen Kilometer angeben, hin und zurück.",
@@ -76,15 +83,17 @@ def einreichen(command: Command) -> HandlerResult:
     person = _eigene_person(command)
     inhalt = command.body
     art = str(inhalt["art"])
-    if art not in {a.wert for a in dienst.arten(person.tenant)}:
-        raise CommandError.rule(NICHT_VORGESEHEN, "art")
     angabe = SessionEntschaedigungsangabe(tenant=person.tenant, person=person, art=art)
     angabe.beschreibung = str(inhalt.get("beschreibung") or "").strip()
     _anlass_setzen(angabe, inhalt)
+    if art not in {a.wert for a in dienst.arten(person.tenant, am=angabe.datum)}:
+        raise CommandError.rule(NICHT_VORGESEHEN, "art")
     if not angabe.beschreibung and (art == "auslage" or not (angabe.attendance or angabe.fraktionsteilnahme)):
         raise CommandError.rule(BESCHREIBUNG_FEHLT, "beschreibung")
     einheit = dienst.einheit(art)
     if einheit == dienst.BETRAG:
+        if dienst.abgerechnet(angabe):
+            raise CommandError.rule(SCHON_ABGERECHNET, "meeting" if angabe.attendance else "faction_meeting")
         angabe.betrag = _zahl(inhalt, "betrag", "Bitte den Betrag des Belegs angeben.", allowance_service.MAX_AMOUNT)
     else:
         angabe.menge = _zahl(inhalt, "menge", _MENGE_FEHLT[einheit], _GRENZEN[einheit])
@@ -209,7 +218,7 @@ def uebernehmen(kontext: Kontext) -> HandlerResult:
         menge = _zahl(inhalt, "menge", _MENGE_FEHLT[einheit], _GRENZEN[einheit])
     if inhalt.get("betrag"):
         betrag = _zahl(inhalt, "betrag", NICHT_BERECHENBAR, allowance_service.MAX_AMOUNT)
-    pruefung = dienst.pruefen(kontext.tenant, [angabe], kind=kind, menge=menge)[0]
+    pruefung = dienst.pruefen(kontext.tenant, [angabe], kind=kind, menge=menge, sperren=True)[0]
     betrag = betrag if betrag is not None else pruefung.betrag
     if betrag is None:
         raise CommandError.rule(NICHT_BERECHENBAR, "betrag")
@@ -220,11 +229,13 @@ def uebernehmen(kontext: Kontext) -> HandlerResult:
         werte["einzelsatz"] = allowance_service.csv_amount(pruefung.einzelsatz)
     if pruefung.posten is None:
         quittung = posten_eintragen(_mit_inhalt(kontext, _neuer_posten(angabe, pruefung.kind, werte)))
-    elif pruefung.posten.status == "pending" and not pruefung.posten.export_reference:
+    elif pruefung.posten_offen:
         aenderung: dict[str, Any] = {"allowance": str(pruefung.posten.pk), **werte}
         if angabe.beleg:
             aenderung["nachweis"] = "liegt_vor"
-        quittung = posten_ueberschreiben(_mit_inhalt(kontext, aenderung))
+        if pruefung.dazu:
+            aenderung["beschreibung"] = _zusammen(pruefung.posten.beschreibung, angabe.beschreibung)
+        quittung = posten_ueberschreiben(_mit_inhalt(kontext, aenderung), festsetzen=True)
     else:
         raise CommandError.of(409, "posten-nicht-offen", POSTEN_NICHT_OFFEN)
     angabe.posten_id = quittung.aggregate_id
@@ -285,6 +296,11 @@ def _neuer_posten(angabe: Any, kind: str, werte: dict[str, str]) -> dict[str, An
     if angabe.beleg:
         inhalt["nachweis_liegt_vor"] = True
     return inhalt
+
+
+def _zusammen(*texte: Any) -> str:
+    """Beschreibungen mehrerer Belege in einem Posten, höchstens so lang, wie der Vertrag erlaubt."""
+    return "; ".join(str(text) for text in texte if text)[:MAX_BESCHREIBUNG]
 
 
 def _mit_inhalt(kontext: Kontext, inhalt: dict[str, Any]) -> Kontext:

@@ -323,6 +323,7 @@ def run_privacy_purge(
                     or person.account_id is not None
                     or person.mandate_invitations.exists()
                     or person.mandate_accesses.exists()
+                    or person.entschaedigungsangaben.exists()
                 )
                 if has_data:
                     stats["persons_anonymized"] += 1

@@ -58,7 +58,8 @@ zuerst die Auswahl.
 Kilometer, ausgefallene Arbeitszeit und Belege reicht die Person über „Angaben einreichen“ selbst ein, zu einer Sitzung,
 an der sie teilgenommen hat, zu einer Fraktionssitzung oder zu einem anderen Tag mit Beschreibung, bis zu ein Jahr
 zurück. Den Knopf gibt es, sobald die Verwaltung unter Sitzungsgelder › Regeln eine Regel für Fahrtkosten,
-Verdienstausfall, Haushaltsführung, Betreuung oder Auslagen angelegt hat; zur Wahl stehen nur diese Arten.
+Verdienstausfall, Haushaltsführung, Betreuung oder Auslagen angelegt hat; zur Wahl stehen nur diese Arten. Die Regel muss
+am Tag des Anlasses gelten.
 
 | Art | Angabe | Beleg |
 |---|---|---|
@@ -71,6 +72,10 @@ Angabe stehen dort der Betrag nach der Regel und, was auffällt, etwa mehr Stund
 
 - **Übernehmen** legt den ausstehenden Posten an oder ändert den offenen Posten derselben Sitzung. Menge, Betrag und beim
   Verdienstausfall die Postenart lassen sich vorher ändern. Genehmigen muss eine andere Person (Vier-Augen-Prinzip).
+  Einen Hinweis dazu liest die Person unter „Meine Entschädigung“.
+- **Mehrere Belege** derselben Art zu einer Sitzung ergeben einen Posten: Ein weiterer Beleg kommt zum Betrag dazu,
+  höchstens bis zum Höchstbetrag der Regel. Ist der Posten schon genehmigt, reicht die Person den Beleg unter „Anderer
+  Tag“ mit demselben Datum ein.
 - **Ablehnen** braucht eine Begründung; die Person liest sie unter „Meine Entschädigung“.
 - Solange niemand entschieden hat, zieht die Person die Angabe selbst zurück. Sie wird dann mit dem Beleg gelöscht.
 - Fraktionssitzungen erkennt die Verwaltung zuerst an, dann übernimmt sie die Angaben dazu.

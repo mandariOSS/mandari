@@ -1,7 +1,8 @@
 {% load befehle %}
 {% comment %}
-Eigene Angaben (Issue #152), die noch etwas sagen: eingereichte und abgelehnte mit der Begründung. Übernommene stehen als
-Posten in der Übersicht. Kontext: angaben, mandant.
+Eigene Angaben (Issue #152), die noch etwas sagen: eingereichte, abgelehnte mit der Begründung und übernommene, zu denen
+die Verwaltung einen Hinweis geschrieben hat. Die übrigen übernommenen stehen als Posten in der Übersicht. Kontext:
+angaben, mandant.
 {% endcomment %}
 <c-rahmen.abschnitt titel="Ihre Angaben" titel_id="angaben-titel" data-testid="eigene-angaben">
     <c-rahmen.liste class="mt-2">
@@ -16,7 +17,7 @@ Posten in der Übersicht. Kontext: angaben, mandant.
                     {% if a.beleg %}<c-ui.textlink href="{% url 'session:mandate_claim_receipt' mandant=mandant.slug claim_id=a.id %}" target="_blank">Beleg ansehen</c-ui.textlink>{% endif %}
                     <span>{% include "session/neu/_status.html" with wert=a.status text=a.get_status_display %}</span>
                 </p>
-                {% if a.begruendung %}<p class="mt-0.5 text-sm text-foreground wrap-break-word">Begründung: {{ a.begruendung }}</p>{% endif %}
+                {% if a.begruendung %}<p class="mt-0.5 text-sm text-foreground wrap-break-word">{% if a.status == "abgelehnt" %}Begründung{% else %}Hinweis{% endif %}: {{ a.begruendung }}</p>{% endif %}
             </div>
             {% if a.offen %}
             <form method="post" action="{% url 'session:mandate_claim_withdraw' mandant=mandant.slug claim_id=a.id %}" data-confirm="Angabe zurückziehen? Sie wird mit dem Beleg gelöscht.">

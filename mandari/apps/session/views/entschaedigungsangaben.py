@@ -40,14 +40,16 @@ ZULETZT = 20
 
 
 def _beleg(angabe: SessionEntschaedigungsangabe) -> HttpResponseBase:
-    """Beleg im Browser anzeigen (PDF, Bild)."""
+    """Beleg im Browser anzeigen (PDF, Bild), ohne dass er im Zwischenspeicher bleibt."""
     if not angabe.beleg:
         raise Http404("Kein Beleg")
     try:
         handle = angabe.beleg.open("rb")
     except (OSError, ValueError):  # fehlt im Speicher oder nicht lesbar (DateiNichtLesbarError)
         raise Http404("Datei nicht gefunden") from None
-    return file_service.file_response(handle, str(angabe.beleg_name) or "Beleg", inline=True)
+    antwort = file_service.file_response(handle, str(angabe.beleg_name) or "Beleg", inline=True)
+    antwort["Cache-Control"] = "private, no-store"
+    return antwort
 
 
 # =============================================================================

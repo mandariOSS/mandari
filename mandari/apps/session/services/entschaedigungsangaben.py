@@ -2,13 +2,14 @@
 """
 Angaben zur Entschädigung, die Mandatstragende selbst einreichen (Issue #152): Kilometer, Stunden und Belege.
 
-- **Was sich einreichen lässt** (:func:`arten`): nur Arten, für die die Verwaltung eine Entschädigungsregel hat. Ohne
-  solche Regeln gibt es den Weg für die Person nicht.
+- **Was sich einreichen lässt** (:func:`arten`): nur Arten, für die die Verwaltung eine Entschädigungsregel hat, die am
+  Tag des Anlasses gilt. Ohne solche Regeln gibt es den Weg für die Person nicht.
 - **Anlass** (:func:`anlaesse`): eine eigene, anrechenbare Anwesenheit, die eigene Teilnahme an einer
   Fraktionssitzung oder ein anderer Tag, dann mit Beschreibung. Alles bis zu ein Jahr zurück.
 - **Vorschlag für die Verwaltung** (:class:`Pruefung`): Postenart, Satz und Betrag nach der Regel am Tag des Anlasses,
   dazu, was beim Prüfen auffällt (andere Entfernung im Profil, mehr Stunden als die Anwesenheit ergibt). Gerechnet wird
-  mit demselben Regelwerk wie im Abrechnungslauf.
+  mit demselben Regelwerk wie im Abrechnungslauf; gibt es den Posten schon, gilt die Regel, die an ihm steht. Stammt er
+  aus einem früheren Beleg, kommt der neue Betrag dazu.
 - **Übernehmen und Ablehnen:** ``apps/session/befehle/angaben.py``.
 """
 
@@ -21,7 +22,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any, Final
 
-from django.db.models import Q, QuerySet
+from django.db.models import Exists, OuterRef, Q, QuerySet
 from django.utils import timezone
 
 from apps.common.uploads import MB, PDF
@@ -78,11 +79,11 @@ def fruehester_tag() -> date:
     return timezone.localdate() - timedelta(days=FRIST)
 
 
-def arten(tenant: Any) -> list[Art]:
-    """Arten, für die eine Regel gilt oder in der Frist galt."""
+def arten(tenant: Any, *, am: date | None = None) -> list[Art]:
+    """Arten, für die eine Regel gilt oder in der Frist galt; mit ``am`` nur, was an diesem Tag galt."""
     regeln = set(
-        SessionEntschaedigungsregel.objects.filter(tenant=tenant, gueltig_ab__lte=timezone.localdate())
-        .filter(Q(gueltig_bis__isnull=True) | Q(gueltig_bis__gte=fruehester_tag()))
+        SessionEntschaedigungsregel.objects.filter(tenant=tenant, gueltig_ab__lte=am or timezone.localdate())
+        .filter(Q(gueltig_bis__isnull=True) | Q(gueltig_bis__gte=am or fruehester_tag()))
         .values_list("art", flat=True)
     )
     if regeln & set(VERDIENSTAUSFALL_ART.values()):
@@ -121,15 +122,33 @@ def teilnahmen(person: SessionPerson) -> QuerySet[SessionFraktionssitzungTeilnah
 
 
 def eigene(person: SessionPerson) -> list[SessionEntschaedigungsangabe]:
-    """Angaben der Person, die noch etwas sagen: offene und abgelehnte; übernommene stehen als Posten in der Übersicht."""
-    return list(
+    """
+    Angaben der Person, die noch etwas sagen: offene, abgelehnte und übernommene mit einem Hinweis der Verwaltung.
+    Übernommene ohne Hinweis stehen nur als Posten in der Übersicht.
+    """
+    angaben = (
         SessionEntschaedigungsangabe.objects.filter(tenant_id=person.tenant_id, person=person)
-        .filter(
-            Q(status=SessionEntschaedigungsangabe.EINGEREICHT)
-            | Q(status=SessionEntschaedigungsangabe.ABGELEHNT, entschieden_am__date__gte=fruehester_tag())
-        )
+        .filter(Q(status=SessionEntschaedigungsangabe.EINGEREICHT) | Q(entschieden_am__date__gte=fruehester_tag()))
         .select_related("attendance__meeting__organization", "fraktionsteilnahme__sitzung__fraktion")
         .order_by("-created_at")
+    )
+    # Der Hinweis ist verschlüsselt, deshalb hier und nicht in der Abfrage
+    return [a for a in angaben if a.status != SessionEntschaedigungsangabe.UEBERNOMMEN or a.begruendung]
+
+
+def abgerechnet(angabe: SessionEntschaedigungsangabe) -> bool:
+    """Gibt es zu Anlass und Art schon einen Posten, der sich nicht mehr ändern lässt?"""
+    if not (angabe.attendance or angabe.fraktionsteilnahme):
+        return False
+    return (
+        SessionAllowance.objects.filter(
+            tenant_id=angabe.tenant_id,
+            attendance=angabe.attendance,
+            fraktionsteilnahme=angabe.fraktionsteilnahme,
+            kind=angabe.art,
+        )
+        .exclude(status="pending", export_reference="")
+        .exists()
     )
 
 
@@ -148,6 +167,8 @@ class Pruefung:
     betrag: Decimal | None = None
     #: Posten desselben Anlasses und derselben Art, wenn es ihn schon gibt
     posten: Any = None
+    #: Der Posten stammt aus einem früheren Beleg: ``betrag`` ist die Summe, nicht der Betrag dieser Angabe
+    dazu: bool = False
     hinweise: list[str] = field(default_factory=list)
 
     @property
@@ -157,6 +178,11 @@ class Pruefung:
     @property
     def einheit(self) -> str:
         return einheit(self.angabe.art)
+
+    @property
+    def posten_offen(self) -> bool:
+        """Es gibt den Posten, und er lässt sich noch ändern."""
+        return self.posten is not None and self.posten.status == "pending" and not self.posten.export_reference
 
 
 #: Posten desselben Anlasses, nach Anwesenheit oder Teilnahme und Art
@@ -179,27 +205,42 @@ def offene(tenant: Any) -> QuerySet[SessionEntschaedigungsangabe]:
 
 
 def pruefen(
-    tenant: Any, angaben: Sequence[Any], *, kind: str | None = None, menge: Decimal | None = None
+    tenant: Any,
+    angaben: Sequence[Any],
+    *,
+    kind: str | None = None,
+    menge: Decimal | None = None,
+    sperren: bool = False,
 ) -> list[Pruefung]:
     """
     Vorschlag je Angabe nach der Regel am Tag des Anlasses; lädt Regeln, Profile und Posten für alle auf einmal.
 
     ``kind`` und ``menge`` ersetzen die Vorgabe (Entscheidung der Verwaltung). Ohne eigene Menge gilt höchstens, was die
-    Regel an Stunden je Tag zulässt.
+    Regel an Stunden je Tag zulässt. ``sperren``: vorhandene Posten bis zum Ende der Transaktion sperren (Übernehmen).
     """
     if not angaben:
         return []
     tage = [angabe.datum for angabe in angaben]
     werk = Regelwerk.laden(tenant, {angabe.person_id for angabe in angaben}, min(tage), max(tage))
-    bestand = _bestand(tenant, angaben)
+    bestand = _bestand(tenant, angaben, sperren=sperren)
     return [_vorschlag(angabe, werk, bestand, kind, menge) for angabe in angaben]
 
 
-def _bestand(tenant: Any, angaben: Sequence[Any]) -> Bestand:
-    posten = SessionAllowance.objects.filter(tenant=tenant).filter(
-        Q(attendance_id__in=[a.attendance_id for a in angaben if a.attendance_id])
-        | Q(fraktionsteilnahme_id__in=[a.fraktionsteilnahme_id for a in angaben if a.fraktionsteilnahme_id])
+def _bestand(tenant: Any, angaben: Sequence[Any], *, sperren: bool) -> Bestand:
+    uebernommen = SessionEntschaedigungsangabe.objects.filter(
+        tenant=tenant, posten=OuterRef("pk"), status=SessionEntschaedigungsangabe.UEBERNOMMEN
     )
+    posten = (
+        SessionAllowance.objects.filter(tenant=tenant)
+        .filter(
+            Q(attendance_id__in=[a.attendance_id for a in angaben if a.attendance_id])
+            | Q(fraktionsteilnahme_id__in=[a.fraktionsteilnahme_id for a in angaben if a.fraktionsteilnahme_id])
+        )
+        .select_related("regel")
+        .annotate(aus_angabe=Exists(uebernommen))
+    )
+    if sperren:
+        posten = posten.select_for_update(of=("self",))
     return {(p.attendance_id or p.fraktionsteilnahme_id, p.kind): p for p in posten}
 
 
@@ -211,11 +252,14 @@ def _vorschlag(angabe: Any, werk: Regelwerk, bestand: Bestand, kind: str | None,
     ergebnis = Pruefung(angabe, kind, posten=bestand.get((bezug, kind)))
     if unlesbar:
         ergebnis.hinweise.append("Das Entschädigungsprofil ist gerade nicht lesbar.")
+    if ergebnis.posten is not None and not ergebnis.posten_offen:
+        ergebnis.hinweise.append("Der Posten zu diesem Anlass ist nicht mehr offen, übernehmen geht deshalb nicht.")
     anderer = _anderer_posten(bestand, bezug, kind)
     if anderer is not None:
         ergebnis.hinweise.append(f"Für diesen Anlass gibt es schon einen Posten „{_artname(anderer.kind)}“.")
     anlass = _anlass(angabe)
-    regel = werk.regel(kind, anlass)
+    # Ein vorhandener Posten behält seine Regel; der Vorschlag rechnet mit ihr, wie danach das Speichern
+    regel = getattr(ergebnis.posten, "regel", None) or werk.regel(kind, anlass)
     if regel is None:
         ergebnis.hinweise.append("Für diesen Tag und Anlass gilt keine Regel.")
     elif ergebnis.posten is None and not werk.zaehler.erlaubt(
@@ -223,8 +267,10 @@ def _vorschlag(angabe: Any, werk: Regelwerk, bestand: Bestand, kind: str | None,
     ):
         ergebnis.hinweise.append("Die Höchstzahl der Regel ist an diesem Tag oder in diesem Jahr schon erreicht.")
     if ergebnis.einheit == BETRAG:
-        ergebnis.betrag = _gedeckelt(angabe.betrag, regel)
-        if ergebnis.betrag != angabe.betrag:
+        ergebnis.dazu = ergebnis.posten_offen and ergebnis.posten.aus_angabe
+        summe = angabe.betrag + (ergebnis.posten.amount if ergebnis.dazu else 0)
+        ergebnis.betrag = _gedeckelt(summe, regel)
+        if ergebnis.betrag != summe:
             ergebnis.hinweise.append(f"Die Regel zahlt höchstens {allowance_service.csv_amount(ergebnis.betrag)} €.")
         return ergebnis
     ergebnis.menge = menge if menge is not None else angabe.menge
