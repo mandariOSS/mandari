@@ -1,0 +1,62 @@
+{% extends "session/mandat/basis.html" %}
+{% load befehle %}
+{% comment %}
+„Angaben einreichen“ (Issue #152): Mandatstragende melden dem Sitzungsdienst Kilometer, Stunden oder einen Beleg. Die
+Art bestimmt, ob das Formular Kilometer, Stunden oder einen Betrag zeigt; ohne Sitzung kommt der Tag dazu. Fehler stehen
+am Feld. Kontext: views/entschaedigungsangaben.MandateClaimView.
+{% endcomment %}
+
+{% block page_title %}Angaben einreichen{% endblock %}
+
+{% block session_header %}
+<c-rahmen.kopfband titel="Angaben einreichen" text="{{ person.display_name }}, {{ mandant.name }}" dicht>
+    <c-slot name="oben"><c-insight.zurueck href="{% url 'session:mandate_compensation' mandant=mandant.slug %}">Meine Entschädigung</c-insight.zurueck></c-slot>
+</c-rahmen.kopfband>
+{% endblock %}
+
+{% block page_content %}
+<form method="post" enctype="multipart/form-data" class="max-w-2xl" data-testid="angabe-formular"
+      x-data="{ art: '{{ felder.art.value|escapejs }}', anlass: '{{ felder.anlass.value|escapejs }}', einheiten: { {% for a in arten %}'{{ a.wert }}': '{{ a.einheit }}'{% if not forloop.last %}, {% endif %}{% endfor %} } }">
+    {% csrf_token %}
+    {% idempotenzschluessel %}
+    {% if fehler %}<c-ui.alert variant="error" class="mb-4">{{ fehler }}</c-ui.alert>{% endif %}
+    <c-rahmen.abschnitt titel="Was möchten Sie einreichen?" titel_id="angabe-titel" text="Ihr Sitzungsdienst prüft die Angabe. Übernimmt er sie, erscheint der Betrag unter „Meine Entschädigung“.">
+        <div class="mt-4 space-y-4">
+            <c-form.select :field="felder.art" label="Art" modell="art" required>
+                {% for a in arten %}<option value="{{ a.wert }}"{% if a.wert == felder.art.value %} selected{% endif %}>{{ a.text }}</option>{% endfor %}
+            </c-form.select>
+            <c-form.select :field="felder.anlass" label="Anlass" modell="anlass" required>
+                {% if sitzungen %}<optgroup label="Sitzungen, an denen Sie teilgenommen haben">
+                    {% for wert, tag, name in sitzungen %}<option value="{{ wert }}"{% if wert == felder.anlass.value %} selected{% endif %}>{{ tag|date:"d.m.Y" }}, {{ name }}</option>{% endfor %}
+                </optgroup>{% endif %}
+                {% if fraktionssitzungen %}<optgroup label="Fraktionssitzungen">
+                    {% for wert, tag, name in fraktionssitzungen %}<option value="{{ wert }}"{% if wert == felder.anlass.value %} selected{% endif %}>{{ tag|date:"d.m.Y" }}, {{ name }}</option>{% endfor %}
+                </optgroup>{% endif %}
+                <option value="tag"{% if felder.anlass.value == "tag" %} selected{% endif %}>Anderer Tag</option>
+            </c-form.select>
+            <fieldset x-show="anlass === 'tag'" :disabled="anlass !== 'tag'"{% if felder.anlass.value != "tag" %} x-cloak{% endif %}>
+                <legend class="sr-only">Tag</legend>
+                <c-form.field :field="felder.datum" type="date" label="Tag" required class="sm:max-w-56" />
+            </fieldset>
+            <fieldset x-show="einheiten[art] === 'km'" :disabled="einheiten[art] !== 'km'" x-cloak data-testid="angabe-km">
+                <legend class="sr-only">Kilometer</legend>
+                <c-form.field :field="felder.menge" id="angabe-km" label="Kilometer, hin und zurück" inputmode="decimal" maxlength="20" required class="sm:max-w-56" />
+            </fieldset>
+            <fieldset x-show="einheiten[art] === 'stunden'" :disabled="einheiten[art] !== 'stunden'" x-cloak data-testid="angabe-stunden">
+                <legend class="sr-only">Stunden</legend>
+                <c-form.field :field="felder.menge" id="angabe-stunden" label="Stunden" inputmode="decimal" maxlength="20" help="Mit Weg, etwa 3,5." required class="sm:max-w-56" />
+            </fieldset>
+            <fieldset x-show="einheiten[art] === 'betrag'" :disabled="einheiten[art] !== 'betrag'" x-cloak data-testid="angabe-betrag">
+                <legend class="sr-only">Betrag</legend>
+                <c-form.field :field="felder.betrag" label="Betrag laut Beleg (€)" inputmode="decimal" maxlength="20" required class="sm:max-w-56" />
+            </fieldset>
+            <c-form.field :field="felder.beschreibung" label="Beschreibung" maxlength="200" help="Nötig bei Auslagen und an Tagen ohne Sitzung, etwa „Kopien für die Bürgersprechstunde“." />
+            <c-form.datei name="upload" id="angabe-upload" label="Beleg" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" hinweis="PDF oder Foto bis 10 MB. Bei Kilometern und Stunden freiwillig." fehler="{{ felder.upload.errors.0 }}" />
+        </div>
+    </c-rahmen.abschnitt>
+    <div class="mt-4 flex flex-wrap gap-2">
+        <c-ui.button type="submit">Einreichen</c-ui.button>
+        <c-ui.button href="{% url 'session:mandate_compensation' mandant=mandant.slug %}" variant="ghost">Abbrechen</c-ui.button>
+    </div>
+</form>
+{% endblock %}

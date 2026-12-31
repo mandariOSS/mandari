@@ -51,6 +51,8 @@ DATEIEN = frozenset(
         "allowance_certificate",
         "mandate_statement",
         "mandate_certificate",
+        "mandate_claim_receipt",
+        "allowance_claim_receipt",
         "settings_house_template_preview",
         "settings_document_template_file",
         "settings_document_template_preview",
@@ -119,6 +121,7 @@ def _beispiele(bestand: dict[str, Any]) -> dict[str, Any]:  # noqa: F811
         SessionApplication,
         SessionBody,
         SessionCircularResolution,
+        SessionEntschaedigungsregel,
         SessionFile,
         SessionHouseTemplate,
         SessionInvitation,
@@ -177,6 +180,10 @@ def _beispiele(bestand: dict[str, Any]) -> dict[str, Any]:  # noqa: F811
     kreis = SessionTenant.objects.create(name="Kreisverwaltung Musterkreis", slug="musterkreis-mandat")
     for verwaltung in (tenant, kreis):
         SessionPerson.objects.create(tenant=verwaltung, given_name="Marta", family_name="Mandat", account=konto.user)
+    # „Angaben einreichen“ gibt es nur mit einer Regel dafür
+    SessionEntschaedigungsregel.objects.create(
+        tenant=tenant, art="auslage", betrag=0, gueltig_ab=timezone.localdate() - timedelta(days=30)
+    )
     return {
         "tenant_slug": MANDANT,
         "mandant": MANDANT,

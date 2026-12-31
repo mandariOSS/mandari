@@ -480,8 +480,14 @@ def _teilnahmen_setzen(kontext: Kontext, sitzung: Any) -> None:
 
 @befehl(POSTEN_ANLEGEN, recht=RECHT)
 def posten_anlegen(kontext: Kontext) -> HandlerResult:
+    """Posten von Hand anlegen (:func:`posten_eintragen`)."""
+    return posten_eintragen(kontext)
+
+
+def posten_eintragen(kontext: Kontext) -> HandlerResult:
     """
-    Posten von Hand anlegen (ausstehend), zu einer Anwesenheit, einer Fraktionssitzung oder nur zu einem Tag.
+    Ausstehender Posten zu einer Anwesenheit, einer Fraktionssitzung oder nur zu einem Tag, von Hand angelegt oder aus
+    einer eingereichten Angabe übernommen (``befehle/angaben.py``, gleiches Recht).
 
     Regel und Nachweis kommen wie beim Lauf aus den Regeln; Belegposten (Fahrkarte, Betreuung, Auslage) brauchen
     ohne Regel einen Nachweis. Wer ihn anlegt, gilt als festsetzende Person (Vier-Augen-Prinzip).
@@ -579,11 +585,18 @@ def _teilnahme(kontext: Kontext, person: Any) -> Any:
 
 @befehl(POSTEN_AENDERN, recht=RECHT)
 def posten_aendern(kontext: Kontext) -> HandlerResult:
+    """Ausstehenden Posten ändern (:func:`posten_ueberschreiben`)."""
+    return posten_ueberschreiben(kontext)
+
+
+def posten_ueberschreiben(kontext: Kontext, *, festsetzen: bool = False) -> HandlerResult:
     """
-    Ausstehenden Posten ändern: Betrag, Menge, Satz, Beschreibung, Nachweis.
+    Ausstehenden Posten ändern: Betrag, Menge, Satz, Beschreibung, Nachweis; von Hand oder aus einer eingereichten
+    Angabe (``befehle/angaben.py``, gleiches Recht).
 
     Wer Betrag, Menge oder Satz ändert, gilt danach als festsetzende Person und genehmigt den Posten nicht selbst.
-    Den Nachweis als vorliegend zu kennzeichnen ist Teil der Prüfung und ändert das nicht.
+    Den Nachweis als vorliegend zu kennzeichnen ist Teil der Prüfung und ändert das nicht. ``festsetzen``: Die Person
+    setzt den Posten auch dann fest, wenn sich keine Zahl ändert (Übernehmen einer Angabe).
     """
     inhalt = kontext.inhalt
     posten = kontext.hole(SessionAllowance, inhalt["allowance"], meldung=POSTEN_UNBEKANNT, sperren=True)
@@ -613,7 +626,7 @@ def posten_aendern(kontext: Kontext) -> HandlerResult:
     ):
         posten.amount = posten.regel.hoechstbetrag
     _betrag_speicherbar(posten.amount)
-    if geaendert:
+    if geaendert or festsetzen:
         posten.created_by = kontext.session_user
     if "beschreibung" in inhalt:
         posten.beschreibung = str(inhalt["beschreibung"] or "").strip()

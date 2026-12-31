@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.allowance_claim.submit:v1",
+  "title": "Angabe zur Entschädigung einreichen",
+  "description": "Eine mandatstragende Person reicht Kilometer, Stunden oder einen Beleg ein, zu einer Sitzung, an der sie teilgenommen hat, zu einer Fraktionssitzung oder zu einem anderen Tag. Möglich sind die Arten, für die die Verwaltung eine Entschädigungsregel hat, bis zu ein Jahr zurück. Die Verwaltung übernimmt die Angabe als Posten oder lehnt sie mit Begründung ab. Zu Anlass und Art liegt schon eine offene Angabe vor: 409 schon-eingereicht. Berechtigt ist nur das Konto, das mit der Person verknüpft ist, sonst 403. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "art"
+  ],
+  "properties": {
+    "art": {
+      "title": "Art",
+      "description": "Kilometer (fahrtkosten_km), Stunden (verdienstausfall, haushaltsfuehrung) oder Betrag mit Beleg (fahrtkosten_beleg, betreuung, auslage).",
+      "type": "string",
+      "enum": [
+        "fahrtkosten_km",
+        "fahrtkosten_beleg",
+        "verdienstausfall",
+        "haushaltsfuehrung",
+        "betreuung",
+        "auslage"
+      ]
+    },
+    "meeting": {
+      "title": "Sitzung",
+      "description": "Gremiensitzung, an der die Person teilgenommen hat.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "faction_meeting": {
+      "title": "Fraktionssitzung",
+      "description": "Fraktionssitzung, an der die Person teilgenommen hat.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "datum": {
+      "title": "Tag",
+      "description": "Tag ohne Sitzung; dann mit Beschreibung.",
+      "type": "string",
+      "format": "date"
+    },
+    "menge": {
+      "title": "Menge",
+      "description": "Kilometer hin und zurück oder Stunden, etwa 24 oder 3,5.",
+      "type": "string",
+      "maxLength": 20,
+      "x-content": true
+    },
+    "betrag": {
+      "title": "Betrag",
+      "description": "Euro laut Beleg, etwa 7,40.",
+      "type": "string",
+      "maxLength": 20,
+      "x-content": true
+    },
+    "beschreibung": {
+      "title": "Beschreibung",
+      "description": "Worum es geht, etwa „Fahrkarte hin und zurück“. Nötig bei Auslagen und Tagen ohne Sitzung.",
+      "type": "string",
+      "maxLength": 200,
+      "x-content": true
+    },
+    "upload": {
+      "title": "Beleg",
+      "description": "Name, Größe in Bytes und SHA-256 (hexadezimal) der Datei. Die Datei selbst geht als Anlage des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data. PDF, PNG oder JPEG bis 10 MB. Nötig, wenn die Art einen Betrag verlangt.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "size",
+        "sha256"
+      ],
+      "x-content": true,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "art": "fahrtkosten_km",
+      "meeting": "6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c",
+      "menge": "24"
+    },
+    {
+      "art": "auslage",
+      "datum": "2026-12-03",
+      "betrag": "18,90",
+      "beschreibung": "Kopien für die Bürgersprechstunde",
+      "upload": {
+        "name": "quittung.pdf",
+        "size": 48213,
+        "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+      }
+    }
+  ]
+}

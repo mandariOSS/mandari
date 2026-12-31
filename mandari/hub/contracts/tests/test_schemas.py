@@ -385,6 +385,10 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     # Entschädigung 2.0: Regeln, Profile, Fraktionssitzungen, Posten von Hand (Issue #152)
     "session.allowance.add": (COMMAND, "apps.session", frozenset({PB})),
     "session.allowance.update": (COMMAND, "apps.session", frozenset({PB})),
+    "session.allowance_claim.submit": (COMMAND, "apps.session", frozenset({PB})),
+    "session.allowance_claim.withdraw": (COMMAND, "apps.session", frozenset({PB})),
+    "session.allowance_claim.accept": (COMMAND, "apps.session", frozenset({PB})),
+    "session.allowance_claim.reject": (COMMAND, "apps.session", frozenset({PB})),
     "session.allowance_profile.save": (COMMAND, "apps.session", frozenset({PB})),
     "session.allowance_rule.save": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.allowance_rule.delete": (COMMAND, "apps.session", frozenset({INTERN})),
@@ -690,6 +694,18 @@ INHALTSFELDER: dict[str, list[str]] = {
     "session.full_export.create": ["#/properties/openpgp_key"],
     "work.full_export.create": ["#/properties/openpgp_key"],
     # Entschädigung 2.0 (Issue #152)
+    "session.allowance_claim.submit": [
+        "#/properties/menge",
+        "#/properties/betrag",
+        "#/properties/beschreibung",
+        "#/properties/upload",
+    ],
+    "session.allowance_claim.accept": [
+        "#/properties/menge",
+        "#/properties/betrag",
+        "#/properties/anmerkung",
+    ],
+    "session.allowance_claim.reject": ["#/properties/anmerkung"],
     "session.allowance.add": [
         "#/properties/betrag",
         "#/properties/menge",
@@ -1097,6 +1113,20 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
     # Entschädigung 2.0 (Issue #152)
     "session.full_export.create": {"#/properties/openpgp_key": 65536},
     "work.full_export.create": {"#/properties/openpgp_key": 65536},
+    "session.allowance_claim.submit": {
+        "#/properties/menge": 20,
+        "#/properties/betrag": 20,
+        "#/properties/beschreibung": 200,
+        "#/properties/upload/properties/name": 255,
+        "#/properties/upload/properties/size": None,
+        "#/properties/upload/properties/sha256": None,
+    },
+    "session.allowance_claim.accept": {
+        "#/properties/menge": 20,
+        "#/properties/betrag": 20,
+        "#/properties/anmerkung": 500,
+    },
+    "session.allowance_claim.reject": {"#/properties/anmerkung": 500},
     "session.allowance.add": {
         "#/properties/betrag": 20,
         "#/properties/menge": 20,

@@ -339,8 +339,9 @@ def meeting_label_expression(permissions: Any, prefix: str = "attendance__meetin
     Positionen nichtöffentlicher Sitzungen, sonst wäre sie unvollständig. Ohne ``view_non_public_meetings`` steht
     statt des Namens eine neutrale Bezeichnung; Gremium, Datum, Funktion und Betrag bleiben.
     """
-    from django.db.models import Case, CharField, F, Value, When
+    from django.db.models import Case, F, Value, When
 
+    from apps.session.models import SessionMeeting
     from apps.session.visibility import NON_PUBLIC_MEETINGS
 
     name = F(f"{prefix}name")
@@ -349,7 +350,8 @@ def meeting_label_expression(permissions: Any, prefix: str = "attendance__meetin
     return Case(
         When(**{f"{prefix}is_public": False}, then=Value(NON_PUBLIC_MEETING_LABEL)),
         default=name,
-        output_field=CharField(),
+        # Das Feld selbst, nicht CharField: Es entschlüsselt den Namen beim Lesen (#1695)
+        output_field=SessionMeeting._meta.get_field("name"),
     )
 
 

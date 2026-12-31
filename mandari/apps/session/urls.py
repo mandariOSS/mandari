@@ -23,6 +23,7 @@ from .views import bodies as body_views
 from .views import cockpit as cockpit_views
 from .views import dokumentvorlagen as dokumentvorlagen_views
 from .views import entschaedigung as entschaedigung_views
+from .views import entschaedigungsangaben as angaben_views
 from .views import finanzverfahren as finanzverfahren_views
 from .views import gesamtexport as gesamtexport_views
 from .views import invitation_responses as invitation_response_views
@@ -87,6 +88,21 @@ urlpatterns = [
         "mandat/<slug:mandant>/entschaedigung/bescheinigung.pdf",
         meine_entschaedigung_views.MandateCertificateView.as_view(),
         name="mandate_certificate",
+    ),
+    path(
+        "mandat/<slug:mandant>/entschaedigung/einreichen/",
+        angaben_views.MandateClaimView.as_view(),
+        name="mandate_claim",
+    ),
+    path(
+        "mandat/<slug:mandant>/entschaedigung/angaben/<uuid:claim_id>/zurueckziehen/",
+        angaben_views.MandateClaimWithdrawView.as_view(),
+        name="mandate_claim_withdraw",
+    ),
+    path(
+        "mandat/<slug:mandant>/entschaedigung/angaben/<uuid:claim_id>/beleg/",
+        angaben_views.MandateClaimReceiptView.as_view(),
+        name="mandate_claim_receipt",
     ),
     # Dashboard
     path(
@@ -754,6 +770,27 @@ urlpatterns = [
         "<slug:tenant_slug>/allowances/faction-meetings/<uuid:faction_meeting_id>/delete/",
         entschaedigung_views.FraktionssitzungLoeschenView.as_view(),
         name="allowance_faction_meeting_delete",
+    ),
+    # Angaben der Mandatstragenden: Kilometer, Stunden und Belege (Issue #152)
+    path(
+        "<slug:tenant_slug>/allowances/claims/",
+        angaben_views.ClaimListView.as_view(),
+        name="allowance_claims",
+    ),
+    path(
+        "<slug:tenant_slug>/allowances/claims/<uuid:claim_id>/accept/",
+        angaben_views.ClaimAcceptView.as_view(),
+        name="allowance_claim_accept",
+    ),
+    path(
+        "<slug:tenant_slug>/allowances/claims/<uuid:claim_id>/reject/",
+        angaben_views.ClaimRejectView.as_view(),
+        name="allowance_claim_reject",
+    ),
+    path(
+        "<slug:tenant_slug>/allowances/claims/<uuid:claim_id>/receipt/",
+        angaben_views.ClaimReceiptView.as_view(),
+        name="allowance_claim_receipt",
     ),
     path(
         "<slug:tenant_slug>/allowances/items/add/",

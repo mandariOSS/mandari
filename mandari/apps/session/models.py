@@ -6476,6 +6476,136 @@ class SessionAllowance(Mandantenbezug, models.Model):
         return str(label) if label is not None else "Sitzung"
 
 
+#: Was Mandatstragende zu ihrer Entschädigung einreichen können (Issue #152). Beim Verdienstausfall bestimmt erst die
+#: Verwaltung die Postenart (Regelsatz, nachgewiesen, selbstständig, Arbeitgeber)
+ANGABEARTEN = [
+    ("fahrtkosten_km", "Fahrt mit dem Auto"),
+    ("fahrtkosten_beleg", "Fahrt mit Bus und Bahn"),
+    ("verdienstausfall", "Verdienstausfall"),
+    ("haushaltsfuehrung", "Haushaltsführung"),
+    ("betreuung", "Kinderbetreuung und Pflege"),
+    ("auslage", "Auslage"),
+]
+
+
+class SessionEntschaedigungsangabe(Mandantenbezug, models.Model):
+    """
+    Kilometer, Stunden oder ein Beleg, den eine mandatstragende Person selbst einreicht (Issue #152).
+
+    Die Verwaltung übernimmt die Angabe, dann entsteht daraus ein Posten (``SessionAllowance``), oder lehnt sie mit
+    Begründung ab. ``datum`` steht immer, auch bei einer Sitzung: Entfällt deren Anwesenheit, bleibt die Angabe
+    verständlich. Texte und Dateiname tragen den Personenschlüssel, der Beleg einen eigenen Datenschlüssel. Regeln:
+    ``services/entschaedigungsangaben.py``.
+    """
+
+    #: Weg zum Mandanten für den verschlüsselten Beleg (apps/common/dateiverschluesselung.py)
+    mandanten_pfad = "tenant"
+
+    EINGEREICHT = "eingereicht"
+    UEBERNOMMEN = "uebernommen"
+    ABGELEHNT = "abgelehnt"
+    STATUS_CHOICES = [(EINGEREICHT, "Eingereicht"), (UEBERNOMMEN, "Übernommen"), (ABGELEHNT, "Abgelehnt")]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    tenant = models.ForeignKey(
+        SessionTenant, on_delete=models.CASCADE, related_name="entschaedigungsangaben", verbose_name="Mandant"
+    )
+    person = models.ForeignKey(
+        SessionPerson, on_delete=models.CASCADE, related_name="entschaedigungsangaben", verbose_name="Person"
+    )
+    art = models.CharField(max_length=40, choices=ANGABEARTEN, verbose_name="Art")
+    attendance = models.ForeignKey(
+        SessionAttendance,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="entschaedigungsangaben",
+        verbose_name="Anwesenheit",
+    )
+    fraktionsteilnahme = models.ForeignKey(
+        SessionFraktionssitzungTeilnahme,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="entschaedigungsangaben",
+        verbose_name="Teilnahme an einer Fraktionssitzung",
+    )
+    datum = models.DateField(verbose_name="Tag")
+    menge = models.DecimalField(
+        max_digits=8, decimal_places=2, null=True, blank=True, verbose_name="Menge", help_text="Kilometer oder Stunden"
+    )
+    betrag = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True, verbose_name="Betrag")
+    beschreibung = VerschluesseltesTextfeld(
+        max_length=200, blank=True, default="", verbose_name="Beschreibung", einzeilig=True, person="person"
+    )
+    beleg = VerschluesseltesDateifeld(
+        upload_to=Zufallsname("session/files/entschaedigung/%Y/%m/"), blank=True, verbose_name="Beleg"
+    )
+    beleg_schluessel = models.BinaryField(null=True, blank=True, editable=False, verbose_name="Datenschlüssel (Beleg)")
+    beleg_name = VerschluesseltesTextfeld(
+        max_length=255, blank=True, default="", verbose_name="Dateiname", einzeilig=True, person="person"
+    )
+
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=EINGEREICHT, verbose_name="Status")
+    #: Begründung der Ablehnung oder einer Abweichung; die Person liest sie
+    begruendung = VerschluesseltesTextfeld(
+        max_length=500, blank=True, default="", verbose_name="Begründung", einzeilig=True, person="person"
+    )
+    posten = models.ForeignKey(
+        SessionAllowance,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="angaben",
+        verbose_name="Posten",
+    )
+    entschieden_von = models.ForeignKey(
+        SessionUser, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", verbose_name="Entschieden von"
+    )
+    entschieden_am = models.DateTimeField(null=True, blank=True, verbose_name="Entschieden am")
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "session_entschaedigungsangaben"
+        verbose_name = "Angabe zur Entschädigung"
+        verbose_name_plural = "Angaben zur Entschädigung"
+        ordering = ["-created_at"]
+        constraints = [
+            # Zu einem Anlass liegt je Art höchstens eine offene Angabe vor
+            models.UniqueConstraint(
+                fields=["attendance", "art"],
+                condition=models.Q(attendance__isnull=False, status="eingereicht"),
+                name="uniq_session_angabe_anwesenheit",
+            ),
+            models.UniqueConstraint(
+                fields=["fraktionsteilnahme", "art"],
+                condition=models.Q(fraktionsteilnahme__isnull=False, status="eingereicht"),
+                name="uniq_session_angabe_fraktion",
+            ),
+        ]
+        indexes = [models.Index(fields=["tenant", "status"], name="session_angabe_status")]
+
+    def __str__(self):
+        return f"{self.get_art_display()} {self.datum}"
+
+    @property
+    def offen(self) -> bool:
+        return self.status == self.EINGEREICHT
+
+    @property
+    def anlass_text(self) -> str:
+        """Sitzung, Fraktionssitzung oder, ohne beides, die Beschreibung. Nur für die Person selbst und die Abrechnung."""
+        if self.attendance is not None:
+            meeting = self.attendance.meeting
+            name, gremium = str(meeting.name), str(meeting.organization.name)
+            return name if gremium in name else f"{gremium}: {name}"
+        if self.fraktionsteilnahme is not None:
+            return f"Fraktionssitzung {self.fraktionsteilnahme.sitzung.fraktion.name}"
+        return str(self.beschreibung) or "Sitzung nicht mehr erfasst"
+
+
 # =============================================================================
 # FILE MODELS
 # =============================================================================

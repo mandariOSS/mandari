@@ -232,9 +232,9 @@ Gebaut wie oben beschrieben, mit diesen Abweichungen:
   Finanzverfahren (Paket 2). Bis dahin gilt der bisherige Ablauf: ausstehend, genehmigt (Vier-Augen-Prinzip),
   ausgezahlt; Posten mit verlangtem, aber fehlendem Nachweis werden nicht genehmigt.
 - **Körperschaft** an der Regel fehlt noch; eine Regel gilt für den Mandanten, eine Gremiumsart oder ein Gremium.
-- **Belege am Posten** fehlen noch. Paket 1 speichert je Posten nur den Stand des Nachweises (nicht nötig, fehlt,
-  liegt vor), keine Datei. Die Belegablage kommt mit der Dokumentenablage (#154) und der Selbstauskunft (Paket 3);
-  bis dahin liegen Belege außerhalb von mandari. Zu einer Bescheinigung oder Erklärung hält das Profil nur fest,
+- **Belege am Posten:** Der Posten speichert nur den Stand des Nachweises (nicht nötig, fehlt, liegt vor). Die Datei
+  liegt an der Angabe, mit der die Person sie eingereicht hat (Paket 3, unten); Belege auf Papier bleiben außerhalb von
+  mandari. Zu einer Bescheinigung oder Erklärung hält das Profil nur fest,
   bis wann sie gilt, nicht das Dokument selbst. Bis zu diesem Datum gilt der Nachweis für Verdienstausfall und
   Haushaltsführung als erbracht, im Lauf wie bei Posten von Hand. Einen Beleg, den eine Regel je Posten verlangt,
   ersetzt sie nicht. Ist das Profil gerade nicht lesbar (Tresor nicht erreichbar), legt der Lauf für die Person
@@ -343,7 +343,33 @@ und Jahresbescheinigung als PDF.
 - **Keine steuerliche Bewertung.** Die Bescheinigung nennt die Einordnung, die die Verwaltung je Posten hinterlegt hat.
 - **Work fragt, Session antwortet:** Die Abfrage `session.mandate.own` nennt Verwaltung und Adresse der Seite, keine
   Beträge.
-- **Offen aus Paket 3:** Kilometer, Stunden und Belege selbst einreichen.
+
+## Umsetzung Paket 3, Angaben selbst einreichen (Stand 31.12.2026)
+
+Unter „Meine Entschädigung“ reicht die Person Kilometer, Stunden oder einen Beleg ein (#152, Story 8). Die Verwaltung
+prüft sie unter Sitzungsgelder › Eingereichte Angaben.
+
+- **Angabe und Posten sind getrennt.** Eine Angabe (`SessionEntschaedigungsangabe`) ist, was die Person meldet; einen
+  Posten gibt es erst, wenn die Verwaltung sie übernimmt. So zählt nichts Ungeprüftes in Summen, Übergaben und
+  Bescheinigungen.
+- **Nur, wofür es eine Regel gibt:** Zur Wahl stehen die Arten, für die eine Entschädigungsregel gilt oder im letzten
+  Jahr galt; am Tag des Anlasses muss eine gelten. Ohne solche Regel fehlt der Weg ganz.
+- **Anlass** ist eine eigene anrechenbare Anwesenheit, die eigene Teilnahme an einer Fraktionssitzung oder ein anderer
+  Tag mit Beschreibung, höchstens ein Jahr zurück. Je Anlass und Art ist höchstens eine Angabe offen.
+- **Dieselbe Rechnung wie im Lauf:** Übernehmen legt den ausstehenden Posten über `session.allowance.add` an oder ändert
+  den offenen Posten desselben Anlasses über `session.allowance.update`. Regel, Höchstbetrag und Nachweis gelten
+  unverändert, bei einem vorhandenen Posten die Regel, die an ihm steht; wer übernimmt, setzt fest und genehmigt nicht
+  selbst. Genehmigte und übergebene Posten bleiben unberührt.
+- **Mehrere Belege zu einem Anlass:** Je Anlass und Art gibt es einen Posten. Ein weiterer Beleg kommt zu dessen Betrag
+  dazu, zusammen höchstens bis zum Höchstbetrag der Regel. Ist der Posten schon genehmigt, reicht die Person den Beleg
+  unter „Anderer Tag“ mit demselben Datum ein; das sagt ihr das Formular.
+- **Hinweise statt Sperren:** andere Entfernung im Profil, mehr Stunden als Anwesenheit und Regel ergeben, erreichte
+  Höchstzahl, Wegepauschale zum selben Anlass. Entscheiden soll die Verwaltung, nicht die Software.
+- **Ablehnen** braucht eine Begründung, die die Person liest. Auch einen Hinweis zur Übernahme liest sie. Offene Angaben
+  zieht sie selbst zurück; dabei verschwindet auch der Beleg.
+- **Datenschutz:** Beschreibung, Dateiname und Begründung tragen den Schlüssel der Person, der Beleg einen eigenen. Er
+  steht in der Auskunft und wird mit den übrigen Daten der Person gelöscht (`privacy_service`), spätestens mit ihr.
+- Befehle `session.allowance_claim.submit|withdraw|accept|reject`.
 
 ## Umsetzung Paket 3, Fraktionssitzungen aus Work melden (Stand 31.12.2026)
 

@@ -1,0 +1,5 @@
+{% comment %}
+Anlass einer Angabe zur Entschädigung in der Verwaltung: Tag, Gremium und Sitzung (nichtöffentliche ohne Recht neutral,
+Annotation ``meeting_label``) oder Fraktion. Kontext: a (Angabe).
+{% endcomment %}
+<span class="tabular-nums">{{ a.datum|date:"d.m.Y" }}</span>, {% if a.attendance %}{{ a.attendance.meeting.organization.name }}: {{ a.meeting_label }}{% elif a.fraktionsteilnahme %}Fraktionssitzung {{ a.fraktionsteilnahme.sitzung.fraktion.name }}{% if a.fraktionsteilnahme.sitzung.status != "anerkannt" %} (noch nicht anerkannt){% endif %}{% else %}ohne Sitzung{% endif %}

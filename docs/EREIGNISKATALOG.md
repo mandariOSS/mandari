@@ -91,6 +91,10 @@ die diese Person nennen, im Journal geleert.
 | `session.allowance.generate` | Befehl | 1 | `apps.session` | intern | Abrechnungslauf Sitzungsgeld |
 | `session.allowance.transfer` | Befehl | 1 | `apps.session` | intern | Entschädigung an das Finanzverfahren übergeben |
 | `session.allowance.update` | Befehl | 1 | `apps.session` | personenbezogen | Entschädigungsposten ändern |
+| `session.allowance_claim.accept` | Befehl | 1 | `apps.session` | personenbezogen | Angabe zur Entschädigung übernehmen |
+| `session.allowance_claim.reject` | Befehl | 1 | `apps.session` | personenbezogen | Angabe zur Entschädigung ablehnen |
+| `session.allowance_claim.submit` | Befehl | 1 | `apps.session` | personenbezogen | Angabe zur Entschädigung einreichen |
+| `session.allowance_claim.withdraw` | Befehl | 1 | `apps.session` | personenbezogen | Angabe zur Entschädigung zurückziehen |
 | `session.allowance_profile.save` | Befehl | 1 | `apps.session` | personenbezogen | Entschädigungsprofil speichern |
 | `session.allowance_rate.delete` | Befehl | 1 | `apps.session` | intern | Entschädigungssatz löschen |
 | `session.allowance_rate.save` | Befehl | 1 | `apps.session` | intern | Entschädigungssatz setzen |
@@ -3837,6 +3841,134 @@ Beispiel 1:
 {
   "allowance": "a9b8c7d6-e5f4-4a3b-9c2d-1e0f9a8b7c6d",
   "nachweis": "liegt_vor"
+}
+```
+
+### session.allowance_claim.accept v1
+
+**Angabe zur Entschädigung übernehmen.** Die Verwaltung übernimmt die Angabe einer mandatstragenden Person: Es entsteht ein ausstehender Posten, oder der offene Posten desselben Anlasses bekommt Menge, Betrag und Nachweis. Ohne eigene Angaben rechnet Session nach der Regel am Tag des Anlasses. Wer übernimmt, genehmigt den Posten nicht selbst (Vier-Augen-Prinzip). Schon entschieden: 409 schon-entschieden; der Posten des Anlasses ist nicht mehr offen: 409 posten-nicht-offen; Fraktionssitzung nicht anerkannt: 409 nicht-anerkannt. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.allowance_claim.accept/v1.json`](../mandari/hub/contracts/schemas/session.allowance_claim.accept/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `claim` | ja | Zeichenkette (uuid) | Kennung der Angabe. |
+| `kind` | nein | Code: `verdienstausfall_regel`, `verdienstausfall_nachweis`, `verdienstausfall_selbststaendig`, `arbeitgeber_erstattung` | Nur beim Verdienstausfall: Art des Postens; ohne Angabe nach dem Entschädigungsprofil. |
+| `menge` | nein, Inhalt | Zeichenkette (höchstens 20 Zeichen) | Anerkannte Kilometer oder Stunden, wenn sie von der Angabe abweichen. |
+| `betrag` | nein, Inhalt | Zeichenkette (höchstens 20 Zeichen) | Anerkannter Betrag in Euro; ohne Angabe nach der Regel. |
+| `anmerkung` | nein, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Hinweis für die Person, etwa zu einer Abweichung. |
+
+Beispiel 1:
+
+```json
+{
+  "claim": "b7c1d2e3-f4a5-4b6c-8d7e-9f0a1b2c3d4e"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "claim": "b7c1d2e3-f4a5-4b6c-8d7e-9f0a1b2c3d4e",
+  "menge": "18",
+  "anmerkung": "Kürzeste Strecke laut Routenplaner."
+}
+```
+
+### session.allowance_claim.reject v1
+
+**Angabe zur Entschädigung ablehnen.** Die Verwaltung lehnt die Angabe einer mandatstragenden Person ab; die Person liest die Begründung. Schon entschieden: 409 schon-entschieden. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.allowance_claim.reject/v1.json`](../mandari/hub/contracts/schemas/session.allowance_claim.reject/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `claim` | ja | Zeichenkette (uuid) | Kennung der Angabe. |
+| `anmerkung` | ja, Inhalt | Zeichenkette (höchstens 500 Zeichen) | Warum die Angabe nicht übernommen wird. |
+
+Beispiel 1:
+
+```json
+{
+  "claim": "b7c1d2e3-f4a5-4b6c-8d7e-9f0a1b2c3d4e",
+  "anmerkung": "Der Beleg ist nicht lesbar."
+}
+```
+
+### session.allowance_claim.submit v1
+
+**Angabe zur Entschädigung einreichen.** Eine mandatstragende Person reicht Kilometer, Stunden oder einen Beleg ein, zu einer Sitzung, an der sie teilgenommen hat, zu einer Fraktionssitzung oder zu einem anderen Tag. Möglich sind die Arten, für die die Verwaltung eine Entschädigungsregel hat, bis zu ein Jahr zurück. Die Verwaltung übernimmt die Angabe als Posten oder lehnt sie mit Begründung ab. Zu Anlass und Art liegt schon eine offene Angabe vor: 409 schon-eingereicht. Berechtigt ist nur das Konto, das mit der Person verknüpft ist, sonst 403. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.allowance_claim.submit/v1.json`](../mandari/hub/contracts/schemas/session.allowance_claim.submit/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `art` | ja | Code: `fahrtkosten_km`, `fahrtkosten_beleg`, `verdienstausfall`, `haushaltsfuehrung`, `betreuung`, `auslage` | Kilometer (fahrtkosten_km), Stunden (verdienstausfall, haushaltsfuehrung) oder Betrag mit Beleg (fahrtkosten_beleg, betreuung, auslage). |
+| `meeting` | nein | Zeichenkette (uuid) | Gremiensitzung, an der die Person teilgenommen hat. |
+| `faction_meeting` | nein | Zeichenkette (uuid) | Fraktionssitzung, an der die Person teilgenommen hat. |
+| `datum` | nein | Zeichenkette (date) | Tag ohne Sitzung; dann mit Beschreibung. |
+| `menge` | nein, Inhalt | Zeichenkette (höchstens 20 Zeichen) | Kilometer hin und zurück oder Stunden, etwa 24 oder 3,5. |
+| `betrag` | nein, Inhalt | Zeichenkette (höchstens 20 Zeichen) | Euro laut Beleg, etwa 7,40. |
+| `beschreibung` | nein, Inhalt | Zeichenkette (höchstens 200 Zeichen) | Worum es geht, etwa „Fahrkarte hin und zurück“. Nötig bei Auslagen und Tagen ohne Sitzung. |
+| `upload` | nein, Inhalt | Objekt | Name, Größe in Bytes und SHA-256 (hexadezimal) der Datei. Die Datei selbst geht als Anlage des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data. PDF, PNG oder JPEG bis 10 MB. Nötig, wenn die Art einen Betrag verlangt. |
+| `upload.name` | ja | Zeichenkette (höchstens 255 Zeichen) |  |
+| `upload.size` | ja | Ganzzahl (0 bis …) |  |
+| `upload.sha256` | ja | Zeichenkette (Muster `^[0-9a-f]{64}$`) |  |
+
+Beispiel 1:
+
+```json
+{
+  "art": "fahrtkosten_km",
+  "meeting": "6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c",
+  "menge": "24"
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "art": "auslage",
+  "datum": "2026-12-03",
+  "betrag": "18,90",
+  "beschreibung": "Kopien für die Bürgersprechstunde",
+  "upload": {
+    "name": "quittung.pdf",
+    "size": 48213,
+    "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+  }
+}
+```
+
+### session.allowance_claim.withdraw v1
+
+**Angabe zur Entschädigung zurückziehen.** Die Person zieht eine eigene Angabe zurück, über die noch nicht entschieden ist. Angabe und Beleg werden gelöscht. Schon entschieden: 409 schon-entschieden. Berechtigt ist nur das Konto, das mit der Person verknüpft ist, sonst 403. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: personenbezogen
+- Schema: [`session.allowance_claim.withdraw/v1.json`](../mandari/hub/contracts/schemas/session.allowance_claim.withdraw/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `claim` | ja | Zeichenkette (uuid) | Kennung der Angabe. |
+
+Beispiel 1:
+
+```json
+{
+  "claim": "b7c1d2e3-f4a5-4b6c-8d7e-9f0a1b2c3d4e"
 }
 ```
 

@@ -7,12 +7,13 @@ Personenseite mit dem Entschädigungsprofil laufen am Handy, am Tablet und am De
 keine Fehler im Browser. Eine Fraktionssitzung lässt sich mit den Mitgliedern der gewählten Fraktion melden und
 anerkennen; im Profil erscheinen die Angaben zum Arbeitgeber nur bei „Erstattung an den Arbeitgeber“. Ein Kontoauszug
 bestätigt die Auszahlung einer SEPA-Datei und zeigt den Rückläufer mit Grund (Issue #593). Ein Mandatskonto sieht seine
-Posten unter „Meine Entschädigung“ und lädt die Bescheinigung herunter.
+Posten unter „Meine Entschädigung“ und lädt die Bescheinigung herunter; einen Beleg reicht es dort ein, die Verwaltung
+übernimmt ihn als Posten.
 """
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -191,7 +192,7 @@ def test_mandatskonto_sieht_seine_entschaedigung(
     problems: BrowserProblems,
     screenshot: Any,
 ) -> None:
-    from datetime import datetime, timedelta
+    from datetime import datetime
 
     from apps.accounts.models import User
     from apps.session.models import (
@@ -247,3 +248,57 @@ def test_mandatskonto_sieht_seine_entschaedigung(
         assert masse["scroll"] <= masse["breite"] + 1, f"Meine Entschädigung bei {breite} px läuft über: {masse}"
         screenshot(f"meine-entschaedigung-{breite}")
     problems.assert_clean("Meine Entschädigung")
+
+
+def test_angabe_einreichen_und_uebernehmen(
+    page: Any,
+    live_server: Any,
+    entschaedigung: dict[str, str],
+    screenshot: Any,
+    problems: BrowserProblems,
+) -> None:
+    from apps.accounts.models import User
+    from apps.session.models import SessionEntschaedigungsregel, SessionPerson, SessionTenant
+
+    tenant = SessionTenant.objects.get(slug=MANDANT)
+    konto = User.objects.create_user(email="mandat@example.org", password=PASSWORT, email_verified=True)
+    SessionPerson.objects.create(tenant=tenant, given_name="Marta", family_name="Mandat", account=konto)
+    heute = timezone.localdate()
+    for art, betrag in (("fahrtkosten_km", "0.38"), ("auslage", "0")):
+        SessionEntschaedigungsregel.objects.create(
+            tenant=tenant, art=art, betrag=Decimal(betrag), gueltig_ab=heute - timedelta(days=60)
+        )
+
+    login_via_form(page, live_server.url, "mandat@example.org", PASSWORT)
+    page.get_by_role("link", name="Angaben einreichen").click()
+    wait_for_bundle(page)
+    # Die Art bestimmt das Feld: erst Kilometer, bei einer Auslage der Betrag
+    expect(page.get_by_test_id("angabe-km")).to_be_visible()
+    page.get_by_label("Art").select_option("auslage")
+    expect(page.get_by_test_id("angabe-km")).to_be_hidden()
+    page.get_by_label("Tag", exact=False).last.fill(heute.isoformat())
+    page.get_by_label("Betrag laut Beleg").fill("18,90")
+    page.get_by_label("Beschreibung").fill("Kopien für die Bürgersprechstunde")
+    page.locator("#angabe-upload").set_input_files(
+        {"name": "quittung.pdf", "mimeType": "application/pdf", "buffer": b"%PDF-1.4\n%%EOF\n"}
+    )
+    for breite in BREITEN:
+        page.set_viewport_size({"width": breite, "height": 900})
+        masse = page.evaluate(UEBERLAUF)
+        assert masse["scroll"] <= masse["breite"] + 1, f"Angaben einreichen bei {breite} px läuft über: {masse}"
+        screenshot(f"angaben-einreichen-{breite}")
+    page.get_by_role("button", name="Einreichen", exact=True).click()
+    expect(page.get_by_test_id("eigene-angabe")).to_contain_text("Kopien für die Bürgersprechstunde")
+
+    page.context.clear_cookies()
+    login_via_form(page, live_server.url, DEMO_USERS["verwaltung"]["email"], PASSWORT)
+    for breite in BREITEN:
+        page.set_viewport_size({"width": breite, "height": 900})
+        page.goto(f"{live_server.url}{_adresse('allowance_claims')}")
+        wait_for_bundle(page)
+        masse = page.evaluate(UEBERLAUF)
+        assert masse["scroll"] <= masse["breite"] + 1, f"Eingereichte Angaben bei {breite} px läuft über: {masse}"
+        screenshot(f"eingereichte-angaben-{breite}")
+    page.get_by_role("button", name="Übernehmen", exact=True).click()
+    expect(page.get_by_test_id("angaben-entschieden")).to_contain_text("18,90 €")
+    problems.assert_clean("Angaben einreichen")
