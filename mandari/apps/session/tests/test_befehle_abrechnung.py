@@ -248,7 +248,7 @@ class TestOberflaeche:
         offen = SessionAllowance.objects.get(
             attendance__person__in=filtern(SessionPerson.objects, family_name="Buchfink")
         )
-        assert (bezahlt.status, bezahlt.export_reference) == ("paid", referenz)
+        assert (bezahlt.status, bezahlt.export_reference) == ("transferred", referenz)
         assert (offen.status, offen.export_reference) == ("approved", "")
         export = _eintrag(kasse.tenant, "download").changes
         assert export["sitzungsgeld_export"]["referenz"] == referenz
@@ -360,7 +360,7 @@ class TestOberflaeche:
         assert "Monatspauschale" in antwort.content.decode()
         assert meldungen == [
             "Ohne IBAN übersprungen: P Buchfink",
-            f"SEPA-Datei {referenz} erstellt (1 Überweisungen) — Posten als ausgezahlt markiert.",
+            f"SEPA-Datei {referenz} erstellt (1 Überweisungen) — Posten gelten als übergeben, bis die Zahlung bestätigt ist.",
         ]
         assert _eintrag(kasse.tenant, "download").changes["referenz"] == referenz
 
@@ -370,7 +370,7 @@ class TestOberflaeche:
         bezahlt = SessionMonthlyAllowance.objects.get(person__in=filtern(SessionPerson.objects, family_name="Amsel"))
         _, meldungen = _formular(pruefung, kasse.tenant, "monthly_cancel", {"allowance_id": str(bezahlt.pk), **monat()})
         assert meldungen == [a.POSTEN_NICHT_STORNIERBAR]
-        assert SessionMonthlyAllowance.objects.get(pk=bezahlt.pk).status == "paid"
+        assert SessionMonthlyAllowance.objects.get(pk=bezahlt.pk).status == "transferred"
 
 
 # =============================================================================
@@ -436,7 +436,7 @@ class TestSchnittstelle:
         offen = SessionAllowance.objects.get(attendance__person=buchfink)
         assert api(pruefung, kasse.tenant, a.STORNIEREN, {"allowance": str(offen.pk)}).status_code == 201
         assert SessionAllowance.objects.get(pk=offen.pk).status == "cancelled"
-        bezahlt = SessionAllowance.objects.get(status="paid")
+        bezahlt = SessionAllowance.objects.get(status="transferred")
         abgelehnt = api(pruefung, kasse.tenant, a.STORNIEREN, {"allowance": str(bezahlt.pk)})
         assert abgelehnt.status_code == 409 and abgelehnt.json()["detail"] == a.POSITION_NICHT_STORNIERBAR
 
@@ -458,7 +458,7 @@ class TestSchnittstelle:
         assert export.status_code == 201
         assert export.json()["data"]["referenz"] == f"SG-{heute().year}-0001"
         posten = SessionMonthlyAllowance.objects.get()
-        assert (posten.status, posten.export_reference) == ("paid", f"SG-{heute().year}-0001")
+        assert (posten.status, posten.export_reference) == ("transferred", f"SG-{heute().year}-0001")
         # Die Lesefunktion baut dieselbe Datei aus den gekennzeichneten Posten
         datei = allowance_service.exported_sepa_xml(kasse.tenant, posten.export_reference, kind="pauschale")
         assert IBAN in datei.decode() and "Monatspauschale" in datei.decode()
@@ -609,5 +609,5 @@ def test_ohne_schalter_keine_ereignisse(kasse: Kasse, settings: Any) -> None:
     api(kasse.lauf[0], kasse.tenant, a.LAUF, kasse.inhalt)
     api(kasse.pruefung[0], kasse.tenant, a.GENEHMIGEN, kasse.inhalt)
     api(kasse.pruefung[0], kasse.tenant, a.SEPA_EXPORT, kasse.inhalt)
-    assert SessionAllowance.objects.get().status == "paid"
+    assert SessionAllowance.objects.get().status == "transferred"
     assert not Event.objects.filter(type__in=(a.GENEHMIGT, a.EXPORTIERT)).exists()

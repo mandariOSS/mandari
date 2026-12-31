@@ -125,6 +125,7 @@ class MonthlyAllowanceView(SessionViewMixin, TemplateView):
                 "allowances": allowances,
                 "sum_pending": sum((a.amount for a in allowances if a.status == "pending"), Decimal("0.00")),
                 "sum_approved": sum((a.amount for a in allowances if a.status == "approved"), Decimal("0.00")),
+                "sum_transferred": sum((a.amount for a in allowances if a.status == "transferred"), Decimal("0.00")),
                 "sum_paid": sum((a.amount for a in allowances if a.status == "paid"), Decimal("0.00")),
                 "open_statuses": allowance_service.OPEN_STATUSES,
                 "persons": sortiert(  # Namen verschlüsselt (#1696)
@@ -369,7 +370,7 @@ class MonthlyCsvExportView(SessionViewMixin, View):
 
 class MonthlySepaExportView(SessionViewMixin, View):
     """
-    SEPA-Export der GENEHMIGTEN Monats-Pauschalen; markiert als ausgezahlt.
+    SEPA-Export der GENEHMIGTEN Monats-Pauschalen; sie gelten als übergeben, bis die Zahlung bestätigt ist.
 
     Atomar und unter Sperre, Referenz aus dem gemeinsamen Zähler mit dem Sitzungsgeld, Verwendungszweck
     „Monatspauschale“ (``allowance_service.export_sepa``, Issue #428).
@@ -383,7 +384,7 @@ class MonthlySepaExportView(SessionViewMixin, View):
         if period is None:
             return _invalid_period(self, request)
         back = redirect(_period_url(self, period))
-        # Der Befehl prüft das Auftraggeberkonto und kennzeichnet nur Posten von Personen MIT IBAN als ausgezahlt
+        # Der Befehl prüft das Auftraggeberkonto und kennzeichnet nur Posten von Personen MIT IBAN als übergeben
         ergebnis = ausfuehren(request, abrechnung.MONAT_SEPA_EXPORT, _month_body(period))
         if ergebnis.quittung is None:
             messages.error(request, ergebnis.meldung)
@@ -404,8 +405,8 @@ class MonthlySepaExportView(SessionViewMixin, View):
             messages.warning(request, "Ohne IBAN übersprungen: " + ", ".join(skipped))
         messages.success(
             request,
-            f"SEPA-Datei {reference} erstellt ({export['transaktionen']} Überweisungen) — Posten als ausgezahlt "
-            "markiert.",
+            f"SEPA-Datei {reference} erstellt ({export['transaktionen']} Überweisungen) — Posten gelten als "
+            "übergeben, bis die Zahlung bestätigt ist.",
         )
         xml = allowance_service.exported_sepa_xml(self.session_tenant, reference, kind=allowance_service.KIND_MONTHLY)
         response = HttpResponse(xml, content_type="application/xml")

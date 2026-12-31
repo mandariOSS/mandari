@@ -28,7 +28,7 @@ import copy
 import io
 import logging
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
@@ -757,6 +757,36 @@ def bank_account(person: Any) -> tuple[str, str, str]:
     )
 
 
+def _referenz_loesen(position: Any) -> list[str]:
+    """Rückläufer von seiner Datei bzw. seinem Zahlungsauftrag lösen; die geänderten Felder zum Speichern."""
+    position.export_reference = ""
+    position.export_date = None
+    felder = ["export_reference", "export_date"]
+    if hasattr(position, "zahlungsauftrag_id"):
+        position.zahlungsauftrag = None
+        felder.append("zahlungsauftrag")
+    return felder
+
+
+def zurueck_in_die_genehmigung(positionen: Iterable[Any], von: Any) -> int:
+    """
+    Rückläufer ohne neues Konto noch einmal auszahlen (Issue #593): zurück auf „ausstehend“, ohne Referenz. Sie brauchen
+    eine neue Genehmigung; ``von`` gilt als die Person, die sie festgesetzt hat, und genehmigt sie nicht selbst.
+    """
+    anzahl = 0
+    for position in positionen:
+        felder = _referenz_loesen(position)
+        position.status = "pending"
+        position.approved_by = None
+        position.approved_at = None
+        if von is not None:
+            position.created_by = von
+            felder.append("created_by")
+        position.save(update_fields=[*felder, "status", "approved_by", "approved_at", "updated_at"])
+        anzahl += 1
+    return anzahl
+
+
 def reset_approvals_after_account_change(
     person: Any, changed_by: Any = None, *, payee: str = "person", nur_posten: bool = False
 ) -> int:
@@ -769,8 +799,8 @@ def reset_approvals_after_account_change(
     deshalb zurück auf „ausstehend“ und brauchen eine neue Genehmigung. ``changed_by`` gilt danach als die Person,
     die die Auszahlung festgesetzt hat: Wer das Konto geändert hat, genehmigt sie nicht selbst (wie beim
     Wiederaufleben einer Position im Abrechnungslauf). Ausstehende, stornierte, exportierte und ausgezahlte
-    Positionen bleiben unverändert. Rückläufer aus dem Finanzverfahren (Issue #593) gehen ebenfalls zurück in die
-    Genehmigung, ohne ihre bisherige Referenz: Erst mit dem neuen Konto lassen sie sich wieder auszahlen.
+    Positionen bleiben unverändert. Rückläufer (Issue #593) gehen ebenfalls zurück in die Genehmigung, ohne ihre
+    bisherige Referenz: Mit dem neuen Konto lassen sie sich wieder auszahlen.
 
     Gleichzeitige Genehmigung: Zuerst werden die ausstehenden Positionen gesperrt (nicht geändert), danach die
     genehmigten zurückgesetzt. Eine Genehmigung, die schon läuft, ist dann festgeschrieben und wird zurückgesetzt;
@@ -802,7 +832,9 @@ def reset_approvals_after_account_change(
     )
     if payee == "person" and not nur_posten:
         querysets += (
-            SessionMonthlyAllowance.objects.filter(person=person, status="approved", export_reference=""),
+            SessionMonthlyAllowance.objects.filter(
+                Q(status="approved", export_reference="") | Q(status="returned"), person=person
+            ),
             SessionDeviceGrant.objects.filter(person=person, status="approved"),
         )
         ausstehend += (SessionMonthlyAllowance.objects.filter(person=person, status="pending", export_reference=""),)
@@ -819,11 +851,8 @@ def reset_approvals_after_account_change(
                 # Wer den Zuschuss bisher erfasst hatte, steht nach dem Wechsel nur noch im Audit-Eintrag unten
                 recorded_by = position.created_by if is_grant and changed_by is not None else None
                 felder = list(update_fields)
-                if getattr(position, "status", "") == "returned":
-                    position.export_reference = ""
-                    position.export_date = None
-                    position.zahlungsauftrag = None
-                    felder += ["export_reference", "export_date", "zahlungsauftrag"]
+                if position.status == "returned":
+                    felder += _referenz_loesen(position)
                 position.status = "pending"
                 position.approved_by = None
                 position.approved_at = None
@@ -1040,34 +1069,11 @@ def _purpose(kind: str, entry: dict[str, Any], reference: str) -> str:
     return f"Entschaedigung {entry['count']} Posten {reference}".strip()
 
 
-def build_sepa_xml(
-    tenant: Any,
-    allowances: Iterable[Any],
-    *,
-    debtor_name: str,
-    debtor_iban: str,
-    debtor_bic: str = "",
-    reference: str = "",
-    execution_date: date | None = None,
-    kind: str = KIND_SESSION,
-) -> tuple[bytes, int, Decimal, list[str]]:
+def je_empfaenger(allowances: Iterable[Any]) -> list[dict[str, Any]]:
     """
-    SEPA-pain.001.001.03-Überweisungsdatei (Issue #38).
-
-    Je Empfänger eine Sammel-Transaktion (Summe seiner Positionen): die Person, bei Posten an den Arbeitgeber dessen
-    Konto (Issue #152). Empfänger ohne hinterlegte IBAN werden übersprungen und namentlich zurückgemeldet.
-    ``kind`` bestimmt den Verwendungszweck (Sitzungsgeld oder Monatspauschale).
-
-    Returns:
-        Tuple (xml_bytes, transaction_count, total (Decimal), skipped_names)
+    Posten je Zahlungsempfänger (Person oder deren Arbeitgeber) zusammengefasst, in der Reihenfolge ihrer ersten
+    Position: eine Überweisung der SEPA-Datei je Eintrag.
     """
-    execution_date = execution_date or timezone.localdate()
-
-    # Je Empfänger summieren (Bankdaten über die verschlüsselten Accessoren)
-    allowances = list(allowances)
-    profiles = profiles_for(
-        _person_of(a).pk for a in allowances if getattr(a, "zahlungsempfaenger", "person") == "arbeitgeber"
-    )
     per_payee: dict[Any, dict[str, Any]] = {}
     for allowance in allowances:
         person = _person_of(allowance)
@@ -1089,10 +1095,43 @@ def build_sepa_xml(
         entry["kinds"].add(getattr(allowance, "kind", KIND_SESSION))
         if getattr(allowance, "period", None) is not None:
             entry["periods"].add(allowance.period)
+    return list(per_payee.values())
 
+
+def build_sepa_xml(
+    tenant: Any,
+    allowances: Iterable[Any],
+    *,
+    debtor_name: str,
+    debtor_iban: str,
+    debtor_bic: str = "",
+    reference: str = "",
+    execution_date: date | None = None,
+    kind: str = KIND_SESSION,
+    nummern: Mapping[tuple[Any, str], int] | None = None,
+) -> tuple[bytes, int, Decimal, list[str]]:
+    """
+    SEPA-pain.001.001.03-Überweisungsdatei (Issue #38).
+
+    Je Empfänger eine Sammel-Transaktion (Summe seiner Positionen): die Person, bei Posten an den Arbeitgeber dessen
+    Konto (Issue #152). Empfänger ohne hinterlegte IBAN werden übersprungen und namentlich zurückgemeldet.
+    ``kind`` bestimmt den Verwendungszweck (Sitzungsgeld oder Monatspauschale). ``nummern`` nennt je Person und
+    Zahlungsempfänger die Nummer der gespeicherten Überweisung (Ende-zu-Ende-Kennung, Issue #593); ohne sie zählt die
+    Reihenfolge in der Datei.
+
+    Returns:
+        Tuple (xml_bytes, transaction_count, total (Decimal), skipped_names)
+    """
+    execution_date = execution_date or timezone.localdate()
+
+    # Je Empfänger summieren (Bankdaten über die verschlüsselten Accessoren)
+    allowances = list(allowances)
+    profiles = profiles_for(
+        _person_of(a).pk for a in allowances if getattr(a, "zahlungsempfaenger", "person") == "arbeitgeber"
+    )
     transactions: list[dict[str, Any]] = []
     skipped: list[str] = []
-    for entry in per_payee.values():
+    for entry in je_empfaenger(allowances):
         holder, iban, bic = payee_account(entry["first"], profiles)
         iban = re.sub(r"\s+", "", iban)
         if not iban:
@@ -1105,6 +1144,7 @@ def build_sepa_xml(
                 "bic": re.sub(r"\s+", "", bic).upper(),
                 "amount": entry["amount"],
                 "purpose": _purpose(kind, entry, reference),
+                "number": (nummern or {}).get((entry["person"].pk, entry["payee"]), len(transactions) + 1),
             }
         )
 
@@ -1149,10 +1189,10 @@ def build_sepa_xml(
         SubElement(othr, "Id").text = "NOTPROVIDED"
     SubElement(pmt, "ChrgBr").text = "SLEV"
 
-    for index, txn in enumerate(transactions, start=1):
+    for txn in transactions:
         cdt = SubElement(pmt, "CdtTrfTxInf")
         pmt_id = SubElement(cdt, "PmtId")
-        SubElement(pmt_id, "EndToEndId").text = _sepa_text(f"{msg_id}-{index:04d}", 35)
+        SubElement(pmt_id, "EndToEndId").text = _sepa_text(f"{msg_id}-{txn['number']:04d}", 35)
         amt = SubElement(cdt, "Amt")
         instd = SubElement(amt, "InstdAmt", {"Ccy": "EUR"})
         instd.text = f"{txn['amount']:.2f}"
@@ -1172,18 +1212,20 @@ def build_sepa_xml(
     return xml_bytes, len(transactions), total, skipped
 
 
-def mark_exported(allowances, reference, *, mark_paid=True) -> int:
-    """Positionen als exportiert (und ausgezahlt) markieren."""
+def mark_exported(allowances: Iterable[Any], reference: str) -> int:
+    """
+    Positionen oder Monatspauschalen nach dem Export kennzeichnen: genehmigte gelten als „übergeben“. „Ausgezahlt“
+    heißen sie erst, wenn die Zahlung bestätigt ist (Kontoauszug oder von Hand, Issue #593).
+    """
     now = timezone.now()
     count = 0
     for allowance in allowances:
         allowance.export_reference = reference
         allowance.export_date = now
         update_fields = ["export_reference", "export_date", "updated_at"]
-        if mark_paid and allowance.status == "approved":
-            allowance.status = "paid"
-            allowance.paid_at = now
-            update_fields += ["status", "paid_at"]
+        if allowance.status == "approved":
+            allowance.status = "transferred"
+            update_fields.append("status")
         allowance.save(update_fields=update_fields)
         count += 1
     return count
@@ -1228,7 +1270,12 @@ def export_sepa(
 
     Ohne überweisbare Position (niemand mit IBAN) wird nichts gekennzeichnet und keine Referenz
     verbraucht; ``skipped`` nennt dann die Personen.
+
+    Je Überweisung entsteht eine ``SessionUeberweisung`` (Issue #593): An ihrer Kennung erkennt der Kontoauszug, was
+    ausgeführt wurde und was zurückkam.
     """
+    from . import ueberweisung_service
+
     with transaction.atomic():
         positions = list(allowances.select_for_update(of=("self",)).filter(status="approved", export_reference=""))
         if not positions:
@@ -1252,8 +1299,8 @@ def export_sepa(
             reference=reference,
             kind=kind,
         )
-        mark = mark_monthly_exported if kind == KIND_MONTHLY else mark_exported
-        exported = mark(exportable, reference, mark_paid=True)
+        exported = mark_exported(exportable, reference)
+        ueberweisung_service.anlegen(tenant, reference, kind=kind)
     return SepaExport(
         reference=reference,
         xml=xml_bytes,
@@ -1300,8 +1347,10 @@ def exported_sepa_xml(tenant: Any, reference: str, *, kind: str) -> bytes:
     Positionen unter Sperre mit der Referenz und quittiert sie; die View baut die Datei danach aus genau diesen
     Positionen mit :func:`build_sepa_xml`, mit dem Auftraggeberkonto des Mandanten und den Konten der Personen. In
     der Datei stehen dieselben Überweisungen wie beim Export: Gekennzeichnet sind nur Positionen von Personen mit
-    IBAN.
+    IBAN. Die Ende-zu-Ende-Kennungen kommen aus den gespeicherten Überweisungen.
     """
+    from . import ueberweisung_service
+
     debtor = debtor_settings(tenant)
     xml_bytes, _, _, _ = build_sepa_xml(
         tenant,
@@ -1311,6 +1360,7 @@ def exported_sepa_xml(tenant: Any, reference: str, *, kind: str) -> bytes:
         debtor_bic=debtor.get("debtor_bic", ""),
         reference=reference,
         kind=kind,
+        nummern=ueberweisung_service.nummern(tenant, reference),
     )
     return xml_bytes
 
@@ -1650,19 +1700,3 @@ def period_monthly_allowances(tenant: Any, period: date) -> QuerySet[Any]:
 def monthly_csv_export_allowances(tenant: Any, period: date) -> list[Any]:
     """Posten der CSV-Datei der Monatspauschalen (ohne stornierte; Lesefunktion wie :func:`csv_export_allowances`)."""
     return list(period_monthly_allowances(tenant, period).exclude(status="cancelled"))
-
-
-def mark_monthly_exported(allowances, reference, *, mark_paid=True) -> int:
-    """Monats-Pauschalen nach dem Export als ausgezahlt kennzeichnen."""
-    count = 0
-    now = timezone.now()
-    for allowance in allowances:
-        allowance.export_reference = reference
-        allowance.export_date = now
-        # Wie beim Sitzungsgeld: „ausgezahlt“ nur aus „genehmigt“
-        if mark_paid and allowance.status == "approved":
-            allowance.status = "paid"
-            allowance.paid_at = now
-        allowance.save(update_fields=["export_reference", "export_date", "status", "paid_at", "updated_at"])
-        count += 1
-    return count

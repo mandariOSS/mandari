@@ -370,6 +370,10 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "session.payment_order.confirm_payment": (COMMAND, "apps.session", frozenset({PB})),
     "session.payment_order.reject": (COMMAND, "apps.session", frozenset({PB})),
     "session.payment_order.report_return": (COMMAND, "apps.session", frozenset({PB})),
+    "session.payment.import_statement": (COMMAND, "apps.session", frozenset({PB})),
+    "session.payment.confirm": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.payment.report_return": (COMMAND, "apps.session", frozenset({PB})),
+    "session.payment.reissue": (COMMAND, "apps.session", frozenset({PB})),
     "session.allowance.export_sepa": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.allowance.export_csv": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.allowance.export_year_csv": (COMMAND, "apps.session", frozenset({INTERN})),
@@ -1594,6 +1598,8 @@ MUSTER: dict[str, int] = {
     "^[0-9a-f]{64}$": 64,  # SHA-256
     "^SG-[0-9]{4}-[0-9]{4,6}$": 14,  # Eingangsnummer
     "^SG-[0-9]{4}-[0-9]{4,8}$": 16,  # Referenz eines Zahlungsauftrags (session.payment.ordered, Issue #593)
+    "^SG-[0-9]{4}-[0-9]{4,8}-[0-9]{4,8}$": 25,  # Kennung einer Überweisung im Kontoauszug (Issue #593)
+    "^[0-9]{1,10}[.][0-9]{2}$": 13,  # Betrag einer Buchung aus dem Kontoauszug (Issue #593)
     "^[0-9A-Za-z][0-9A-Za-z/_.-]{0,39}$": 40,  # Belegnummer im Finanzverfahren (Issue #593)
     "^[0-9A-Za-z]{0,10}$": 10,  # Sachkonto oder Kostenstelle im Finanzverfahren (Issue #593)
     "^[0-9A-Za-z]{0,4}$": 4,  # Buchungskreis (Issue #593)

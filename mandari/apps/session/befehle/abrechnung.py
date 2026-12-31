@@ -165,7 +165,8 @@ def stornieren(kontext: Kontext) -> HandlerResult:
 @befehl(SEPA_EXPORT, recht=RECHT)
 def sepa_export(kontext: Kontext) -> HandlerResult:
     """
-    Genehmigte Positionen des Zeitraums als SEPA-Überweisungen exportieren und als ausgezahlt kennzeichnen.
+    Genehmigte Positionen des Zeitraums als SEPA-Überweisungen exportieren und als übergeben kennzeichnen (ausgezahlt
+    erst nach der Bestätigung, ``befehle.auszahlung``).
 
     Ohne gültiges Auftraggeberkonto 409. Vorher werden Positionen ohne Grundlage storniert: Was abgesagt oder nicht
     mehr anrechenbar ist, wird nicht überwiesen. Die Datei baut die View aus der Referenz der Quittung.
@@ -271,7 +272,7 @@ def monat_stornieren(kontext: Kontext) -> HandlerResult:
 
 @befehl(MONAT_SEPA_EXPORT, recht=RECHT)
 def monat_sepa_export(kontext: Kontext) -> HandlerResult:
-    """Genehmigte Posten des Monats als SEPA-Überweisungen exportieren und als ausgezahlt kennzeichnen."""
+    """Genehmigte Posten des Monats als SEPA-Überweisungen exportieren und als übergeben kennzeichnen."""
     monat = _monat(kontext)
     konto = _auftraggeberkonto(kontext)
     auswahl = allowance_service.period_monthly_allowances(kontext.tenant, monat)

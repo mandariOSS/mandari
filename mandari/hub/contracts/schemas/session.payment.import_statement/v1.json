@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.payment.import_statement:v1",
+  "title": "Kontoauszug zu SEPA-Dateien übernehmen",
+  "description": "Die Kasse übernimmt die Buchungen eines Kontoauszugs (camt.053) zu den SEPA-Dateien von Sitzungsgeld und Monatspauschalen. Eine Belastung bestätigt die Überweisung als ausgezahlt, eine Gutschrift setzt sie und ihre Posten auf Rückläufer. Je Buchung steht entweder die Kennung der Überweisung (end_to_end_id) oder, wenn die Bank die Datei in einer Summe bucht, deren Referenz (reference). Der Betrag muss passen, sonst ändert sich nichts und die Quittung nennt die Kennung unter abweichend; unbekannte Kennungen stehen unter unbekannt. Wiederholt ändert der Befehl nichts. Es gehören nur Buchungen zu eigenen Dateien hinein, keine Namen und keine Bankverbindungen; der Kontoauszug selbst wird nicht gespeichert. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "bookings"
+  ],
+  "properties": {
+    "bookings": {
+      "title": "Buchungen",
+      "description": "Buchungen zu den eigenen Dateien, in beliebiger Reihenfolge.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 10000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "booked_on",
+          "amount",
+          "direction"
+        ],
+        "properties": {
+          "booked_on": {
+            "title": "Buchungstag",
+            "description": "Tag der Buchung auf dem Konto der Kommune.",
+            "type": "string",
+            "format": "date"
+          },
+          "amount": {
+            "title": "Betrag",
+            "description": "Gebuchter Betrag in Euro, immer positiv.",
+            "type": "string",
+            "pattern": "^[0-9]{1,10}[.][0-9]{2}$"
+          },
+          "direction": {
+            "title": "Richtung",
+            "description": "debit: Belastung, die Zahlung ist ausgeführt; credit: Gutschrift, die Zahlung kam zurück.",
+            "type": "string",
+            "enum": [
+              "debit",
+              "credit"
+            ]
+          },
+          "end_to_end_id": {
+            "title": "Ende-zu-Ende-Kennung",
+            "description": "Kennung der Überweisung aus der SEPA-Datei, z. B. SG-2026-0004-0001.",
+            "type": "string",
+            "pattern": "^SG-[0-9]{4}-[0-9]{4,8}-[0-9]{4,8}$"
+          },
+          "reference": {
+            "title": "Referenz",
+            "description": "Referenz der SEPA-Datei, z. B. SG-2026-0004.",
+            "type": "string",
+            "pattern": "^SG-[0-9]{4}-[0-9]{4,8}$"
+          },
+          "code": {
+            "title": "Grund",
+            "description": "Grund des Rückläufers nach den Rückgabegründen im SEPA-Verfahren; ohne Angabe sonstiger_grund.",
+            "type": "string",
+            "enum": [
+              "konto_aufgeloest",
+              "konto_ungueltig",
+              "konto_gesperrt",
+              "empfaenger_verstorben",
+              "sonstiger_grund"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "bookings": [
+        {
+          "booked_on": "2026-12-03",
+          "amount": "75.00",
+          "direction": "debit",
+          "end_to_end_id": "SG-2026-0004-0001"
+        },
+        {
+          "booked_on": "2026-12-07",
+          "amount": "75.00",
+          "direction": "credit",
+          "end_to_end_id": "SG-2026-0004-0001",
+          "code": "konto_aufgeloest"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.payment.report_return:v1",
+  "title": "Rückläufer einer Überweisung erfassen",
+  "description": "Eine Überweisung aus einer SEPA-Datei kam zurück: Sie und ihre Posten stehen auf Rückläufer. Ändert die Verwaltung danach das Konto der Person, gehen die Posten zurück in die Genehmigung; ohne neues Konto geht das mit session.payment.reissue. Schon erfasst: 409. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "transfer",
+    "returned_on",
+    "code"
+  ],
+  "properties": {
+    "transfer": {
+      "title": "Überweisung",
+      "description": "Kennung der Überweisung.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "returned_on": {
+      "title": "Zurückgekommen am",
+      "description": "Tag der Gutschrift, nicht in der Zukunft.",
+      "type": "string",
+      "format": "date"
+    },
+    "code": {
+      "title": "Grund",
+      "description": "Grund nach den Rückgabegründen im SEPA-Verfahren (Liste: apps.session.models.RUECKLAEUFERCODES).",
+      "type": "string",
+      "enum": [
+        "konto_aufgeloest",
+        "konto_ungueltig",
+        "konto_gesperrt",
+        "empfaenger_verstorben",
+        "sonstiger_grund"
+      ]
+    }
+  },
+  "examples": [
+    {
+      "transfer": "5d6e7f8a-9b0c-4d1e-8f2a-3b4c5d6e7f8a",
+      "returned_on": "2026-12-07",
+      "code": "konto_aufgeloest"
+    }
+  ]
+}
