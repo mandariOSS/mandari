@@ -53,6 +53,7 @@ views/entschaedigung.FraktionssitzungenView.
                             <c-form.field name="anmerkung" id="ablehnen-{{ sitzung.id }}" label="Begründung" placeholder="etwa keine Sitzung im Sinne der Satzung" maxlength="500" required dicht class="min-w-0 flex-1 basis-64" />
                             <c-ui.button type="submit" variant="secondary" size="sm">Ablehnen</c-ui.button>
                         </c-form.reihe>
+                        {% if sitzung.quelle == "work" %}<p class="mt-1 text-[0.8125rem] text-gray-600 dark:text-gray-400">Der Vorstand der Fraktion liest die Begründung in mandari Work.</p>{% endif %}
                         {% if sitzung.status == "anerkannt" %}<p class="mt-1 text-[0.8125rem] text-gray-600 dark:text-gray-400">Offene Posten dieser Sitzung werden storniert.</p>{% endif %}
                     </details>
                     {% endif %}

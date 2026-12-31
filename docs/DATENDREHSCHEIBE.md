@@ -1133,6 +1133,8 @@ Regeln:
 | `session.invitation.portal_agenda` | Session | Tagesordnung eines Versands als PDF in der Fassung, die der Person zusteht |
 | `session.person.names` | Session | Namen von Personen des Mandanten (benachrichtigte Stellvertretungen) |
 | `session.mandate.own` | Session | Verwaltungen, bei denen das Konto des Auslösers mit einer Person verknüpft ist, mit der Adresse von „Meine Entschädigung“ (Issue #152) |
+| `session.faction_meeting.report_state` | Session | nimmt die Verwaltung Fraktionssitzungen an, welche Fraktion und welche Konten kennt sie, wie steht die Meldung zu dieser Sitzung (Issue #152) |
+| `work.factionmeeting.confirmed_attendance` | Work | Tag, Zeiten und bestätigte Anwesende einer Fraktionssitzung als Konten, ohne Titel, Tagesordnung und Gäste (Issue #152) |
 | `session.api_token.lookup` | Session | Verwaltung und Stand eines Tokens zu einem Hash, zum Verbinden einer Organisation |
 | `session.application.feedback` | Session | Rückmeldestand eines Antrags für die einreichende Organisation (Form der Session-API v1) |
 | `session.application.paper_references` | Session | veröffentlichte Drucksachennummern zu Anträgen einer Organisation (Listen) |

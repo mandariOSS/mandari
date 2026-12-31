@@ -26,9 +26,11 @@ from apps.common.mandanten import fuer_organisation
 from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import ausfuehren, protokoll, tagesordnung
 from apps.work.befehle import fraktionssitzungen as fs
+from apps.work.motions.verwaltung_lokal import verbundene_verwaltung
+from hub.commands import ausfuehren as ausfuehren_bei
 from hub.commands.problems import VALIDATION_KIND
 
-from .. import agenda, deletion, sitzung
+from .. import agenda, deletion, sitzung, sitzungsdienst
 from ..models import (
     FactionAgendaItem,
     FactionMeeting,
@@ -92,6 +94,7 @@ class FactionActionView(WorkViewMixin, View):
             "respond": self._respond,
             "add_attendee": self._add_attendee,
             "confirm_attendance": self._confirm_attendance,
+            "report_attendance": self._report_attendance,
             # Proposals
             "propose": self._propose,
             "accept_proposal": self._accept_proposal,
@@ -747,6 +750,23 @@ class FactionActionView(WorkViewMixin, View):
         if self.is_htmx:
             return HttpResponse(status=403 if _status(ergebnis) == 403 else 400)
         return self._redirect_detail(meeting)
+
+    def _report_attendance(self, request, meeting):
+        """Bestätigte Teilnahme an den Sitzungsdienst melden (Issue #152); Session führt den Befehl aus."""
+        verwaltung = verbundene_verwaltung(self.organization)
+        if verwaltung is None:
+            return self._rejected(request, meeting, sitzungsdienst.NICHT_VERBUNDEN, 400)
+        if not request.POST.getlist("teilnehmende"):
+            return self._rejected(request, meeting, sitzungsdienst.NIEMAND_GEWAEHLT, 400)
+        ergebnis = ausfuehren_bei(
+            request, sitzungsdienst.MELDEN, sitzungsdienst.inhalt(meeting, request.POST), mandant=verwaltung.mandant
+        )
+        if ergebnis.quittung is None:
+            return self._abgelehnt(request, meeting, ergebnis)
+        ohne = sitzungsdienst.namen(meeting, ergebnis.quittung.data.get("ohne_zuordnung", []))
+        if ohne:
+            messages.warning(request, f"Nicht gemeldet, weil der Sitzungsdienst kein Konto kennt: {', '.join(ohne)}.")
+        return self._refresh_or_redirect(request, meeting, f"Teilnahme an {verwaltung.name} gemeldet.")
 
     def _add_attendee(self, request, meeting):
         post = request.POST

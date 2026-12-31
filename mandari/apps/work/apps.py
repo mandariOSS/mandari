@@ -101,6 +101,9 @@ class WorkConfig(AppConfig):
 
             befehle_anmelden()
 
+            # Abfragen anderer Module an Work (Issue #152): Session prüft daran eine gemeldete Fraktionssitzung
+            from apps.work import auskunft  # noqa: F401 – der Import meldet die Abfragen an
+
             # Abfragen von Work in der gemeinsamen Schnittstelle (Issue #1591, Scope work:lesen)
             from apps.work.abfragen import BEREICH as ABFRAGEN
             from hub.api.openapi import register_area

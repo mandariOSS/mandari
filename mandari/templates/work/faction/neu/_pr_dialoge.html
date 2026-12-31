@@ -1,10 +1,12 @@
 {% comment %}
 Dialoge nach der Sitzung (Issue #1071, Schritt 3; Muster bestaetigenDialog, genehmigenDialog, Nachtrag):
 - „Anwesenheit bestätigen“: Liste der Anwesenden; Aktion confirm_attendance (Vorstand/Vorsitz, can_confirm_attendance).
+- „Teilnahme melden“ (Issue #152): Zeiten, Art und Personen prüfen, dann an den Sitzungsdienst; Aktion
+  report_attendance (meldung aus faction/sitzungsdienst.py, nur wenn die Verwaltung Fraktionssitzungen abrechnet).
 - „Protokoll direkt genehmigen“: Aktion approve_protocol (protocols.approve); nennt den eingestellten E-Mail-Versand.
 - „Nachtrag erfassen“: nach der Genehmigung, Aktion add_entry mit entry_type addendum (wie bisher in der Seitenleiste),
   wahlweise zu einem TOP. Ohne TOP gehört der Nachtrag wie im PDF zur internen Fassung.
-Kontext: meeting, org_slug, rechte, angaben, genehmigung, versand, darf_einstellungen, dok.
+Kontext: meeting, org_slug, rechte, angaben, meldung, genehmigung, versand, darf_einstellungen, dok.
 {% endcomment %}
 {% load befehle %}
 {% if rechte.bestaetigen %}
@@ -18,6 +20,49 @@ Kontext: meeting, org_slug, rechte, angaben, genehmigung, versand, darf_einstell
         <div class="wf-dialog-fuss">
             <button type="button" class="wf-knopf" data-close-modal>Abbrechen</button>
             <button type="submit" class="wf-knopf wf-haupt">Bestätigen</button>
+        </div>
+    </form>
+</c-ui.modal>
+{% endif %}
+
+{% if meldung.moeglich %}
+<c-ui.modal id="fs-melden" title="{% if meldung.offen %}Teilnahme melden{% else %}Meldung ändern{% endif %}" size="sm">
+    <form class="wf-dialog" method="post" action="{% url 'work:faction_action' org_slug=org_slug meeting_id=meeting.id %}" x-data="{ art: '{{ meldung.art }}' }">
+        {% csrf_token %}
+        {% idempotenzschluessel %}
+        <input type="hidden" name="action" value="report_attendance">
+        <p>{{ meldung.verwaltung }} bekommt Datum, Zeit und Namen, nichts aus Tagesordnung oder Protokoll.</p>
+        <div class="fs-melden-reihe">
+            <div><label class="fs-feldname" for="fs-melden-beginn">Beginn</label><input class="wf-eingabe" type="time" id="fs-melden-beginn" name="beginn" value="{{ meldung.beginn }}" required></div>
+            <div><label class="fs-feldname" for="fs-melden-ende">Ende</label><input class="wf-eingabe" type="time" id="fs-melden-ende" name="ende" value="{{ meldung.ende }}" required></div>
+            <div><label class="fs-feldname" for="fs-melden-art">Art</label><select class="wf-auswahl" id="fs-melden-art" name="art" x-model="art">{% for wert, text in meldung.arten %}<option value="{{ wert }}"{% if wert == meldung.art %} selected{% endif %}>{{ text }}</option>{% endfor %}</select></div>
+        </div>
+        <div x-show="art === 'arbeitskreis'"{% if meldung.art != "arbeitskreis" %} x-cloak{% endif %}>
+            <label class="fs-feldname" for="fs-melden-bezeichnung">Name des Arbeitskreises</label>
+            <input class="wf-eingabe" type="text" id="fs-melden-bezeichnung" name="bezeichnung" value="{{ meldung.bezeichnung }}" maxlength="200">
+        </div>
+        {% if meldung.fraktionen|length > 1 %}
+        <label class="fs-feldname" for="fs-melden-fraktion">Fraktion oder Gruppe</label>
+        <select class="wf-auswahl" id="fs-melden-fraktion" name="faction" required>{% for fraktion in meldung.fraktionen %}<option value="{{ fraktion.id }}"{% if fraktion.id == meldung.fraktion %} selected{% endif %}>{{ fraktion.name }}</option>{% endfor %}</select>
+        {% endif %}
+        <fieldset class="fs-melden-personen">
+            <legend class="fs-feldname">Anwesend</legend>
+            {% for person in meldung.personen %}{% if person.zugeordnet %}
+            <label><input type="checkbox" name="teilnehmende" value="{{ person.konto }}"{% if person.gewaehlt %} checked{% endif %}>{{ person.name }}</label>
+            {% endif %}{% endfor %}
+        </fieldset>
+        <details class="fs-melden-zeiten"{% if meldung.mit_zeiten %} open{% endif %}>
+            <summary>Später gekommen oder früher gegangen</summary>
+            {% for person in meldung.personen %}{% if person.zugeordnet %}
+            <div><span>{{ person.name }}</span><input class="wf-eingabe" type="time" name="ankunft-{{ person.konto }}" value="{{ person.ankunft }}" aria-label="{{ person.name }}: gekommen um"><input class="wf-eingabe" type="time" name="abgang-{{ person.konto }}" value="{{ person.abgang }}" aria-label="{{ person.name }}: gegangen um"></div>
+            {% endif %}{% endfor %}
+        </details>
+        {% if meldung.ohne_zuordnung %}
+        <p class="fs-meta">Nicht dabei, weil der Sitzungsdienst zu ihnen kein Mandatskonto kennt: {% for person in meldung.ohne_zuordnung %}{{ person.name }}{% if not forloop.last %}, {% endif %}{% endfor %}.</p>
+        {% endif %}
+        <div class="wf-dialog-fuss">
+            <button type="button" class="wf-knopf" data-close-modal>Abbrechen</button>
+            <button type="submit" class="wf-knopf wf-haupt">{% if meldung.offen %}Melden{% else %}Änderung melden{% endif %}</button>
         </div>
     </form>
 </c-ui.modal>

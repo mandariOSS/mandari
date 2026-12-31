@@ -17,7 +17,7 @@ from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 
-from .. import protokoll, sitzung
+from .. import protokoll, sitzung, sitzungsdienst
 from ..models import FactionMeeting
 from . import _helpers
 from .vorbereiten import _detail_config
@@ -87,13 +87,15 @@ def seiten_kontext(view: Any, meeting: FactionMeeting, request: HttpRequest) -> 
     a: protokoll.Angaben = kontext["angaben"]
     v = protokoll.versand(meeting)
     tag = timezone.localtime(meeting.start).date()
+    meldung = sitzungsdienst.meldung(meeting, membership)
     kontext.update(
         {
             "detail_config": _detail_config(meeting),
             "sitzung_urls": _sitzung_urls(meeting),
             "versand": v,
             "stufen": protokoll.stufen(meeting, len(d.tops) + d.gesperrt, g),
-            "info": protokoll.info(meeting, r, g, v, alt=d.alt),
+            "info": protokoll.info(meeting, r, g, v, alt=d.alt, melden=meldung is not None and meldung.offen),
+            "meldung": meldung,
             "schritte": protokoll.schritte(meeting, a, g, v, genehmigen=r.genehmigen)
             if meeting.status == "completed"
             else [],

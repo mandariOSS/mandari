@@ -93,11 +93,26 @@ def portal_person_ids(tenant: SessionTenant) -> set[Any]:
 
     Grundlage für den Zustellweg „Portal“: Ohne Portalzugang fällt die Ladung auf E-Mail zurück.
     """
+    return set(personen_mit_konto(tenant, _verbundene_organisationen(tenant)))
+
+
+def ist_verbunden(tenant: SessionTenant, organization_id: Any) -> bool:
+    """Ist die Organisation in dieser Installation aktiv und mit gültigem Token mit der Verwaltung verbunden?"""
+    return str(organization_id) in {str(kennung) for kennung in _verbundene_organisationen(tenant)}
+
+
+def personen_mit_konto(tenant: SessionTenant, organization_ids: list[Any]) -> dict[Any, Any]:
+    """
+    Personen des Mandanten (Kennung) mit dem Konto, das zu ihnen gehört, für die Mitglieder dieser Organisationen.
+
+    Dieselbe Zuordnung wie :func:`person_for_user_in_tenant`, für alle auf einmal: verknüpftes Konto, sonst die
+    bestätigte Adresse, wenn sie im Mandanten nur eine Person ohne eigenes Konto trägt. Das Recht „Sitzungen ansehen“
+    spielt hier keine Rolle: Es öffnet die Ladungen, die Zuordnung ändert es nicht.
+    """
     from apps.tenants.models import Membership
 
-    organization_ids = _verbundene_organisationen(tenant)
     if not organization_ids:
-        return set()
+        return {}
     konten = {
         user_id: str(email).lower()
         for user_id, email in Membership.objects.filter(
@@ -109,16 +124,17 @@ def portal_person_ids(tenant: SessionTenant) -> set[Any]:
         ).values_list("user_id", "user__email")
     }
     if not konten:
-        return set()
+        return {}
     persons = list(SessionPerson.objects.filter(tenant=tenant, is_active=True).values_list("id", "email", "account_id"))
     counts = Counter(str(email).lower() for _pk, email, _konto in persons if email)
     # Verknüpfte Konten (Issue #1899) sind selbst zugeordnet; über die Adresse nur die übrigen
     verknuepfte_konten = {konto for _pk, _email, konto in persons if konto is not None}
-    adressen = {email for konto, email in konten.items() if konto not in verknuepfte_konten}
-    return {
-        pk
-        for pk, email, konto in persons
-        if (
-            konto in konten if konto is not None else counts[str(email).lower()] == 1 and str(email).lower() in adressen
-        )
-    }
+    adressen = {email: konto for konto, email in konten.items() if konto not in verknuepfte_konten}
+    ergebnis: dict[Any, Any] = {}
+    for pk, email, konto in persons:
+        if konto is not None:
+            if konto in konten:
+                ergebnis[pk] = konto
+        elif counts[str(email).lower()] == 1 and str(email).lower() in adressen:
+            ergebnis[pk] = adressen[str(email).lower()]
+    return ergebnis

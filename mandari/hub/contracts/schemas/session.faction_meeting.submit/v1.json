@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.faction_meeting.submit:v1",
+  "title": "Fraktionssitzung aus Work melden",
+  "description": "Der Vorstand einer Fraktion meldet eine beendete Fraktionssitzung aus mandari Work an den Sitzungsdienst; sie ist dort „gemeldet“ und zählt erst nach der Anerkennung für die Entschädigung. Auslöser ist die meldende Person: Sie darf in Work Teilnahmen bestätigen, und ihre Organisation ist mit der Verwaltung verbunden (sonst 403). Den Tag und die Anwesenden nimmt Session aus der in Work bestätigten Anwesenheit; andere Konten ergeben 422. Konten, zu denen die Verwaltung keine Person führt, nennt die Quittung (ohne_zuordnung). Eine zweite Meldung derselben Sitzung ändert die erste, solange der Sitzungsdienst nicht entschieden hat, danach 409. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "submitting_organization",
+    "meeting",
+    "beginn",
+    "ende",
+    "teilnehmende"
+  ],
+  "properties": {
+    "submitting_organization": {
+      "title": "Meldende Organisation",
+      "description": "Kennung der Organisation in mandari Work.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "meeting": {
+      "title": "Fraktionssitzung",
+      "description": "Kennung der Fraktionssitzung in mandari Work.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "faction": {
+      "title": "Fraktion",
+      "description": "Kennung der Fraktion oder Gruppe bei der Verwaltung; nötig nur, wenn die gemeldeten Personen mehreren angehören.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "beginn": {
+      "title": "Beginn",
+      "description": "Uhrzeit, etwa 18:00.",
+      "type": "string",
+      "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+    },
+    "ende": {
+      "title": "Ende",
+      "description": "Uhrzeit, etwa 20:30; früher als der Beginn heißt: am Folgetag.",
+      "type": "string",
+      "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+    },
+    "art": {
+      "title": "Art",
+      "description": "gesamt (Gesamtfraktion, Standard), vorstand oder arbeitskreis.",
+      "type": "string",
+      "enum": [
+        "gesamt",
+        "vorstand",
+        "arbeitskreis"
+      ]
+    },
+    "bezeichnung": {
+      "title": "Bezeichnung",
+      "description": "Etwa der Name des Arbeitskreises.",
+      "type": "string",
+      "maxLength": 200,
+      "x-content": true
+    },
+    "teilnehmende": {
+      "title": "Teilnehmende",
+      "description": "Konten der Anwesenden mit optionaler Ankunft und optionalem Abgang; immer die vollständige Liste.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 200,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "account"
+        ],
+        "properties": {
+          "account": {
+            "title": "Konto",
+            "description": "Kennung des Kontos in mandari.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "ankunft": {
+            "title": "Ankunft",
+            "description": "Uhrzeit, etwa 18:15.",
+            "type": "string",
+            "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+          },
+          "abgang": {
+            "title": "Abgang",
+            "description": "Uhrzeit, etwa 20:30.",
+            "type": "string",
+            "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+          }
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "submitting_organization": "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e",
+      "meeting": "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b",
+      "beginn": "18:04",
+      "ende": "20:12",
+      "art": "gesamt",
+      "teilnehmende": [
+        {
+          "account": "8e7d6c5b-4a39-4281-9f0e-1d2c3b4a5968"
+        },
+        {
+          "account": "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f",
+          "abgang": "19:30"
+        }
+      ]
+    }
+  ]
+}

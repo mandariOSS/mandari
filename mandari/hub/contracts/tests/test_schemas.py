@@ -389,6 +389,7 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "session.allowance_rule.save": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.allowance_rule.delete": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.faction_meeting.report": (COMMAND, "apps.session", frozenset({PB})),
+    "session.faction_meeting.submit": (COMMAND, "apps.session", frozenset({PB})),
     "session.faction_meeting.update": (COMMAND, "apps.session", frozenset({PB})),
     "session.faction_meeting.recognize": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.faction_meeting.reject": (COMMAND, "apps.session", frozenset({INTERN})),
@@ -711,6 +712,7 @@ INHALTSFELDER: dict[str, list[str]] = {
     ],
     "session.faction_meeting.reject": ["#/properties/anmerkung"],
     "session.faction_meeting.report": ["#/properties/bezeichnung"],
+    "session.faction_meeting.submit": ["#/properties/bezeichnung"],
     "session.faction_meeting.update": ["#/properties/bezeichnung"],
     "submission.submit": [
         "#/properties/title",
@@ -1117,6 +1119,7 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
     },
     "session.faction_meeting.reject": {"#/properties/anmerkung": 2000},
     "session.faction_meeting.report": {"#/properties/bezeichnung": 200},
+    "session.faction_meeting.submit": {"#/properties/bezeichnung": 200},
     "session.faction_meeting.update": {"#/properties/bezeichnung": 200},
     "submission.submit": {
         "#/properties/title": 500,

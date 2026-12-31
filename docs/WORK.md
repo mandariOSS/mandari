@@ -292,6 +292,26 @@ Issue #1695); den Token braucht Work bei jedem Aufruf.
   `apps/work/motions/tests/test_verwaltung_entfernt.py` (getrennte Installationen über HTTP),
   `apps/session/tests/test_einreichung_verbund.py`.
 
+### Fraktionssitzung an den Sitzungsdienst melden
+
+Zahlt die Verwaltung Sitzungsgeld für Fraktionssitzungen, meldet der Vorstand sie in Work (#152): Ist die Sitzung beendet
+und die Teilnahme bestätigt, erscheint auf ihrer Seite „Teilnahme an den Sitzungsdienst melden“. Beginn, Ende und
+Anwesende sind vorbelegt, wer früher ausgecheckt hat, mit dieser Uhrzeit.
+
+- **Voraussetzung:** dieselbe Verbindung zur Verwaltung wie beim Einreichen, in derselben Installation, und bei der
+  Verwaltung eine Entschädigungsregel für Fraktionssitzungen oder ein Sitzungsgeld an der Fraktion. Sonst fehlt der
+  Schritt.
+- **Wer melden darf:** wer die Teilnahme bestätigt, also Vorsitz und Vorstand. Ist keine Vorstandsrolle besetzt, genügt
+  das Recht `faction.manage`.
+- **Was die Verwaltung bekommt:** Tag, Uhrzeiten, Art der Sitzung und die ausgewählten Anwesenden, die sie als Person
+  führt. Titel, Tagesordnung, Gäste und Abwesende nicht.
+- **Danach:** Bis zur Entscheidung lässt sich die Meldung ändern. Ob anerkannt oder abgelehnt, mit Begründung, steht auf
+  der Seite der Sitzung.
+
+Code: `apps/work/faction/sitzungsdienst.py` (Seite und Dialog), `apps/work/auskunft.py` (bestätigte Anwesende),
+`apps/session/services/fraktionsmeldung.py` (Annahme). Weg und Gründe:
+[ADR 20261209](adr/20261209-session-entschaedigung-vorlagen-ablage.md).
+
 ## 3. Oberfläche von Work prüfen
 
 Work hat seit 0.16 nur noch ein Erscheinungsbild: Seitenleiste mit sechs Bereichen, Suche in der Kopfzeile, Leiste

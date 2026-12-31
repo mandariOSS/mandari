@@ -40,6 +40,13 @@ aktive Person des Mandanten mit dieser Adresse.
   (``SessionPerson.account``), je mit Name und Adresse der Seite „Meine Entschädigung“, dazu die Einstiegsseite. Nennt
   nichts über die Person und keine Beträge; ohne Mandat eine leere Liste.
 
+**Fraktionssitzungen melden** (Issue #152):
+
+- ``session.faction_meeting.report_state``: Stand einer Fraktionssitzung (``meeting``) der Organisation
+  (``organization``) für den Vorstand: ob die Verwaltung Meldungen annimmt, welche der bestätigten Anwesenden sie als
+  Person führt, mögliche Fraktionen und die Meldung mit ihrem Stand, bei einer Ablehnung mit Begründung. Voraussetzungen
+  wie beim Befehl ``session.faction_meeting.submit``: Die Rechte prüft Work, die Verbindung prüft Session.
+
 **Einreichung und Rückmeldung** (Issues #316, #540, #584): Work fragt für eine seiner Organisationen
 (``organization``) und nur nach dem, was diese Organisation selbst eingereicht hat; die Rückmeldung ist für sie bestimmt
 und enthält nur, was sie auch öffentlich sehen dürfte (``application_feedback``). Ob die angemeldete Person die
@@ -123,6 +130,7 @@ from .models import (
 from .services import (
     application_feedback,
     file_service,
+    fraktionsmeldung,
     invitation_response_service,
     invitation_service,
     meine_entschaedigung,
@@ -138,6 +146,7 @@ PORTAL_RECIPIENT: Final = "session.invitation.portal_recipient"
 PORTAL_AGENDA: Final = "session.invitation.portal_agenda"
 PERSON_NAMES: Final = "session.person.names"
 MANDATE_OWN: Final = "session.mandate.own"
+FACTION_MEETING_STATE: Final = "session.faction_meeting.report_state"
 APPLICATION_FEEDBACK: Final = "session.application.feedback"
 ANSWER_DOCUMENT: Final = "session.application.answer_document"
 PAPER_REFERENCES: Final = "session.application.paper_references"
@@ -397,6 +406,21 @@ def mandate_own(abfrage: Abfrage) -> dict[str, Any]:
             for person in mandate
         ],
     }
+
+
+# =============================================================================
+# Fraktionssitzungen melden (Issue #152)
+# =============================================================================
+
+
+@abfrage_handler(FACTION_MEETING_STATE)
+def faction_meeting_state(abfrage: Abfrage) -> dict[str, Any]:
+    """Stand der Meldung einer Fraktionssitzung aus Work (siehe Moduldokumentation)."""
+    tenant = _mandant(abfrage)
+    organization, meeting = _uuid(abfrage.parameter.get("organization")), _uuid(abfrage.parameter.get("meeting"))
+    if organization is None or meeting is None:
+        raise CommandError.of(404, "nicht-gefunden", "Die Fraktionssitzung ist nicht bekannt.")
+    return fraktionsmeldung.auskunft(tenant, fraktionsmeldung.lage(tenant, organization, meeting, abfrage.akteur))
 
 
 # =============================================================================
