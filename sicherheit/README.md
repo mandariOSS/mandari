@@ -131,8 +131,10 @@ im Kryptokonzept, Abschnitt 5.5.
 
 ## Signaturen prüfen
 
-Release-Tags ab Version 0.16 und die Commits der Projektleitung sind mit dem SSH-Schlüssel aus
-diesem Ordner signiert. Commits, die GitHub selbst erzeugt (Merge-Queue, Zusammenführen im
+Alle Release-Tags und die Commits der Projektleitung sind mit dem SSH-Schlüssel aus diesem Ordner
+signiert. Tags vor Version 0.15.6 haben wir am 31.12.2026 nachträglich signiert: Sie zeigen auf
+denselben Commit wie bei der Veröffentlichung, der Vermerk steht in der Nachricht des Tags. Wer das
+Repository vorher geklont hat, holt sie einmal neu: `git fetch --tags --force`. Commits, die GitHub selbst erzeugt (Merge-Queue, Zusammenführen im
 Browser), signiert GitHub mit seinem eigenen Schlüssel. GitHub zeigt beides als „Verified“.
 Commits anderer Mitwirkender tragen deren eigene Signatur oder keine; eine Signatur ist für
 Beiträge keine Bedingung, sie kommen über Review und Merge-Queue.
