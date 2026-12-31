@@ -115,6 +115,11 @@ def _anonymize_person(person) -> list[str]:
     if einsichten.exists():
         einsichten.delete()
         cleared.append("Zugewiesene Einsicht")
+    # Eingereichte Angaben zur Entschädigung (Issue #152) mit ihren Belegen; die daraus entstandenen Posten bleiben
+    angaben = person.entschaedigungsangaben.all()
+    if angaben.exists():
+        angaben.delete()
+        cleared.append("Eingereichte Angaben zur Entschädigung")
     encrypted = False
     if person.get_phone_decrypted():
         person.set_phone_encrypted("")
@@ -653,6 +658,20 @@ def subject_access_export(tenant, person, *, include_bank=False, permissions=Non
         )
     ]
     data["entschaedigungsprofil"] = _entschaedigungsprofil(person, include_bank=include_bank)
+    data["entschaedigungsangaben"] = [
+        {
+            "eingereicht_am": angabe.created_at.isoformat(),
+            "datum": angabe.datum.isoformat(),
+            "art": angabe.get_art_display(),
+            "menge": str(angabe.menge) if angabe.menge is not None else None,
+            "betrag": str(angabe.betrag) if angabe.betrag is not None else None,
+            "beschreibung": angabe.beschreibung,
+            "beleg": angabe.beleg_name if angabe.beleg else None,
+            "status": angabe.get_status_display(),
+            "begruendung": angabe.begruendung,
+        }
+        for angabe in person.entschaedigungsangaben.order_by("created_at")
+    ]
     data["fraktionssitzungen"] = [
         {
             "fraktion": teilnahme.sitzung.fraktion.name,

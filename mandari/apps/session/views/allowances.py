@@ -44,7 +44,13 @@ from ..models import (
     SessionPerson,
 )
 from ..permissions import SessionViewMixin
-from ..services import allowance_service, entschaedigung_service, meine_entschaedigung, zahlungsauftrag_service
+from ..services import (
+    allowance_service,
+    entschaedigung_service,
+    entschaedigungsangaben,
+    meine_entschaedigung,
+    zahlungsauftrag_service,
+)
 from . import entschaedigung as entschaedigung_views
 from .meine_entschaedigung import pdf_antwort
 
@@ -233,6 +239,14 @@ class AllowanceListView(SessionViewMixin, TemplateView):
             "anlass_sitzungen": sitzungen,
             "anlass_fraktionssitzungen": fraktionssitzungen,
             "pruefhinweise_anzahl": sum(1 for a in allowances if a.hinweise),
+            "angaben_moeglich": bool(entschaedigungsangaben.arten(tenant)),
+            "angaben_offen": entschaedigungsangaben.offene(tenant).count(),
+            "fraktionssitzungen_gemeldet": SessionFraktionssitzung.objects.filter(
+                tenant=tenant,
+                status=SessionFraktionssitzung.STATUS_GEMELDET,
+                datum__gte=period_start,
+                datum__lte=period_end,
+            ).count(),
             "heute": timezone.localdate(),
         }
 

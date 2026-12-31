@@ -1,7 +1,7 @@
 {% extends "session/mandat/basis.html" %}
 {% comment %}
-„Meine Entschädigung“ (Issue #152): links die Posten eines Jahres nach Monaten, rechts (am Handy zuerst) die Summen, die
-beiden PDFs und das hinterlegte Konto. Ein Rückläufer steht mit dem nächsten Schritt ganz oben. Kontext:
+„Meine Entschädigung“ (Issue #152): links die eigenen Angaben und die Posten eines Jahres nach Monaten, rechts (am Handy
+zuerst) die Summen, der Weg zu „Angaben einreichen“, die beiden PDFs und das hinterlegte Konto. Ein Rückläufer steht mit dem nächsten Schritt ganz oben. Kontext:
 views/meine_entschaedigung.MandateCompensationView.
 {% endcomment %}
 
@@ -32,13 +32,18 @@ views/meine_entschaedigung.MandateCompensationView.
                 {% if uebersicht.arbeitgeber %}<div class="flex items-baseline justify-between gap-4"><dt class="text-muted-foreground">An den Arbeitgeber erstattet</dt><dd class="font-medium tabular-nums text-foreground whitespace-nowrap">{{ uebersicht.arbeitgeber|floatformat:"2g" }} €</dd></div>{% endif %}
             </dl>
         </c-rahmen.abschnitt>
+        {% if angaben_moeglich %}
+        <c-rahmen.abschnitt titel="Fahrt, Stunden oder Beleg fehlt?" titel_id="einreichen-titel" text="Reichen Sie gefahrene Kilometer, ausgefallene Arbeitszeit oder einen Beleg selbst ein." data-testid="einreichen">
+            <div class="mt-3"><c-ui.button href="{% url 'session:mandate_claim' mandant=mandant.slug %}" icon="plus" full>Angaben einreichen</c-ui.button></div>
+        </c-rahmen.abschnitt>
+        {% endif %}
         {% if uebersicht.monate or bescheinigung.arten or bescheinigung.arbeitgeber %}
         <c-rahmen.abschnitt titel="Zum Herunterladen" titel_id="pdf-titel" data-testid="herunterladen">
             {% if bescheinigung.arten or bescheinigung.arbeitgeber %}
             <p class="mt-2 text-sm text-muted-foreground">Die Bescheinigung zählt, was {{ jahr|stringformat:'d' }} ausgezahlt wurde, etwa für die Steuererklärung.{% if bescheinigung.vorlaeufig %} Bis zum Jahresende ist sie ein Zwischenstand.{% endif %}</p>
             {% endif %}
             <div class="mt-3 flex flex-col gap-2">
-                {% if bescheinigung.arten or bescheinigung.arbeitgeber %}<c-ui.button href="{% url 'session:mandate_certificate' mandant=mandant.slug %}?jahr={{ jahr|stringformat:'d' }}" icon="download" full>Bescheinigung {{ jahr|stringformat:'d' }}</c-ui.button>{% endif %}
+                {% if bescheinigung.arten or bescheinigung.arbeitgeber %}<c-ui.button href="{% url 'session:mandate_certificate' mandant=mandant.slug %}?jahr={{ jahr|stringformat:'d' }}" variant="secondary" icon="download" full>Bescheinigung {{ jahr|stringformat:'d' }}</c-ui.button>{% endif %}
                 {% if uebersicht.monate %}<c-ui.button href="{% url 'session:mandate_statement' mandant=mandant.slug %}?jahr={{ jahr|stringformat:'d' }}" variant="secondary" icon="download" full>Alle Posten {{ jahr|stringformat:'d' }}</c-ui.button>{% endif %}
             </div>
         </c-rahmen.abschnitt>
@@ -48,6 +53,7 @@ views/meine_entschaedigung.MandateCompensationView.
         </c-rahmen.abschnitt>
     </div>
     <div class="min-w-0 space-y-4 lg:order-1" data-testid="posten">
+        {% if angaben %}{% include "session/mandat/_angaben.html" %}{% endif %}
         {% for monat in uebersicht.monate %}
         <c-rahmen.abschnitt titel="{{ monat.erster|date:'F' }}" titel_id="monat-{{ monat.erster|date:'m' }}">
             <c-slot name="link"><c-ui.button href="{% url 'session:mandate_statement' mandant=mandant.slug %}?monat={{ monat.erster|date:'Y-m' }}" variant="secondary" size="sm" icon="download">PDF<span class="sr-only"> für {{ monat.erster|date:'F Y' }}</span></c-ui.button></c-slot>

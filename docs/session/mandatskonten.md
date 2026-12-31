@@ -53,6 +53,28 @@ zuerst die Auswahl.
 - **Rückläufer:** Kam eine Zahlung zurück, steht das oben mit der Bitte, dem Sitzungsdienst eine aktuelle Bankverbindung
   zu nennen. Vom hinterlegten Konto sieht die Person die letzten vier Zeichen.
 
+### Angaben einreichen
+
+Kilometer, ausgefallene Arbeitszeit und Belege reicht die Person über „Angaben einreichen“ selbst ein, zu einer Sitzung,
+an der sie teilgenommen hat, zu einer Fraktionssitzung oder zu einem anderen Tag mit Beschreibung, bis zu ein Jahr
+zurück. Den Knopf gibt es, sobald die Verwaltung unter Sitzungsgelder › Regeln eine Regel für Fahrtkosten,
+Verdienstausfall, Haushaltsführung, Betreuung oder Auslagen angelegt hat; zur Wahl stehen nur diese Arten.
+
+| Art | Angabe | Beleg |
+|---|---|---|
+| Fahrt mit dem Auto | Kilometer, hin und zurück | freiwillig |
+| Verdienstausfall, Haushaltsführung | Stunden | freiwillig |
+| Bus und Bahn, Betreuung und Pflege, Auslage | Betrag | nötig (PDF, PNG oder JPEG bis 10 MB) |
+
+Die Verwaltung bearbeitet sie unter Sitzungsgelder › Eingereichte Angaben (Recht „Sitzungsgeld verwalten“). Zu jeder
+Angabe stehen dort der Betrag nach der Regel und, was auffällt, etwa mehr Stunden, als die Anwesenheit ergibt.
+
+- **Übernehmen** legt den ausstehenden Posten an oder ändert den offenen Posten derselben Sitzung. Menge, Betrag und beim
+  Verdienstausfall die Postenart lassen sich vorher ändern. Genehmigen muss eine andere Person (Vier-Augen-Prinzip).
+- **Ablehnen** braucht eine Begründung; die Person liest sie unter „Meine Entschädigung“.
+- Solange niemand entschieden hat, zieht die Person die Angabe selbst zurück. Sie wird dann mit dem Beleg gelöscht.
+- Fraktionssitzungen erkennt die Verwaltung zuerst an, dann übernimmt sie die Angaben dazu.
+
 Stornierte Posten erscheinen nicht. Die Seite zeigt nur die eigenen Posten, auch wenn das Konto zusätzlich Zugang zum
 Sitzungsdienst hat. Nach dem Mandatsende bleibt sie erreichbar, bis die Verknüpfung gelöst oder die Person anonymisiert
 ist; wer danach noch eine Bescheinigung braucht, bekommt sie von der Verwaltung.

@@ -2845,6 +2845,345 @@
         ]
       }
     },
+    "/api/mandari/v1/session/{mandant}/befehle/session.allowance_claim.accept/v1": {
+      "post": {
+        "operationId": "befehl_session_allowance_claim_accept_v1",
+        "summary": "Angabe zur Entschädigung übernehmen",
+        "description": "Die Verwaltung übernimmt die Angabe einer mandatstragenden Person: Es entsteht ein ausstehender Posten, oder der offene Posten desselben Anlasses bekommt Menge, Betrag und Nachweis. Ohne eigene Angaben rechnet Session nach der Regel am Tag des Anlasses. Wer übernimmt, genehmigt den Posten nicht selbst (Vier-Augen-Prinzip). Schon entschieden: 409 schon-entschieden; der Posten des Anlasses ist nicht mehr offen: 409 posten-nicht-offen; Fraktionssitzung nicht anerkannt: 409 nicht-anerkannt. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.allowance_claim.accept",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.allowance_claim.accept.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.allowance_claim.reject/v1": {
+      "post": {
+        "operationId": "befehl_session_allowance_claim_reject_v1",
+        "summary": "Angabe zur Entschädigung ablehnen",
+        "description": "Die Verwaltung lehnt die Angabe einer mandatstragenden Person ab; die Person liest die Begründung. Schon entschieden: 409 schon-entschieden. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.allowance_claim.reject",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.allowance_claim.reject.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.allowance_claim.submit/v1": {
+      "post": {
+        "operationId": "befehl_session_allowance_claim_submit_v1",
+        "summary": "Angabe zur Entschädigung einreichen",
+        "description": "Eine mandatstragende Person reicht Kilometer, Stunden oder einen Beleg ein, zu einer Sitzung, an der sie teilgenommen hat, zu einer Fraktionssitzung oder zu einem anderen Tag. Möglich sind die Arten, für die die Verwaltung eine Entschädigungsregel hat, bis zu ein Jahr zurück. Die Verwaltung übernimmt die Angabe als Posten oder lehnt sie mit Begründung ab. Zu Anlass und Art liegt schon eine offene Angabe vor: 409 schon-eingereicht. Berechtigt ist nur das Konto, das mit der Person verknüpft ist, sonst 403. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.allowance_claim.submit",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.allowance_claim.submit.v1"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "body"
+                ],
+                "properties": {
+                  "body": {
+                    "description": "Inhalt des Befehls als JSON-Objekt",
+                    "contentMediaType": "application/json",
+                    "contentSchema": {
+                      "$ref": "#/components/schemas/befehl.session.allowance_claim.submit.v1"
+                    }
+                  },
+                  "attachment": {
+                    "type": "array",
+                    "maxItems": 20,
+                    "description": "Die Dateien, die der Inhalt in upload mit Name, Größe und SHA-256 nennt, je Datei ein Teil; zusammen höchstens 100 MB.",
+                    "items": {
+                      "type": "string",
+                      "contentMediaType": "application/octet-stream"
+                    }
+                  }
+                }
+              },
+              "encoding": {
+                "body": {
+                  "contentType": "application/json"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.allowance_claim.withdraw/v1": {
+      "post": {
+        "operationId": "befehl_session_allowance_claim_withdraw_v1",
+        "summary": "Angabe zur Entschädigung zurückziehen",
+        "description": "Die Person zieht eine eigene Angabe zurück, über die noch nicht entschieden ist. Angabe und Beleg werden gelöscht. Schon entschieden: 409 schon-entschieden. Berechtigt ist nur das Konto, das mit der Person verknüpft ist, sonst 403. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.allowance_claim.withdraw",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.allowance_claim.withdraw.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
     "/api/mandari/v1/session/{mandant}/befehle/session.allowance_profile.save/v1": {
       "post": {
         "operationId": "befehl_session_allowance_profile_save_v1",
@@ -66074,6 +66413,239 @@
           {
             "allowance": "a9b8c7d6-e5f4-4a3b-9c2d-1e0f9a8b7c6d",
             "nachweis": "liegt_vor"
+          }
+        ]
+      },
+      "befehl.session.allowance_claim.accept.v1": {
+        "title": "Angabe zur Entschädigung übernehmen",
+        "description": "Die Verwaltung übernimmt die Angabe einer mandatstragenden Person: Es entsteht ein ausstehender Posten, oder der offene Posten desselben Anlasses bekommt Menge, Betrag und Nachweis. Ohne eigene Angaben rechnet Session nach der Regel am Tag des Anlasses. Wer übernimmt, genehmigt den Posten nicht selbst (Vier-Augen-Prinzip). Schon entschieden: 409 schon-entschieden; der Posten des Anlasses ist nicht mehr offen: 409 posten-nicht-offen; Fraktionssitzung nicht anerkannt: 409 nicht-anerkannt. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "personenbezogen",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "claim"
+        ],
+        "properties": {
+          "claim": {
+            "title": "Angabe",
+            "description": "Kennung der Angabe.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "title": "Postenart",
+            "description": "Nur beim Verdienstausfall: Art des Postens; ohne Angabe nach dem Entschädigungsprofil.",
+            "type": "string",
+            "enum": [
+              "verdienstausfall_regel",
+              "verdienstausfall_nachweis",
+              "verdienstausfall_selbststaendig",
+              "arbeitgeber_erstattung"
+            ]
+          },
+          "menge": {
+            "title": "Menge",
+            "description": "Anerkannte Kilometer oder Stunden, wenn sie von der Angabe abweichen.",
+            "type": "string",
+            "maxLength": 20,
+            "x-content": true
+          },
+          "betrag": {
+            "title": "Betrag",
+            "description": "Anerkannter Betrag in Euro; ohne Angabe nach der Regel.",
+            "type": "string",
+            "maxLength": 20,
+            "x-content": true
+          },
+          "anmerkung": {
+            "title": "Hinweis",
+            "description": "Hinweis für die Person, etwa zu einer Abweichung.",
+            "type": "string",
+            "maxLength": 500,
+            "x-content": true
+          }
+        },
+        "examples": [
+          {
+            "claim": "b7c1d2e3-f4a5-4b6c-8d7e-9f0a1b2c3d4e"
+          },
+          {
+            "claim": "b7c1d2e3-f4a5-4b6c-8d7e-9f0a1b2c3d4e",
+            "menge": "18",
+            "anmerkung": "Kürzeste Strecke laut Routenplaner."
+          }
+        ]
+      },
+      "befehl.session.allowance_claim.reject.v1": {
+        "title": "Angabe zur Entschädigung ablehnen",
+        "description": "Die Verwaltung lehnt die Angabe einer mandatstragenden Person ab; die Person liest die Begründung. Schon entschieden: 409 schon-entschieden. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "personenbezogen",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "claim",
+          "anmerkung"
+        ],
+        "properties": {
+          "claim": {
+            "title": "Angabe",
+            "description": "Kennung der Angabe.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "anmerkung": {
+            "title": "Begründung",
+            "description": "Warum die Angabe nicht übernommen wird.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "x-content": true
+          }
+        },
+        "examples": [
+          {
+            "claim": "b7c1d2e3-f4a5-4b6c-8d7e-9f0a1b2c3d4e",
+            "anmerkung": "Der Beleg ist nicht lesbar."
+          }
+        ]
+      },
+      "befehl.session.allowance_claim.submit.v1": {
+        "title": "Angabe zur Entschädigung einreichen",
+        "description": "Eine mandatstragende Person reicht Kilometer, Stunden oder einen Beleg ein, zu einer Sitzung, an der sie teilgenommen hat, zu einer Fraktionssitzung oder zu einem anderen Tag. Möglich sind die Arten, für die die Verwaltung eine Entschädigungsregel hat, bis zu ein Jahr zurück. Die Verwaltung übernimmt die Angabe als Posten oder lehnt sie mit Begründung ab. Zu Anlass und Art liegt schon eine offene Angabe vor: 409 schon-eingereicht. Berechtigt ist nur das Konto, das mit der Person verknüpft ist, sonst 403. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "personenbezogen",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "art"
+        ],
+        "properties": {
+          "art": {
+            "title": "Art",
+            "description": "Kilometer (fahrtkosten_km), Stunden (verdienstausfall, haushaltsfuehrung) oder Betrag mit Beleg (fahrtkosten_beleg, betreuung, auslage).",
+            "type": "string",
+            "enum": [
+              "fahrtkosten_km",
+              "fahrtkosten_beleg",
+              "verdienstausfall",
+              "haushaltsfuehrung",
+              "betreuung",
+              "auslage"
+            ]
+          },
+          "meeting": {
+            "title": "Sitzung",
+            "description": "Gremiensitzung, an der die Person teilgenommen hat.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "faction_meeting": {
+            "title": "Fraktionssitzung",
+            "description": "Fraktionssitzung, an der die Person teilgenommen hat.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "datum": {
+            "title": "Tag",
+            "description": "Tag ohne Sitzung; dann mit Beschreibung.",
+            "type": "string",
+            "format": "date"
+          },
+          "menge": {
+            "title": "Menge",
+            "description": "Kilometer hin und zurück oder Stunden, etwa 24 oder 3,5.",
+            "type": "string",
+            "maxLength": 20,
+            "x-content": true
+          },
+          "betrag": {
+            "title": "Betrag",
+            "description": "Euro laut Beleg, etwa 7,40.",
+            "type": "string",
+            "maxLength": 20,
+            "x-content": true
+          },
+          "beschreibung": {
+            "title": "Beschreibung",
+            "description": "Worum es geht, etwa „Fahrkarte hin und zurück“. Nötig bei Auslagen und Tagen ohne Sitzung.",
+            "type": "string",
+            "maxLength": 200,
+            "x-content": true
+          },
+          "upload": {
+            "title": "Beleg",
+            "description": "Name, Größe in Bytes und SHA-256 (hexadezimal) der Datei. Die Datei selbst geht als Anlage des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data. PDF, PNG oder JPEG bis 10 MB. Nötig, wenn die Art einen Betrag verlangt.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "size",
+              "sha256"
+            ],
+            "x-content": true,
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              "size": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            }
+          }
+        },
+        "examples": [
+          {
+            "art": "fahrtkosten_km",
+            "meeting": "6f7a8b9c-0d1e-4f2a-8b3c-4d5e6f7a8b9c",
+            "menge": "24"
+          },
+          {
+            "art": "auslage",
+            "datum": "2026-12-03",
+            "betrag": "18,90",
+            "beschreibung": "Kopien für die Bürgersprechstunde",
+            "upload": {
+              "name": "quittung.pdf",
+              "size": 48213,
+              "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+            }
+          }
+        ]
+      },
+      "befehl.session.allowance_claim.withdraw.v1": {
+        "title": "Angabe zur Entschädigung zurückziehen",
+        "description": "Die Person zieht eine eigene Angabe zurück, über die noch nicht entschieden ist. Angabe und Beleg werden gelöscht. Schon entschieden: 409 schon-entschieden. Berechtigt ist nur das Konto, das mit der Person verknüpft ist, sonst 403. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "personenbezogen",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "claim"
+        ],
+        "properties": {
+          "claim": {
+            "title": "Angabe",
+            "description": "Kennung der Angabe.",
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "examples": [
+          {
+            "claim": "b7c1d2e3-f4a5-4b6c-8d7e-9f0a1b2c3d4e"
           }
         ]
       },

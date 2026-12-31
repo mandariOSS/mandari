@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.allowance_claim.withdraw:v1",
+  "title": "Angabe zur Entschädigung zurückziehen",
+  "description": "Die Person zieht eine eigene Angabe zurück, über die noch nicht entschieden ist. Angabe und Beleg werden gelöscht. Schon entschieden: 409 schon-entschieden. Berechtigt ist nur das Konto, das mit der Person verknüpft ist, sonst 403. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "claim"
+  ],
+  "properties": {
+    "claim": {
+      "title": "Angabe",
+      "description": "Kennung der Angabe.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "claim": "b7c1d2e3-f4a5-4b6c-8d7e-9f0a1b2c3d4e"
+    }
+  ]
+}

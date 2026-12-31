@@ -33,6 +33,7 @@ from apps.session.models import (
     SessionAllowanceRate,
     SessionApplication,
     SessionAttendance,
+    SessionEntschaedigungsangabe,
     SessionEntschaedigungsregel,
     SessionFraktionssitzung,
     SessionLegislativeTerm,
@@ -116,6 +117,9 @@ POST_VARIANTEN: list[dict[str, str]] = [
         "paid_on": "2026-13-45",
         "returned_on": "x",
         "code": "?" * 40,
+        "kind": "zzz",
+        "menge": "abc",
+        "betrag": "NaN",
     },
     {
         "organization": UNBEKANNT,
@@ -134,6 +138,9 @@ POST_VARIANTEN: list[dict[str, str]] = [
         "paid_on": "9999-12-31",
         "returned_on": "0001-01-01",
         "code": "AC04",
+        "menge": "1e10",
+        "betrag": "999999999,99",
+        "anmerkung": "x" * 600,
     },
 ]
 
@@ -218,6 +225,9 @@ def _bestand(tenant: SessionTenant) -> dict[str, str]:
     fraktionssitzung = SessionFraktionssitzung.objects.create(
         tenant=tenant, fraktion=fraktion, datum=heute, beginn=time(18), ende=time(20)
     )
+    angabe = SessionEntschaedigungsangabe.objects.create(
+        tenant=tenant, person=person, art="auslage", betrag=Decimal("5.00"), beschreibung="Kopien", datum=heute
+    )
     ueberweisung = SessionUeberweisung.objects.create(
         tenant=tenant,
         person=person,
@@ -233,6 +243,7 @@ def _bestand(tenant: SessionTenant) -> dict[str, str]:
         "allowance_id": str(position.pk),
         "rule_id": str(regel.pk),
         "faction_meeting_id": str(fraktionssitzung.pk),
+        "claim_id": str(angabe.pk),
         "transfer_id": str(ueberweisung.pk),
         "rate_id": str(SessionAllowanceRate.objects.get(organization=rat).pk),
         "person_id": str(person.pk),

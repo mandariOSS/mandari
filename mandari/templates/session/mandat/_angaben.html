@@ -1,0 +1,31 @@
+{% load befehle %}
+{% comment %}
+Eigene Angaben (Issue #152), die noch etwas sagen: eingereichte und abgelehnte mit der Begründung. Übernommene stehen als
+Posten in der Übersicht. Kontext: angaben, mandant.
+{% endcomment %}
+<c-rahmen.abschnitt titel="Ihre Angaben" titel_id="angaben-titel" data-testid="eigene-angaben">
+    <c-rahmen.liste class="mt-2">
+        {% for a in angaben %}
+        <li class="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-0.5 py-2.5" data-testid="eigene-angabe">
+            <div class="min-w-0">
+                <p class="text-sm font-medium text-foreground wrap-break-word">{{ a.anlass_text }}</p>
+                <p class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[0.8125rem] text-muted-foreground">
+                    <span class="tabular-nums">{{ a.datum|date:"D, d.m.Y" }}</span>
+                    <span>{{ a.get_art_display }}{% if a.menge is not None %}, <span class="tabular-nums">{{ a.menge|floatformat:"-2" }}</span> {% if a.art == "fahrtkosten_km" %}km{% else %}Stunden{% endif %}{% elif a.betrag is not None %}, <span class="tabular-nums">{{ a.betrag|floatformat:"2g" }} €</span>{% endif %}</span>
+                    {% if a.beschreibung and a.beschreibung != a.anlass_text %}<span class="wrap-break-word">{{ a.beschreibung }}</span>{% endif %}
+                    {% if a.beleg %}<c-ui.textlink href="{% url 'session:mandate_claim_receipt' mandant=mandant.slug claim_id=a.id %}" target="_blank">Beleg ansehen</c-ui.textlink>{% endif %}
+                    <span>{% include "session/neu/_status.html" with wert=a.status text=a.get_status_display %}</span>
+                </p>
+                {% if a.begruendung %}<p class="mt-0.5 text-sm text-foreground wrap-break-word">Begründung: {{ a.begruendung }}</p>{% endif %}
+            </div>
+            {% if a.offen %}
+            <form method="post" action="{% url 'session:mandate_claim_withdraw' mandant=mandant.slug claim_id=a.id %}" data-confirm="Angabe zurückziehen? Sie wird mit dem Beleg gelöscht.">
+                {% csrf_token %}
+                {% idempotenzschluessel %}
+                <c-ui.button type="submit" variant="ghost" size="sm">Zurückziehen</c-ui.button>
+            </form>
+            {% endif %}
+        </li>
+        {% endfor %}
+    </c-rahmen.liste>
+</c-rahmen.abschnitt>

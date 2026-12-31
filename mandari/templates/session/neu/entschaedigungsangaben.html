@@ -1,0 +1,96 @@
+{% extends "session/base_session.html" %}
+{% load befehle %}
+{% comment %}
+Eingereichte Angaben (Issue #152), Unterseite der Sitzungsgelder: Mandatstragende melden Kilometer, Stunden und Belege
+selbst. Je offener Angabe steht links, was gemeldet ist, mit Beleg und Prüfhinweisen, darunter der Betrag nach der Regel;
+„Übernehmen“ legt den ausstehenden Posten an, „Ändern“ übernimmt mit anderer Menge oder anderem Betrag, „Ablehnen“
+braucht eine Begründung. Darunter die zuletzt entschiedenen. Rechte und Kontext: views/entschaedigungsangaben.ClaimListView.
+{% endcomment %}
+
+{% block page_title %}Eingereichte Angaben{% endblock %}
+
+{% block session_header %}
+<c-rahmen.kopfband titel="Eingereichte Angaben" dicht>
+    <c-slot name="oben"><c-insight.zurueck href="{% url 'session:allowances' tenant_slug=tenant_slug %}">Sitzungsgelder</c-insight.zurueck></c-slot>
+    <p class="max-w-3xl text-sm text-gray-700 dark:text-gray-300" data-testid="angaben-satz">{% if pruefungen %}{{ pruefungen|length }} offen. {% endif %}Übernommene Angaben werden zu ausstehenden Posten. Genehmigen muss sie eine andere Person.</p>
+</c-rahmen.kopfband>
+{% endblock %}
+
+{% block page_content %}
+<div class="space-y-4">
+    <c-rahmen.abschnitt titel="Offen" titel_id="offen-titel" data-testid="angaben-offen">
+        {% if pruefungen %}
+        <c-rahmen.liste class="mt-2">
+            {% for p in pruefungen %}{% with a=p.angabe %}
+            <li class="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 py-3" data-testid="angabe">
+                <div class="min-w-0 wrap-break-word">
+                    <p class="font-medium text-gray-900 dark:text-white">{{ a.person.display_name }} <span class="font-normal text-gray-600 dark:text-gray-400">· {{ a.get_art_display }}, <span class="tabular-nums">{% if p.einheit == "betrag" %}{{ a.betrag|floatformat:"2g" }} €{% else %}{{ a.menge|floatformat:"-2" }} {% if p.einheit == "km" %}km{% else %}Stunden{% endif %}{% endif %}</span></span></p>
+                    <p class="text-[0.8125rem] text-gray-600 dark:text-gray-400">{% include "session/neu/_angabe_anlass.html" %}{% if a.beschreibung %} · {{ a.beschreibung }}{% endif %} · <span class="tabular-nums">eingereicht am {{ a.created_at|date:"d.m.Y" }}</span></p>
+                    {% if a.beleg %}<p class="text-[0.8125rem]"><c-ui.textlink href="{% url 'session:allowance_claim_receipt' tenant_slug=tenant_slug claim_id=a.id %}" target="_blank">Beleg ansehen</c-ui.textlink></p>{% endif %}
+                    <p class="mt-1 text-sm text-gray-800 dark:text-gray-200" data-testid="angabe-vorschlag">{% if p.betrag is None %}Der Betrag lässt sich nicht berechnen. Bitte unter „Ändern“ angeben.{% elif p.einzelsatz is not None %}Ergibt <span class="tabular-nums">{{ p.menge|floatformat:"-2" }} × {{ p.einzelsatz|floatformat:"2g" }} € = <span class="font-medium">{{ p.betrag|floatformat:"2g" }} €</span></span> als {{ p.art_text }}{% else %}Ergibt <span class="font-medium tabular-nums">{{ p.betrag|floatformat:"2g" }} €</span> als {{ p.art_text }}{% endif %}{% if p.posten %}. Der vorhandene Posten über <span class="tabular-nums">{{ p.posten.amount|floatformat:"2g" }} €</span> wird ersetzt{% endif %}</p>
+                    {% if p.hinweise %}<ul class="mt-0.5 space-y-0.5 text-[0.8125rem] text-amber-800 dark:text-amber-300" data-testid="angabe-hinweise">{% for hinweis in p.hinweise %}<li>{{ hinweis }}</li>{% endfor %}</ul>{% endif %}
+                </div>
+                {% if p.betrag is not None %}
+                <form method="post" action="{% url 'session:allowance_claim_accept' tenant_slug=tenant_slug claim_id=a.id %}">
+                    {% csrf_token %}
+                    {% idempotenzschluessel %}
+                    <c-ui.button type="submit" variant="secondary" size="sm" icon="check">Übernehmen</c-ui.button>
+                </form>
+                {% endif %}
+                <div class="col-span-2 flex flex-wrap items-start gap-x-4 gap-y-1">
+                    <details{% if p.betrag is None %} open{% endif %}>
+                        <summary class="cursor-pointer text-[0.8125rem] font-medium text-primary-700 dark:text-primary-300 hover:underline underline-offset-4">Ändern</summary>
+                        <c-form.reihe method="post" action="{% url 'session:allowance_claim_accept' tenant_slug=tenant_slug claim_id=a.id %}" class="mt-2">
+                            {% csrf_token %}
+                            {% idempotenzschluessel %}
+                            {% if a.postenarten|length > 1 %}
+                            <c-form.select name="kind" id="art-{{ a.id }}" label="Postenart" dicht class="w-64">
+                                {% for wert, text in a.postenarten %}<option value="{{ wert }}"{% if wert == p.kind %} selected{% endif %}>{{ text }}</option>{% endfor %}
+                            </c-form.select>
+                            {% endif %}
+                            {% if p.einheit != "betrag" %}<c-form.field name="menge" id="menge-{{ a.id }}" label="{% if p.einheit == 'km' %}Kilometer{% else %}Stunden{% endif %}" value="{{ p.menge|floatformat:'-2' }}" inputmode="decimal" maxlength="20" dicht class="w-28" />{% endif %}
+                            <c-form.field name="betrag" id="betrag-{{ a.id }}" label="Betrag (€)" placeholder="{% if p.betrag is not None %}nach Regel{% endif %}" inputmode="decimal" maxlength="20" dicht class="w-32" />
+                            <c-form.field name="anmerkung" id="hinweis-{{ a.id }}" label="Hinweis für die Person (optional)" maxlength="500" dicht class="min-w-0 flex-1 basis-64" />
+                            <c-ui.button type="submit" variant="secondary" size="sm">Geändert übernehmen</c-ui.button>
+                        </c-form.reihe>
+                    </details>
+                    <details>
+                        <summary class="cursor-pointer text-[0.8125rem] font-medium text-primary-700 dark:text-primary-300 hover:underline underline-offset-4">Ablehnen</summary>
+                        <c-form.reihe method="post" action="{% url 'session:allowance_claim_reject' tenant_slug=tenant_slug claim_id=a.id %}" class="mt-2">
+                            {% csrf_token %}
+                            {% idempotenzschluessel %}
+                            <c-form.field name="anmerkung" id="ablehnen-{{ a.id }}" label="Begründung" placeholder="etwa Beleg nicht lesbar" maxlength="500" required dicht class="min-w-0 flex-1 basis-64" />
+                            <c-ui.button type="submit" variant="secondary" size="sm">Ablehnen</c-ui.button>
+                        </c-form.reihe>
+                    </details>
+                </div>
+            </li>
+            {% endwith %}{% endfor %}
+        </c-rahmen.liste>
+        {% else %}
+        <c-rahmen.satz>Keine offenen Angaben. Mandatstragende mit verknüpftem Konto reichen sie unter „Meine Entschädigung“ ein, sobald eine Regel für Fahrtkosten, Verdienstausfall, Betreuung oder Auslagen gilt.</c-rahmen.satz>
+        {% endif %}
+    </c-rahmen.abschnitt>
+
+    {% if entschieden %}
+    <c-rahmen.abschnitt titel="Zuletzt entschieden" titel_id="entschieden-titel" data-testid="angaben-entschieden">
+        <c-rahmen.liste class="mt-2">
+            {% for a in entschieden %}
+            <li class="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-0.5 py-2.5">
+                <div class="min-w-0 wrap-break-word">
+                    <p class="text-sm font-medium text-gray-900 dark:text-white">{{ a.person.display_name }} <span class="font-normal text-gray-600 dark:text-gray-400">· {{ a.get_art_display }}</span></p>
+                    <p class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[0.8125rem] text-gray-600 dark:text-gray-400">
+                        <span>{% include "session/neu/_angabe_anlass.html" %}</span>
+                        <span>{% include "session/neu/_status.html" with wert=a.status text=a.get_status_display %} <span class="tabular-nums">am {{ a.entschieden_am|date:"d.m.Y" }}</span>{% if a.entschieden_von %} von {{ a.entschieden_von.user.email }}{% endif %}</span>
+                        {% if a.beleg %}<c-ui.textlink href="{% url 'session:allowance_claim_receipt' tenant_slug=tenant_slug claim_id=a.id %}" target="_blank">Beleg ansehen</c-ui.textlink>{% endif %}
+                        {% if a.begruendung %}<span>{% if a.status == "abgelehnt" %}Begründung{% else %}Hinweis{% endif %}: {{ a.begruendung }}</span>{% endif %}
+                    </p>
+                </div>
+                {% if a.posten %}<p class="text-right text-sm font-medium tabular-nums text-gray-900 dark:text-white">{{ a.posten.amount|floatformat:"2g" }} €</p>{% endif %}
+            </li>
+            {% endfor %}
+        </c-rahmen.liste>
+    </c-rahmen.abschnitt>
+    {% endif %}
+</div>
+{% endblock %}

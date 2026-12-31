@@ -400,6 +400,12 @@ class FileContentPurgeView(SessionViewMixin, View):
 
 def _mit_datei(request: Any, name: str, inhalt: dict[str, Any], uploaded: Any) -> Any:
     """Befehl mit einer hochgeladenen Datei als Anlage: Name, Größe und SHA-256 im Inhalt, die Datei daneben."""
+    angabe, anlagen = dateiangabe(uploaded)
+    return ausfuehren(request, name, {**inhalt, "upload": angabe}, anlagen=anlagen)
+
+
+def dateiangabe(uploaded: Any) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Angabe ``upload`` eines Befehls zu einer hochgeladenen Datei und die Datei als Anlage je SHA-256."""
     digest = hashlib.sha256()
     size = 0
     uploaded.seek(0)
@@ -408,5 +414,4 @@ def _mit_datei(request: Any, name: str, inhalt: dict[str, Any], uploaded: Any) -
         size += len(chunk)
     uploaded.seek(0)
     sha256 = digest.hexdigest()
-    angabe = {"name": uploaded.name or "anlage", "size": size, "sha256": sha256}
-    return ausfuehren(request, name, {**inhalt, "upload": angabe}, anlagen={sha256: uploaded})
+    return {"name": uploaded.name or "anlage", "size": size, "sha256": sha256}, {sha256: uploaded}

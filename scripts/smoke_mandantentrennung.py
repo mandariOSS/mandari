@@ -76,6 +76,7 @@ from apps.session.models import (  # noqa: E402
     SessionAPIToken,
     SessionApplication,
     SessionAttendance,
+    SessionEntschaedigungsangabe,
     SessionFile,
     SessionInvitationDispatch,
     SessionInvitationRecipient,
@@ -356,6 +357,23 @@ def _besondere_objekte() -> None:
         "meeting_id": str(termin.pk),
         "person_id": str(person.pk),
     }
+
+    # Selbst eingereichte Angabe zur Entschädigung mit Beleg (Issue #152); B ist mit der Person verknüpft
+    person.account = admin_b
+    person.save(update_fields=["account"])
+    angabe = SessionEntschaedigungsangabe.objects.create(
+        tenant=tenant_b,
+        person=person,
+        art="auslage",
+        datum=timezone.localdate(),
+        betrag=5,
+        beschreibung="Kopien",
+        beleg_name="beleg.pdf",
+        beleg=ContentFile(b"%PDF-1.4", name="beleg.pdf"),
+    )
+    pfad = "session/mandat/<slug:mandant>/entschaedigung/angaben/<uuid:claim_id>/"
+    for ende in ("beleg/", "zurueckziehen/"):
+        FESTE_OBJEKTE[f"{pfad}{ende}"] = {"claim_id": str(angabe.pk)}
 
     # Beantragte Berichtigung einer Niederschrift
     niederschrift = SessionProtocol.objects.filter(meeting__tenant=tenant_b).order_by("pk").first()

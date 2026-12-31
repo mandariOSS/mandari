@@ -17,6 +17,7 @@ Kopfbands. Rechte und Kontext wie AllowanceListView.
 <c-rahmen.kopfband titel="Sitzungsgelder" dicht>
     <c-slot name="aktionen">
         <c-ui.button href="{% url 'session:allowance_faction_meetings' tenant_slug=tenant_slug %}?from={{ period_start|date:'Y-m-d' }}&to={{ period_end|date:'Y-m-d' }}" variant="secondary" size="sm" icon="users">Fraktionssitzungen</c-ui.button>
+        {% if angaben_moeglich or angaben_offen %}<c-ui.button href="{% url 'session:allowance_claims' tenant_slug=tenant_slug %}" variant="secondary" size="sm" icon="inbox">Eingereichte Angaben{% if angaben_offen %} ({{ angaben_offen }}){% endif %}</c-ui.button>{% endif %}
         <c-ui.button href="{% url 'session:allowances_monthly' tenant_slug=tenant_slug %}" variant="secondary" size="sm" icon="calendar-days">Monatliche Pauschalen</c-ui.button>
         <c-ui.button href="{% url 'session:allowance_year' tenant_slug=tenant_slug %}" variant="secondary" size="sm" icon="calendar-range">Jahresübersicht</c-ui.button>
     </c-slot>
@@ -42,6 +43,9 @@ Kopfbands. Rechte und Kontext wie AllowanceListView.
 </form>
 
 <div class="mt-4 space-y-4">
+    {% if angaben_offen or fraktionssitzungen_gemeldet %}
+    <c-ui.alert data-testid="vor-dem-lauf">Vor dem Abrechnungslauf prüfen: {% if angaben_offen %}<c-ui.textlink href="{% url 'session:allowance_claims' tenant_slug=tenant_slug %}">{{ angaben_offen }} eingereichte Angabe{{ angaben_offen|pluralize:"n" }}</c-ui.textlink>{% endif %}{% if angaben_offen and fraktionssitzungen_gemeldet %} und {% endif %}{% if fraktionssitzungen_gemeldet %}<c-ui.textlink href="{% url 'session:allowance_faction_meetings' tenant_slug=tenant_slug %}?from={{ period_start|date:'Y-m-d' }}&to={{ period_end|date:'Y-m-d' }}">{{ fraktionssitzungen_gemeldet }} gemeldete Fraktionssitzung{{ fraktionssitzungen_gemeldet|pluralize:"en" }}</c-ui.textlink>{% endif %}.</c-ui.alert>
+    {% endif %}
     <c-rahmen.abschnitt titel="Abrechnungslauf" titel_id="lauf-titel" data-testid="abrechnungslauf">
         <c-rahmen.liste geordnet class="mt-2">
             <li class="grid gap-x-6 gap-y-2 py-3 sm:grid-cols-[minmax(0,42rem)_auto] sm:items-center">

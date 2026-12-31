@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.allowance_claim.accept:v1",
+  "title": "Angabe zur Entschädigung übernehmen",
+  "description": "Die Verwaltung übernimmt die Angabe einer mandatstragenden Person: Es entsteht ein ausstehender Posten, oder der offene Posten desselben Anlasses bekommt Menge, Betrag und Nachweis. Ohne eigene Angaben rechnet Session nach der Regel am Tag des Anlasses. Wer übernimmt, genehmigt den Posten nicht selbst (Vier-Augen-Prinzip). Schon entschieden: 409 schon-entschieden; der Posten des Anlasses ist nicht mehr offen: 409 posten-nicht-offen; Fraktionssitzung nicht anerkannt: 409 nicht-anerkannt. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "claim"
+  ],
+  "properties": {
+    "claim": {
+      "title": "Angabe",
+      "description": "Kennung der Angabe.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "kind": {
+      "title": "Postenart",
+      "description": "Nur beim Verdienstausfall: Art des Postens; ohne Angabe nach dem Entschädigungsprofil.",
+      "type": "string",
+      "enum": [
+        "verdienstausfall_regel",
+        "verdienstausfall_nachweis",
+        "verdienstausfall_selbststaendig",
+        "arbeitgeber_erstattung"
+      ]
+    },
+    "menge": {
+      "title": "Menge",
+      "description": "Anerkannte Kilometer oder Stunden, wenn sie von der Angabe abweichen.",
+      "type": "string",
+      "maxLength": 20,
+      "x-content": true
+    },
+    "betrag": {
+      "title": "Betrag",
+      "description": "Anerkannter Betrag in Euro; ohne Angabe nach der Regel.",
+      "type": "string",
+      "maxLength": 20,
+      "x-content": true
+    },
+    "anmerkung": {
+      "title": "Hinweis",
+      "description": "Hinweis für die Person, etwa zu einer Abweichung.",
+      "type": "string",
+      "maxLength": 500,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "claim": "b7c1d2e3-f4a5-4b6c-8d7e-9f0a1b2c3d4e"
+    },
+    {
+      "claim": "b7c1d2e3-f4a5-4b6c-8d7e-9f0a1b2c3d4e",
+      "menge": "18",
+      "anmerkung": "Kürzeste Strecke laut Routenplaner."
+    }
+  ]
+}

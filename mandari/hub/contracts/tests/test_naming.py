@@ -53,6 +53,8 @@ BEFEHLE = [
     "submission.withdraw",
     "attendance.respond",
     "invitation.acknowledge",
+    "session.allowance_claim.submit",
+    "session.allowance_claim.withdraw",
     "session.faction_meeting.submit",
     "session.minutes_draft.propose",
     "session.textblock.create",

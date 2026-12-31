@@ -22,6 +22,7 @@ from apps.session.models import (
     SessionBody,
     SessionConsultation,
     SessionDocumentTemplate,
+    SessionEntschaedigungsangabe,
     SessionEntschaedigungsprofil,
     SessionEntschaedigungsregel,
     SessionFile,
@@ -81,6 +82,8 @@ AUDITED_MODELS = [
     SessionEntschaedigungsregel,
     SessionEntschaedigungsprofil,
     SessionFraktionssitzung,
+    # Angaben der Mandatstragenden; ihre Texte nur als „geändert“
+    SessionEntschaedigungsangabe,
 ]
 
 for _model in AUDITED_MODELS:
@@ -509,6 +512,20 @@ post_delete.connect(
     document_template_post_delete,
     sender=SessionDocumentTemplate,
     dispatch_uid="session_document_template_file_post_delete",
+)
+
+
+def entschaedigungsangabe_post_delete(sender: Any, instance: Any, **kwargs: Any) -> None:
+    """Beleg einer Angabe zur Entschädigung (Issue #152): Die Datei geht mit ihrer Zeile, auch mit Person oder Mandant."""
+    if instance.beleg:
+        name, storage = instance.beleg.name, instance.beleg.storage
+        transaction.on_commit(lambda: storage.delete(name))
+
+
+post_delete.connect(
+    entschaedigungsangabe_post_delete,
+    sender=SessionEntschaedigungsangabe,
+    dispatch_uid="session_entschaedigungsangabe_post_delete",
 )
 
 

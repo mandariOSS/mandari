@@ -212,6 +212,7 @@ die Löschung bzw. Anonymisierung technisch und nachweisbar erfolgt.
 | Zugewiesene Einsicht ohne Mandat (Gremien, Zeitraum, Verpflichtung zur Verschwiegenheit mit Nachweis) | `SessionMandateAccess` | Zugriff nur mit `manage_users`; Nachweis verschlüsselt; höchstens fünf Jahre, Anonymisieren löscht sie |
 | Bankdaten (Kontoinhaber, IBAN, BIC) | `SessionPerson.bank_*_encrypted` | AES-256-GCM, Zugriff nur mit `manage_allowances`; die Person selbst sieht mit ihrem Mandatskonto die letzten vier Zeichen der IBAN |
 | Sitzungsgeld-Positionen | `SessionAllowance` | Beträge/Status, keine Bankdaten; die Person selbst sieht die eigenen und lädt sie herunter ([mandatskonten.md](session/mandatskonten.md)) |
+| Eingereichte Angaben zur Entschädigung (Kilometer, Stunden, Betrag, Beschreibung, Beleg, Entscheidung mit Begründung) | `SessionEntschaedigungsangabe` | Zugriff nur für die Person selbst und mit `manage_allowances`; Texte und Beleg verschlüsselt, Abruf eines Belegs durch die Verwaltung im Prüfprotokoll; Anonymisieren löscht Angaben und Belege |
 | Überweisungen einer SEPA-Datei (Person, Summe, Stand, Tag der Auszahlung oder des Rücklaufs, Grund als fester Code) | `SessionUeberweisung` | Zugriff nur mit `manage_allowances`; keine Bankdaten. Ein eingelesener Kontoauszug wird nur im Arbeitsspeicher gelesen und nicht gespeichert; Buchungen ohne Kennung einer eigenen SEPA-Datei bleiben unbeachtet |
 | Ladungsprotokoll (Empfänger, Zustellweg, Versand, Empfangsbestätigung) | `SessionInvitationRecipient` | Zugriff nur mit `edit_meetings` |
 | Rückmeldung zur Sitzung (Zu-/Absage, Zeitpunkt, Herkunft, Vertretungswunsch) | `SessionAttendance` | Zugriff nur mit Rollenberechtigung |
@@ -315,7 +316,7 @@ Damit kann die Verwaltung die Durchführung gegenüber der Aufsichtsbehörde bel
 gespeicherten Daten als JSON-Datei (Stammdaten einschließlich der Einwilligung zur
 Veröffentlichung der E-Mail-Adresse mit Datum und Nachweis, Gremienmitgliedschaften,
 Anwesenheiten mit Rückmeldungen und Absagegründen, Ladungen mit Zustellweg und
-Empfangsbestätigung, Sitzungsgelder, Vorlagen als Verfasser/in). Bankdaten werden nur
+Empfangsbestätigung, Sitzungsgelder, eingereichte Angaben zur Entschädigung, Vorlagen als Verfasser/in). Bankdaten werden nur
 entschlüsselt, wenn die abrufende Person zusätzlich `manage_allowances` besitzt. Jeder Export
 wird auditiert.
 

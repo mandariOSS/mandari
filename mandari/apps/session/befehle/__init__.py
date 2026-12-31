@@ -325,6 +325,7 @@ def register() -> None:
         ablage,
         abrechnung,
         abstimmungen,
+        angaben,
         anlagen,
         anmeldedienst,
         antraege,

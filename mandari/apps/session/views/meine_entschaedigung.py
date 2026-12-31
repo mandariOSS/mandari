@@ -23,7 +23,7 @@ from django.views import View
 from django.views.decorators.cache import never_cache
 
 from ..models import SessionPerson
-from ..services import allowance_service
+from ..services import allowance_service, entschaedigungsangaben
 from ..services import meine_entschaedigung as dienst
 
 
@@ -103,6 +103,8 @@ class MandateCompensationView(MandatView):
                 "uebersicht": dienst.uebersicht(self.person, jahr),
                 "bescheinigung": dienst.bescheinigung(self.person, jahr),
                 "konto_ende": dienst.konto_ende(self.person),
+                "angaben": entschaedigungsangaben.eigene(self.person),
+                "angaben_moeglich": bool(entschaedigungsangaben.arten(self.person.tenant)),
             },
         )
 

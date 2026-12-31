@@ -169,6 +169,9 @@ def test_abrechnung_nennt_nichtoeffentliche_sitzung_nur_mit_sichtrecht(seite: st
     assert allowance_service.NON_PUBLIC_MEETING_LABEL not in text_mit
     for text in (text_ohne, text_mit):
         assert "Bauausschuss" in text
+        # Den Namen der öffentlichen Sitzung lesen beide, nie seinen Geheimtext (#1695)
+        assert w.sitzung.name in text
+        assert "enc:v1" not in text
 
 
 def test_sitzungsname_ohne_annotation_ist_der_name_der_sitzung() -> None:
