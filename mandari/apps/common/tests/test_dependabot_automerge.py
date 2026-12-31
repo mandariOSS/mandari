@@ -40,6 +40,13 @@ def test_hauptversionen_und_actions_bleiben_handarbeit() -> None:
     assert zusammenfuehren["run"].strip() == 'gh pr merge "$PR_URL" --auto'
 
 
+def test_versionsbereiche_bleiben_handarbeit() -> None:
+    """Bei „requirement from <8,>=7 to …“ rät die Aktion die Art des Updates und hält Hauptversionen für klein."""
+    bedingung = _workflow()["jobs"]["vormerken"]["steps"][-1]["if"]
+    assert "!contains(github.event.pull_request.title, ' requirement') &&" in bedingung
+    assert "!contains(steps.update.outputs.previous-version, ',') &&" in bedingung
+
+
 def test_checkt_keinen_fremden_stand_aus() -> None:
     schritte = _workflow()["jobs"]["vormerken"]["steps"]
     assert not any("checkout" in schritt.get("uses", "") for schritt in schritte)
