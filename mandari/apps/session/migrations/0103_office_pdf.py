@@ -8,6 +8,8 @@ Das vorige Image kennt sie nicht und läuft unverändert weiter.
 import apps.common.dateiverschluesselung
 from django.db import migrations, models
 
+from apps.common.migration_rueckweg import rueckweg_sperre
+
 
 class Migration(migrations.Migration):
 
@@ -51,3 +53,5 @@ class Migration(migrations.Migration):
             ),
         ),
     ]
+
+    operations += [rueckweg_sperre("session", __name__, operations)]
