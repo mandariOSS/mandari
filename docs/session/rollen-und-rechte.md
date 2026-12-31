@@ -119,5 +119,7 @@ Aufgaben.
 - Die Migrationen `session.0110` und `session.0111` ergänzen Spalten. Das vorige Image läuft damit weiter: Es liest und schreibt die
   bisherigen Häkchen, und weichen sie von den gespeicherten Einzelrechten ab, gelten die Häkchen.
 - Die Häkchen entfallen frühestens zwei Versionen später.
-- Die Schnittstelle prüft Geltungsbereiche wie die Oberfläche. Liegt ein Vorgang außerhalb, antwortet ein Befehl mit 403
-  und sagt das; was die Person nicht sehen darf, gibt es für sie nicht (404).
+- Befehle der Schnittstelle prüfen Geltungsbereiche wie die Oberfläche. Liegt ein Vorgang außerhalb, antwortet ein Befehl
+  mit 403 und sagt das; was die Person nicht sehen darf, gibt es für sie nicht (404). Die lesenden Listen der Schnittstelle
+  verlangen das Sichtrecht weiter im ganzen Mandanten, solange die öffentliche Schnittstelle nicht freigeschaltet ist; die
+  Liste der Anträge verlangt es immer.

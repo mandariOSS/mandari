@@ -787,6 +787,9 @@ class PaperUpdateView(StufeFormMixin, PaperBodyFormMixin, PaperNumberingFormMixi
         # Stand vor dem Binden: Das Formular schreibt beim Prüfen in form.instance
         self.content_locked = paper_version_service.content_locked(form.instance)
         _auswahl_des_mandanten(form, self.session_tenant)
+        # Mit Geltungsbereich (Issue #773) nur die Ämter, unter denen die Vorlage im eigenen Bereich bleibt
+        zugriff, bisher = self.session_permissions, [form.instance.lead_department_id]
+        nur_im_bereich(form, "lead_department", zugriff, "vorlage.bearbeiten", AMT, bestand=bisher)
         return _ohne_dokumentfelder(self._prepare_body(self._prepare_numbering(form)))
 
     def form_valid(self, form):

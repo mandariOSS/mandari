@@ -3,9 +3,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Any
 
-from django.db.models import QuerySet
+from django.db.models import Q, QuerySet
 from django.forms import ModelMultipleChoiceField
 
 from apps.common.feldverschluesselung import auswahl_sortieren
@@ -21,10 +22,13 @@ def im_bereich(auswahl: QuerySet[Any], zugriff: Zugriff, recht: str, art: str) -
     return auswahl.filter(pk__in=sorted(zugriff.kontext.kennungen(recht, art)))
 
 
-def nur_im_bereich(form: Any, feld: str, zugriff: Zugriff, recht: str, art: str) -> None:
+def nur_im_bereich(
+    form: Any, feld: str, zugriff: Zugriff, recht: str, art: str, *, bestand: Iterable[Any] = ()
+) -> None:
     """
     Auswahl eines Felds (Gremien, Ämter) auf den Geltungsbereich begrenzen, in dem ``recht`` gilt; mit dem Recht im
-    ganzen Mandanten bleibt sie, wie sie ist. Gibt es nur eine Wahl, ist sie eingetragen.
+    ganzen Mandanten bleibt sie, wie sie ist. Gibt es nur eine Wahl, ist sie eingetragen. ``bestand``: schon gewählte
+    Einträge beim Bearbeiten, etwa das fremde Gremium einer gemeinsamen Sitzung; sie bleiben wählbar.
 
     Eine Vorlage liegt über ihr Amt **oder** ihre Körperschaft im Geltungsbereich: Mit einer Körperschaft bleiben alle
     Ämter wählbar.
@@ -34,7 +38,9 @@ def nur_im_bereich(form: Any, feld: str, zugriff: Zugriff, recht: str, art: str)
     if art == AMT and zugriff.kontext.kennungen(recht, KOERPERSCHAFT):
         return
     auswahl = form.fields[feld]
-    auswahl.queryset = im_bereich(auswahl.queryset, zugriff, recht, art)
+    schon = [kennung for kennung in bestand if kennung]
+    erlaubt = im_bereich(auswahl.queryset, zugriff, recht, art)
+    auswahl.queryset = auswahl.queryset.filter(Q(pk__in=erlaubt.values("pk")) | Q(pk__in=schon))
     auswahl_sortieren(auswahl, "name")
     if isinstance(auswahl, ModelMultipleChoiceField):
         return

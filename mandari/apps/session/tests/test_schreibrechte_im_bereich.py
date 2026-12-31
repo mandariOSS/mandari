@@ -18,7 +18,9 @@ from django.test import Client
 from django.urls import get_resolver, reverse
 from django.utils import timezone
 
+from apps.common.echtzeit import themen
 from apps.common.tests.factories import UserFactory
+from apps.session import echtzeit
 from apps.session.befehle import (
     BEFEHLSRECHTE,
     Kontext,
@@ -39,6 +41,7 @@ from apps.session.models import (
     SessionCircularResolution,
     SessionCosignature,
     SessionMeeting,
+    SessionOrganization,
     SessionPaper,
     SessionProtocol,
     SessionRole,
@@ -172,7 +175,7 @@ class TestVorlagen:
         antwort = _befehl(
             bauamt, vorlagen.AENDERN, paper=str(a["v_bau_oe"].pk), lead_department=str(a["hauptamt"].pk), name="Weg"
         )
-        assert antwort.status_code == 403
+        assert antwort.status_code == 403 and "Damit läge der Vorgang außerhalb" in antwort.json()["detail"]
         a["v_bau_oe"].refresh_from_db()
         assert a["v_bau_oe"].lead_department_id == a["bauamt"].pk and a["v_bau_oe"].name == "BAUAMT-OE"
         # Innerhalb des Bereichs darf sie wandern
@@ -198,6 +201,19 @@ class TestVorlagen:
             a["bauamt"].pk,
             a["sachgebiet"].pk,
         }
+
+    def test_bearbeiten_bietet_nur_eigene_aemter(
+        self, tenant: SessionTenant, a: dict[str, Any], bauamt: SessionUser
+    ) -> None:
+        eigene = {a["bauamt"].pk, a["sachgebiet"].pk}
+        form = _seite(bauamt, "paper_edit", paper_id=a["v_bau_oe"].pk).context["form"]
+        assert {o.pk for o in form.fields["lead_department"].queryset} == eigene
+        # Antrag: Das Amt hält ihn im Bereich, bis ein eigenes Gremium es tut
+        konto = _person(tenant, (*SACHBEARBEITUNG, "antrag.zuweisen"), "amt", a["bauamt"].pk)
+        antrag = SessionApplication.objects.create(tenant=tenant, title="Bank", lead_department=a["bauamt"])
+        form = _seite(konto, "application_process", application_id=antrag.pk).context["form"]
+        assert {o.pk for o in form.fields["lead_department"].queryset} == eigene
+        assert a["sg_rat"] in form.fields["target_organization"].queryset
 
     def test_liste_und_navigation(self, a: dict[str, Any], bauamt: SessionUser) -> None:
         text = _seite(bauamt, "papers").content.decode()
@@ -288,6 +304,23 @@ class TestSitzungen:
         form = _seite(mitglied, "meeting_create").context["form"]
         assert {o.pk for o in form.fields["organization"].queryset} == eigene
         assert {o.pk for o in form.fields["joint_organizations"].queryset} == eigene
+
+    def test_gemeinsame_sitzung_mit_einem_fremden_gremium_bearbeiten(
+        self, tenant: SessionTenant, a: dict[str, Any]
+    ) -> None:
+        """Das fremde Gremium bleibt beteiligt und wählbar, ein weiteres fremdes kommt nicht dazu."""
+        weiteres = SessionOrganization.objects.create(
+            tenant=tenant, body=a["mg"], name="Kulturausschuss", organization_type="committee"
+        )
+        konto = _person(tenant, SITZUNGSDIENST, "gremium", a["mg_rat"].pk)
+        a["mg_oe"].joint_organizations.add(a["mg_ausschuss"])
+        form = _seite(konto, "meeting_edit", meeting_id=a["mg_oe"].pk).context["form"]
+        assert {o.pk for o in form.fields["organization"].queryset} == {a["mg_rat"].pk}
+        assert {o.pk for o in form.fields["joint_organizations"].queryset} == {a["mg_rat"].pk, a["mg_ausschuss"].pk}
+        beide, dazu = [str(a["mg_ausschuss"].pk)], str(weiteres.pk)
+        kennung = str(a["mg_oe"].pk)
+        assert _befehl(konto, sitzungen.AENDERN, meeting=kennung, joint_organizations=beide).status_code == 200
+        assert _befehl(konto, sitzungen.AENDERN, meeting=kennung, joint_organizations=[*beide, dazu]).status_code == 403
 
     def test_tagesordnung_cockpit_und_niederschrift(self, a: dict[str, Any], mitglied: SessionUser) -> None:
         for name, erlaubt in (("mg_oe", True), ("sg_oe", False)):
@@ -572,6 +605,18 @@ BEFEHLE_NUR_GANZER_MANDANT: dict[str, str] = dict.fromkeys(
     ),
     _ABLAGE,
 )
+
+
+def test_live_hinweise_nur_im_bereich(a: dict[str, Any], mitglied: SessionUser, bauamt: SessionUser) -> None:
+    """Geöffnete Sitzungen und Vorlagen aktualisieren sich auch mit einem Recht nur für ein Gremium oder Amt."""
+    sitzung, vorlage = echtzeit.gremiensitzung, echtzeit.vorlage
+    eigene = {sitzung(a["mg_oe"].pk), sitzung(a["mg_noe"].pk)}
+    fremde = {sitzung(a["sg_oe"].pk), sitzung(a["sg_noe"].pk), vorlage(a["v_bau_oe"].pk)}
+    assert themen.erlaubte(mitglied.user, [*eigene, *fremde]) == eigene
+
+    eigene = {vorlage(a["v_bau_oe"].pk), vorlage(a["v_sach_noe"].pk)}
+    fremde = {vorlage(a["v_haupt_oe"].pk), vorlage(a["v_haupt_noe"].pk), sitzung(a["mg_oe"].pk)}
+    assert themen.erlaubte(bauamt.user, [*eigene, *fremde]) == eigene
 
 
 def _kennung(recht: str) -> str:

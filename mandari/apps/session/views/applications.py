@@ -37,12 +37,14 @@ from ..models import (
 )
 from ..permissions import AM_OBJEKT, LISTE, SessionViewMixin
 from ..rechte.aemter import aemter_mit_namen
+from ..rechte.bereiche import AMT, GREMIUM
 from ..services import file_service, geschaeftsgang_service
 from ..services.application_service import (
     conversion_blocker,
     default_paper_type,
     manual_statuses,
 )
+from .bereich import nur_im_bereich
 from .files import _mit_datei
 
 #: Zeitraum des Filters „Frist läuft ab“
@@ -321,6 +323,7 @@ class ApplicationProcessView(SessionViewMixin, UpdateView):
         gremien = SessionOrganization.objects.filter(tenant=self.session_tenant, is_active=True)
         form.fields["lead_department"].queryset = gremien.filter(organization_type="department")
         form.fields["origin_organization"].queryset = gremien.exclude(organization_type="department")
+        self._nur_eigene(form)
         form.fields["lead_department"].empty_label = "Noch nicht festgelegt"
         form.fields["origin_organization"].empty_label = "Keine Angabe"
         for name in ("target_organization", "lead_department", "origin_organization"):
@@ -330,6 +333,22 @@ class ApplicationProcessView(SessionViewMixin, UpdateView):
         feld = form.fields["status"]
         feld.choices = [(wert, text) for wert, text in feld.choices if wert in erlaubt]
         return form
+
+    def _nur_eigene(self, form):
+        """
+        Mit Geltungsbereich (Issue #773) nur Zuständigkeiten, mit denen der Antrag im eigenen Bereich bleibt: über das
+        Amt oder über das Gremium. Hält ihn schon das eine, ist das andere frei wählbar.
+        """
+        recht, zugriff, antrag = "antrag.zuweisen", self.session_permissions, form.instance
+        felder = {"lead_department": AMT, "target_organization": GREMIUM}
+        haelt = [
+            feld
+            for feld, art in felder.items()
+            if str(getattr(antrag, f"{feld}_id")) in zugriff.kontext.kennungen(recht, art)
+        ]
+        if len(haelt) == 1:
+            bisher = [getattr(antrag, f"{haelt[0]}_id")]
+            nur_im_bereich(form, haelt[0], zugriff, recht, felder[haelt[0]], bestand=bisher)
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)

@@ -73,6 +73,10 @@ MANDANT_UNBEKANNT: Final = "Der Mandant ist nicht bekannt oder deaktiviert."
 KEIN_ZUGANG: Final = "Diese Anmeldung hat keinen Zugang zu diesem Mandanten."
 KEIN_RECHT: Final = "Für diese Aktion fehlt das Recht in diesem Mandanten."
 AUSSERHALB: Final = "Ihr Recht gilt nur in Ihrem Geltungsbereich; dieser Vorgang liegt außerhalb."
+HINAUS: Final = (
+    "Damit läge der Vorgang außerhalb Ihres Geltungsbereichs. Das macht, wer das Recht auch dort oder im ganzen "
+    "Mandanten hat."
+)
 NUR_GANZER_MANDANT: Final = "Für diese Aktion braucht es das Recht im ganzen Mandanten."
 KEIN_API_ZUGANG: Final = "Für Änderungen über Anwendungen fehlt das Recht „API-Zugang“ in diesem Mandanten."
 NUR_LEERZEICHEN: Final = "darf nicht nur aus Leerzeichen bestehen"
@@ -137,10 +141,12 @@ class Kontext:
         if ziel is None:
             return
         self.rechte = self.rechte.an(ziel)
+        geprueft = any(type(bisher) is type(ziel) and bisher.pk == ziel.pk for bisher in self._beruehrt)
         self._beruehrt.append(ziel)
         arten = BEZUGSARTEN[type(ziel).__name__]
         if any(recht not in self.rechte for recht in self.nur_im_bereich if recht.split(".", 1)[0] in arten):
-            raise CommandError.of(403, "keine-berechtigung", AUSSERHALB)
+            # Beim Laden lag das Objekt noch im Bereich: Die Änderung hat es hinausgeführt
+            raise CommandError.of(403, "keine-berechtigung", HINAUS if geprueft else AUSSERHALB)
 
     def abschliessen(self) -> None:
         """Nach der Fachfunktion: Jedes nur mit Geltungsbereich vorhandene Recht galt an einem Objekt und gilt dort noch."""
@@ -163,7 +169,7 @@ class Kontext:
             return all(zugriff.gilt_fuer(recht, stand) for stand in staende if art in BEZUGSARTEN[type(stand).__name__])
 
         if not all(geprueft(recht) for recht in self.nur_im_bereich):
-            raise CommandError.of(403, "keine-berechtigung", AUSSERHALB)
+            raise CommandError.of(403, "keine-berechtigung", HINAUS)
         if self.eines_im_bereich and not self._eines_gilt(zugriff, staende):
             raise CommandError.of(403, "keine-berechtigung", AUSSERHALB)
 

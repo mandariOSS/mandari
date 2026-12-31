@@ -515,6 +515,19 @@ class MeetingUpdateView(MeetingFormMixin, SessionViewMixin, UpdateView):
     permission_required = "edit_meetings"
     im_bereich = AM_OBJEKT
 
+    def get_form(self, form_class=None):
+        form = super().get_form(form_class)
+        # Mit Geltungsbereich (Issue #773) nur eigene Gremien dazu; die bisherigen bleiben wählbar
+        bisher = {
+            "organization": [form.instance.organization_id],
+            "joint_organizations": list(form.instance.joint_organizations.values_list("pk", flat=True))
+            if self.session_permissions.nur_im_bereich("sitzung.bearbeiten")
+            else [],
+        }
+        for feld, bestand in bisher.items():
+            nur_im_bereich(form, feld, self.session_permissions, "sitzung.bearbeiten", GREMIUM, bestand=bestand)
+        return form
+
     def get_queryset(self):
         qs = super().get_queryset()
         # Ö/NÖ: Nichtöffentliche Sitzungen nur für Berechtigte bearbeitbar
