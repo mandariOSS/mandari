@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.payment.reissue:v1",
+  "title": "Rückläufer noch einmal auszahlen",
+  "description": "Gibt die Posten eines Rückläufers ohne neues Konto noch einmal in die Genehmigung, etwa nach einem Irrtum der Bank. Sie verlieren ihre Referenz und kommen nach der Genehmigung in die nächste SEPA-Datei. Mit Vier-Augen-Prinzip genehmigt nicht, wer den Befehl sendet. Ohne offene Rückläufer: 409. Recht im Mandanten: Sitzungsgeld verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "transfer"
+  ],
+  "properties": {
+    "transfer": {
+      "title": "Überweisung",
+      "description": "Kennung der Überweisung.",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "transfer": "5d6e7f8a-9b0c-4d1e-8f2a-3b4c5d6e7f8a"
+    }
+  ]
+}

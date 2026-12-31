@@ -83,10 +83,11 @@ RUN python -m pip check \
     && python -B -c "import importlib, pkgutil, src; import greenlet, sqlalchemy.ext.asyncio; \
 [importlib.import_module(m.name) for m in pkgutil.walk_packages(src.__path__, 'src.') if not m.name.endswith('__main__')]"
 
-# Create data directory and non-root user
-RUN mkdir -p /app/data && \
-    useradd -m -u 1000 appuser && \
-    chown -R appuser:appuser /app
+# Benutzer ohne Verwaltungsrechte. Der Code gehört root; beschreibbar sind nur die Verzeichnisse der Volumes
+# (Grundschutz++ KONF.7.11, #2076). Ein neues Volume übernimmt Besitzer und Rechte von hier.
+RUN useradd -m -u 1000 appuser && \
+    mkdir -p /app/data /app/files && \
+    chown appuser:appuser /app/data /app/files
 
 USER appuser
 

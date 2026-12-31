@@ -27,7 +27,7 @@ from zufallsdaten import json_werte, texte, veraenderte_datei, veraenderter_text
 from apps.common import wordvorlage
 from apps.common.csp import from_extension, parse_reports
 from apps.common.wordvorlage import Platzhalter, Teil
-from apps.session.services import stammdaten_tabellen
+from apps.session.services import kontoauszug, stammdaten_tabellen
 from apps.session.services.vorlage_ausgabe import word_import
 from apps.work.motions import import_text
 from apps.work.ris import eingang
@@ -290,6 +290,78 @@ def test_wordimport(datei: bytes) -> None:
         assert str(grund)
         return
     assert isinstance(ergebnis["rest"], str)
+
+
+# --- Kontoauszug -----------------------------------------------------------------------------------------------------
+
+KONTO = "DE02100100100006820101"
+KONTOAUSZUEGE = tuple(
+    f'<?xml version="1.0" encoding="UTF-8"?><Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.{fassung}">'
+    f"<BkToCstmrStmt><Stmt><Acct><Id><IBAN>{KONTO}</IBAN></Id></Acct>{umsatz}</Stmt></BkToCstmrStmt></Document>"
+    for fassung, umsatz in (
+        (
+            "02",
+            '<Ntry><Amt Ccy="EUR">25.00</Amt><CdtDbtInd>DBIT</CdtDbtInd><Sts>BOOK</Sts><BookgDt><Dt>2026-12-03</Dt></BookgDt>'
+            "<NtryDtls><TxDtls><Refs><EndToEndId>SG-2026-0004-0001</EndToEndId></Refs></TxDtls></NtryDtls></Ntry>",
+        ),
+        (
+            "08",
+            '<Ntry><Amt Ccy="EUR">55.00</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts><Cd>BOOK</Cd></Sts><ValDt><DtTm>'
+            "2026-12-04T08:00:00</DtTm></ValDt><NtryDtls><Btch><PmtInfId>SG-2026-0004</PmtInfId></Btch><TxDtls><RtrInf>"
+            "<Rsn><Cd>AC04</Cd></Rsn></RtrInf><RmtInf><Ustrd>SG-2026-0004-0002</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>",
+        ),
+    )
+)
+KONTOAUSZUG_BAUSTEINE = (
+    "1e999",
+    "NaN",
+    "Infinity",
+    "-0.001",
+    "99999999999.99",
+    "SG-٢٠٢٦-٠٠٠٤-٠٠٠١",
+    "0001-01-01",
+    "9999-12-31",
+    "<RvslInd>true</RvslInd>",
+    "<BkToCstmrAcctRpt/>",
+    "<!DOCTYPE a [<!ENTITY b 'c'>]>",
+    "&b;",
+    "<TxDtls/>",
+    'encoding="utf-7"',
+)
+
+
+def _kontoauszug_lesen(datei: bytes) -> None:
+    try:
+        auszug = kontoauszug.lesen(datei, konto=KONTO)
+    except kontoauszug.KontoauszugError as grund:
+        assert str(grund)
+        return
+    for buchung in auszug.buchungen:
+        assert buchung.kennung or buchung.referenz
+        assert (buchung.kennung + buchung.referenz).isascii()
+        assert 0 <= buchung.betrag < 10**10 and buchung.betrag.as_tuple().exponent == -2
+
+
+@given(text=veraenderter_text(KONTOAUSZUEGE, KONTOAUSZUG_BAUSTEINE))
+def test_kontoauszug(text: str) -> None:
+    _kontoauszug_lesen(text.encode("utf-8", "surrogatepass"))
+
+
+def _gepackt(verfahren: int) -> bytes:
+    ausgabe = io.BytesIO()
+    with zipfile.ZipFile(ausgabe, "w", verfahren) as archiv:
+        archiv.writestr("auszug.xml", KONTOAUSZUEGE[0])
+    return ausgabe.getvalue()
+
+
+@given(
+    datei=veraenderte_datei(
+        tuple(_gepackt(v) for v in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED, zipfile.ZIP_BZIP2, zipfile.ZIP_LZMA)),
+        (b"PK\x03\x04", b"PK\x01\x02", b"PK\x05\x06", b".xml"),
+    )
+)
+def test_kontoauszug_gepackt(datei: bytes) -> None:
+    _kontoauszug_lesen(datei)
 
 
 # --- PDF -------------------------------------------------------------------------------------------------------------

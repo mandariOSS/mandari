@@ -42,6 +42,7 @@ on:
       - 'mandari/apps/common/dokumentformate/**'
       - 'mandari/apps/common/dokumentimport.py'
       - 'mandari/apps/common/wordvorlage.py'
+      - 'mandari/apps/session/services/kontoauszug.py'
       - 'mandari/apps/session/services/stammdaten_tabellen.py'
       - 'mandari/apps/work/meetings/sanitize.py'
       - 'mandari/apps/work/motions/import_text.py'

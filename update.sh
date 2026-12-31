@@ -1163,8 +1163,9 @@ fi
 # sonst Rollback wie oben.
 if [ -f "$SCRIPT_DIR/deploy/scripts/verify_deploy.py" ]; then
     printf "  %-30s " "Anwendungsprüfung"
-    docker cp "$SCRIPT_DIR/deploy/scripts/verify_deploy.py" "$APP_CONTAINER:/tmp/verify_deploy.py" >> "$UPDATE_LOG" 2>&1
-    if docker exec "$APP_CONTAINER" python manage.py shell -c "exec(open('/tmp/verify_deploy.py').read())" >> "$UPDATE_LOG" 2>&1; then
+    # Über die Standardeingabe statt mit docker cp: Das scheitert an einem nur lesbaren Dateisystem des Containers
+    if docker exec -i "$APP_CONTAINER" python manage.py shell -c "import sys; exec(sys.stdin.buffer.read())  # verify_deploy.py" \
+        < "$SCRIPT_DIR/deploy/scripts/verify_deploy.py" >> "$UPDATE_LOG" 2>&1; then
         printf "${GREEN}✓ bestanden${NC}
 "
     else

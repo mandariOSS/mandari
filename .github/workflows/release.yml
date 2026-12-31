@@ -143,6 +143,16 @@ jobs:
         with:
           persist-credentials: false
 
+      # Ohne signierte Freigabeerklärung der Projektleitung im Tag entsteht kein Image (Grundschutz++ TEST.4.2, #2076).
+      # Den Tag selbst holen: actions/checkout legt ihn nur als Zeiger auf den Commit an, ohne Nachricht und Signatur.
+      - name: Freigabeerklärung im Release-Tag
+        if: github.event_name == 'release'
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          git fetch --no-tags --force --depth 1 origin "refs/tags/${RELEASE_TAG}:refs/tags/${RELEASE_TAG}"
+          python3 scripts/freigabe.py pruefen "$RELEASE_TAG" | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 

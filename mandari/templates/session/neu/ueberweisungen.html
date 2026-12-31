@@ -1,0 +1,123 @@
+{% extends "session/base_session.html" %}
+{% load befehle %}
+{% comment %}
+Überweisungen (Issue #593), Unterseite der Sitzungsgelder: Kopfband mit einem Satz (offene Dateien, Rückläufer).
+Zuerst die Rückläufer mit Grund und nächstem Schritt, nur wenn es welche gibt; dann der Kontoauszug zum Einlesen;
+dann die SEPA-Dateien mit Summe und Stand, aufklappbar mit den einzelnen Überweisungen. „Als ausgezahlt bestätigen“
+und „Rückläufer erfassen“ sind der Weg ohne elektronischen Kontoauszug. Rechte und Kontext wie
+views/auszahlung.UeberweisungenView.
+{% endcomment %}
+
+{% block page_title %}Überweisungen{% endblock %}
+
+{% block session_header %}
+<c-rahmen.kopfband titel="Überweisungen" dicht>
+    <c-slot name="oben"><c-insight.zurueck href="{% url 'session:allowances' tenant_slug=tenant_slug %}">Sitzungsgelder</c-insight.zurueck></c-slot>
+    <p class="max-w-3xl text-sm text-gray-700 dark:text-gray-300" data-testid="ueberweisungen-satz">
+        {% if not dateien %}Hier stehen die SEPA-Dateien von Sitzungsgeld und Monatspauschalen, sobald die erste erstellt ist.{% elif offen_anzahl %}{{ offen_anzahl }} SEPA-Datei{{ offen_anzahl|pluralize:"en" }} wart{{ offen_anzahl|pluralize:"et,en" }} auf die Bestätigung der Auszahlung.{% else %}Alle SEPA-Dateien sind bestätigt.{% endif %}
+    </p>
+</c-rahmen.kopfband>
+{% endblock %}
+
+{% block page_content %}
+<div class="space-y-4">
+    {% if ruecklaeufer %}
+    <c-rahmen.abschnitt titel="Rückläufer" titel_id="ruecklaeufer-titel" text="Diese Zahlungen kamen zurück. Mit einem neuen Konto gehen die Posten von selbst wieder in die Genehmigung." data-testid="ruecklaeufer">
+        <c-rahmen.liste class="mt-2">
+            {% for u in ruecklaeufer %}
+            <li class="grid gap-x-6 gap-y-2 py-2.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center" data-testid="ruecklaeufer-eintrag">
+                <div class="min-w-0 wrap-break-word">
+                    <p class="font-medium text-gray-900 dark:text-white">{{ u.person.display_name }}{% if u.zahlungsempfaenger == "arbeitgeber" %} (Arbeitgeber){% endif %} <span class="font-normal tabular-nums">· {{ u.betrag }} €</span></p>
+                    <p class="text-[0.8125rem] text-gray-600 dark:text-gray-400">{{ u.get_fehlercode_display }} · <span class="tabular-nums">zurück am {{ u.zurueck_am|date:"d.m.Y" }} · <span class="whitespace-nowrap">{{ u.kennung }}</span></span></p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <c-ui.button href="{% url 'session:person_detail' tenant_slug=tenant_slug person_id=u.person_id %}" variant="secondary" size="sm" icon="user">Konto prüfen</c-ui.button>
+                    <form method="post" action="{% url 'session:allowance_transfer_reissue' tenant_slug=tenant_slug transfer_id=u.id %}" data-confirm="Ohne neues Konto noch einmal auszahlen? Die Posten brauchen dann eine neue Genehmigung.">
+                        {% csrf_token %}
+                        {% idempotenzschluessel %}
+                        <c-ui.button type="submit" variant="secondary" size="sm" icon="rotate-ccw">Noch einmal auszahlen</c-ui.button>
+                    </form>
+                </div>
+            </li>
+            {% endfor %}
+        </c-rahmen.liste>
+    </c-rahmen.abschnitt>
+    {% endif %}
+
+    {% if dateien %}
+    <c-rahmen.abschnitt titel="Kontoauszug einlesen" titel_id="kontoauszug-titel" data-testid="kontoauszug">
+        {% if auftraggeberkonto %}
+        <form method="post" enctype="multipart/form-data" action="{% url 'session:allowance_statement' tenant_slug=tenant_slug %}" class="mt-2 max-w-2xl space-y-3">
+            {% csrf_token %}
+            {% idempotenzschluessel %}
+            <c-form.datei name="kontoauszug" labelledby="kontoauszug-titel" accept=".xml,.zip" hinweis="camt.053 aus dem Online-Banking, als XML oder ZIP" required />
+            <p class="text-sm text-gray-600 dark:text-gray-400">mandari liest nur Buchungen zu den eigenen SEPA-Dateien. Der Kontoauszug wird nicht gespeichert.</p>
+            <c-ui.button type="submit" size="sm" icon="upload">Einlesen</c-ui.button>
+        </form>
+        {% else %}
+        <c-rahmen.satz>Zuerst bei den <c-ui.textlink href="{% url 'session:allowances' tenant_slug=tenant_slug %}">Sitzungsgeldern</c-ui.textlink> das Auftraggeberkonto der Kommune hinterlegen.</c-rahmen.satz>
+        {% endif %}
+    </c-rahmen.abschnitt>
+    {% endif %}
+
+    <c-rahmen.abschnitt titel="SEPA-Dateien" titel_id="dateien-titel" data-testid="sepa-dateien">
+        {% if dateien %}
+        <c-rahmen.liste class="mt-2">
+            {% for datei in dateien %}
+            <li class="py-3" data-testid="sepa-datei">
+                <div class="grid gap-x-6 gap-y-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
+                    <div class="min-w-0">
+                        <p class="font-medium tabular-nums text-gray-900 dark:text-white">{{ datei.referenz }} <span class="font-normal text-gray-600 dark:text-gray-400">· {{ datei.art_text }} · {{ datei.erstellt|date:"d.m.Y" }}</span></p>
+                        <p class="text-sm tabular-nums text-gray-700 dark:text-gray-300">{{ datei.anzahl }} Überweisung{{ datei.anzahl|pluralize:"en" }} über {{ datei.summe|floatformat:2 }} €{% if datei.uebergeben %} · {{ datei.uebergeben }} übergeben{% endif %}{% if datei.ausgezahlt %} · {{ datei.ausgezahlt }} ausgezahlt{% endif %}{% if datei.zurueck %} · {{ datei.zurueck }} zurückgekommen{% endif %}</p>
+                    </div>
+                    {% if datei.uebergeben %}
+                    <c-form.reihe method="post" action="{% url 'session:allowance_transfers_confirm' tenant_slug=tenant_slug %}" data-testid="datei-bestaetigen">
+                        {% csrf_token %}
+                        {% idempotenzschluessel %}
+                        <input type="hidden" name="reference" value="{{ datei.referenz }}">
+                        <c-form.field name="paid_on" id="ausgezahlt-{{ datei.referenz }}" type="date" label="Ausgezahlt am" value="{{ heute|date:'Y-m-d' }}" dicht required class="w-40" />
+                        <c-ui.button type="submit" variant="secondary">Bestätigen</c-ui.button>
+                    </c-form.reihe>
+                    {% endif %}
+                </div>
+                <details class="mt-1">
+                    <summary class="inline-flex min-h-6 cursor-pointer items-center text-[0.8125rem] font-medium text-primary-700 dark:text-primary-300 hover:underline underline-offset-4">Überweisungen zeigen<span class="sr-only">: {{ datei.referenz }}</span></summary>
+                    <c-rahmen.liste class="mt-1">
+                        {% for u in datei.ueberweisungen %}
+                        <li class="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-0.5 py-2" data-testid="ueberweisung">
+                            <div class="min-w-0 wrap-break-word">
+                                <p class="text-sm text-gray-900 dark:text-white">{{ u.person.display_name }}{% if u.zahlungsempfaenger == "arbeitgeber" %} (Arbeitgeber){% endif %}</p>
+                                <p class="flex flex-wrap gap-x-3 text-[0.8125rem] text-gray-700 dark:text-gray-300">
+                                    <span>{% include "session/neu/_status.html" with wert=u.status text=u.get_status_display %}</span>
+                                    {% if u.status == "ausgezahlt" %}<span class="tabular-nums">{{ u.ausgezahlt_am|date:"d.m.Y" }}</span>{% elif u.status == "zurueck" %}<span class="tabular-nums">{{ u.zurueck_am|date:"d.m.Y" }} · {{ u.get_fehlercode_display }}</span>{% endif %}
+                                </p>
+                                {% if u.status != "zurueck" %}
+                                <details class="mt-0.5">
+                                    <summary class="inline-flex min-h-6 cursor-pointer items-center text-[0.8125rem] font-medium text-primary-700 dark:text-primary-300 hover:underline underline-offset-4">Rückläufer erfassen<span class="sr-only">: {{ u.person.display_name }}</span></summary>
+                                    <c-form.reihe method="post" action="{% url 'session:allowance_transfer_return' tenant_slug=tenant_slug transfer_id=u.id %}" class="mt-1.5">
+                                        {% csrf_token %}
+                                        {% idempotenzschluessel %}
+                                        <c-form.field name="returned_on" id="zurueck-{{ u.id }}" type="date" label="Zurück am" value="{{ heute|date:'Y-m-d' }}" dicht required class="w-40" />
+                                        <c-form.select name="code" id="grund-{{ u.id }}" label="Grund" dicht class="min-w-0 w-52">
+                                            {% for code, text in gruende %}<option value="{{ code }}">{{ text }}</option>{% endfor %}
+                                        </c-form.select>
+                                        <c-ui.button type="submit" variant="secondary">Erfassen</c-ui.button>
+                                    </c-form.reihe>
+                                </details>
+                                {% endif %}
+                            </div>
+                            <span class="text-sm font-medium tabular-nums text-gray-900 dark:text-white">{{ u.betrag }} €</span>
+                        </li>
+                        {% endfor %}
+                    </c-rahmen.liste>
+                </details>
+            </li>
+            {% endfor %}
+        </c-rahmen.liste>
+        {% include "session/neu/_seiten.html" %}
+        {% else %}
+        <c-rahmen.satz>Noch keine SEPA-Datei. Sie entsteht bei den Sitzungsgeldern oder den monatlichen Pauschalen nach der Genehmigung.</c-rahmen.satz>
+        {% endif %}
+    </c-rahmen.abschnitt>
+</div>
+{% endblock %}

@@ -172,9 +172,28 @@ def editor_oeffnen(page: Any, url: str, erwarteter_text: str) -> None:
 
 
 def tippen(page: Any, text: str) -> None:
-    page.locator(PROSEMIRROR).click()
-    page.keyboard.press("End")
-    page.keyboard.type(text)
+    """
+    Text am Ende der Zeile eingeben, erst wenn der Editor den Cursor dort führt.
+
+    Den Cursor im Browser übernimmt der Editor erst mit dem nächsten ``selectionchange``. Trifft davor eine Meldung der
+    anderen Person ein (Cursor, Text), zeichnet er neu und setzt den Cursor auf seinen alten Stand zurück; der Text
+    landete dann am Anfang („BetaAlt Alpha“). Darum prüfen und notfalls noch einmal klicken.
+    """
+    for _ in range(50):
+        page.locator(PROSEMIRROR).click()
+        page.keyboard.press("End")
+        am_ende = page.evaluate(
+            """(selektor) => {
+                const { empty, $head } = document.querySelector(selektor).editor.state.selection;
+                return empty && $head.parent.isTextblock && $head.parentOffset === $head.parent.content.size;
+            }""",
+            PROSEMIRROR,
+        )
+        if am_ende:
+            page.keyboard.type(text)
+            return
+        page.wait_for_timeout(100)
+    raise AssertionError("Der Cursor kam nicht ans Ende der Zeile")
 
 
 def kollab_stand_sichern(page: Any) -> None:

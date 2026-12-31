@@ -131,22 +131,27 @@ RUN useradd --create-home --shell /bin/bash mandari
 # Python packages aus Builder-Stage
 COPY --from=python-builder /install /usr/local
 
-# Application code
-COPY --chown=mandari:mandari mandari/ .
+# Anwendungscode: gehört root und ist für die Anwendung nur lesbar. Ein Angreifer mit den Rechten der Anwendung kann so
+# weder Python-Dateien noch Skripte oder Bibliotheken austauschen, auch ohne das nur lesbare Dateisystem der
+# docker-compose.yml (Grundschutz++ KONF.7.11 und KONF.7.12, #2076)
+COPY mandari/ .
 
 # Ingestor code (für den eingebauten Sync-Daemon)
-COPY --chown=mandari:mandari ingestor/ /ingestor/
+COPY ingestor/ /ingestor/
 
 # Frontend assets aus Node-Builder-Stage (überschreibt Source-Versionen)
 COPY --from=node-builder /build/static/css/styles.css ./static/css/styles.css
 COPY --from=node-builder /build/static/dist/ ./static/dist/
 
-# Verzeichnisse + Berechtigungen
-RUN mkdir -p /app/staticfiles /app/media && \
-    chown -R mandari:mandari /app
+# Statische Dateien gleich ins Image: Der Start schreibt dann nichts mehr ins Dateisystem und ist schneller. Der
+# Schlüssel gilt nur für diesen Befehl, er signiert hier nichts und steht nicht im fertigen Image.
+RUN --network=none SECRET_KEY=nur-fuer-den-bau-des-images DEBUG=false python manage.py collectstatic --noinput -v 0
+
+# Beschreibbar sind nur die beiden Verzeichnisse der Volumes. Ein neues Volume übernimmt Besitzer und Rechte von hier.
+RUN mkdir -p /app/media /app/files && chown mandari:mandari /app/media /app/files
 
 # Entrypoint vorbereiten
-RUN sed -i 's/\r$//' /app/docker-entrypoint.sh && chmod +x /app/docker-entrypoint.sh
+RUN sed -i 's/\r$//' /app/docker-entrypoint.sh && chmod 755 /app/docker-entrypoint.sh
 
 USER mandari
 
