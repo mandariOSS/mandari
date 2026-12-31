@@ -49,7 +49,6 @@ class ReportsView(SessionViewMixin, TemplateView):
         tenant = self.session_tenant
         year = _parse_year(self.request)
         organization = _parse_organization(self, self.request)
-        include_np = self.has_permission("view_non_public_meetings")
 
         context.update(
             {
@@ -58,9 +57,9 @@ class ReportsView(SessionViewMixin, TemplateView):
                 "organization": organization,
                 "organizations": sortiert(SessionOrganization.objects.filter(tenant=tenant, is_active=True), "name"),
                 "attendance": report_service.attendance_stats(
-                    tenant, year, organization, include_non_public=include_np
+                    tenant, year, organization, permissions=self.session_permissions
                 ),
-                "meeting_stats": report_service.meeting_stats(tenant, year, include_non_public=include_np),
+                "meeting_stats": report_service.meeting_stats(tenant, year, permissions=self.session_permissions),
                 "paper_throughput": report_service.paper_throughput(tenant, year),
                 "can_view_allowances": self.has_permission("manage_allowances"),
             }
@@ -82,7 +81,6 @@ class ReportCsvExportView(SessionViewMixin, View):
         tenant = self.session_tenant
         year = _parse_year(request)
         export_type = request.GET.get("type", "attendance")
-        include_np = self.has_permission("view_non_public_meetings")
 
         response = HttpResponse(content_type="text/csv; charset=utf-8")
         response.write("﻿")  # BOM für Excel
@@ -106,7 +104,9 @@ class ReportCsvExportView(SessionViewMixin, View):
             organization = _parse_organization(self, request)
             response["Content-Disposition"] = f'attachment; filename="anwesenheit-{year}.csv"'
             writer.writerow(["Person", "Eingeladen", "Anwesend", "Entschuldigt", "Abwesend", "Quote %"])
-            for row in report_service.attendance_stats(tenant, year, organization, include_non_public=include_np):
+            for row in report_service.attendance_stats(
+                tenant, year, organization, permissions=self.session_permissions
+            ):
                 writer.writerow(
                     [row["name"], row["invited"], row["present"], row["excused"], row["absent"], row["rate"]]
                 )

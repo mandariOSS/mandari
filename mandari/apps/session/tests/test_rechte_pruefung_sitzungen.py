@@ -14,12 +14,13 @@ from typing import Any, cast
 
 import pytest
 from django.test import Client
+from django.utils import timezone
 
 from apps.session.models import SessionAgendaItem, SessionMeeting, SessionProtocol, SessionTenant
 from apps.session.rechte import zuweisungen
 from apps.session.rechte.bereiche import GREMIUM
 from apps.session.rechte.pruefung import zugriff_fuer
-from apps.session.services import protocol_service
+from apps.session.services import allowance_service, protocol_service, report_service
 from apps.session.tests._befehle import api
 from apps.session.tests.test_rechte_pruefung import _frisch, _konto, _rolle, aufbau_anlegen
 
@@ -128,3 +129,31 @@ def test_genehmigung_bietet_nur_sichtbare_tops_an(tenant: SessionTenant, aufbau:
     sg_top = folgesitzung("sg_rat", aufbau["sg_oe"].start + timedelta(days=30))
     assert mg_top in protocol_service.approval_candidates(aufbau["mg_oe"], permissions=z)
     assert sg_top not in protocol_service.approval_candidates(aufbau["sg_oe"], permissions=z)
+
+
+def test_berichte_und_sitzungsname_im_bereich(tenant: SessionTenant, aufbau: dict[str, Any]) -> None:
+    """Berichte zählen und die Abrechnung nennt Nichtöffentliches genau so weit, wie die Person es sehen darf."""
+    rollen = aufbau["rollen"]
+    ohne, mit = _konto(tenant, rollen["viewer"]), _konto(tenant, rollen["viewer"])
+    zuweisungen.zuweisen(mit, rollen["clerk"], bereich_art=GREMIUM, bereich_kennung=aufbau["mg_rat"].pk)
+    SessionMeeting.objects.filter(tenant=tenant).update(start=aufbau["mg_noe"].start)
+    jahr = timezone.localtime(aufbau["mg_noe"].start).year
+
+    def gezaehlt(konto: Any) -> int:
+        zeilen = report_service.meeting_stats(tenant, jahr, permissions=zugriff_fuer(_frisch(konto)))  # type: ignore[no-untyped-call]
+        return sum(zeile["meetings"] for zeile in zeilen)
+
+    def namen(konto: Any) -> dict[Any, str]:
+        ausdruck = allowance_service.meeting_label_expression(zugriff_fuer(_frisch(konto)), prefix="")
+        sitzungen = SessionMeeting.objects.filter(tenant=tenant).annotate(anzeige=ausdruck)
+        return {sitzung.pk: sitzung.anzeige for sitzung in sitzungen}
+
+    oeffentlich = SessionMeeting.objects.filter(tenant=tenant, is_public=True, cancelled=False).count()
+    assert gezaehlt(ohne) == oeffentlich
+    assert gezaehlt(mit) == oeffentlich + 2  # MG-NOE und die gemeinsame Sitzung
+
+    verdeckt = allowance_service.NON_PUBLIC_MEETING_LABEL
+    assert namen(ohne)[aufbau["mg_noe"].pk] == verdeckt
+    assert namen(mit)[aufbau["mg_noe"].pk] == "MG-NOE"
+    assert namen(mit)[aufbau["sg_noe"].pk] == verdeckt
+    assert namen(mit)[aufbau["sg_oe"].pk] == "SG-OE"
