@@ -1,0 +1,36 @@
+# Bewertungen von Schwachstellen-Befunden für das VEX (Issue #1942)
+#
+# Der Workflow „Schwachstellen-Nachweis (VEX)“ (.github/workflows/vex.yml) prüft täglich die
+# ausgelieferten Abhängigkeiten von main und der jüngsten Version mit Trivy und veröffentlicht
+# das Ergebnis als CycloneDX-VEX im Zweig `vex` (Verweis in security-insights.yml). Jeder Befund
+# ohne Bewertung steht dort auf `in_triage`, also offen.
+#
+# Erste Wahl ist immer, die Abhängigkeit zu aktualisieren: Dann verschwindet der Befund. Eine
+# Bewertung hier ist für Befunde gedacht, die sich nicht sofort beheben lassen oder uns nicht
+# betreffen. Sie geht wie Code durch einen PR mit Prüfung und muss nachvollziehbar begründet sein.
+# Ausnahmen von pip-audit (mandari/pip-audit-ausnahmen.json) gelten automatisch als
+# `not_affected` mit `code_not_reachable`.
+#
+# Felder:
+#   kennung      CVE- oder GHSA-Kennung des Befunds
+#   paket        optional: nur für dieses Paket (purl ohne Version, z. B. "pkg:pypi/django")
+#   zustand      not_affected | false_positive | resolved | exploitable | in_triage
+#   begruendung  Pflicht bei not_affected: code_not_present | code_not_reachable |
+#                requires_configuration | requires_dependency | requires_environment |
+#                protected_by_compiler | protected_at_runtime | protected_at_perimeter |
+#                protected_by_mitigating_control
+#   reaktion     optional, Liste: can_not_fix | will_not_fix | update | rollback | workaround_available
+#   detail       Begründung in Worten (Pflicht)
+#   bewertet_am  Datum der Bewertung (JJJJ-MM-TT)
+#   gueltig_bis  optional: danach gilt der Befund wieder als offen und muss neu bewertet werden
+#
+# Beispiel:
+#
+# [[bewertung]]
+# kennung = "CVE-2026-12345"
+# paket = "pkg:pypi/beispiel"
+# zustand = "not_affected"
+# begruendung = "code_not_reachable"
+# detail = "Betroffen ist nur der XML-Import des Pakets; mandari ruft ihn nicht auf."
+# bewertet_am = 2026-12-14
+# gueltig_bis = 2027-03-14
