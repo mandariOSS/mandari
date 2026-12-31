@@ -4,7 +4,7 @@ Vorlage, Folgevorlagen und die Antwort der Verwaltung, Beratungen mit Ergebnis-E
 („Antwort der Verwaltung steht noch aus“, „Ergebnis noch nicht veröffentlicht“). Sagt der Ergebnistext des
 Ratsinformationssystems mehr als das Etikett, steht er daneben. Berichte der Verwaltung zum Bearbeitungsstand (#2024)
 stehen mit Wortlaut und Seite dabei; ist die Sache offen, sagt der letzte Eintrag, was als Nächstes kommt.
-Kontext: weg (WegDesVorgangs).
+Kontext: weg (WegDesVorgangs), anfragen_adresse (bei einer Anfrage: Seite „Anfragen in Zahlen“, #1769).
 {% endcomment %}
 <section aria-labelledby="verlauf-titel" class="abschnitt">
     <h2 id="verlauf-titel" class="abschnitt-titel">{% if weg.offen %}Wie geht es weiter?{% else %}Verlauf{% endif %}</h2>
@@ -26,6 +26,7 @@ Kontext: weg (WegDesVorgangs).
         </c-insight.timeline-entry>
         {% endfor %}
     </c-insight.timeline>
+    {% if anfragen_adresse %}<p class="mt-4"><c-ui.textlink href="{{ anfragen_adresse }}" data-testid="vorgang-anfragen">Wie schnell Anfragen beantwortet werden</c-ui.textlink></p>{% endif %}
     {% if mitreden %}
     {% comment %}Weg zum Mitreden (Issue #2034): Beratungen mit Einwohnerfragestunde, sonst nur der Verweis{% endcomment %}
     <p class="mt-4 max-w-3xl text-[0.95rem] leading-relaxed text-gray-700 dark:text-gray-300" data-testid="vorgang-mitreden">

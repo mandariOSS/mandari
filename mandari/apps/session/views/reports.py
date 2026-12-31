@@ -4,7 +4,7 @@ Statistiken und Berichte (Issue #84).
 """
 
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.http import HttpResponse
+from django.http import HttpRequest, HttpResponse
 from django.utils import timezone
 from django.views import View
 from django.views.generic import TemplateView
@@ -18,7 +18,7 @@ from ..permissions import SessionViewMixin
 from ..services import allowance_service, report_service
 
 
-def _parse_year(request):
+def _parse_year(request: HttpRequest) -> int:
     today = timezone.localdate()
     try:
         year = int(request.GET.get("year", today.year))

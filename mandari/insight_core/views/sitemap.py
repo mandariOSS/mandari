@@ -20,7 +20,7 @@ from hub.ris import selectors as ris_selectors
 
 from .. import portaldomains, publication
 from ..navigation import KOMMUNEN_LISTEN
-from ..services import mitreden, sitemaps, stadtteilseiten, themenseiten
+from ..services import anfragenzahlen, mitreden, sitemaps, stadtteilseiten, themenseiten
 
 # =============================================================================
 # SEO: robots.txt und Sitemaps
@@ -268,6 +268,8 @@ def body_sitemap(request, body_slug):
             urlset.add(seite, None, "daily", "0.7")
         if mitreden_seite := mitreden.adresse(body):
             urlset.add(mitreden_seite, None, "weekly", "0.6")
+        if zahlen_seite := anfragenzahlen.adresse(body):
+            urlset.add(zahlen_seite, None, "weekly", "0.5")
         gewaehlt = themenseiten.verweise(body, rechnen=False)
         if gewaehlt:
             uebersicht = reverse("insight_core:insight:portal_topic_list", kwargs={"slug": body.slug})

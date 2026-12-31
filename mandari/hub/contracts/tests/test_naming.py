@@ -122,6 +122,7 @@ BEFEHLE = [
     "session.response_period.save",
     "session.response_period.delete",
     "session.processing_feedback.save",
+    "session.processing_statistics.publish",
     "work.document.set_draft_mark",
     "work.template.create_from_document",
     "work.membership.assign_committees",

@@ -169,6 +169,15 @@ def antwort_auf(anfrage: Any, vorlage: Any, *, verwandt: bool = False) -> bool:
     )
 
 
+def antworten_auf(anfrage: Any, verbunden: Mapping[str, Sequence[Any]]) -> list[Any]:
+    """Antwort-Vorlagen unter den verbundenen Vorlagen einer Anfrage (``related_public_papers``), nach Datum."""
+    antworten = [v for v in verbunden["subordinatedPaper"] if antwort_auf(anfrage, v)]
+    antworten += [v for v in verbunden["relatedPaper"] if antwort_auf(anfrage, v, verwandt=True)]
+    antworten = list({v.pk: v for v in antworten}.values())
+    antworten.sort(key=lambda v: (v.date is None, v.date or date.min))
+    return antworten
+
+
 def ist_antwort_datei(name: str | None) -> bool:
     """Ist ein Dokument der Anfrage selbst die Antwort („Antwort der Verwaltung.pdf“, „Beantwortung“)?"""
     return bool(_ANTWORT_DATEI.search(_klein(name)))
@@ -206,7 +215,8 @@ class AnfrageStand:
     """
     Stand einer Anfrage: ``schluessel`` ist ``BEANTWORTET``, ``ANTWORT_OFFEN`` oder leer (keine Antwort bekannt, aber
     zu alt für „steht aus“), ``satz`` ergänzt den Stand-Satz im Kopf. Woher die Antwort kommt: ``antwort_vorlage``
-    (Folgevorlage), ``antwort_datei`` (Dokument der Anfrage) oder ``in_sitzung`` (Ergebnis einer Beratung).
+    (Folgevorlage), ``antwort_datei`` (Dokument der Anfrage) oder ``in_sitzung`` (Ergebnis einer Beratung); ``am`` ist
+    ihr Tag, soweit die Quelle ihn nennt.
     """
 
     schluessel: str
@@ -214,6 +224,7 @@ class AnfrageStand:
     antwort_vorlage: Any = None
     antwort_datei: Any = None
     in_sitzung: bool = False
+    am: date | None = None
 
     @property
     def etikett(self) -> Ergebnis | None:
@@ -499,10 +510,13 @@ def anfrage_stand(
     if antworten:
         vorlage = antworten[-1]
         wann = f" am {vorlage.date:%d.%m.%Y}" if vorlage.date else ""
-        return AnfrageStand(BEANTWORTET, f"Die Verwaltung hat{wann} geantwortet.", antwort_vorlage=vorlage)
+        am = _tag(vorlage.date) if vorlage.date else None
+        return AnfrageStand(BEANTWORTET, f"Die Verwaltung hat{wann} geantwortet.", antwort_vorlage=vorlage, am=am)
     if antwort_dateien:
         datei = antwort_dateien[0]
-        return AnfrageStand(BEANTWORTET, "Die Antwort der Verwaltung liegt als Dokument vor.", antwort_datei=datei)
+        am = _tag(datei.file_date) if datei.file_date else None
+        satz = "Die Antwort der Verwaltung liegt als Dokument vor."
+        return AnfrageStand(BEANTWORTET, satz, antwort_datei=datei, am=am)
     beraten = [
         e for e in verlauf if e.get("date") and e["date"] <= now and not getattr(e.get("meeting"), "cancelled", False)
     ]
@@ -515,7 +529,7 @@ def anfrage_stand(
             # Antwort verneint, nur angekündigt oder die Beratung vertagt: Sie steht aus (bzw. liegt uns nicht vor)
             break
         if _IN_SITZUNG_BEANTWORTET.search(roh) or etikett.schluessel == KENNTNIS:
-            return AnfrageStand(BEANTWORTET, "", in_sitzung=True)
+            return AnfrageStand(BEANTWORTET, "", in_sitzung=True, am=_tag(eintrag["date"]))
         if _ZURUECKGEZOGEN.search(roh):
             # Zurückgezogen oder erledigt: keine Antwort zu erwarten, also auch keine Lücke
             return AnfrageStand("", "")
@@ -657,7 +671,7 @@ def _hauptdatei(dateien: Sequence[Any], paper: Any, *, ohne: Sequence[Any] = ())
     return next((d for d in kandidaten if d.external_id in kennungen), kandidaten[0] if kandidaten else None)
 
 
-def _haupt_und_antwortdatei(dateien: Sequence[Any], paper: Any) -> tuple[Any, list[Any]]:
+def haupt_und_antwortdatei(dateien: Sequence[Any], paper: Any) -> tuple[Any, list[Any]]:
     """
     Hauptdokument einer Anfrage und die Antwort-Dokumente unter ihren Dokumenten (nach Name). Das Hauptdokument laut
     OParl (``mainFile``) ist die Anfrage selbst und nie die Antwort.
@@ -682,7 +696,7 @@ def _fragen_und_antworten(paper: Any, anfrage: AnfrageStand, dateien: Sequence[A
     if _ortsschutz(paper):
         # Einwohnerfragen: Der Wortlaut stammt aus dem Schreiben einer Privatperson (Anschrift, Name), Issue #1269
         return None
-    haupt, _ = _haupt_und_antwortdatei(dateien, paper)
+    haupt, _ = haupt_und_antwortdatei(dateien, paper)
     if anfrage.antwort_vorlage is not None:
         fremde = list(ris_selectors.visible_files_of_papers([anfrage.antwort_vorlage.pk]))
         antwort = _hauptdatei(fremde, anfrage.antwort_vorlage)
@@ -721,10 +735,7 @@ def weg_des_vorgangs(
     anfrage_ist = ist_anfrage(paper.paper_type, paper.name)
     antworten: list[Any] = []
     if anfrage_ist:
-        antworten = [v for v in folge if antwort_auf(paper, v)]
-        antworten += [v for v in verbunden["relatedPaper"] if antwort_auf(paper, v, verwandt=True)]
-        antworten = list({v.pk: v for v in antworten}.values())
-        antworten.sort(key=lambda v: (v.date is None, v.date or date.min))
+        antworten = antworten_auf(paper, verbunden)
         folge = [v for v in folge if v not in antworten]
     kennungen = [
         kennung
@@ -734,7 +745,7 @@ def weg_des_vorgangs(
     namen = ris_selectors.organization_names_by_external_id(paper.body_id, kennungen)
     anfrage = None
     if anfrage_ist:
-        _, antwort_dateien = _haupt_und_antwortdatei(dateien, paper)
+        _, antwort_dateien = haupt_und_antwortdatei(dateien, paper)
         anfrage = anfrage_stand(paper, antworten, antwort_dateien, verlauf, status, now)
     berichte = bearbeitungsstand.staende(paper)
     bericht = geltender_bericht(berichte, status)

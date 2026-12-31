@@ -365,6 +365,9 @@ curl -X POST -H 'Authorization: Bearer mandari_at_…' -H 'Idempotency-Key: 5b0f
   Sitzungen, zu denen sie geladen ist (wie im Portal). Sie sieht und nimmt nur ihre eigenen Einreichungen zurück,
   nicht die anderer Mitglieder derselben Organisation. Anlagen hochladen kann nur, wer bei der Verwaltung einreichen
   darf.
+- Der Einzelabruf einer Einreichung nennt unter `mandari:processing`, wo der Antrag in der Verwaltung liegt, den
+  Zwischenstand, die Frist und die Antwort, so weit die Verwaltung es zeigt
+  ([Geschäftsgang](../session/geschaeftsgang.md)). Ein Dokument der Antwort liegt unter `…/submissions/<id>/answer/`.
 - Jede Handlung steht im Prüfprotokoll des Mandanten mit Person und Client-ID der Anwendung.
 - Eine Anwendung, die eine andere Kommune registriert hat, bekommt 403.
 

@@ -1,0 +1,169 @@
+{% extends "session/base_session.html" %}
+{% comment %}
+Berichte › Anträge und Anfragen (Issue #1769): Filter in einer Zeile, darunter der Stand als Begriff und Wert, die Eingänge
+und der Bestand je Monat als Säulen mit der Tabelle darunter und die Aufschlüsselung nach Amt, Dezernat, Gremium oder Art.
+Rechts das Alter der offenen Vorgänge und die Wartegründe. Nennt Ämter und Gremien, nie Personen; Dauer und Fristquote
+erst ab der Mindestfallzahl. Kontext: ApplicationReportView.
+{% endcomment %}
+
+{% block page_title %}Berichte: Anträge und Anfragen{% endblock %}
+
+{% block session_header %}
+<c-rahmen.kopfband titel="Anträge und Anfragen {{ year }}" text="Was eingegangen ist, was offen ist und wie lange die Bearbeitung dauert." dicht />
+{% endblock %}
+
+{% block page_content %}
+<form method="get" class="flex flex-wrap items-end gap-x-2 gap-y-3" aria-label="Bericht filtern" data-testid="bericht-filter">
+    <c-form.select name="year" id="bericht-jahr" label="Jahr" dicht class="w-24">
+        {% for y in years %}<option value="{{ y }}" {% if y == year %}selected{% endif %}>{{ y }}</option>{% endfor %}
+    </c-form.select>
+    <c-form.select name="department" id="bericht-amt" label="Amt oder Dezernat" dicht class="min-w-0 flex-1 basis-40 sm:flex-none sm:w-56">
+        <option value="">Alle</option>
+        {% for amt in departments %}<option value="{{ amt.id }}" {% if auswahl.amt.pk == amt.pk %}selected{% endif %}>{{ amt.name }}</option>{% endfor %}
+    </c-form.select>
+    <c-form.select name="organization" id="bericht-gremium" label="Einreichendes Gremium" dicht class="min-w-0 flex-1 basis-40 sm:flex-none sm:w-56">
+        <option value="">Alle</option>
+        {% for org in organizations %}<option value="{{ org.id }}" {% if auswahl.gremium.pk == org.pk %}selected{% endif %}>{{ org.name }}</option>{% endfor %}
+    </c-form.select>
+    <c-form.select name="type" id="bericht-art" label="Art" dicht class="min-w-0 flex-1 basis-32 sm:flex-none sm:w-44">
+        <option value="">Alle</option>
+        {% for wert, text in types %}<option value="{{ wert }}" {% if auswahl.art == wert %}selected{% endif %}>{{ text }}</option>{% endfor %}
+    </c-form.select>
+    {% if nach != "amt" %}<input type="hidden" name="by" value="{{ nach }}">{% endif %}
+    <c-ui.button type="submit" variant="secondary">Anzeigen</c-ui.button>
+    {% if gefiltert %}<c-ui.textlink href="{{ request.path }}?year={{ year }}" class="pb-2 text-sm">Filter zurücksetzen</c-ui.textlink>{% endif %}
+</form>
+
+{% if zahlen.leer %}
+<c-rahmen.satz>{% if gefiltert %}Keine Vorgänge für die gewählten Filter.{% else %}Im Jahr {{ year }} sind keine Anträge oder Anfragen eingegangen.{% endif %}</c-rahmen.satz>
+{% else %}
+<div class="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
+    <div class="min-w-0 space-y-4">
+        <c-rahmen.abschnitt titel="Eingänge je Monat" titel_id="eingaenge-titel" zusatz="{{ zahlen.eingaenge }} in {{ year }}" data-testid="bericht-eingaenge">
+            <p class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[0.8125rem] text-muted-foreground" aria-hidden="true">
+                <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-xs bg-primary-600 dark:bg-primary-400"></span>Anfragen</span>
+                <span class="inline-flex items-center gap-1.5"><span class="size-2.5 rounded-xs bg-amber-600 dark:bg-amber-500"></span>Anträge</span>
+            </p>
+            <c-ui.saeulen :saeulen="eingaenge_bild" />
+        </c-rahmen.abschnitt>
+
+        <c-rahmen.abschnitt titel="Offen am Monatsende" titel_id="bestand-titel" data-testid="bericht-bestand">
+            <c-ui.saeulen :saeulen="bestand_bild" />
+        </c-rahmen.abschnitt>
+    </div>
+
+    {# Am Handy zuerst: der Stand auf einen Blick #}
+    <div class="min-w-0 space-y-4 max-xl:order-first">
+        <c-rahmen.abschnitt titel="Stand heute" titel_id="stand-titel" data-testid="bericht-stand">
+            <c-ui.angaben class="mt-3 tabular-nums">
+                <dt>Offen</dt><dd>{{ zahlen.offen }}</dd>
+                <dt>Frist verstrichen</dt><dd>{% if zahlen.ueberfaellig %}<span class="font-medium text-red-700 dark:text-red-400">{{ zahlen.ueberfaellig }}</span>{% else %}keine{% endif %}</dd>
+            </c-ui.angaben>
+            {% if zahlen.offen %}
+            <h3 class="mt-4 text-sm font-semibold text-foreground">Alter der offenen Vorgänge</h3>
+            <c-ui.angaben class="mt-2 tabular-nums" data-testid="bericht-alter">
+                {% for stufe, anzahl in zahlen.alter %}<dt>{{ stufe }}</dt><dd>{{ anzahl }}</dd>{% endfor %}
+            </c-ui.angaben>
+            {% endif %}
+        </c-rahmen.abschnitt>
+
+        <c-rahmen.abschnitt titel="Bearbeitungsdauer {{ year }}" titel_id="dauer-titel" data-testid="bericht-dauer">
+            {% if zahlen.dauer.median is None %}
+            <c-rahmen.satz>{% if zahlen.dauer.anzahl %}{{ zahlen.dauer.anzahl }} {{ zahlen.dauer.anzahl|pluralize:"Vorgang,Vorgänge" }} abgeschlossen. Angaben zur Dauer gibt es ab {{ mindestfallzahl }}.{% else %}Noch kein Vorgang abgeschlossen.{% endif %}</c-rahmen.satz>
+            {% else %}
+            <c-ui.angaben class="mt-3 tabular-nums">
+                <dt>Abgeschlossen</dt><dd>{{ zahlen.dauer.anzahl }}</dd>
+                <dt>Median</dt><dd>{{ zahlen.dauer.median }} {{ zahlen.dauer.median|pluralize:"Tag,Tage" }}</dd>
+                <dt>9 von 10 bis</dt><dd>{{ zahlen.dauer.p90 }} {{ zahlen.dauer.p90|pluralize:"Tag,Tage" }}</dd>
+                {% if zahlen.dauer.fristgerecht is not None %}<dt>Fristgerecht</dt><dd>{{ zahlen.dauer.fristgerecht }} %</dd>{% endif %}
+            </c-ui.angaben>
+            {% endif %}
+            {% if zahlen.ohne_datum %}<p class="mt-3 text-[0.8125rem] text-muted-foreground">{{ zahlen.ohne_datum }} früher abgeschlossene {{ zahlen.ohne_datum|pluralize:"Vorgang fehlt,Vorgänge fehlen" }} hier, weil ihr Abschlussdatum nicht erfasst ist.</p>{% endif %}
+        </c-rahmen.abschnitt>
+
+        {% if zahlen.wartegruende %}
+        <c-rahmen.abschnitt titel="Worauf gewartet wurde" titel_id="warten-titel" data-testid="bericht-wartegruende">
+            <c-rahmen.liste class="mt-2">
+                {% for grund in zahlen.wartegruende %}
+                <li class="py-2">
+                    <p class="text-sm font-medium text-foreground wrap-break-word">{{ grund.name }}</p>
+                    <p class="text-[0.8125rem] text-muted-foreground tabular-nums">{{ grund.vorgaenge }} {{ grund.vorgaenge|pluralize:"Vorgang,Vorgänge" }}{% if grund.tage is not None %}, im Median {{ grund.tage }} {{ grund.tage|pluralize:"Tag,Tage" }}{% endif %}</p>
+                </li>
+                {% endfor %}
+            </c-rahmen.liste>
+        </c-rahmen.abschnitt>
+        {% endif %}
+    </div>
+</div>
+
+<c-rahmen.abschnitt titel="Nach {{ nach_text }}" titel_id="gliederung-titel" class="mt-4" data-testid="bericht-gliederung">
+    <c-slot name="link"><c-ui.textlink href="{% url 'session:report_applications_csv' tenant_slug=tenant_slug %}?{{ gewaehlt }}&by={{ nach }}">CSV herunterladen<span class="sr-only">: nach {{ nach_text }}</span></c-ui.textlink></c-slot>
+    <nav aria-label="Aufschlüsseln nach" class="mt-3">
+        <ul class="umschalter">
+            {% for g in gliederungen %}<c-rahmen.reiter-link href="?{{ gewaehlt }}&by={{ g.wert }}#gliederung-titel" :aktiv="g.aktiv" current="true">{{ g.text }}</c-rahmen.reiter-link>{% endfor %}
+        </ul>
+    </nav>
+    <div class="tafel mt-3 overflow-x-auto">
+        <table class="min-w-full text-sm [&_th]:py-2 [&_td]:py-2 [&_td]:pl-5 [&_td]:text-right [&_td]:whitespace-nowrap">
+            <caption class="sr-only">Vorgänge {{ year }} nach {{ nach_text }}</caption>
+            <thead class="border-y border-gray-200 dark:border-gray-800 text-left text-[0.8125rem] text-gray-600 dark:text-gray-400">
+                <tr>
+                    <th scope="col" class="pr-4 font-medium">{{ nach_text }}</th>
+                    <th scope="col" class="pl-5 text-right font-medium">Eingänge</th>
+                    <th scope="col" class="pl-5 text-right font-medium">Offen</th>
+                    <th scope="col" class="pl-5 text-right font-medium">Frist verstrichen</th>
+                    <th scope="col" class="pl-5 text-right font-medium">Abgeschlossen</th>
+                    <th scope="col" class="pl-5 text-right font-medium">Median (Tage)</th>
+                    <th scope="col" class="pl-5 text-right font-medium">9 von 10 bis (Tage)</th>
+                    <th scope="col" class="pl-5 text-right font-medium">Fristgerecht</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-200 dark:divide-gray-800 tabular-nums text-gray-800 dark:text-gray-200">
+                {% for zeile in zeilen %}
+                <tr>
+                    <th scope="row" class="min-w-40 pr-4 text-left font-medium text-gray-900 dark:text-white wrap-break-word">{{ zeile.name }}</th>
+                    <td>{{ zeile.eingaenge }}</td>
+                    <td>{{ zeile.offen }}</td>
+                    <td{% if zeile.ueberfaellig %} class="font-medium text-red-700 dark:text-red-400"{% endif %}>{{ zeile.ueberfaellig }}</td>
+                    {% include "session/neu/_dauer_zellen.html" with dauer=zeile.dauer only %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <p class="mt-3 text-[0.8125rem] text-muted-foreground">Dauer und Fristquote stehen erst ab {{ mindestfallzahl }} abgeschlossenen Vorgängen da.</p>
+</c-rahmen.abschnitt>
+
+<c-rahmen.abschnitt titel="Je Monat" titel_id="monate-titel" class="mt-4" data-testid="bericht-monate">
+    <c-slot name="link"><c-ui.textlink href="{% url 'session:report_applications_csv' tenant_slug=tenant_slug %}?{{ gewaehlt }}&report=months">CSV herunterladen<span class="sr-only">: je Monat</span></c-ui.textlink></c-slot>
+    <div class="tafel mt-3 overflow-x-auto">
+        <table class="min-w-full text-sm [&_th]:py-2 [&_td]:py-2 [&_td]:pl-5 [&_td]:text-right [&_td]:whitespace-nowrap">
+            <caption class="sr-only">Vorgänge {{ year }} je Monat</caption>
+            <thead class="border-y border-gray-200 dark:border-gray-800 text-left text-[0.8125rem] text-gray-600 dark:text-gray-400">
+                <tr>
+                    <th scope="col" class="pr-4 font-medium">Monat</th>
+                    <th scope="col" class="pl-5 text-right font-medium">Anfragen</th>
+                    <th scope="col" class="pl-5 text-right font-medium">Anträge</th>
+                    <th scope="col" class="pl-5 text-right font-medium">Offen am Ende</th>
+                    <th scope="col" class="pl-5 text-right font-medium">Abgeschlossen</th>
+                    <th scope="col" class="pl-5 text-right font-medium">Median (Tage)</th>
+                    <th scope="col" class="pl-5 text-right font-medium">9 von 10 bis (Tage)</th>
+                    <th scope="col" class="pl-5 text-right font-medium">Fristgerecht</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-200 dark:divide-gray-800 tabular-nums text-gray-800 dark:text-gray-200">
+                {% for monat in zahlen.monate %}
+                <tr>
+                    <th scope="row" class="pr-4 text-left font-medium text-gray-900 dark:text-white">{{ monat.erster|date:"F" }}</th>
+                    <td>{{ monat.anfragen }}</td>
+                    <td>{{ monat.antraege }}</td>
+                    <td>{{ monat.offen }}</td>
+                    {% include "session/neu/_dauer_zellen.html" with dauer=monat.dauer only %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</c-rahmen.abschnitt>
+{% endif %}
+{% endblock %}

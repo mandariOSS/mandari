@@ -239,6 +239,27 @@ def test_fristen_in_den_einstellungen(welt: Welt) -> None:
     assert laufend.response_due is not None
 
 
+def test_zahlen_im_buergerportal_schalten(welt: Welt) -> None:
+    """Der Schalter erscheint mit der Veröffentlichung im Bürgerportal, gilt sofort und steht im Prüfprotokoll."""
+    client = Client()
+    client.force_login(person(welt.tenant, "einstellungen@example.org", can_manage_settings=True).user)
+    seite = reverse("session:settings_response_periods", kwargs={"tenant_slug": welt.tenant.slug})
+    assert "Möglich, sobald Ihre Sitzungen im Bürgerportal erscheinen" in client.get(seite).content.decode()
+
+    SessionTenant.objects.filter(pk=welt.tenant.pk).update(insight_publish=True)
+    assert "Die Zahlen stehen nicht im Bürgerportal." in client.get(seite).content.decode()
+    client.post(seite, {"publish": "1"})
+    welt.tenant.refresh_from_db()
+    assert welt.tenant.processing_statistics_publish
+    assert "Die Zahlen stehen im Bürgerportal." in client.get(seite).content.decode()
+    assert SessionAuditLog.objects.filter(tenant=welt.tenant, action="publish").count() == 1
+
+    client.post(seite, {"publish": "0"})
+    welt.tenant.refresh_from_db()
+    assert not welt.tenant.processing_statistics_publish
+    geht_nicht(welt.bearbeitung, "session.processing_statistics.publish", {"publish": True}, 403)
+
+
 # =============================================================================
 # Federführung und Stationen
 # =============================================================================

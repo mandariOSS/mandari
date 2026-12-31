@@ -51,6 +51,7 @@ ANTWORTEN: Final = "session.application.answer"
 FRIST_SPEICHERN: Final = "session.response_period.save"
 FRIST_LOESCHEN: Final = "session.response_period.delete"
 RUECKMELDUNG_SPEICHERN: Final = "session.processing_feedback.save"
+ZAHLEN_VEROEFFENTLICHEN: Final = "session.processing_statistics.publish"
 
 UNBEKANNT: Final = "Der Antrag ist nicht bekannt."
 STATION_UNBEKANNT: Final = "Die Station ist nicht bekannt."
@@ -423,4 +424,16 @@ def rueckmeldung_speichern(kontext: Kontext) -> HandlerResult:
         tenant.processing_feedback = neu
         tenant.save(update_fields=["processing_feedback", "updated_at"])
         kontext.protokoll("update", tenant, rueckmeldung_bearbeitung={"alt": alt, "neu": neu})
+    return kontext.quittung(tenant, geaendert=alt != neu)
+
+
+@befehl(ZAHLEN_VEROEFFENTLICHEN, recht="manage_settings")
+def zahlen_veroeffentlichen(kontext: Kontext) -> HandlerResult:
+    """Kennzahlen zu Anträgen und Anfragen im Bürgerportal zeigen oder zurücknehmen; gilt sofort."""
+    tenant = SessionTenant.objects.select_for_update().get(pk=kontext.tenant.pk)
+    alt, neu = tenant.processing_statistics_publish, bool(kontext.inhalt["publish"])
+    if alt != neu:
+        tenant.processing_statistics_publish = neu
+        tenant.save(update_fields=["processing_statistics_publish", "updated_at"])
+        kontext.protokoll("publish" if neu else "update", tenant, antragszahlen_im_portal={"alt": alt, "neu": neu})
     return kontext.quittung(tenant, geaendert=alt != neu)

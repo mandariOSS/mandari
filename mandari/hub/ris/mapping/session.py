@@ -245,6 +245,10 @@ class SessionUris:
     def submission_withdraw(self, pk: Any) -> str:
         return f"{self.submission(pk)}withdraw/"
 
+    def submission_answer(self, pk: Any) -> str:
+        """Dokument der Antwort (Erweiterung von mandari, Issue #1769)."""
+        return f"{self.submission(pk)}answer/"
+
     def submission_uploads(self) -> str:
         """Anlagen hochladen (``kommparl:submissionUpload``)."""
         return f"{self.base}body/kommparl/uploads/"

@@ -82,6 +82,40 @@ LeitstelleOverviewView.
         </div>
     </c-rahmen.abschnitt>
 
+    {% if overview.figures %}
+    <c-rahmen.abschnitt titel="Anträge und Anfragen je Mandant" titel_id="antraege-titel" zusatz="Jahr {{ overview.year }}" data-testid="leitstelle-antraege">
+        <c-rahmen.satz eng>Dauer vom Eingang bis zum Abschluss, ab {{ mindestfallzahl }} abgeschlossenen Vorgängen.</c-rahmen.satz>
+        <div class="tafel mt-3 overflow-x-auto">
+            <table class="min-w-full text-sm [&_th]:py-2.5 [&_td]:py-2.5 [&_td]:px-3 [&_td]:text-right [&_td]:whitespace-nowrap">
+                <caption class="sr-only">Anträge und Anfragen je Mandant der Gruppe {{ group.name }}</caption>
+                <thead class="border-y border-gray-200 dark:border-gray-800 text-left text-[0.8125rem] text-gray-600 dark:text-gray-400">
+                    <tr>
+                        <th scope="col" class="pr-4 font-medium">Mandant</th>
+                        <th scope="col" class="px-3 text-right font-medium">Eingänge</th>
+                        <th scope="col" class="px-3 text-right font-medium">Offen</th>
+                        <th scope="col" class="px-3 text-right font-medium">Frist verstrichen</th>
+                        <th scope="col" class="px-3 text-right font-medium">Abgeschlossen</th>
+                        <th scope="col" class="px-3 text-right font-medium">Median (Tage)</th>
+                        <th scope="col" class="px-3 text-right font-medium">9 von 10 bis (Tage)</th>
+                        <th scope="col" class="px-3 text-right font-medium">Fristgerecht</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-200 dark:divide-gray-800 tabular-nums text-gray-800 dark:text-gray-200">
+                    {% for f in overview.figures %}
+                    <tr>
+                        <th scope="row" class="pr-4 text-left font-medium text-gray-900 dark:text-white">{{ f.tenant.name }}</th>
+                        <td>{{ f.applications.eingaenge }}</td>
+                        <td>{{ f.applications.offen }}</td>
+                        <td{% if f.applications.ueberfaellig %} class="font-medium text-red-700 dark:text-red-400"{% endif %}>{{ f.applications.ueberfaellig }}</td>
+                        {% include "session/neu/_dauer_zellen.html" with dauer=f.applications.dauer only %}
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </c-rahmen.abschnitt>
+    {% endif %}
+
     {% if membership.sees_worklists %}
     <div class="grid gap-4 xl:grid-cols-2">
         <c-rahmen.abschnitt titel="Vorlagen in Prüfung" titel_id="vorlagen-titel" data-testid="leitstelle-vorlagen">

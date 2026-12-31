@@ -523,6 +523,13 @@ class SessionTenant(models.Model):
         verbose_name="Rückmeldung zur Bearbeitung von Anträgen",
         help_text="Was Einreichende vor der Antwort sehen; Personen und interne Stellungnahmen nie",
     )
+    # Kennzahlen zu Anträgen und Anfragen im Bürgerportal (Issue #1769), ab Werk aus
+    processing_statistics_publish = models.BooleanField(
+        default=False,
+        db_default=False,
+        verbose_name="Zahlen zu Anträgen im Bürgerportal veröffentlichen",
+        help_text="Eingänge, offene Vorgänge und Bearbeitungsdauer in Insight, ohne nichtöffentliche Vorgänge",
+    )
     # Rechte mit Geltungsbereich (Issue #772): Erst mit dem Schalter wirken befristete Zuweisungen und Zuweisungen
     # für Körperschaften, Gremien oder Ämter. Ohne Schalter gilt genau das bisherige Rollenmodell.
     # DB-Default für den Rückfall per Image.

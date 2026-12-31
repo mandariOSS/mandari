@@ -22,6 +22,7 @@ from typing import Any, cast
 
 import pytest
 from django.core.cache import cache
+from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.test import Client, override_settings
@@ -169,6 +170,16 @@ def _offene_datei(tenant: SessionTenant, user: Any, size: int = 1) -> SessionSub
         sha256="0" * 64,
         expires_at=timezone.now() + timedelta(hours=1),
     )
+
+
+def _einreichen(welt: Welt) -> Any:
+    antwort = _post(SUBMISSIONS, _antrag(), welt.headers("schluessel-stand"))
+    assert antwort.status_code == 201, antwort.content
+    return antwort
+
+
+def _holen(welt: Welt, adresse: str) -> Any:
+    return Client().get(adresse.removeprefix("http://localhost:8000"), headers=welt.headers())
 
 
 def _konform(daten: Any, name: str) -> None:
@@ -479,6 +490,46 @@ class TestSichtbarkeitUndRuecknahme:
             submitter_email="fraktion@example.org",
         )
         assert Client().get(SUBMISSIONS, headers=welt.headers()).json()["data"] == []
+
+    def test_bearbeitungsstand_und_dokument_der_antwort(self, welt: Welt) -> None:
+        """Derselbe Stand wie in Work (Issue #1769): Ämter, Zwischenstand, Antwort; nichts Internes, keine Personen."""
+        einreichung = _einreichen(welt).json()
+        antrag = SessionApplication.objects.get(tenant=welt.tenant)
+        assert "mandari:processing" not in _holen(welt, einreichung["id"]).json()
+        tiefbau, recht = (
+            SessionOrganization.objects.create(tenant=welt.tenant, name=name, organization_type="department")
+            for name in ("Tiefbauamt", "Rechtsamt")
+        )
+        jetzt = timezone.now()
+        antrag.status, antrag.lead_department, antrag.lead_assigned_at = "in_review", tiefbau, jetzt
+        antrag.response_due, antrag.processing_notes = timezone.localdate(), "Notiz nur intern"
+        antrag.save()
+        antrag.stations.create(department=recht, started_at=jetzt, question="Frage nur intern")
+        antrag.progress.create(department=tiefbau, message="Wir prüfen die Haftung.", waiting_reason="legal")
+
+        antwort = _holen(welt, einreichung["id"])
+        _konform(antwort.json(), "Submission")
+        stand = antwort.json()["mandari:processing"]
+        assert (stand["leadDepartment"], stand["currentDepartment"]) == ("Tiefbauamt", ["Rechtsamt"])
+        assert stand["progress"]["text"] == "Wir prüfen die Haftung." and stand["overdue"] is False
+        assert "nur intern" not in antwort.content.decode()
+        assert _holen(welt, f"{einreichung['id']}answer/").status_code == 404
+
+        datei = SessionFile.objects.create(tenant=welt.tenant, application=antrag, name="antwort.pdf")
+        datei.file.save("antwort.pdf", ContentFile(PDF))
+        antrag.status, antrag.answer_file = "answered", datei
+        antrag.save()
+        ergebnis = _holen(welt, einreichung["id"]).json()["mandari:processing"]["answer"]
+        assert ergebnis["documentName"] == "antwort.pdf"
+        dokument = _holen(welt, ergebnis["document"])
+        assert dokument.status_code == 200 and b"".join(dokument) == PDF
+        # Das Dokument einer fremden Fraktion gibt es nicht (404, auch mit gültigem Token)
+        _fremd, anderes = _fraktion(welt.tenant, "Fraktion B", ["motions.submit_to_ris"], "bea@example.org")
+        fremdes_token = h.access_token(welt.app, anderes.user, scope=SCOPE)
+        pfad = ergebnis["document"].removeprefix("http://localhost:8000")
+        assert Client().get(pfad, headers=welt.headers(token=fremdes_token)).status_code == 404
+        # Die Liste bleibt schlank
+        assert "mandari:processing" not in _holen(welt, SUBMISSIONS).json()["data"][0]
 
     def test_ruecknahme_erlaubt_und_wiederholt(self, welt: Welt) -> None:
         einreichung = self._einreichen(welt)

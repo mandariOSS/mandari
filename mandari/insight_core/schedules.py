@@ -39,6 +39,8 @@ Zeitpläne des Bürgerportals (``apps.events.schedule``, Issue #515).
   gelistete Kommune.
 - ``fragestunden_zaehlen``: alle sechs Stunden zählen, in welchen Gremien die Einwohnerfragestunde üblich ist (Issue
   #2034, ``services.mitreden``), je gelistete Kommune.
+- ``anfragen_zaehlen``: alle sechs Stunden Eingänge, Antworten und Dauer der Anfragen aus den Ratsdaten ableiten (Issue
+  #1769, ``services.anfragenzahlen``), je gelistete Kommune.
 - ``portal_domains_pruefen``: alle fünf Minuten die eigenen Domains der Kommunenportale prüfen, die noch nicht erreichbar
   oder gestört sind, die übrigen einmal am Tag (Epic #2040, ``services.portaldomain_pruefung``).
 """
@@ -50,7 +52,7 @@ from django.tasks import task
 
 from apps.events.schedule import Catchup, cron, every
 
-from .services import mitreden, stadtteilseiten, themenseiten, vorgang_abo
+from .services import anfragenzahlen, mitreden, stadtteilseiten, themenseiten, vorgang_abo
 from .services.georef_runner import run_auto_georef_pass
 from .services.kommunenverzeichnis_import import aus_koerperschaften
 from .services.page_feedback import purge_expired
@@ -107,6 +109,13 @@ def themen_zuordnen() -> int:
 def fragestunden_zaehlen() -> int:
     """Gremien mit üblicher Einwohnerfragestunde neu zählen (Issue #2034); Rückgabe: Zahl der Kommunen."""
     return mitreden.vorberechnen()
+
+
+@every(hours=6)
+@task
+def anfragen_zaehlen() -> int:
+    """Zahlen zu Anfragen neu ableiten (Issue #1769); Rückgabe: Zahl der Kommunen."""
+    return anfragenzahlen.vorberechnen()
 
 
 @every(minutes=5)

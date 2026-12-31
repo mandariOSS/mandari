@@ -171,6 +171,8 @@ GET_MATRIX: list[tuple[str, frozenset[str]]] = [
     ("/meetings/{meeting_pub}/invitation/rueckmeldungen/", frozenset({"edit_meetings"})),
     ("/circulars/", frozenset({"view_meetings"})),
     ("/reports/", frozenset({"view_meetings"})),
+    ("/reports/applications/", frozenset({"view_applications"})),
+    ("/reports/applications/export.csv", frozenset({"view_applications"})),
     ("/archive/", frozenset({"view_meetings"})),
     ("/settings/roles/", frozenset({"manage_users"})),
     ("/settings/api-tokens/", frozenset({"manage_settings"})),

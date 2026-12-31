@@ -24,6 +24,7 @@ from hub.ris.original import seite_im_ris
 from ..models import OParlBody, OParlPaper, VorgangUrheber
 from ..portal import bedeutung_der_vorschau
 from ..services import (
+    anfragenzahlen,
     file_reconcile,
     fraktionskuerzel,
     kurzfassung,
@@ -148,6 +149,7 @@ class PaperListView(HTMXMixin, FilterInAdresseMixin, ActiveBodyRequiredMixin, Be
             from .feeds import abo_vorgangsliste
 
             context["abo_feed"] = abo_vorgangsliste(body, self.request.GET)
+            context["anfragen_adresse"] = anfragenzahlen.adresse(body)
 
         from ..seo import get_list_seo
 
@@ -241,6 +243,8 @@ class PaperDetailView(DetailView):
         )
         # Nächste Beratungen mit Einwohnerfragestunde und der Weg zur Seite „Mitreden“ (Issue #2034)
         context["mitreden"] = mitreden.am_vorgang(paper.body, consultations, offen=context["weg"].offen, jetzt=now)
+        if context["weg"].anfrage is not None:
+            context["anfragen_adresse"] = anfragenzahlen.adresse(paper.body)
         # Nur die tatsächlich nächste öffentliche Beratung hervorheben. Ein späterer Termin mit Fragestunde
         # gehört in den Verlauf und darf hier nicht der früheren Sitzung zugeordnet werden.
         if status.upcoming and status.upcoming.get("public") is not False:

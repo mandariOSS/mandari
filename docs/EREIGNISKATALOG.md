@@ -267,6 +267,7 @@ die diese Person nennen, im Journal geleert.
 | `session.privacy_purge.run` | Befehl | 1 | `apps.session` | intern | Löschlauf starten |
 | `session.privacy_settings.save` | Befehl | 1 | `apps.session` | intern | Datenschutz-Einstellungen speichern |
 | `session.processing_feedback.save` | Befehl | 1 | `apps.session` | intern | Rückmeldung zur Bearbeitung festlegen |
+| `session.processing_statistics.publish` | Befehl | 1 | `apps.session` | intern | Zahlen zu Anträgen veröffentlichen |
 | `session.protocol.approve` | Befehl | 1 | `apps.session` | nichtoeffentlich | Niederschrift genehmigen |
 | `session.protocol.create` | Befehl | 1 | `apps.session` | nichtoeffentlich | Niederschrift anlegen |
 | `session.protocol.publish` | Befehl | 1 | `apps.session` | nichtoeffentlich | Niederschrift veröffentlichen |
@@ -8789,6 +8790,27 @@ Beispiel 1:
 ```json
 {
   "scope": "progress"
+}
+```
+
+### session.processing_statistics.publish v1
+
+**Zahlen zu Anträgen veröffentlichen.** Zeigt im Bürgerportal Kennzahlen zu Anträgen und Anfragen oder nimmt sie zurück: Eingänge, offene Vorgänge, Bearbeitungsdauer, Fristen und Wartegründe. Nichtöffentliche Vorgänge zählen nicht mit, Personen und Betreffe stehen nie da. Gilt sofort. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.
+
+- Art: Befehl
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.processing_statistics.publish/v1.json`](../mandari/hub/contracts/schemas/session.processing_statistics.publish/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `publish` | ja | Wahrheitswert | true zeigt die Zahlen im Bürgerportal, false nimmt sie zurück. |
+
+Beispiel 1:
+
+```json
+{
+  "publish": true
 }
 ```
 

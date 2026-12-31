@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.processing_statistics.publish:v1",
+  "title": "Zahlen zu Anträgen veröffentlichen",
+  "description": "Zeigt im Bürgerportal Kennzahlen zu Anträgen und Anfragen oder nimmt sie zurück: Eingänge, offene Vorgänge, Bearbeitungsdauer, Fristen und Wartegründe. Nichtöffentliche Vorgänge zählen nicht mit, Personen und Betreffe stehen nie da. Gilt sofort. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "publish"
+  ],
+  "properties": {
+    "publish": {
+      "title": "Veröffentlichen",
+      "description": "true zeigt die Zahlen im Bürgerportal, false nimmt sie zurück.",
+      "type": "boolean"
+    }
+  },
+  "examples": [
+    {
+      "publish": true
+    }
+  ]
+}

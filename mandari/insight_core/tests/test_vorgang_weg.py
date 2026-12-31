@@ -338,7 +338,7 @@ class TestAnfrageStand:
         assert stand.satz == "Die Verwaltung hat am 09.10.2026 geantwortet."
 
     def test_antwort_als_dokument(self) -> None:
-        datei = SimpleNamespace(name="Antwort der Verwaltung")
+        datei = SimpleNamespace(name="Antwort der Verwaltung", file_date=None)
         stand = vorgang_weg.anfrage_stand(vorlage(paper_type="Anfrage"), [], [datei], [], _status([]), JETZT)
         assert stand.beantwortet and stand.antwort_datei is datei
 

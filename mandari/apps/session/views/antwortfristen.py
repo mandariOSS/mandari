@@ -3,8 +3,9 @@
 Einstellungen › Vorlagen › Anträge und Anfragen (Issue #1769): bis wann die Verwaltung antwortet und was Einreichende
 bis dahin von der Bearbeitung sehen.
 
-Geschrieben wird nur über die Befehle ``session.response_period.save``, ``session.response_period.delete`` und
-``session.processing_feedback.save``.
+Dazu, ob das Bürgerportal Zahlen zu Anträgen zeigt. Geschrieben wird nur über die Befehle
+``session.response_period.save``, ``session.response_period.delete``, ``session.processing_feedback.save`` und
+``session.processing_statistics.publish``.
 """
 
 from __future__ import annotations
@@ -17,13 +18,18 @@ from django.shortcuts import redirect
 from django.views.generic import TemplateView
 
 from ..befehle import ausfuehren
-from ..befehle.geschaeftsgang import FRIST_LOESCHEN, FRIST_SPEICHERN, RUECKMELDUNG_SPEICHERN
+from ..befehle.geschaeftsgang import (
+    FRIST_LOESCHEN,
+    FRIST_SPEICHERN,
+    RUECKMELDUNG_SPEICHERN,
+    ZAHLEN_VEROEFFENTLICHEN,
+)
 from ..models import ANTRAGSARTEN, SessionResponsePeriod, SessionTenant
 from ..permissions import SessionViewMixin
 
 
 class ResponsePeriodSettingsView(SessionViewMixin, TemplateView):
-    """Rückmeldung an die Einreichenden und Antwortfristen; dieselbe Kombination noch einmal ersetzt die Frist."""
+    """Rückmeldung, Antwortfristen und Zahlen im Bürgerportal; dieselbe Kombination noch einmal ersetzt die Frist."""
 
     template_name = "session/neu/einstellungen/antwortfristen.html"
     permission_required = "manage_settings"
@@ -49,6 +55,14 @@ class ResponsePeriodSettingsView(SessionViewMixin, TemplateView):
         elif "scope" in daten:
             ergebnis = ausfuehren(request, RUECKMELDUNG_SPEICHERN, {"scope": daten["scope"]})
             bestaetigung = "Rückmeldung an die Einreichenden gespeichert. Sie gilt sofort, auch für laufende Anträge."
+        elif "publish" in daten:
+            zeigen = daten["publish"] == "1"
+            ergebnis = ausfuehren(request, ZAHLEN_VEROEFFENTLICHEN, {"publish": zeigen})
+            bestaetigung = (
+                "Die Zahlen stehen jetzt im Bürgerportal."
+                if zeigen
+                else "Die Zahlen stehen nicht mehr im Bürgerportal."
+            )
         else:
             menge = daten.get("amount", "")
             ergebnis = ausfuehren(

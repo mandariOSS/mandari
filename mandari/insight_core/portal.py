@@ -62,6 +62,8 @@ if TYPE_CHECKING:
 PORTAL_SESSION_KEY = "insight_portal"
 #: Branding aus dem Session-Mandanten (Logo, Primärfarbe) wird so lange zwischengespeichert
 BRANDING_CACHE_SECONDS = 300
+#: Zahlen zu Anträgen aus mandari Session (Issue #1769)
+ANTRAGSZAHLEN_CACHE_SECONDS = 900
 COLOR_RE = re.compile(r"#[0-9a-fA-F]{6}")
 DEEP_LINK_RE = re.compile(r"[a-z0-9][a-z0-9/-]*")
 #: Seiten, auf die ein Einstieg mit Pfad (``/insight/k/<slug>/termine/``) weiterleiten darf
@@ -427,6 +429,34 @@ def _tenant_for_body(body: OParlBody) -> Any:
     if not slug:
         return None
     return SessionTenant.objects.filter(slug=slug, is_active=True).first()
+
+
+def antragszahlen_quelle(body: OParlBody) -> str:
+    """
+    Woher „Anfragen in Zahlen“ dieser Kommune kommt (Issue #1769): ``verwaltung`` (mandari Session), ``ris`` (aus dem
+    Ratsinformationssystem abgeleitet) oder leer: keine Seite. Veröffentlicht die Verwaltung ihre Sitzungen mit mandari
+    Session, entscheidet allein ihr Schalter; er gilt sofort, deshalb ohne Zwischenspeicher.
+    """
+    from .services.anfragenzahlen import RIS, VERWALTUNG
+
+    tenant = _tenant_for_body(body)
+    if tenant is None:
+        return RIS
+    if tenant.insight_publish:
+        return VERWALTUNG if tenant.processing_statistics_publish else ""
+    # Daten aus der eigenen Schnittstelle des Mandanten, deren Veröffentlichung er beendet hat (auch als Archiv)
+    config = body.source.sync_config if isinstance(body.source.sync_config, dict) else {}
+    return "" if config.get("session_tenant") else RIS
+
+
+def antragszahlen(body: OParlBody, jahr: int) -> dict[str, Any]:
+    """Zahlen der Verwaltung für ein Jahr (``insight_service.antragszahlen_fuer_portal``), kurz zwischengespeichert."""
+    from apps.session.services.insight_service import antragszahlen_fuer_portal
+
+    tenant = _tenant_for_body(body)
+    schluessel = f"insight_antragszahlen:1:{tenant.pk}:{tenant.processing_feedback}:{jahr}"
+    werte = cache.get_or_set(schluessel, lambda: antragszahlen_fuer_portal(tenant, jahr), ANTRAGSZAHLEN_CACHE_SECONDS)
+    return cast("dict[str, Any]", werte)
 
 
 # ---------------------------------------------------------------------------

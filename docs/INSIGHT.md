@@ -462,3 +462,35 @@ Für andere Länder fehlt der Abschnitt. **Ein Land ergänzen:** das Gesetz an d
 Gemeinde unterscheiden, die Fundstelle verlinken und den Fall in `test_anregungsweg_nach_landesrecht` aufnehmen.
 
 Ohne beide Angaben gibt es die Seite nicht (404), und nichts verlinkt dorthin.
+
+## 11. Anfragen in Zahlen
+
+Issue #1769 · Code: `insight_core/services/anfragenzahlen.py`, `views/inquiries.py`
+
+`/insight/k/<slug>/anfragen/` zeigt je Jahr, wie viele Anfragen die Politik stellt, wie viele beantwortet sind, wie lange
+das dauert und was heute offen ist, dazu die Zahlen je Gremium. Drei Jahre stehen zur Wahl. Dorthin führen die Liste der
+Vorgänge und der Verlauf jeder Anfrage. Personen und Fraktionen wertet die Seite nicht aus.
+
+Es gibt zwei Quellen, die sich nie mischen (`portal.antragszahlen_quelle`):
+
+| Quelle | Wann | Inhalt |
+|---|---|---|
+| Ratsinformationssystem | die Kommune veröffentlicht nicht über mandari Session | Anfragen, abgeleitet aus den OParl-Daten |
+| Verwaltung | sie veröffentlicht über mandari Session **und** hat den Schalter gesetzt | Anträge und Anfragen aus dem [Geschäftsgang](session/geschaeftsgang.md#kennzahlen) |
+
+Nutzt die Verwaltung mandari Session ohne den Schalter, gibt es keine Seite, auch keine abgeleitete. Der Schalter wirkt
+sofort; Verweise auf anderen Seiten folgen nach höchstens fünf Minuten.
+
+**Ableitung:** Was eine Anfrage ist, was als Antwort gilt und wann sie aussteht, entscheidet dieselbe Regel wie auf der
+Seite des Vorgangs (`vorgang_weg`). Zurückgezogene und erledigte Anfragen zählen nicht mit. Das Gremium ist das der ersten
+Beratung.
+
+- Eine Kommune braucht mindestens fünf Anfragen im Jahr. Anteil und Dauer stehen ab fünf Anfragen da, kleinere Gremien
+  zusammen in einer Zeile.
+- Hat von den Anfragen, die älter als 90 Tage sind, weniger als ein Viertel eine erkennbare Antwort, nennt die Seite nur
+  die Eingänge und sagt, warum. Sonst sähe es so aus, als antwortete die Verwaltung nicht.
+- „Übliche Dauer“ ist der Median. Er zählt nach dem Jahr der Antwort, sonst stünden im laufenden Jahr nur die schnellen da.
+- Nach einem Jahr ohne Antwort heißt es „keine Antwort bekannt“ statt „offen“.
+
+`anfragen_zaehlen` rechnet alle sechs Stunden für jede gelistete Kommune. Vor dem ersten Lauf rechnet die Seite selbst;
+Verweise erscheinen erst danach.
