@@ -113,7 +113,10 @@ def _dateien() -> list[str]:
 def test_erster_abruf_stoesst_den_bau_an_danach_liegt_die_datei_bereit(
     body: OParlBody, form: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    # Feste Uhr: Zur vollen Minute läge der Auftrag sonst beim Vergleich schon in der Vergangenheit
+    jetzt = timezone.now().replace(second=5, microsecond=0)
     with monkeypatch.context() as gesperrt:
+        gesperrt.setattr(timezone, "now", lambda: jetzt)
         gesperrt.setattr(snapshot, "write", lambda *_: pytest.fail("die Anwendung baut nicht selbst"))
         erste = _abruf(body, form)
         assert erste.status_code == 503
@@ -122,7 +125,7 @@ def test_erster_abruf_stoesst_den_bau_an_danach_liegt_die_datei_bereit(
         # Weitere Abrufe reihen nichts mehr ein
         assert _abruf(body, form).status_code == 503
     (auftrag,) = TaskRow.objects.filter(args__args__0=snapshot_ablage.BEFEHL)
-    assert timezone.now() < auftrag.run_after <= timezone.now() + timedelta(minutes=1)
+    assert auftrag.run_after == jetzt + timedelta(seconds=55), "zur nächsten vollen Minute"
 
     _bauen()
 
