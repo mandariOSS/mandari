@@ -84,6 +84,9 @@ def threads_und_prozesse() -> None:
     thread = threading.Thread(target=lambda: None)
     thread.start()
     thread.join()
+    # Über die Standardeingabe gestartet gibt es keine Datei, die der neue Prozess noch einmal laden könnte
+    if getattr(sys.modules["__main__"], "__file__", None) == "<stdin>":
+        del sys.modules["__main__"].__file__
     for art in ("spawn", "forkserver"):
         prozess = multiprocessing.get_context(art).Process(target=os.getpid)
         prozess.start()
