@@ -34,6 +34,7 @@ from django.db import connection, transaction
 from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 
+from . import entzug
 from .bereiche import AMT, GREMIUM, KOERPERSCHAFT, bereich, bereichsbaum
 
 logger = logging.getLogger(__name__)
@@ -392,6 +393,8 @@ def aufheben(zuweisung: Any, *, von: Any = None) -> bool:
         zuweisung.refresh_from_db(fields=["revoked_at", "revoked_by"])
         return False
     zuweisung.revoked_at, zuweisung.revoked_by = jetzt, von
+    # ``update`` löst kein Signal aus: offene Seiten des Kontos prüfen ihre Rechte trotzdem sofort neu (Issue #1883)
+    entzug.konten_melden([zuweisung.user_id])
     melden([zuweisung], AUFGEHOBEN)
     if zuweisung.is_mirror:
         zuweisung.user.roles.remove(zuweisung.role)

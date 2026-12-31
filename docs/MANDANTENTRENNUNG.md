@@ -67,6 +67,16 @@ Erst wenn nichts davon geht, kommt die Route in `scripts/smoke_mandantentrennung
 Request. Die Liste soll nur kürzer werden: Wird eine Route dort prüfbar, meldet der Lauf das, und der Eintrag fällt
 weg.
 
+## Entzug wirkt sofort
+
+Über HTTP gelten Rechte je Anfrage neu. Offene Seiten halten daneben Echtzeit-Verbindungen; auch dort endet der Zugriff
+mit dem Entzug, nicht erst beim nächsten Seitenaufruf: aus der Organisation entfernt, Rolle entzogen oder geändert,
+Konto oder Organisation gesperrt, Demo abgelaufen. Verbindungen, die einer Organisation gehören (gemeinsames Dokument,
+Sitzungsvorbereitung, Notizen der laufenden Sitzung), werden getrennt; die Verbindung für Hinweise gehört dem Konto und
+verliert nur die Themen dieser Organisation. Wie man eine neue Änderung an Rechten meldet:
+[`ECHTZEIT.md`](ECHTZEIT.md#themen). Tests: `apps/work/tests/test_websocket_zugriff.py`,
+`apps/session/tests/test_rechte_entzug.py`.
+
 ## Funde
 
 Findet der Lauf ein Leck, steht es nicht in Issues, Pull Requests oder Commit-Nachrichten. Meldung und Behebung
@@ -77,4 +87,3 @@ laufen über [`SECURITY.md`](../SECURITY.md).
 - Schnittstellen (Ninja-API, OParl der Verwaltung, CalDAV), Echtzeit-Kanäle und der MCP-Server im selben Lauf
 - eine zentrale Abfrage `Modell.objects.fuer_organisation(org)` und eine Prüfregel gegen ungefilterte Zugriffe per
   Kennung in Ansichten
-- Entzug von Rechten trennt offene Echtzeit-Verbindungen sofort

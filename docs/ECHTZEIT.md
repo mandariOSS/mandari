@@ -45,6 +45,14 @@ Einladungen filtert. Der Consumer prüft beim Abonnieren und erneut beim ersten 
 die Sitzung der Verbindung noch gilt und kein zweiter Faktor offen ist (wie die übrigen Consumer,
 `apps/accounts/websocket.py`). Endet die Sitzung, schließt er, und der Hinweis geht nicht mehr hinaus.
 
+**Entzug wirkt sofort:** Wird jemand aus einer Organisation entfernt, verliert eine Rolle oder wird die Organisation
+gesperrt, meldet das Modul die betroffenen Konten mit `echtzeit.rechte_geaendert(konto_ids)`. Jede ihrer Verbindungen
+prüft dann nach dem Commit Themen und Anwesenheit neu, ohne auf die 60 Sekunden zu warten; Themen anderer
+Organisationen laufen weiter. Work meldet über die Signale in `apps/work/motions/freigaben.py` (sie erreichen auch
+gemeinsam geöffnete Dokumente, die Sitzungsvorbereitung und die Notizen der laufenden Sitzung), Session über
+`apps/session/rechte/entzug.py`. Wer Rechte mit `queryset.update()` nimmt, löst kein Signal aus und ruft
+`rechte_geaendert` selbst auf.
+
 ```python
 # apps/<modul>/echtzeit.py, aufgerufen aus AppConfig.ready (nur mit eingeschaltetem Modul)
 from apps.common import echtzeit

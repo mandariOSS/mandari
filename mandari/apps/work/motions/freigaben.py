@@ -38,6 +38,8 @@ from typing import TYPE_CHECKING, Any, cast
 from django.db import transaction
 from django.db.models.signals import m2m_changed, post_delete, post_save, pre_delete
 
+from apps.common.echtzeit import rechte_geaendert
+
 if TYPE_CHECKING:
     from apps.tenants.models import Membership
 
@@ -248,9 +250,15 @@ def user_group(user_id: Any) -> str:
 
 
 def recheck_open_editors(*, motion_ids: Iterable[Any] = (), user_ids: Iterable[Any] = ()) -> None:
-    """Offene Bearbeitungen der Dokumente bzw. Personen nach dem Commit ihren Zugriff neu prüfen lassen."""
+    """
+    Offene Bearbeitungen der Dokumente bzw. Personen nach dem Commit ihren Zugriff neu prüfen lassen.
+
+    Die Personen zugleich in ihren Verbindungen ``ws/echtzeit/`` (Hinweise und Anwesenheit aller Seiten, Issue #1883).
+    """
+    personen = {user_id for user_id in user_ids if user_id}
+    rechte_geaendert(personen)
     groups = {document_group(motion_id) for motion_id in motion_ids if motion_id}
-    groups |= {user_group(user_id) for user_id in user_ids if user_id}
+    groups |= {user_group(user_id) for user_id in personen}
     if groups:
         transaction.on_commit(lambda: _send(sorted(groups)), robust=True)
 

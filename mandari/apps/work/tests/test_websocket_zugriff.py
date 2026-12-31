@@ -7,6 +7,8 @@ WebSocket-Zugriff folgt denselben Grenzen wie die Seiten über HTTP.
 - Mitglieder einer gesperrten oder beendeten Organisation bekommen keine Verbindung; offene Verbindungen prüfen
   beim Sperren sofort neu.
 - Der Verteilkanal der Sitzungsvorbereitung prüft den Zugriff während der Verbindung nach.
+- Wird jemand aus der Organisation entfernt oder verliert eine Rolle, enden die Hinweise in offenen Seiten sofort
+  (``ws/echtzeit/``, Issue #1883), auch nach dem Ende einer Demo.
 """
 
 from __future__ import annotations
@@ -25,6 +27,9 @@ from django.core.cache import cache
 from django.utils import timezone
 
 from apps.accounts.websocket import TwoFactorWebSocketMiddleware, requirement_open
+from apps.common.echtzeit import themen
+from apps.common.echtzeit.consumer import EchtzeitConsumer
+from apps.work import echtzeit as work_echtzeit
 from apps.work.faction.live import ProtokollNotizenConsumer
 from apps.work.faction.models import FactionAgendaItem, FactionMeeting
 from apps.work.meetings import consumers as vorbereitung
@@ -362,3 +367,91 @@ def test_vorbereitung_prueft_spaetestens_nach_der_frist_vor_dem_senden(
         assert await kommunikator.receive_output(timeout=5) == {"type": "websocket.close", "code": 4403}
 
     asyncio.run(lauf())
+
+
+# --- Hinweise in offenen Seiten (ws/echtzeit/) ---------------------------------------------------------------
+
+
+def _deaktivieren(mitglied: Any) -> None:
+    mitglied.is_active = False
+    mitglied.save(update_fields=["is_active"])
+
+
+def _entfernen(mitglied: Any) -> None:
+    mitglied.delete()
+
+
+def _rolle_entziehen(mitglied: Any) -> None:
+    mitglied.roles.clear()
+
+
+def _recht_der_rolle_entziehen(mitglied: Any) -> None:
+    mitglied.roles.get().permissions.clear()
+
+
+def _organisation_sperren(mitglied: Any) -> None:
+    _sperren(mitglied.organization)
+
+
+def _demo_endet(mitglied: Any) -> None:
+    from apps.tenants import demo
+    from apps.tenants.models import Organization
+
+    Organization.objects.filter(pk=mitglied.organization_id).update(
+        demo_laufzeit_tage=14, demo_endet_am=timezone.now() - timedelta(minutes=1)
+    )
+    assert demo.abgelaufene_sperren()
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(
+    "entzug",
+    [
+        _deaktivieren,
+        _entfernen,
+        _rolle_entziehen,
+        _recht_der_rolle_entziehen,
+        _organisation_sperren,
+        _demo_endet,
+    ],
+)
+def test_entzug_beendet_die_hinweise_offener_seiten_sofort(
+    org: Any, mitglied: Any, make_member: Any, entzug: Any
+) -> None:
+    """Die Verbindung gehört dem Konto: Hinweise der anderen Organisation kommen weiter an."""
+    from apps.tenants.models import Membership, Organization
+
+    other_org = Organization.objects.create(name="Fraktion Süd", slug="sued")
+    anderswo = make_member(other_org, VORSITZ, email="anderswo@example.org")
+    Membership.objects.filter(pk=anderswo.pk).update(user=mitglied.user)
+    entzogen, bleibt = work_echtzeit.fraktionssitzungen(org.pk), work_echtzeit.fraktionssitzungen(other_org.pk)
+
+    async def hinweis(thema: str) -> None:
+        nachricht = {"type": "echtzeit.hinweis", "thema": thema, "tab": ""}
+        await get_channel_layer().group_send(themen.gruppe(thema), nachricht)
+
+    async def lauf() -> list[Any]:
+        kommunikator = WebsocketCommunicator(EchtzeitConsumer.as_asgi(), "/ws/echtzeit/")
+        kommunikator.scope["user"] = mitglied.user
+        assert (await kommunikator.connect())[0]
+        await kommunikator.receive_json_from()
+        await kommunikator.send_json_to({"type": "abonnieren", "themen": [entzogen, bleibt]})
+        beginn = await kommunikator.receive_json_from()
+
+        await database_sync_to_async(entzug)(mitglied)
+
+        danach = []
+        while not await kommunikator.receive_nothing(timeout=0.5):
+            danach.append(await kommunikator.receive_json_from())
+        await hinweis(entzogen)
+        assert await kommunikator.receive_nothing(timeout=0.2)
+        await hinweis(bleibt)
+        weiter = await kommunikator.receive_json_from()
+        await kommunikator.disconnect()
+        return [beginn, danach[-1], weiter]
+
+    beginn, danach, weiter = asyncio.run(lauf())
+
+    assert beginn == {"type": "abonniert", "themen": sorted([entzogen, bleibt]), "abgelehnt": []}
+    assert danach == {"type": "abonniert", "themen": [bleibt], "abgelehnt": [entzogen]}
+    assert weiter == {"type": "geaendert", "thema": bleibt}
