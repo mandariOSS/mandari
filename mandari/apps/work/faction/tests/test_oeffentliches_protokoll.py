@@ -18,8 +18,9 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.work.faction.models import FactionAgendaItem, FactionMeeting, FactionProtocolEntry
-from insight_core import portaldomains
+from insight_core import portaldomains, publication
 from insight_core.models import OParlAgendaItem, OParlBody, OParlMeeting, OParlSource
+from insight_core.services import vorgangsauswahl
 
 pytestmark = pytest.mark.django_db
 
@@ -148,6 +149,21 @@ def test_domain_einer_kommune_zeigt_nur_ihre_protokolle(
     with portaldomains.anfrage_an(domain):
         assert client.get(seite).status_code == erwartet
         assert client.get(reverse("public_protocols", args=[body.slug])).status_code == erwartet
+
+
+def test_navigation_und_archivhinweis_wie_auf_den_seiten_des_portals(
+    client: Client, seite: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Die Seiten gehören zu Work, stehen aber in der Hülle des Bürgerportals (Issue #1732)."""
+    body = OParlBody.objects.get(slug="stadt-test")
+    monkeypatch.setattr(vorgangsauswahl, "bereiche", lambda body: {"themen", "stadtteile"})
+    monkeypatch.setattr(publication, "body_state", lambda pk: publication.BodyState(publication.ARCHIVED))
+    client.get(reverse("insight_core:insight:set_body", args=[body.pk]))
+    for adresse in (seite, reverse("public_protocols", args=[body.slug])):
+        html = client.get(adresse).content.decode()
+        for bereich in ("portal_topic_list", "portal_district_list"):
+            assert reverse(f"insight_core:insight:{bereich}", args=[body.slug]) in html, (adresse, bereich)
+        assert "Archiv – nicht mehr aktuell." in html, adresse
 
 
 def _liste(client: Client, **angaben: str) -> Any:

@@ -41,6 +41,16 @@ def _entdecken(body: OParlBody | None, beteiligung: str) -> list[Eintrag]:
     return ziele
 
 
+def _im_portal(match: Any) -> bool:
+    """Seiten des Bürgerportals und Seiten anderer Bereiche in seiner Hülle (``im_buergerportal`` an der Ansicht)."""
+    if match is None:
+        return False
+    if (match.namespace or "").startswith("insight_core"):
+        return True
+    ansicht = getattr(getattr(match, "func", None), "view_class", None)
+    return bool(getattr(ansicht, "im_buergerportal", False))
+
+
 def _ausgeblendet(portal: Any) -> set[str]:
     """Bereiche ohne Eintrag in der Navigation: von der Installation abgeschaltet oder von der Kommune ausgeblendet."""
     aus = set(portal.gestaltung.bereiche_aus) if portal is not None and portal.gestaltung is not None else set()
@@ -238,7 +248,7 @@ def active_body(request: HttpRequest) -> dict[str, Any]:
     publication_state = getattr(request, "insight_publication_state", None)
     match = getattr(request, "resolver_match", None)
     # Nur Seiten des Bürgerportals zeigen den Hinweis; Work und Session fragen den Stand nicht ab
-    portal_page = match is not None and (match.namespace or "").startswith("insight_core")
+    portal_page = _im_portal(match)
     own_body = hasattr(request, "insight_publication_body")
     if publication_state is None and body is not None and portal_page and not own_body:
         try:

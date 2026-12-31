@@ -29,6 +29,7 @@ class PublicProtocolListView(TemplateView):
     """Veröffentlichte Protokolle aller Organisationen einer Kommune, mit Jahr und Suche."""
 
     template_name = "pages/public/protocols/list.html"
+    im_buergerportal = True  # Navigation und Archivhinweis der gewählten Kommune (insight_core.context_processors)
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         context = super().get_context_data(**kwargs)
@@ -68,6 +69,7 @@ class PublicProtocolDetailView(TemplateView):
     """Ein veröffentlichtes Protokoll: nur die TOPs des öffentlichen Teils und ihre Einträge."""
 
     template_name = "pages/public/protocols/detail.html"
+    im_buergerportal = True
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         context = super().get_context_data(**kwargs)
