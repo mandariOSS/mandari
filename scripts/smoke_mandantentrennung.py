@@ -341,8 +341,9 @@ for bereich in BEREICHE:
 # =============================================================================
 # Routen
 # =============================================================================
-#: Parameter mit fester Auswahl statt Objekt (Art eines Schreibens): Ein gültiger Wert genügt
-FESTE_WERTE: dict[str, dict[str, str]] = {"session": {"art": "einladung"}, "work": {}}
+#: Parameter mit fester Auswahl statt Objekt (Art eines Schreibens): Ein gültiger Wert genügt. ``mandant`` ist die
+#: Verwaltung in „Meine Entschädigung“ (Issue #152): A ruft die von B auf und darf nichts daraus sehen
+FESTE_WERTE: dict[str, dict[str, str]] = {"session": {"art": "einladung", "mandant": tenant_b.slug}, "work": {}}
 #: Dasselbe für eine einzelne Route, wenn der Name anderswo etwas anderes meint (Schritt im Geschäftsgang)
 FESTE_WERTE_ROUTE: dict[str, dict[str, str]] = {
     "session/<slug:tenant_slug>/applications/<uuid:application_id>/workflow/<slug:action>/": {"action": "answer"},
