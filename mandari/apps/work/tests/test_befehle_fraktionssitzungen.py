@@ -752,3 +752,30 @@ def test_beide_wege_ergeben_denselben_top(welt: Welt) -> None:
     ).order_by("order")
     assert [(t.visibility, t.parent_id, t.proposal_status) for t in tops] == [("public", None, "active")] * 2
     assert len({t.number for t in tops}) == 2
+
+
+def test_aufgaben_aus_der_sitzung_entstehen_wie_im_aufgabenbereich(welt: Welt) -> None:
+    """
+    Ein Weg für alle (Issue #481): Verlauf, Platz am Ende der Spalte und Zuweisung kommen vom Aufgabendienst, ob aus
+    einem TOP oder aus dem Protokoll. Ohne Angabe ist zuständig, wer die Aufgabe anlegt.
+    """
+    client = _client(welt.vorsitz.user)
+    item = {"item": str(welt.item.pk)}
+    mit = _eintrag(welt, entry_type="action", action_assignee=welt.mitglied)
+    ohne = _eintrag(welt, entry_type="action")
+    for befehl, inhalt in (
+        (tagesordnung.AUFGABE_ANLEGEN, {**item, "title": "Zahlen prüfen", "assigned_to": str(welt.mitglied.pk)}),
+        (tagesordnung.AUFGABE_ANLEGEN, {**item, "title": "Raum buchen"}),
+        (protokoll.AUFGABE_ANLEGEN, {**_m(welt), "entry": str(mit.pk)}),
+        (protokoll.AUFGABE_ANLEGEN, {**_m(welt), "entry": str(ohne.pk)}),
+    ):
+        antwort = _api(client, welt.org, befehl, inhalt)
+        assert antwort.status_code == 201, antwort.content
+
+    aufgaben = list(Task.objects.filter(organization=welt.org).order_by("created_at"))
+    assert [a.assigned_to for a in aufgaben] == [welt.mitglied, welt.vorsitz, welt.mitglied, welt.vorsitz]
+    assert len({a.position for a in aufgaben}) == 4
+    assert {a.related_faction_agenda_item_id for a in aufgaben} == {welt.item.pk}
+    for aufgabe in aufgaben:
+        assert aufgabe.activities.get(activity_type="created").actor == welt.vorsitz
+        assert aufgabe.created_by == welt.vorsitz

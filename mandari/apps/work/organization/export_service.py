@@ -460,10 +460,6 @@ NICHT_IM_EXPORT: dict[str, str] = {
         "Tresor der Ende-zu-Ende-Verschlüsselung, im Browser mit der Wiederherstellungs-Passphrase verschlüsselt; "
         "der Server kann ihn nicht lesen."
     ),
-    "TaskComment.author": (
-        "Altmodell: Aufgabenkommentare liegen seit Migration 0027 als Aufgaben-Aktivität (Typ Kommentar) "
-        "vor und stehen von dort mit Inhalt bei den Aufgaben."
-    ),
     "Notification.actor": (
         "Benachrichtigungen an andere Personen; der auslösende Vorgang steht im jeweiligen Abschnitt."
     ),

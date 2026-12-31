@@ -421,7 +421,8 @@ Zurück auf ein Image vor `common.0007`, etwa `v0.11.0` (Issue #604): **vorher**
 `docker exec mandari python manage.py migrate common 0014` ausführen. Das legt die mit `common.0015` gelöschten Spalten
 `site_name` und `site_description` mit ihren Standardwerten wieder an; ohne sie scheitert in diesen Images jeder Zugriff
 auf die Systemeinstellungen. Der automatische Rückfall von `update.sh` macht das nicht von selbst. Images ab `common.0007`
-brauchen die Spalten nicht.
+brauchen die Spalten nicht. Ab v0.16.0 fehlen diesen alten Images außerdem die Spalte „Zielsitzung“ der Dokumente und zwei
+leere Tabellen der Konten (Issue #481): zusätzlich `migrate work 0133` und `migrate accounts 0019` ausführen.
 
 Zurück auf ein Image ohne persönliche Freigaben und Koalitionen (Migration `work.0120`, Issue #582): Ältere Images
 kennen die Spalte `OrganizationShare.person` nicht und behandeln eine persönliche Freigabe als Freigabe an die ganze

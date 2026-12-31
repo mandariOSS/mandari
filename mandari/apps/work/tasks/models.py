@@ -467,42 +467,6 @@ class TaskShare(models.Model):
         return f"{self.task.title} → {self.membership.user.email}"
 
 
-class TaskComment(Mandantenbezug, models.Model):
-    """
-    Comment on a task (legacy, replaced by TaskActivity).
-    """
-
-    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
-    mandanten_pfad = "task__organization"
-
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-
-    task = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="comments", verbose_name="Aufgabe")
-
-    content = VerschluesseltesTextfeld(verbose_name="Kommentar")
-
-    author = models.ForeignKey(
-        "tenants.Membership",
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name="task_comments",
-        verbose_name="Autor",
-    )
-
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
-
-    class Meta:
-        verbose_name = "Aufgabenkommentar"
-        verbose_name_plural = "Aufgabenkommentare"
-        ordering = ["created_at"]
-
-    def __str__(self):
-        preview = self.content[:50] + "..." if len(self.content) > 50 else self.content
-        return f"{member_name(self.author)}: {preview}"
-
-
 class TaskChecklistItem(Mandantenbezug, models.Model):
     """Checklisten-Punkt einer Aufgabe."""
 
@@ -560,7 +524,7 @@ class TaskAttachment(Mandantenbezug, AttachmentDisplayMixin, models.Model):
 
 
 class TaskActivity(Mandantenbezug, models.Model):
-    """Aktivitätseintrag für eine Aufgabe (ersetzt TaskComment)."""
+    """Aktivitätseintrag für eine Aufgabe, auch Kommentare (Typ ``comment``)."""
 
     #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
     mandanten_pfad = "task__organization"

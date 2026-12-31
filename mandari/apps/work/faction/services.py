@@ -932,9 +932,8 @@ def record_decision(
     """
     Abstimmungsergebnis eines TOPs erfassen oder ändern (TOP-Panel, Protokoll, Sitzungsansicht #874).
 
-    Hält die Kopie am TOP (``has_decision``/``votes_*``) aktuell und genehmigt über den Genehmigungs-TOP das
-    Vorprotokoll. ``notes=None`` lässt vorhandene Anmerkungen unverändert (die Sitzungsansicht hat kein Feld dafür).
-    In einer Sitzungsart ohne Abstimmungen meldet sie ``regeln.AbstimmungenAusError`` (Issue #1240); die Wege der
+    Genehmigt über den Genehmigungs-TOP das Vorprotokoll. ``notes=None`` lässt vorhandene Anmerkungen unverändert
+    (die Sitzungsansicht hat kein Feld dafür). In einer Sitzungsart ohne Abstimmungen meldet sie ``regeln.AbstimmungenAusError`` (Issue #1240); die Wege der
     Oberfläche prüfen das vorher selbst. Auf dem Genehmigungs-TOP einer Sitzung, die nicht begonnen hat, meldet sie
     ``regeln.GenehmigungNurInSitzungError``.
     """
@@ -969,14 +968,6 @@ def clear_decision(item) -> None:
     with transaction.atomic():
         pruefe_protokoll_offen(item.meeting)
         FactionDecision.objects.filter(agenda_item=item).delete()
-        item.has_decision = False
-        item.votes_for = 0
-        item.votes_against = 0
-        item.votes_abstain = 0
-        # Wie beim Erfassen nur die Felder des Beschlusses schreiben: Notizen, die die Schriftführung gleichzeitig
-        # speichert, bleiben erhalten. Ihren Stand vorher nachladen, damit die Änderungshistorie nichts erfindet.
-        item.refresh_from_db(fields=["notes_encrypted", "notes_updated_at"])
-        item.save(update_fields=["has_decision", "votes_for", "votes_against", "votes_abstain", "updated_at"])
 
 
 def _record_decision(
@@ -1003,16 +994,6 @@ def _record_decision(
     if notes is not None:
         defaults["notes"] = notes
     decision, _created = FactionDecision.objects.update_or_create(agenda_item=item, defaults=defaults)
-
-    item.has_decision = True
-    item.votes_for = votes_yes
-    item.votes_against = votes_no
-    item.votes_abstain = votes_abstain
-    # Nur die Felder des Beschlusses schreiben: Notizen, die die Schriftführung gleichzeitig speichert
-    # (``sitzung.notizen_speichern``), bleiben erhalten statt mit dem Stand vom Beginn der Anfrage überschrieben.
-    # Den Stand der Notizen vorher nachladen, damit auch die Änderungshistorie keine Notizänderung erfindet.
-    item.refresh_from_db(fields=["notes_encrypted", "notes_updated_at"])
-    item.save(update_fields=["has_decision", "votes_for", "votes_against", "votes_abstain", "updated_at"])
 
     apply_approval_item_decision(item, decision, item.meeting, membership)
     return decision

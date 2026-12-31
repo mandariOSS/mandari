@@ -256,8 +256,6 @@ class Command(BaseCommand):
 
         tops = {item.title: item for item in sitzung.agenda_items.all()}
         beschluesse = tops["Beschlüsse"]
-        beschluesse.has_decision = True
-        beschluesse.save(update_fields=["has_decision"])
         FactionDecision.objects.update_or_create(
             agenda_item=beschluesse,
             defaults={

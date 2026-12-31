@@ -207,7 +207,7 @@ def aufgabe_anlegen(kontext: Kontext) -> HandlerResult:
         f"TOP: {eintrag.agenda_item.title}" if eintrag.agenda_item else "TOP: Allgemein",
     ]
     task = task_services.task_from_protocol_entry(
-        eintrag, kontext.membership, title=titel, description="\n".join(teile)
+        eintrag, kontext.membership, title=titel, description="\n".join(teile), assignee=eintrag.action_assignee
     )
     if task is None:
         raise CommandError.of(409, "schon-angelegt", SCHON_AUFGABE)

@@ -53,9 +53,9 @@ prepare_database(PROJECT_DIR)
 from apps.accounts.models import User  # noqa: E402
 from apps.common.encryption import TenantEncryption  # noqa: E402
 from apps.tenants.models import Membership, Organization, Permission, Role  # noqa: E402
-from apps.work.faction.models import FactionAgendaItem, FactionMeeting  # noqa: E402
+from apps.work.faction.models import FactionAgendaItem, FactionDecision, FactionMeeting  # noqa: E402
 from apps.work.support.models import SupportTicket  # noqa: E402
-from apps.work.tasks.models import Task, TaskComment  # noqa: E402
+from apps.work.tasks.models import Task, TaskActivity  # noqa: E402
 
 PASS = 0
 FAIL = 0
@@ -105,9 +105,8 @@ attacker_user, attacker_ms, attacker_c = make_member(
 mtg_a = FactionMeeting.objects.create(organization=org_a, title="Sitzung A", start=now, created_by=attacker_ms)
 victim_owner, victim_ms, _ = make_member(org_b, "fac-victim@example.org", [])
 mtg_b = FactionMeeting.objects.create(organization=org_b, title="Sitzung B", start=now, created_by=victim_ms)
-foreign_item = FactionAgendaItem.objects.create(
-    meeting=mtg_b, title="Fremder TOP", votes_for=1, votes_against=2, votes_abstain=0
-)
+foreign_item = FactionAgendaItem.objects.create(meeting=mtg_b, title="Fremder TOP")
+FactionDecision.objects.create(agenda_item=foreign_item, votes_yes=1, votes_no=2, votes_abstain=0, result="rejected")
 
 print("=== 1. Fraktion: Cross-Org-Abstimmung überschreiben ===")
 attacker_c.post(
@@ -122,11 +121,11 @@ attacker_c.post(
         "votes_abstain": "0",
     },
 )
-foreign_item.refresh_from_db()
+fremder_beschluss = FactionDecision.objects.get(agenda_item=foreign_item)
 check(
     "Fremder TOP behält seine Abstimmung",
-    foreign_item.votes_for == 1 and foreign_item.votes_against == 2 and foreign_item.has_decision is False,
-    f"for={foreign_item.votes_for}",
+    fremder_beschluss.votes_yes == 1 and fremder_beschluss.votes_no == 2 and fremder_beschluss.result == "rejected",
+    f"yes={fremder_beschluss.votes_yes}",
 )
 
 # --- Support: Ticket von A-Ersteller, Angreifer ohne support.manage ---
@@ -166,7 +165,10 @@ resp = task_attacker_c.post(
     {"action": "add_comment", "content": "Fremder Kommentar"},
 )
 check("Private Aufgabe: Kommentar verweigert (403)", resp.status_code == 403, f"status={resp.status_code}")
-check("Kein Kommentar an fremder Aufgabe", TaskComment.objects.filter(task=private_task).count() == 0)
+check(
+    "Kein Kommentar an fremder Aufgabe",
+    not TaskActivity.objects.filter(task=private_task, activity_type="comment").exists(),
+)
 
 print("=== 4. Positivkontrolle: eigene Aufgabe bleibt zugänglich ===")
 resp = task_owner_ms and Client()

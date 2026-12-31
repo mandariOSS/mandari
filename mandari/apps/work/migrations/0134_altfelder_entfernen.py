@@ -1,0 +1,129 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""
+Altfelder und Altmodelle der Fraktionsarbeit entfernen (Issue #481), in zwei Stufen.
+
+Gelöscht wird, was der Code seit work/0064 (v0.12.0) nicht mehr kennt: die Spalte ``target_meeting`` am Dokument.
+
+Nur aus dem Modellstand verschwindet, was der Code erst mit diesem Release nicht mehr nutzt. Tabelle und Spalten
+bleiben, damit das vorherige Image nach einem Rückfall ohne Rückbau der Migration läuft; das folgende Release löscht
+sie nach demselben Muster (``apps.common.migration_rueckbau``):
+
+- ``AgendaItemNote.migrated_to_paper_comment``: Die markierten Notizen hat work/0061 gelöscht, die Spalte ist leer.
+- ``FactionAgendaItem.has_decision``/``votes_*``: Kopie des Abstimmungsergebnisses, maßgeblich ist ``FactionDecision``.
+  Sie erhalten einen Datenbank-Standardwert, damit neue TOPs ohne diese Spalten entstehen können.
+  ``decision_encrypted`` wurde nie beschrieben.
+- ``MotionShare.role``/``organization``/``party_group``/``body``: nie angeboten, Freigaben gelten einzelnen Personen.
+- ``TaskComment``: work/0027 hat jeden Kommentar in den Verlauf der Aufgabe übernommen, seitdem schreibt der Code nur
+  noch dort. Die doppelten Originale werden gelöscht: Ohne Modell nähme das Löschen einer Aufgabe sie nicht mehr mit,
+  ein Löschwunsch bliebe unvollständig. Die Fremdschlüssel entfallen, weil Django die Tabelle nicht mehr kennt und
+  PostgreSQL sonst etwa ``TRUNCATE`` der Aufgaben ablehnt.
+"""
+
+from typing import Any
+
+import django.db.models.deletion
+from django.db import migrations, models
+
+from apps.common.migration_rueckbau import RemoveFieldFallsVorhanden
+
+
+def alte_kommentare_loeschen(apps: Any, schema_editor: Any) -> None:
+    apps.get_model("work", "TaskComment").objects.using(schema_editor.connection.alias).all().delete()
+
+
+class Migration(migrations.Migration):
+    dependencies = [
+        ("work", "0133_rueckmeldung_bearbeitung"),
+    ]
+
+    operations = [
+        # Dokument: Spalte „Zielsitzung“ löschen
+        migrations.SeparateDatabaseAndState(
+            state_operations=[
+                migrations.AddField(
+                    model_name="motion",
+                    name="target_meeting",
+                    field=models.ForeignKey(
+                        blank=True,
+                        help_text="Sitzung, in der dieser Antrag behandelt werden soll",
+                        null=True,
+                        on_delete=django.db.models.deletion.SET_NULL,
+                        related_name="proposed_motions",
+                        to="work.factionmeeting",
+                        verbose_name="Ziel-Sitzung",
+                    ),
+                ),
+            ],
+            database_operations=[],
+        ),
+        RemoveFieldFallsVorhanden(model_name="motion", name="target_meeting"),
+        # TOP der Fraktionssitzung: Kopie des Abstimmungsergebnisses
+        migrations.AlterField(
+            model_name="factionagendaitem",
+            name="has_decision",
+            field=models.BooleanField(db_default=False, default=False, verbose_name="Beschluss gefasst"),
+        ),
+        migrations.AlterField(
+            model_name="factionagendaitem",
+            name="votes_for",
+            field=models.PositiveIntegerField(db_default=0, default=0, verbose_name="Ja-Stimmen"),
+        ),
+        migrations.AlterField(
+            model_name="factionagendaitem",
+            name="votes_against",
+            field=models.PositiveIntegerField(db_default=0, default=0, verbose_name="Nein-Stimmen"),
+        ),
+        migrations.AlterField(
+            model_name="factionagendaitem",
+            name="votes_abstain",
+            field=models.PositiveIntegerField(db_default=0, default=0, verbose_name="Enthaltungen"),
+        ),
+        # Aufgabenkommentar: doppelte Originale löschen, Verweise lösen
+        migrations.RunPython(alte_kommentare_loeschen, migrations.RunPython.noop, elidable=True),
+        migrations.AlterField(
+            model_name="taskcomment",
+            name="task",
+            field=models.ForeignKey(
+                db_constraint=False,
+                on_delete=django.db.models.deletion.CASCADE,
+                related_name="comments",
+                to="work.task",
+                verbose_name="Aufgabe",
+            ),
+        ),
+        migrations.AlterField(
+            model_name="taskcomment",
+            name="author",
+            field=models.ForeignKey(
+                blank=True,
+                db_constraint=False,
+                null=True,
+                on_delete=django.db.models.deletion.SET_NULL,
+                related_name="task_comments",
+                to="tenants.membership",
+                verbose_name="Autor",
+            ),
+        ),
+        migrations.SeparateDatabaseAndState(
+            state_operations=[
+                migrations.RemoveField(model_name="factionagendaitem", name="has_decision"),
+                migrations.RemoveField(model_name="factionagendaitem", name="votes_for"),
+                migrations.RemoveField(model_name="factionagendaitem", name="votes_against"),
+                migrations.RemoveField(model_name="factionagendaitem", name="votes_abstain"),
+                migrations.RemoveField(model_name="factionagendaitem", name="decision_encrypted"),
+                migrations.RemoveField(model_name="agendaitemnote", name="migrated_to_paper_comment"),
+                migrations.RemoveField(model_name="motionshare", name="role"),
+                migrations.RemoveField(model_name="motionshare", name="organization"),
+                migrations.RemoveField(model_name="motionshare", name="party_group"),
+                migrations.RemoveField(model_name="motionshare", name="body"),
+                migrations.DeleteModel(name="TaskComment"),
+            ],
+            database_operations=[],
+        ),
+        # Nur noch Einzelpersonen; ändert keine Spalte
+        migrations.AlterField(
+            model_name="motionshare",
+            name="scope",
+            field=models.CharField(choices=[("user", "Einzelner Benutzer")], max_length=20, verbose_name="Bereich"),
+        ),
+    ]

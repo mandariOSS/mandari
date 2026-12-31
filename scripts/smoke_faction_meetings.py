@@ -610,7 +610,7 @@ participation_entry = audit_qs.filter(action="participation", membership=unsworn
 check("Teilnahme-Änderung protokolliert (Absage)", participation_entry is not None)
 check(
     "Abstimmung auf Genehmigungs-TOP protokolliert",
-    audit_qs.filter(action="decision", object_id=approval2.id).exists(),
+    audit_qs.filter(action="decision", object_id=approval2.decision.id).exists(),
 )
 check(
     "TOP-Erstellung protokolliert (inkl. NÖ-Kennzeichnung)",
@@ -1004,7 +1004,7 @@ resp = manager2.post(
 top_int2.refresh_from_db()
 check(
     "record_decision auf NÖ-TOP durch Nicht-Vereidigten -> 403",
-    resp.status_code == 403 and top_int2.has_decision is False,
+    resp.status_code == 403 and top_int2.recorded_decision is None,
     f"got {resp.status_code}",
 )
 

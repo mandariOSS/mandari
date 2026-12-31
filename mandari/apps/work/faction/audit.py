@@ -528,8 +528,6 @@ def _special_action(old_instance, new_instance) -> str | None:
                 return "proposal_rejected"
             if new_instance.proposal_status == "proposed":
                 return "proposal"
-        if not old_instance.has_decision and new_instance.has_decision:
-            return "decision"
         return None
 
     return None
@@ -558,6 +556,9 @@ def audit_post_save(sender, instance, created, **kwargs):
             return
         if instance.__class__.__name__ == "FactionAgendaItem" and instance.proposal_status == "proposed":
             log_event("proposal", instance)
+            return
+        if instance.__class__.__name__ == "FactionDecision":
+            log_event("decision", instance)
             return
         log_event("create", instance)
         return

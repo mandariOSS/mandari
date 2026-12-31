@@ -1107,16 +1107,6 @@ class FactionAgendaItem(EncryptionMixin, models.Model):
     notes_encrypted = EncryptedTextField(verbose_name="Notizen")
     notes_updated_at = models.DateTimeField(blank=True, null=True, verbose_name="Notizen geändert am")
 
-    # Decision (encrypted)
-    decision_encrypted = EncryptedTextField(verbose_name="Beschluss")
-    has_decision = models.BooleanField(default=False, verbose_name="Beschluss gefasst")
-
-    # Kopie des Abstimmungsergebnisses. Anzeigen lesen ausschließlich FactionDecision
-    # (recorded_decision); die Felder bleiben für ältere Images beim Rückfall bestehen.
-    votes_for = models.PositiveIntegerField(default=0, verbose_name="Ja-Stimmen")
-    votes_against = models.PositiveIntegerField(default=0, verbose_name="Nein-Stimmen")
-    votes_abstain = models.PositiveIntegerField(default=0, verbose_name="Enthaltungen")
-
     # Linked motions (DMS)
     related_motions = models.ManyToManyField(
         "work.Motion",
@@ -1262,9 +1252,8 @@ class FactionAgendaItem(EncryptionMixin, models.Model):
         """
         Erfasstes Abstimmungsergebnis (FactionDecision) oder ``None``.
 
-        Einzige Quelle für Anzeigen (Niederschrift, öffentliches Protokoll): Die Kopie am TOP
-        (``has_decision``/``votes_*``) setzte früher auch ein Protokolleintrag „Beschluss“ ohne
-        Stimmen – als 0/0/0.
+        Einzige Quelle für Anzeigen (Niederschrift, öffentliches Protokoll): Ein Protokolleintrag „Beschluss“ ohne
+        erfasste Abstimmung zählt nicht als Ergebnis.
         """
         from django.core.exceptions import ObjectDoesNotExist
 

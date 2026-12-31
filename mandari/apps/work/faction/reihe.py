@@ -316,17 +316,13 @@ _LEER_FELDER = (
 #: Felder eines TOPs, die nach dem Anlegen leer sind
 _TOP_LEER_FELDER = (
     "parent_id",
-    "has_decision",
     "notes_updated_at",
     "notes_encrypted",
-    "decision_encrypted",
     "proposed_by_id",
     "reviewed_by_id",
     "related_agenda_item_id",
     "reference_links",
-    "votes_for",
-    "votes_against",
-    "votes_abstain",
+    "recorded_decision",
 )
 #: Audit-Einträge, die beim automatischen Anlegen entstehen (Sitzung, TOPs, Teilnahmen)
 _AUDIT_ANLAGE = {"generated", "auto_cancelled", "create"}
@@ -356,7 +352,7 @@ def _unveraendert(meeting: FactionMeeting, alt: FactionMeetingSchedule) -> bool:
         return False
     if any(getattr(meeting, name, None) for name in _LEER_FELDER):
         return False
-    for item in meeting.agenda_items.select_related("standard_item"):
+    for item in meeting.agenda_items.select_related("standard_item", "decision"):
         if any(getattr(item, name, None) for name in _TOP_LEER_FELDER) or item.proposal_status != "active":
             return False
         if item.is_approval_item:

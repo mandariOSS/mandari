@@ -2,7 +2,7 @@
 """
 Die Datenauskunft (DSGVO Art. 15/20) enthält alle Beiträge und Aktivitäten der Person (Issue #453).
 
-Bisher las der Export Aufgabenkommentare aus dem Altmodell ``TaskComment``; seit Migration 0027
+Bisher las der Export Aufgabenkommentare aus einem Altmodell; seit Migration 0027
 entstehen sie als Aufgaben-Aktivität und fehlten in der Auskunft. Ebenso fehlten Kommentare an
 Dokumenten anderer, private TOP-Notizen, Datei-Anmerkungen, Vorbereitungsnotizen und alle
 Bearbeitungsvermerke.
