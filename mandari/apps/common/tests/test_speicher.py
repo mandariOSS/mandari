@@ -98,7 +98,7 @@ def test_fehlende_datei_und_ausgefallener_cache_stoeren_nicht(org: Any, monkeypa
         raise ConnectionError("Redis nicht erreichbar")
 
     for name in ("get", "set", "incr"):
-        monkeypatch.setattr(speicher.cache, name, kaputt)
+        monkeypatch.setattr(cache, name, kaputt)
     assert speicher.stand(org).belegt >= 400
     _anhang(org, 200)
     anhang.file.storage.delete(str(anhang.file.name))
