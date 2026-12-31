@@ -197,7 +197,7 @@ print()
 print("=== Phase B: Statistik-Werte ===")
 from apps.session.services import report_service  # noqa: E402
 
-stats = report_service.attendance_stats(tenant, year, include_non_public=True)
+stats = report_service.attendance_stats(tenant, year, permissions={"view_meetings", "view_non_public_meetings"})
 paula = next(r for r in stats if "PRAESENT" in r["name"])
 emil = next(r for r in stats if "ENTSCHULDIGT" in r["name"])
 check(
@@ -211,11 +211,11 @@ check(
     str(emil),
 )
 
-stats_pub = report_service.attendance_stats(tenant, year, include_non_public=False)
+stats_pub = report_service.attendance_stats(tenant, year, permissions={"view_meetings"})
 paula_pub = next(r for r in stats_pub if "PRAESENT" in r["name"])
 check("Ohne NÖ: Paula nur 2 eingeladen", paula_pub["invited"] == 2, str(paula_pub))
 
-mstats = report_service.meeting_stats(tenant, year, include_non_public=True)
+mstats = report_service.meeting_stats(tenant, year, permissions={"view_meetings", "view_non_public_meetings"})
 rat = next(r for r in mstats if r["organization"].pk == org.pk)
 check(
     "Rat: 2 Sitzungen, 3 TOPs, 2 Beschlüsse",
