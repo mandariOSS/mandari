@@ -150,6 +150,11 @@ git verify-tag v0.16.0
 
 Die Ausgabe muss `Good "git" signature for mandariSoftware` enthalten.
 
+Ab Version 0.16 trägt jeder Release-Tag eine **Freigabeerklärung**: Version und Commit, das Ergebnis der
+Pflichtprüfungen, seit wann der Stand in Produktion läuft, Datum und Name. Sie steht in der Nachricht des Tags
+(`git show v0.16.0`) und ist damit von derselben Signatur gedeckt. Signatur und Erklärung zusammen prüft
+`python scripts/freigabe.py pruefen v0.16.0`; dieselbe Prüfung läuft im Release-Workflow, bevor Images entstehen.
+
 ### Images
 
 An den Images `mandari` und `ingestor` jedes Releases ab 0.16 hängen signierte Nachweise
