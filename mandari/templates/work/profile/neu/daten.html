@@ -27,6 +27,7 @@ Kontext: ProfileDataPrivacyView.
                 <dt>Name</dt><dd>{{ request.user.get_full_name|default:"–" }}</dd>
                 <dt>Telefon</dt><dd>{{ request.user.phone|default:"–" }}</dd>
                 <dt>Profilbild</dt><dd>{% if request.user.avatar %}vorhanden{% else %}keines{% endif %}</dd>
+                {% if request.user.terms_version %}<dt>Nutzungsbedingungen</dt><dd>Fassung vom {{ request.user.terms_version|date:"d.m.Y" }}, zugestimmt am {{ request.user.terms_accepted_at|date:"d.m.Y" }}</dd>{% endif %}
                 <dt>Registriert seit</dt><dd>{{ request.user.date_joined|date:"d.m.Y" }}</dd>
                 <dt>Mitglied seit</dt><dd>{{ membership.joined_at|date:"d.m.Y" }}</dd>
             </c-ui.angaben>

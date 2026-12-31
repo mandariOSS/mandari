@@ -19,6 +19,7 @@
     <tr><td>Registriert seit</td><td>{{ data.account.date_joined|default:"&mdash;" }}</td></tr>
     <tr><td>Letzter Login</td><td>{{ data.account.last_login|default:"&mdash;" }}</td></tr>
     <tr><td>E-Mail verifiziert</td><td>{% if data.account.email_verified %}Ja{% else %}Nein{% endif %}</td></tr>
+    <tr><td>Nutzungsbedingungen</td><td>{% if data.account.terms_version %}Fassung vom {{ data.account.terms_version }}, zugestimmt am {{ data.account.terms_accepted_at }}{% else %}&mdash;{% endif %}</td></tr>
 </table>
 
 

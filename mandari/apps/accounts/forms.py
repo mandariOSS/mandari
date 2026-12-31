@@ -26,6 +26,9 @@ from django.template.loader import render_to_string
 from apps.common import mail
 from apps.common.email import render_email
 
+from . import nutzungsbedingungen
+from .nutzungsbedingungen import ZustimmungMixin
+
 User = get_user_model()
 
 
@@ -248,7 +251,7 @@ class SetPasswordForm(DjangoSetPasswordForm):
         return user
 
 
-class RegistrationForm(forms.Form):
+class RegistrationForm(ZustimmungMixin, forms.Form):
     """Registration form for invited users."""
 
     first_name = forms.CharField(
@@ -299,6 +302,7 @@ class RegistrationForm(forms.Form):
     def __init__(self, *args, email=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.email = email
+        self.zustimmung_verlangen()
 
     def clean_password2(self):
         password1 = self.cleaned_data.get("password1")
@@ -320,10 +324,11 @@ class RegistrationForm(forms.Form):
             password=self.cleaned_data["password1"],
             first_name=self.cleaned_data["first_name"],
             last_name=self.cleaned_data["last_name"],
+            **nutzungsbedingungen.angaben(),
         )
 
 
-class SelfRegistrationForm(forms.Form):
+class SelfRegistrationForm(ZustimmungMixin, forms.Form):
     """Formular für Selbstregistrierung (ohne Einladung)."""
 
     email = forms.EmailField(
@@ -394,6 +399,9 @@ class SelfRegistrationForm(forms.Form):
             self.fields["last_name"].widget.attrs["readonly"] = True
             del self.fields["password1"]
             del self.fields["password2"]
+        else:
+            # Ein vorhandenes Konto fragt NutzungsbedingungenMiddleware
+            self.zustimmung_verlangen()
 
     def clean_email(self):
         email = self.cleaned_data["email"].lower().strip()

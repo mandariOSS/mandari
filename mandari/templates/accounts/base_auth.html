@@ -1,4 +1,4 @@
-{% load static %}
+{% load static nutzungsbedingungen %}
 <!DOCTYPE html>
 <html lang="de" class="h-full"
       x-data="hellDunkel"
@@ -85,7 +85,8 @@
 
                 <p class="mt-6 text-center text-xs text-gray-400 dark:text-gray-500">
                     mandari — Open Source unter AGPL-3.0-or-later, &copy; Sven Konopka ·
-                    <a href="https://mandari.de/datenschutz/" class="hover:underline">Datenschutz</a> ·
+                    {% rechtstexte as fusszeile %}<a href="{{ fusszeile.datenschutz_url }}" class="hover:underline">Datenschutz</a> ·
+                    {% if fusszeile.fassung %}<a href="{{ fusszeile.nutzungsbedingungen_url }}" class="hover:underline">Nutzungsbedingungen</a> ·{% endif %}
                     <a href="https://mandari.de/impressum/" class="hover:underline">Impressum</a>
                 </p>
             </div>

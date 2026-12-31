@@ -1,0 +1,16 @@
+{% load nutzungsbedingungen %}
+{% comment %}
+Häkchen zu den Nutzungsbedingungen und Hinweis auf die Datenschutzerklärung in den Formularen, die ein Konto anlegen
+(Issue #1953, apps/accounts/nutzungsbedingungen.py). ``fehler`` (optional): Meldungen zum Häkchen, ``gesetzt``: Stand nach
+einem Fehler an anderer Stelle.
+{% endcomment %}
+{% rechtstexte as texte %}
+<div class="space-y-3" data-testid="zustimmung">
+    {% if texte.fassung %}
+    <div>
+        <c-form.checkbox name="terms" checked="{% if gesetzt %}1{% endif %}" dicht required>Ich stimme den <c-ui.textlink href="{{ texte.nutzungsbedingungen_url }}" extern>Nutzungsbedingungen</c-ui.textlink> zu.</c-form.checkbox>
+        {% for meldung in fehler %}<p class="mt-1.5 text-sm text-red-700 dark:text-red-400" role="alert">{{ meldung }}</p>{% endfor %}
+    </div>
+    {% endif %}
+    <p class="text-sm text-gray-600 dark:text-gray-400">Welche Daten das Konto braucht und wofür, steht in der <c-ui.textlink href="{{ texte.datenschutz_url }}" extern>Datenschutzerklärung</c-ui.textlink>.</p>
+</div>

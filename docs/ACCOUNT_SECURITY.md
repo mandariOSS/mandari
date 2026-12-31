@@ -148,6 +148,33 @@ genutzte Demo-Zugänge haben keine.
   Grund „leerlauf“.
 - Eine geänderte Grenze wirkt spätestens nach fünf Minuten.
 
+## Nutzungsbedingungen für das Konto (Issue #1953)
+
+Code: `apps/accounts/nutzungsbedingungen.py`, `views_nutzungsbedingungen.py`, `NutzungsbedingungenMiddleware`; Tests:
+`test_nutzungsbedingungen.py`.
+
+Nutzungsbedingungen regeln das Konto selbst (Nutzung, Missbrauch, Sperre, Löschung) zwischen der Person und dem Betreiber
+der Installation. Die AGB richten sich an die buchende Organisation und werden hier nicht abgefragt. Auch in die
+Verarbeitung ihrer Daten willigt die Person damit nicht ein: Auf die Datenschutzerklärung verweist die Kontoanlage mit
+einem Satz ohne Häkchen.
+
+- **Einschalten:** Text veröffentlichen, Adresse in `NUTZUNGSBEDINGUNGEN_URL` eintragen (falls er nicht unter
+  `MARKETING_URL/nutzungsbedingungen/` steht), dann `NUTZUNGSBEDINGUNGEN_FASSUNG` auf den Tag setzen, ab dem er gilt.
+  Der Tag darf in der Zukunft liegen. Ohne Angabe fragt mandari niemanden.
+- **Kontoanlage:** Einladung in Work, Selbstregistrierung, Einladung zum Sitzungsdienst und zum Mandatskonto legen ein
+  Konto nur mit Häkchen an.
+- **Alle anderen Konten** (Bestand, Anmeldedienst, Bereitstellung, Anlage im Admin) kommen beim nächsten Seitenaufruf
+  auf die Seite `/accounts/nutzungsbedingungen/` und danach dorthin, wo sie hinwollten. Abgeschickte Formulare,
+  automatisches Sichern und nachgeladene Teile einer Seite laufen durch, damit keine Eingabe verloren geht.
+  Kontoseiten und Abmelden bleiben ohne Zustimmung erreichbar.
+- **Neue Fassung:** ein späteres Datum. Alle Konten werden erneut gefragt, die Seite nennt den Grund.
+- **Anwendungen:** Die Anmeldung einer Anwendung (OpenID Connect) fragt ebenfalls zuerst. Laufende Zugänge bleiben gültig;
+  eine neue Fassung meldet keine App ab.
+- **Nachweis:** `User.terms_version` (Fassung) und `User.terms_accepted_at` (Zeitpunkt), sichtbar im Profil in Work, im
+  Datenexport der Person und im Admin (nur lesen), dazu je Zustimmung ein Eintrag im Sicherheitsprotokoll
+  (`terms_accepted`).
+- Gemeinsam genutzte Demo-Zugänge (`TWO_FACTOR_EXEMPT_EMAIL_DOMAINS`) werden nicht gefragt.
+
 ## Anmeldung ohne Passwort (Issue #1923)
 
 Passwörter lassen sich erraten, wiederverwenden und auf gefälschten Seiten abfragen.
@@ -312,6 +339,9 @@ dahin bleibt das Passwort nutzbar.
 | `HEIKLE_SCHRITTE_BESTAETIGEN` | `true` in Produktion, `false` bei `DEBUG` | Vor heiklen Schritten Passwort oder Code verlangen |
 | `LEERLAUF_ABMELDEN` | `true` in Produktion, `false` bei `DEBUG` | Personen mit Verwaltungsrechten ohne Eingabe abmelden |
 | `PLATTFORM_LEERLAUF_MINUTEN` | `120` | Grenze für die Plattform-Administration (Staff, Superuser) |
+| `NUTZUNGSBEDINGUNGEN_FASSUNG` | leer (keine Zustimmung) | Datum (JJJJ-MM-TT), ab dem die Fassung der Nutzungsbedingungen gilt |
+| `NUTZUNGSBEDINGUNGEN_URL` | `MARKETING_URL/nutzungsbedingungen/` | Text der Nutzungsbedingungen |
+| `DATENSCHUTZ_URL` | `MARKETING_URL/datenschutz/` | Datenschutzerklärung, verlinkt bei der Kontoanlage und in der Fußzeile der Kontoseiten |
 | `WEBAUTHN_RP_ID` | `MAIN_DOMAIN` | Relying-Party-ID (Hauptdomain ohne Port) |
 | `WEBAUTHN_RP_NAME` | `mandari` | Anzeigename im Browser-Dialog |
 | `LOGIN_LINK_ENABLED` | `false` | Anmeldelink per E-Mail anbieten (ersetzt das Passwort, nie den zweiten Faktor). Aus, bis er das Passwort ablöst |

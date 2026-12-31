@@ -59,7 +59,7 @@ from oauthlib.common import Request as OAuthlibRequest
 from apps.common.next_url import safe_next_url
 
 from .. import security_audit
-from ..middleware import REQUIREMENT_TARGETS, open_requirement
+from ..middleware import REQUIREMENT_TARGETS, offene_pflicht
 from ..services import TwoFactorService
 from ..views import REAUTH_PARAM
 from . import catalog, provider_enabled, reauth, selectors, services, throttle
@@ -208,9 +208,10 @@ class AuthorizeView(dot_views.AuthorizationView):  # type: ignore[misc]  # Bibli
         user = request.user
         signed_in = None
         if user.is_authenticated:
-            requirement = open_requirement(user, request.session)
+            requirement = offene_pflicht(user, request.session)
             if requirement:
-                # Offene Pflicht zum zweiten Faktor bzw. Sicherheitsschlüssel: gilt nicht als angemeldet
+                # Offene Zustimmung zu den Nutzungsbedingungen, offene Pflicht zum zweiten Faktor bzw.
+                # Sicherheitsschlüssel: gilt nicht als angemeldet
                 if "none" in _prompt(request):
                     return cast(HttpResponseBase, self.handle_no_permission())
                 target = reverse(REQUIREMENT_TARGETS[requirement])

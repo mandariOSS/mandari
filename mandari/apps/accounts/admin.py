@@ -115,7 +115,7 @@ class UserAdmin(BestaetigungAdminMixin, GeheimtextNichtSortierbarMixin, BaseUser
             SessionService.end_sessions_after_security_event(obj, by=oidc_audit.BY_ADMINISTRATION, request=request)
 
     # Kein Zugriff auf sensible Felder
-    readonly_fields = ("date_joined", "last_login_info", "membership_info")
+    readonly_fields = ("date_joined", "last_login_info", "terms_version", "terms_accepted_at", "membership_info")
 
     # Feldsets für Bearbeitung - nur minimale Daten
     fieldsets = (
@@ -152,7 +152,7 @@ class UserAdmin(BestaetigungAdminMixin, GeheimtextNichtSortierbarMixin, BaseUser
         (
             "Info (nur lesen)",
             {
-                "fields": ("date_joined", "last_login_info", "membership_info"),
+                "fields": ("date_joined", "last_login_info", "terms_version", "terms_accepted_at", "membership_info"),
                 "classes": ("collapse",),
             },
         ),

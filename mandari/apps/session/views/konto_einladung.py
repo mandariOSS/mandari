@@ -14,6 +14,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.http import HttpRequest
 
+from apps.accounts import nutzungsbedingungen
 from apps.accounts.models import User
 from apps.accounts.services import SessionService
 
@@ -27,6 +28,8 @@ def konto_vorhanden(email: str) -> bool:
 
 def konto_anlegen(request: HttpRequest, email: str) -> list[str]:
     """Konto mit den Angaben des Formulars anlegen und anmelden; leere Liste bei Erfolg, sonst die Meldungen."""
+    if nutzungsbedingungen.fassung() is not None and not request.POST.get(nutzungsbedingungen.FELD):
+        return [nutzungsbedingungen.FEHLT]
     password = request.POST.get("password", "")
     if password != request.POST.get("password_confirm", ""):
         return ["Die Passwörter stimmen nicht überein."]
@@ -40,7 +43,9 @@ def konto_anlegen(request: HttpRequest, email: str) -> list[str]:
         first_name=request.POST.get("first_name", "").strip()[:150],
         last_name=request.POST.get("last_name", "").strip()[:150],
         email_verified=True,
+        **nutzungsbedingungen.angaben(),
     )
+    nutzungsbedingungen.festhalten(user, request)
     login(request, user)
     # In die Geräteliste wie jede Anmeldung: Dort lässt sich die Sitzung sehen und beenden
     if request.session.session_key:

@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Zugangsschutz: Netzbeschränkung für den Django-Admin, Durchsetzung des zweiten Faktors für bereits angemeldete
-Sitzungen, Leerlauf-Grenze für Verwaltungsrollen und erneute Bestätigung vor heiklen Schritten.
+Zugangsschutz: Netzbeschränkung für den Django-Admin, Zustimmung zu den Nutzungsbedingungen, Durchsetzung des zweiten
+Faktors für bereits angemeldete Sitzungen, Leerlauf-Grenze für Verwaltungsrollen und erneute Bestätigung vor heiklen
+Schritten.
 """
 
 from __future__ import annotations
@@ -10,8 +11,9 @@ import logging
 import time
 from collections.abc import Callable
 from typing import TYPE_CHECKING
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
+from django.conf import settings
 from django.http import HttpRequest, HttpResponse, HttpResponseBase, HttpResponseForbidden, JsonResponse
 from django.shortcuts import redirect
 from django.urls import reverse
@@ -19,7 +21,7 @@ from django.urls import reverse
 if TYPE_CHECKING:
     from apps.common.mixins import HtmxHttpRequest
 
-from . import leerlauf
+from . import leerlauf, nutzungsbedingungen
 from .anmeldeschritt import HINWEIS_LEERLAUF, beenden
 from .bestaetigung import CODE_FELD, PASSWORT_FELD, AnmeldungFehltError, BestaetigungFehltError
 from .services import TwoFactorService
@@ -49,12 +51,16 @@ TWO_FACTOR_EXEMPT_PREFIXES = (
     # Allgemeine Offline-Seite der PWA: ohne Inhalte eines Kontos, der Service Worker legt sie in den Cache
     "/offline/",
 )
+# Zustimmung zu den Nutzungsbedingungen: Die Anmeldung einer Anwendung fragt selbst (``oidc.views.AuthorizeView``), auch
+# ohne Seite (``prompt=none``)
+TERMS_EXEMPT_PREFIXES = (*TWO_FACTOR_EXEMPT_PREFIXES, "/oauth/")
 # Ohne Konto oder ohne Seite: Die Leerlauf-Grenze liest hier keine Sitzung
 LEERLAUF_EXEMPT_PREFIXES = tuple(prefix for prefix in TWO_FACTOR_EXEMPT_PREFIXES if prefix != "/accounts/")
 POLICY_CACHE_SECONDS = 300
 
 # Offene Pflicht → Ziel der Umleitung
 REQUIREMENT_TARGETS = {
+    "terms": "accounts:terms",
     "totp": "accounts:two_factor_enroll",
     "security_key": "accounts:security_keys",
 }
@@ -83,6 +89,15 @@ def open_requirement(user: object, sitzung: object = None) -> str:
     return ""
 
 
+def offene_pflicht(user: object, sitzung: object = None) -> str:
+    """Wie :func:`open_requirement`, davor die Zustimmung zu den Nutzungsbedingungen (``"terms"``, Issue #1953).
+
+    Für Stellen, an denen jemand vor dem Bildschirm sitzt. Laufende Zugänge ohne Seite (Refresh-Token, WebSocket)
+    prüfen nur :func:`open_requirement`: Eine neue Fassung soll keine App abmelden.
+    """
+    return "terms" if nutzungsbedingungen.offen(user) else open_requirement(user, sitzung)
+
+
 class AdminNetworkMiddleware:
     """Django-Admin nur aus ``ADMIN_ALLOWED_NETWORKS`` (leer = keine Beschränkung)."""
 
@@ -101,6 +116,37 @@ class AdminNetworkMiddleware:
                     )
                     return HttpResponseForbidden(ADMIN_DENIED_HTML)
         return self.get_response(request)
+
+
+class NutzungsbedingungenMiddleware:
+    """
+    Offene Zustimmung zu den Nutzungsbedingungen abfragen (``nutzungsbedingungen.py``, Issue #1953).
+
+    Umgeleitet werden nur ganze Seitenaufrufe. Ein Formular, das jemand gerade ausgefüllt hat, ein automatisches Sichern
+    oder ein nachgeladener Teil der Seite läuft durch: Eine neue Fassung kostet niemanden seine Eingaben.
+    """
+
+    def __init__(self, get_response: GetResponse) -> None:
+        self.get_response = get_response
+
+    def __call__(self, request: HtmxHttpRequest) -> HttpResponseBase:
+        if (
+            nutzungsbedingungen.fassung() is not None
+            and request.method == "GET"
+            and not request.htmx
+            and "text/html" in request.headers.get("Accept", "")
+            and not request.path.startswith(TERMS_EXEMPT_PREFIXES)
+            and request.path not in self._rechtstexte()
+            and nutzungsbedingungen.offen(request.user)
+        ):
+            ziel = reverse(REQUIREMENT_TARGETS["terms"])
+            return redirect(f"{ziel}?{urlencode({'next': request.get_full_path()})}")
+        return self.get_response(request)
+
+    @staticmethod
+    def _rechtstexte() -> set[str]:
+        """Pfade der Rechtstexte: Liegen sie auf derselben Adresse, bleiben sie vor der Zustimmung lesbar."""
+        return {urlsplit(url).path for url in (settings.NUTZUNGSBEDINGUNGEN_URL, settings.DATENSCHUTZ_URL)}
 
 
 class TwoFactorEnforcementMiddleware:
