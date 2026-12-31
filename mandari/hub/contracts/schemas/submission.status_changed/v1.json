@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:mandari:event:submission.status_changed:v1",
   "title": "Bearbeitungsstand einer Einreichung geändert",
-  "description": "Der Bearbeitungsstand einer Einreichung hat sich geändert (in Prüfung, angenommen, zur Vorlage gemacht, zurückgewiesen, zurückgezogen). Aggregat: Submission.",
+  "description": "Der Bearbeitungsstand einer Einreichung hat sich geändert (in Prüfung, angenommen, zur Vorlage gemacht, beantwortet, zurückgewiesen, zurückgezogen). Aggregat: Submission.",
   "x-kind": "event",
   "x-owner": "apps.session",
   "x-visibility": "nichtoeffentlich",
@@ -28,6 +28,7 @@
         "accepted",
         "rejected",
         "converted",
+        "answered",
         "withdrawn"
       ]
     },
@@ -41,6 +42,7 @@
         "accepted",
         "rejected",
         "converted",
+        "answered",
         "withdrawn"
       ]
     },

@@ -1,19 +1,21 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Anträge und Anfragen in der Verwaltung: Liste, Ansicht, Bearbeitung und Umwandlung in eine Vorlage.
+Anträge und Anfragen in der Verwaltung: Listen, Ansicht, Geschäftsgang, Bearbeitung und Umwandlung in eine Vorlage.
 
-Bearbeiten und Umwandeln sind Befehle (``apps/session/befehle/antraege.py``, Issue #1589): Die Views lesen nur das
-Formular und rufen den Befehl auf, den auch die gemeinsame Schnittstelle anbietet. Rechte, Statusregeln, Sperre und
-Prüfprotokoll liegen beim Befehl.
+Bearbeiten, Umwandeln (``apps/session/befehle/antraege.py``, Issue #1589) und die Schritte im Geschäftsgang
+(``geschaeftsgang.py``, Issue #1769) sind Befehle: Die Views lesen nur das Formular und rufen den Befehl auf, den auch
+die gemeinsame Schnittstelle anbietet. Rechte, Statusregeln, Sperre und Prüfprotokoll liegen beim Befehl.
 """
 
+from datetime import timedelta
 from typing import Any
 
 from django.contrib import messages
-from django.db.models import Q
-from django.http import QueryDict
+from django.db.models import F, Q
+from django.http import Http404, QueryDict
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
+from django.utils import timezone
 from django.views.generic import (
     DetailView,
     ListView,
@@ -21,21 +23,29 @@ from django.views.generic import (
     UpdateView,
 )
 
-from apps.common.feldverschluesselung import auswahl_sortieren, treffer_im_speicher
+from apps.common.feldverschluesselung import auswahl_sortieren, sortiert, treffer_im_speicher
+from apps.common.params import uuid_param
 
 from ..befehle import antraege as befehle
 from ..befehle import ausfuehren
+from ..befehle import geschaeftsgang as schritte
 from ..models import (
+    WARTEGRUENDE,
     SessionApplication,
     SessionOrganization,
     SessionPaper,
 )
 from ..permissions import SessionViewMixin
+from ..services import file_service, geschaeftsgang_service
 from ..services.application_service import (
     conversion_blocker,
     default_paper_type,
     manual_statuses,
 )
+from .files import _mit_datei
+
+#: Zeitraum des Filters „Frist läuft ab“
+BALD_FAELLIG = timedelta(days=14)
 
 # =============================================================================
 # APPLICATIONS
@@ -53,9 +63,9 @@ class ApplicationListView(SessionViewMixin, ListView):
 
     def get_queryset(self):
         qs = super().get_queryset()
-        qs = qs.select_related("submitting_organization", "target_organization", "received_by__user").order_by(
-            "-submitted_at"
-        )
+        qs = qs.select_related(
+            "submitting_organization", "target_organization", "origin_organization", "lead_department"
+        ).order_by("-submitted_at")
 
         # Filter by status
         status = self.request.GET.get("status")
@@ -66,6 +76,18 @@ class ApplicationListView(SessionViewMixin, ListView):
         app_type = self.request.GET.get("type")
         if app_type:
             qs = qs.filter(application_type=app_type)
+
+        # Geschäftsgang (Issue #1769): federführendes Amt und Antwortfrist
+        if amt := self.request.GET.get("department"):
+            qs = qs.filter(lead_department=uuid_param(amt)) if uuid_param(amt) else qs.none()
+        frist = self.request.GET.get("deadline")
+        if frist in ("overdue", "soon"):
+            heute = timezone.localdate()
+            qs = qs.exclude(status__in=SessionApplication.FINAL_STATUSES).order_by("response_due", "-submitted_at")
+            if frist == "overdue":
+                qs = qs.filter(response_due__lt=heute)
+            else:
+                qs = qs.filter(response_due__range=(heute, heute + BALD_FAELLIG))
 
         # Search
         search = self.request.GET.get("q")
@@ -81,7 +103,36 @@ class ApplicationListView(SessionViewMixin, ListView):
         context = super().get_context_data(**kwargs)
         context["application_statuses"] = SessionApplication._meta.get_field("status").choices
         context["application_types"] = SessionApplication._meta.get_field("application_type").choices
+        context["departments"] = _aemter(self.session_tenant)
+        context["gefiltert"] = any(
+            self.request.GET.get(name) for name in ("q", "status", "type", "department", "deadline")
+        )
         return context
+
+
+class MyApplicationsView(ApplicationListView):
+    """Arbeitsvorrat „Meine Ämter“ (Issue #1769): Anträge, die ein eigenes Amt führt oder zu denen es gefragt ist."""
+
+    def get_queryset(self):
+        eigene = geschaeftsgang_service.meine_antraege(self.session_user).order_by().values("pk")
+        return (
+            super()
+            .get_queryset()
+            .filter(pk__in=eigene)
+            .order_by(F("response_due").asc(nulls_last=True), "submitted_at")
+        )
+
+    def get_context_data(self, **kwargs):
+        return super().get_context_data(
+            nur_meine=True, my_departments=sortiert(self.session_user.departments.all(), "name"), **kwargs
+        )
+
+
+def _aemter(tenant: Any) -> list[SessionOrganization]:
+    """Aktive Ämter des Mandanten nach Namen (verschlüsselt, deshalb im Speicher sortiert)."""
+    return sortiert(
+        SessionOrganization.objects.filter(tenant=tenant, organization_type="department", is_active=True), "name"
+    )
 
 
 class ApplicationDetailView(SessionViewMixin, DetailView):
@@ -99,32 +150,140 @@ class ApplicationDetailView(SessionViewMixin, DetailView):
             "submitting_organization",
             "target_organization",
             "received_by__user",
+            "origin_organization",
+            "lead_department__parent",
+            "response_period",
+            "answer_file",
         )
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         # Created papers from this application – nichtöffentliche nur mit NÖ-Sichtrecht
         context["created_papers"] = self.object.created_papers.visible_to(self.session_permissions)
-        # Anhänge aus mandari Work (#584) nach der Anlagenregel
-        from ..services import file_service
-
+        # Anhänge aus mandari Work (#584) nach der Anlagenregel; die Antwort der Verwaltung steht bei der Bearbeitung
         context["application_files"] = [
             f
             for f in self.object.files.select_related("paper").order_by("created_at")
-            if file_service.file_visible(self.session_permissions, f)
+            if f.pk != self.object.answer_file_id and file_service.file_visible(self.session_permissions, f)
         ]
+        context["bearbeitung"] = self._bearbeitung()
         # Abgelehnte, zurückgezogene und umgewandelte Anträge werden nicht (erneut) umgewandelt
         context["can_convert"] = conversion_blocker(self.object) is None
         return context
 
+    def _bearbeitung(self) -> dict[str, Any]:
+        """Geschäftsgang (Issue #1769): Stationen, Zwischenstand und was die angemeldete Person tun darf."""
+        antrag = self.object
+        eigene = geschaeftsgang_service.aemter(self.session_user)
+        steuert = geschaeftsgang_service.darf_steuern(antrag, self.session_permissions, eigene)
+        stationen = list(antrag.stations.select_related("department", "completed_by__user"))
+        beteiligt = False
+        for station in stationen:
+            zustaendig = station.is_active and station.department_id in eigene
+            beteiligt = beteiligt or zustaendig
+            station.kann_abgeben = zustaendig or (steuert and station.status == station.REQUESTED)
+            station.schritt = f"complete-{station.pk}"
+            station.vertritt = eigene.get(station.department_id) if zustaendig else None
+        meldungen = list(antrag.progress.select_related("department"))
+        geltend = meldungen[0] if meldungen and meldungen[0].ended_at is None else None
+        belegt = {s.department_id for s in stationen if s.status == s.REQUESTED} | {antrag.lead_department_id}
+        offen = antrag.is_open
+        return {
+            "steuert": steuert,
+            "stationen": stationen,
+            "liegt_bei": [station.department for station in stationen if station.is_active],
+            "offene_stationen": any(station.status == station.REQUESTED for station in stationen),
+            "zwischenstand": geltend,
+            "fruehere": [meldung for meldung in meldungen if meldung != geltend],
+            "kann_anfordern": steuert and offen,
+            "kann_melden": offen and (steuert or beteiligt),
+            "kann_antworten": steuert and (offen or antrag.status == antrag.ANSWERED),
+            "aemter": [amt for amt in _aemter(self.session_tenant) if amt.pk not in belegt]
+            if steuert and offen
+            else [],
+            "wartegruende": WARTEGRUENDE,
+            "vertritt": eigene.get(antrag.lead_department_id),
+        }
+
+
+class ApplicationWorkflowView(ApplicationDetailView):
+    """
+    Schritt im Geschäftsgang (Issue #1769): Formular lesen, Befehl aufrufen, zurück zum Antrag.
+
+    Eine Ablehnung zeigt die Seite mit den Eingaben und der Meldung am Formular, damit kein Text verloren geht.
+    """
+
+    http_method_names = ["post"]
+    #: Schritt in der Adresse → Befehl und Bestätigung
+    SCHRITTE = {
+        "request": (schritte.ANFORDERN, "Stellungnahme angefordert."),
+        "complete": (schritte.ABGEBEN, "Stellungnahme abgegeben."),
+        "cancel": (schritte.ZURUECKZIEHEN, "Anforderung zurückgezogen."),
+        "report": (schritte.ZWISCHENSTAND, "Zwischenstand gespeichert."),
+        "retract": (schritte.ZWISCHENSTAND_LOESCHEN, "Zwischenstand zurückgenommen."),
+        "answer": (schritte.ANTWORTEN, "Antwort gespeichert. Die Bearbeitung ist abgeschlossen."),
+    }
+
+    def post(self, request, *args, **kwargs):
+        schritt = kwargs["action"]
+        if schritt not in self.SCHRITTE:
+            raise Http404
+        self.object = self.get_object()
+        name, bestaetigung = self.SCHRITTE[schritt]
+        inhalt = _schritt(self.object, schritt, request.POST)
+        datei = request.FILES.get("datei") if schritt == "answer" else None
+        ergebnis = _mit_datei(request, name, inhalt, datei) if datei else ausfuehren(request, name, inhalt)
+        if ergebnis.ok:
+            messages.success(request, bestaetigung)
+            return redirect(
+                "session:application_detail", tenant_slug=self.session_tenant.slug, application_id=self.object.pk
+            )
+        offen = f"complete-{request.POST.get('station', '')}" if schritt == "complete" else schritt
+        context = self.get_context_data(eingabe=request.POST, offen=offen, meldung=ergebnis.meldung)
+        context["gewaehlte_aemter"] = request.POST.getlist("departments")
+        return self.render_to_response(context, status=422)
+
+
+def _schritt(antrag: SessionApplication, schritt: str, daten: QueryDict) -> dict[str, Any]:
+    """Formular eines Schritts in der Form seines Vertrags; leere freiwillige Angaben bleiben weg."""
+    texte = {
+        name: daten[name].strip()
+        for name in ("question", "opinion", "result", "message", "waiting_reason")
+        if daten.get(name, "").strip()
+    }
+    if schritt in ("complete", "cancel"):
+        return {"station": daten.get("station", ""), **texte}
+    if schritt == "retract":
+        return {"progress": daten.get("progress", "")}
+    inhalt: dict[str, Any] = {"application": str(antrag.pk)}
+    if schritt == "answer":
+        inhalt["text"] = daten.get("text", "").strip()
+        if daten.get("answered_on"):
+            inhalt["answered_on"] = daten["answered_on"]
+        return inhalt
+    inhalt |= texte
+    if schritt == "request":
+        inhalt |= {
+            "departments": daten.getlist("departments"),
+            "after_open": daten.get("after_open") == "1",
+            "due_on": daten.get("due_on") or None,
+        }
+    elif "expected_on" in daten:
+        inhalt["expected_on"] = daten["expected_on"] or None
+    return inhalt
+
 
 class ApplicationProcessView(SessionViewMixin, UpdateView):
-    """Antrag bearbeiten (Status, zuständiges Gremium, Notizen): Formular lesen, Befehl aufrufen, Ergebnis zeigen."""
+    """Antrag bearbeiten (Status, Zuständigkeiten, Fristen, Notizen): Formular lesen, Befehl aufrufen."""
 
     model = SessionApplication
     template_name = "session/neu/antrag_bearbeiten.html"
     fields = [
         "status",
+        "lead_department",
+        "origin_organization",
+        "response_due",
+        "expected_on",
         "target_organization",
         "processing_notes",
     ]
@@ -140,14 +299,20 @@ class ApplicationProcessView(SessionViewMixin, UpdateView):
             return redirect(self.get_success_url())
         form = self.get_form()
         ergebnis.in_formular(form)
-        return self.form_invalid(form)
+        return self.render_to_response(self.get_context_data(form=form, eingabe=request.POST))
 
     def get_form(self, form_class=None):
         form = super().get_form(form_class)
         form.fields["target_organization"].queryset = SessionOrganization.objects.filter(
             tenant=self.session_tenant, is_active=True
         )
-        auswahl_sortieren(form.fields["target_organization"], "name")  # Name verschlüsselt (#1695)
+        gremien = SessionOrganization.objects.filter(tenant=self.session_tenant, is_active=True)
+        form.fields["lead_department"].queryset = gremien.filter(organization_type="department")
+        form.fields["origin_organization"].queryset = gremien.exclude(organization_type="department")
+        form.fields["lead_department"].empty_label = "Noch nicht festgelegt"
+        form.fields["origin_organization"].empty_label = "Keine Angabe"
+        for name in ("target_organization", "lead_department", "origin_organization"):
+            auswahl_sortieren(form.fields[name], "name")  # Name verschlüsselt (#1695)
         # „In Vorlage umgewandelt“ setzt nur die Umwandlung: Die Auswahl bietet nur, was der Befehl annimmt
         erlaubt = manual_statuses(form.instance)
         feld = form.fields["status"]
@@ -176,6 +341,10 @@ def _bearbeitung(application: SessionApplication, daten: QueryDict) -> dict[str,
         "application": str(application.pk),
         "status": daten.get("status", ""),
         "target_organization": daten.get("target_organization") or None,
+        "lead_department": daten.get("lead_department") or None,
+        "origin_organization": daten.get("origin_organization") or None,
+        "response_due": daten.get("response_due") or None,
+        "expected_on": daten.get("expected_on") or None,
         "processing_notes": daten.get("processing_notes", "").strip(),
     }
 

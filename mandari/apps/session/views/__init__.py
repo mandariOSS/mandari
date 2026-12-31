@@ -36,6 +36,8 @@ from .applications import (
     ApplicationDetailView,
     ApplicationListView,
     ApplicationProcessView,
+    ApplicationWorkflowView,
+    MyApplicationsView,
 )
 from .attendance import (
     AttendanceAddView,
@@ -266,6 +268,7 @@ __all__ = [
     "CosignRuleManageView",
     "CosignSettingsView",
     "DepartmentAssignmentView",
+    "MyApplicationsView",
     "MyCosignaturesView",
     "SessionSearchView",
     "ReportCsvExportView",
@@ -304,6 +307,7 @@ __all__ = [
     "ApplicationDetailView",
     "ApplicationListView",
     "ApplicationProcessView",
+    "ApplicationWorkflowView",
     "AttendanceAddView",
     "AttendanceDeleteView",
     "AttendanceDisruptionAddView",

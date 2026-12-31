@@ -294,7 +294,8 @@ Cockpit, Protokollführung in der Erfassung bzw. Niederschrift):
 
 Fristen-Erinnerungen (Issue #83): Der tägliche Lauf `send_session_reminders` (Zeitplan im Worker um 07:00,
 `DEPLOYMENT.md`, „Geplante Aufgaben“) erinnert an Ladungs-, Vorlagen- und Erledigungsfristen der
-Beschlusskontrolle und an fehlende Rückmeldungen zur Ladung. Er ist idempotent: Jede Erinnerung geht je Objekt
+Beschlusskontrolle, an fehlende Rückmeldungen zur Ladung und an Antwortfristen von Anträgen samt den
+Stellungnahmen der Ämter ([Geschäftsgang](session/geschaeftsgang.md)). Er ist idempotent: Jede Erinnerung geht je Objekt
 und Frist genau einmal hinaus (Protokoll in `session_reminder_logs`); `--dry-run` versendet nichts. Typen,
 Vorlaufzeiten und An/Aus stellt jeder Mandant unter **Einstellungen → Fristen-Erinnerungen** ein; die
 Beschreibung für die Verwaltung steht auf docs.mandari.de (Session → Fristen-Erinnerungen).

@@ -176,4 +176,4 @@ from .organisationen import (  # noqa: E402,F401
     MitUnsGeteiltView,
     TeilenMitOrganisationenView,
 )
-from .ris import MotionSubmitToAdministrationView  # noqa: E402,F401
+from .ris import AdministrationAnswerView, MotionSubmitToAdministrationView  # noqa: E402,F401

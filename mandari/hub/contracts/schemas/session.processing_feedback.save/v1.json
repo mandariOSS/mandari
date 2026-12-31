@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.processing_feedback.save:v1",
+  "title": "Rückmeldung zur Bearbeitung festlegen",
+  "description": "Legt fest, was Einreichende von der Bearbeitung ihrer Anträge und Anfragen sehen, bis die Verwaltung antwortet. Gilt sofort, auch für laufende Anträge. Die Antwort sehen sie immer; Personen, Fragen an die Ämter und interne Stellungnahmen nie. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "scope"
+  ],
+  "properties": {
+    "scope": {
+      "title": "Umfang",
+      "description": "Beteiligte Ämter, Zwischenstand und Termine (full), Zwischenstand und Termine ohne Ämter (progress) oder nur der Status (status).",
+      "type": "string",
+      "enum": [
+        "full",
+        "progress",
+        "status"
+      ]
+    }
+  },
+  "examples": [
+    {
+      "scope": "progress"
+    }
+  ]
+}

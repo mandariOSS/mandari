@@ -339,6 +339,7 @@ def register() -> None:
         finanzverfahren,
         freigaben,
         gesamtexport,
+        geschaeftsgang,
         gremien,
         koerperschaften,
         ladung,

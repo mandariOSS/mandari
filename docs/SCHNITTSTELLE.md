@@ -222,6 +222,7 @@ liefert unverändert `/session/<slug>/api/oparl/` ([SESSION_OPARL_API.md](SESSIO
 | GET | `/api/v1/session/{tenant_slug}/applications/` | nur mit Recht `view_applications` |
 | POST | `/api/v1/session/{tenant_slug}/applications/submit/` | API-Token mit `can_submit_applications` |
 | GET | `/api/v1/session/{tenant_slug}/applications/{id}/feedback/` | nur das einreichende API-Token (bzw. ein Token derselben in Work verbundenen Organisation) |
+| GET | `/api/v1/session/{tenant_slug}/applications/{id}/answer/` | Dokument der Antwort: das einreichende API-Token wie beim Rückmeldestand, dazu Personen mit Recht `view_applications` |
 | GET | `/api/v1/session/openapi.json` | OpenAPI-3-Dokument des Bereichs |
 | GET | `/api/v1/session/docs` | Swagger UI (lokale Assets, kein CDN) |
 
@@ -238,6 +239,12 @@ und die Kennung ihrer Sitzung (`meeting`), der Beschluss die Kennung seiner Stat
 andere Installation jeden Termin und jedes Ergebnis genau einmal (#542). Bearbeitungsnotizen und andere Interna der Verwaltung
 werden nie ausgeliefert. Anträge anderer Tokens bzw. Organisationen antworten mit 404. Die Antwort
 auf `…/applications/submit/` enthält die URL unter `feedback`.
+
+`processing` nennt den Stand der Bearbeitung in der Verwaltung (Issue #1769): federführendes Amt (`lead_department`),
+beteiligte Ämter (`stations`), Zwischenstand mit Wartegrund (`progress`), `response_due`, `overdue`, `expected_on` und die
+Antwort (`answer`, mit `document_url`, falls es ein Dokument gibt). Wie viel davon vor der Antwort erscheint, stellt der
+Mandant ein; Personen, Fragen an die Ämter und interne Stellungnahmen kommen nie vor
+([Geschäftsgang](session/geschaeftsgang.md)).
 
 ### Einreichen über die Session-API v1 (Issue #540)
 

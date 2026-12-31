@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:event:submission.progress_changed:v1",
+  "title": "Bearbeitung einer Einreichung fortgeschritten",
+  "description": "Im Geschäftsgang einer Einreichung hat sich etwas geändert: Federführung, Stationen der beteiligten Ämter, Zwischenstand, Termin, Antwort oder eine verstrichene Frist. Nur Kennungen, Codes und Daten, nie Texte oder Personen; den Stand liefert der Rückmeldestand der Einreichung. Aggregat: Submission.",
+  "x-kind": "event",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "submission",
+    "change",
+    "status"
+  ],
+  "properties": {
+    "submission": {
+      "description": "Kennung der Einreichung.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "change": {
+      "description": "Was sich geändert hat: Bearbeitung (assigned: Federführung, einreichendes Gremium oder Frist), Stellungnahme angefordert, abgegeben oder zurückgezogen, Zwischenstand, voraussichtlicher Termin, Antwort oder Frist verstrichen.",
+      "type": "string",
+      "enum": [
+        "assigned",
+        "station_requested",
+        "station_completed",
+        "station_cancelled",
+        "progress_reported",
+        "expected_changed",
+        "answered",
+        "overdue"
+      ]
+    },
+    "status": {
+      "description": "Bearbeitungsstand nach der Änderung.",
+      "type": "string",
+      "enum": [
+        "submitted",
+        "received",
+        "in_review",
+        "accepted",
+        "rejected",
+        "converted",
+        "answered",
+        "withdrawn"
+      ]
+    },
+    "submitting_organization": {
+      "description": "Einreichende Organisation.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "lead_department": {
+      "description": "Federführendes Amt.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "current_departments": {
+      "description": "Ämter, bei denen der Vorgang gerade liegt.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
+    },
+    "waiting_reason": {
+      "description": "Wartegrund des geltenden Zwischenstands: Beteiligung eines weiteren Amts (department), Antwort einer externen Stelle (external), Prüfung vor Ort (site_visit), Haushalt und Finanzierung (budget), Rechtsprüfung (legal), Abstimmung im Dezernat (coordination) oder Sonstiges (other).",
+      "type": "string",
+      "enum": [
+        "department",
+        "external",
+        "site_visit",
+        "budget",
+        "legal",
+        "coordination",
+        "other"
+      ]
+    },
+    "response_due": {
+      "description": "Antwortfrist.",
+      "type": "string",
+      "format": "date"
+    },
+    "expected_on": {
+      "description": "Voraussichtlicher Tag der Antwort.",
+      "type": "string",
+      "format": "date"
+    },
+    "completed_on": {
+      "description": "Tag, an dem die Bearbeitung endete.",
+      "type": "string",
+      "format": "date"
+    }
+  },
+  "examples": [
+    {
+      "submission": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+      "change": "station_requested",
+      "status": "in_review",
+      "lead_department": "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e",
+      "current_departments": [
+        "2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f"
+      ],
+      "response_due": "2027-03-10"
+    },
+    {
+      "submission": "6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+      "change": "answered",
+      "status": "answered",
+      "lead_department": "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e",
+      "response_due": "2027-03-10",
+      "completed_on": "2027-02-24"
+    }
+  ]
+}

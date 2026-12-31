@@ -145,7 +145,7 @@ OHNE_VIEW: dict[str, str] = {
     "einstellung.oparl_lesen": "ohne Wirkung: die OParl-Schnittstelle ist öffentlich",
     "sitzung.loeschen": "keine Prüfstelle: das Häkchen prüft heute keine Stelle",
     "vorlage.loeschen": "keine Prüfstelle: das Häkchen prüft heute keine Stelle",
-    "antrag.beantworten": "Funktion folgt als Station; wer heute Anträge bearbeitet, erhält sie",
+    "antrag.beantworten": "Befehl session.application.answer (Issue #1769): Antragsbearbeitung oder federführendes Amt",
     "sitzungsgeld.pruefen": "Station; heute Teil der Genehmigung mit Vier-Augen-Prinzip",
 }
 

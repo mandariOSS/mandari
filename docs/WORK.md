@@ -136,6 +136,9 @@ sehen ohne Rückfrage Eingangsnummer, Bearbeitungsstatus und Beratungstermine (I
    - Beschluss (Ergebnis, Beschlussnummer) nur aus einer öffentlichen, entscheidenden Station
      (`authoritative` oder Rolle „Entscheidung“; ein TOP ohne Station zählt, wenn es keine entscheidende gibt).
    - Bearbeitungsnotizen der Verwaltung sind intern und erscheinen in Work nicht.
+   - Bis zur Antwort nennt der Stand, wo der Antrag liegt (Issue #1769): federführendes Amt, beteiligte Ämter mit
+     Ergebnis, Zwischenstand mit Wartegrund, Antwortfrist und voraussichtlicher Termin. Wie viel davon hinausgeht,
+     stellt die Kommune ein ([Geschäftsgang](session/geschaeftsgang.md)); Personen nennt er nie.
 
    | Stand in Session | Work-Status |
    |---|---|
@@ -144,7 +147,7 @@ sehen ohne Rückfrage Eingangsnummer, Bearbeitungsstatus und Beratungstermine (I
    | öffentliche Station einer Sitzung zugeordnet (nicht abgesagt, TOP nicht abgesetzt) | Auf Tagesordnung |
    | Beschluss: angenommen | Beschlossen |
    | Beschluss: abgelehnt, oder Antrag abgelehnt | Abgelehnt |
-   | Beschluss: zur Kenntnis genommen | Erledigt |
+   | Beschluss: zur Kenntnis genommen, oder Antrag bzw. Anfrage beantwortet | Erledigt |
    | Beschluss: zurückgezogen, oder Antrag zurückgezogen | Zurückgezogen |
 
    Der Work-Status wechselt nur über die definierten Übergänge und nur, wenn sich der Stand der
@@ -156,11 +159,12 @@ sehen ohne Rückfrage Eingangsnummer, Bearbeitungsstatus und Beratungstermine (I
    genau einmal (`MotionAdministrationEvent`, eindeutiger Schlüssel je Dokument): Antragsstatus,
    Vorlagennummer, **„Beratung terminiert“ einmal je Termin** (Sitzung; Speichern, Umsortieren,
    TOP-Anlage oder Ergebnis melden nichts Neues, eine Verschiebung auf eine andere Sitzung schon),
-   Beratungsergebnis, Beschluss. Gespeichert wird nur der Schlüssel, kein Text. Für Dokumente, die vor
+   Beratungsergebnis, Beschluss, dazu die Schritte der Bearbeitung (anderes Amt, Zwischenstand, Termin, Frist
+   verstrichen), mehrere zugleich in einer Mitteilung. Gespeichert wird nur der Schlüssel, kein Text. Für Dokumente, die vor
    Issue #316 eingereicht wurden, übernimmt der erste Abgleich den Stand ohne Benachrichtigungen.
 
-   Anzeige: Statusseite `documents/<id>/submit-ris/` (Eingang, Vorlagennummer, Beschluss,
-   Beratungsfolge), Seitenleiste „Verwaltung“ und Kopfzeile im Editor, Dokumentenliste (Nummer am Titel).
+   Anzeige: Statusseite `documents/<id>/submit-ris/` (Eingang, Vorlagennummer, Antwort und Bearbeitung,
+   Beschluss, Beratungsfolge), Seitenleiste „Verwaltung“ und Kopfzeile im Editor, Dokumentenliste (Nummer am Titel).
 
    **Sitzungsdienst ausgeschaltet** (Issue #1590): Bei jeder Rückmeldung der Verwaltung und beim Festhalten der
    Einreichung hält Work den Stand aus der Abfrage `session.application.feedback` als `LetzterRueckmeldestand` fest

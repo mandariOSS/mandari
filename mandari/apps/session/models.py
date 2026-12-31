@@ -505,6 +505,24 @@ class SessionTenant(models.Model):
         help_text="z. B. „Drucksache“ oder „Vorlagen-Nr.“",
         einzeilig=True,
     )
+    # Rückmeldung zur Bearbeitung eines Antrags (Issue #1769): Wie viel die Einreichenden vom Geschäftsgang sehen,
+    # bestimmt die Kommune. Die Antwort selbst bekommen sie immer. DB-Default für den Rückfall per Image.
+    PROCESSING_FULL = "full"
+    PROCESSING_PROGRESS = "progress"
+    PROCESSING_STATUS = "status"
+    PROCESSING_CHOICES = [
+        (PROCESSING_FULL, "Beteiligte Ämter, Zwischenstand und Termine"),
+        (PROCESSING_PROGRESS, "Zwischenstand und Termine, ohne Ämter"),
+        (PROCESSING_STATUS, "Nur den Status"),
+    ]
+    processing_feedback = models.CharField(
+        max_length=20,
+        choices=PROCESSING_CHOICES,
+        default=PROCESSING_FULL,
+        db_default=PROCESSING_FULL,
+        verbose_name="Rückmeldung zur Bearbeitung von Anträgen",
+        help_text="Was Einreichende vor der Antwort sehen; Personen und interne Stellungnahmen nie",
+    )
     # Rechte mit Geltungsbereich (Issue #772): Erst mit dem Schalter wirken befristete Zuweisungen und Zuweisungen
     # für Körperschaften, Gremien oder Ämter. Ohne Schalter gilt genau das bisherige Rollenmodell.
     # DB-Default für den Rückfall per Image.
@@ -619,6 +637,9 @@ class SessionTenant(models.Model):
         "rsvp_days_before": 5,
         "resolution_enabled": True,
         "resolution_days_before": 7,
+        # Antwortfristen von Anträgen und Stellungnahmen der Ämter (Issue #1769)
+        "application_enabled": True,
+        "application_days_before": 5,
     }
     # Erinnerungen zu Ladungen (Issue #619): Anlass, Empfängerkreis und mehrere Zeitpunkte, gemeinsam
     # für den Knopf in der Übersicht und den täglichen Lauf. Gespeichert in reminder_settings,
@@ -4130,6 +4151,104 @@ class SessionPaper(EncryptionMixin, models.Model):
         return self.tenant
 
 
+# =============================================================================
+# ANTRÄGE UND ANFRAGEN (Geschäftsgang: Issue #1769)
+# =============================================================================
+
+#: Arten eines Antrags (Schlüssel, Bezeichnung); auch die Antwortfristen speichern nur diese Schlüssel
+ANTRAGSARTEN: list[tuple[str, str]] = [
+    ("motion", "Antrag"),
+    ("inquiry", "Anfrage"),
+    ("resolution", "Resolution"),
+    ("urgent", "Dringlichkeitsantrag"),
+    ("amendment", "Änderungsantrag"),
+    ("other", "Sonstiges"),
+]
+
+#: Wartegründe eines Zwischenstands: feste Liste, damit sich auswerten lässt, woran es liegt
+WARTEGRUENDE: list[tuple[str, str]] = [
+    ("department", "Beteiligung eines weiteren Amts"),
+    ("external", "Antwort einer externen Stelle"),
+    ("site_visit", "Prüfung vor Ort"),
+    ("budget", "Haushalt und Finanzierung"),
+    ("legal", "Rechtsprüfung"),
+    ("coordination", "Abstimmung im Dezernat"),
+    ("other", "Sonstiges"),
+]
+
+
+class SessionResponsePeriod(Mandantenbezug, models.Model):
+    """
+    Antwortfrist für Anträge und Anfragen (Issue #1769) je Art und Typ des einreichenden Gremiums.
+
+    Fristen stehen in der Geschäftsordnung oder Hauptsatzung der Kommune (``source``) und sind deshalb eine Einstellung
+    des Mandanten. Leere Angaben gelten für alle; es gilt die genaueste Regel
+    (``services/geschaeftsgang_service.passende_regel``).
+    """
+
+    UNIT_DAYS = "days"
+    UNIT_WEEKS = "weeks"
+    UNIT_MONTHS = "months"
+    UNIT_CHOICES = [(UNIT_DAYS, "Tage"), (UNIT_WEEKS, "Wochen"), (UNIT_MONTHS, "Monate")]
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "tenant"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    tenant = models.ForeignKey(
+        SessionTenant,
+        on_delete=models.CASCADE,
+        related_name="response_periods",
+        verbose_name="Mandant",
+    )
+    application_type = models.CharField(
+        max_length=100, choices=ANTRAGSARTEN, blank=True, default="", verbose_name="Art des Antrags"
+    )
+    organization_type = models.CharField(
+        max_length=100,
+        choices=[
+            (wert, text)
+            for wert, text in SessionOrganization._meta.get_field("organization_type").choices
+            if wert != "department"
+        ],
+        blank=True,
+        default="",
+        verbose_name="Einreichendes Gremium",
+    )
+    amount = models.PositiveSmallIntegerField(verbose_name="Frist")
+    unit = models.CharField(max_length=10, choices=UNIT_CHOICES, default=UNIT_WEEKS, verbose_name="Einheit")
+    source = VerschluesseltesTextfeld(max_length=200, blank=True, verbose_name="Rechtsgrundlage", einzeilig=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "session_response_periods"
+        verbose_name = "Antwortfrist"
+        verbose_name_plural = "Antwortfristen"
+        ordering = ["application_type", "organization_type"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant", "application_type", "organization_type"], name="uniq_session_response_period"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.art_text}, {self.gremium_text}: {self.frist_text}"
+
+    @property
+    def art_text(self) -> str:
+        return str(self.get_application_type_display()) if self.application_type else "Alle Arten"
+
+    @property
+    def gremium_text(self) -> str:
+        return str(self.get_organization_type_display()) if self.organization_type else "alle Gremien"
+
+    @property
+    def frist_text(self) -> str:
+        einzahl = {self.UNIT_DAYS: "Tag", self.UNIT_WEEKS: "Woche", self.UNIT_MONTHS: "Monat"}
+        return f"{self.amount} {einzahl[self.unit] if self.amount == 1 else self.get_unit_display()}"
+
+
 class SessionApplication(EncryptionMixin, models.Model):
     """
     Application (Antrag) from political organizations.
@@ -4137,6 +4256,11 @@ class SessionApplication(EncryptionMixin, models.Model):
     This enables simple form-based submission of applications from
     parties/factions without requiring document uploads.
     """
+
+    #: Beantwortet: setzt nur die Antwort der Verwaltung (Befehl ``session.application.answer``, Issue #1769)
+    ANSWERED = "answered"
+    #: Stände, mit denen die Bearbeitung endet; das Datum steht in ``completed_on``
+    FINAL_STATUSES = frozenset({"rejected", "converted", ANSWERED, "withdrawn"})
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     tenant = models.ForeignKey(
@@ -4158,14 +4282,7 @@ class SessionApplication(EncryptionMixin, models.Model):
     title = VerschluesseltesTextfeld(max_length=500, verbose_name="Titel", einzeilig=True)
     application_type = models.CharField(
         max_length=100,
-        choices=[
-            ("motion", "Antrag"),
-            ("inquiry", "Anfrage"),
-            ("resolution", "Resolution"),
-            ("urgent", "Dringlichkeitsantrag"),
-            ("amendment", "Änderungsantrag"),
-            ("other", "Sonstiges"),
-        ],
+        choices=ANTRAGSARTEN,
         default="motion",
         verbose_name="Art des Antrags",
     )
@@ -4245,6 +4362,7 @@ class SessionApplication(EncryptionMixin, models.Model):
             ("accepted", "Angenommen"),
             ("rejected", "Abgelehnt"),
             ("converted", "In Vorlage umgewandelt"),
+            (ANSWERED, "Beantwortet"),
             ("withdrawn", "Zurückgezogen"),
         ],
         default="submitted",
@@ -4300,6 +4418,53 @@ class SessionApplication(EncryptionMixin, models.Model):
         verbose_name="Eingereicht von (Konto)",
     )
 
+    # Geschäftsgang (Issue #1769): Wer bearbeitet den Antrag, bis wann, und womit endet er? Die Stationen der
+    # beteiligten Ämter stehen in SessionApplicationStation, die Zwischenstände in SessionApplicationProgress.
+    origin_organization = models.ForeignKey(
+        SessionOrganization,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="originated_applications",
+        verbose_name="Einreichendes Gremium",
+        help_text="z. B. der Ortsrat, von dem der Antrag kommt; bestimmt die Antwortfrist",
+    )
+    lead_department = models.ForeignKey(
+        SessionOrganization,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="led_applications",
+        verbose_name="Federführendes Amt",
+    )
+    lead_assigned_at = models.DateTimeField(blank=True, null=True, verbose_name="Federführung seit")
+    response_due = models.DateField(blank=True, null=True, verbose_name="Antwortfrist")
+    # Regel, aus der die Frist stammt; leer heißt von Hand gesetzt (oder die Regel gibt es nicht mehr)
+    response_period = models.ForeignKey(
+        SessionResponsePeriod,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="applications",
+        verbose_name="Regel der Antwortfrist",
+    )
+    expected_on = models.DateField(blank=True, null=True, verbose_name="Voraussichtliche Antwort")
+    completed_on = models.DateField(
+        blank=True,
+        null=True,
+        verbose_name="Abgeschlossen am",
+        help_text="Tag der Antwort, der Umwandlung, der Ablehnung oder der Rücknahme",
+    )
+    answer_text = VerschluesseltesTextfeld(blank=True, default="", db_default="", verbose_name="Antwort")
+    answer_file = models.ForeignKey(
+        "SessionFile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="answered_applications",
+        verbose_name="Antwort als Dokument",
+    )
+
     class Meta:
         db_table = "session_applications"
         verbose_name = "Antrag"
@@ -4320,7 +4485,47 @@ class SessionApplication(EncryptionMixin, models.Model):
         """Return tenant for encryption."""
         return self.tenant
 
-    def save(self, *args, **kwargs):
+    @property
+    def is_open(self) -> bool:
+        """In Bearbeitung: noch nicht beantwortet, umgewandelt, abgelehnt oder zurückgezogen."""
+        return self.status not in self.FINAL_STATUSES
+
+    @property
+    def response_overdue(self) -> bool:
+        """Antwortfrist verstrichen, ohne dass die Bearbeitung beendet ist (Issue #1769)."""
+        return self.is_open and self.response_due is not None and self.response_due < timezone.localdate()
+
+    def _abschluss_festhalten(self, kwargs: dict[str, Any]) -> bool:
+        """
+        Tag des Abschlusses mit dem Status führen, auf jedem Weg (Bearbeitung, Umwandlung, Rücknahme, Verwaltung);
+        wahr, wenn ein laufender Antrag jetzt endet.
+
+        Ein abgeschlossener Antrag ohne Datum bekommt nur beim Wechsel eines; Bestand, der schon vor Issue #1769
+        abgeschlossen war, bleibt ohne, statt ein falsches zu nennen.
+        """
+        update_fields = kwargs.get("update_fields")
+        if update_fields is not None and "status" not in update_fields:
+            return False
+        bisher, neu = self.completed_on, self._state.adding
+        beendet = False
+        if self.is_open:
+            self.completed_on = None
+        else:
+            alt = None if neu else type(self).objects.filter(pk=self.pk).values_list("status", flat=True).first()
+            beendet = alt not in self.FINAL_STATUSES
+            if beendet and self.completed_on is None:
+                self.completed_on = timezone.localdate()
+        if update_fields is not None and self.completed_on != bisher:
+            kwargs["update_fields"] = {*update_fields, "completed_on"}
+        return beendet and not neu
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        from .services import geschaeftsgang_service
+
+        beendet = self._abschluss_festhalten(kwargs)
+        if self._state.adding and self.response_due is None:
+            # Antwortfrist nach den Regeln des Mandanten (Issue #1769), auf jedem Weg der Einreichung
+            geschaeftsgang_service.frist_setzen(self)
         # Auto-generate reference on first save.
         # Sicherheit: Die Vergabe läuft in einer Transaktion mit Zeilen-Lock
         # auf dem Tenant, damit parallele Einreichungen keine doppelten
@@ -4334,8 +4539,11 @@ class SessionApplication(EncryptionMixin, models.Model):
                 SessionTenant.objects.select_for_update().get(pk=self.tenant_id)
                 self.reference = self._next_reference()
                 super().save(*args, **kwargs)
-            return
-        super().save(*args, **kwargs)
+        else:
+            super().save(*args, **kwargs)
+        if beendet:
+            # Offene Anforderungen an Ämter und der Zwischenstand enden mit der Bearbeitung
+            geschaeftsgang_service.beenden(self)
 
     def _next_reference(self) -> str:
         """Nächste freie Eingangsnummer für Tenant + Jahr (numerisch ermittelt, Jahr in Ortszeit)."""
@@ -4353,6 +4561,120 @@ class SessionApplication(EncryptionMixin, models.Model):
                 continue
             max_num = max(max_num, num)
         return f"{prefix}{max_num + 1:04d}"
+
+
+class SessionApplicationStation(Mandantenbezug, models.Model):
+    """
+    Station eines beteiligten Amts im Geschäftsgang eines Antrags (Issue #1769).
+
+    Stationen mit gleicher Reihenfolge laufen gleichzeitig, eine höhere wartet, bis die niedrigeren erledigt sind.
+    ``question`` und ``opinion`` sind intern; ``result`` ist der Satz, den die Einreichenden sehen dürfen.
+    """
+
+    REQUESTED = "requested"
+    GIVEN = "given"
+    CANCELLED = "cancelled"
+    STATUS_CHOICES = [
+        (REQUESTED, "Stellungnahme angefordert"),
+        (GIVEN, "Stellungnahme abgegeben"),
+        (CANCELLED, "Anforderung zurückgezogen"),
+    ]
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "application__tenant"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    application = models.ForeignKey(
+        SessionApplication, on_delete=models.CASCADE, related_name="stations", verbose_name="Antrag"
+    )
+    department = models.ForeignKey(
+        SessionOrganization,
+        on_delete=models.CASCADE,
+        related_name="application_stations",
+        verbose_name="Amt/Fachbereich",
+    )
+    order = models.PositiveIntegerField(default=1, verbose_name="Reihenfolge")
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=REQUESTED, verbose_name="Stand")
+    question = VerschluesseltesTextfeld(blank=True, default="", verbose_name="Frage an das Amt")
+    due_on = models.DateField(blank=True, null=True, verbose_name="Stellungnahme bis")
+    opinion = VerschluesseltesTextfeld(blank=True, default="", verbose_name="Stellungnahme (intern)")
+    result = VerschluesseltesTextfeld(blank=True, default="", verbose_name="Ergebnis für die Einreichenden")
+    requested_at = models.DateTimeField(auto_now_add=True, verbose_name="Angefordert am")
+    requested_by = models.ForeignKey(
+        SessionUser, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", verbose_name="Angefordert von"
+    )
+    #: Seit wann das Amt an der Reihe ist: bei der Anforderung oder mit dem Abschluss der Stationen davor
+    started_at = models.DateTimeField(blank=True, null=True, verbose_name="An der Reihe seit")
+    completed_at = models.DateTimeField(blank=True, null=True, verbose_name="Erledigt am")
+    completed_by = models.ForeignKey(
+        SessionUser, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", verbose_name="Erledigt von"
+    )
+
+    class Meta:
+        db_table = "session_application_stations"
+        verbose_name = "Station im Geschäftsgang"
+        verbose_name_plural = "Stationen im Geschäftsgang"
+        ordering = ["order", "requested_at"]
+
+    def __str__(self) -> str:
+        return f"{self.department.name}: {self.get_status_display()}"
+
+    @property
+    def is_active(self) -> bool:
+        """Das Amt ist an der Reihe."""
+        return self.status == self.REQUESTED and self.started_at is not None
+
+    @property
+    def is_waiting(self) -> bool:
+        """Angefordert, aber eine Station davor ist noch offen."""
+        return self.status == self.REQUESTED and self.started_at is None
+
+    @property
+    def overdue(self) -> bool:
+        return self.status == self.REQUESTED and self.due_on is not None and self.due_on < timezone.localdate()
+
+
+class SessionApplicationProgress(Mandantenbezug, models.Model):
+    """
+    Zwischenstand zu einem Antrag für die Einreichenden (Issue #1769).
+
+    Jede Meldung bleibt stehen; die jüngste gilt. ``ended_at`` hält fest, bis wann sie galt: So lässt sich auswerten,
+    wie lange Vorgänge aus welchem Grund warten.
+    """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "application__tenant"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    application = models.ForeignKey(
+        SessionApplication, on_delete=models.CASCADE, related_name="progress", verbose_name="Antrag"
+    )
+    department = models.ForeignKey(
+        SessionOrganization,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        verbose_name="Amt/Fachbereich",
+    )
+    message = VerschluesseltesTextfeld(blank=True, default="", verbose_name="Zwischenstand")
+    waiting_reason = models.CharField(
+        max_length=30, choices=WARTEGRUENDE, blank=True, default="", verbose_name="Wartegrund"
+    )
+    created_by = models.ForeignKey(
+        SessionUser, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", verbose_name="Gemeldet von"
+    )
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Gemeldet am")
+    ended_at = models.DateTimeField(blank=True, null=True, verbose_name="Galt bis")
+
+    class Meta:
+        db_table = "session_application_progress"
+        verbose_name = "Zwischenstand"
+        verbose_name_plural = "Zwischenstände"
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"Zwischenstand vom {timezone.localtime(self.created_at).strftime('%d.%m.%Y')}"
 
 
 class SessionSubmissionUpload(Mandantenbezug, models.Model):
@@ -7197,6 +7519,8 @@ class SessionReminderLog(Mandantenbezug, models.Model):
         ("paper_deadline", "Vorlagenfrist läuft ab"),
         ("attendance_rsvp", "Rückmeldung zur Sitzung fehlt"),
         ("resolution_followup", "Wiedervorlage Beschlusskontrolle"),
+        ("application_response", "Antwortfrist eines Antrags"),
+        ("application_station", "Stellungnahme eines Amts"),
     ]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)

@@ -1,0 +1,5 @@
+{# Speichern und Abbrechen eines Schritts im Geschäftsgang (Issue #1769); text: Beschriftung des Knopfs #}
+<div class="flex flex-wrap items-center gap-2">
+    <c-ui.button type="submit" variant="secondary" size="sm">{{ text }}</c-ui.button>
+    <c-ui.button variant="ghost" size="sm" @click="schritt = ''">Abbrechen</c-ui.button>
+</div>

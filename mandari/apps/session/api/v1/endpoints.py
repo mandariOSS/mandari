@@ -16,6 +16,7 @@ from uuid import UUID
 
 from django.db.models import Q, QuerySet
 from django.http import HttpRequest
+from django.http.response import HttpResponseBase
 from django.urls import reverse
 from ninja import Header, Query, Router
 
@@ -29,6 +30,8 @@ from apps.session.models import (
 )
 from apps.session.oparl_publication import visible_papers
 from apps.session.rechte.pruefung import Zugriff, vorlagen_der_bereiche_q
+from apps.session.services import application_feedback as application_feedback_service
+from apps.session.services import file_service
 from hub.commands import CommandError
 
 from .auth import BearerOrSession, Principal, client_ip, resolve_principal
@@ -394,17 +397,87 @@ def submit_application(
 )
 def application_feedback(request: HttpRequest, tenant_slug: str, application_id: UUID) -> dict[str, Any]:
     """
-    Eingang, Vorlagennummer, Beratungsfolge und Beschluss eines eingereichten Antrags (Issue #316).
+    Eingang, Bearbeitung, Vorlagennummer, Beratungsfolge und Beschluss eines eingereichten Antrags (Issues #316, #1769).
 
     Nur mit dem API-Token, mit dem der Antrag eingereicht wurde, oder einem Token, das dieselbe
     Organisation in mandari Work verbunden hat. Fremde Anträge sind nicht auffindbar (404). Es gelten
     die Ö/NÖ-Regeln der OParl-Schnittstelle: Nicht-öffentliche Stationen erscheinen nur als
-    „nicht-öffentlich beraten“.
+    „nicht-öffentlich beraten“. ``processing`` zeigt die Bearbeitung in der Verwaltung so weit, wie sie es festgelegt
+    hat; es nennt Ämter, nie Personen.
     """
-    from apps.session.services import application_feedback as feedback_service
-
     tenant = get_tenant(tenant_slug)
     principal = resolve_principal(request, tenant, "application_feedback")
+    application = _submitted_application(request, tenant, principal, application_id)
+    daten = application_feedback_service.build(application).as_dict()
+    antwort = (daten["processing"] or {}).get("answer")
+    if antwort and antwort["document"]:
+        antwort["document_url"] = request.build_absolute_uri(
+            reverse(
+                "session_api_v1:application_answer",
+                kwargs={"tenant_slug": tenant_slug, "application_id": application.pk},
+            )
+        )
+    return daten
+
+
+@router.get(
+    "/{tenant_slug}/applications/{application_id}/answer/",
+    url_name="application_answer",
+    summary="Dokument der Antwort auf einen Antrag",
+    openapi_extra={
+        "responses": {
+            200: {
+                "description": "Dokument als Download",
+                "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}},
+            }
+        }
+    },
+)
+def application_answer(request: HttpRequest, tenant_slug: str, application_id: UUID) -> HttpResponseBase:
+    """
+    Dokument, mit dem die Verwaltung geantwortet hat (Issue #1769).
+
+    Für das API-Token, mit dem der Antrag eingereicht wurde, wie beim Rückmeldestand, und für Personen mit dem Recht,
+    Anträge zu sehen. Ohne Antwort oder ohne Dokument 404. Der Abruf steht im Prüfprotokoll.
+    """
+    tenant = get_tenant(tenant_slug)
+    principal = resolve_principal(request, tenant, "application_answer")
+    if principal.token is not None:
+        application = _submitted_application(request, tenant, principal, application_id)
+    else:
+        # Anlagen eines Antrags sieht, wer Anträge sehen darf (file_service.file_visible)
+        principal.require("view_applications", "Dieses Dokument ist nur mit dem Recht „Anträge anzeigen“ abrufbar.")
+        gefunden = SessionApplication.objects.filter(tenant=tenant, pk=application_id).first()
+        if gefunden is None:
+            raise Problem(404, "Antrag nicht gefunden.", kind="nicht-gefunden")
+        application = gefunden
+    dokument = application_feedback_service.answer_document(application)
+    handle = None
+    if dokument is not None:
+        try:
+            handle = dokument.file.open("rb")
+        except (OSError, ValueError):  # fehlt im Speicher oder nicht lesbar
+            handle = None
+    if dokument is None or handle is None:
+        raise Problem(404, "Zu diesem Antrag gibt es kein Dokument der Antwort.", kind="nicht-gefunden")
+    audit.log_event(
+        "download",
+        dokument,
+        tenant=tenant,
+        user=principal.session_user,
+        changes={"antwort_abgerufen": True, "ueber": "API-Token" if principal.token is not None else "Session-API"},
+        request=request,
+        actor_from_request=False,
+    )
+    response = file_service.file_response(handle, file_service.download_name(dokument))
+    response["Cache-Control"] = "private, no-store"
+    return response
+
+
+def _submitted_application(
+    request: HttpRequest, tenant: SessionTenant, principal: Principal, application_id: UUID
+) -> SessionApplication:
+    """Antrag, den dieses API-Token (oder seine Organisation) eingereicht hat; hält die Nutzung des Tokens fest."""
     if principal.token is None:
         raise Problem(
             401,
@@ -413,11 +486,11 @@ def application_feedback(request: HttpRequest, tenant_slug: str, application_id:
         )
     if not principal.has_permission("submit_applications"):
         raise Problem(403, "Dieses Token darf keine Anträge einreichen.", kind="keine-berechtigung")
-    application = feedback_service.application_for_token(principal.token, application_id)
+    application = application_feedback_service.application_for_token(principal.token, application_id)
     if application is None:
         raise Problem(404, "Antrag nicht gefunden.", kind="nicht-gefunden")
     principal.token.record_usage(client_ip(request))
-    return feedback_service.build(application).as_dict()
+    return application
 
 
 __all__ = ["router", "UUID"]

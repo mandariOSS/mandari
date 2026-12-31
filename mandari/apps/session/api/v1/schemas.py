@@ -174,6 +174,56 @@ class FeedbackDecision(Schema):
     resolution_number: str | None = None
 
 
+class FeedbackDepartmentStation(Schema):
+    """Beteiligtes Amt mit dem Stand seiner Stellungnahme (Issue #1769), ohne deren Inhalt."""
+
+    key: str = Field(description="Stabile Kennung der Station")
+    department: str
+    status: Literal["active", "waiting", "given"] = Field(
+        description="An der Reihe (active), kommt nach den Ämtern davor (waiting) oder abgegeben (given)"
+    )
+    status_label: str
+    since: date | None = Field(None, description="An der Reihe seit")
+    completed_on: date | None = None
+    result: str | None = Field(None, description="Ergebnis in einem Satz, für die Einreichenden bestimmt")
+
+
+class FeedbackProgress(Schema):
+    key: str = Field(description="Stabile Kennung der Meldung")
+    message: str | None = None
+    waiting_reason: str | None = Field(
+        None,
+        description=(
+            "Wartegrund: department, external, site_visit, budget, legal, coordination oder other; weitere können "
+            "dazukommen"
+        ),
+    )
+    waiting_reason_label: str | None = None
+    department: str | None = Field(None, description="Amt, das den Zwischenstand gemeldet hat")
+    reported_on: date | None = None
+
+
+class FeedbackAnswer(Schema):
+    answered_on: date | None = None
+    text: str | None = None
+    document: str | None = Field(None, description="Dateiname des Dokuments; Inhalt unter „document_url“")
+    document_url: str | None = Field(None, description="Dokument der Antwort, mit demselben Token abrufbar")
+
+
+class FeedbackProcessing(Schema):
+    """Bearbeitung in der Verwaltung (Issue #1769), so weit die Verwaltung sie den Einreichenden zeigt."""
+
+    lead_department: str | None = Field(None, description="Federführendes Amt")
+    assigned_on: date | None = Field(None, description="Federführung seit")
+    current: list[str] = Field(description="Ämter, bei denen der Antrag gerade liegt")
+    stations: list[FeedbackDepartmentStation]
+    progress: FeedbackProgress | None = Field(None, description="Geltender Zwischenstand")
+    response_due: date | None = Field(None, description="Antwortfrist")
+    expected_on: date | None = Field(None, description="Voraussichtlicher Tag der Antwort")
+    overdue: bool = Field(description="Antwortfrist verstrichen und noch keine Antwort")
+    answer: FeedbackAnswer | None = Field(None, description="Antwort der Verwaltung")
+
+
 class ApplicationFeedbackOut(Schema):
     """Rückmeldestand eines eingereichten Antrags – nur öffentlich zulässige Angaben (Issue #316)."""
 
@@ -187,6 +237,9 @@ class ApplicationFeedbackOut(Schema):
     paper: FeedbackPaper
     stations: list[FeedbackStation]
     decision: FeedbackDecision | None = Field(None, description="Nur aus einer öffentlichen, entscheidenden Beratung")
+    processing: FeedbackProcessing | None = Field(
+        None, description="Bearbeitung in der Verwaltung; fehlt, solange es dazu nichts zu zeigen gibt"
+    )
 
 
 class TenantRoot(Schema):

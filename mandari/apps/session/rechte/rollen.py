@@ -59,3 +59,15 @@ def rolle_mit_recht_q(*rechte: str) -> Q:
     for teil in teile[1:]:
         bedingung |= teil
     return bedingung
+
+
+def hat_rolle_mit_recht(session_user: Any, recht: str) -> bool:
+    """
+    Gewährt eine Rolle der Person das Katalogrecht? Dieselbe Frage wie :func:`rolle_mit_recht_q`, für eine schon
+    geladene Person (nutzt vorgeladene Rollen) und ohne Vertretungen – etwa für Personen, die jemand vertritt.
+    """
+    if recht not in katalog.KATALOG:
+        raise ValueError(f"Unbekanntes Recht: {recht}")
+    if not session_user:
+        return False
+    return any(recht in katalog.rechte_der_rolle(rolle) for rolle in session_user.roles.all())

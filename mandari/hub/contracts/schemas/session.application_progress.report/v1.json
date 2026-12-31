@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.application_progress.report:v1",
+  "title": "Zwischenstand melden",
+  "description": "Zwischenstand eines Antrags für die Einreichenden: eine kurze Meldung und der Grund, warum der Vorgang wartet. Die jüngste Meldung gilt, frühere bleiben im Verlauf. Melden darf, wer den Vorgang steuert, und jedes Amt, das gerade an der Reihe ist; den voraussichtlichen Termin setzt nur, wer steuert. Steuern darf, wer das Recht „Anträge bearbeiten“ hat oder dem federführenden Amt zugeordnet ist; Vertretungen im Umfang „Arbeitsvorrat“ zählen mit. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Antrags ergeben 409. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "application"
+  ],
+  "properties": {
+    "application": {
+      "title": "Antrag",
+      "description": "Kennung des Antrags.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "message": {
+      "title": "Zwischenstand",
+      "description": "Was gerade geklärt wird und wie es weitergeht. Die Einreichenden dürfen den Text sehen; keine Namen von Beschäftigten.",
+      "type": "string",
+      "maxLength": 2000,
+      "x-content": true
+    },
+    "waiting_reason": {
+      "title": "Wartegrund",
+      "description": "Warum der Vorgang wartet: Beteiligung eines weiteren Amts (department), Antwort einer externen Stelle (external), Prüfung vor Ort (site_visit), Haushalt und Finanzierung (budget), Rechtsprüfung (legal), Abstimmung im Dezernat (coordination) oder Sonstiges (other).",
+      "type": "string",
+      "enum": [
+        "department",
+        "external",
+        "site_visit",
+        "budget",
+        "legal",
+        "coordination",
+        "other"
+      ]
+    },
+    "expected_on": {
+      "title": "Voraussichtliche Antwort",
+      "description": "Voraussichtlicher Tag der Antwort, frühestens heute; null nimmt ihn zurück. Ohne Angabe bleibt er, wie er ist.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date"
+    }
+  },
+  "examples": [
+    {
+      "application": "6a7b8c9d-0e1f-4a2b-9c3d-4e5f6a7b8c9d",
+      "message": "Das Tiefbauamt prüft die Verkehrszählung aus dem Herbst.",
+      "waiting_reason": "site_visit",
+      "expected_on": "2027-03-05"
+    },
+    {
+      "application": "6a7b8c9d-0e1f-4a2b-9c3d-4e5f6a7b8c9d",
+      "expected_on": null
+    }
+  ]
+}

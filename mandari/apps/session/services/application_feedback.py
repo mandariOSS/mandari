@@ -14,12 +14,18 @@ auch öffentlich sehen dürfte. Es gelten dieselben Ö/NÖ-Regeln wie für die O
   „nicht-öffentlich beraten“ – ohne Gremium, Sitzung, Ergebnis oder Beschlussnummer.
 - Das Beschlussergebnis stammt ausschließlich aus einer öffentlichen, entscheidenden Station.
 
+**Bearbeitung in der Verwaltung** (Issue #1769): Ämter, Zwischenstand, Fristen und Antwort sind für die Einreichenden
+bestimmt. Wie viel davon hinausgeht, legt der Mandant fest (``SessionTenant.processing_feedback``); die Antwort bekommen
+sie immer. Genannt werden nur Organisationseinheiten, nie Personen; Fragen an die Ämter und ihre Stellungnahmen bleiben
+in Session, hinaus geht je Amt nur das Ergebnis, das dafür eingetragen ist.
+
 Interna der Verwaltung (Bearbeitungsnotizen, nicht-öffentliche Beschluss- und Protokolltexte,
 Abstimmungsdetails) werden hier nie gelesen.
 """
 
 from __future__ import annotations
 
+from datetime import date, datetime
 from typing import Any
 from uuid import UUID
 
@@ -30,12 +36,16 @@ from apps.session.models import (
     SessionAgendaItem,
     SessionAPIToken,
     SessionApplication,
+    SessionApplicationStation,
     SessionConsultation,
+    SessionFile,
     SessionMeeting,
     SessionPaper,
+    SessionTenant,
 )
 from apps.session.oparl_publication import UNVEROEFFENTLICHT
-from hub.contracts.rueckmeldestand import Decision, Feedback, Station
+from apps.session.services import file_service, geschaeftsgang_service
+from hub.contracts.rueckmeldestand import Answer, Decision, DepartmentStation, Feedback, Processing, Progress, Station
 
 #: Ergebnisse, die eine Vorlage abschließend erledigen (vertagt oder ausstehend zählen nicht)
 FINAL_RESULTS = ("approved", "rejected", "noted", "withdrawn")
@@ -45,6 +55,13 @@ DIRECT_ROLE_LABEL = "Beratung"
 #: Bei gleichzeitigen Sitzungen oder gleicher Reihenfolge bestimmte sonst die Datenbank die Folge der
 #: Stationen – und damit, welche Station als letzte das Beschlussergebnis liefert (Issue #653).
 DIRECT_ITEM_ORDERING = ("meeting__start", "meeting_id", "order", "number", "pk")
+
+#: Stand eines beteiligten Amts für die Einreichenden
+DEPARTMENT_LABELS = {
+    "active": "Stellungnahme angefordert",
+    "waiting": "kommt danach",
+    "given": "Stellungnahme abgegeben",
+}
 
 _RESULT_LABELS: dict[str, str] = {str(value): str(label) for value, label in SessionConsultation.RESULT_CHOICES}
 _ROLE_LABELS: dict[str, str] = {str(value): str(label) for value, label in SessionConsultation.ROLE_CHOICES}
@@ -79,7 +96,15 @@ def build(application: SessionApplication) -> Feedback:
         paper_reference=reference,
         stations=tuple(stations),
         decision=_decision(stations),
+        processing=_processing(application),
     )
+
+
+def answer_document(application: SessionApplication) -> SessionFile | None:
+    """Dokument der Antwort, sobald die Verwaltung geantwortet hat."""
+    if application.status != SessionApplication.ANSWERED:
+        return None
+    return application.answer_file
 
 
 def application_for_token(token: SessionAPIToken, application_id: UUID | str) -> SessionApplication | None:
@@ -115,6 +140,79 @@ def paper_for(application: SessionApplication) -> SessionPaper | None:
 def published_reference(paper: SessionPaper) -> str:
     """Drucksachennummer, wie die einreichende Fraktion sie sieht: nur bei veröffentlichter Vorlage, sonst leer."""
     return paper.reference if _paper_published(paper) else ""
+
+
+def _processing(application: SessionApplication) -> Processing | None:
+    """Bearbeitung in der Verwaltung in dem Umfang, den der Mandant festgelegt hat (siehe Moduldokumentation)."""
+    umfang = application.tenant.processing_feedback
+    antwort = _answer(application)
+    if umfang == SessionTenant.PROCESSING_STATUS:
+        return Processing(answer=antwort) if antwort is not None else None
+    aemter = umfang == SessionTenant.PROCESSING_FULL
+    amt = application.lead_department if aemter else None
+    offen = application.is_open
+    stand = Processing(
+        lead_department=amt.name if amt is not None else "",
+        assigned_on=_day(application.lead_assigned_at) if amt is not None else None,
+        stations=tuple(_department_stations(application)) if aemter else (),
+        progress=_progress(application, aemter=aemter) if offen else None,
+        response_due=application.response_due,
+        expected_on=application.expected_on if offen else None,
+        overdue=application.response_overdue,
+        answer=antwort,
+    )
+    return stand if stand != Processing() else None
+
+
+def _department_stations(application: SessionApplication) -> list[DepartmentStation]:
+    """Beteiligte Ämter in der Reihenfolge des Geschäftsgangs; zurückgezogene Anforderungen fehlen."""
+    stationen = []
+    for station in application.stations.exclude(status=SessionApplicationStation.CANCELLED).select_related(
+        "department"
+    ):
+        abgegeben = station.status == SessionApplicationStation.GIVEN
+        stand = "given" if abgegeben else "active" if station.is_active else "waiting"
+        stationen.append(
+            DepartmentStation(
+                key=str(station.pk),
+                department=station.department.name,
+                status=stand,
+                status_label=DEPARTMENT_LABELS[stand],
+                since=_day(station.started_at),
+                completed_on=_day(station.completed_at) if abgegeben else None,
+                result=station.result if abgegeben else "",
+            )
+        )
+    return stationen
+
+
+def _progress(application: SessionApplication, *, aemter: bool) -> Progress | None:
+    stand = geschaeftsgang_service.zwischenstand(application)
+    if stand is None:
+        return None
+    return Progress(
+        key=str(stand.pk),
+        message=stand.message,
+        waiting_reason=stand.waiting_reason,
+        waiting_reason_label=str(stand.get_waiting_reason_display()) if stand.waiting_reason else "",
+        department=stand.department.name if aemter and stand.department is not None else "",
+        reported_on=_day(stand.created_at),
+    )
+
+
+def _answer(application: SessionApplication) -> Answer | None:
+    if application.status != SessionApplication.ANSWERED:
+        return None
+    dokument = answer_document(application)
+    return Answer(
+        answered_on=application.completed_on,
+        text=application.answer_text,
+        document=file_service.download_name(dokument) if dokument is not None else "",
+    )
+
+
+def _day(zeitpunkt: datetime | None) -> date | None:
+    return timezone.localtime(zeitpunkt).date() if zeitpunkt is not None else None
 
 
 def _paper_published(paper: SessionPaper) -> bool:

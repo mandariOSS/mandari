@@ -29,6 +29,8 @@ from apps.common.feldverschluesselung import aktualisieren_oder_anlegen, erster_
 from apps.session.models import (
     SessionAgendaItem,
     SessionApplication,
+    SessionApplicationProgress,
+    SessionApplicationStation,
     SessionAttendance,
     SessionConsultation,
     SessionCosignatureRule,
@@ -38,6 +40,7 @@ from apps.session.models import (
     SessionPaper,
     SessionPerson,
     SessionProtocol,
+    SessionResponsePeriod,
     SessionRole,
     SessionTenant,
     SessionUser,
@@ -333,6 +336,9 @@ def musterstadt_anlegen(
         applications[title] = application
     zaehlen("Session: Anträge", len(applications_def))
 
+    _anfrage_im_geschaeftsgang(tenant, work_org, session_user, now)
+    zaehlen("Session: Anfragen im Geschäftsgang", 1)
+
     # --- Antrag → Vorlage für die kommende Ratssitzung ------------
     # Stand nach der Antragsbearbeitung: umgewandelt wie application_service.convert_to_paper (Antragsart
     # „motion“, Texte aus dem Antrag, Ursprungsantrag), dann freigegeben und terminiert. Als Demo-Datenpflege
@@ -498,6 +504,90 @@ def _vergangene_sitzung(
         },
     )
     zaehlen("Session: Protokolle", 1)
+
+
+def _anfrage_im_geschaeftsgang(
+    tenant: SessionTenant, work_org: Any, session_user: SessionUser, now: datetime
+) -> SessionApplication:
+    """
+    Anfrage in Bearbeitung (Issue #1769): Das Tiefbauamt führt, das Ordnungsamt hat Stellung genommen, die Kämmerei ist
+    an der Reihe. Die Sachbearbeitung der Demo gehört zur Kämmerei und findet die Anfrage unter „Meine Ämter“.
+    """
+    aemter = {}
+    for name in ("Tiefbauamt (Demo)", "Ordnungsamt (Demo)", "Kämmerei (Demo)"):
+        aemter[name], _ = aktualisieren_oder_anlegen(
+            SessionOrganization.objects,
+            "name",
+            name,
+            tenant=tenant,
+            defaults={"organization_type": "department", "is_active": True},
+        )
+    regel, _ = SessionResponsePeriod.objects.update_or_create(
+        tenant=tenant,
+        application_type="inquiry",
+        organization_type="",
+        defaults={"amount": 6, "unit": "weeks", "source": "§ 14 Abs. 2 Geschäftsordnung"},
+    )
+    heute = timezone.localdate(now)
+    anfrage, _ = aktualisieren_oder_anlegen(
+        SessionApplication.objects,
+        "title",
+        "Anfrage: Fahrradstellplätze am Bahnhof (Demo)",
+        tenant=tenant,
+        defaults={
+            "application_type": "inquiry",
+            "status": "in_review",
+            "justification": "Die vorhandenen Bügel sind an Werktagen ab acht Uhr belegt.",
+            "resolution_proposal": "Wann und mit welchen Mitteln baut die Stadt weitere Stellplätze?",
+            "submitting_organization": work_org,
+            "submitter_name": "Vera Beispiel (Demo)",
+            "submitter_email": DEMO_USERS["vorsitz"]["email"],
+            "received_at": now - timedelta(days=20),
+            "received_by": session_user,
+            "lead_department": aemter["Tiefbauamt (Demo)"],
+            "lead_assigned_at": now - timedelta(days=19),
+            "response_period": regel,
+            "response_due": heute + timedelta(days=21),
+            "expected_on": heute + timedelta(days=14),
+        },
+    )
+    SessionApplication.objects.filter(pk=anfrage.pk).update(submitted_at=now - timedelta(days=21))
+    stationen: list[tuple[str, dict[str, Any]]] = [
+        (
+            "Ordnungsamt (Demo)",
+            {
+                "status": SessionApplicationStation.GIVEN,
+                "question": "Lässt sich die Fläche neben dem Taxistand nutzen?",
+                "opinion": "Fläche ist frei, die Sondernutzung läuft Ende des Monats aus.",
+                "result": "Die Fläche neben dem Taxistand steht ab dem nächsten Monat zur Verfügung.",
+                "started_at": now - timedelta(days=18),
+                "completed_at": now - timedelta(days=9),
+                "completed_by": session_user,
+            },
+        ),
+        (
+            "Kämmerei (Demo)",
+            {
+                "status": SessionApplicationStation.REQUESTED,
+                "question": "Sind Mittel aus der Stellplatzablöse frei?",
+                "started_at": now - timedelta(days=8),
+                "due_on": heute + timedelta(days=5),
+            },
+        ),
+    ]
+    for reihe, (name, angaben) in enumerate(stationen, start=1):
+        SessionApplicationStation.objects.update_or_create(
+            application=anfrage, department=aemter[name], defaults={"order": reihe, **angaben}
+        )
+    if not anfrage.progress.exists():
+        SessionApplicationProgress.objects.create(
+            application=anfrage,
+            department=aemter["Tiefbauamt (Demo)"],
+            message="Die Fläche ist gefunden. Jetzt wird geprüft, ob die Mittel in diesem Jahr reichen.",
+            waiting_reason="budget",
+            created_by=session_user,
+        )
+    return anfrage
 
 
 def mandant_entfernen() -> int:

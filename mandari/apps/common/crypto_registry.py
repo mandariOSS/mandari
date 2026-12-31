@@ -283,8 +283,13 @@ ENCRYPTED_FIELDS += (
         "co_signers",
         "processing_notes",
         "urgency_reason",
+        "answer_text",
         paths=_SESSION,
     ),
+    # Geschäftsgang von Anträgen (Issue #1769)
+    *_text("session.SessionResponsePeriod", "source", paths=_SESSION),
+    *_text("session.SessionApplicationStation", "question", "opinion", "result", paths=("application__tenant",)),
+    *_text("session.SessionApplicationProgress", "message", paths=("application__tenant",)),
     *_text("session.SessionAttendance", "notes", "excuse_reason", paths=("meeting__tenant",)),
     *_text("session.SessionAttendanceDisruption", "note", paths=("attendance__meeting__tenant",)),
     *_text("session.SessionAllowance", "notes", "beschreibung", paths=_SESSION),

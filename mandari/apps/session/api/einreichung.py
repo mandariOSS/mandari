@@ -122,6 +122,7 @@ SESSION_TO_STATUS: Final[dict[str, str]] = {
     "accepted": "accepted",
     "rejected": "rejected",
     "converted": "converted",
+    "answered": "closed",
     "withdrawn": "withdrawn",
 }
 #: Freiwillige Angaben, die Session verarbeitet, und die, die die Geschäftsordnung in Session zusätzlich verlangt
@@ -543,7 +544,8 @@ def _applications(tenant: SessionTenant) -> QuerySet[SessionApplication]:
         .prefetch_related(
             Prefetch(
                 "files",
-                queryset=SessionFile.objects.filter(is_application_pdf=False)
+                # Ohne die erzeugte Antragsfassung und ohne die Antwort der Verwaltung (Issue #1769)
+                queryset=SessionFile.objects.filter(is_application_pdf=False, answered_applications__isnull=True)
                 .defer("text_content")
                 .prefetch_related("versions__blob")
                 .order_by("created_at", "pk"),

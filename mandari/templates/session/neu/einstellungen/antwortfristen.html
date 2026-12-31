@@ -1,0 +1,80 @@
+{% extends "session/base_session.html" %}
+{% load befehle %}
+{% comment %}
+Einstellungen › Vorlagen › Anträge und Anfragen (Issue #1769): was Einreichende von der Bearbeitung sehen, und die
+Fristen des Mandanten je Art und einreichendem Gremium als Liste, darunter das Formular. Dieselbe Kombination noch einmal
+gespeichert ersetzt die Frist. Kontext: ResponsePeriodSettingsView (fristen, arten, gremientypen, einheiten, umfaenge).
+{% endcomment %}
+
+{% block page_title %}Anträge und Anfragen{% endblock %}
+
+{% block session_header %}
+<c-rahmen.kopfband titel="Anträge und Anfragen" text="Was Einreichende von der Bearbeitung sehen und bis wann die Verwaltung antwortet." dicht />
+{% include "session/neu/einstellungen/_reiter.html" %}
+{% endblock %}
+
+{% block page_content %}
+<div class="lg:flex lg:gap-6">
+    {% include "session/neu/einstellungen/_unterpunkte.html" %}
+    <div class="min-w-0 flex-1 max-w-4xl">
+        <c-rahmen.abschnitt titel="Rückmeldung an die Einreichenden" titel_id="rueckmeldung-titel" data-testid="rueckmeldung-bearbeitung">
+            <c-rahmen.satz eng>Die Antwort sehen sie immer. Namen von Beschäftigten, Fragen an die Ämter und interne Stellungnahmen nie.</c-rahmen.satz>
+            <form method="post" class="mt-3 space-y-2">
+                {% csrf_token %}
+                {% idempotenzschluessel %}
+                <fieldset>
+                    <legend class="mb-1.5 text-sm font-medium text-foreground">Bis zur Antwort sichtbar</legend>
+                    {% for wert, text in umfaenge %}<c-form.radio name="scope" id="umfang-{{ wert }}" value="{{ wert }}" label="{{ text }}" checked="{% if session_tenant.processing_feedback == wert %}1{% endif %}" dicht />{% endfor %}
+                </fieldset>
+                <c-ui.button type="submit" variant="secondary" size="sm">Speichern</c-ui.button>
+            </form>
+        </c-rahmen.abschnitt>
+
+        <c-rahmen.abschnitt titel="Antwortfristen" titel_id="fristen-titel" zusatz="{{ fristen|length|default:'' }}" class="mt-8" data-testid="antwortfristen">
+            <c-rahmen.satz eng>Etwa nach Geschäftsordnung oder Hauptsatzung. Es gilt die genaueste Frist, gezählt ab dem Tag nach dem Eingang.</c-rahmen.satz>
+            {% if fristen %}
+            <c-rahmen.liste class="mt-2">
+                {% for frist in fristen %}
+                <li class="flex items-start justify-between gap-x-4 py-2">
+                    <div class="min-w-0">
+                        <p class="text-sm font-medium text-foreground wrap-break-word">{{ frist.art_text }}, {{ frist.gremium_text }}: {{ frist.frist_text }}</p>
+                        {% if frist.source %}<p class="text-[0.8125rem] text-muted-foreground wrap-break-word">{{ frist.source }}</p>{% endif %}
+                    </div>
+                    <form method="post" data-confirm="Diese Antwortfrist löschen? Fristen laufender Anträge bleiben." class="shrink-0 text-muted-foreground">
+                        {% csrf_token %}
+                        {% idempotenzschluessel %}
+                        <input type="hidden" name="period" value="{{ frist.id }}">
+                        <c-ui.symbolknopf type="submit" icon="trash-2" titel="Löschen" label="Antwortfrist {{ frist.art_text }}, {{ frist.gremium_text }} löschen" ton="gefahr" />
+                    </form>
+                </li>
+                {% endfor %}
+            </c-rahmen.liste>
+            {% else %}
+            <c-rahmen.satz>Keine Fristen hinterlegt. Anträge haben dann nur eine Antwortfrist, wenn sie am Antrag eingetragen wird.</c-rahmen.satz>
+            {% endif %}
+
+            <h3 class="mt-6 text-sm font-semibold text-foreground">Frist festlegen</h3>
+            <form method="post" class="mt-2 grid gap-3 sm:grid-cols-2 max-w-3xl" data-testid="antwortfrist-festlegen">
+                {% csrf_token %}
+                {% idempotenzschluessel %}
+                <c-form.select name="application_type" id="frist-art" label="Art" dicht>
+                    <option value="">Alle Arten</option>
+                    {% for wert, text in arten %}<option value="{{ wert }}">{{ text }}</option>{% endfor %}
+                </c-form.select>
+                <c-form.select name="organization_type" id="frist-gremium" label="Einreichendes Gremium" dicht>
+                    <option value="">Alle Gremien</option>
+                    {% for wert, text in gremientypen %}{% if wert %}<option value="{{ wert }}">{{ text }}</option>{% endif %}{% endfor %}
+                </c-form.select>
+                <div class="flex items-end gap-2">
+                    {% include "session/neu/einstellungen/_zahlfeld.html" with name="amount" id="frist-menge" label="Frist" min=1 max=365 pflicht=True class="w-24" only %}
+                    <c-form.select name="unit" id="frist-einheit" label="Einheit" dicht class="min-w-0 flex-1">
+                        {% for wert, text in einheiten %}<option value="{{ wert }}"{% if wert == "weeks" %} selected{% endif %}>{{ text }}</option>{% endfor %}
+                    </c-form.select>
+                </div>
+                <c-form.field name="source" id="frist-quelle" label="Rechtsgrundlage" maxlength="200" placeholder="§ 14 Abs. 2 Geschäftsordnung" dicht />
+                <div class="sm:col-span-2"><c-ui.button type="submit" variant="secondary" size="sm">Speichern</c-ui.button></div>
+            </form>
+        </c-rahmen.abschnitt>
+    </div>
+</div>
+{% endblock %}

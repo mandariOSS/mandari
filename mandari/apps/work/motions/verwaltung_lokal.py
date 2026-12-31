@@ -23,12 +23,13 @@ import logging
 from dataclasses import dataclass
 from typing import Any, Final
 
-from hub.abfragen import abfragen, angemeldet
+from hub.abfragen import Datei, abfragen, angemeldet
 from hub.commands import CommandError
 
 TOKEN_STATUS: Final = "session.api_token.status"
 TOKEN_LOOKUP: Final = "session.api_token.lookup"
 APPLICATION_FEEDBACK: Final = "session.application.feedback"
+ANSWER_DOCUMENT: Final = "session.application.answer_document"
 PAPER_REFERENCES: Final = "session.application.paper_references"
 SUBMITTED: Final = "session.application.submission"
 SUBMITTED_LIST: Final = "session.application.submitted_list"
@@ -37,6 +38,8 @@ ATTACHMENT_CHECK: Final = "session.application.attachment_check"
 #: Antworten, nach denen es die Verwaltung oder den Antrag für diese Anfrage nicht gibt: unbekannt, fremd,
 #: Session in dieser Installation abgeschaltet
 _NICHT_DA: Final = frozenset({403, 404, 501})
+#: Inhalt nicht mehr gespeichert
+_WEG: Final = 410
 #: So viele Kennungen je Abfrage höchstens (``session.application.paper_references``, ``.attachment_check``)
 MAX_JE_ABFRAGE: Final = 200
 
@@ -139,6 +142,19 @@ def rueckmeldestand(
             return None
         raise
     return dict(daten["feedback"])
+
+
+def antwortdokument(application_id: Any, organization_id: Any) -> Datei | None:
+    """Dokument der Antwort auf einen Antrag der Organisation (Issue #1769); ``None``, wenn es keines gibt."""
+    try:
+        datei = abfragen(ANSWER_DOCUMENT, {"application": str(application_id), "organization": str(organization_id)})
+    except CommandError as fehler:
+        if fehler.problem.status in _NICHT_DA or fehler.problem.status == _WEG:
+            return None
+        raise
+    if not isinstance(datei, Datei):
+        raise TypeError(f"{ANSWER_DOCUMENT} liefert keine Datei")
+    return datei
 
 
 def drucksachennummern(organization_id: Any, application_ids: list[Any]) -> dict[str, str]:

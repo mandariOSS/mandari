@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.application_station.complete:v1",
+  "title": "Stellungnahme abgeben",
+  "description": "Ein beteiligtes Amt gibt seine Stellungnahme ab: opinion ist intern, result ist der Satz, den die Einreichenden sehen dürfen. Danach ist die nächste Station an der Reihe. Zuständig ist, wer dem Amt der Station zugeordnet ist (auch in Vertretung), dazu wer den Vorgang steuert. Steuern darf, wer das Recht „Anträge bearbeiten“ hat oder dem federführenden Amt zugeordnet ist; Vertretungen im Umfang „Arbeitsvorrat“ zählen mit. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Antrags ergeben 409. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "station"
+  ],
+  "properties": {
+    "station": {
+      "title": "Station",
+      "description": "Kennung der Station (aus der Quittung von session.application_station.request).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "opinion": {
+      "title": "Stellungnahme (intern)",
+      "description": "Nur für die Verwaltung; die einreichende Organisation sieht sie nie.",
+      "type": "string",
+      "maxLength": 20000,
+      "x-content": true
+    },
+    "result": {
+      "title": "Ergebnis für die Einreichenden",
+      "description": "Kurzes Ergebnis, das die Einreichenden sehen dürfen, ohne Namen von Beschäftigten.",
+      "type": "string",
+      "maxLength": 1000,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "station": "3d4e5f6a-7b8c-4d9e-8f1a-2b3c4d5e6f7a",
+      "opinion": "Mittel stehen im Produkt 541 bereit, Deckung über die Unterhaltung.",
+      "result": "Die Finanzierung ist im laufenden Haushalt möglich."
+    }
+  ]
+}

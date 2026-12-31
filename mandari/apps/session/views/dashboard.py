@@ -7,6 +7,7 @@ Provides views for the Session RIS administration interface.
 
 from datetime import timedelta
 
+from django.db.models import F
 from django.urls import reverse
 from django.utils import timezone
 from django.views.generic import (
@@ -21,7 +22,7 @@ from ..models import (
 )
 from ..permissions import SessionViewMixin
 from ..rahmen import OFFENE_ANTRAEGE
-from ..services import audit_log_service, joint_meeting_service
+from ..services import audit_log_service, geschaeftsgang_service, joint_meeting_service
 
 # =============================================================================
 # DASHBOARD
@@ -177,6 +178,12 @@ class DashboardView(SessionViewMixin, TemplateView):
         )
         if can_applications:
             context["pending_applications"] = open_applications.order_by("-submitted_at")[:5]
+            # Anträge der eigenen Ämter (Issue #1769), die nächste Antwortfrist zuerst
+            context["department_applications"] = list(
+                geschaeftsgang_service.meine_antraege(self.session_user).order_by(
+                    F("response_due").asc(nulls_last=True), "submitted_at"
+                )[:5]
+            )
 
         # Arbeitsvorrat „Meine zu prüfenden Vorlagen" (Issue #33)
         if "approve_papers" in permissions:

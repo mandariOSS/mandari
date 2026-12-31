@@ -52,6 +52,9 @@ TIMEOUT: Final = httpx.Timeout(10.0, connect=5.0)
 GESAMTFRIST: Final = 15.0
 #: Größte Antwort, die gelesen wird (Quittung, Verbindung, Rückmeldestand)
 MAX_ANTWORT: Final = 1024 * 1024
+#: Größtes Dokument einer Antwort und längste Dauer seines Abrufs (Issue #1769)
+MAX_DOKUMENT: Final = 60 * 1024 * 1024
+DOKUMENTFRIST: Final = 60.0
 MAX_ADRESSE: Final = 300
 #: Länge der gespeicherten Adresse des Rückmeldestands (``AdministrationConnection.remote_feedback_url``)
 MAX_RUECKMELDEADRESSE: Final = 500
@@ -446,6 +449,32 @@ def client(connection: Any) -> HttpClient:
         timeout=TIMEOUT,
         transport=transport(),
     )
+
+
+def antwortdokument_holen(connection: Any, antrag: Any) -> bytes | None:
+    """
+    Inhalt des Dokuments, mit dem die Verwaltung geantwortet hat (Session-API v1, ``…/applications/<id>/answer/`` neben
+    dem Rückmeldestand); ``None``, wenn es dort keines gibt, sonst bei einer Störung ``VerwaltungError``.
+    """
+    if abgeschaltet():
+        raise VerwaltungError("demo")
+    basis, trenner, rest = connection.remote_feedback_url.rpartition("/feedback/")
+    if not trenner or rest:
+        raise VerwaltungError("antwort")
+    url = f"{basis}/answer/".replace("{id}", str(uuid.UUID(str(antrag))))
+    adresse_pruefen(connection.remote_url)
+    kopf = {"Authorization": f"Bearer {connection.get_remote_token()}", "User-Agent": USER_AGENT}
+    weg = transport(max_antwort=MAX_DOKUMENT, gesamtfrist=DOKUMENTFRIST)
+    try:
+        with httpx.Client(transport=weg, timeout=TIMEOUT, follow_redirects=False) as http:
+            antwort = http.get(_zieladresse(connection.remote_url, url), headers=kopf)
+    except httpx.HTTPError:
+        raise VerwaltungError("nicht_erreichbar") from None
+    if antwort.status_code == 404:
+        return None
+    if antwort.status_code != 200:
+        raise _fehler(antwort.status_code, antwort.headers)
+    return antwort.content
 
 
 def rueckmeldung_holen(connection: Any, antrag: Any) -> dict[str, Any]:

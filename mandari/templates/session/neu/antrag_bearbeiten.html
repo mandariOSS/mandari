@@ -3,7 +3,7 @@
 {% comment %}
 Antrag bearbeiten (Issue #944): Kopfband mit dem Antrag (Eingangsnummer, Titel, Stand als Punkt mit Text, Einreicher,
 Art, Eingang) statt Karte mit Symbolkachel, darunter das Formular in einer ruhigen Spalte: Status mit dem Verlauf als
-Zeile, zuständiges Gremium, Bearbeitungsnotizen; Fehler am Feld wie bisher. Speichern ist die eine Hauptaktion,
+Zeile, federführendes Amt, einreichendes Gremium und Fristen (Issue #1769), zuständiges Gremium, Bearbeitungsnotizen; Fehler am Feld wie bisher. Speichern ist die eine Hauptaktion,
 Abbrechen ein Textlink. Kontext wie ApplicationProcessView (GET und POST mit Fehlern).
 {% endcomment %}
 
@@ -36,6 +36,13 @@ Abbrechen ein Textlink. Kontext wie ApplicationProcessView (GET und POST mit Feh
             <li class="inline-flex items-center gap-1.5">{% if value == object.status %}<span aria-current="step" class="font-semibold text-gray-900 dark:text-white">{{ label }}</span>{% else %}{{ label }}{% endif %}{% if not forloop.last %}<i data-lucide="chevron-right" class="w-3.5 h-3.5 text-gray-400" aria-hidden="true"></i>{% endif %}</li>
             {% endfor %}
         </ol>
+    </div>
+
+    <div class="grid gap-5 sm:grid-cols-2" data-testid="antrag-zustaendigkeit">
+        <c-form.select :field="form.lead_department" label="Federführendes Amt" help="Bearbeitet den Antrag und bekommt eine E-Mail" dicht />
+        <c-form.select :field="form.origin_organization" label="Einreichendes Gremium" help="Etwa der Ortsrat; danach richtet sich die Antwortfrist" dicht />
+        <c-form.field name="response_due" id="id_response_due" type="date" label="Antwortfrist" value="{% if eingabe %}{{ eingabe.response_due }}{% else %}{{ object.response_due|date:'Y-m-d' }}{% endif %}" help="Leer: nach den Einstellungen zu Antwortfristen" dicht />
+        <c-form.field name="expected_on" id="id_expected_on" type="date" label="Antwort voraussichtlich am" value="{% if eingabe %}{{ eingabe.expected_on }}{% else %}{{ object.expected_on|date:'Y-m-d' }}{% endif %}" dicht />
     </div>
 
     {% with feld=form.target_organization %}

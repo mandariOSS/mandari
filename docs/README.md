@@ -55,6 +55,7 @@ auch die passende öffentliche Seite (oder legt im Docs-Repository ein Issue an)
 | `session/office-anlagen.md` | Word-, Excel- und PowerPoint-Anlagen: Ansicht im Browser, Seiten in der Sitzungsmappe, Text für die Suche, Nachholen nach dem Update | – (vorbereitet für `session/office-anlagen/`) |
 | `session/mandatsrechte.md` | Was Mandatstragende an Nichtöffentlichem sehen: Regeln je Funktion, Vorgabe Niedersachsen, Einstellungen, Einsicht ohne Mandat | – (vorbereitet für `session/mandatsrechte/`) |
 | `session/vertraulich.md` | Stufe „vertraulich“ für Vorlagen, TOPs und Anlagen: benannter Kreis, was andere sehen, Zugang wiederherstellen | – (vorbereitet für `session/vertraulich/`) |
+| `session/geschaeftsgang.md` | Anträge und Anfragen bearbeiten: federführendes Amt, Stellungnahmen, Zwischenstand, Antwortfristen, Antwort, was Einreichende sehen | – (vorbereitet für `session/geschaeftsgang/`) |
 | `PROTOKOLLDIENST.md` | Anbindung an einen Protokolldienst: Meldungen aus dem Cockpit, Entwürfe als Vorschlag für die Niederschrift | – |
 | `WORK.md` | Registrierung und Zugangs-Mails, Anträge digital einreichen, Oberfläche prüfen, Suche | [Anträge einreichen](https://docs.mandari.de/work/antraege-einreichen/), [Fraktions-API](https://docs.mandari.de/work/fraktions-api/) |
 

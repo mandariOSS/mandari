@@ -29,10 +29,16 @@ Benachrichtigungen entstehen genau wie bei derselben Installation. Zugeordnet wi
 Installation ausgeschaltet (``MODUL_SESSION=aus``), beantwortet niemand mehr die Abfrage; Work zeigt dann bei schon
 eingereichten Anträgen diesen zuletzt bekannten Stand mit dem Hinweis, dass der Sitzungsdienst ausgeschaltet ist, und
 dem Datum des Stands (:func:`anzeigestand`). Solange Session läuft, gilt immer deren aktueller Stand.
+
+**Bearbeitung in der Verwaltung** (Issue #1769): Zeigt die Verwaltung den Geschäftsgang, meldet Work jeden Wechsel der
+Federführung und der beteiligten Ämter, jeden Zwischenstand, jeden neuen Antworttermin und die abgelaufene Antwortfrist
+einmal; was zugleich passiert, steht in einer Benachrichtigung. Mit der Antwort endet der Antrag in Work als erledigt.
+Ein Dokument der Antwort holt :func:`antwortdokument` beim Eigentümer, Work speichert es nicht.
 """
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import re
 from dataclasses import dataclass
@@ -46,7 +52,16 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
 
 from apps.common.encryption import DecryptionError
-from hub.contracts.rueckmeldestand import Decision, Feedback, Station
+from hub.abfragen import Datei
+from hub.contracts.rueckmeldestand import (
+    Answer,
+    Decision,
+    DepartmentStation,
+    Feedback,
+    Processing,
+    Progress,
+    Station,
+)
 
 from . import verwaltung_lokal
 from .models import (
@@ -69,7 +84,9 @@ FEEDBACK_STATUSES = frozenset({"submitted", "at_admin", "on_agenda", "adopted", 
 #: Zwischenschritte beim Einreichen: Wer mit Freigaberecht einreicht, gibt damit frei
 SUBMISSION_VIA = frozenset({"internal_review", "approved", "at_admin"})
 #: Antragsstatus, deren Wechsel die Fraktion erfährt (eingereicht meldet die Einreichung selbst)
-NOTIFIED_APPLICATION_STATUSES = frozenset({"received", "in_review", "accepted", "converted", "rejected", "withdrawn"})
+NOTIFIED_APPLICATION_STATUSES = frozenset(
+    {"received", "in_review", "accepted", "converted", "answered", "rejected", "withdrawn"}
+)
 
 
 @dataclass(frozen=True)
@@ -263,6 +280,7 @@ def remote_feedback_clean(data: Any) -> dict[str, Any]:
         },
         "stations": stations[:100],
         "decision": _decision_clean(decision) if isinstance(decision, dict) else None,
+        "processing": _processing_clean(data.get("processing")),
     }
 
 
@@ -303,6 +321,60 @@ def _decision_clean(item: dict[str, Any]) -> dict[str, Any] | None:
         "decided_on": _text(item.get("decided_on"), 10) if _date(item.get("decided_on")) else None,
         "resolution_number": _text(item.get("resolution_number"), 50) or None,
     }
+
+
+def _processing_clean(item: Any) -> dict[str, Any] | None:
+    """Bearbeitung in der Verwaltung (Issue #1769); ohne verwertbare Angabe ``None``."""
+    if not isinstance(item, dict):
+        return None
+    progress, answer = item.get("progress"), item.get("answer")
+    stations = [_department_clean(eintrag) for eintrag in _liste(item.get("stations"))[:100]]
+    return {
+        "lead_department": _text(item.get("lead_department"), 500),
+        "assigned_on": _tag_text(item.get("assigned_on")),
+        "stations": [eintrag for eintrag in stations if eintrag is not None],
+        "progress": _progress_clean(progress) if isinstance(progress, dict) else None,
+        "response_due": _tag_text(item.get("response_due")),
+        "expected_on": _tag_text(item.get("expected_on")),
+        "overdue": item.get("overdue") is True,
+        "answer": {
+            "answered_on": _tag_text(answer.get("answered_on")),
+            "text": _text(answer.get("text"), 50_000),
+            "document": _text(answer.get("document"), 255),
+        }
+        if isinstance(answer, dict)
+        else None,
+    }
+
+
+def _department_clean(item: Any) -> dict[str, Any] | None:
+    if not isinstance(item, dict) or item.get("status") not in ("active", "waiting", "given"):
+        return None
+    return {
+        "key": _kennung(item.get("key")),
+        "department": _text(item.get("department"), 500),
+        "status": item["status"],
+        "status_label": _text(item.get("status_label"), 100),
+        "since": _tag_text(item.get("since")),
+        "completed_on": _tag_text(item.get("completed_on")),
+        "result": _text(item.get("result"), 1000),
+    }
+
+
+def _progress_clean(item: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "key": _kennung(item.get("key")),
+        "message": _text(item.get("message"), 2000),
+        "waiting_reason": _kennung(item.get("waiting_reason")),
+        "waiting_reason_label": _text(item.get("waiting_reason_label"), 100),
+        "department": _text(item.get("department"), 500),
+        "reported_on": _tag_text(item.get("reported_on")),
+    }
+
+
+def _tag_text(value: Any) -> str | None:
+    tag = _date(value)
+    return tag.isoformat() if tag else None
 
 
 def _liste(value: Any) -> list[Any]:
@@ -348,6 +420,7 @@ def feedback_from_dict(data: dict[str, Any]) -> Feedback:
         paper_reference=paper["reference"] or "",
         stations=stations,
         decision=_decision_from_dict(decision) if decision else None,
+        processing=_processing_from_dict(data["processing"]) if data["processing"] else None,
     )
 
 
@@ -384,6 +457,61 @@ def _decision_from_dict(item: dict[str, Any]) -> Decision:
         decided_on=_date(item["decided_on"]),
         resolution_number=item["resolution_number"] or "",
     )
+
+
+def _processing_from_dict(item: dict[str, Any]) -> Processing:
+    progress, answer = item["progress"], item["answer"]
+    return Processing(
+        lead_department=item["lead_department"],
+        assigned_on=_date(item["assigned_on"]),
+        stations=tuple(
+            DepartmentStation(
+                key=eintrag["key"],
+                department=eintrag["department"],
+                status=eintrag["status"],
+                status_label=eintrag["status_label"],
+                since=_date(eintrag["since"]),
+                completed_on=_date(eintrag["completed_on"]),
+                result=eintrag["result"],
+            )
+            for eintrag in item["stations"]
+        ),
+        progress=Progress(
+            key=progress["key"],
+            message=progress["message"],
+            waiting_reason=progress["waiting_reason"],
+            waiting_reason_label=progress["waiting_reason_label"],
+            department=progress["department"],
+            reported_on=_date(progress["reported_on"]),
+        )
+        if progress
+        else None,
+        response_due=_date(item["response_due"]),
+        expected_on=_date(item["expected_on"]),
+        overdue=item["overdue"],
+        answer=Answer(answered_on=_date(answer["answered_on"]), text=answer["text"], document=answer["document"])
+        if answer
+        else None,
+    )
+
+
+def antwortdokument(motion: Motion) -> Datei | None:
+    """
+    Dokument, mit dem die Verwaltung geantwortet hat (Issue #1769), beim Eigentümer geholt; ``None``, wenn es keines
+    gibt. Eine gestörte Verbindung zu einer anderen Installation: ``VerwaltungError``.
+    """
+    from . import ris_submission, verwaltung_entfernt
+
+    if motion.session_application_id is not None:
+        return verwaltung_lokal.antwortdokument(motion.session_application_id, motion.organization_id)
+    remote = remote_submission_for(motion)
+    connection = ris_submission.get_connection(motion.organization)
+    if remote is None or connection is None or not connection.is_remote or connection.remote_url != remote.remote_url:
+        return None
+    stand = feedback_from_dict(remote.feedback or {}).processing
+    name = stand.answer.document if stand is not None and stand.answer is not None else ""
+    inhalt = verwaltung_entfernt.antwortdokument_holen(connection, remote.application_id) if name else None
+    return Datei(name=name, inhalt=inhalt, typ="application/octet-stream") if inhalt is not None else None
 
 
 def _datetime(value: Any) -> datetime | None:
@@ -479,6 +607,8 @@ def target_status(feedback: Feedback) -> str:
         return "withdrawn"
     if feedback.application_status == "rejected":
         return "rejected"
+    if feedback.application_status == "answered":
+        return "completed"
     if any(
         station.public and station.scheduled and not station.cancelled and not station.removed_from_agenda
         for station in feedback.stations
@@ -559,7 +689,7 @@ SYNC_PUFFER = timedelta(minutes=1)
 #: So viele Einreichungen höchstens je Lauf
 SYNC_BATCH = 200
 #: Endgültige Antragsstände: Danach ändert sich nur noch der Beschluss nicht mehr
-FINAL_STATUSES = frozenset({"withdrawn", "rejected"})
+FINAL_STATUSES = frozenset({"withdrawn", "rejected", "answered"})
 
 
 #: Eine Vormerkung, die niemand festgehalten hat, schließt der Zeitplan danach selbst ab (dieselbe Fassung der
@@ -677,7 +807,7 @@ def _next_sync(beginn: datetime) -> datetime:
 
 
 def is_final(data: dict[str, Any]) -> bool:
-    """Endgültiger Stand (bereinigte Form): zurückgenommen, abgelehnt oder mit Beschluss; danach kein Abruf mehr."""
+    """Endgültiger Stand (bereinigte Form): zurückgenommen, abgelehnt, beantwortet oder mit Beschluss; dann kein Abruf."""
     decision = data.get("decision")
     return data.get("status") in FINAL_STATUSES or (isinstance(decision, dict) and bool(decision.get("result")))
 
@@ -796,12 +926,17 @@ def _events(motion: Motion, feedback: Feedback) -> list[Event]:
                 f"Ihr Antrag „{title}“ ({feedback.application_reference}) wurde bei {feedback.tenant_name} in eine "
                 f"Vorlage umgewandelt: {feedback.reference_label} {feedback.paper_reference}."
             )
+        elif status == "answered":
+            message = f"{feedback.tenant_name} hat auf „{title}“ ({feedback.application_reference}) geantwortet."
         else:
             message = (
                 f"Ihr Antrag „{title}“ ({feedback.application_reference}) hat bei {feedback.tenant_name} "
                 f"jetzt den Status „{label}“."
             )
         events.append(Event(f"{prefix}:antrag:{status}", "status", f"Verwaltung: {label}", message))
+
+    if feedback.processing is not None:
+        events.extend(_processing_events(feedback.processing, prefix, f"„{title}“ ({ref})"))
 
     if feedback.paper_reference:
         events.append(
@@ -852,13 +987,82 @@ def _events(motion: Motion, feedback: Feedback) -> list[Event]:
     return events
 
 
+def _processing_events(stand: Processing, prefix: str, antrag: str) -> list[Event]:
+    """
+    Schritte der Bearbeitung (Issue #1769). Nach der Antwort zählt nur noch sie, sie meldet der Status. Ein Amt, das
+    erst nach anderen an die Reihe kommt, ist noch kein Schritt.
+    """
+    if stand.answer is not None:
+        return []
+    schritte: list[tuple[str, str, str]] = []
+    if stand.lead_department:
+        # Der Name steht nur als Prüfsumme im Schlüssel: Er kann länger sein als das Feld
+        amt = hashlib.sha256(stand.lead_department.encode()).hexdigest()[:16]
+        schritte.append(
+            (
+                f"federfuehrung:{stand.assigned_on or ''}:{amt}",
+                f"Federführend ist {stand.lead_department}",
+                f"{antrag}: Federführend ist {stand.lead_department}.",
+            )
+        )
+    for station in stand.stations:
+        if station.active:
+            satz = f"{station.department} ist um eine Stellungnahme gebeten"
+        elif station.given:
+            satz = f"{station.department} hat Stellung genommen"
+        else:
+            continue
+        ergebnis = f" {station.result}" if station.result else ""
+        schritte.append((f"amt:{station.key}:{station.status}", satz, f"{antrag}: {satz}.{ergebnis}"))
+    if stand.progress is not None:
+        teile = [stand.progress.message]
+        if stand.progress.waiting_reason_label:
+            teile.append(f"Wartet auf: {stand.progress.waiting_reason_label}.")
+        text = " ".join(teil for teil in teile if teil)
+        schritte.append((f"zwischenstand:{stand.progress.key}", "Zwischenstand der Verwaltung", f"{antrag}: {text}"))
+    if stand.expected_on is not None:
+        tag = stand.expected_on.strftime("%d.%m.%Y")
+        schritte.append(
+            (
+                f"antworttermin:{stand.expected_on}",
+                f"Antwort voraussichtlich am {tag}",
+                f"{antrag}: Die Verwaltung rechnet mit der Antwort am {tag}.",
+            )
+        )
+    if stand.overdue and stand.response_due is not None:
+        tag = stand.response_due.strftime("%d.%m.%Y")
+        schritte.append(
+            (
+                f"fristablauf:{stand.response_due}",
+                "Antwortfrist abgelaufen",
+                f"{antrag}: Die Antwortfrist ist am {tag} abgelaufen, eine Antwort liegt noch nicht vor.",
+            )
+        )
+    return [Event(f"{prefix}:{key}", "processing", titel, text) for key, titel, text in schritte]
+
+
 def _collapse(events: list[Event]) -> list[Event]:
-    """Umwandlung mit Nummer meldet die Nummer bereits – keine zweite Benachrichtigung dafür."""
+    """
+    Eine Benachrichtigung je Anlass: Umwandlung mit Nummer meldet die Nummer bereits, und mehrere Schritte der
+    Bearbeitung zugleich stehen zusammen in einer.
+    """
     kinds = {event.kind for event in events}
     converted_with_number = any(e.kind == "status" and e.key.endswith(":antrag:converted") for e in events)
     if converted_with_number and "paper" in kinds:
-        return [event for event in events if event.kind != "paper"]
-    return events
+        events = [event for event in events if event.kind != "paper"]
+    schritte = [event for event in events if event.kind == "processing"]
+    if len(schritte) < 2:
+        return events
+    # Der Antrag steht in jedem Satz vorn; zusammen genügt er einmal
+    anfang = schritte[0].message.split("“ (", 1)[0]
+    saetze = [schritte[0].message, *(_ohne_antrag(event.message, anfang) for event in schritte[1:])]
+    gemeinsam = Event(schritte[0].key, "processing", "Neues zur Bearbeitung", " ".join(saetze))
+    rest = [event for event in events if event.kind != "processing"]
+    return [*rest, gemeinsam]
+
+
+def _ohne_antrag(text: str, anfang: str) -> str:
+    return text.split("): ", 1)[1] if text.startswith(anfang) and "): " in text else text
 
 
 def _when(station: Station) -> str:

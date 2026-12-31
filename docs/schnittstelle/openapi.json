@@ -3461,6 +3461,114 @@
         ]
       }
     },
+    "/api/mandari/v1/session/{mandant}/befehle/session.application.answer/v1": {
+      "post": {
+        "operationId": "befehl_session_application_answer_v1",
+        "summary": "Antrag beantworten",
+        "description": "Die Verwaltung erteilt die Antwort auf einen Antrag oder eine Anfrage, als Text, als Dokument oder beides. Damit ist die Bearbeitung beendet: Der Status ist „Beantwortet“, offene Anforderungen und der Zwischenstand enden. Eine erteilte Antwort lässt sich mit demselben Befehl berichtigen; ein neues Dokument wird eine neue Fassung. Nicht möglich nach Umwandlung, Ablehnung oder Rücknahme (409). Steuern darf, wer das Recht „Anträge bearbeiten“ hat oder dem federführenden Amt zugeordnet ist; Vertretungen im Umfang „Arbeitsvorrat“ zählen mit. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Antrags ergeben 409. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.application.answer",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.application.answer.v1"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "body"
+                ],
+                "properties": {
+                  "body": {
+                    "description": "Inhalt des Befehls als JSON-Objekt",
+                    "contentMediaType": "application/json",
+                    "contentSchema": {
+                      "$ref": "#/components/schemas/befehl.session.application.answer.v1"
+                    }
+                  },
+                  "attachment": {
+                    "type": "array",
+                    "maxItems": 20,
+                    "description": "Die Dateien, die der Inhalt in upload mit Name, Größe und SHA-256 nennt, je Datei ein Teil; zusammen höchstens 100 MB.",
+                    "items": {
+                      "type": "string",
+                      "contentMediaType": "application/octet-stream"
+                    }
+                  }
+                }
+              },
+              "encoding": {
+                "body": {
+                  "contentType": "application/json"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
     "/api/mandari/v1/session/{mandant}/befehle/session.application.convert/v1": {
       "post": {
         "operationId": "befehl_session_application_convert_v1",
@@ -3542,7 +3650,7 @@
       "post": {
         "operationId": "befehl_session_application_process_v1",
         "summary": "Antrag bearbeiten",
-        "description": "Die Verwaltung bearbeitet einen eingereichten Antrag oder eine Anfrage: Status, zuständiges Gremium und interne Bearbeitungsnotizen. Nur die genannten Felder ändern sich; target_organization mit null hebt die Zuordnung auf. „In Vorlage umgewandelt“ setzt nur die Umwandlung (session.application.convert), und ein umgewandelter Antrag bleibt dabei, solange seine Vorlage besteht; sonst kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail. Mit dem Status „Eingegangen“ hält Session Eingangszeit und bearbeitende Person fest. Die einreichende Organisation erfährt Statuswechsel, nie die Bearbeitungsnotizen. Recht im Mandanten: Anträge bearbeiten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "description": "Die Verwaltung bearbeitet einen eingereichten Antrag oder eine Anfrage: Status, zuständiges Gremium, federführendes Amt, Antwortfrist und interne Bearbeitungsnotizen. Nur die genannten Felder ändern sich; target_organization mit null hebt die Zuordnung auf. „In Vorlage umgewandelt“ setzt nur die Umwandlung (session.application.convert), und ein umgewandelter Antrag bleibt dabei, solange seine Vorlage besteht; „Beantwortet“ setzt nur die Antwort (session.application.answer); sonst kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail. Mit dem Status „Eingegangen“ hält Session Eingangszeit und bearbeitende Person fest; ein federführendes Amt nimmt einen eingereichten Antrag zugleich an und bekommt eine E-Mail. Die einreichende Organisation erfährt Statuswechsel, nie die Bearbeitungsnotizen. Recht im Mandanten: Anträge bearbeiten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
         "x-mandari-command": "session.application.process",
         "security": [
           {
@@ -3568,6 +3676,391 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/befehl.session.application.process.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.application_progress.delete/v1": {
+      "post": {
+        "operationId": "befehl_session_application_progress_delete_v1",
+        "summary": "Zwischenstand zurücknehmen",
+        "description": "Eine Meldung zum Bearbeitungsstand wird gelöscht, etwa wenn sie versehentlich Internes nennt. War sie die geltende, gilt wieder die davor. Steuern darf, wer das Recht „Anträge bearbeiten“ hat oder dem federführenden Amt zugeordnet ist; Vertretungen im Umfang „Arbeitsvorrat“ zählen mit. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.application_progress.delete",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.application_progress.delete.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.application_progress.report/v1": {
+      "post": {
+        "operationId": "befehl_session_application_progress_report_v1",
+        "summary": "Zwischenstand melden",
+        "description": "Zwischenstand eines Antrags für die Einreichenden: eine kurze Meldung und der Grund, warum der Vorgang wartet. Die jüngste Meldung gilt, frühere bleiben im Verlauf. Melden darf, wer den Vorgang steuert, und jedes Amt, das gerade an der Reihe ist; den voraussichtlichen Termin setzt nur, wer steuert. Steuern darf, wer das Recht „Anträge bearbeiten“ hat oder dem federführenden Amt zugeordnet ist; Vertretungen im Umfang „Arbeitsvorrat“ zählen mit. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Antrags ergeben 409. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.application_progress.report",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.application_progress.report.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.application_station.cancel/v1": {
+      "post": {
+        "operationId": "befehl_session_application_station_cancel_v1",
+        "summary": "Anforderung zurückziehen",
+        "description": "Eine offene Anforderung einer Stellungnahme wird zurückgezogen; danach ist die nächste Station an der Reihe. Steuern darf, wer das Recht „Anträge bearbeiten“ hat oder dem federführenden Amt zugeordnet ist; Vertretungen im Umfang „Arbeitsvorrat“ zählen mit. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Antrags ergeben 409. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.application_station.cancel",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.application_station.cancel.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.application_station.complete/v1": {
+      "post": {
+        "operationId": "befehl_session_application_station_complete_v1",
+        "summary": "Stellungnahme abgeben",
+        "description": "Ein beteiligtes Amt gibt seine Stellungnahme ab: opinion ist intern, result ist der Satz, den die Einreichenden sehen dürfen. Danach ist die nächste Station an der Reihe. Zuständig ist, wer dem Amt der Station zugeordnet ist (auch in Vertretung), dazu wer den Vorgang steuert. Steuern darf, wer das Recht „Anträge bearbeiten“ hat oder dem federführenden Amt zugeordnet ist; Vertretungen im Umfang „Arbeitsvorrat“ zählen mit. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Antrags ergeben 409. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.application_station.complete",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.application_station.complete.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.application_station.request/v1": {
+      "post": {
+        "operationId": "befehl_session_application_station_request_v1",
+        "summary": "Stellungnahme anfordern",
+        "description": "Ein oder mehrere Ämter werden an einem Antrag beteiligt; sie arbeiten gleichzeitig. Ohne after_open sind sie sofort an der Reihe, mit after_open erst, wenn alle offenen Stationen erledigt sind. Die Ämter bekommen eine E-Mail, sobald sie an der Reihe sind. Ein eingegangener Antrag steht danach auf „In Prüfung“. Steuern darf, wer das Recht „Anträge bearbeiten“ hat oder dem federführenden Amt zugeordnet ist; Vertretungen im Umfang „Arbeitsvorrat“ zählen mit. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Antrags ergeben 409. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.application_station.request",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.application_station.request.v1"
               }
             }
           }
@@ -15412,6 +15905,83 @@
         ]
       }
     },
+    "/api/mandari/v1/session/{mandant}/befehle/session.processing_feedback.save/v1": {
+      "post": {
+        "operationId": "befehl_session_processing_feedback_save_v1",
+        "summary": "Rückmeldung zur Bearbeitung festlegen",
+        "description": "Legt fest, was Einreichende von der Bearbeitung ihrer Anträge und Anfragen sehen, bis die Verwaltung antwortet. Gilt sofort, auch für laufende Anträge. Die Antwort sehen sie immer; Personen, Fragen an die Ämter und interne Stellungnahmen nie. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.processing_feedback.save",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.processing_feedback.save.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
     "/api/mandari/v1/session/{mandant}/befehle/session.protocol.approve/v1": {
       "post": {
         "operationId": "befehl_session_protocol_approve_v1",
@@ -16987,7 +17557,7 @@
       "post": {
         "operationId": "befehl_session_reminder_settings_save_v1",
         "summary": "Erinnerungen einstellen",
-        "description": "Die Verwaltung stellt die Fristen-Erinnerungen ein (Ladungs-, Vorlagen- und Wiedervorlagefrist) und die Erinnerung an fehlende Rückmeldungen zur Ladung mit Anlass, Empfängerkreis und bis zu drei Zeitpunkten. Ohne rsvp_days bleiben die bisherigen Zeitpunkte. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "description": "Die Verwaltung stellt die Fristen-Erinnerungen ein (Ladungs-, Vorlagen-, Wiedervorlage- und Antwortfrist) und die Erinnerung an fehlende Rückmeldungen zur Ladung mit Anlass, Empfängerkreis und bis zu drei Zeitpunkten. Ohne rsvp_days bleiben die bisherigen Zeitpunkte. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
         "x-mandari-command": "session.reminder_settings.save",
         "security": [
           {
@@ -17167,6 +17737,160 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/befehl.session.resolution_number.assign.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.response_period.delete/v1": {
+      "post": {
+        "operationId": "befehl_session_response_period_delete_v1",
+        "summary": "Antwortfrist löschen",
+        "description": "Eine Antwortfrist wird gelöscht. Fristen laufender Anträge bleiben stehen. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.response_period.delete",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.response_period.delete.v1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/befehl.quittung"
+          },
+          "400": {
+            "$ref": "#/components/responses/befehl.fehler.400"
+          },
+          "401": {
+            "$ref": "#/components/responses/befehl.fehler.401"
+          },
+          "403": {
+            "$ref": "#/components/responses/befehl.fehler.403"
+          },
+          "404": {
+            "$ref": "#/components/responses/befehl.fehler.404"
+          },
+          "405": {
+            "$ref": "#/components/responses/befehl.fehler.405"
+          },
+          "409": {
+            "$ref": "#/components/responses/befehl.fehler.409"
+          },
+          "413": {
+            "$ref": "#/components/responses/befehl.fehler.413"
+          },
+          "415": {
+            "$ref": "#/components/responses/befehl.fehler.415"
+          },
+          "422": {
+            "$ref": "#/components/responses/befehl.fehler.422"
+          },
+          "429": {
+            "$ref": "#/components/responses/befehl.fehler.429"
+          },
+          "500": {
+            "$ref": "#/components/responses/befehl.fehler.500"
+          }
+        },
+        "tags": [
+          "Befehle"
+        ]
+      }
+    },
+    "/api/mandari/v1/session/{mandant}/befehle/session.response_period.save/v1": {
+      "post": {
+        "operationId": "befehl_session_response_period_save_v1",
+        "summary": "Antwortfrist festlegen",
+        "description": "Frist, in der die Verwaltung Anträge und Anfragen beantwortet, je Art und Typ des einreichenden Gremiums. Leere Angaben gelten für alle; es gilt die genaueste Regel, die Art vor dem Gremium. Eine Regel mit derselben Kombination wird ersetzt. Die Frist zählt ab dem Tag nach dem Eingang und gilt für neue Einreichungen; Fristen laufender Anträge bleiben. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.\n\nRechte und Mandant prüft der Eigentümer (apps.session) wie in der Oberfläche. Anmeldung: Access-Token im Namen einer Person mit einem der Scopes sitzung:schreiben; die eigene Oberfläche nutzt die Browser-Sitzung mit CSRF-Token (Header X-CSRFToken).",
+        "x-mandari-command": "session.response_period.save",
+        "security": [
+          {
+            "mandariBefehle": [
+              "sitzung:schreiben"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/befehl.mandant.session"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.idempotency-key"
+          },
+          {
+            "$ref": "#/components/parameters/befehl.correlation-id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/befehl.session.response_period.save.v1"
               }
             }
           }
@@ -42102,6 +42826,60 @@
         "x-mandari-command": "submission.submit"
       }
     },
+    "/api/v1/session/{tenant_slug}/applications/{application_id}/answer/": {
+      "get": {
+        "operationId": "apps_session_api_v1_endpoints_application_answer",
+        "summary": "Dokument der Antwort auf einen Antrag",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tenant_slug",
+            "schema": {
+              "title": "Tenant Slug",
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "in": "path",
+            "name": "application_id",
+            "schema": {
+              "format": "uuid",
+              "title": "Application Id",
+              "type": "string"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Dokument als Download",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        },
+        "description": "Dokument, mit dem die Verwaltung geantwortet hat (Issue #1769).\n\nFür das API-Token, mit dem der Antrag eingereicht wurde, wie beim Rückmeldestand, und für Personen mit dem Recht,\nAnträge zu sehen. Ohne Antwort oder ohne Dokument 404. Der Abruf steht im Prüfprotokoll.",
+        "tags": [
+          "Session-API v1"
+        ],
+        "security": [
+          {
+            "BearerOrSession": []
+          },
+          {
+            "mandariOidc": [
+              "session:lesen"
+            ]
+          }
+        ]
+      }
+    },
     "/api/v1/session/{tenant_slug}/applications/{application_id}/feedback/": {
       "get": {
         "operationId": "apps_session_api_v1_endpoints_application_feedback",
@@ -42139,7 +42917,7 @@
             }
           }
         },
-        "description": "Eingang, Vorlagennummer, Beratungsfolge und Beschluss eines eingereichten Antrags (Issue #316).\n\nNur mit dem API-Token, mit dem der Antrag eingereicht wurde, oder einem Token, das dieselbe\nOrganisation in mandari Work verbunden hat. Fremde Anträge sind nicht auffindbar (404). Es gelten\ndie Ö/NÖ-Regeln der OParl-Schnittstelle: Nicht-öffentliche Stationen erscheinen nur als\n„nicht-öffentlich beraten“.",
+        "description": "Eingang, Bearbeitung, Vorlagennummer, Beratungsfolge und Beschluss eines eingereichten Antrags (Issues #316, #1769).\n\nNur mit dem API-Token, mit dem der Antrag eingereicht wurde, oder einem Token, das dieselbe\nOrganisation in mandari Work verbunden hat. Fremde Anträge sind nicht auffindbar (404). Es gelten\ndie Ö/NÖ-Regeln der OParl-Schnittstelle: Nicht-öffentliche Stationen erscheinen nur als\n„nicht-öffentlich beraten“. ``processing`` zeigt die Bearbeitung in der Verwaltung so weit, wie sie es festgelegt\nhat; es nennt Ämter, nie Personen.",
         "tags": [
           "Session-API v1"
         ],
@@ -56731,6 +57509,17 @@
               }
             ],
             "description": "Nur aus einer öffentlichen, entscheidenden Beratung"
+          },
+          "processing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FeedbackProcessing"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Bearbeitung in der Verwaltung; fehlt, solange es dazu nichts zu zeigen gibt"
           }
         },
         "required": [
@@ -57177,6 +57966,59 @@
         "title": "EreignisseOut",
         "type": "object"
       },
+      "FeedbackAnswer": {
+        "properties": {
+          "answered_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answered On"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "document": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Dateiname des Dokuments; Inhalt unter „document_url“",
+            "title": "Document"
+          },
+          "document_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Dokument der Antwort, mit demselben Token abrufbar",
+            "title": "Document Url"
+          }
+        },
+        "title": "FeedbackAnswer",
+        "type": "object"
+      },
       "FeedbackDecision": {
         "properties": {
           "station": {
@@ -57242,6 +58084,79 @@
         "title": "FeedbackDecision",
         "type": "object"
       },
+      "FeedbackDepartmentStation": {
+        "description": "Beteiligtes Amt mit dem Stand seiner Stellungnahme (Issue #1769), ohne deren Inhalt.",
+        "properties": {
+          "key": {
+            "description": "Stabile Kennung der Station",
+            "title": "Key",
+            "type": "string"
+          },
+          "department": {
+            "title": "Department",
+            "type": "string"
+          },
+          "status": {
+            "description": "An der Reihe (active), kommt nach den Ämtern davor (waiting) oder abgegeben (given)",
+            "enum": [
+              "active",
+              "waiting",
+              "given"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "status_label": {
+            "title": "Status Label",
+            "type": "string"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "An der Reihe seit",
+            "title": "Since"
+          },
+          "completed_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed On"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ergebnis in einem Satz, für die Einreichenden bestimmt",
+            "title": "Result"
+          }
+        },
+        "required": [
+          "key",
+          "department",
+          "status",
+          "status_label"
+        ],
+        "title": "FeedbackDepartmentStation",
+        "type": "object"
+      },
       "FeedbackPaper": {
         "properties": {
           "converted": {
@@ -57278,6 +58193,183 @@
           "reference_label"
         ],
         "title": "FeedbackPaper",
+        "type": "object"
+      },
+      "FeedbackProcessing": {
+        "description": "Bearbeitung in der Verwaltung (Issue #1769), so weit die Verwaltung sie den Einreichenden zeigt.",
+        "properties": {
+          "lead_department": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Federführendes Amt",
+            "title": "Lead Department"
+          },
+          "assigned_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Federführung seit",
+            "title": "Assigned On"
+          },
+          "current": {
+            "description": "Ämter, bei denen der Antrag gerade liegt",
+            "items": {
+              "type": "string"
+            },
+            "title": "Current",
+            "type": "array"
+          },
+          "stations": {
+            "items": {
+              "$ref": "#/components/schemas/FeedbackDepartmentStation"
+            },
+            "title": "Stations",
+            "type": "array"
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FeedbackProgress"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Geltender Zwischenstand"
+          },
+          "response_due": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Antwortfrist",
+            "title": "Response Due"
+          },
+          "expected_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Voraussichtlicher Tag der Antwort",
+            "title": "Expected On"
+          },
+          "overdue": {
+            "description": "Antwortfrist verstrichen und noch keine Antwort",
+            "title": "Overdue",
+            "type": "boolean"
+          },
+          "answer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FeedbackAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Antwort der Verwaltung"
+          }
+        },
+        "required": [
+          "current",
+          "stations",
+          "overdue"
+        ],
+        "title": "FeedbackProcessing",
+        "type": "object"
+      },
+      "FeedbackProgress": {
+        "properties": {
+          "key": {
+            "description": "Stabile Kennung der Meldung",
+            "title": "Key",
+            "type": "string"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "waiting_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Wartegrund: department, external, site_visit, budget, legal, coordination oder other; weitere können dazukommen",
+            "title": "Waiting Reason"
+          },
+          "waiting_reason_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waiting Reason Label"
+          },
+          "department": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Amt, das den Zwischenstand gemeldet hat",
+            "title": "Department"
+          },
+          "reported_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reported On"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "title": "FeedbackProgress",
         "type": "object"
       },
       "FeedbackStation": {
@@ -64944,6 +66036,81 @@
           }
         ]
       },
+      "befehl.session.application.answer.v1": {
+        "title": "Antrag beantworten",
+        "description": "Die Verwaltung erteilt die Antwort auf einen Antrag oder eine Anfrage, als Text, als Dokument oder beides. Damit ist die Bearbeitung beendet: Der Status ist „Beantwortet“, offene Anforderungen und der Zwischenstand enden. Eine erteilte Antwort lässt sich mit demselben Befehl berichtigen; ein neues Dokument wird eine neue Fassung. Nicht möglich nach Umwandlung, Ablehnung oder Rücknahme (409). Steuern darf, wer das Recht „Anträge bearbeiten“ hat oder dem federführenden Amt zugeordnet ist; Vertretungen im Umfang „Arbeitsvorrat“ zählen mit. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Antrags ergeben 409. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "nichtoeffentlich",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "application"
+        ],
+        "properties": {
+          "application": {
+            "title": "Antrag",
+            "description": "Kennung des Antrags.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "text": {
+            "title": "Antwort",
+            "description": "Text der Antwort; die Einreichenden sehen ihn.",
+            "type": "string",
+            "maxLength": 50000,
+            "x-content": true
+          },
+          "answered_on": {
+            "title": "Datum der Antwort",
+            "description": "Tag der Antwort zwischen Eingang und heute; ohne Angabe heute.",
+            "type": "string",
+            "format": "date"
+          },
+          "upload": {
+            "title": "Datei",
+            "description": "Name, Größe in Bytes und SHA-256 (hexadezimal) der Datei. Die Datei selbst geht als Anlage des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data; ohne Datei 422. Geprüft werden Größe und Hash, Dateityp, Höchstgröße und Virenscan.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "size",
+              "sha256"
+            ],
+            "x-content": true,
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              "size": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            }
+          }
+        },
+        "examples": [
+          {
+            "application": "6a7b8c9d-0e1f-4a2b-9c3d-4e5f6a7b8c9d",
+            "text": "Die Beleuchtung wird im zweiten Quartal erneuert.",
+            "answered_on": "2027-02-24"
+          },
+          {
+            "application": "6a7b8c9d-0e1f-4a2b-9c3d-4e5f6a7b8c9d",
+            "upload": {
+              "name": "Antwort_A-2027-0012.pdf",
+              "size": 48213,
+              "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+            }
+          }
+        ]
+      },
       "befehl.session.application.convert.v1": {
         "title": "Antrag in eine Vorlage umwandeln",
         "description": "Die Verwaltung wandelt einen Antrag oder eine Anfrage in eine Vorlage um. Die Vorlage entsteht öffentlich im Entwurf und durchläuft Mitzeichnung, Prüfung und Freigabe; ihre Nummer vergibt der Nummernkreis. Sie übernimmt Begründung, Beschlussvorschlag und finanzielle Auswirkungen, die Anhänge des Antrags hängen nichtöffentlich an ihr. Der Antrag wechselt auf „In Vorlage umgewandelt“. Die Quittung nennt die Kennung der Vorlage; ein schon umgewandelter Antrag liefert seine Vorlage mit angelegt false. Abgelehnte und zurückgezogene Anträge werden nicht umgewandelt, und ohne Nummer aus dem Nummernkreis entsteht keine Vorlage (409). Ein federführendes Gremium, das es im Mandanten nicht gibt, ergibt 422 mit der Art unzulaessig. Rechte im Mandanten: Anträge bearbeiten und Vorlagen anlegen. Handler: apps.session.",
@@ -65010,7 +66177,7 @@
       },
       "befehl.session.application.process.v1": {
         "title": "Antrag bearbeiten",
-        "description": "Die Verwaltung bearbeitet einen eingereichten Antrag oder eine Anfrage: Status, zuständiges Gremium und interne Bearbeitungsnotizen. Nur die genannten Felder ändern sich; target_organization mit null hebt die Zuordnung auf. „In Vorlage umgewandelt“ setzt nur die Umwandlung (session.application.convert), und ein umgewandelter Antrag bleibt dabei, solange seine Vorlage besteht; sonst kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail. Mit dem Status „Eingegangen“ hält Session Eingangszeit und bearbeitende Person fest. Die einreichende Organisation erfährt Statuswechsel, nie die Bearbeitungsnotizen. Recht im Mandanten: Anträge bearbeiten. Handler: apps.session.",
+        "description": "Die Verwaltung bearbeitet einen eingereichten Antrag oder eine Anfrage: Status, zuständiges Gremium, federführendes Amt, Antwortfrist und interne Bearbeitungsnotizen. Nur die genannten Felder ändern sich; target_organization mit null hebt die Zuordnung auf. „In Vorlage umgewandelt“ setzt nur die Umwandlung (session.application.convert), und ein umgewandelter Antrag bleibt dabei, solange seine Vorlage besteht; „Beantwortet“ setzt nur die Antwort (session.application.answer); sonst kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail. Mit dem Status „Eingegangen“ hält Session Eingangszeit und bearbeitende Person fest; ein federführendes Amt nimmt einen eingereichten Antrag zugleich an und bekommt eine E-Mail. Die einreichende Organisation erfährt Statuswechsel, nie die Bearbeitungsnotizen. Recht im Mandanten: Anträge bearbeiten. Handler: apps.session.",
         "x-kind": "command",
         "x-owner": "apps.session",
         "x-visibility": "nichtoeffentlich",
@@ -65028,7 +66195,7 @@
           },
           "status": {
             "title": "Status",
-            "description": "Bearbeitungsstand: submitted (eingereicht), received (eingegangen), in_review (in Prüfung), accepted (angenommen), rejected (abgelehnt), converted (in Vorlage umgewandelt, nur durch die Umwandlung) oder withdrawn (zurückgezogen).",
+            "description": "Bearbeitungsstand: submitted (eingereicht), received (eingegangen), in_review (in Prüfung), accepted (angenommen), rejected (abgelehnt), converted (in Vorlage umgewandelt, nur durch die Umwandlung), answered (beantwortet, nur durch die Antwort) oder withdrawn (zurückgezogen).",
             "type": "string",
             "enum": [
               "submitted",
@@ -65037,6 +66204,7 @@
               "accepted",
               "rejected",
               "converted",
+              "answered",
               "withdrawn"
             ]
           },
@@ -65055,6 +66223,42 @@
             "type": "string",
             "maxLength": 20000,
             "x-content": true
+          },
+          "lead_department": {
+            "title": "Federführendes Amt",
+            "description": "Kennung eines aktiven Amts des Mandanten; null hebt die Federführung auf.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "origin_organization": {
+            "title": "Einreichendes Gremium",
+            "description": "Kennung des Gremiums, von dem der Antrag kommt (etwa ein Ortsrat); null hebt die Angabe auf. Eine Antwortfrist aus einer Regel richtet sich danach neu.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "response_due": {
+            "title": "Antwortfrist",
+            "description": "Abweichende Antwortfrist für diesen Antrag; null setzt die Frist nach den Regeln des Mandanten.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "expected_on": {
+            "title": "Voraussichtliche Antwort",
+            "description": "Voraussichtlicher Tag der Antwort, frühestens heute; null nimmt ihn zurück.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
           }
         },
         "examples": [
@@ -65071,6 +66275,236 @@
           {
             "application": "6a7b8c9d-0e1f-4a2b-9c3d-4e5f6a7b8c9d",
             "target_organization": null
+          },
+          {
+            "application": "6a7b8c9d-0e1f-4a2b-9c3d-4e5f6a7b8c9d",
+            "lead_department": "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e",
+            "response_due": "2027-03-10"
+          }
+        ]
+      },
+      "befehl.session.application_progress.delete.v1": {
+        "title": "Zwischenstand zurücknehmen",
+        "description": "Eine Meldung zum Bearbeitungsstand wird gelöscht, etwa wenn sie versehentlich Internes nennt. War sie die geltende, gilt wieder die davor. Steuern darf, wer das Recht „Anträge bearbeiten“ hat oder dem federführenden Amt zugeordnet ist; Vertretungen im Umfang „Arbeitsvorrat“ zählen mit. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "nichtoeffentlich",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "progress"
+        ],
+        "properties": {
+          "progress": {
+            "title": "Zwischenstand",
+            "description": "Kennung der Meldung (aus der Quittung von session.application_progress.report).",
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "examples": [
+          {
+            "progress": "3d4e5f6a-7b8c-4d9e-8f1a-2b3c4d5e6f7a"
+          }
+        ]
+      },
+      "befehl.session.application_progress.report.v1": {
+        "title": "Zwischenstand melden",
+        "description": "Zwischenstand eines Antrags für die Einreichenden: eine kurze Meldung und der Grund, warum der Vorgang wartet. Die jüngste Meldung gilt, frühere bleiben im Verlauf. Melden darf, wer den Vorgang steuert, und jedes Amt, das gerade an der Reihe ist; den voraussichtlichen Termin setzt nur, wer steuert. Steuern darf, wer das Recht „Anträge bearbeiten“ hat oder dem federführenden Amt zugeordnet ist; Vertretungen im Umfang „Arbeitsvorrat“ zählen mit. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Antrags ergeben 409. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "nichtoeffentlich",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "application"
+        ],
+        "properties": {
+          "application": {
+            "title": "Antrag",
+            "description": "Kennung des Antrags.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "message": {
+            "title": "Zwischenstand",
+            "description": "Was gerade geklärt wird und wie es weitergeht. Die Einreichenden dürfen den Text sehen; keine Namen von Beschäftigten.",
+            "type": "string",
+            "maxLength": 2000,
+            "x-content": true
+          },
+          "waiting_reason": {
+            "title": "Wartegrund",
+            "description": "Warum der Vorgang wartet: Beteiligung eines weiteren Amts (department), Antwort einer externen Stelle (external), Prüfung vor Ort (site_visit), Haushalt und Finanzierung (budget), Rechtsprüfung (legal), Abstimmung im Dezernat (coordination) oder Sonstiges (other).",
+            "type": "string",
+            "enum": [
+              "department",
+              "external",
+              "site_visit",
+              "budget",
+              "legal",
+              "coordination",
+              "other"
+            ]
+          },
+          "expected_on": {
+            "title": "Voraussichtliche Antwort",
+            "description": "Voraussichtlicher Tag der Antwort, frühestens heute; null nimmt ihn zurück. Ohne Angabe bleibt er, wie er ist.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          }
+        },
+        "examples": [
+          {
+            "application": "6a7b8c9d-0e1f-4a2b-9c3d-4e5f6a7b8c9d",
+            "message": "Das Tiefbauamt prüft die Verkehrszählung aus dem Herbst.",
+            "waiting_reason": "site_visit",
+            "expected_on": "2027-03-05"
+          },
+          {
+            "application": "6a7b8c9d-0e1f-4a2b-9c3d-4e5f6a7b8c9d",
+            "expected_on": null
+          }
+        ]
+      },
+      "befehl.session.application_station.cancel.v1": {
+        "title": "Anforderung zurückziehen",
+        "description": "Eine offene Anforderung einer Stellungnahme wird zurückgezogen; danach ist die nächste Station an der Reihe. Steuern darf, wer das Recht „Anträge bearbeiten“ hat oder dem federführenden Amt zugeordnet ist; Vertretungen im Umfang „Arbeitsvorrat“ zählen mit. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Antrags ergeben 409. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "nichtoeffentlich",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "station"
+        ],
+        "properties": {
+          "station": {
+            "title": "Station",
+            "description": "Kennung der offenen Station.",
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "examples": [
+          {
+            "station": "3d4e5f6a-7b8c-4d9e-8f1a-2b3c4d5e6f7a"
+          }
+        ]
+      },
+      "befehl.session.application_station.complete.v1": {
+        "title": "Stellungnahme abgeben",
+        "description": "Ein beteiligtes Amt gibt seine Stellungnahme ab: opinion ist intern, result ist der Satz, den die Einreichenden sehen dürfen. Danach ist die nächste Station an der Reihe. Zuständig ist, wer dem Amt der Station zugeordnet ist (auch in Vertretung), dazu wer den Vorgang steuert. Steuern darf, wer das Recht „Anträge bearbeiten“ hat oder dem federführenden Amt zugeordnet ist; Vertretungen im Umfang „Arbeitsvorrat“ zählen mit. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Antrags ergeben 409. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "nichtoeffentlich",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "station"
+        ],
+        "properties": {
+          "station": {
+            "title": "Station",
+            "description": "Kennung der Station (aus der Quittung von session.application_station.request).",
+            "type": "string",
+            "format": "uuid"
+          },
+          "opinion": {
+            "title": "Stellungnahme (intern)",
+            "description": "Nur für die Verwaltung; die einreichende Organisation sieht sie nie.",
+            "type": "string",
+            "maxLength": 20000,
+            "x-content": true
+          },
+          "result": {
+            "title": "Ergebnis für die Einreichenden",
+            "description": "Kurzes Ergebnis, das die Einreichenden sehen dürfen, ohne Namen von Beschäftigten.",
+            "type": "string",
+            "maxLength": 1000,
+            "x-content": true
+          }
+        },
+        "examples": [
+          {
+            "station": "3d4e5f6a-7b8c-4d9e-8f1a-2b3c4d5e6f7a",
+            "opinion": "Mittel stehen im Produkt 541 bereit, Deckung über die Unterhaltung.",
+            "result": "Die Finanzierung ist im laufenden Haushalt möglich."
+          }
+        ]
+      },
+      "befehl.session.application_station.request.v1": {
+        "title": "Stellungnahme anfordern",
+        "description": "Ein oder mehrere Ämter werden an einem Antrag beteiligt; sie arbeiten gleichzeitig. Ohne after_open sind sie sofort an der Reihe, mit after_open erst, wenn alle offenen Stationen erledigt sind. Die Ämter bekommen eine E-Mail, sobald sie an der Reihe sind. Ein eingegangener Antrag steht danach auf „In Prüfung“. Steuern darf, wer das Recht „Anträge bearbeiten“ hat oder dem federführenden Amt zugeordnet ist; Vertretungen im Umfang „Arbeitsvorrat“ zählen mit. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Antrags ergeben 409. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "nichtoeffentlich",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "application",
+          "departments"
+        ],
+        "properties": {
+          "application": {
+            "title": "Antrag",
+            "description": "Kennung des Antrags.",
+            "type": "string",
+            "format": "uuid"
+          },
+          "departments": {
+            "title": "Ämter",
+            "description": "Kennungen aktiver Ämter des Mandanten, nicht das federführende.",
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 20,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "after_open": {
+            "title": "Nach den offenen Stationen",
+            "description": "Die Ämter warten, bis alle offenen Stationen erledigt sind.",
+            "type": "boolean"
+          },
+          "question": {
+            "title": "Frage an das Amt",
+            "description": "Interne Frage oder Auftrag; die einreichende Organisation sieht sie nie.",
+            "type": "string",
+            "maxLength": 5000,
+            "x-content": true
+          },
+          "due_on": {
+            "title": "Stellungnahme bis",
+            "description": "Interne Frist, frühestens heute.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          }
+        },
+        "examples": [
+          {
+            "application": "6a7b8c9d-0e1f-4a2b-9c3d-4e5f6a7b8c9d",
+            "departments": [
+              "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e",
+              "2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f"
+            ],
+            "question": "Reichen die Haushaltsmittel im laufenden Jahr?",
+            "due_on": "2027-02-12"
+          },
+          {
+            "application": "6a7b8c9d-0e1f-4a2b-9c3d-4e5f6a7b8c9d",
+            "departments": [
+              "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e"
+            ],
+            "after_open": true
           }
         ]
       },
@@ -73563,6 +74997,35 @@
           }
         ]
       },
+      "befehl.session.processing_feedback.save.v1": {
+        "title": "Rückmeldung zur Bearbeitung festlegen",
+        "description": "Legt fest, was Einreichende von der Bearbeitung ihrer Anträge und Anfragen sehen, bis die Verwaltung antwortet. Gilt sofort, auch für laufende Anträge. Die Antwort sehen sie immer; Personen, Fragen an die Ämter und interne Stellungnahmen nie. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "scope"
+        ],
+        "properties": {
+          "scope": {
+            "title": "Umfang",
+            "description": "Beteiligte Ämter, Zwischenstand und Termine (full), Zwischenstand und Termine ohne Ämter (progress) oder nur der Status (status).",
+            "type": "string",
+            "enum": [
+              "full",
+              "progress",
+              "status"
+            ]
+          }
+        },
+        "examples": [
+          {
+            "scope": "progress"
+          }
+        ]
+      },
       "befehl.session.protocol.approve.v1": {
         "title": "Niederschrift genehmigen",
         "description": "Eine Niederschrift in der Prüfung wird genehmigt, mit Genehmigungsvermerk und TOP bzw. Folgesitzung, in der sie genehmigt wurde. Danach sind Ergebnisse, Stimmen und Texte schreibgeschützt. Mandanten ohne Genehmigungsschritt veröffentlichen direkt. Mit Vier-Augen-Prinzip genehmigt nicht, wer die Niederschrift erstellt oder zuletzt bearbeitet hat. Recht im Mandanten: Niederschriften genehmigen, für nichtöffentliche Sitzungen dazu nichtöffentliche Sitzungen sehen. Handler: apps.session.",
@@ -74591,7 +76054,7 @@
       },
       "befehl.session.reminder_settings.save.v1": {
         "title": "Erinnerungen einstellen",
-        "description": "Die Verwaltung stellt die Fristen-Erinnerungen ein (Ladungs-, Vorlagen- und Wiedervorlagefrist) und die Erinnerung an fehlende Rückmeldungen zur Ladung mit Anlass, Empfängerkreis und bis zu drei Zeitpunkten. Ohne rsvp_days bleiben die bisherigen Zeitpunkte. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+        "description": "Die Verwaltung stellt die Fristen-Erinnerungen ein (Ladungs-, Vorlagen-, Wiedervorlage- und Antwortfrist) und die Erinnerung an fehlende Rückmeldungen zur Ladung mit Anlass, Empfängerkreis und bis zu drei Zeitpunkten. Ohne rsvp_days bleiben die bisherigen Zeitpunkte. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
         "x-kind": "command",
         "x-owner": "apps.session",
         "x-visibility": "intern",
@@ -74682,6 +76145,18 @@
               "minimum": 0,
               "maximum": 60
             }
+          },
+          "application_enabled": {
+            "title": "Erinnerung zur Antwortfrist",
+            "description": "Erinnerung zur Antwortfrist von Anträgen und zu Stellungnahmen eingeschaltet; ohne Angabe wie bisher.",
+            "type": "boolean"
+          },
+          "application_days_before": {
+            "title": "Vorlauf zur Antwortfrist",
+            "description": "Tage vor der Frist, an denen zu Anträgen und Stellungnahmen erinnert wird (0 bis 60).",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 60
           }
         },
         "examples": [
@@ -74787,6 +76262,114 @@
         "examples": [
           {
             "meeting": "3f6c2b1a-8d4e-4c7f-9a2b-5e1d0c3b7a9f"
+          }
+        ]
+      },
+      "befehl.session.response_period.delete.v1": {
+        "title": "Antwortfrist löschen",
+        "description": "Eine Antwortfrist wird gelöscht. Fristen laufender Anträge bleiben stehen. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "period"
+        ],
+        "properties": {
+          "period": {
+            "title": "Antwortfrist",
+            "description": "Kennung der Antwortfrist.",
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "examples": [
+          {
+            "period": "3d4e5f6a-7b8c-4d9e-8f1a-2b3c4d5e6f7a"
+          }
+        ]
+      },
+      "befehl.session.response_period.save.v1": {
+        "title": "Antwortfrist festlegen",
+        "description": "Frist, in der die Verwaltung Anträge und Anfragen beantwortet, je Art und Typ des einreichenden Gremiums. Leere Angaben gelten für alle; es gilt die genaueste Regel, die Art vor dem Gremium. Eine Regel mit derselben Kombination wird ersetzt. Die Frist zählt ab dem Tag nach dem Eingang und gilt für neue Einreichungen; Fristen laufender Anträge bleiben. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+        "x-kind": "command",
+        "x-owner": "apps.session",
+        "x-visibility": "intern",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "amount",
+          "unit"
+        ],
+        "properties": {
+          "application_type": {
+            "title": "Art des Antrags",
+            "description": "Antrag (motion), Anfrage (inquiry), Resolution, Dringlichkeitsantrag (urgent), Änderungsantrag (amendment) oder Sonstiges (other); leer für alle.",
+            "type": "string",
+            "enum": [
+              "",
+              "motion",
+              "inquiry",
+              "resolution",
+              "urgent",
+              "amendment",
+              "other"
+            ]
+          },
+          "organization_type": {
+            "title": "Einreichendes Gremium",
+            "description": "Typ des einreichenden Gremiums, etwa Ortsrat (local_council) oder Fraktion (faction); leer für alle.",
+            "type": "string",
+            "enum": [
+              "",
+              "committee",
+              "council",
+              "local_council",
+              "faction",
+              "group",
+              "advisory",
+              "youth_council",
+              "commission",
+              "other"
+            ]
+          },
+          "amount": {
+            "title": "Frist",
+            "description": "Anzahl der Tage, Wochen oder Monate.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 365
+          },
+          "unit": {
+            "title": "Einheit",
+            "description": "Tage (days), Wochen (weeks) oder Monate (months).",
+            "type": "string",
+            "enum": [
+              "days",
+              "weeks",
+              "months"
+            ]
+          },
+          "source": {
+            "title": "Rechtsgrundlage",
+            "description": "Woraus die Frist folgt, etwa der Paragraf der Geschäftsordnung.",
+            "type": "string",
+            "maxLength": 200,
+            "x-content": true
+          }
+        },
+        "examples": [
+          {
+            "application_type": "inquiry",
+            "organization_type": "local_council",
+            "amount": 6,
+            "unit": "weeks",
+            "source": "§ 14 Abs. 2 Geschäftsordnung"
+          },
+          {
+            "amount": 3,
+            "unit": "months"
           }
         ]
       },
