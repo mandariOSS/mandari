@@ -20,6 +20,7 @@ from typing import Any
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth.forms import UserChangeForm, UserCreationForm
+from django.utils import timezone
 from unfold.admin import ModelAdmin
 
 from apps.common.admin_mixins import (
@@ -214,7 +215,7 @@ class UserAdmin(BestaetigungAdminMixin, GeheimtextNichtSortierbarMixin, BaseUser
     def last_login_info(self, obj):
         """Zeigt nur ob und wann letzter Login war (nicht wo/wie)."""
         if obj.last_login:
-            return obj.last_login.strftime("%d.%m.%Y %H:%M")
+            return timezone.localtime(obj.last_login).strftime("%d.%m.%Y %H:%M")
         return "Noch nie eingeloggt"
 
     last_login_info.short_description = "Letzter Login"

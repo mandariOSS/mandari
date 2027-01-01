@@ -97,7 +97,7 @@ class DashboardView(WorkViewMixin, TemplateView):
         from hub.ris import selectors as ris
 
         now = timezone.now()
-        today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        today_start = timezone.localtime(now).replace(hour=0, minute=0, second=0, microsecond=0)
         meetings = []
 
         # Faction meetings (not completed/cancelled, starting from today), nur sichtbare (Issue #1239).

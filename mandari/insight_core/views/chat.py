@@ -137,7 +137,7 @@ def _check_rate_limit(request) -> tuple[bool, dict]:
         (is_allowed, info_dict) where info_dict has remaining_today, remaining_week, resets_at
     """
     now = timezone.now()
-    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    today_start = timezone.localtime(now).replace(hour=0, minute=0, second=0, microsecond=0)
     week_start = today_start - timedelta(days=today_start.weekday())
     tomorrow = today_start + timedelta(days=1)
 

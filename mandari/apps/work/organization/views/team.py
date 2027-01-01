@@ -44,7 +44,7 @@ class TeamDirectoryView(WorkViewMixin, TemplateView):
 
         search_query = self.request.GET.get("q", "").strip()
         members = selectors.team_members(self.organization, search_query)
-        absence_map = selectors.current_absences_by_member(self.organization, timezone.now().date())
+        absence_map = selectors.current_absences_by_member(self.organization, timezone.localdate())
 
         member_list = list(members)
         for member in member_list:
@@ -73,7 +73,7 @@ class TeamMemberProfileView(WorkViewMixin, TemplateView):
         context["roles"] = member.roles.all()
         context["committees"] = member.oparl_committees.all()
         context["joined_at"] = member.joined_at
-        context["current_absence"] = selectors.current_absence_for(self.organization, member, timezone.now().date())
+        context["current_absence"] = selectors.current_absence_for(self.organization, member, timezone.localdate())
         # Sichtbarkeit / Kontakt aus User.settings
         context.update(selectors.profile_settings(member.user))
         return context

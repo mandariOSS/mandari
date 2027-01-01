@@ -52,8 +52,8 @@ def _active_filter(today: date) -> Q:
 
 
 def _start_of_today(now: datetime) -> datetime:
-    """Sitzungen gelten erst ab Mitternacht als vergangen, nicht ab Sitzungsbeginn."""
-    return now.replace(hour=0, minute=0, second=0, microsecond=0)
+    """Sitzungen gelten erst ab Mitternacht (Ortszeit) als vergangen, nicht ab Sitzungsbeginn."""
+    return timezone.localtime(now).replace(hour=0, minute=0, second=0, microsecond=0)
 
 
 # ---------------------------------------------------------------------------
@@ -64,7 +64,7 @@ def _start_of_today(now: datetime) -> datetime:
 def overview_stats(bodies: Bodies) -> dict[str, int]:
     """Kennzahlen der Übersichtsseite (Vorgänge, Sitzungen, Gremien, Personen)."""
     now = timezone.now()
-    today = now.date()
+    today = timezone.localdate(now)
     organizations = organizations_in_bodies(bodies)
     papers = papers_in_bodies(bodies)
     meetings = meetings_in_bodies(bodies)
@@ -204,7 +204,7 @@ def filter_organizations(
     if search:
         organizations = organizations.filter(Q(name__icontains=search) | Q(short_name__icontains=search))
     if active_only:
-        organizations = organizations.filter(_active_filter(timezone.now().date()), _has_any_meeting())
+        organizations = organizations.filter(_active_filter(timezone.localdate()), _has_any_meeting())
     return organizations
 
 
@@ -222,7 +222,7 @@ def organization_tab_counts(bodies: Bodies) -> dict[str, int]:
     """Zähler der Tabs "aktiv" und "alle" (ohne Suchfilter)."""
     all_orgs = organizations_in_bodies(bodies)
     return {
-        "active_count": all_orgs.filter(_active_filter(timezone.now().date()), _has_any_meeting()).count(),
+        "active_count": all_orgs.filter(_active_filter(timezone.localdate()), _has_any_meeting()).count(),
         "all_count": all_orgs.count(),
     }
 
@@ -232,7 +232,7 @@ def organization_members(organization: OParlOrganization) -> dict[str, QuerySet[
     Aktive und ehemalige Mitglieder eines Gremiums, ohne zurückgenommene Mitgliedschaften und Personen. Genannt
     wird nur, wer derzeit ein Amt hat (Issue #1560): Ausgeschiedene ohne anderes Amt erscheinen nicht mehr.
     """
-    today = timezone.now().date()
+    today = timezone.localdate()
     memberships = mitgliedschaften_oeffentlicher(
         organization.memberships.exclude(withdrawn_q()).exclude(withdrawn_q("person"))
     ).select_related("person")
@@ -286,7 +286,7 @@ def persons_queryset(bodies: Bodies, *, search: str = "") -> QuerySet[OParlPerso
             ris.memberships_of_each_person()
             .filter(organization__in=rat_orgs)
             .exclude(withdrawn_q())
-            .filter(_active_filter(timezone.now().date()))
+            .filter(_active_filter(timezone.localdate()))
             .values("role")[:1]
         )
         persons = persons.annotate(council_role=council_role)
@@ -303,7 +303,7 @@ def persons_queryset(bodies: Bodies, *, search: str = "") -> QuerySet[OParlPerso
 
 def person_memberships(person: OParlPerson) -> dict[str, QuerySet[OParlMembership]]:
     """Aktive und ehemalige Mitgliedschaften einer Person, ohne zurückgenommene Mitgliedschaften und Gremien."""
-    today = timezone.now().date()
+    today = timezone.localdate()
     memberships = (
         person.memberships.exclude(withdrawn_q()).exclude(withdrawn_q("organization")).select_related("organization")
     )

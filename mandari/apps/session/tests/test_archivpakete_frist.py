@@ -152,7 +152,7 @@ class TestGeloeschteMandanten:
 class TestSessionMandant:
     def test_loeschlauf_loescht_abgelaufene_pakete_und_protokolliert(self, archiv: Path) -> None:
         tenant = _tenant(archive_years=2)
-        heute = timezone.now()
+        heute = timezone.localtime()
         alt = _paket(archiv, _ordner(tenant), f"{heute.year - 3}0101-000000")
         jung = _paket(archiv, _ordner(tenant), f"{heute.year - 1}0101-000000")
 

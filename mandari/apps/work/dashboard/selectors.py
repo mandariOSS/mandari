@@ -207,7 +207,7 @@ def neu_in_gremien(
     deren Sitzungen, sonst alle Sitzungen der Kommunen der Organisation.
     """
     jetzt = timezone.now()
-    beginn = jetzt.replace(hour=0, minute=0, second=0, microsecond=0)
+    beginn = timezone.localtime(jetzt).replace(hour=0, minute=0, second=0, microsecond=0)
     if committee_ids:
         sitzungen = ris.meetings_of_organizations(
             committee_ids, starts_from=beginn, starts_until=jetzt + NEU_ZEITRAUM, include_cancelled=False

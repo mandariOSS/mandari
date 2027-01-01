@@ -462,7 +462,7 @@ class TestNummerierteDateien:
         # Stadtseite 1.0 vor Listen 0.8 vor aktuellen Einträgen 0.6; was über ein Jahr zurückliegt, 0.3 (yearly).
         # 500 Tage: älter als ein Jahr, aber jünger als zwei, sonst fiele der Vorgang ohne Text ganz heraus (#1145)
         alt = stadt["vorgaenge"][0]
-        OParlPaper.objects.filter(pk=alt.pk).update(date=timezone.now().date() - timedelta(days=500))
+        OParlPaper.objects.filter(pk=alt.pk).update(date=timezone.localdate() - timedelta(days=500))
         angaben = {
             url.findtext("s:loc", "", NS): (url.findtext("s:changefreq", "", NS), url.findtext("s:priority", "", NS))
             for n in (1, 2, 3)

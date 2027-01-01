@@ -1031,7 +1031,7 @@ def apply_committee_suggestions(organization: Organization, member: Membership) 
     bodies = selectors.organization_bodies(organization)
     if not bodies.exists() or not member.oparl_person:
         raise ServiceError("Keine RIS-Person verknüpft oder keine Kommune zugeordnet.")
-    suggested = selectors.suggested_committees(member.oparl_person, bodies, timezone.now().date())
+    suggested = selectors.suggested_committees(member.oparl_person, bodies, timezone.localdate())
     member.oparl_committees.set(suggested)
     return len(suggested)
 

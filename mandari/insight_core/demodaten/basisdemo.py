@@ -78,7 +78,7 @@ def musterstadt_anlegen(aufbautag: date, zaehlen: Zaehlen) -> Musterstadt:
     Sitzungen liegen relativ zu ``aufbautag``, immer an einem Werktag um 17 Uhr Ortszeit (``termin_am_sitzungstag``).
     """
     now = timezone.now()
-    today = now.date()
+    today = timezone.localdate(now)
 
     source, _ = OParlSource.objects.update_or_create(
         url=DEMO_SOURCE_URL,

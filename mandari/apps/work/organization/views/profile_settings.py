@@ -111,7 +111,7 @@ class ProfileAbsenceView(WorkViewMixin, TemplateView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["active_tab"] = "absence"
-        context.update(selectors.absence_context(self.organization, self.membership, timezone.now().date()))
+        context.update(selectors.absence_context(self.organization, self.membership, timezone.localdate()))
         context["available_deputies"] = sortiert(
             selectors.available_deputies(self.organization, self.membership), "user__first_name", "user__last_name"
         )

@@ -84,7 +84,7 @@ class QuestionPortalView(ActiveBodyRequiredMixin, ListView):
 
         if get.get("fraktion", ""):
             faction = uuid_param(get.get("fraktion"))
-            today = timezone.now().date()
+            today = timezone.localdate()
             qs = (
                 qs.filter(
                     personen_liste.bestehende_mitgliedschaft(

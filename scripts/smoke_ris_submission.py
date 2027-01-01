@@ -253,7 +253,7 @@ resp = c_admin.post(
         "justification": "Die Hauptstraße ist der gefährlichste Abschnitt im Stadtgebiet.",
         "financial_impact": "Planungskosten ca. 80.000 Euro.",
         "co_signers": "Max Mustermann",
-        "deadline": (timezone.now() + timedelta(days=40)).date().isoformat(),
+        "deadline": (timezone.localdate() + timedelta(days=40)).isoformat(),
         "confirm": "on",
     },
     follow=True,
@@ -264,7 +264,7 @@ check(
     "Antrag bei der Verwaltung angelegt",
     app is not None and app.submitting_organization == org and app.target_organization == committee,
 )
-check("Eingangsnummer vergeben", app is not None and app.reference.startswith(f"A/{timezone.now().year}/"))
+check("Eingangsnummer vergeben", app is not None and app.reference.startswith(f"A/{timezone.localdate().year}/"))
 check(
     "Absender aus Konto übernommen",
     app is not None and app.submitter_email == u_admin.email and "Vera" in app.submitter_name,

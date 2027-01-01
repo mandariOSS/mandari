@@ -1408,6 +1408,10 @@ def dokumente_suchen(item: FactionAgendaItem, membership: Membership, text: str)
         # Der Titel ist verschlüsselt (#1695): im Speicher suchen, nur bis zur Zahl der angezeigten Treffer
         qs = qs.filter(pk__in=treffer_im_speicher(qs, text, "title", grenze=SUCHE_TREFFER))
     return [
-        {"id": str(m.pk), "titel": m.title or "Dokument", "datum": m.updated_at.strftime("%d.%m.%Y")}
+        {
+            "id": str(m.pk),
+            "titel": m.title or "Dokument",
+            "datum": timezone.localtime(m.updated_at).strftime("%d.%m.%Y"),
+        }
         for m in qs[:SUCHE_TREFFER]
     ]

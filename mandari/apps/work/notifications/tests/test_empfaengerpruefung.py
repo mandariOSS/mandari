@@ -85,7 +85,7 @@ def unterlage(org: Any, autorin: Any) -> Motion:
 
 
 def _abwesenheit(org: Any, abwesend: Any, vertretung: Any) -> MemberAbsence:
-    heute = timezone.now().date()
+    heute = timezone.localdate()
     return MemberAbsence.objects.create(
         organization=org,
         membership=abwesend,

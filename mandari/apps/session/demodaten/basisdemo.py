@@ -78,7 +78,7 @@ def musterstadt_anlegen(
     ``work_org`` die Musterfraktion, ``konten`` die Demo-Konten je Schlüssel aus ``DEMO_SESSION_ROLE_BY_USER``.
     """
     now = timezone.now()
-    today = now.date()
+    today = timezone.localdate(now)
 
     tenant, _ = SessionTenant.objects.update_or_create(
         slug=DEMO_SESSION_SLUG,

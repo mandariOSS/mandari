@@ -46,7 +46,7 @@ def musterfraktion_inhalte(
     sind Objekte der Musterstadt im RIS.
     """
     now = timezone.now()
-    today = now.date()
+    today = timezone.localdate(now)
 
     # --- Ordner + Gast-Freigabe -----------------------------------
     folder, _ = aktualisieren_oder_anlegen(

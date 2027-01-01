@@ -9,6 +9,7 @@ from django.db.models import Q
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import render
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.cache import patch_vary_headers
 from django.utils.http import urlencode
 from django.views.decorators.http import require_GET
@@ -65,7 +66,6 @@ class SearchView(TemplateView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         from django.conf import settings
-        from django.utils import timezone
 
         from ..seo import get_page_seo
         from ..services.search_page import build_context
@@ -315,7 +315,7 @@ def search_results(request: HttpRequest) -> HttpResponse:
                 {
                     "type": "meeting",
                     "title": meeting.bezeichnung(),
-                    "subtitle": meeting.start.strftime("%d.%m.%Y") if meeting.start else None,
+                    "subtitle": timezone.localtime(meeting.start).strftime("%d.%m.%Y") if meeting.start else None,
                     "url": f"/insight/termine/{meeting.id}/",
                 }
             )

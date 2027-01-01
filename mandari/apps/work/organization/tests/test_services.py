@@ -526,7 +526,7 @@ def test_absence_flow_notifies_deputy(org: Any, member: Any, editor: Any) -> Non
     with pytest.raises(ServiceError, match="Enddatum"):
         services.create_absence(org, member, services.AbsenceInput(start_date="2026-02-02", end_date="2026-02-01"))
 
-    today = timezone.now().date()
+    today = timezone.localdate()
     absence = services.create_absence(
         org,
         member,
@@ -556,7 +556,7 @@ def test_absence_flow_notifies_deputy(org: Any, member: Any, editor: Any) -> Non
 def test_absence_with_unavailable_deputy_is_rejected(org: Any, member: Any, editor: Any) -> None:
     """Steht die gewählte Vertretung nicht mehr zur Wahl (hier: nur noch Gastzugang), wird nichts gespeichert."""
     Membership.objects.filter(pk=editor.pk).update(is_guest=True)
-    today = timezone.now().date().isoformat()
+    today = timezone.localdate().isoformat()
 
     with pytest.raises(ServiceError, match="Stellvertretung"):
         services.create_absence(

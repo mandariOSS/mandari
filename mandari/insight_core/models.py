@@ -832,7 +832,7 @@ class OParlOrganization(SourceDeletionModel):
         if self.end_date is None:
             return True
         end = self.end_date.date() if isinstance(self.end_date, datetime) else self.end_date
-        return end >= timezone.now().date()
+        return end >= timezone.localdate()
 
 
 class OParlPerson(SourceDeletionModel):
@@ -1769,7 +1769,7 @@ class OParlMembership(SourceDeletionModel):
         if self.end_date is None:
             return True
         end = self.end_date.date() if isinstance(self.end_date, datetime) else self.end_date
-        return end >= timezone.now().date()
+        return end >= timezone.localdate()
 
 
 class OParlLocation(SourceDeletionModel):
@@ -1912,7 +1912,7 @@ class OParlLegislativeTerm(SourceDeletionModel):
 
         from django.utils import timezone
 
-        today = timezone.now().date()
+        today = timezone.localdate()
         start = self.start_date
         end = self.end_date
         if start and isinstance(start, datetime):
@@ -3000,7 +3000,9 @@ class ContactRequest(models.Model):
         ordering = ["-created_at"]
 
     def __str__(self):
-        return f"{self.name} - {self.get_subject_display()} ({self.created_at.strftime('%d.%m.%Y')})"
+        return (
+            f"{self.name} - {self.get_subject_display()} ({timezone.localtime(self.created_at).strftime('%d.%m.%Y')})"
+        )
 
 
 # =============================================================================

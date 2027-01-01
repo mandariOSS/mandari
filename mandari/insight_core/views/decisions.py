@@ -296,7 +296,7 @@ class DecisionTrackingView(ActiveBodyRequiredMixin, TemplateView):
                 ),
                 "years": sorted(
                     {
-                        d.year
+                        timezone.localtime(d).year
                         for d in decision_tracking.public_decisions(body).values_list("meeting__start", flat=True)
                         if d
                     },

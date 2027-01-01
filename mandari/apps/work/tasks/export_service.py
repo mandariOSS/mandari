@@ -196,7 +196,7 @@ def export_tasks(
     if export_format not in EXPORT_FORMATS:
         raise UnknownExportFormatError(export_format)
     tasks = selectors.export_queryset(organization, membership)
-    filename = f"aufgaben-{organization.slug}-{timezone.now().strftime('%Y%m%d')}.{export_format}"
+    filename = f"aufgaben-{organization.slug}-{timezone.localdate().strftime('%Y%m%d')}.{export_format}"
     content: str | bytes
     if export_format == "csv":
         content, content_type = render_csv(tasks)
