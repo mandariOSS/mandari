@@ -303,10 +303,12 @@ jobs:
         run: |
           set -uo pipefail
           umgebung="GitHub-Läufer ubuntu-latest, $(nproc) vCPU, $(free -m | awk '/^Mem:/{printf "%.0f", $2/1024}') GB RAM; Anwendung, Datenbank, Suche und Lastgeber auf demselben Rechner; Stand $(git rev-parse --short HEAD)"
+          # Der Läufer startet die Shell mit -e: Ohne „|| status“ endete der Schritt bei einem verletzten Budget
+          # vor der Ausgabe, und gerade dann fehlte der Bericht
+          status=0
           python loadtest/auswerten.py bericht --profil "$PROFIL" --ergebnisse "$ERGEBNISSE/$LAUF_NAME" \
             --nutzer "$NUTZER" --anlauf "$ANLAUF" --dauer "$DAUER" --prozesse "$PROZESSE" \
-            --umgebung "$umgebung" --bericht "$ERGEBNISSE/$LAUF_NAME-bericht.md" > /dev/null
-          status=$?
+            --umgebung "$umgebung" --bericht "$ERGEBNISSE/$LAUF_NAME-bericht.md" > /dev/null || status=$?
           cat "$ERGEBNISSE/$LAUF_NAME-bericht.md" >> "$GITHUB_STEP_SUMMARY"
           cat "$ERGEBNISSE/$LAUF_NAME-bericht.md"
           exit $status
