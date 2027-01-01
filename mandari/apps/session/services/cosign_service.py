@@ -13,6 +13,7 @@ from typing import Final
 from django.db.models import Q
 
 from ..models import SessionCosignature, SessionCosignatureRule, SessionPaper, SessionUser
+from ..rechte.pruefung import Zugriff
 from ..rechte.rollen import ist_administration
 from ..visibility import paper_q
 
@@ -115,10 +116,16 @@ def _principal_darf(principal: SessionUser, paper: SessionPaper) -> bool:
     mitzeichnen“ oder mangels Sichtrecht nicht selbst entscheiden könnte, entscheidet auch niemand in ihrem Namen
     (wie bei der Freigabe).
     """
-    from ..permissions import role_permissions
     from .four_eyes_service import PROCESS_PAPER, visible_to
 
-    return RECHT in role_permissions(principal) and visible_to(PROCESS_PAPER, paper, principal)
+    return RECHT in _eigener_zugriff(principal) and visible_to(PROCESS_PAPER, paper, principal)
+
+
+def _eigener_zugriff(principal: SessionUser) -> Zugriff:
+    """Zugriff nur aus den eigenen Rollen der vertretenen Person (keine Kettenvertretung)."""
+    from ..permissions import role_permissions
+
+    return Zugriff(role_permissions(principal), session_user=principal)
 
 
 def can_decide(session_user: SessionUser, cosignature: SessionCosignature) -> bool:
@@ -156,17 +163,14 @@ def my_pending_cosignatures(session_user: SessionUser, permissions=None):
 
         represented = principals(session_user, SCOPE_WORKLIST)
         if not any(_is_admin(principal) for principal in represented):
-            from ..permissions import role_permissions
-            from ..rechte.pruefung import Zugriff
-
             departments = Q(department__in=session_user.departments.all())
             for principal in represented:
                 # Ämter der vertretenen Person nur, wenn sie selbst mitzeichnen darf und die Vorlage sieht – sonst
                 # stünde die Station im Arbeitsvorrat, obwohl sie sich in Vertretung nicht entscheiden lässt
-                rechte = role_permissions(principal)
-                if not {RECHT, "view_papers"} <= rechte:
+                zugriff = _eigener_zugriff(principal)
+                if not {RECHT, "view_papers"} <= zugriff:
                     continue
-                sicht = paper_q(Zugriff(rechte, session_user=principal), "paper__")
+                sicht = paper_q(zugriff, "paper__")
                 departments |= Q(department__in=principal.departments.all()) & sicht
             qs = qs.filter(departments)
     return qs.select_related("paper__main_organization", "department").order_by("paper__created_at", "order")
