@@ -37,9 +37,13 @@ def _view_klasse(pfad: str) -> tuple[type | None, str | None]:
     """
     View-Klasse und ``org_slug`` hinter einem Pfad. Welche View zuständig ist, hängt nicht von der Kennung des Objekts
     ab: Mit einer festen Kennung löst Django jede Art von Adresse je Organisation nur einmal auf statt für jede Zeile
-    einer Liste (sonst über hundert Muster je Adresse).
+    einer Liste (sonst über hundert Muster je Adresse). Der Anfang ``/work/<org_slug>/`` bleibt unverändert, auch ein
+    Kurzname der Organisation kann wie eine Kennung aussehen.
     """
-    return _aufgeloest(_KENNUNG.sub(_LEERE_KENNUNG, pfad), get_urlconf() or settings.ROOT_URLCONF)
+    teile = pfad.split("/", 3)
+    if len(teile) == 4:
+        teile[3] = _KENNUNG.sub(_LEERE_KENNUNG, teile[3])
+    return _aufgeloest("/".join(teile), get_urlconf() or settings.ROOT_URLCONF)
 
 
 @lru_cache(maxsize=4096)

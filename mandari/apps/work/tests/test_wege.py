@@ -82,6 +82,19 @@ def test_adressart_wird_je_organisation_einmal_aufgeloest(org: Any, make_member:
 
 
 @pytest.mark.parametrize(
+    "slug", ["fraktion-12345678-1234-1234-1234-123456789abc", "12345678-1234-1234-1234-123456789abc"]
+)
+def test_kurzname_der_organisation_mit_kennung(make_member: Any, slug: str) -> None:
+    from uuid import uuid4
+
+    org = OrganizationFactory(name="Fraktion mit Kennung", slug=slug)  # type: ignore[no-untyped-call]
+    lesen = make_member(org, ["tasks.view"], email="lesen@example.org")
+    assert ziel_erlaubt(_anfrage(lesen, org), _url("document_editor", org, motion_id=uuid4())) is False
+    assert ziel_erlaubt(_anfrage(lesen, org), _url("task_create", org)) is False
+    assert ziel_erlaubt(_anfrage(lesen, org), _url("tasks", org)) is True
+
+
+@pytest.mark.parametrize(
     "adresse",
     ["", None, "#abschnitt", "https://example.org/work/x/tasks/new/", "mailto:info@example.org", "/hilfe/", "relativ/"],
 )
