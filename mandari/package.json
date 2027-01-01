@@ -46,14 +46,14 @@
     "alpinejs": "^3.17.6",
     "diff": "^9.0.0",
     "htmx.org": "^2.0.11",
-    "lucide": "^1.94.0",
+    "lucide": "^1.96.0",
     "pdfjs-dist": "^6.5.438",
     "y-indexeddb": "^9.0.12",
     "y-websocket": "^3.1.0",
     "yjs": "^13.6.33"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.11",
+    "@biomejs/biome": "^2.6.12",
     "@tailwindcss/cli": "^4.3.5",
     "@types/alpinejs": "^3.17.0",
     "@types/node": "^26.6.12",
@@ -62,7 +62,7 @@
     "esbuild": "^0.28.2",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.1.2",
-    "vite": "^8.4.4"
+    "vite": "^8.4.6"
   },
   "overrides": {
     "postcss-selector-parser": "^7.1.6",
