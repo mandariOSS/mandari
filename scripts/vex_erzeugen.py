@@ -148,6 +148,8 @@ def bewertungen_laden(toml_pfad: Path, pip_audit_pfad: Path) -> list[Bewertung]:
     if pip_audit_pfad.exists():
         # Eine Ausnahme von pip-audit heißt: keine korrigierte Version, betroffener Teil läuft bei uns nicht.
         for eintrag in json.loads(pip_audit_pfad.read_text(encoding="utf-8")).get("ausnahmen", []):
+            # Die Ausnahmen nennen Paket und Version („pillow 13.0.0“), der Vergleich läuft über den Namen
+            name = str(eintrag.get("paket") or "").strip().partition(" ")[0]
             for kennung in [eintrag["kennung"], *eintrag.get("aliase", [])]:
                 bewertungen.append(
                     Bewertung(
@@ -156,7 +158,7 @@ def bewertungen_laden(toml_pfad: Path, pip_audit_pfad: Path) -> list[Bewertung]:
                         detail=f"Ausnahme in pip-audit: {eintrag.get('grund', '')}".strip(),
                         # Die Ausnahmen tragen kein Datum der Bewertung, nur ihr Ablaufdatum
                         bewertet_am=None,
-                        paket=f"pkg:pypi/{str(eintrag.get('paket', '')).lower()}" if eintrag.get("paket") else "",
+                        paket=f"pkg:pypi/{name}" if name else "",
                         begruendung="code_not_reachable",
                         gueltig_bis=_datum(eintrag["bis"], pip_audit_pfad.name),
                     )
