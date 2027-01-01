@@ -16,25 +16,45 @@ alles. Der Rahmen selbst (Seitenleiste, „Mehr“, Reiter, Brotkrumen) filtert 
 
 from __future__ import annotations
 
+import re
+from functools import lru_cache
 from typing import Any
 from urllib.parse import urlsplit
 
-from django.urls import Resolver404, resolve
+from django.conf import settings
+from django.urls import Resolver404, get_urlconf, resolve
 
 from apps.common.mixins import PermissionRequiredMixin
 
 #: Zwischenspeicher je Anfrage: Adresse → erlaubt (eine Seite nennt dieselbe Adresse oft mehrfach)
 _SPEICHER = "_work_wege"
 
+_KENNUNG = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+_LEERE_KENNUNG = "00000000-0000-0000-0000-000000000000"
 
-def _view_klasse(pfad: str) -> tuple[type | None, dict[str, Any]]:
+
+def _view_klasse(pfad: str) -> tuple[type | None, str | None]:
+    """
+    View-Klasse und ``org_slug`` hinter einem Pfad. Welche View zuständig ist, hängt nicht von der Kennung des Objekts
+    ab: Mit einer festen Kennung löst Django jede Art von Adresse je Organisation nur einmal auf statt für jede Zeile
+    einer Liste (sonst über hundert Muster je Adresse). Der Anfang ``/work/<org_slug>/`` bleibt unverändert, auch ein
+    Kurzname der Organisation kann wie eine Kennung aussehen.
+    """
+    teile = pfad.split("/", 3)
+    if len(teile) == 4:
+        teile[3] = _KENNUNG.sub(_LEERE_KENNUNG, teile[3])
+    return _aufgeloest("/".join(teile), get_urlconf() or settings.ROOT_URLCONF)
+
+
+@lru_cache(maxsize=4096)
+def _aufgeloest(pfad: str, urlconf: Any) -> tuple[type | None, str | None]:
     try:
-        treffer = resolve(pfad)
+        treffer = resolve(pfad, urlconf)
     except Resolver404:
-        return None, {}
+        return None, None
     if "work" not in treffer.namespaces:
-        return None, {}
-    return getattr(treffer.func, "view_class", None), dict(treffer.kwargs)
+        return None, None
+    return getattr(treffer.func, "view_class", None), treffer.kwargs.get("org_slug")
 
 
 def ziel_erlaubt(request: Any, adresse: Any) -> bool:
@@ -69,10 +89,10 @@ def pfad_erlaubt(pfad: str, membership: Any, organization: Any) -> bool:
 
 
 def _erlaubt(pfad: str, membership: Any, organization: Any) -> bool:
-    klasse, kwargs = _view_klasse(pfad)
+    klasse, org_slug = _view_klasse(pfad)
     if klasse is None or not issubclass(klasse, PermissionRequiredMixin):
         return True
-    if kwargs.get("org_slug") != organization.slug:
+    if org_slug != organization.slug:
         return True
     if getattr(membership, "is_guest", False):
         # Gäste erreichen nur freigegebene Views; alle anderen leiten auf die Gast-Übersicht um

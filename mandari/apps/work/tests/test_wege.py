@@ -63,6 +63,37 @@ def test_gaeste_nur_freigegebene_views(org: Any) -> None:
     assert ziel_erlaubt(_anfrage(gast, org), freigegeben) is True
 
 
+def test_adressart_wird_je_organisation_einmal_aufgeloest(org: Any, make_member: Any) -> None:
+    """Zeilen einer Liste unterscheiden sich nur in der Kennung; die Antwort hängt an Rolle und Organisation."""
+    from uuid import uuid4
+
+    from apps.work import wege
+
+    lesen = make_member(org, ["tasks.view"], email="lesen@example.org")
+    bearbeiten = make_member(org, ["tasks.view", "motions.view"], email="dok@example.org")
+    andere = OrganizationFactory(name="Andere Fraktion", slug="andere-fraktion")  # type: ignore[no-untyped-call]
+    wege._aufgeloest.cache_clear()
+    for _ in range(5):
+        ziel = _url("document_editor", org, motion_id=uuid4())
+        assert ziel_erlaubt(_anfrage(lesen, org), ziel) is False
+        assert ziel_erlaubt(_anfrage(bearbeiten, org), ziel) is True
+        assert ziel_erlaubt(_anfrage(lesen, org), _url("document_editor", andere, motion_id=uuid4())) is True
+    assert wege._aufgeloest.cache_info().misses == 2
+
+
+@pytest.mark.parametrize(
+    "slug", ["fraktion-12345678-1234-1234-1234-123456789abc", "12345678-1234-1234-1234-123456789abc"]
+)
+def test_kurzname_der_organisation_mit_kennung(make_member: Any, slug: str) -> None:
+    from uuid import uuid4
+
+    org = OrganizationFactory(name="Fraktion mit Kennung", slug=slug)  # type: ignore[no-untyped-call]
+    lesen = make_member(org, ["tasks.view"], email="lesen@example.org")
+    assert ziel_erlaubt(_anfrage(lesen, org), _url("document_editor", org, motion_id=uuid4())) is False
+    assert ziel_erlaubt(_anfrage(lesen, org), _url("task_create", org)) is False
+    assert ziel_erlaubt(_anfrage(lesen, org), _url("tasks", org)) is True
+
+
 @pytest.mark.parametrize(
     "adresse",
     ["", None, "#abschnitt", "https://example.org/work/x/tasks/new/", "mailto:info@example.org", "/hilfe/", "relativ/"],

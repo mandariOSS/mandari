@@ -39,7 +39,9 @@ from datetime import date
 from functools import cached_property
 from typing import TYPE_CHECKING, Any, Final
 
+from django.core.exceptions import EmptyResultSet
 from django.db.models import Q, QuerySet
+from django.db.models.expressions import RawSQL
 from django.utils import timezone
 
 if TYPE_CHECKING:
@@ -101,6 +103,28 @@ class Kreis:
         return SessionConfidentialAccess.objects.filter(benannt, tenant_id=konto.tenant_id).order_by()
 
     @cached_property
+    def _uebersetzt(self) -> dict[str, RawSQL | None]:
+        """Zwischenspeicher für :meth:`_benannt_sql`."""
+        return {}
+
+    def _benannt_sql(self, art: str) -> RawSQL | None:
+        """
+        Unterabfrage der benannten Objekte einer Art, einmal übersetzt. Ein Listenfilter braucht sie bis zu vierzehnmal
+        (Anlagen: Vorlage, TOP, Oberpunkt, eingefrorene Dokumente); als QuerySet baute Django sie jedes Mal neu auf. Der
+        SQL-Text stammt aus dem ORM, Werte bleiben Parameter, und die Datenbank liest den Kreis weiter bei jeder
+        Abfrage. ``None``: Es kann keine Benennung geben.
+        """
+        if self._zeilen is None:
+            return None
+        if art not in self._uebersetzt:
+            try:
+                sql, werte = self._zeilen.filter(**{f"{art}__isnull": False}).values(art).query.sql_with_params()
+                self._uebersetzt[art] = RawSQL(sql, werte)
+            except EmptyResultSet:
+                self._uebersetzt[art] = None
+        return self._uebersetzt[art]
+
+    @cached_property
     def _kennungen(self) -> dict[str, frozenset[str]]:
         """Benannte Objekte je Art, für geladene Objekte; eine Abfrage, erst wenn etwas Vertrauliches geprüft wird."""
         if self._zeilen is None:
@@ -116,9 +140,9 @@ class Kreis:
     def _frei_q(self, prefix: str, *felder: tuple[str, str]) -> Q:
         """Nicht vertraulich, oder eines der Felder verweist auf ein Objekt der Art, für das die Person benannt ist."""
         frei = Q(**{f"{prefix}is_confidential": False})
-        if self._zeilen is not None:
-            for feld, art in felder:
-                benannt = self._zeilen.filter(**{f"{art}__isnull": False}).values(art)
+        for feld, art in felder:
+            benannt = self._benannt_sql(art)
+            if benannt is not None:
                 frei |= Q(**{f"{prefix}{feld}__in": benannt})
         return frei
 

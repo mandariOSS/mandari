@@ -373,6 +373,18 @@ def test_je_zeile_ein_objekt_und_ein_empfaenger(bestand: Bestand) -> None:
             SessionConfidentialAccess.objects.create(tenant=bestand.tenant, **werte)
 
 
+def test_listenfilter_liest_den_kreis_bei_jeder_abfrage(bestand: Bestand) -> None:
+    """Die übersetzte Unterabfrage merkt sich das SQL, nicht das Ergebnis: Benennen und Entziehen wirken sofort."""
+    konto = _konto(bestand.tenant, *SICHT)
+    filter_q = _zugriff(konto).vorlage_q()
+    vorlage = bestand.vorlagen["vertr"]
+    assert not SessionPaper.objects.filter(filter_q, pk=vorlage.pk).exists()
+    bestand.benennen(vorlage, session_user=konto)
+    assert SessionPaper.objects.filter(filter_q, pk=vorlage.pk).exists()
+    SessionConfidentialAccess.objects.all().delete()
+    assert not SessionPaper.objects.filter(filter_q, pk=vorlage.pk).exists()
+
+
 def test_ohne_vertrauliches_keine_zusaetzliche_abfrage(bestand: Bestand) -> None:
     zugriff = _zugriff(_konto(bestand.tenant, *SICHT))
     objekte = [bestand.vorlagen["noe"], bestand.tops["oe-noe"], bestand.dateien["noe-noe"]]

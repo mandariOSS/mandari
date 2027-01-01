@@ -163,6 +163,10 @@ def test_menue_je_zeile_nach_rechten(
     assert [eintrag["name"] for eintrag in config["folders"]] == ["Haushalt"]
     assert len(config["documents"]) == 1
 
+    # Tabelle und Kacheln zeigen dasselbe Menü, erzeugt wird es je Dokument einmal
+    menue = 'data-testid="dokument-menue"'
+    assert eigene.count(menue) == 2
+
     lesen = client_for(leserin.user).get(_url("documents", org)).content.decode()
     assert 'data-testid="dokument-menue"' in lesen
     for punkt in ("menue-teilen", "menue-verschieben", "menue-papierkorb"):
