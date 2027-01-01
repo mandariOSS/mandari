@@ -78,6 +78,7 @@ def _lauf(
     bewertungen: Path | None = None,
     version: str = "main",
     jetzt: dt.datetime = JETZT,
+    ausnahmen: Path | None = None,
 ) -> dict[str, Any]:
     m = _skript()
     ausgabe = tmp_path / f"{version}.cdx.json"
@@ -92,7 +93,7 @@ def _lauf(
         "--bewertungen",
         str(bewertungen or tmp_path / "fehlt.toml"),
         "--pip-audit-ausnahmen",
-        str(tmp_path / "fehlt.json"),
+        str(ausnahmen or tmp_path / "fehlt.json"),
         "--jetzt",
         jetzt.isoformat(),
     ]
@@ -145,6 +146,26 @@ bewertet_am = 2026-12-15
     assert {"name": "firstResponded", "value": "2026-12-15T00:00:00Z"} in django["properties"]
     # Die Bewertung nennt ein Paket: Derselbe Befund in einem anderen Paket bleibt offen
     assert andere["analysis"]["state"] == "in_triage"
+
+
+def test_ausnahme_von_pip_audit_mit_version_im_paketnamen_zaehlt_als_bewertung(tmp_path: Path) -> None:
+    """In pip-audit-ausnahmen.json steht „pillow 13.0.0“, im Befund ``pkg:pypi/pillow@13.0.0``."""
+    ausnahmen = tmp_path / "ausnahmen.json"
+    ausnahme = {
+        "kennung": "GHSA-dddd-eeee-ffff",
+        "aliase": ["CVE-2026-0001"],
+        "paket": "Django 6.1.0",
+        "grund": "Die betroffene Funktion rufen wir nicht auf.",
+        "bis": (JETZT.date() + dt.timedelta(days=30)).isoformat(),
+    }
+    ausnahmen.write_text(json.dumps({"ausnahmen": [ausnahme]}), encoding="utf-8")
+    vex = _lauf(
+        tmp_path,
+        [_bericht(tmp_path, _befund(), _befund(purl="pkg:pypi/andere@1.0"))],
+        ausnahmen=ausnahmen,
+    )
+    zustaende = {e["affects"][0]["ref"].split("@")[0]: e["analysis"]["state"] for e in vex["vulnerabilities"]}
+    assert zustaende == {"pkg:pypi/django": "not_affected", "pkg:pypi/andere": "in_triage"}
 
 
 def test_abgelaufene_bewertung_macht_den_befund_wieder_offen(
