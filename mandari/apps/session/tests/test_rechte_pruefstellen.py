@@ -94,6 +94,13 @@ ZUORDNUNG: dict[str, set[str]] = {
     "bodies.BodyDefaultView": {"koerperschaft.verwalten"},
     "meeting_formats.BodyLocalRulesView": {"koerperschaft.verwalten"},
     # Sitzungsgeld, Pauschalen
+    "allowances.AllowanceListView": set(katalog.SITZUNGSGELD),
+    "allowances.AllowanceYearView": set(katalog.SITZUNGSGELD_POSTEN),
+    "allowances.AllowanceNoticePdfView": set(katalog.SITZUNGSGELD_POSTEN),
+    "allowances.AllowanceCertificateView": set(katalog.SITZUNGSGELD_POSTEN),
+    "monthly_allowances.MonthlyAllowanceView": set(katalog.SITZUNGSGELD),
+    "entschaedigung.FraktionssitzungenView": set(katalog.SITZUNGSGELD_POSTEN),
+    "auszahlung.UeberweisungenView": set(katalog.SITZUNGSGELD_POSTEN),
     "allowances.AllowanceRateSaveView": {"sitzungsgeld.saetze_verwalten"},
     "allowances.AllowanceRateDeleteView": {"sitzungsgeld.saetze_verwalten"},
     "allowances.AllowanceDebtorSaveView": {"sitzungsgeld.saetze_verwalten"},
@@ -147,6 +154,10 @@ ZUORDNUNG: dict[str, set[str]] = {
     "settings.PortalPublicationEndView": {"einstellung.veroeffentlichung_verwalten"},
     # Übersicht: mit jedem Recht, das eine Seite der Einstellungen öffnet
     "settings.SettingsView": set(EINSTELLUNGSRECHTE),
+    "antwortfristen.ResponsePeriodSettingsView": {
+        "einstellung.verwalten",
+        "einstellung.veroeffentlichung_verwalten",
+    },
 }
 
 #: Rechte einer Stelle, die erst der Inhalt zeigt (der Befehl bzw. ein Abschnitt der Seite prüft sie)
