@@ -3,7 +3,8 @@
 Ein Beschluss im Beschlussregister (Issues #32, #37, #944): Nummer, TOP, Sitzung mit Gremium und Datum, Ergebnis als
 Punkt mit Text und Stimmen, bei angenommenen Beschlüssen der Umsetzungsstand (überfällig rot) mit Zuständigkeit, Frist
 und Vermerk, darunter die Übergaben. Rechts „Auszug (PDF)“; mit dem Recht zur Sitzungsbearbeitung klappt „Bearbeiten“
-Erledigungsvermerk (nur angenommene Beschlüsse) und Übergabevermerk auf. Kontext: item, can_track, can_forward,
+Erledigungsvermerk (nur angenommene Beschlüsse) und Übergabevermerk auf. Kontext: item, can_view_meetings (Link auf die
+Sitzung nur mit dem Recht „Sitzungen sehen“), can_track, can_forward,
 implementation_choices, session_tenant, request.
 {% endcomment %}
 <li class="py-3" {% if can_forward or can_track %}x-data="{ bearbeiten: false }"{% endif %} data-testid="beschluss">
@@ -12,7 +13,7 @@ implementation_choices, session_tenant, request.
         <div class="min-w-0">
             <p class="liste-name">TOP {{ item.number }}: {{ item.name }}</p>
             <p class="mt-0.5 text-[0.8125rem] text-gray-600 dark:text-gray-400 wrap-break-word">
-                <a href="{% url 'session:meeting_detail' tenant_slug=tenant_slug meeting_id=item.meeting_id %}" class="text-gray-800 dark:text-gray-200 hover:underline underline-offset-4">{{ item.meeting.name }}</a>, {{ item.meeting.organization.name }}, <span class="tabular-nums">{{ item.meeting.start|date:"d.m.Y" }}</span>
+                {% if can_view_meetings %}<a href="{% url 'session:meeting_detail' tenant_slug=tenant_slug meeting_id=item.meeting_id %}" class="text-gray-800 dark:text-gray-200 hover:underline underline-offset-4">{{ item.meeting.name }}</a>{% else %}{{ item.meeting.name }}{% endif %}, {{ item.meeting.organization.name }}, <span class="tabular-nums">{{ item.meeting.start|date:"d.m.Y" }}</span>
             </p>
             <p class="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[0.8125rem] text-gray-700 dark:text-gray-300">
                 <span>{% include "session/neu/_status.html" with wert=item.vote_result text=item.get_vote_result_display %}</span>

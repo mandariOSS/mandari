@@ -5,10 +5,10 @@ Vertretung. Mit dem Recht zur Besetzung klappt „Verwalten“ unter der Zeile d
 (Funktion, Vertretung, Zeitraum, Stimmrecht, Sperrvermerk beim Ausschussvorsitz), Mitgliedschaft beenden und
 Ausscheiden mit Nachrücker oder Nachrückerin. Spalten und „Von/Bis“ nebeneinander folgen der Breite der Liste, nicht
 des Fensters (Container-Abfragen): drei Spalten erst ab 56rem, Von/Bis erst ab 21rem je Formular, sonst untereinander
-– so schneidet kein Datumsfeld das Jahr ab. Kontext: membership, organization, can_manage, membership_roles,
+– so schneidet kein Datumsfeld das Jahr ab. Kontext: membership, organization, darf_besetzen, membership_roles,
 available_persons, current_member_ids, tenant_slug.
 {% endcomment %}
-<li class="py-2.5" {% if can_manage %}x-data="{ verwalten: false }"{% endif %}>
+<li class="py-2.5" {% if darf_besetzen %}x-data="{ verwalten: false }"{% endif %}>
     <div class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4">
         <div class="min-w-0">
             <a href="{% url 'session:person_detail' tenant_slug=tenant_slug person_id=membership.person.id %}" class="font-medium text-gray-900 dark:text-white hover:underline underline-offset-4 wrap-break-word">{{ membership.person.display_name }}</a>
@@ -18,14 +18,14 @@ available_persons, current_member_ids, tenant_slug.
                 {% if membership.substitute_for %}· vertritt {{ membership.substitute_for.display_name }}{% endif %}
             </p>
         </div>
-        {% if can_manage %}
+        {% if darf_besetzen %}
         <button type="button" @click="verwalten = !verwalten" :aria-expanded="verwalten.toString()" aria-expanded="false" aria-controls="mitglied-{{ membership.id }}"
                 class="inline-flex items-center gap-1 min-h-8 text-sm font-medium text-primary-700 dark:text-primary-300 hover:underline underline-offset-4">
             Verwalten<span class="sr-only">: {{ membership.person.display_name }}</span>
         </button>
         {% endif %}
     </div>
-    {% if can_manage %}
+    {% if darf_besetzen %}
     <div id="mitglied-{{ membership.id }}" x-show="verwalten" x-cloak class="mt-3 mb-1 @container">
         <div class="grid gap-x-8 gap-y-5 [@container(min-width:36rem)]:grid-cols-2 [@container(min-width:56rem)]:grid-cols-3">
             <form method="post" action="{% url 'session:membership_update' tenant_slug=tenant_slug membership_id=membership.id %}" class="space-y-2 @container">

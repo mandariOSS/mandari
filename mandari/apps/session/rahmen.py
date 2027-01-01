@@ -26,6 +26,7 @@ from typing import Any
 from django.urls import NoReverseMatch, reverse
 
 from .einstellungen import ALLE as EINSTELLUNGSRECHTE
+from .rechte.katalog import SITZUNGSGELD
 
 #: Farbe des Raumzeichens, wenn der Mandant keine gültige Farbe hat (Indigo 600 wie Work)
 STANDARD_FARBE = "#4f46e5"
@@ -52,7 +53,7 @@ MEETINGS = ("view_meetings",)
 BEREICHE: tuple[Ziel, ...] = (
     Ziel("start", "Start", "session:dashboard", "house"),
     Ziel("sitzungen", "Sitzungen", "session:meetings", "calendar-days", MEETINGS),
-    # Ohne „Vorlagen ansehen“, aber mit dem Prüfrecht führt der Bereich auf „Zu prüfen“ (wie bisher sichtbar)
+    # Ohne „Vorlagen sehen“ führt der Bereich auf „Zu prüfen“ oder „Meine Mitzeichnungen“, je nach Recht
     Ziel("vorlagen", "Vorlagen", "session:papers", "file-text", ("view_papers",)),
     Ziel("antraege", "Anträge", "session:applications", "inbox", ("view_applications",)),
     Ziel("beschluesse", "Beschlüsse", "session:resolutions", "gavel", ("beschluss.sehen",)),
@@ -62,14 +63,18 @@ BEREICHE: tuple[Ziel, ...] = (
 #: Ohne „Beschlüsse sehen“ führt der Bereich auf die Umlaufbeschlüsse
 UMLAUF = Ziel("beschluesse", "Beschlüsse", "session:circulars", "gavel", ("umlauf.sehen",))
 VORLAGEN_PRUEFEN = Ziel("vorlagen", "Vorlagen", "session:papers_review", "file-text", ("approve_papers",))
-#: Zweites Ziel eines Bereichs, wenn das Recht für das erste fehlt
-AUSWEICHZIELE: dict[str, Ziel] = {"vorlagen": VORLAGEN_PRUEFEN, "beschluesse": UMLAUF}
+VORLAGEN_MITZEICHNEN = Ziel("vorlagen", "Vorlagen", "session:my_cosignatures", "file-text", ("vorlage.mitzeichnen",))
+#: Weitere Ziele eines Bereichs, wenn das Recht für das erste fehlt: das erste erlaubte gilt
+AUSWEICHZIELE: dict[str, tuple[Ziel, ...]] = {
+    "vorlagen": (VORLAGEN_PRUEFEN, VORLAGEN_MITZEICHNEN),
+    "beschluesse": (UMLAUF,),
+}
 #: Leiste unten am Handy (danach „Mehr“): die Kernabläufe Sitzung, Vorlage und Beschluss
 LEISTE_UNTEN: tuple[str, ...] = ("start", "sitzungen", "vorlagen", "beschluesse")
 
 VERWALTUNG = Ziel("verwaltung", "Verwaltung", "", "briefcase")
 VERWALTUNG_SEITEN: tuple[Ziel, ...] = (
-    Ziel("sitzungsgelder", "Sitzungsgelder", "session:allowances", "banknote", ("manage_allowances",)),
+    Ziel("sitzungsgelder", "Sitzungsgelder", "session:allowances", "banknote", SITZUNGSGELD),
     Ziel("endgeraete", "Endgeräte", "session:devices", "tablet", ("manage_devices",)),
     Ziel("berichte", "Berichte", "session:reports", "chart-column", MEETINGS),
     # Akten, Aktenplan und Übergabe an das DMS (Issue #154)
@@ -266,12 +271,10 @@ def navigation(
 
     bereiche: list[dict[str, Any]] = []
     for ziel in BEREICHE:
-        ausweich = AUSWEICHZIELE.get(ziel.key)
-        if ausweich is not None and not _erlaubt(ziel, rechte):
-            ziel = ausweich
-        if not _erlaubt(ziel, rechte):
+        erlaubt = next((z for z in (ziel, *AUSWEICHZIELE.get(ziel.key, ())) if _erlaubt(z, rechte)), None)
+        if erlaubt is None:
             continue
-        bereiche.append(_eintrag(ziel, slug, ziel.key == bereich, url_name, am_bereich.get(ziel.key, 0)))
+        bereiche.append(_eintrag(erlaubt, slug, ziel.key == bereich, url_name, am_bereich.get(ziel.key, 0)))
 
     # Verwaltung: aufklappbar, offen auf ihren Seiten; nur, wenn mindestens eine Seite erlaubt ist
     unten: list[dict[str, Any]] = []

@@ -221,6 +221,17 @@ ADMIN_RECHTE: Final[frozenset[str]] = frozenset(
     recht.kennung for recht in RECHTE if not recht.kontrolle and not recht.ohne_wirkung
 )
 
+#: Positionen der Abrechnung mit Namen und Beträgen sieht, wer sie erfasst, prüft, anordnet oder exportiert
+SITZUNGSGELD_POSTEN: Final[tuple[str, ...]] = (
+    "sitzungsgeld.erfassen",
+    "sitzungsgeld.pruefen",
+    "sitzungsgeld.anordnen",
+    "sitzungsgeld.exportieren",
+)
+
+#: Seiten der Sitzungsgelder: mit jedem ihrer Rechte; allein mit den Sätzen ohne Positionen
+SITZUNGSGELD: Final[tuple[str, ...]] = (*SITZUNGSGELD_POSTEN, "sitzungsgeld.saetze_verwalten")
+
 
 def rechte_aus_haekchen(namen: Iterable[str]) -> frozenset[str]:
     """Rechte, die aus bisherigen Rechtenamen folgen (unbekannte Namen gewähren nichts)."""

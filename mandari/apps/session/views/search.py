@@ -12,6 +12,7 @@ import contextlib
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Q
+from django.urls import reverse
 from django.views.generic import TemplateView
 
 from apps.common.feldverschluesselung import sortiert, treffer_im_speicher
@@ -28,7 +29,7 @@ from ..models import (
     SessionProtocol,
 )
 from ..permissions import SessionViewMixin
-from ..services import joint_meeting_service
+from ..services import joint_meeting_service, resolution_service
 from .terms import meeting_term_filter, term_date_filter
 
 RESULT_LIMIT = 25
@@ -77,6 +78,15 @@ class SessionSearchView(SessionViewMixin, TemplateView):
         if filters["term"]:
             qs = qs.filter(meeting_term_filter(filters["term"]))
         return qs
+
+    def _ziel_des_punkts(self, item: SessionAgendaItem) -> str:
+        """Seite, die diese Person zu einem Tagesordnungspunkt öffnen darf; leer, wenn es keine gibt."""
+        slug = self.session_tenant.slug
+        if self.has_permission("sitzung.sehen"):
+            return reverse("session:meeting_detail", kwargs={"tenant_slug": slug, "meeting_id": item.meeting_id})
+        if item.vote_result in resolution_service.DECIDED_RESULTS:
+            return reverse("session:resolution_extract_pdf", kwargs={"tenant_slug": slug, "item_id": item.pk})
+        return ""
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -144,6 +154,9 @@ class SessionSearchView(SessionViewMixin, TemplateView):
                 results["resolutions"] = list(
                     items.select_related("meeting__organization").order_by("-meeting__start")[:RESULT_LIMIT]
                 )
+                # Ohne „Sitzungen sehen“ führt der Treffer auf den Beschlussauszug, ohne Beschluss nirgendwohin
+                for item in results["resolutions"]:
+                    item.ziel = self._ziel_des_punkts(item)
 
             # Protokolle (nur unverschlüsselter Ö-Teil)
             if wants("protocols") and self.has_permission("view_protocols"):

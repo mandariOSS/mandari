@@ -32,7 +32,9 @@ class ResponsePeriodSettingsView(SessionViewMixin, TemplateView):
     """Rückmeldung, Antwortfristen und Zahlen im Bürgerportal; dieselbe Kombination noch einmal ersetzt die Frist."""
 
     template_name = "session/neu/einstellungen/antwortfristen.html"
-    permission_required = "manage_settings"
+    #: Die Zahlen im Bürgerportal schaltet, wer die Veröffentlichung verwaltet; der Rest gehört zu den Einstellungen
+    permission_required = ["manage_settings", "einstellung.veroeffentlichung_verwalten"]
+    permission_require_all = False
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         context: dict[str, Any] = cast(Any, super()).get_context_data(**kwargs)

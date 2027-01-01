@@ -77,7 +77,7 @@ def anlegen(kontext: Kontext) -> HandlerResult:
     if not ziel.is_active:
         raise CommandError.of(409, "zugang-deaktiviert", ZUGANG_DEAKTIVIERT)
     rolle: SessionRole = kontext.hole(
-        SessionRole.objects.filter(is_active=True), inhalt["role"], meldung=ROLLE_UNBEKANNT
+        SessionRole.objects.filter(is_active=True), inhalt["role"], meldung=ROLLE_UNBEKANNT, sperren=True
     )
     if not _im_umfang(kontext.session_user, [rolle]):
         raise CommandError.of(403, "keine-berechtigung", AUSSERHALB)

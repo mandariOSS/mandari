@@ -97,11 +97,12 @@ def loeschen(kontext: Kontext) -> HandlerResult:
         rolle.is_active = False
         rolle.save(update_fields=["is_active", "updated_at"])
         kontext.protokoll("update", rolle, rolle=rolle.name, deaktiviert=True)
-        role_service.rolle_melden(rolle, "deactivated", entzogen=entzogen, admin=rolle.is_admin)
+        # Eine deaktivierte oder gelöschte Rolle wirkt nicht mehr: ``admin`` nennt den Stand nach der Änderung
+        role_service.rolle_melden(rolle, "deactivated", entzogen=entzogen)
         return kontext.quittung(rolle, status="deaktiviert")
     quittung = kontext.quittung(rolle, status="geloescht")
     kontext.protokoll("delete", rolle, rolle=rolle.name)
-    role_service.rolle_melden(rolle, "deleted", entzogen=entzogen, admin=rolle.is_admin)
+    role_service.rolle_melden(rolle, "deleted", entzogen=entzogen)
     rolle.delete()
     return quittung
 
@@ -186,7 +187,12 @@ def _speichern(kontext: Kontext, rolle: SessionRole | None) -> HandlerResult:
         role_service.rolle_melden(rolle, "reactivated", erteilt=neue_rechte, admin=will_admin)
     elif rechte_geaendert:
         role_service.rolle_melden(
-            rolle, "created" if anlegen_ else "changed", erteilt=erteilt, entzogen=entzogen, admin=will_admin
+            rolle,
+            "created" if anlegen_ else "changed",
+            erteilt=erteilt,
+            entzogen=entzogen,
+            # Eine deaktivierte Administrator-Rolle gibt keine Vollmacht
+            admin=will_admin and wird_aktiv,
         )
     return kontext.quittung(rolle)
 

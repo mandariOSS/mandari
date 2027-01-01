@@ -343,9 +343,18 @@ def reaktivieren(kontext: Kontext) -> HandlerResult:
 
 
 def _rollen(kontext: Kontext, kennungen: Iterable[Any]) -> list[SessionRole]:
-    """Aktive Rollen des Mandanten zu den Kennungen; eine fremde oder unbekannte ergibt 422 an ``roles``."""
+    """
+    Aktive Rollen des Mandanten zu den Kennungen; eine fremde oder unbekannte ergibt 422 an ``roles``.
+
+    Gesperrt bis zum Ende des Befehls: Sonst bekäme eine Rolle zwischen Umfangsprüfung und Zuweisung weitere Rechte oder
+    würde gelöscht.
+    """
     gesucht = {str(kennung) for kennung in kennungen}
-    rollen = list(SessionRole.objects.filter(tenant=kontext.tenant, is_active=True, id__in=gesucht))
+    rollen = list(
+        SessionRole.objects.select_for_update()
+        .filter(tenant=kontext.tenant, is_active=True, id__in=gesucht)
+        .order_by("pk")
+    )
     if len(rollen) != len(gesucht):
         raise CommandError.rule(ROLLE_UNBEKANNT, "roles")
     return rollen

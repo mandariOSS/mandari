@@ -2,9 +2,10 @@
 """
 Anlagen als Befehle (Issues #25, #226, Befehlsschicht #1589): hochladen, ändern, ersetzen, löschen, Inhalt löschen.
 
-- Das Recht hängt vom Elternobjekt ab: Vorlage „Vorlagen bearbeiten“, Sitzung und TOP „Sitzungen bearbeiten“, Anhang
-  eines eingereichten Antrags „Anträge bearbeiten“ (sonst 403). Nichtöffentliche Anlagen und Ziele gibt es ohne das
-  passende NÖ-Sichtrecht nicht (404). Die öffentliche Fassung der Niederschrift ändert nur deren Ablauf (403).
+- Das Recht hängt vom Elternobjekt ab: Vorlage „Vorlagen bearbeiten“, Sitzung „Sitzungen bearbeiten“, TOP „Tagesordnung
+  bearbeiten“, Anhang eines eingereichten Antrags „Eingang von Anträgen bearbeiten“ (sonst 403). Nichtöffentliche
+  Anlagen und Ziele gibt es ohne das passende NÖ-Sichtrecht nicht (404). Die öffentliche Fassung der Niederschrift
+  ändert nur deren Ablauf (403).
 - Ab der Vorlage zur Freigabe ist der Inhalt einer Vorlage festgeschrieben (409); geprüft wird am gespeicherten Stand
   der Vorlage unter ihrer Zeilensperre, unmittelbar vor dem Schreiben. Ö/NÖ bleibt umstellbar (Datenschutz).
 - **Dateien** gehen wie bei der Einreichung als Anlage des Befehls mit (``Command.attachments``): Der Inhalt nennt Name,
@@ -210,10 +211,10 @@ def inhalt_loeschen(kontext: Kontext) -> HandlerResult:
 def bearbeitungsrecht(session_file: SessionFile) -> str:
     """Benötigtes Bearbeitungsrecht für eine Anlage: das ihres Elternobjekts."""
     if session_file.paper_id:
-        return "edit_papers"
+        return ZIEL_RECHTE["paper"]
     if file_service.is_application_file(session_file):
         return "process_applications"
-    return "edit_meetings"
+    return ZIEL_RECHTE["agenda_item" if session_file.agenda_item_id else "meeting"]
 
 
 def darf_bearbeiten(session_file: SessionFile, rechte: Any) -> bool:

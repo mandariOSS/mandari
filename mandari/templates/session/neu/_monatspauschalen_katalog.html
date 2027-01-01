@@ -3,7 +3,8 @@
 Katalog und Zuordnungen der monatlichen Pauschalen (Issues #38, #944): je Pauschale eine Zeile mit Betrag und
 Rechtsgrundlage, „Bearbeiten“ klappt das Formular auf (Betrag anpassen, deaktivieren), Löschen als Knopf mit 32 px;
 darunter das Anlegen. Die Erläuterung zur EntschVO NRW steht aufklappbar. Zuordnungen Person → Pauschale als Liste mit
-Entfernen und einer Zeile zum Zuordnen.
+Entfernen und einer Zeile zum Zuordnen. Den Katalog ändert, wer die Sätze verwaltet (darf_saetze), die Zuordnungen, wer
+erfasst (darf_erfassen); gezeigt werden sie mit jedem Recht an den Positionen (darf_posten).
 {% endcomment %}
 <div class="grid gap-4 xl:grid-cols-2">
     <c-rahmen.abschnitt titel="Katalog" titel_id="katalog-titel" zusatz="{{ rates|length }}" data-testid="pauschalen-katalog">
@@ -21,6 +22,7 @@ Entfernen und einer Zeile zum Zuordnen.
                         <p class="text-sm font-medium {% if rate.is_active %}text-gray-900 dark:text-white{% endif %} wrap-break-word">{{ rate.name }}<span class="font-normal tabular-nums"> · {{ rate.amount }} € im Monat</span>{% if not rate.is_active %} <span class="font-normal">(inaktiv)</span>{% endif %}</p>
                         {% if rate.legal_basis %}<p class="text-[0.8125rem] text-gray-600 dark:text-gray-400">{{ rate.legal_basis }}</p>{% endif %}
                     </div>
+                    {% if darf_saetze %}
                     <span class="flex shrink-0 items-center text-gray-600 dark:text-gray-400">
                         <c-ui.symbolknopf icon="pencil" type="button" @click="bearbeiten = !bearbeiten" ::aria-expanded="bearbeiten.toString()" aria-expanded="false" aria-controls="pauschale-{{ rate.id }}" titel="Bearbeiten (Betrag anpassen, deaktivieren)" label="{{ rate.name }} bearbeiten" />
                         <form method="post" action="{% url 'session:monthly_rate_delete' tenant_slug=tenant_slug %}" data-confirm="Pauschale wirklich löschen?">
@@ -30,7 +32,9 @@ Entfernen und einer Zeile zum Zuordnen.
                             <c-ui.symbolknopf icon="trash-2" type="submit" titel="Löschen" label="{{ rate.name }} löschen" ton="gefahr" />
                         </form>
                     </span>
+                    {% endif %}
                 </div>
+                {% if darf_saetze %}
                 <form id="pauschale-{{ rate.id }}" method="post" action="{% url 'session:monthly_rate_save' tenant_slug=tenant_slug %}" x-show="bearbeiten" x-cloak class="mt-2 flex flex-wrap items-end gap-2">
                     {% csrf_token %}
                     {% idempotenzschluessel %}
@@ -41,12 +45,14 @@ Entfernen und einer Zeile zum Zuordnen.
                     <c-form.checkbox name="is_active" id="pauschale-aktiv-{{ rate.id }}" value="1" label="Aktiv" checked="{% if rate.is_active %}1{% endif %}" class="h-9" />
                     <c-ui.button type="submit" variant="secondary" size="sm">Speichern</c-ui.button>
                 </form>
+                {% endif %}
             </li>
             {% endfor %}
         </c-rahmen.liste>
         {% else %}
-        <c-rahmen.satz>Noch keine Pauschalen. Legen Sie zum Beispiel „Aufwandsentschädigung (Teilpauschale)“ und „Zulage Fraktionsvorsitz“ mit den Sätzen Ihrer Hauptsatzung an.</c-rahmen.satz>
+        <c-rahmen.satz>Noch keine Pauschalen.{% if darf_saetze %} Legen Sie zum Beispiel „Aufwandsentschädigung (Teilpauschale)“ und „Zulage Fraktionsvorsitz“ mit den Sätzen Ihrer Hauptsatzung an.{% endif %}</c-rahmen.satz>
         {% endif %}
+        {% if darf_saetze %}
         <form method="post" action="{% url 'session:monthly_rate_save' tenant_slug=tenant_slug %}" class="mt-3 flex flex-wrap items-end gap-2" data-testid="pauschale-anlegen">
             {% csrf_token %}
             {% idempotenzschluessel %}
@@ -55,8 +61,10 @@ Entfernen und einer Zeile zum Zuordnen.
             <c-form.field name="legal_basis" id="pauschale-neu-grundlage" label="Rechtsgrundlage" placeholder="§ 2 Abs. 1 EntschVO NRW" dicht class="min-w-0 flex-1 basis-44" />
             <c-ui.button type="submit" variant="secondary" size="sm" icon="plus">Hinzufügen</c-ui.button>
         </form>
+        {% endif %}
     </c-rahmen.abschnitt>
 
+    {% if darf_posten %}
     <c-rahmen.abschnitt titel="Zuordnungen" titel_id="zuordnungen-titel" zusatz="{{ assignments|length }}" data-testid="pauschalen-zuordnungen">
         <c-rahmen.satz eng>Welche Person welche Pauschale erhält, auf Wunsch mit Zeitraum.</c-rahmen.satz>
         {% if assignments %}
@@ -64,18 +72,21 @@ Entfernen und einer Zeile zum Zuordnen.
             {% for assignment in assignments %}
             <li class="flex items-center gap-3 py-1.5 text-sm">
                 <span class="min-w-0 flex-1 wrap-break-word"><span class="font-medium text-gray-900 dark:text-white">{{ assignment.person.display_name }}</span> <span class="text-gray-600 dark:text-gray-400">· {{ assignment.rate.name }}{% if assignment.start_date or assignment.end_date %} · <span class="tabular-nums">{{ assignment.start_date|date:"d.m.Y"|default:"…" }} bis {{ assignment.end_date|date:"d.m.Y"|default:"…" }}</span>{% endif %}</span></span>
+                {% if darf_erfassen %}
                 <form method="post" action="{% url 'session:monthly_assignment_delete' tenant_slug=tenant_slug %}" class="shrink-0 text-gray-600 dark:text-gray-400">
                     {% csrf_token %}
                     {% idempotenzschluessel %}
                     <input type="hidden" name="assignment_id" value="{{ assignment.id }}">
                     <c-ui.symbolknopf icon="x" type="submit" titel="Zuordnung entfernen" label="Zuordnung {{ assignment.person.display_name }}, {{ assignment.rate.name }} entfernen" ton="gefahr" />
                 </form>
+                {% endif %}
             </li>
             {% endfor %}
         </c-rahmen.liste>
         {% else %}
         <c-rahmen.satz>Noch keine Zuordnungen.</c-rahmen.satz>
         {% endif %}
+        {% if darf_erfassen %}
         <form method="post" action="{% url 'session:monthly_assignment_save' tenant_slug=tenant_slug %}" class="mt-3 flex flex-wrap items-end gap-2" data-testid="pauschale-zuordnen">
             {% csrf_token %}
             {% idempotenzschluessel %}
@@ -89,5 +100,7 @@ Entfernen und einer Zeile zum Zuordnen.
             <c-form.field name="end_date" id="zuordnung-bis" type="date" label="Bis" dicht class="w-40" />
             <c-ui.button type="submit" variant="secondary" size="sm" icon="plus">Zuordnen</c-ui.button>
         </form>
+        {% endif %}
     </c-rahmen.abschnitt>
+    {% endif %}
 </div>

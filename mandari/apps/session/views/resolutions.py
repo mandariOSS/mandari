@@ -156,6 +156,7 @@ class ResolutionRegisterView(SessionViewMixin, TemplateView):
                     for value, label in SessionAgendaItem._meta.get_field("vote_result").choices
                     if value in resolution_service.DECIDED_RESULTS
                 ],
+                "can_view_meetings": self.has_permission("sitzung.sehen"),
                 "can_track": self.has_permission("beschluss.umsetzung_bearbeiten"),
                 "can_forward": self.has_permission("beschluss.auszug_uebergeben"),
                 "filter_organization": org_id or "",

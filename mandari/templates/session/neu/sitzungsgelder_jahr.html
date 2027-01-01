@@ -13,7 +13,7 @@ AllowanceYearView.
 {% block brotkrumen_aktuell %}<c-rahmen.brotkrume>Jahresübersicht</c-rahmen.brotkrume>{% endblock %}
 
 {% block session_header %}
-<c-rahmen.kopfband titel="Jahresübersicht {{ year }}" text="Sitzungsgeld und Monatspauschalen je Person als Grundlage für die Jahressteuerbescheinigung, ohne stornierte Positionen." dicht><c-slot name="oben"><c-insight.zurueck href="{% url 'session:allowances' tenant_slug=tenant_slug %}">Sitzungsgelder</c-insight.zurueck></c-slot><c-slot name="aktionen"><c-ui.button href="?year={{ year }}&format=csv" variant="secondary" size="sm" icon="file-spreadsheet">CSV {{ year }}</c-ui.button></c-slot></c-rahmen.kopfband>
+<c-rahmen.kopfband titel="Jahresübersicht {{ year }}" text="Sitzungsgeld und Monatspauschalen je Person als Grundlage für die Jahressteuerbescheinigung, ohne stornierte Positionen." dicht><c-slot name="oben"><c-insight.zurueck href="{% url 'session:allowances' tenant_slug=tenant_slug %}">Sitzungsgelder</c-insight.zurueck></c-slot><c-slot name="aktionen">{% if darf_exportieren %}<c-ui.button href="?year={{ year }}&format=csv" variant="secondary" size="sm" icon="file-spreadsheet">CSV {{ year }}</c-ui.button>{% endif %}</c-slot></c-rahmen.kopfband>
 {% endblock %}
 
 {% block page_content %}

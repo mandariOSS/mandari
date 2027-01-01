@@ -40,8 +40,12 @@ zugewiesen ist sie dann noch niemandem. Standardrollen bleiben immer erhalten.
 | Tagesordnung pflegen | Sitzungen sehen, Tagesordnung bearbeiten | Sitzung ändern, laden |
 | Anträge verteilen | Anträge sehen, zuweisen | beantworten, Eingang bearbeiten |
 | Sitzungsgeld prüfen, nicht anordnen | Sitzungsgeld erfassen, prüfen | anordnen, exportieren, Sätze ändern |
+| Sätze pflegen | Sätze und Zahlungsempfänger verwalten | Positionen mit Namen und Beträgen sehen |
 | Konten pflegen, ohne Rechte zu vergeben | Konten und Einladungen verwalten | Rollen zuweisen, auch nicht mit der Einladung |
 | Schnittstellen betreuen | Schnittstellen und API-Schlüssel verwalten | übrige Einstellungen ändern |
+
+Die Seiten der Sitzungsgelder öffnen sich mit jedem dieser Rechte. Sie zeigen nur die Schritte, die das eigene Recht
+erlaubt.
 
 Wer Rollen vergibt, Konten, Einstellungen oder Schnittstellen verwaltet oder das Prüfprotokoll liest, braucht einen
 zweiten Faktor, auch wenn es nur eines dieser Rechte ist.

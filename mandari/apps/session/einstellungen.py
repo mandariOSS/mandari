@@ -100,7 +100,12 @@ REITER: tuple[Reiter, ...] = (
             Seite("hausvorlagen", "Hausvorlagen", "settings_house_templates", SETTINGS),
             Seite("nummernkreise", "Nummernkreise", "settings_numbering", SETTINGS),
             Seite("mitzeichnung", "Mitzeichnung und Ämter", "settings_cosign", ABLAUF),
-            Seite("antwortfristen", "Anträge und Anfragen", "settings_response_periods", SETTINGS),
+            Seite(
+                "antwortfristen",
+                "Anträge und Anfragen",
+                "settings_response_periods",
+                (*SETTINGS, "einstellung.veroeffentlichung_verwalten"),
+            ),
         ),
     ),
     Reiter(

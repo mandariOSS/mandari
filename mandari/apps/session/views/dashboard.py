@@ -22,6 +22,7 @@ from ..models import (
 )
 from ..permissions import SessionViewMixin
 from ..rahmen import OFFENE_ANTRAEGE
+from ..rechte.katalog import SITZUNGSGELD
 from ..services import audit_log_service, geschaeftsgang_service, joint_meeting_service
 
 # =============================================================================
@@ -33,7 +34,7 @@ from ..services import audit_log_service, geschaeftsgang_service, joint_meeting_
 #: eine eigene Karte (Protokollkontrolle).
 ROLE_AREAS = (
     (
-        ("manage_allowances",),
+        SITZUNGSGELD,
         "session:allowances",
         "Sitzungsgelder",
         "banknote",

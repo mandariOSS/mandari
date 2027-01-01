@@ -27,16 +27,16 @@ from ..befehle import ausfuehren, auszahlung
 from ..models import RUECKLAEUFERCODES, SessionUeberweisung
 from ..permissions import SessionViewMixin
 from ..services import allowance_service, kontoauszug, ueberweisung_service
+from .entschaedigung import AbrechnungsseiteMixin
 
 KEIN_AUFTRAGGEBERKONTO = "Bitte zuerst das Auftraggeberkonto der Kommune bei den Sitzungsgeldern hinterlegen."
 NICHTS_GEFUNDEN = "Im Kontoauszug steht keine Buchung zu den SEPA-Dateien aus mandari."
 
 
-class UeberweisungenView(SessionViewMixin, TemplateView):
+class UeberweisungenView(AbrechnungsseiteMixin, TemplateView):
     """SEPA-Dateien, Stand der Überweisungen und offene Rückläufer."""
 
     template_name = "session/neu/ueberweisungen.html"
-    permission_required = "manage_allowances"
     paginate_by = 20
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
@@ -68,6 +68,7 @@ class UeberweisungenView(SessionViewMixin, TemplateView):
                 "ruecklaeufer": ueberweisung_service.offene_ruecklaeufer(tenant),
                 "gruende": RUECKLAEUFERCODES,
                 "heute": timezone.localdate(),
+                "can_view_persons": self.has_permission("person.sehen"),
                 "auftraggeberkonto": allowance_service.debtor_settings(tenant).get("debtor_iban", ""),
             }
         )

@@ -37,9 +37,36 @@ from ..models import (
     SessionPerson,
 )
 from ..permissions import SessionViewMixin
+from ..rechte.katalog import SITZUNGSGELD_POSTEN
 from ..services import allowance_service, entschaedigung_service
 
 RECHT = "manage_allowances"
+
+
+class AbrechnungsseiteMixin(SessionViewMixin):
+    """
+    Lesende Seite der Sitzungsgelder (Issue #775): offen mit jedem Einzelrecht an den Positionen; die Vorlage zeigt
+    jede Handlung nur mit ihrem Recht. Mit den Sätzen allein sieht niemand Namen und Beträge (``darf_posten``).
+    """
+
+    permission_required = list(SITZUNGSGELD_POSTEN)
+    permission_require_all = False
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        context: dict[str, Any] = super().get_context_data(**kwargs)
+        context.update(
+            darf_posten=self.darf_posten(),
+            darf_erfassen=self.has_permission("sitzungsgeld.erfassen"),
+            darf_pruefen=self.has_permission("sitzungsgeld.pruefen"),
+            darf_anordnen=self.has_permission("sitzungsgeld.anordnen"),
+            darf_exportieren=self.has_permission("sitzungsgeld.exportieren"),
+            darf_saetze=self.has_permission("sitzungsgeld.saetze_verwalten"),
+        )
+        return context
+
+    def darf_posten(self) -> bool:
+        return any(self.has_permission(recht) for recht in SITZUNGSGELD_POSTEN)
+
 
 #: Gremiumsarten, für die es Fraktionssitzungen gibt
 FRAKTIONSARTEN = ("faction", SessionOrganization.TYPE_GROUP)
@@ -291,11 +318,10 @@ def fraktionen_mit_mitgliedern(tenant: Any, start: date, ende: date) -> list[Any
     return fraktionen
 
 
-class FraktionssitzungenView(SessionViewMixin, TemplateView):
+class FraktionssitzungenView(AbrechnungsseiteMixin, TemplateView):
     """Gemeldete Fraktionssitzungen im Zeitraum: melden, anerkennen, ablehnen."""
 
     template_name = "session/neu/fraktionssitzungen.html"
-    permission_required = RECHT
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         context: dict[str, Any] = super().get_context_data(**kwargs)

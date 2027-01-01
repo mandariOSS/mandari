@@ -160,7 +160,10 @@ def vorlage_uebernehmen(kontext: Kontext) -> HandlerResult:
         raise CommandError.rule(VORLAGE_WAEHLEN, "template")
     sitzung.tenant = kontext.tenant
     try:
-        ergebnis = agenda_template_service.apply(sitzung, vorlage)
+        # Das Format gehört zur Sitzung, nicht zur Tagesordnung
+        ergebnis = agenda_template_service.apply(
+            sitzung, vorlage, format_aendern="sitzung.bearbeiten" in kontext.rechte
+        )
     except protocol_lock.ProtocolLockedError as exc:
         raise CommandError.of(409, GESPERRT, exc.user_message) from None
     kontext.protokoll(

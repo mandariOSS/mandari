@@ -4,7 +4,8 @@
 Monatliche Pauschalen (Issues #38, #944): Kopfband mit einem Satz, Weg zurück zu den Sitzungsgeldern. Zuerst die
 Abrechnung des gewählten Monats (Monat wählen, Monatslauf erzeugen, genehmigen, CSV, SEPA; Knöpfe ohne Füllfarbe) mit
 den Posten als Liste, darunter Katalog und Zuordnungen (session/neu/_monatspauschalen_katalog.html). Die Erläuterung
-zur EntschVO NRW steht aufklappbar beim Katalog statt als Hinweiskasten. Rechte und Kontext wie MonthlyAllowanceView.
+zur EntschVO NRW steht aufklappbar beim Katalog statt als Hinweiskasten. Jede Handlung steht nur mit ihrem Recht da,
+Posten und Zuordnungen nicht allein mit dem für die Sätze (darf_posten). Kontext: MonthlyAllowanceView.
 {% endcomment %}
 
 {% block page_title %}Monatliche Pauschalen{% endblock %}
@@ -17,6 +18,7 @@ zur EntschVO NRW steht aufklappbar beim Katalog statt als Hinweiskasten. Rechte 
 
 {% block page_content %}
 <div class="space-y-4">
+    {% if darf_posten %}
     <c-rahmen.abschnitt titel="Abrechnung {{ period|date:'F Y' }}" titel_id="abrechnung-titel" data-testid="monatsabrechnung">
         <form method="get" class="mt-2 flex flex-wrap items-end gap-2" aria-label="Monat wählen">
             <c-form.select name="month" id="monat" label="Monat" dicht class="w-28">
@@ -30,18 +32,23 @@ zur EntschVO NRW steht aufklappbar beim Katalog statt als Hinweiskasten. Rechte 
 
         <p class="mt-4 text-sm text-gray-700 dark:text-gray-300 tabular-nums" data-testid="monatssummen">Ausstehend {{ sum_pending }} €, genehmigt {{ sum_approved }} €, übergeben {{ sum_transferred }} €, ausgezahlt {{ sum_paid }} €.</p>
         <div class="mt-2 flex flex-wrap items-center gap-2">
+            {% if darf_erfassen %}
             <form method="post" action="{% url 'session:monthly_generate' tenant_slug=tenant_slug %}">
                 {% csrf_token %}
                 {% idempotenzschluessel %}
                 <input type="hidden" name="year" value="{{ period.year }}"><input type="hidden" name="month" value="{{ period.month }}">
                 <c-ui.button type="submit" variant="secondary" size="sm" icon="play">Monatslauf erzeugen</c-ui.button>
             </form>
+            {% endif %}
+            {% if darf_anordnen %}
             <form method="post" action="{% url 'session:monthly_approve' tenant_slug=tenant_slug %}">
                 {% csrf_token %}
                 {% idempotenzschluessel %}
                 <input type="hidden" name="year" value="{{ period.year }}"><input type="hidden" name="month" value="{{ period.month }}">
                 <c-ui.button type="submit" variant="secondary" size="sm" icon="check">Ausstehende genehmigen</c-ui.button>
             </form>
+            {% endif %}
+            {% if darf_exportieren %}
             <form method="post" action="{% url 'session:monthly_export_csv' tenant_slug=tenant_slug %}">
                 {% csrf_token %}
                 <input type="hidden" name="year" value="{{ period.year }}"><input type="hidden" name="month" value="{{ period.month }}">
@@ -52,6 +59,7 @@ zur EntschVO NRW steht aufklappbar beim Katalog statt als Hinweiskasten. Rechte 
                 <input type="hidden" name="year" value="{{ period.year }}"><input type="hidden" name="month" value="{{ period.month }}">
                 <c-ui.button type="submit" variant="secondary" size="sm" icon="landmark">SEPA (genehmigte)</c-ui.button>
             </form>
+            {% endif %}
         </div>
 
         <p class="mt-2 text-sm text-gray-600 dark:text-gray-400">Nach der SEPA-Datei gelten die Posten als übergeben. Ausgezahlt sind sie, sobald die Zahlung unter <c-ui.textlink href="{% url 'session:allowance_transfers' tenant_slug=tenant_slug %}">Überweisungen</c-ui.textlink> bestätigt ist.</p>
@@ -70,7 +78,7 @@ zur EntschVO NRW steht aufklappbar beim Katalog statt als Hinweiskasten. Rechte 
                 </div>
                 <div class="flex flex-col items-end gap-1">
                     <span class="font-medium tabular-nums text-gray-900 dark:text-white">{{ allowance.amount }} €</span>
-                    {% if allowance.status in open_statuses and not allowance.export_reference %}
+                    {% if darf_erfassen and allowance.status in open_statuses and not allowance.export_reference %}
                     <form method="post" action="{% url 'session:monthly_cancel' tenant_slug=tenant_slug %}" data-confirm="Posten stornieren? Er wird nicht ausgezahlt.">
                         {% csrf_token %}
                         {% idempotenzschluessel %}
@@ -84,9 +92,10 @@ zur EntschVO NRW steht aufklappbar beim Katalog statt als Hinweiskasten. Rechte 
             {% endfor %}
         </c-rahmen.liste>
         {% else %}
-        <c-rahmen.satz>Noch keine Posten für {{ period|date:"F Y" }}. Erzeugen Sie den Monatslauf.</c-rahmen.satz>
+        <c-rahmen.satz>Noch keine Posten für {{ period|date:"F Y" }}.{% if darf_erfassen %} Erzeugen Sie den Monatslauf.{% endif %}</c-rahmen.satz>
         {% endif %}
     </c-rahmen.abschnitt>
+    {% endif %}
 
     {% include "session/neu/_monatspauschalen_katalog.html" %}
 </div>
