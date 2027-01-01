@@ -42,6 +42,7 @@ from apps.session.models import (
     SessionApplicationStation,
     SessionCircularResolution,
     SessionCosignature,
+    SessionDelegation,
     SessionMeeting,
     SessionOrganization,
     SessionPaper,
@@ -61,7 +62,7 @@ from apps.session.rechte.pruefung import (
     zugriff_fuer,
 )
 from apps.session.rechte.rollen import rolle_mit_recht_q
-from apps.session.services import four_eyes_service, paper_mail, reminder_service
+from apps.session.services import cosign_service, four_eyes_service, paper_mail, reminder_service
 from apps.session.services.staff_recipients import StaffRecipients
 from apps.session.tests.test_befehle_zuweisungen import api
 from apps.session.tests.test_rechte_pruefung import aufbau_anlegen
@@ -428,6 +429,30 @@ class TestStationen:
         assert _befehl(konto, mitzeichnung.MITZEICHNEN, cosignature=str(fremde.pk)).status_code == 403
         assert _befehl(konto, mitzeichnung.MITZEICHNEN, cosignature=str(eigene.pk)).status_code == 200
         assert _befehl(konto, vorlagen.AENDERN, paper=str(vorlage.pk), name="x").status_code == 403
+
+    @pytest.mark.parametrize(("geltung", "darf"), [("hauptamt", True), ("bauamt", False)])
+    def test_vertretung_zeichnet_nur_mit_wo_das_recht_der_vertretenen_person_gilt(
+        self, tenant: SessionTenant, a: dict[str, Any], geltung: str, darf: bool
+    ) -> None:
+        """Zuständig ist die vertretene Person für das Hauptamt, mitzeichnen darf sie nur im Bereich ihrer Rolle."""
+        vertreten = _person(tenant, ("vorlage.mitzeichnen",), "amt", a[geltung].pk, "vorlage.sehen")
+        vertreten.departments.add(a["hauptamt"])
+        vertretung = SessionUser.objects.create(user=cast(Any, UserFactory)(), tenant=tenant)
+        vertretung.roles.add(_rolle(tenant, "vorlage.sehen", "vorlage.mitzeichnen"))
+        heute = timezone.localdate()
+        SessionDelegation.objects.create(
+            tenant=tenant,
+            principal=vertreten,
+            deputy=vertretung,
+            start_date=heute,
+            end_date=heute + timedelta(days=7),
+            scope_worklist=True,
+        )
+        vorlage = SessionPaper.objects.create(tenant=tenant, name="Radweg", status="review", is_public=True)
+        station = SessionCosignature.objects.create(paper=vorlage, department=a["hauptamt"], order=1)
+        frisch = SessionUser.objects.get(pk=vertretung.pk)
+        assert cosign_service.can_decide(frisch, station) is darf
+        assert list(cosign_service.my_pending_cosignatures(frisch)) == ([station] if darf else [])
 
     def test_antrag_lesen_an_der_station_bearbeiten_nur_federfuehrend(
         self, tenant: SessionTenant, a: dict[str, Any], bauamt: SessionUser
