@@ -180,7 +180,7 @@ class TestSessionPortal:
 
 class TestInsightPortal:
     def test_startseite_barrierefrei(self, page: Any, goto: Any, axe: Any, screenshot: Any) -> None:
-        goto("/")
-        assert page.locator("body").count() == 1
+        goto("/insight/")
+        assert page.locator("h1").count() == 1
         _assert_axe_clean(axe(), "Insight-Startseite")
         screenshot("insight-start")

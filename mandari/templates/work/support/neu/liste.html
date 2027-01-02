@@ -23,7 +23,7 @@ demselben Parameter ``status`` wie bisher (dort data-filter-param). Kontext: Sup
     zusatz="{{ ticket_stats.open }} offen, {{ ticket_stats.in_progress }} in Bearbeitung, {{ ticket_stats.resolved }} gelöst">
     <c-slot name="link">
         <form method="get" aria-label="Tickets filtern">
-            <c-form.select name="status" id="hilfe-status" label="Status" dicht zeile @change="$event.target.form.submit()">
+            <c-form.select name="status" id="hilfe-status" label="Status" dicht zeile data-autosubmit>
                 <option value="" {% if not status_filter %}selected{% endif %}>Alle</option>
                 {% for value, label in status_choices %}
                 <option value="{{ value }}" {% if status_filter == value %}selected{% endif %}>{{ label }}</option>

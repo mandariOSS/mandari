@@ -36,6 +36,17 @@ interface Kalender {
   refetchEvents(): void
 }
 
+/**
+ * Was FullCalendar Vorlesegeräten falsch sagt, berichtigen (#98): Die Pfeile sind Bilder ohne Namen (der Knopf hat
+ * einen), und „+ weitere“ klappt auf, ist aber ein Link ohne Ziel.
+ */
+export function pfeileAusblenden(flaeche: HTMLElement): void {
+  for (const pfeil of Array.from(flaeche.querySelectorAll('.fc-icon[role="img"]'))) {
+    pfeil.removeAttribute('role')
+    pfeil.setAttribute('aria-hidden', 'true')
+  }
+}
+
 interface FullCalendarGlobal {
   Calendar: new (element: HTMLElement, options: Record<string, unknown>) => Kalender
 }
@@ -91,6 +102,9 @@ export function kalenderOptionen(
         info.el.setAttribute('title', info.event.extendedProps.fullTitle)
       }
     },
+    moreLinkDidMount(info: { el: HTMLElement }) {
+      info.el.setAttribute('role', 'button')
+    },
     height: 'auto',
     nowIndicator: true,
     dayMaxEvents: 3,
@@ -127,8 +141,9 @@ export const sitzungsKalender = defineComponent(() => ({
     if (!fc || !flaeche || !ereignisse) return
     const wahl = this.erlaubt.length ? () => [...this.arten] : undefined
     const optionen = kalenderOptionen(ereignisse, window.matchMedia(SCHMAL).matches, wahl, this.$el.dataset.neu)
-    this.kalender = new fc.Calendar(flaeche, optionen)
+    this.kalender = new fc.Calendar(flaeche, { ...optionen, datesSet: () => pfeileAusblenden(flaeche) })
     this.kalender.render()
+    pfeileAusblenden(flaeche)
   },
 
   destroy() {

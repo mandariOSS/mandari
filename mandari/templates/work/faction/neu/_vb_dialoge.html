@@ -56,7 +56,7 @@ versand, to_oeffentlich, to_intern.
             {% endif %}
         </div>
         {% for p in vorschau %}
-        <div class="fs-mail" x-show="vorschau === {{ forloop.counter0 }}"{% if not forloop.first %} x-cloak{% endif %} data-testid="fs-mail-vorschau">
+        <div class="fs-mail" tabindex="0" role="region" aria-label="Vorschau der Einladung" x-show="vorschau === {{ forloop.counter0 }}"{% if not forloop.first %} x-cloak{% endif %} data-testid="fs-mail-vorschau">
             <p class="betreff">Einladung: {{ meeting.title }}</p>
             <p class="fs-meta">Von {{ absender }}<br>An {{ p.mail|default:"keine E-Mail-Adresse" }}</p>
             <p>Guten Tag {{ p.name }},</p>

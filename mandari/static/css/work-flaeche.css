@@ -11,6 +11,12 @@
 html[data-rahmen="neu"] {
   scroll-padding-top: calc(4rem + env(safe-area-inset-top));
 }
+/* Ebenso über der Leiste unten: am Handy und bei 200 % Zoom lag der Fokus sonst darunter (#44) */
+@media (width < 64rem) {
+  html[data-rahmen="neu"] {
+    scroll-padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+  }
+}
 
 /* ---------- Farben ---------- */
 .wf {

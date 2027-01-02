@@ -103,7 +103,7 @@ erst ab der Mindestfallzahl. Kontext: ApplicationReportView.
             {% for g in gliederungen %}<c-rahmen.reiter-link href="?{{ gewaehlt }}&by={{ g.wert }}#gliederung-titel" :aktiv="g.aktiv" current="true">{{ g.text }}</c-rahmen.reiter-link>{% endfor %}
         </ul>
     </nav>
-    <div class="tafel mt-3 overflow-x-auto">
+    <div class="tafel mt-3 overflow-x-auto" tabindex="0" role="region" aria-label="Tabelle Gliederung">
         <table class="min-w-full text-sm [&_th]:py-2 [&_td]:py-2 [&_td]:pl-5 [&_td]:text-right [&_td]:whitespace-nowrap">
             <caption class="sr-only">Vorgänge {{ year }} nach {{ nach_text }}</caption>
             <thead class="border-y border-gray-200 dark:border-gray-800 text-left text-[0.8125rem] text-gray-600 dark:text-gray-400">
@@ -136,7 +136,7 @@ erst ab der Mindestfallzahl. Kontext: ApplicationReportView.
 
 <c-rahmen.abschnitt titel="Je Monat" titel_id="monate-titel" class="mt-4" data-testid="bericht-monate">
     <c-slot name="link"><c-ui.textlink href="{% url 'session:report_applications_csv' tenant_slug=tenant_slug %}?{{ gewaehlt }}&report=months">CSV herunterladen<span class="sr-only">: je Monat</span></c-ui.textlink></c-slot>
-    <div class="tafel mt-3 overflow-x-auto">
+    <div class="tafel mt-3 overflow-x-auto" tabindex="0" role="region" aria-label="Tabelle Je Monat">
         <table class="min-w-full text-sm [&_th]:py-2 [&_td]:py-2 [&_td]:pl-5 [&_td]:text-right [&_td]:whitespace-nowrap">
             <caption class="sr-only">Vorgänge {{ year }} je Monat</caption>
             <thead class="border-y border-gray-200 dark:border-gray-800 text-left text-[0.8125rem] text-gray-600 dark:text-gray-400">

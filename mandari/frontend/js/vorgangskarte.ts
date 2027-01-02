@@ -14,6 +14,8 @@
  * Leaflet und Marker-Cluster kommen als Vendor-Skripte (`static/vendor/leaflet/`) und stehen als `window.L` bereit.
  */
 
+import { kartenAufDeutsch } from './karten-deutsch'
+
 export type LatLng = [number, number]
 
 export interface Rahmen {
@@ -109,6 +111,7 @@ export function vollerRahmen(rahmen: Rahmen | null | undefined): rahmen is Rahme
  * 0/0/0 (`{% url 'insight_core:insight:tile_proxy' z=0 x=0 y=0 %}`), die Karte setzt die Platzhalter ein.
  */
 export function karteAnlegen(L: LeafletApi, flaeche: HTMLElement, kacheln: string, start: KartenStart): KarteMap {
+  kartenAufDeutsch(L)
   const map = L.map(flaeche, { zoomControl: true, attributionControl: true })
   const rahmen = start.rahmen
   if (vollerRahmen(rahmen)) {

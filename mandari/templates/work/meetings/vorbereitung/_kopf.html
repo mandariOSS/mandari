@@ -32,7 +32,7 @@ Zusammenfassung ins Menü.
                 aria-haspopup="menu" :aria-expanded="menueOffen ? 'true' : 'false'" aria-label="Weitere Aktionen" title="Weitere Aktionen">
             <i data-lucide="ellipsis" aria-hidden="true"></i>
         </button>
-        <div class="wf-menue rechts" role="menu" x-show="menueOffen" x-cloak x-transition.opacity>
+        <div class="wf-menue rechts" role="menu" aria-label="Weitere Aktionen" x-show="menueOffen" x-cloak x-transition.opacity>
             <button type="button" role="menuitem" class="vb-nur-schmal" @click="sitzungsnotizenOeffnen()">
                 <i data-lucide="notebook" aria-hidden="true"></i>Sitzungsnotizen
             </button>

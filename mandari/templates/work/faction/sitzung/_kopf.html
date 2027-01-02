@@ -42,7 +42,7 @@
                     :aria-expanded="offen ? 'true' : 'false'" @click="umschalten()">
                 <i data-lucide="ellipsis" aria-hidden="true"></i>
             </button>
-            <div class="wf-menue rechts" role="menu" x-show="offen" x-cloak data-testid="fs-menue">
+            <div class="wf-menue rechts" role="menu" aria-label="Weitere Aktionen" x-show="offen" x-cloak data-testid="fs-menue">
                 {% if rechte.verwalten %}
                 <button type="button" role="menuitem" aria-haspopup="dialog" @click="melden('open-edit-meeting')"><i data-lucide="pencil" aria-hidden="true"></i>Sitzung bearbeiten …</button>
                 {% endif %}

@@ -6,7 +6,7 @@
             :aria-expanded="menue ? 'true' : 'false'" @click="menue = !menue">
         <i data-lucide="paperclip" aria-hidden="true"></i>{% if ziel == 'fokus' %}Unterlage hinzufügen{% else %}<span class="sr-only">Unterlage hinzufügen</span>{% endif %}
     </button>
-    <div class="wf-menue rechts" role="menu" x-show="menue" x-cloak>
+    <div class="wf-menue rechts" role="menu" aria-label="Unterlage hinzufügen" x-show="menue" x-cloak>
         <button type="button" role="menuitem" @click="oeffne('datei')"><i data-lucide="upload" aria-hidden="true"></i>Datei hochladen …</button>
         <button type="button" role="menuitem" @click="oeffne('vorlage')"><i data-lucide="landmark" aria-hidden="true"></i>RIS-Vorlage suchen …</button>
         <button type="button" role="menuitem" @click="oeffne('dokument')"><i data-lucide="file-text" aria-hidden="true"></i>Eigenes Dokument …</button>

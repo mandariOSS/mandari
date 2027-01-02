@@ -6,6 +6,11 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 
 ## [Unreleased]
 
+### Behoben
+- Barrierefreiheit, Tastatur (#44, #98): Im Dokumenteditor von Work lassen sich Tabellenzeilen und -spalten auch mit der Tastatur einfügen und löschen. In Session und Work liegt der Fokus am Handy und bei 200 % Zoom nicht mehr unter der Leiste unten. Mitgliedschaften auf den Seiten von Personen und Gremien sind Links, breite Tabellen lassen sich mit der Tastatur verschieben, und nach einem Filter steht der Fokus wieder auf dem Filter.
+- Barrierefreiheit, Kontraste (#44, #98): Feldränder und der Fokus an Feldern erreichen in beiden Designs 3 : 1, drei zu blasse Hinweise 4,5 : 1.
+- Barrierefreiheit, Vorlesegeräte (#98): Auswahlfelder der Ratsfragen und der Umsetzung haben Namen, Menüs in Work ebenfalls; der Kalender liest keine namenlosen Bilder mehr vor, und die Zoomknöpfe der Karten heißen „Vergrößern“ und „Verkleinern“. Aus dem Editor erzeugte PDF tragen eine Struktur aus Überschriften, Absätzen und Tabellen.
+
 ## [0.16.0] – 2027-01-06
 
 ### Sicherheit

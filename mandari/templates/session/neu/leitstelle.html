@@ -29,7 +29,7 @@ LeitstelleOverviewView.
 <div class="space-y-4">
     <c-rahmen.abschnitt titel="Kennzahlen je Mandant" titel_id="kennzahlen-titel" zusatz="Jahr {{ overview.year }}" data-testid="leitstelle-tabelle">
         <c-rahmen.satz eng>Zählwerte einschließlich nichtöffentlicher Vorgänge.</c-rahmen.satz>
-        <div class="tafel mt-3 overflow-x-auto">
+        <div class="tafel mt-3 overflow-x-auto" tabindex="0" role="region" aria-label="Tabelle Kennzahlen je Mandant">
             <table class="min-w-full text-sm">
                 <caption class="sr-only">Kennzahlen je Mandant der Gruppe {{ group.name }}</caption>
                 <thead class="border-y border-gray-200 dark:border-gray-800 text-left text-[0.8125rem] text-gray-600 dark:text-gray-400">
@@ -85,7 +85,7 @@ LeitstelleOverviewView.
     {% if overview.figures %}
     <c-rahmen.abschnitt titel="Anträge und Anfragen je Mandant" titel_id="antraege-titel" zusatz="Jahr {{ overview.year }}" data-testid="leitstelle-antraege">
         <c-rahmen.satz eng>Dauer vom Eingang bis zum Abschluss, ab {{ mindestfallzahl }} abgeschlossenen Vorgängen.</c-rahmen.satz>
-        <div class="tafel mt-3 overflow-x-auto">
+        <div class="tafel mt-3 overflow-x-auto" tabindex="0" role="region" aria-label="Tabelle Anträge und Anfragen je Mandant">
             <table class="min-w-full text-sm [&_th]:py-2.5 [&_td]:py-2.5 [&_td]:px-3 [&_td]:text-right [&_td]:whitespace-nowrap">
                 <caption class="sr-only">Anträge und Anfragen je Mandant der Gruppe {{ group.name }}</caption>
                 <thead class="border-y border-gray-200 dark:border-gray-800 text-left text-[0.8125rem] text-gray-600 dark:text-gray-400">

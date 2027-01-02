@@ -302,11 +302,41 @@ export function autosubmit(el: HTMLSelectElement | HTMLInputElement): boolean {
   return rahmen != null && rahmen.tagName !== 'FORM' && el.form?.contains(rahmen) === true
 }
 
+const FILTERFOKUS = 'filterFokus'
+
+/**
+ * Ein Filter lädt die Seite beim Auswählen neu. Damit Tastatur und Vorlesegerät dabei nicht wieder am Seitenanfang
+ * beginnen, merkt sich die Seite das Feld und setzt den Fokus nach dem Laden zurück (WCAG 3.2.2, #98).
+ */
+function fokusMerken(el: HTMLElement): void {
+  if (!el.id) return
+  try {
+    sessionStorage.setItem(FILTERFOKUS, JSON.stringify([window.location.pathname, el.id]))
+  } catch {
+    // Speicher gesperrt: Der Fokus beginnt dann oben
+  }
+}
+
+export function fokusZurueck(root: Document = document): void {
+  try {
+    const gemerkt = sessionStorage.getItem(FILTERFOKUS)
+    if (!gemerkt) return
+    sessionStorage.removeItem(FILTERFOKUS)
+    const [pfad, id] = JSON.parse(gemerkt) as [string, string]
+    if (pfad === window.location.pathname) root.getElementById(id)?.focus({ preventScroll: true })
+  } catch {
+    // nichts gemerkt oder Speicher gesperrt
+  }
+}
+
 export function handleChange(event: Event): void {
   const el = event.target
   if (!(el instanceof HTMLSelectElement || el instanceof HTMLInputElement)) return
 
-  if (el.form && autosubmit(el)) submitForm(el.form)
+  if (el.form && autosubmit(el)) {
+    fokusMerken(el)
+    submitForm(el.form)
+  }
 
   const param = el.dataset.filterParam
   if (param) {
@@ -333,6 +363,7 @@ export function installFullscreen(root: Document = document): void {
 
 export function installActions(root: Document = document): void {
   installFullscreen(root)
+  fokusZurueck(root)
   root.addEventListener('click', handleClick)
   root.addEventListener('submit', handleSubmit)
   root.addEventListener('change', handleChange)

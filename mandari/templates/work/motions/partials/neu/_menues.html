@@ -130,9 +130,9 @@ download_blocked (Gäste ohne Herunterladen, #582), organization; Alpine-Kompone
 {# Farbfelder: im Menü „Format“ als Menüpunkte, im Menü „Mehr“ der Werkzeugleiste (in_leiste) als Knöpfe #}
 {% partialdef textfarbe %}
 <div class="ke-farben" role="group" aria-label="Textfarbe">
-    <button type="button"{% if not in_leiste %} role="menuitem"{% endif %} class="ke-farbe" data-farbe="" :aria-pressed="(!formats.textColor).toString()" aria-label="Standardfarbe" @mousedown.prevent @click="ausMenueMelden('editor-color-cmd', '')"></button>
+    <button type="button"{% if not in_leiste %} role="menuitemradio" :aria-checked="(!formats.textColor).toString()"{% else %} :aria-pressed="(!formats.textColor).toString()"{% endif %} class="ke-farbe" data-farbe="" aria-label="Standardfarbe" @mousedown.prevent @click="ausMenueMelden('editor-color-cmd', '')"></button>
     {% for farbe, name in textfarben %}
-    <button type="button"{% if not in_leiste %} role="menuitem"{% endif %} class="ke-farbe" data-farbe="{{ farbe }}" :style="{ backgroundColor: '{{ farbe }}' }" :aria-pressed="(formats.textColor === '{{ farbe }}').toString()" aria-label="{{ name }}" @mousedown.prevent @click="ausMenueMelden('editor-color-cmd', '{{ farbe }}')"></button>
+    <button type="button"{% if not in_leiste %} role="menuitemradio" :aria-checked="(formats.textColor === '{{ farbe }}').toString()"{% else %} :aria-pressed="(formats.textColor === '{{ farbe }}').toString()"{% endif %} class="ke-farbe" data-farbe="{{ farbe }}" :style="{ backgroundColor: '{{ farbe }}' }" aria-label="{{ name }}" @mousedown.prevent @click="ausMenueMelden('editor-color-cmd', '{{ farbe }}')"></button>
     {% endfor %}
 </div>
 {% endpartialdef %}
@@ -163,9 +163,9 @@ download_blocked (Gäste ohne Herunterladen, #582), organization; Alpine-Kompone
 
 {% partialdef ablauf %}
 <p class="ke-menue-gruppe">Ablauf des Antrags</p>
-<ol class="ke-ablaufliste">
+<ol class="ke-ablaufliste" role="none">
     {% for stufe in ablauf.stufen %}
-    <li data-zustand="{{ stufe.zustand }}">
+    <li role="none" data-zustand="{{ stufe.zustand }}">
         <span class="ke-kreis" aria-hidden="true">{% if stufe.zustand == 'erledigt' %}<i data-lucide="check" class="w-3.5 h-3.5"></i>{% else %}{{ forloop.counter }}{% endif %}</span>
         <span><b>{{ stufe.label }}</b>{% if stufe.zustand == 'erledigt' %}<span class="sr-only">, erledigt</span>{% elif stufe.zustand == 'aktuell' %}<span class="sr-only">, aktuell</span>{% endif %}<small>{{ stufe.unter }}</small></span>
     </li>

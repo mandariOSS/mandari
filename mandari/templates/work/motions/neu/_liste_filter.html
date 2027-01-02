@@ -13,7 +13,7 @@ Parameter wie bisher: q, type, status, thema, verantwortlich, mine, ordner.
                  ::aria-expanded="filterOffen.toString()" aria-controls="dokumente-filter">Filter</c-ui.button>
 
     <div id="dokumente-filter" class="order-last w-full flex flex-wrap items-center gap-x-4 gap-y-3" :class="filterOffen ? '' : 'max-lg:hidden'">
-        <c-form.select name="type" id="filter-art" label="Art" dicht zeile @change="$event.target.form.submit()">
+        <c-form.select name="type" id="filter-art" label="Art" dicht zeile data-autosubmit>
             <option value="">Alle</option>
             {% for doc_type in document_types %}
             <option value="{{ doc_type.id }}" {% if selected_type == doc_type.id|stringformat:"s" %}selected{% endif %}>{{ doc_type.name }}</option>
@@ -23,28 +23,28 @@ Parameter wie bisher: q, type, status, thema, verantwortlich, mine, ordner.
             <option value="{{ value }}" {% if selected_type == value %}selected{% endif %}>{{ label }}</option>
             {% endfor %}
         </c-form.select>
-        <c-form.select name="status" id="filter-status" label="Status" dicht zeile @change="$event.target.form.submit()">
+        <c-form.select name="status" id="filter-status" label="Status" dicht zeile data-autosubmit>
             <option value="">Alle</option>
             {% for value, label in status_choices %}
             <option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>{{ label }}</option>
             {% endfor %}
         </c-form.select>
         {% if org_topics %}
-        <c-form.select name="thema" id="filter-thema" label="Thema" dicht zeile @change="$event.target.form.submit()">
+        <c-form.select name="thema" id="filter-thema" label="Thema" dicht zeile data-autosubmit>
             <option value="">Alle</option>
             {% for topic in org_topics %}
             <option value="{{ topic.id }}" {% if selected_topic == topic.id|stringformat:"s" %}selected{% endif %}>{{ topic.name }}</option>
             {% endfor %}
         </c-form.select>
         {% endif %}
-        <c-form.select name="verantwortlich" id="filter-verantwortlich" label="Federführung" dicht zeile @change="$event.target.form.submit()">
+        <c-form.select name="verantwortlich" id="filter-verantwortlich" label="Federführung" dicht zeile data-autosubmit>
             <option value="">Alle</option>
             <option value="me" {% if selected_responsible == "me" %}selected{% endif %}>Ich</option>
             {% for member in org_members %}
             <option value="{{ member.id }}" {% if selected_responsible == member.id|stringformat:"s" %}selected{% endif %}>{{ member.user.get_display_name }}</option>
             {% endfor %}
         </c-form.select>
-        <c-form.checkbox name="mine" id="filter-meine" value="1" label="Nur meine" checked="{% if filter_mine %}1{% endif %}" dicht @change="$event.target.form.submit()" />
+        <c-form.checkbox name="mine" id="filter-meine" value="1" label="Nur meine" checked="{% if filter_mine %}1{% endif %}" dicht data-autosubmit />
     </div>
 
     <div class="ml-auto flex items-center gap-0.5 rounded-md bg-muted p-0.5" role="group" aria-label="Ansicht">
