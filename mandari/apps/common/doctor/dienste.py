@@ -14,11 +14,11 @@ from dataclasses import replace
 from typing import Final
 
 from django.conf import settings
-from django.core.cache import cache
 from django.core.mail.backends.smtp import EmailBackend as SMTPEmailBackend
 from django.db import connection
 from django.utils.module_loading import import_string
 
+from apps.common.cache_ausfall import lesen_streng
 from apps.common.mail.config import SmtpConfig, platform_config
 from apps.common.mail_backends import SMTP_BACKEND
 
@@ -54,8 +54,8 @@ def pruefe_cache(kontext: Kontext) -> Befund:
             "Im Betrieb setzt docker-compose.yml REDIS_URL; ohne DEBUG nutzt die Anwendung dann Redis.",
         )
     try:
-        # Nur lesen: Ein unerreichbarer Dienst scheitert schon hier
-        cache.get(CACHE_PROBE)
+        # Nur lesen, und streng: Das übliche Lesen kommt ohne Dienst aus (apps/common/cache_ausfall.py)
+        lesen_streng(CACHE_PROBE)
     except Exception as exc:  # noqa: BLE001 - der Text der Ausnahme kann die Adresse samt Kennwort enthalten
         return fehler(
             f"nicht erreichbar ({type(exc).__name__})",

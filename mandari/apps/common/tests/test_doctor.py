@@ -36,6 +36,7 @@ from django.core.management.base import CommandError
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
+from apps.common import cache_ausfall
 from apps.common.doctor import (
     Befund,
     Kontext,
@@ -462,7 +463,7 @@ class _Cache:
         self.fehler = fehler
         self.gelesen: list[str] = []
 
-    def get(self, schluessel: str) -> None:
+    def get(self, schluessel: str, ersatz: Any = None) -> None:
         self.gelesen.append(schluessel)
         if self.fehler:
             raise self.fehler
@@ -479,7 +480,7 @@ def test_cache_ohne_redis_ist_uebersprungen(settings: Any) -> None:
 
 def test_cache_wird_nur_gelesen(settings: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     attrappe = _Cache()
-    monkeypatch.setattr(dienste, "cache", attrappe)
+    monkeypatch.setattr(cache_ausfall, "cache", attrappe)
     monkeypatch.setitem(settings.CACHES["default"], "BACKEND", "django.core.cache.backends.redis.RedisCache")
 
     befund = dienste.pruefe_cache(Kontext())
@@ -489,7 +490,9 @@ def test_cache_wird_nur_gelesen(settings: Any, monkeypatch: pytest.MonkeyPatch) 
 
 
 def test_cache_nicht_erreichbar_ohne_adresse(settings: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(dienste, "cache", _Cache(ConnectionError(f"Error connecting to redis://:{KURZ}@redis:6379")))
+    monkeypatch.setattr(
+        cache_ausfall, "cache", _Cache(ConnectionError(f"Error connecting to redis://:{KURZ}@redis:6379"))
+    )
     monkeypatch.setitem(settings.CACHES["default"], "BACKEND", "django.core.cache.backends.redis.RedisCache")
 
     befund = dienste.pruefe_cache(Kontext())
@@ -1030,7 +1033,7 @@ def alles_voller_geheimnisse(
     settings.EVENTS_WORKER_REQUIRED = "true"
     settings.MAIL_QUEUE = []
     monkeypatch.setitem(settings.CACHES["default"], "BACKEND", "django.core.cache.backends.redis.RedisCache")
-    monkeypatch.setattr(dienste, "cache", _Cache(ConnectionError(f"Error connecting to {GEHEIM['REDIS_URL']}")))
+    monkeypatch.setattr(cache_ausfall, "cache", _Cache(ConnectionError(f"Error connecting to {GEHEIM['REDIS_URL']}")))
 
     def objektspeicher_kaputt(zeitgrenze: float) -> None:
         raise ConnectionError(f"SignatureDoesNotMatch for {GEHEIM['OBJ_KEY']}:{GEHEIM['OBJ_SECRET']}")

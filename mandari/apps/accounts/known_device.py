@@ -31,6 +31,8 @@ from django.core.cache import cache
 from django.urls import reverse
 from django.utils.crypto import constant_time_compare
 
+from apps.common.cache_ausfall import lesen_streng
+
 from . import security_audit
 
 COOKIE_NAME = "mandari_geraet"
@@ -83,7 +85,7 @@ def _failure_key(identifier: str) -> str:
 
 def failures(identifier: str) -> int:
     """Fehlversuche aller bekannten Geräte des Kontos zu ``identifier`` im laufenden Zeitfenster."""
-    return int(cache.get(_failure_key(identifier), 0))
+    return int(lesen_streng(_failure_key(identifier), 0))
 
 
 def count_failure(identifier: str, window_seconds: int) -> None:

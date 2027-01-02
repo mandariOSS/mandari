@@ -260,7 +260,7 @@ geschieht. Wann ein Teil ein eigener Dienst wird, regelt die
 | Live-Übertragungen | `worker-live` / `mandari-worker-live` | wie Worker | wie Worker, `queue="live"` | Hauptworker bedient `live` (Helm `worker.live.enabled=false`, Compose `live` in `--queues` des Dienstes `worker` ergänzen) |
 | Abruf der RIS | `ingestor` / `mandari-ingestor` | Lebenszeichen in Redis (`mandari:ingestor:heartbeat`), `/health` an Port 9090; Abschnitt „Ingestor-Daemon und Sync-Läufe“ | `/metrics` an Port 9090 | kein neuer Bestand, alles andere läuft weiter; Betriebsmonitor und Alarm nach 6 Stunden |
 | Datenbank | `postgres` / StatefulSet `mandari-postgres` | `pg_isready` | `pg_stat_statements` (DEPLOYMENT.md, „Teuerste Abfragen“) | keiner: Ausfall der Installation |
-| Cache | `redis` / StatefulSet `mandari-redis` | `ping` | – | `/health/ready/` rot; Sitzungen bleiben in der Datenbank (`cached_db`) |
+| Cache | `redis` / StatefulSet `mandari-redis` | `ping` | – | `/health/ready/` rot; Seiten und Sitzungen laufen langsamer weiter, Anmelden und Einmal-Links antworten mit 503 (Abschnitt „Ausfall eines Dienstes“) |
 | Suchindex | `elasticsearch` / StatefulSet `mandari-elasticsearch` | `/_cluster/health`; `manage.py doctor --nur suchindex` | – | Suche über die Datenbank (langsamer); Helm `elasticsearch.enabled=false` setzt `HEALTH_READY_OPTIONAL=elasticsearch` |
 | PDF (optional) | `gotenberg`, Profil `pdf` / `mandari-gotenberg` (`gotenberg.enabled`) | `/health` | – | PDF über xhtml2pdf wie vor #1584 (ohne `GOTENBERG_URL` oder bei Fehler von selbst); Word-Hausvorlagen gelten dann nur für die Ausgabe in Word |
 | Website (optional) | `website` / `mandari-website` | `/health/` an Port 8001 | – | Marketing-Seiten fehlen, die Anwendung läuft |
@@ -284,7 +284,9 @@ Zeitlimit läuft; die Antwort nennt je Prüfung Ergebnis, Detail und Dauer. Ein 
 Redis oder Elasticsearch macht die Readiness rot, die Liveness bleibt davon unberührt.
 Prüfungen, die für eine Installation nicht kritisch sind, lassen sich mit
 `HEALTH_READY_OPTIONAL=elasticsearch` (kommagetrennt) als optional erklären: Sie werden
-weiter gemeldet (`"status": "degraded"`), die Antwort bleibt 200.
+weiter gemeldet (`"status": "degraded"`), die Antwort bleibt 200. Nur für einen Abruf geht
+dasselbe mit `/health/ready/?ohne=cache,elasticsearch`; auf Datenbank und Medienspeicher
+lässt sich so nicht verzichten.
 
 Die Prüfung `worker` ist immer optional. Jede Installation braucht einen Worker mit den Rollen
 `tasks` und `scheduler` (Zeitpläne und Aufträge laufen im Worker); schreiben Ingestor
@@ -295,8 +297,27 @@ Admin-Startseite und Betriebsmonitor zeigen einen Hinweis. Nur mit `EVENTS_WORKE
 (etwa eine Vorführinstanz ohne Worker) steht dort „nicht erforderlich“, nichts wird gemeldet, und die
 Prüfung fragt die Datenbank nicht (DEPLOYMENT.md, „Worker“).
 
-Das Helm-Chart nutzt `live` für Startup- und Liveness-Probe und `ready` für die
-Readiness-Probe. Die Statusseite (Gatus) kann `/health/ready/` als Bedingung nehmen.
+Das Helm-Chart nutzt `live` für Startup- und Liveness-Probe und `ready` mit
+`?ohne=cache,elasticsearch` für die Readiness-Probe: Fällt der Cache aus, trifft das alle
+Pods zugleich, und Kubernetes nähme sonst alle aus dem Verkehr, obwohl sie noch antworten.
+Die Statusseite (Gatus) kann `/health/ready/` als Bedingung nehmen.
+
+## Ausfall eines Dienstes
+
+Was Menschen merken, wenn ein Dienst fehlt. Der Störungstest (`deploy/scripts/stoerungstest.py`,
+`.github/workflows/stoerungstest.yml`) stellt jede Zeile jede Nacht an einer vollständigen
+Installation nach (Issue #2076).
+
+| Ausfall | Seiten | Danach |
+|---|---|---|
+| Cache (Redis/Valkey) | Bürgerportal, Suche und angemeldete Sitzungen laufen langsamer weiter. Was zählen oder sperren muss (Anmeldebremse, Einmal-Links, bestätigte Schritte), antwortet mit 503, denn ohne Zähler gäbe es keine Grenze. | Löschungen aus der Zeit des Ausfalls holt jeder Prozess innerhalb von 5 Sekunden nach, etwa für eine beendete Sitzung |
+| Suchindex (Elasticsearch) | Die Suche läuft über die Datenbank. Antwortet der Index gar nicht mehr, wartet die erste Suche rund 11 Sekunden, danach alle 10 Sekunden eine Suche eine Sekunde lang. | von selbst |
+| Datenbank (PostgreSQL) | Alle Seiten antworten mit 503 und `Retry-After`, die Liveness bleibt grün. | von selbst, ohne Neustart der Anwendung |
+| Worker | Die Seiten merken nichts; Mails, Zeitpläne und Ereignisse warten. | Der Worker startet neu und holt alles nach |
+| Anwendung | keine Seiten bis zum Neustart | startet von selbst neu, Sitzungen gelten weiter |
+
+Im Protokoll steht bei fehlendem Cache „Cache nicht erreichbar“ mit der Art des Fehlers, nie mit
+der Adresse. Den Störungstest nie gegen eine Installation im Betrieb starten.
 
 ## Ingestor-Daemon und Sync-Läufe
 

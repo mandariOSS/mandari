@@ -31,6 +31,8 @@ from django.conf import settings
 from django.core.cache import cache
 from django.core.exceptions import PermissionDenied
 
+from apps.common.cache_ausfall import lesen_streng
+
 #: So lange gelten Anmeldung und Bestätigung für heikle Schritte
 MINUTEN: Final = 15
 #: Falsche Eingaben je Sitzung, nach denen sie endet
@@ -162,7 +164,7 @@ def pruefen(request: Any, passwort: str, code: str) -> str:
 
 def erschoepft(request: Any) -> bool:
     """Hat diese Sitzung ihre Fehlversuche verbraucht?"""
-    return int(cache.get(_zaehler(request), 0)) >= MAX_FEHLVERSUCHE
+    return int(lesen_streng(_zaehler(request), 0)) >= MAX_FEHLVERSUCHE
 
 
 def _zaehler(request: Any) -> str:

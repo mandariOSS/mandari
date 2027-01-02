@@ -30,6 +30,7 @@ from elasticsearch.exceptions import NotFoundError
 from . import search_ranking
 from .search_presentation import clean_snippet
 from .search_ranking import DATE_FIELD_BY_INDEX, RelationBoost
+from .search_transport import AusfallTransport
 
 HIGHLIGHT_PRE = '<mark class="bg-yellow-200 dark:bg-yellow-800">'
 HIGHLIGHT_POST = "</mark>"
@@ -309,7 +310,7 @@ class ElasticsearchService:
 
     def __init__(self) -> None:
         """Initialisiert den Elasticsearch-Client."""
-        self.client = Elasticsearch(settings.ELASTICSEARCH_URL)
+        self.client = Elasticsearch(settings.ELASTICSEARCH_URL, transport_class=AusfallTransport)
 
     def is_healthy(self) -> bool:
         """Prüft ob Elasticsearch verfügbar ist."""

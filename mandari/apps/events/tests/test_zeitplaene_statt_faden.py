@@ -109,6 +109,9 @@ ERLAUBT = (
     "apps/common/doctor/kern.py",
     # Läuft im Auftrag des Workers und liest nur die Ausgabe von gpg, solange der Auftrag schreibt (Issue #1795)
     "hub/export/openpgp.py",
+    # Löscht nach einem Ausfall des Cache, was dieser Prozess in der Zeit gelöscht hätte, etwa eine beendete Sitzung. Nur
+    # der Prozess selbst weiß, welche Schlüssel das sind; ein Auftrag im Worker kennt sie nicht (Issue #2076)
+    "apps/common/cache_ausfall.py",
 )
 WURZEL = Path(__file__).resolve().parents[3]
 PAKETE = ("apps", "hub", "insight_core", "insight_ai", "insight_search", "insight_sync", "mandari")

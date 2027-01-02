@@ -35,6 +35,7 @@ from django.utils import timezone
 from django.utils.crypto import constant_time_compare
 
 from apps.accounts.two_factor_policy import client_ip
+from apps.common.cache_ausfall import lesen_streng
 from apps.session.models import SessionInvitationRecipient
 
 SALT = "mandari.session.ladung.rueckmeldung"
@@ -139,7 +140,7 @@ def _count(key: str, window: int) -> int:
 def rate_limited(request: HttpRequest) -> bool:
     """Zu viele Aufrufe des Rückmeldelinks von dieser IP-Adresse?"""
     ip = client_ip(request) or "unbekannt"
-    failures = cache.get(f"session-ladung:fehler:{ip}", 0)
+    failures = lesen_streng(f"session-ladung:fehler:{ip}", 0)
     if int(failures or 0) >= RATE_LIMIT_FAILURES:
         return True
     return _count(f"session-ladung:aufrufe:{ip}", RATE_LIMIT_REQUESTS_WINDOW) > RATE_LIMIT_REQUESTS

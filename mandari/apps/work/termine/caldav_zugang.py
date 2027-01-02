@@ -24,6 +24,8 @@ from django.core.exceptions import ValidationError
 from django.http import HttpRequest
 from django.utils import timezone
 
+from apps.common.cache_ausfall import lesen_streng
+
 from .models import KalenderGeraet
 
 SALZ: Final = "work.kalender.geraet"
@@ -45,7 +47,7 @@ def _ip(request: HttpRequest) -> str:
 
 
 def gesperrt(request: HttpRequest) -> bool:
-    return int(cache.get(f"work-caldav:fehler:{_ip(request)}", 0) or 0) >= FEHLER
+    return int(lesen_streng(f"work-caldav:fehler:{_ip(request)}", 0) or 0) >= FEHLER
 
 
 def _fehler(request: HttpRequest) -> None:

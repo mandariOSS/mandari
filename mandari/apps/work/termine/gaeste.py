@@ -35,6 +35,8 @@ from django.http import HttpRequest
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.common.cache_ausfall import lesen_streng
+
 from .models import Terminumfrage, UmfrageGast, UmfrageGastAntwort, VorschlagAntwort
 
 #: Längste Eingabe für den Namen eines Gastes
@@ -286,7 +288,7 @@ def gedrosselt(request: HttpRequest) -> bool:
     from apps.accounts.two_factor_policy import client_ip
 
     ip = client_ip(request) or "unbekannt"
-    if int(cache.get(f"work-umfrage-gast:fehler:{ip}", 0) or 0) >= FEHLER:
+    if int(lesen_streng(f"work-umfrage-gast:fehler:{ip}", 0) or 0) >= FEHLER:
         return True
     return _zaehlen(f"work-umfrage-gast:aufrufe:{ip}", AUFRUFE_FENSTER) > AUFRUFE
 

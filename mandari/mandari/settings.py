@@ -789,8 +789,10 @@ REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
 if REDIS_URL and not DEBUG:
     CACHES = {
         "default": {
-            "BACKEND": "django.core.cache.backends.redis.RedisCache",
+            # Fällt der Cache aus, laufen die Seiten ohne ihn weiter (#2076); Bremsen und Sperren bleiben streng
+            "BACKEND": "apps.common.cache_ausfall.AusfallsichererRedisCache",
             "LOCATION": REDIS_URL,
+            "OPTIONS": {"socket_connect_timeout": 1.0, "socket_timeout": 3.0},
         }
     }
     # cached_db statt cache: Redis läuft mit allkeys-lru und darf Session-Keys

@@ -49,6 +49,7 @@ from django.views.decorators.cache import never_cache
 from django.views.generic import TemplateView
 
 from apps.common import module
+from apps.common.cache_ausfall import lesen_streng
 from apps.common.next_url import safe_next_url
 
 from . import (
@@ -395,7 +396,7 @@ class LoginView(View):
         if failures.filter(ip_address=ip_address).count() >= LOGIN_FAILURES_PER_IP:
             return security_audit.LIMIT_ADDRESS
         netz = _ipv6_network(ip_address)
-        if netz and cache.get(_network_failure_key(netz), 0) >= LOGIN_FAILURES_PER_IP:
+        if netz and lesen_streng(_network_failure_key(netz), 0) >= LOGIN_FAILURES_PER_IP:
             return security_audit.LIMIT_NETWORK
         email = security_audit.normalize_identifier(email)
         if email and device:
