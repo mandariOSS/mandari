@@ -20,7 +20,7 @@
                     @click="weitereOffen = !weitereOffen" :aria-label="weitere.length === 1 ? '1 weitere Unterlage' : weitere.length + ' weitere Unterlagen'">
                 <span x-text="weitere.length + ' weitere'"></span><i data-lucide="chevron-down" aria-hidden="true"></i>
             </button>
-            <div class="wf-menue" role="menu" x-show="weitereOffen">
+            <div class="wf-menue" role="menu" aria-label="Weitere Unterlagen" x-show="weitereOffen">
                 <template x-for="w in weitere" :key="w.schluessel">
                     <button type="button" role="menuitem" @click="zeige(w.schluessel)" x-text="w.titel"></button>
                 </template>

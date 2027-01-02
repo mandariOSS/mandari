@@ -209,6 +209,24 @@ class TestNeuerEditor:
         assert inhalt(antrag) == text_vorher
         assert MotionComment.objects.filter(motion=antrag, mark_id=uuid.UUID(MARK_ID), is_resolved=False).exists()
 
+    def test_tabellenwerkzeuge_per_tastatur(
+        self, page: Any, live_server: Any, login: Any, autorin: Any, org: Any, antrag: Motion
+    ) -> None:
+        """Die Knöpfe der Tabellenleiste reagierten nur auf die Maus (WCAG 2.1.1, #98)."""
+        page.set_viewport_size(DESKTOP)
+        login(autorin.user.email, PASSWORD)
+        oeffnen(page, f"{live_server.url}/work/{org.slug}/documents/{antrag.id}/")
+        page.locator(".ProseMirror").first.click()
+        page.keyboard.press("Control+End")
+        page.keyboard.press("Enter")
+        page.get_by_role("menubar", name="Menü").get_by_role("menuitem", name="Einfügen").click()
+        page.get_by_role("menu", name="Einfügen").get_by_role("menuitem", name="Tabelle", exact=True).click()
+        zeilen = page.locator(".ProseMirror tr")
+        expect(zeilen).to_have_count(3)
+        page.get_by_role("button", name="Zeile danach").focus()
+        page.keyboard.press("Enter")
+        expect(zeilen).to_have_count(4)
+
     def test_menues_tastatur_und_details(
         self, page: Any, live_server: Any, login: Any, autorin: Any, org: Any, antrag: Motion
     ) -> None:

@@ -47,7 +47,7 @@ beispiel, system_url, bodies_url, uebersicht_url, doku_url, seitengroesse, anfra
                     <a href="{{ beispiel.listen.paper }}?modified_since=2026-11-01T00:00:00Z" class="font-mono text-[0.95rem] text-primary-700 dark:text-primary-300 underline underline-offset-4 break-all">{{ beispiel.listen.paper }}?modified_since=2026-11-01T00:00:00Z</a></li>
                 <li>Die Art einer Vorlage steht im Feld <code class="font-mono text-[0.95rem]">paperType</code>, etwa „Antrag“ oder „Anfrage“. Die Dokumente stehen unter <code class="font-mono text-[0.95rem]">mainFile</code> und <code class="font-mono text-[0.95rem]">auxiliaryFile</code>; den erkannten Text liefert eine Datei unter ihrer eigenen Adresse (<code class="font-mono text-[0.95rem]">id</code>) im Feld <code class="font-mono text-[0.95rem]">text</code>.</li>
             </ol>
-            <pre class="mt-5 overflow-x-auto rounded-lg bg-gray-100 dark:bg-gray-900 px-4 py-3 font-mono text-sm text-gray-900 dark:text-gray-100"><code>curl "{{ beispiel.listen.paper }}?modified_since=2026-11-01T00:00:00Z"</code></pre>
+            <pre tabindex="0" role="region" aria-label="Beispiel für einen Abruf" class="mt-5 overflow-x-auto rounded-lg bg-gray-100 dark:bg-gray-900 px-4 py-3 font-mono text-sm text-gray-900 dark:text-gray-100"><code>curl "{{ beispiel.listen.paper }}?modified_since=2026-11-01T00:00:00Z"</code></pre>
         </section>
         {% endif %}
     </div>

@@ -70,23 +70,23 @@
                 <div class="grid sm:grid-cols-[1fr_auto_auto_auto] gap-2">
                     <input type="hidden" name="status" value="{{ filter_status }}">
                     {% if filter_person %}<input type="hidden" name="person" value="{{ filter_person }}">{% endif %}
-                    <input type="search" name="q" {% webmcp_feld "fragen_filtern" "q" %} value="{{ filter_q }}" placeholder="Fragen durchsuchen…"
+                    <input type="search" name="q" {% webmcp_feld "fragen_filtern" "q" %} value="{{ filter_q }}" placeholder="Fragen durchsuchen…" aria-label="Fragen durchsuchen"
                            class="w-full px-3 py-2 text-sm bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-600 rounded-lg text-gray-900 dark:text-white focus:ring-2 focus:ring-primary-500 focus:border-primary-500">
-                    <select name="thema" {% webmcp_feld "fragen_filtern" "thema" %} class="px-3 py-2 text-sm bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-600 rounded-lg text-gray-900 dark:text-white">
+                    <select name="thema" aria-label="Thema" {% webmcp_feld "fragen_filtern" "thema" %} class="px-3 py-2 text-sm bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-600 rounded-lg text-gray-900 dark:text-white">
                         <option value="">Alle Themen</option>
                         {% for value, label in topic_choices %}
                         <option value="{{ value }}" {% if filter_topic == value %}selected{% endif %}>{{ label }}</option>
                         {% endfor %}
                     </select>
                     {% if faction_options %}
-                    <select name="fraktion" {% webmcp_feld "fragen_filtern" "fraktion" %} class="px-3 py-2 text-sm bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-600 rounded-lg text-gray-900 dark:text-white">
+                    <select name="fraktion" aria-label="Fraktion" {% webmcp_feld "fragen_filtern" "fraktion" %} class="px-3 py-2 text-sm bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-600 rounded-lg text-gray-900 dark:text-white">
                         <option value="">Alle Fraktionen</option>
                         {% for row in faction_options %}
                         <option value="{{ row.organization.id }}" {% if filter_faction == row.organization.id|stringformat:"s" %}selected{% endif %}>{{ row.name }}</option>
                         {% endfor %}
                     </select>
                     {% endif %}
-                    <select name="sort" {% webmcp_feld "fragen_filtern" "sort" %} class="px-3 py-2 text-sm bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-600 rounded-lg text-gray-900 dark:text-white" data-autosubmit>
+                    <select name="sort" aria-label="Sortierung" {% webmcp_feld "fragen_filtern" "sort" %} class="px-3 py-2 text-sm bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-600 rounded-lg text-gray-900 dark:text-white" data-autosubmit>
                         {% for value, label in sort_options %}
                         <option value="{{ value }}" {% if filter_sort == value %}selected{% endif %}>{{ label }}</option>
                         {% endfor %}

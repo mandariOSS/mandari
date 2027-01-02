@@ -38,7 +38,7 @@ empfaenger, membership, echtzeit_live (Kopf lädt nach einem Echtzeit-Hinweis di
                     :aria-expanded="offen ? 'true' : 'false'" @click="offen = !offen" data-testid="fs-weitere">
                 <i data-lucide="ellipsis" aria-hidden="true"></i>
             </button>
-            <div class="wf-menue rechts" role="menu" x-show="offen" x-cloak>
+            <div class="wf-menue rechts" role="menu" aria-label="Weitere Aktionen" x-show="offen" x-cloak>
                 {% if can_edit %}
                 <button type="button" role="menuitem" @click="melden('open-edit-meeting')"><i data-lucide="pencil" aria-hidden="true"></i>Sitzung bearbeiten …</button>
                 {% endif %}

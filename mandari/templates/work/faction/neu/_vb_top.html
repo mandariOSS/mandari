@@ -40,7 +40,7 @@ der Abdeckung, bis Nichtöffentliches eingeblendet ist (Sichtschutz für ganz Wo
             <button type="button" class="wf-knopf wf-leise wf-ik wf-klein" aria-haspopup="menu" :aria-expanded="offen ? 'true' : 'false'" @click="offen = !offen" aria-label="Aktionen für TOP {{ item.number }}">
                 <i data-lucide="ellipsis" aria-hidden="true"></i>
             </button>
-            <div class="wf-menue rechts" role="menu" x-show="offen" x-cloak>
+            <div class="wf-menue rechts" role="menu" aria-label="Aktionen für TOP {{ item.number }}" x-show="offen" x-cloak>
                 <button type="button" role="menuitem" @click="melden('open-item-panel', { id: '{{ item.pk }}' })"><i data-lucide="panel-right" aria-hidden="true"></i>Unterlagen und Weiteres …</button>
                 {% if not item.is_approval_item and not z.unter %}
                 <button type="button" role="menuitem" @click="melden('open-add-sub', { parent_id: '{{ item.pk }}', visibility: '{{ item.visibility|escapejs }}' })"><i data-lucide="plus" aria-hidden="true"></i>Unterpunkt …</button>

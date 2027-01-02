@@ -50,7 +50,7 @@ html[data-portal="insight"] {
   --accent: rgb(var(--primary-50));
   --border: #dde1e9;
   --border-strong: #c6ccd8;
-  --input: #858c9b; /* Eingabefelder brauchen 3 : 1 (WCAG 1.4.11) */
+  --input: #7a8191; /* Eingabefelder brauchen 3 : 1 (WCAG 1.4.11), auch auf getöntem Grund */
   --ring: rgb(var(--primary-500));
   --sidebar: color-mix(in srgb, rgb(var(--primary-100)) 65%, rgb(var(--primary-50)));
   --sidebar-accent: rgb(var(--primary-200) / 0.55);
@@ -83,7 +83,7 @@ html[data-portal="insight"] {
   --accent: #232d40;
   --border: #2b364a;
   --border-strong: #3d495f;
-  --input: #707c93; /* 3 : 1 wie im Hellen */
+  --input: #7b879e; /* 3 : 1 wie im Hellen */
   --ring: rgb(var(--primary-400));
   --sidebar: color-mix(in srgb, rgb(var(--primary-900)) 30%, #111827);
   --sidebar-accent: rgb(var(--primary-400) / 0.16);
@@ -133,9 +133,21 @@ html:not([data-portal="insight"]) :is(a, button):is(.text-primary-600, .text-pri
   text-decoration-color: currentcolor;
 }
 
+/* Karten: Knöpfe und Punkte zeigen den Fokus dunkel mit weißem Rand, über jeder Kachel und in beiden Designs */
+.leaflet-container :is(a, .leaflet-marker-icon):focus-visible {
+  outline: 2px solid #111827;
+  box-shadow: 0 0 0 4px #fff;
+}
 /* Eingabefelder: der gemeinsame Rahmen border-gray-300 wird am Feld kräftiger als am Knopf; Fehler und Fokus bleiben */
 :is(input, select, textarea).border-gray-300:not(:focus) {
   border-color: var(--input);
+}
+/* Fokus an Feldern und Karten, deren Vorlage die Kennfarbe fest nennt: im Dunkeln der hellere Ring, sonst nur 2,4 : 1 */
+.dark :is([class*="focus:ring-primary-"]:focus, [class*="focus-visible:ring-primary-"]:focus-visible) {
+  --tw-ring-color: var(--ring);
+}
+.dark :is(input, select, textarea)[class*="focus:border-primary-"]:focus {
+  border-color: var(--ring);
 }
 /* Auswahlfeld: ein Pfeil wie in shadcn/ui statt des Pfeils, den jeder Browser anders und dicht am Rand zeichnet. Felder mit
    eigenem Pfeil (.wf-auswahl) und Listen mit mehreren Zeilen bleiben; mit erzwungenen Farben zeichnet der Browser. */

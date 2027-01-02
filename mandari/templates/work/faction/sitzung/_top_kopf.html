@@ -51,7 +51,7 @@
                 @click="menue = !menue" data-testid="fs-top-verschieben">
             <i data-lucide="arrow-up-down" aria-hidden="true"></i>Verschieben
         </button>
-        <div class="wf-menue rechts" role="menu" x-show="menue" x-cloak>
+        <div class="wf-menue rechts" role="menu" aria-label="TOP verschieben" x-show="menue" x-cloak>
             {% if verschieben.up %}<button type="button" role="menuitem" hx-post="{{ sitzung_urls.aktion }}" hx-vals='{"action": "top_verschieben", "item_id": "{{ item.pk }}", "richtung": "up"}' hx-target="#fs-fokus" hx-swap="outerHTML" data-sichern-vorher><i data-lucide="arrow-up" aria-hidden="true"></i>Nach oben</button>{% endif %}
             {% if verschieben.down %}<button type="button" role="menuitem" hx-post="{{ sitzung_urls.aktion }}" hx-vals='{"action": "top_verschieben", "item_id": "{{ item.pk }}", "richtung": "down"}' hx-target="#fs-fokus" hx-swap="outerHTML" data-sichern-vorher><i data-lucide="arrow-down" aria-hidden="true"></i>Nach unten</button>{% endif %}
             {% if verschieben.internal %}<button type="button" role="menuitem" hx-post="{{ sitzung_urls.aktion }}" hx-vals='{"action": "top_verschieben", "item_id": "{{ item.pk }}", "richtung": "internal"}' hx-target="#fs-fokus" hx-swap="outerHTML" data-sichern-vorher><i data-lucide="lock" aria-hidden="true"></i>In den nichtöffentlichen Teil</button>{% endif %}

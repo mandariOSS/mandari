@@ -132,7 +132,7 @@
                     {% for r in related_questions %}
                     <li>
                         <a href="{{ r.get_absolute_url }}" class="text-sm font-medium text-gray-800 dark:text-gray-200 hover:text-primary-600 line-clamp-2">{{ r.subject }}</a>
-                        <p class="text-xs {% if r.is_answered %}text-green-600 dark:text-green-400{% else %}text-amber-600 dark:text-amber-400{% endif %}">{% if r.is_answered %}Beantwortet{% else %}Offen{% endif %} &middot; {{ r.published_at|default:r.created_at|date:"d.m.Y" }}</p>
+                        <p class="text-xs {% if r.is_answered %}text-green-700 dark:text-green-400{% else %}text-amber-700 dark:text-amber-400{% endif %}">{% if r.is_answered %}Beantwortet{% else %}Offen{% endif %} &middot; {{ r.published_at|default:r.created_at|date:"d.m.Y" }}</p>
                     </li>
                     {% endfor %}
                 </ul>

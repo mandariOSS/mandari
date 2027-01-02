@@ -14,13 +14,13 @@ Unter den Titeln steht die KI-Kurzfassung „Worum es geht“ (Issue #1271), dar
 {% elif nummer_gesucht %}
 <div class="py-12 text-center">
     <i data-lucide="file-search" class="w-12 h-12 mx-auto text-gray-400 mb-4"></i>
-    <h3 class="text-lg font-medium text-gray-900 dark:text-white mb-2">Die Vorlage {{ nummer_gesucht }} liegt uns noch nicht vor.</h3>
+    <h2 class="text-lg font-medium text-gray-900 dark:text-white mb-2">Die Vorlage {{ nummer_gesucht }} liegt uns noch nicht vor.</h2>
     <p class="max-w-xl mx-auto text-gray-600 dark:text-gray-400">Manche Kommunen geben Vorlagen erst später über ihre Schnittstelle frei. Sobald sie dort erscheint, übernehmen wir sie.</p>
 </div>
 {% else %}
 <div class="py-12 text-center">
     <i data-lucide="file-text" class="w-12 h-12 mx-auto text-gray-400 mb-4"></i>
-    <h3 class="text-lg font-medium text-gray-900 dark:text-white mb-2">Keine Vorgänge gefunden</h3>
+    <h2 class="text-lg font-medium text-gray-900 dark:text-white mb-2">Keine Vorgänge gefunden</h2>
     <p class="text-gray-500 dark:text-gray-400">
         {% if request.GET.q or request.GET.type or request.GET.fraktion %}
             Ihre Suche ergab keine Treffer. Versuchen Sie andere Filterkriterien.

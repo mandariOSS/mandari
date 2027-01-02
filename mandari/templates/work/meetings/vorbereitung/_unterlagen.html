@@ -31,7 +31,7 @@ Anmerkungen je Seite rechts neben dem Blatt (organisationsweit, wie bisher). Am 
                 <span class="txt" x-text="aktiveIstWeitere && aktiveUnterlage ? aktiveUnterlage.name : weitereUnterlagen.length + ' weitere'"></span>
                 <i data-lucide="chevron-down" aria-hidden="true"></i>
             </button>
-            <div class="wf-menue" role="menu" x-show="weitereOffen" x-cloak x-transition.opacity>
+            <div class="wf-menue" role="menu" aria-label="Weitere Unterlagen" x-show="weitereOffen" x-cloak x-transition.opacity>
                 <template x-for="(u, wi) in weitereUnterlagen" :key="u.schluessel">
                     <button type="button" role="menuitemradio" @click="waehleUnterlage(sichtbareUnterlagen.length + wi)"
                             :aria-checked="unterlageIndex === sichtbareUnterlagen.length + wi ? 'true' : 'false'">

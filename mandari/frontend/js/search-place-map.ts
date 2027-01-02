@@ -11,6 +11,7 @@
  */
 
 import { readJsonScript } from './json-script'
+import { kartenAufDeutsch } from './karten-deutsch'
 import {
   type LeafletGeoJson,
   type LeafletLayer,
@@ -53,6 +54,7 @@ export function initSearchPlaceMap(): void {
   if (!element || !leaflet || !data || element.dataset.gezeichnet) return
   element.dataset.gezeichnet = 'ja'
 
+  kartenAufDeutsch(leaflet)
   const map: LeafletMap = leaflet.map(element, {
     zoomControl: true,
     attributionControl: true,

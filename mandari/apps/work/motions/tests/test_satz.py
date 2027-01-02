@@ -308,6 +308,7 @@ def test_pdf_ueber_chromium(org: Any, autorin: Any, chromium: type[_Client]) -> 
     assert anfrage["url"] == "http://gotenberg:3000/forms/chromium/convert/html"
     assert anfrage["data"]["waitForExpression"] == "window.satzFertig === true"
     assert anfrage["data"]["failOnConsoleExceptions"] == "true"
+    assert anfrage["data"]["nativeTaggedPdf"] == "true"
     assert "index.html" in anfrage["files"]
 
 

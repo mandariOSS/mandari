@@ -8,6 +8,7 @@
  */
 
 import { readJsonScript } from './json-script'
+import { kartenAufDeutsch } from './karten-deutsch'
 
 type LatLng = [number, number]
 
@@ -94,6 +95,7 @@ export function initPaperMap(): void {
     return
   }
 
+  kartenAufDeutsch(leaflet)
   const map = leaflet.map(element, {
     zoomControl: data.areas.length > 0,
     attributionControl: true,

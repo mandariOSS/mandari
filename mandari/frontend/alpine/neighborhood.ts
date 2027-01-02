@@ -10,6 +10,7 @@
  */
 
 import { defineComponent } from '../js/alpine/component'
+import { kartenAufDeutsch } from '../js/karten-deutsch'
 import { placeStyle, popupContent } from '../js/paper-map'
 
 type LatLng = [number, number]
@@ -110,6 +111,7 @@ export const neighborhoodApp = defineComponent(() => ({
     const lat = number(root.dataset.centerLat)
     const lon = number(root.dataset.centerLon)
     const center: LatLng = lat !== null && lon !== null ? [lat, lon] : FALLBACK_CENTER
+    kartenAufDeutsch(L)
     const map = L.map(element, { center, zoom: lat !== null ? 14 : 6, zoomControl: true, attributionControl: true })
     const tileUrl = (root.dataset.tileUrl ?? '').replace('/0/0/0', '/{z}/{x}/{y}')
     L.tileLayer(tileUrl, {

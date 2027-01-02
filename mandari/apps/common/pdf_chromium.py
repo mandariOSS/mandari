@@ -75,6 +75,8 @@ def html_zu_pdf(dateien: dict[str, bytes], *, warten_auf: str = "window.satzFert
         "waitForExpression": warten_auf,
         "failOnConsoleExceptions": "true",
         "skipNetworkIdleEvent": "true",
+        # Überschriften, Absätze und Tabellen auszeichnen, damit Vorlesegeräte das PDF gliedern können (#98)
+        "nativeTaggedPdf": "true",
     }
     return senden("chromium/convert/html", felder, [(name, inhalt, _art(name)) for name, inhalt in dateien.items()])
 

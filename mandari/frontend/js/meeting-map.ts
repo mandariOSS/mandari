@@ -6,6 +6,7 @@
  * in das Popup, nie als HTML.
  */
 
+import { kartenAufDeutsch } from './karten-deutsch'
 import { type LeafletStatic, placeStyle } from './paper-map'
 
 function popupFor(name: string, address: string): HTMLElement {
@@ -29,6 +30,7 @@ export function initMeetingMap(): void {
   const lng = Number.parseFloat(element.dataset.lng ?? '')
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return
 
+  kartenAufDeutsch(leaflet)
   const map = leaflet.map(element, { zoomControl: true, scrollWheelZoom: false, doubleClickZoom: true })
   map.setView([lat, lng], 16)
   const tileUrl = (element.dataset.tileUrl ?? '').replace('/0/0/0', '/{z}/{x}/{y}')

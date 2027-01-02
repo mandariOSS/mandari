@@ -388,7 +388,7 @@ Tests (`AxeResult.describe()`). Screenshots hell/dunkel landen als CI-Artefakt
 | Work: Dashboard, Dokumentenliste, Aufgaben | `/work/<org>/dashboard/`, `…/documents/`, `…/tasks/` | `TestWorkPortal` |
 | Session: Dashboard, Sitzungen, Vorlagen | `/session/<mandant>/`, `…/meetings/`, `…/papers/` | `TestSessionPortal` (Fixture `session_user`) |
 | Session: Leitstelle einer Mandantengruppe | `/session/leitstelle/<gruppe>/` | `TestSessionPortal.test_leitstelle_barrierefrei` |
-| Insight: Startseite | `/` | `TestInsightPortal` |
+| Insight: Startseite | `/insight/` | `TestInsightPortal` |
 
 **Komponenten (Tastatur und Screenreader-Semantik):**
 
@@ -413,8 +413,10 @@ Neue Komponenten kommen mit ihrem Nachweis in diese Tabelle.
 - Karten (Leaflet) sind nicht tastaturbedienbar; die Listen daneben bieten dieselben Informationen.
 - Session-Portal: Sitzungsdetail, Tagesordnung, Niederschrift und Sitzungsgelder laufen noch nicht in der
   axe-Prüfung (#44).
-- Zielgröße 24 px ist in den Komponenten eingehalten, in älteren Seiten-Templates nicht
-  flächendeckend geprüft.
+- PDF aus Session (Tagesordnung, Niederschrift, Auszug) haben noch keine Struktur für Vorlesegeräte; die PDF aus dem
+  Editor von Work entstehen mit `nativeTaggedPdf` (#44).
+- Mit vergrößertem Textabstand (WCAG 1.4.12) schneiden Brotkrumen und die Köpfe der Listenkarten Text ab.
+- Eine Prüfung mit NVDA und VoiceOver steht aus (#98).
 
 ## 6. API
 

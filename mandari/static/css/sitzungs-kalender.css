@@ -97,7 +97,7 @@
 .sitzungs-kalender .fc .fc-button-primary:focus,
 .sitzungs-kalender .fc .fc-button-primary:not(:disabled).fc-button-active:focus,
 .sitzungs-kalender .fc .fc-button-primary:not(:disabled):active:focus {
-  box-shadow: 0 0 0 2px var(--wf-flaeche), 0 0 0 4px rgb(var(--primary-600));
+  box-shadow: 0 0 0 2px var(--wf-flaeche), 0 0 0 4px var(--ring);
 }
 
 /* Raster: Kopf der Wochentage 13 px gedimmt, Tageszahlen 13 px, gleich hohe Zellen */
@@ -131,6 +131,7 @@
   line-height: 1.25;
 }
 .sitzungs-kalender .fc .fc-daygrid-event {
+  min-height: 24px; /* Klickfläche (WCAG 2.5.8) */
   margin-top: 1px;
   padding: 1px 3px;
   white-space: nowrap;
@@ -163,6 +164,9 @@
   text-overflow: ellipsis;
 }
 .sitzungs-kalender .fc .fc-daygrid-more-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
   font-size: 0.75rem;
   font-weight: 500;
 }
