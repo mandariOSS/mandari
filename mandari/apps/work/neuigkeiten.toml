@@ -31,8 +31,8 @@
 # Version und dass keine Version fehlt.
 
 [[eintrag]]
-datum = 2026-12-31
-version = ""
+datum = 2027-01-06
+version = "0.16.0"
 bereich = "fraktionssitzungen"
 titel = "Neue Vorlagen kommen von selbst als Vorschlag in Ihre nächste Sitzung."
 text = """Setzt ein Gremium, in dem Ihre Fraktion sitzt, eine Vorlage auf die Tagesordnung, schlägt Work sie für die \
@@ -41,8 +41,8 @@ nimmt sie einzeln oder gesammelt auf oder lehnt sie ab. Abschalten lässt sich d
 „Fraktionssitzungen“."""
 
 [[eintrag]]
-datum = 2026-12-31
-version = ""
+datum = 2027-01-06
+version = "0.16.0"
 bereich = "fraktionssitzungen"
 titel = "Die Teilnahme melden Sie direkt an den Sitzungsdienst."
 text = """Arbeitet Ihre Verwaltung mit mandari, meldet der Vorstand nach der Sitzung über „Teilnahme melden“, wer da \
@@ -50,8 +50,8 @@ war. Zeiten und Anwesende sind schon eingetragen. Ob die Verwaltung die Meldung 
 Seite der Sitzung. Titel, Tagesordnung und Gäste werden nicht übertragen."""
 
 [[eintrag]]
-datum = 2026-12-31
-version = ""
+datum = 2027-01-06
+version = "0.16.0"
 bereich = "fraktionssitzungen"
 titel = "Während der Sitzung bearbeiten Sie die Tagesordnung gleich mit."
 text = """In der laufenden Sitzung ändern und löschen Sie Tagesordnungspunkte, ergänzen Unterpunkte und nehmen eine \
@@ -59,8 +59,8 @@ erfasste Abstimmung zurück. Die Schriftführung protokolliert auch direkt am Ta
 gespeicherte Notizen sichert Work, bevor Sie zum nächsten Punkt wechseln."""
 
 [[eintrag]]
-datum = 2026-12-31
-version = ""
+datum = 2027-01-06
+version = "0.16.0"
 bereich = "sitzungen"
 titel = "Eine Vorlage nimmt Position und Rede mit durch alle Gremien."
 text = """Nimmt Ihre Fraktion eine vorgeschlagene Vorlage auf, bekommt ein Mitglied aus dem Gremium die Aufgabe \
@@ -69,8 +69,8 @@ schlägt die Vorbereitung dort Ihre bisherige Position vor. Hat das Gremium ande
 damit befasst waren."""
 
 [[eintrag]]
-datum = 2026-12-31
-version = ""
+datum = 2027-01-06
+version = "0.16.0"
 bereich = "recherche"
 titel = "Der Beratungsverlauf zeigt den ganzen Weg einer Vorlage."
 text = """Recherche, Sitzungsvorbereitung und Fraktionssitzung zeigen denselben Verlauf: wer eingebracht hat, neue \
@@ -78,16 +78,16 @@ Fassungen, jede Beratung mit Ergebnis und Berichte der Verwaltung. An jeder Bera
 Rede. Ein Punkt am Reiter meldet, was seit Ihrem letzten Besuch dazugekommen ist."""
 
 [[eintrag]]
-datum = 2026-12-31
-version = ""
+datum = 2027-01-06
+version = "0.16.0"
 bereich = "recherche"
 titel = "Die Recherche versteht ganze Fragen."
 text = """Fragen Sie „Wann wird der Radweg an der Hammer Straße gebaut?“, sucht Work nach „Radweg Hammer Straße“ und \
 nennt über den Treffern, wonach es gesucht hat. Eingaben, die keine Frage sind, suchen wie bisher."""
 
 [[eintrag]]
-datum = 2026-12-31
-version = ""
+datum = 2027-01-06
+version = "0.16.0"
 bereich = "dokumente"
 titel = "Sie sehen, bei welchem Amt Ihr Antrag liegt und wann die Antwort kommt."
 text = """Arbeitet Ihre Verwaltung mit mandari, steht am eingereichten Dokument unter „Stand bei der Verwaltung“, \
@@ -95,24 +95,24 @@ welches Amt zuständig ist, was gerade geklärt wird und bis wann es antwortet. 
 Benachrichtigung."""
 
 [[eintrag]]
-datum = 2026-12-31
-version = ""
+datum = 2027-01-06
+version = "0.16.0"
 bereich = "dokumente"
 titel = "Der Editor bietet am Handy und Tablet alle Werkzeuge."
 text = """Unter „Weitere Werkzeuge“ finden Sie jetzt auch Hervorheben, Textfarbe, Aufgabenliste, Einrücken und \
 Trennlinie. Neben dem Ablauf sehen Sie, ob Ihr Text gespeichert ist und wie viele gerade mitschreiben."""
 
 [[eintrag]]
-datum = 2026-12-31
-version = ""
+datum = 2027-01-06
+version = "0.16.0"
 bereich = "aufgaben"
 titel = "Aufgaben aus einer Sitzung melden sich bei der zuständigen Person."
 text = """Legen Sie an einem Tagesordnungspunkt oder im Protokoll eine Aufgabe für jemand anderen an, bekommt die \
 Person jetzt eine Benachrichtigung. Der Verlauf nennt, wer die Aufgabe angelegt hat."""
 
 [[eintrag]]
-datum = 2026-12-31
-version = ""
+datum = 2027-01-06
+version = "0.16.0"
 bereich = "person"
 titel = "Weniger E-Mails: Benachrichtigungen kommen gebündelt."
 text = """Schreiben mehrere Personen kurz hintereinander Kommentare, bekommen Sie die erste E-Mail sofort und den \
@@ -120,16 +120,16 @@ Rest gesammelt. Was Sie in mandari schon gelesen haben, kommt nicht mehr per E-M
 unter „Benachrichtigungen“, wie oft E-Mails kommen, wann Ruhe ist und worüber Sie Bescheid bekommen."""
 
 [[eintrag]]
-datum = 2026-12-31
-version = ""
+datum = 2027-01-06
+version = "0.16.0"
 bereich = "person"
 titel = "Bei einer Anmeldung auf einem neuen Gerät bekommen Sie eine E-Mail."
 text = """Sie nennt Zeitpunkt und Gerät. Waren Sie es nicht, beenden Sie über den Link alle Sitzungen und vergeben \
 ein neues Passwort. Abstellen lässt sich die E-Mail in Ihrem Profil unter „Sicherheit“."""
 
 [[eintrag]]
-datum = 2026-12-31
-version = ""
+datum = 2027-01-06
+version = "0.16.0"
 bereich = "einstellungen"
 titel = "Vor heiklen Schritten fragt mandari noch einmal nach Ihrem Passwort."
 text = """Rollen vergeben, Zugänge anlegen oder Daten exportieren: Liegt Ihre Anmeldung länger als 15 Minuten \
@@ -138,8 +138,8 @@ Organisation verwaltet, wird außerdem abgemeldet, wenn längere Zeit niemand ar
 „Anmeldesicherheit“ ein."""
 
 [[eintrag]]
-datum = 2026-12-31
-version = ""
+datum = 2027-01-06
+version = "0.16.0"
 bereich = "einstellungen"
 titel = "Alle Daten Ihrer Organisation nehmen Sie in einem Paket mit."
 text = """Unter Einstellungen, Organisation, finden Sie den „Gesamtexport“: alle Inhalte und Dateien in offenen \
@@ -147,8 +147,8 @@ Formaten, zum Aufbewahren oder für einen Wechsel. Er ist kostenlos, und Sie kö
 wollen. Das Paket liegt sieben Tage verschlüsselt bereit und wird dann gelöscht."""
 
 [[eintrag]]
-datum = 2026-12-31
-version = ""
+datum = 2027-01-06
+version = "0.16.0"
 bereich = "ueberall"
 titel = "Work ist ruhiger und klarer gegliedert."
 text = """Jeder Abschnitt und jede Liste steht in einer eigenen Karte mit deutlicher Überschrift. Kurzmeldungen \
@@ -156,8 +156,8 @@ unten rechts liegen als Stapel übereinander und bleiben stehen, solange Sie les
 mit der alten Ansicht, sehen Sie jetzt die neue; Ihre Daten bleiben unverändert."""
 
 [[eintrag]]
-datum = 2026-12-31
-version = ""
+datum = 2027-01-06
+version = "0.16.0"
 bereich = "website"
 titel = "Beiträge und Termine Ihrer Website pflegen Sie in Work."
 text = """Hat Ihre Website eine passende Schnittstelle, verbindet die Administration sie unter „Website“. Danach \
@@ -198,8 +198,8 @@ text = """Diese Version bringt mitgelieferte Programmbibliotheken auf den neuest
 ändert sich nichts."""
 
 [[eintrag]]
-datum = 2026-12-14
-version = ""
+datum = 2027-01-06
+version = "0.16.0"
 bereich = "einstellungen"
 titel = "Ihre Schlüsselsicherung bekommt einen zweiten Schutz."
 text = """Nutzt Ihre Organisation die Ende-zu-Ende-Verschlüsselung, schützt eine zweite Verschlüsselung Ihre \
@@ -207,8 +207,8 @@ gesicherten Schlüssel, auch gegen künftige Quantenrechner. Wer neu einrichtet,
 eingerichteten Geräten bittet die Seite „Ende-zu-Ende-Verschlüsselung“ einmal um Ihre Wiederherstellungs-Passphrase."""
 
 [[eintrag]]
-datum = 2026-12-13
-version = ""
+datum = 2027-01-06
+version = "0.16.0"
 bereich = "person"
 titel = "Sie melden sich ohne Passwort an: mit einem Passkey."
 text = """Mit einem Passkey melden Sie sich per Fingerabdruck, Gesicht oder Geräte-PIN an; er funktioniert nur auf der \
@@ -217,8 +217,8 @@ Sicherheitsschlüssel“ ein, jetzt auch ohne Authenticator-App. Der Passkey ers
 Authenticator-App, fragt mandari danach weiter nach ihrem Code. Ihr Passwort gilt weiter."""
 
 [[eintrag]]
-datum = 2026-12-13
-version = ""
+datum = 2027-01-06
+version = "0.16.0"
 bereich = "person"
 titel = "Sie bestätigen Ihre E-Mail-Adresse jetzt selbst."
 text = """Ist Ihre E-Mail-Adresse noch nicht bestätigt, weist Work Sie nach der Anmeldung darauf hin. Unter Sicherheit \
