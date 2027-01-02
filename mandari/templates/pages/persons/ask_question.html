@@ -13,13 +13,13 @@
                     Ratsfragen
                 </a>
             </li>
-            <li class="text-gray-400">/</li>
+            <li class="text-gray-500 dark:text-gray-400">/</li>
             <li>
                 <a href="{% url 'insight_core:insight:person_detail' person.id %}" class="text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200">
                     {{ person.display_name }}
                 </a>
             </li>
-            <li class="text-gray-400">/</li>
+            <li class="text-gray-500 dark:text-gray-400">/</li>
             <li class="text-gray-900 dark:text-white font-medium">Frage stellen</li>
         </ol>
     </nav>
@@ -92,7 +92,7 @@
                                value="{{ form.questioner_email.value|default:'' }}"
                                placeholder="ihre@email.de" autocomplete="email" required
                                class="w-full px-4 py-2 bg-white dark:bg-gray-900 border {% if form.questioner_email.errors %}border-red-300 dark:border-red-600{% else %}border-gray-300 dark:border-gray-600{% endif %} rounded-lg text-gray-900 dark:text-white focus:ring-2 focus:ring-primary-500 focus:border-primary-500">
-                        <p class="mt-1 text-xs text-gray-400 dark:text-gray-500">Wird nicht öffentlich angezeigt.</p>
+                        <c-form.hinweis>Wird nicht öffentlich angezeigt.</c-form.hinweis>
                         {% for error in form.questioner_email.errors %}
                         <p class="mt-1 text-sm text-red-600 dark:text-red-400">{{ error }}</p>
                         {% endfor %}
@@ -108,7 +108,7 @@
                            value="{{ form.questioner_city.value|default:'' }}"
                            placeholder="z.B. Münster" autocomplete="address-level2"
                            class="w-full sm:w-1/2 px-4 py-2 bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-600 rounded-lg text-gray-900 dark:text-white focus:ring-2 focus:ring-primary-500 focus:border-primary-500">
-                    <p class="mt-1 text-xs text-gray-400 dark:text-gray-500">Wird öffentlich angezeigt, wenn angegeben.</p>
+                    <c-form.hinweis>Wird öffentlich angezeigt, wenn angegeben.</c-form.hinweis>
                 </div>
 
                 {# Themenbereich #}
@@ -156,7 +156,7 @@
                         <p class="text-sm text-red-600 dark:text-red-400">{{ error }}</p>
                         {% endfor %}
                         <p class="text-xs ml-auto"
-                           :class="questionText.length < 50 ? 'text-amber-500' : 'text-gray-400 dark:text-gray-500'">
+                           :class="questionText.length < 50 ? 'text-amber-500' : 'text-gray-500 dark:text-gray-400'">
                             <span x-text="questionText.length"></span> / 2000 Zeichen
                             <span x-show="questionText.length < 50">(mind. 50)</span>
                         </p>
@@ -172,7 +172,7 @@
                         <label for="{{ form.privacy_accepted.id_for_label }}" class="text-sm text-gray-700 dark:text-gray-300">
                             {{ form.privacy_accepted.label }} <span class="text-red-500">*</span>
                         </label>
-                        <p class="text-xs text-gray-400 dark:text-gray-500 mt-1">
+                        <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
                             Ihre E-Mail-Adresse wird nicht veröffentlicht und nur zur Verifizierung und Benachrichtigung verwendet.
                         </p>
                         {% for error in form.privacy_accepted.errors %}
@@ -184,7 +184,7 @@
 
             {# Submit #}
             <div class="px-6 py-4 bg-gray-50 dark:bg-gray-900/50 border-t border-gray-200 dark:border-gray-700 flex items-center justify-between">
-                <p class="text-xs text-gray-400 dark:text-gray-500">
+                <p class="text-xs text-gray-500 dark:text-gray-400">
                     Nach dem Absenden erhalten Sie eine Bestätigungs-E-Mail.
                 </p>
                 <button type="submit"

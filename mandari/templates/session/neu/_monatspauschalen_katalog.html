@@ -18,7 +18,7 @@ erfasst (darf_erfassen); gezeigt werden sie mit jedem Recht an den Positionen (d
             {% for rate in rates %}
             <li class="py-2" x-data="{ bearbeiten: false }">
                 <div class="flex items-start gap-2">
-                    <div class="min-w-0 flex-1 {% if not rate.is_active %}text-gray-500 dark:text-gray-500{% endif %}">
+                    <div class="min-w-0 flex-1 {% if not rate.is_active %}text-gray-500 dark:text-gray-400{% endif %}">
                         <p class="text-sm font-medium {% if rate.is_active %}text-gray-900 dark:text-white{% endif %} wrap-break-word">{{ rate.name }}<span class="font-normal tabular-nums"> · {{ rate.amount }} € im Monat</span>{% if not rate.is_active %} <span class="font-normal">(inaktiv)</span>{% endif %}</p>
                         {% if rate.legal_basis %}<p class="text-[0.8125rem] text-gray-600 dark:text-gray-400">{{ rate.legal_basis }}</p>{% endif %}
                     </div>

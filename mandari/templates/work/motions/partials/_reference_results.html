@@ -14,10 +14,10 @@ documents, papers (Paare Vorlage/Anzeige) bzw. meetings (Paare Sitzung/Anzeige),
         <button type="submit" class="w-full px-3 py-2 text-left text-sm hover:bg-gray-50 dark:hover:bg-gray-700/50">{{ label }}</button>
     </form>
     {% empty %}
-    <p class="px-3 py-2 text-xs text-gray-400">Keine Sitzung gefunden.</p>
+    <p class="px-3 py-2 text-xs text-gray-500 dark:text-gray-400">Keine Sitzung gefunden.</p>
     {% endfor %}
     {% else %}
-    <p class="px-3 pt-2 text-[10px] font-bold text-gray-400">Dokumente</p>
+    <p class="px-3 pt-2 text-[10px] font-bold text-gray-500 dark:text-gray-400">Dokumente</p>
     {% for document in documents %}
     <form data-submit-handler="motion-meta" action="{{ meta_url }}">
         <input type="hidden" name="action" value="set_parent">
@@ -25,9 +25,9 @@ documents, papers (Paare Vorlage/Anzeige) bzw. meetings (Paare Sitzung/Anzeige),
         <button type="submit" class="w-full px-3 py-2 text-left text-sm hover:bg-gray-50 dark:hover:bg-gray-700/50">{{ document.title }}</button>
     </form>
     {% empty %}
-    <p class="px-3 py-2 text-xs text-gray-400">Kein Dokument gefunden.</p>
+    <p class="px-3 py-2 text-xs text-gray-500 dark:text-gray-400">Kein Dokument gefunden.</p>
     {% endfor %}
-    <p class="px-3 pt-2 text-[10px] font-bold text-gray-400">RIS-Vorlagen</p>
+    <p class="px-3 pt-2 text-[10px] font-bold text-gray-500 dark:text-gray-400">RIS-Vorlagen</p>
     {% for paper, label in papers %}
     <form data-submit-handler="motion-meta" action="{{ meta_url }}">
         <input type="hidden" name="action" value="set_parent">
@@ -35,7 +35,7 @@ documents, papers (Paare Vorlage/Anzeige) bzw. meetings (Paare Sitzung/Anzeige),
         <button type="submit" class="w-full px-3 py-2 text-left text-sm hover:bg-gray-50 dark:hover:bg-gray-700/50">{{ label }}</button>
     </form>
     {% empty %}
-    <p class="px-3 py-2 text-xs text-gray-400">Keine Vorlage gefunden.</p>
+    <p class="px-3 py-2 text-xs text-gray-500 dark:text-gray-400">Keine Vorlage gefunden.</p>
     {% endfor %}
     {% endif %}
 </div>

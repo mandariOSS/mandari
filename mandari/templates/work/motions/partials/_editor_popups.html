@@ -45,7 +45,7 @@
             <div class="comment-popup-card" @click.stop>
                 <!-- Selected text preview -->
                 <div class="px-3 py-2.5 border-b border-gray-100 dark:border-gray-700 bg-amber-50/50 dark:bg-amber-900/10">
-                    <p class="text-[11px] font-medium text-gray-400 dark:text-gray-500 mb-1">Markierter Text</p>
+                    <p class="text-[11px] font-medium text-gray-500 dark:text-gray-400 mb-1">Markierter Text</p>
                     <p class="text-sm text-gray-700 dark:text-gray-300 italic line-clamp-2"
                        x-text="'&quot;' + inlineSelectedText.substring(0, 120) + (inlineSelectedText.length > 120 ? '...' : '') + '&quot;'"></p>
                 </div>
@@ -74,7 +74,7 @@
                             <span x-text="commentSubmitting ? 'Senden...' : 'Senden'"></span>
                         </button>
                     </div>
-                    <p class="text-[10px] text-gray-400 mt-1.5 text-right">Strg+Enter zum Senden</p>
+                    <p class="text-[10px] text-gray-500 dark:text-gray-400 mt-1.5 text-right">Strg+Enter zum Senden</p>
                 </div>
             </div>
         </template>
@@ -102,8 +102,8 @@
                     </div>
                     <span class="text-xs font-medium text-gray-900 dark:text-white"
                           x-text="markCommentData ? markCommentData.author_name : ''"></span>
-                    <span class="text-xs text-gray-400">·</span>
-                    <span class="text-xs text-gray-400"
+                    <span class="text-xs text-gray-500 dark:text-gray-400">·</span>
+                    <span class="text-xs text-gray-500 dark:text-gray-400"
                           x-text="markCommentData ? formatTimeAgo(markCommentData.created_at) : ''"></span>
                     <template x-if="markCommentData && markCommentData.is_resolved">
                         <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300">
@@ -128,7 +128,7 @@
                                 <div class="flex items-center gap-1">
                                     <span class="text-xs font-medium text-gray-900 dark:text-white"
                                           x-text="reply.author_name"></span>
-                                    <span class="text-xs text-gray-400"
+                                    <span class="text-xs text-gray-500 dark:text-gray-400"
                                           x-text="formatTimeAgo(reply.created_at)"></span>
                                 </div>
                                 <p class="text-xs text-gray-600 dark:text-gray-400 mt-0.5"
@@ -166,7 +166,7 @@
                         Erledigen
                     </button>
                     <button type="button" @click="hideMarkPopup()"
-                            class="text-xs text-gray-400 hover:text-gray-600 dark:hover:text-gray-300">
+                            class="text-xs text-gray-500 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-300">
                         Schliessen
                     </button>
                 </div>
@@ -174,7 +174,7 @@
             <template x-if="markCommentData && markCommentData.is_resolved">
                 <div class="px-4 py-2 border-t border-gray-100 dark:border-gray-700 flex items-center justify-end bg-gray-50/50 dark:bg-gray-800/50 rounded-b-xl">
                     <button type="button" @click="hideMarkPopup()"
-                            class="text-xs text-gray-400 hover:text-gray-600 dark:hover:text-gray-300">
+                            class="text-xs text-gray-500 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-300">
                         Schliessen
                     </button>
                 </div>

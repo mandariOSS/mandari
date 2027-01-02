@@ -44,12 +44,12 @@
         </div>
         <div class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 px-4 py-3">
             <p class="text-xs text-gray-500 dark:text-gray-400">Antwortquote</p>
-            <p class="text-2xl font-bold text-gray-900 dark:text-white">{{ stats.rate|default:0 }}<span class="text-base font-semibold text-gray-400"> %</span></p>
+            <p class="text-2xl font-bold text-gray-900 dark:text-white">{{ stats.rate|default:0 }}<span class="text-base font-semibold text-gray-500 dark:text-gray-400"> %</span></p>
         </div>
         <div class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 px-4 py-3">
             <p class="text-xs text-gray-500 dark:text-gray-400">Ø Antwortzeit</p>
             <p class="text-2xl font-bold text-gray-900 dark:text-white">
-                {% if stats.avg_response_days is not None %}{{ stats.avg_response_days }}<span class="text-base font-semibold text-gray-400"> Tage</span>{% else %}–{% endif %}
+                {% if stats.avg_response_days is not None %}{{ stats.avg_response_days }}<span class="text-base font-semibold text-gray-500 dark:text-gray-400"> Tage</span>{% else %}–{% endif %}
             </p>
         </div>
     </div>
@@ -152,14 +152,14 @@
                     <li class="flex gap-2.5"><span class="w-5 h-5 rounded-full bg-primary-100 dark:bg-primary-900/40 text-primary-700 dark:text-primary-300 text-xs font-bold flex items-center justify-center shrink-0">2</span>E-Mail-Adresse bestätigen – Ihre Frage wird geprüft und veröffentlicht.</li>
                     <li class="flex gap-2.5"><span class="w-5 h-5 rounded-full bg-primary-100 dark:bg-primary-900/40 text-primary-700 dark:text-primary-300 text-xs font-bold flex items-center justify-center shrink-0">3</span>Das Ratsmitglied antwortet öffentlich; Sie werden per E-Mail informiert.</li>
                 </ol>
-                <p class="mt-3 text-xs text-gray-400 dark:text-gray-500">Sachlich, konkret, respektvoll – Fragen mit Beleidigungen oder Werbung werden nicht freigeschaltet.</p>
+                <p class="mt-3 text-xs text-gray-500 dark:text-gray-400">Sachlich, konkret, respektvoll – Fragen mit Beleidigungen oder Werbung werden nicht freigeschaltet.</p>
             </div>
             {% endif %}
 
             {% if faction_ranking %}
             <div class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-5">
                 <h2 class="font-semibold text-gray-900 dark:text-white mb-1">Antwortquote nach Fraktion</h2>
-                <p class="text-xs text-gray-400 dark:text-gray-500 mb-3">Anteil beantworteter Fragen je Fraktion</p>
+                <p class="text-xs text-gray-500 dark:text-gray-400 mb-3">Anteil beantworteter Fragen je Fraktion</p>
                 <ul class="space-y-3">
                     {% for row in faction_ranking %}
                     <li>

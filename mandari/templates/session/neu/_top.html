@@ -40,7 +40,7 @@ nur mit Nummer da; umsortieren lässt er sich mit den anderen.
     </div>
     {% if agenda_can_edit %}
     <div class="col-start-2 @2xl:col-start-3 @2xl:row-start-1 flex flex-wrap items-center gap-0.5 -ml-2 @2xl:ml-0 text-muted-foreground">
-        {% if not is_sub %}<span class="hidden lg:inline-flex items-center justify-center w-8 h-8 cursor-grab text-gray-400" title="Ziehen zum Umsortieren" aria-hidden="true"><i data-lucide="grip-vertical" class="w-4 h-4"></i></span>{% endif %}
+        {% if not is_sub %}<span class="hidden lg:inline-flex items-center justify-center w-8 h-8 cursor-grab text-gray-500 dark:text-gray-400" title="Ziehen zum Umsortieren" aria-hidden="true"><i data-lucide="grip-vertical" class="w-4 h-4"></i></span>{% endif %}
         <form method="post" action="{% url 'session:agenda_item_move' tenant_slug=tenant_slug item_id=item.id %}">
             {% csrf_token %}{% idempotenzschluessel %}<input type="hidden" name="direction" value="up">
             <button type="submit" class="inline-flex items-center justify-center w-8 h-8 rounded-md hover:bg-accent hover:text-foreground" title="Nach oben" aria-label="TOP {{ item.number }} nach oben"><i data-lucide="chevron-up" class="w-4 h-4" aria-hidden="true"></i></button>
