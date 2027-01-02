@@ -6,6 +6,8 @@ Alle nennenswerten Änderungen an mandari stehen hier, nach
 
 ## [Unreleased]
 
+## [0.16.0] – 2027-01-06
+
 ### Sicherheit
 - Konto, erneute Bestätigung vor heiklen Schritten (#1885): Rollen und Rechte vergeben, Zugänge, Token und Anwendungen anlegen, Sicherheitseinstellungen ändern, den Export der eigenen Daten anlegen oder herunterladen, einen zweiten Faktor einrichten und im Django-Admin Konten oder Rollen speichern verlangt Passwort oder Code, wenn Anmeldung und letzte Bestätigung länger als 15 Minuten zurückliegen. Die abgeschickten Angaben bleiben dabei erhalten. Befehle mit Browser-Sitzung antworten sonst mit 403 `bestaetigung-noetig`, Zugriffe mit Token bleiben unverändert. Rückweg: `HEIKLE_SCHRITTE_BESTAETIGEN=false`.
 - Konto, Abmelden ohne Eingabe (#1885): Wer eine Organisation oder einen Mandanten verwaltet, wird abgemeldet, wenn längere Zeit niemand arbeitet: ab Werk nach 8 Stunden in Session, nach 7 Tagen in Work, die Plattform-Administration nach 2 Stunden (`PLATTFORM_LEERLAUF_MINUTEN`). Einstellbar in Work unter Mitglieder und Rechte › Anmeldesicherheit und in Session unter Einstellungen, von 30 Minuten bis 7 Tagen; die Befehle `work.organization.update_security` und `session.two_factor_policy.save` kennen dafür `admin_idle_minutes`. Die Seite fragt zwei Minuten vorher nach, nach neuer Anmeldung geht es ohne Verlust weiter. Alle anderen bleiben 30 Tage angemeldet. Migrationen `tenants.0042` und `session.0095` (neue Spalten, kein Betriebsschritt). Rückweg: `LEERLAUF_ABMELDEN=false`.
@@ -1132,7 +1134,8 @@ Release in Produktion. Selbst-Hoster lesen vor dem Update den Abschnitt „Brech
 Erste öffentliche Beta: Bürgerportal (Insight) mit OParl-Ingestor, mandari work für
 Fraktionen, mandari session für Verwaltungen.
 
-[Unreleased]: https://github.com/mandariOSS/mandari/compare/v0.15.8...dev
+[Unreleased]: https://github.com/mandariOSS/mandari/compare/v0.16.0...dev
+[0.16.0]: https://github.com/mandariOSS/mandari/compare/v0.15.8...v0.16.0
 [0.15.8]: https://github.com/mandariOSS/mandari/compare/v0.15.7...v0.15.8
 [0.15.7]: https://github.com/mandariOSS/mandari/compare/v0.15.6...v0.15.7
 [0.15.6]: https://github.com/mandariOSS/mandari/compare/v0.15.5...v0.15.6
