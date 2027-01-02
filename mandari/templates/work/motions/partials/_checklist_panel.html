@@ -35,20 +35,20 @@ Kontext: motion, checklist_items, checklist_progress, can_edit, organization
             </span>
             {% endif %}
             <div class="flex-1 min-w-0">
-                <span class="text-sm {% if item.is_completed %}line-through text-gray-400 dark:text-gray-500{% else %}text-gray-700 dark:text-gray-300{% endif %}">{{ item.title }}</span>
+                <span class="text-sm {% if item.is_completed %}line-through text-gray-500 dark:text-gray-400{% else %}text-gray-700 dark:text-gray-300{% endif %}">{{ item.title }}</span>
                 {% if item.is_completed and item.completed_by %}
-                <span class="block text-[10px] text-gray-400">{{ item.completed_by.user.get_display_name }} · {{ item.completed_at|date:"d.m.Y H:i" }}</span>
+                <span class="block text-[10px] text-gray-500 dark:text-gray-400">{{ item.completed_by.user.get_display_name }} · {{ item.completed_at|date:"d.m.Y H:i" }}</span>
                 {% endif %}
             </div>
             {% if can_edit %}
             <button type="button" data-checklist-action="delete" data-item-id="{{ item.id }}"
-                    class="opacity-100 lg:opacity-0 lg:group-hover:opacity-100 lg:focus:opacity-100 p-1 text-gray-400 hover:text-red-500 transition-opacity" title="Punkt löschen">
+                    class="opacity-100 lg:opacity-0 lg:group-hover:opacity-100 lg:focus:opacity-100 p-1 text-gray-500 dark:text-gray-400 hover:text-red-500 transition-opacity" title="Punkt löschen">
                 <i data-lucide="x" class="w-3.5 h-3.5"></i>
             </button>
             {% endif %}
         </div>
         {% empty %}
-        <p class="text-xs text-gray-400 dark:text-gray-500 px-2 py-2">Noch keine Checklisten-Punkte.</p>
+        <p class="text-xs text-gray-500 dark:text-gray-400 px-2 py-2">Noch keine Checklisten-Punkte.</p>
         {% endfor %}
     </div>
 

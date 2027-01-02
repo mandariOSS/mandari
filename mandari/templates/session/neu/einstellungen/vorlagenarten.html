@@ -21,7 +21,7 @@ klappt am Ende der Liste auf. Kontext PaperKindListView (apps/session/views/vorl
             <c-rahmen.liste class="mt-3">
                 {% for eintrag in arten %}{% with art=eintrag.art %}
                 <li class="flex flex-wrap items-start justify-between gap-x-6 gap-y-1 py-2.5">
-                    <div class="min-w-0 flex-1 basis-64 {% if not art.is_active %}text-gray-500 dark:text-gray-500{% endif %}">
+                    <div class="min-w-0 flex-1 basis-64 {% if not art.is_active %}text-gray-500 dark:text-gray-400{% endif %}">
                         <p class="text-sm font-medium {% if art.is_active %}text-gray-900 dark:text-white{% endif %} wrap-break-word">
                             <span class="font-mono tabular-nums">{{ eintrag.kuerzel }}</span> · {{ art.label }}{% if not art.is_active %} <span class="font-normal">(inaktiv)</span>{% endif %}
                         </p>

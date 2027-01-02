@@ -20,7 +20,7 @@
     </button>
     <p data-webauthn-status role="status" aria-live="polite" class="text-center text-sm text-gray-600 dark:text-gray-400"></p>
 </div>
-{% if has_totp %}<p class="mb-6 text-center text-xs uppercase tracking-wide text-gray-400 dark:text-gray-500">oder Code eingeben</p>{% endif %}
+{% if has_totp %}<p class="mb-6 text-center text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">oder Code eingeben</p>{% endif %}
 {% endif %}
 {% if not has_totp %}
 {# Konto nur mit Passkeys oder Sicherheitsschlüsseln (Issue #1923): Es gibt keinen Code, den jemand eingeben könnte #}

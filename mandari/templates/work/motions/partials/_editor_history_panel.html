@@ -9,7 +9,7 @@ Versionsliste des Dokumenteditors (Seitenleiste bzw. rechte Spalte); der Verglei
                 <i data-lucide="history" class="w-6 h-6 text-gray-400"></i>
             </div>
             <p class="text-sm text-gray-500 dark:text-gray-400">Noch keine Änderungen</p>
-            <p class="text-xs text-gray-400 dark:text-gray-500 mt-1">Versionen werden beim Speichern erstellt</p>
+            <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">Versionen werden beim Speichern erstellt</p>
         </div>
     </template>
     <template x-if="revisionsLoading">
@@ -48,7 +48,7 @@ Versionsliste des Dokumenteditors (Seitenleiste bzw. rechte Spalte); der Verglei
                 <span class="text-xs text-gray-500 ml-auto" x-text="formatTimeAgo(rev.created_at)"></span>
             </div>
             <p class="text-xs text-gray-500 ml-4 truncate" x-text="rev.change_summary || 'Automatisch gespeichert'"></p>
-            <p class="text-xs text-gray-400 mt-0.5 ml-4" x-text="rev.changed_by"></p>
+            <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5 ml-4" x-text="rev.changed_by"></p>
         </button>
     </template>
 </div>

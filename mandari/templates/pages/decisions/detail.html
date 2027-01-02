@@ -57,7 +57,7 @@ Session oder aus dem RIS-Bestand (Issue #538, dort ohne Zuständigkeit).
                     {% for step in timeline %}
                     <li class="ml-6">
                         <span class="absolute left-[-9px] mt-1 w-4 h-4 rounded-full border-2 border-white dark:border-gray-800 {% if step.current %}bg-primary-600 ring-4 ring-primary-100 dark:ring-primary-900/40{% elif step.reached %}bg-primary-400{% else %}bg-gray-300 dark:bg-gray-600{% endif %}"></span>
-                        <p class="font-medium {% if step.reached %}text-gray-900 dark:text-white{% else %}text-gray-400 dark:text-gray-500{% endif %}">{{ step.label }}</p>
+                        <p class="font-medium {% if step.reached %}text-gray-900 dark:text-white{% else %}text-gray-500 dark:text-gray-400{% endif %}">{{ step.label }}</p>
                         <p class="text-sm text-gray-500 dark:text-gray-400">{% if step.date %}{{ step.date|date:"d.m.Y" }}{% elif step.reached %}Datum nicht gemeldet{% else %}noch offen{% endif %}</p>
                     </li>
                     {% endfor %}

@@ -25,7 +25,7 @@ aktion=anlegen|aendern|loeschen|regel|regel_loeschen; Kontext AktenplanView.
                 {% for zeile in eintraege %}{% with e=zeile.eintrag %}
                 <li class="py-2.5" data-testid="aktenplan-eintrag">
                     <div class="flex items-start gap-2">
-                        <div class="min-w-0 flex-1 {% if not e.is_active %}text-gray-500 dark:text-gray-500{% endif %}">
+                        <div class="min-w-0 flex-1 {% if not e.is_active %}text-gray-500 dark:text-gray-400{% endif %}">
                             <p class="text-sm wrap-break-word"><span class="font-medium tabular-nums {% if e.is_active %}text-gray-900 dark:text-white{% endif %}">{{ e.kennzeichen }}</span> <span class="{% if e.is_active %}text-gray-900 dark:text-white{% endif %}">{{ e.titel }}</span></p>
                             <p class="text-[0.8125rem] {% if e.is_active %}text-gray-600 dark:text-gray-400{% endif %}">{% if e.aufbewahrung_jahre is not None %}aufbewahren <span class="tabular-nums">{{ e.aufbewahrung_jahre }}</span> Jahre{% else %}ohne Frist{% endif %} · Aussonderung: {{ e.get_aussonderung_display }}{% if not e.is_active %} · inaktiv{% endif %}</p>
                         </div>

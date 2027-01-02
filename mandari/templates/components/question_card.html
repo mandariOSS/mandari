@@ -15,7 +15,7 @@
             <i data-lucide="clock" class="w-3 h-3"></i> Offen seit {{ q.days_open }} Tag{{ q.days_open|pluralize:"en" }}
         </span>
         {% endif %}
-        <span class="ml-auto text-xs text-gray-400 dark:text-gray-500">{{ q.published_at|default:q.created_at|date:"d.m.Y" }}</span>
+        <span class="ml-auto text-xs text-gray-500 dark:text-gray-400">{{ q.published_at|default:q.created_at|date:"d.m.Y" }}</span>
     </div>
 
     <h3 class="font-semibold text-gray-900 dark:text-white leading-snug">
@@ -26,7 +26,7 @@
     <div class="flex flex-wrap items-center gap-x-2 gap-y-1 mt-3 text-xs text-gray-500 dark:text-gray-400">
         <span>{{ q.questioner_name }}{% if q.questioner_city %} aus {{ q.questioner_city }}{% endif %}</span>
         {% if show_recipient %}
-        <span class="text-gray-300 dark:text-gray-600">&rarr;</span>
+        <span class="text-gray-500 dark:text-gray-400" aria-hidden="true">&rarr;</span>
         <a href="{% url 'insight_core:insight:person_detail' q.recipient.id %}?tab=fragen" class="inline-flex items-center gap-1.5 font-medium text-gray-700 dark:text-gray-200 hover:text-primary-600 dark:hover:text-primary-400">
             {% include "components/person_avatar.html" with person=q.recipient size="xs" %}
             {{ q.recipient.display_name }}

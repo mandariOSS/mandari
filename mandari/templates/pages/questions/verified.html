@@ -19,7 +19,7 @@
             <p class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">{{ question.subject }}</p>
             <p class="text-sm text-gray-500 dark:text-gray-400">{{ question.question_text|truncatewords:30 }}</p>
         </div>
-        <p class="text-sm text-gray-400 dark:text-gray-500 mb-6">
+        <p class="text-sm text-gray-500 dark:text-gray-400 mb-6">
             Sie werden per E-Mail benachrichtigt, sobald Ihre Frage freigeschaltet und beantwortet wurde.
         </p>
         <a href="{% url 'insight_core:insight:person_detail' question.recipient.id %}"
