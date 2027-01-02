@@ -2,7 +2,7 @@
 
 ## Unterstützte Versionen
 
-mandari erscheint alle zwei Wochen. Unterstützt wird nur die **jüngste Version**: Sie erhält
+mandari erscheint etwa alle zwei Wochen. Unterstützt wird nur die **jüngste Version**: Sie erhält
 Sicherheitskorrekturen und Korrekturen kritischer Fehler als Patch-Version oder mit der nächsten
 Version, wenn diese innerhalb der Frist erscheint. Pflegeversionen und LTS gibt es nicht. Wer
 selbst betreibt, lässt Patch-Versionen automatisch einspielen
