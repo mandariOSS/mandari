@@ -376,7 +376,8 @@ Kommunen abrufen, folgen dem Löschabgleich ([FILE_CACHE.md, „Löschabgleich�
 
 ### 3.8 Push-Mitteilungen auf Geräten (Work)
 
-Push-Mitteilungen sind aus, bis eine Person sie auf einem Gerät einschaltet (Issue #1987). Zustellen kann sie nur der
+Ab Werk bietet mandari keine Push-Mitteilungen an (`WEB_PUSH=false`). Schaltet der Betreiber das Angebot ein, bleiben sie
+aus, bis eine Person sie auf einem Gerät einschaltet (Issue #1987). Zustellen kann sie nur der
 Dienst, den der Hersteller des Browsers vorgibt: Google (Chrome, Edge auf Android), Mozilla (Firefox), Apple (Safari) oder
 Microsoft (Edge). Diese Unternehmen haben ihren Sitz in den USA.
 
@@ -393,8 +394,9 @@ Microsoft (Edge). Diese Unternehmen haben ihren Sitz in den USA.
   Mitteilung noch bis zu zwölf Stunden nach ihrem Versand erscheinen. Ohne ausdrückliche Wahl nennt sie nur Art und
   Organisation.
 - **Auskunft:** Der Datenexport nennt Gerätename, Dienst, Wahl und Zeitpunkte.
-- **Pflicht des Betreibers:** Die Datenschutzerklärung der Installation muss die Dienste nennen. Wer Push nicht anbieten
-  will, setzt `WEB_PUSH=false`.
+- **Vor dem Einschalten** prüft der Betreiber die Grundlage der Übermittlung in die USA und seine Verträge zur
+  Auftragsverarbeitung, und die Datenschutzerklärung der Installation nennt die Dienste. Ohne Push bleiben die
+  Benachrichtigungen in Work und per E-Mail; sie brauchen keinen Dienst eines Browserherstellers.
 
 ### 3.9 E-Mail bei Neuem zu einem Vorgang (Insight)
 

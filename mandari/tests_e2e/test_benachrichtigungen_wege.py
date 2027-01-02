@@ -86,8 +86,9 @@ def test_wege_einstellen(page: Any, basis: str, admin: Any, axe: Any, problems: 
 
 
 def test_push_ausgeschaltet_und_eigener_mailweg(
-    page: Any, basis: str, admin: Any, axe: Any, problems: BrowserProblems
+    page: Any, basis: str, admin: Any, axe: Any, problems: BrowserProblems, settings: Any
 ) -> None:
+    settings.WEB_PUSH = True  # ab Werk aus
     NotificationPreference.objects.update_or_create(membership=admin, defaults={"push_enabled": False})
     page.goto(f"{basis}/profile/notifications/")
     wait_for_bundle(page)
@@ -149,7 +150,8 @@ def test_glocke_meldet_als_gelesen(page: Any, basis: str, admin: Any, axe: Any, 
     problems.assert_clean("Glocke")
 
 
-def test_hinweis_auf_push_wegklicken(page: Any, basis: str, problems: BrowserProblems) -> None:
+def test_hinweis_auf_push_wegklicken(page: Any, basis: str, problems: BrowserProblems, settings: Any) -> None:
+    settings.WEB_PUSH = True  # ab Werk aus
     # Den Browser hat noch niemand gefragt; ohne Fenster meldet er sonst „abgelehnt“
     page.add_init_script("Object.defineProperty(Notification, 'permission', { get: () => 'default' })")
     page.goto(f"{basis}/tasks/")

@@ -186,6 +186,7 @@ def test_glocke_meldet_nur_ungelesene(org: Any, person: Any, bestand: list[Notif
 
 
 def test_hinweis_auf_push(org: Any, person: Any, client_for: Any, settings: Any) -> None:
+    settings.WEB_PUSH = True
     """Unter der Glocke steht der Hinweis nur, wo die Installation Push anbietet."""
     client = client_for(person.user)
     assert 'data-testid="push-hinweis"' in client.get(_url(org)).content.decode()

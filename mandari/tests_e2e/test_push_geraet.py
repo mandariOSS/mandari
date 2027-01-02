@@ -42,7 +42,8 @@ ABONNEMENT = """
 
 
 @pytest.fixture
-def dienst(monkeypatch: pytest.MonkeyPatch) -> Pushdienst:
+def dienst(monkeypatch: pytest.MonkeyPatch, settings: Any) -> Pushdienst:
+    settings.WEB_PUSH = True  # ab Werk aus
     return pushdienst_statt_netz(monkeypatch)
 
 

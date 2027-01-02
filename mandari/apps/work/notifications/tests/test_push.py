@@ -7,8 +7,10 @@ wann nichts mehr kommt.
 from __future__ import annotations
 
 import json
+import os
 import re
 from datetime import timedelta
+from pathlib import Path
 from typing import Any, cast
 
 import pytest
@@ -37,6 +39,7 @@ from apps.work.notifications.models import (
 )
 from apps.work.notifications.services import NotificationHub
 from apps.work.schedules import push_geraete_aufraeumen
+from mandari import settings as einstellungen
 
 from .push_hilfen import FIREFOX, ZIEL, Browser, Pushdienst, pushdienst_statt_netz
 
@@ -270,6 +273,17 @@ def test_abgeschaltet(org: Any, mitglied: Any, dienst: Pushdienst, settings: Any
     assert _post(client, org, aktion="einrichten", **Browser().abo()).status_code == 422
     _melden(mitglied)
     assert dienst.anfragen == []
+
+
+def test_ab_werk_aus(settings: Any) -> None:
+    """Die Dienste sitzen in den USA: Ohne Entscheidung des Betreibers gibt es kein Angebot."""
+    if "WEB_PUSH" not in os.environ:
+        assert einstellungen.WEB_PUSH is False
+    compose = Path(einstellungen.BASE_DIR).parent / "docker-compose.yml"
+    if compose.exists():
+        assert "WEB_PUSH: ${WEB_PUSH:-false}" in compose.read_text(encoding="utf-8")
+    del settings.WEB_PUSH
+    assert push.aktiv() is False
 
 
 def test_oeffentliche_demo_bietet_nichts_an(settings: Any) -> None:
