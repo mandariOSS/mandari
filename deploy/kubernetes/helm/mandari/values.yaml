@@ -508,12 +508,25 @@ podSecurityContext:
   runAsNonRoot: true
   runAsUser: 1000
   fsGroup: 1000
+  # Systemaufrufe auf das Standardprofil der Container-Laufzeit beschränken
+  seccompProfile:
+    type: RuntimeDefault
 
 securityContext:
   allowPrivilegeEscalation: false
   capabilities:
     drop:
       - ALL
+
+# Anwendung, Worker, Ingestor und die Migrations-Schritte mit nur lesbarem Dateisystem starten (Issue #2076).
+# Schreibbar bleiben die Volumes (Medien, Dokumente, Ingestor-Daten) und /tmp (emptyDir). false nur für eigene Images,
+# die zur Laufzeit in ihr Dateisystem schreiben.
+readOnlyRootFilesystem: true
+
+# /tmp dieser Pods: Zwischendateien von PDF-Erzeugung und Texterkennung, auf der Platte des Knotens.
+# Größe begrenzen, z. B. "10Gi"; leer = ohne Grenze. Wird sie überschritten, startet Kubernetes den Pod neu.
+tmp:
+  sizeLimit: ""
 
 # Netzwerkrichtlinie: Datenbank, Cache, Suchindex und Gotenberg nehmen nur Verbindungen aus dieser Installation an.
 # Ab Werk ein: Der Suchindex läuft ohne Anmeldung, die Richtlinie ist seine Netzgrenze im Cluster. Sie wirkt nur

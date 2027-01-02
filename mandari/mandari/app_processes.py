@@ -31,7 +31,8 @@ ASGI-Servers, weil es HTTP und WebSocket im Betrieb trägt und die Schutzmaßnah
 - **Herunterfahren:** SIGTERM und SIGINT gehen an alle Prozesse; wer nach 8 s noch läuft, bekommt SIGKILL
   (Docker wartet 10 s).
 - **Metriken:** Die Prozesse schreiben ihre Zähler in ``PROMETHEUS_MULTIPROC_DIR`` (Vorgabe
-  ``/tmp/mandari-metriken``, beim Start geleert); ``/metrics/`` summiert sie über alle Prozesse
+  ``mandari-metriken`` bzw. ``mandari-metriken-<PROZESSROLLE>`` im Verzeichnis für Zwischendateien, beim Start
+  geleert); ``/metrics/`` summiert sie über alle Prozesse
   (``apps.common.metrics``).
 - **WebSocket:** Verbindungen derselben Sitzung oder desselben Dokuments landen in verschiedenen Prozessen
   und erreichen sich über den Channel-Layer in Redis. Ohne Redis (``REDIS_URL`` leer) gibt es nur den
@@ -46,6 +47,7 @@ import argparse
 import contextlib
 import http.client
 import os
+import re
 import signal
 import socket
 import subprocess
@@ -164,7 +166,10 @@ def memory_limit_bytes() -> int | None:
 
 def prepare_metrics_dir(env: dict[str, str]) -> str:
     """Verzeichnis für die Zähler aller Prozesse anlegen und leeren (Reste eines früheren Laufs)."""
-    path = Path(env.get("PROMETHEUS_MULTIPROC_DIR") or Path(tempfile.gettempdir()) / METRICS_DIR_NAME)
+    # Je Prozessrolle ein eigenes: Anwendung und web-public teilen sich das Volume der Zwischendateien (#2076)
+    rolle = re.sub(r"[^a-z0-9-]", "", env.get("PROZESSROLLE", "").lower())
+    name = f"{METRICS_DIR_NAME}-{rolle}" if rolle else METRICS_DIR_NAME
+    path = Path(env.get("PROMETHEUS_MULTIPROC_DIR") or Path(tempfile.gettempdir()) / name)
     path.mkdir(parents=True, exist_ok=True)
     for old in path.glob("*.db"):
         old.unlink(missing_ok=True)

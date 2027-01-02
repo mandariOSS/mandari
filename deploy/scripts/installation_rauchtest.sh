@@ -9,9 +9,9 @@
 #   - Caddy sperrt Scanner-Pfade (/wp-login.php → 404)
 #   - Admin-Konto angelegt, manage.py doctor ohne Fehler, jede Variable der .env kommt an
 # Danach ./update.sh auf denselben Stand (zweiter Weg: Migrationen in zwei Phasen, Worker-Wechsel) und dieselben
-# Prüfungen noch einmal. Zuletzt die beiden Härtungen aus Issue #1950: eingeschränkte ausgehende Verbindungen
-# (deploy/scripts/firewall.sh) und verschlüsselt abgelegte Geheimnisse (deploy/geheimnisse), diese auch nach einem
-# nachgestellten Neustart, in der Sicherung und zurück.
+# Prüfungen noch einmal. Dann die Härtung der Container (Issue #2076) und die beiden Härtungen aus Issue #1950:
+# eingeschränkte ausgehende Verbindungen (deploy/scripts/firewall.sh) und verschlüsselt abgelegte Geheimnisse
+# (deploy/geheimnisse), diese auch nach einem nachgestellten Neustart, in der Sicherung und zurück.
 #
 # Nur auf einem Rechner ohne bestehende mandari-Installation starten: Das Skript legt Container, Volumes und eine
 # .env im Wurzelverzeichnis des Repositorys an und lässt sie stehen.
@@ -126,6 +126,33 @@ if [ "$UPDATE" = true ]; then
     ./update.sh --tag "$TAG" --no-backup --no-cleanup
     pruefen "Update"
 fi
+
+schritt "Container-Härtung (DEPLOYMENT.md, „Container-Härtung“)"
+# Im eigenen Container mit denselben Einstellungen: PDF, Texterkennung, Word, Verschlüsselung, gesperrte Aufrufe
+docker compose run --rm -T mandari python - < deploy/seccomp/funktionen_pruefen.py || fehler "Funktion scheitert mit der Härtung"
+for dienst in mandari worker worker-heavy worker-live ingestor caddy redis; do
+    [ "$(docker inspect --format '{{.HostConfig.ReadonlyRootfs}}' "$(docker compose ps -q "$dienst")")" = true ] \
+        || fehler "$dienst: Dateisystem beschreibbar"
+done
+for dienst in mandari worker worker-heavy worker-live ingestor; do
+    docker compose exec -T "$dienst" sh -c 'grep -q "^Seccomp:.2" /proc/self/status && grep -q "^CapBnd:.0*$" /proc/self/status \
+        && touch /var/tmp/probe && rm /var/tmp/probe && ! touch /app/probe 2>/dev/null' || fehler "$dienst: Härtung unvollständig"
+    echo "  $dienst: nur lesbar, ohne Rechte des Kernels, eigenes Profil"
+done
+# Volumes ohne Programmstart: Zeile für /etc/fstab aus DEPLOYMENT.md, hier von Hand gesetzt und danach zurückgenommen
+programm_aus_volume() {
+    docker compose exec -T mandari sh -c 'printf "#!/bin/sh\necho gestartet\n" > /app/media/probe.sh && chmod +x /app/media/probe.sh
+        /app/media/probe.sh 2>/dev/null || echo gesperrt; rm /app/media/probe.sh'
+}
+sudo mount -o bind,noexec,nosuid,nodev /var/lib/docker/volumes /var/lib/docker/volumes
+docker compose up -d --force-recreate
+pruefen "mit noexec für Volumes"
+[ "$(programm_aus_volume)" = gesperrt ] || fehler "Programm aus einem Volume ließ sich starten"
+echo "  Programm aus einem Volume: gesperrt"
+docker compose down
+sudo umount /var/lib/docker/volumes
+docker compose up -d
+pruefen "ohne noexec für Volumes"
 
 schritt "Ausgehende Verbindungen (deploy/scripts/firewall.sh)"
 # offen: Verbindung kommt zustande; gesperrt: sofort abgewiesen (RST der Regel), nicht nur unerreichbar

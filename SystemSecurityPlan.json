@@ -7290,10 +7290,44 @@
             {
               "component-uuid": "4c47e9a5-2020-52e6-ad39-09f44db6f1fa",
               "uuid": "fe11dd16-75de-5c36-aae1-812fb8c7cb0c",
-              "description": "Nicht umgesetzt: In den Images liegen nur die Bibliotheken aus den Lockfiles, das Laden anderer Bibliotheken zur Laufzeit wird aber nicht technisch verhindert.",
+              "description": "In den Images liegen nur die Bibliotheken aus den Lockfiles, sie gehören root. Anwendung, Worker und Ingestor laufen ohne root und mit nur lesbarem Dateisystem: Im laufenden Betrieb lässt sich dort keine Bibliothek ablegen oder austauschen, und /tmp erlaubt mit Docker Compose keine Ausführung (noexec), auch nicht das Laden von .so-Dateien. Für die Volumes mit Dokumenten und Zwischendateien richtet der Betreiber noexec am Server ein (DEPLOYMENT.md); in Kubernetes gibt es diese Einstellung für /tmp nicht. Datenbank, Suche und Gotenberg laufen mit den Images ihrer Hersteller und beschreibbarem Dateisystem, aber ohne Rechte des Kernels, die sie nicht brauchen.",
               "implementation-status": {
-                "state": "planned"
-              }
+                "state": "implemented"
+              },
+              "links": [
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/docker-compose.yml",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/deploy/kubernetes/helm/mandari/templates/_helpers.tpl",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/mandari/Dockerfile",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/ingestor/Dockerfile",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/deploy/scripts/images_pruefen.sh",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/deploy/scripts/installation_rauchtest.sh",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/deploy/kubernetes/rauchtest.sh",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/DEPLOYMENT.md",
+                  "rel": "evidence"
+                }
+              ]
             }
           ],
           "remarks": "Einschränkung von Softwarebibliotheken"
@@ -7317,10 +7351,40 @@
             {
               "component-uuid": "4c47e9a5-2020-52e6-ad39-09f44db6f1fa",
               "uuid": "a9b6e082-858c-5fc2-9f31-98184668bc33",
-              "description": "Nicht umgesetzt: Die Ausführung nicht autorisierter Skripte wird in den Containern nicht technisch verhindert.",
+              "description": "Zwei Schranken: Der Code gehört root und liegt auf einem nur lesbaren Dateisystem, ein Angreifer kann also kein Skript der Anwendung ändern und keines daneben ablegen; /tmp ist mit Docker Compose noexec. Was ein Skript trotzdem tun kann, begrenzt das Seccomp-Profil: Mounts, Kernelmodule, Namensräume, Zugriff auf andere Prozesse und eBPF sind gesperrt, neue Rechte bekommt kein Prozess (no-new-privileges, alle Capabilities entzogen). Ein vorhandener Interpreter lässt sich weiterhin mit einer Datei aus einem Volume aufrufen; dieses Skript läuft dann nur innerhalb dieser Schranken.",
               "implementation-status": {
-                "state": "planned"
-              }
+                "state": "implemented"
+              },
+              "links": [
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/docker-compose.yml",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/deploy/kubernetes/helm/mandari/templates/_helpers.tpl",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/deploy/seccomp/anwendung.json",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/deploy/seccomp/funktionen_pruefen.py",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/deploy/scripts/images_pruefen.sh",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/deploy/scripts/installation_rauchtest.sh",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/deploy/kubernetes/rauchtest.sh",
+                  "rel": "evidence"
+                }
+              ]
             }
           ],
           "remarks": "Einschränkung von Skripten"
@@ -7344,10 +7408,44 @@
             {
               "component-uuid": "4c47e9a5-2020-52e6-ad39-09f44db6f1fa",
               "uuid": "1df62f03-08cd-5136-afb7-aaf312ddb863",
-              "description": "Es greift das seccomp-Standardprofil der Container-Laufzeit; ein eigenes Profil je Dienst gibt es nicht.",
+              "description": "Mit Docker Compose laufen Anwendung, Worker und Ingestor mit einem eigenen Seccomp-Profil: Es erlaubt nur die Systemaufrufe, die Python, Texterkennung, PDF-Erzeugung und GnuPG brauchen, rund 30 Prozent weniger als das Standardprofil von Docker; alles andere lehnt der Kernel ab. Die CI prüft an den gebauten Images beides, dass die Funktionen laufen und dass gesperrte Aufrufe scheitern. Webserver, Datenbank, Cache, Suche und Gotenberg laufen mit dem Standardprofil der Container-Laufzeit, in Kubernetes alle Dienste; dort gibt das Chart es ausdrücklich vor.",
               "implementation-status": {
-                "state": "partial"
-              }
+                "state": "implemented"
+              },
+              "links": [
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/docker-compose.yml",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/deploy/kubernetes/helm/mandari/templates/_helpers.tpl",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/deploy/seccomp/anwendung.json",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/deploy/seccomp/README.md",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/deploy/seccomp/funktionen_pruefen.py",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/deploy/scripts/images_pruefen.sh",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/deploy/scripts/installation_rauchtest.sh",
+                  "rel": "evidence"
+                },
+                {
+                  "href": "https://github.com/mandariOSS/mandari/blob/main/deploy/kubernetes/rauchtest.sh",
+                  "rel": "evidence"
+                }
+              ]
             }
           ],
           "remarks": "Einschränkung von Systemaufrufen"

@@ -42,10 +42,17 @@ spec:
       {{- end }}
       securityContext:
         fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: elasticsearch
           image: {{ .Values.elasticsearch.image | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
           env:
             # Ein-Knoten-Betrieb ohne Authentifizierung; nur clusterintern erreichbar.
             - name: discovery.type

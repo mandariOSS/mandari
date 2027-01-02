@@ -180,7 +180,8 @@ def test_ingestor_bekommt_genau_seine_variablen() -> None:
     assert {"INGESTOR_REQUEST_INTERVAL", "INGESTOR_USER_AGENT", "TEXT_LAYER_TIMEOUT", "LOG_LEVEL"} <= liest
     fehlt = sorted(liest - set(umgebung))
     assert not fehlt, f"Der Ingestor liest sie, docker-compose.yml reicht sie nicht durch: {fehlt}"
-    fremd = sorted(set(umgebung) - liest - {"TZ"})
+    # TZ, TMPDIR und XDG_CACHE_HOME lesen Python und die Bibliotheken selbst
+    fremd = sorted(set(umgebung) - liest - {"TZ", "TMPDIR", "XDG_CACHE_HOME"})
     assert not fremd, f"Der Ingestor liest sie nicht: {fremd}"
 
 

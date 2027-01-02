@@ -113,8 +113,8 @@ mit `--reinstall-destroy-data` – das löscht alle Daten (siehe [DEPLOYMENT.md]
 Mehrere Installationen auf einem Host sind derzeit nicht vorgesehen: Die Volumes tragen feste Namen
 (`mandari_*_data`, [Issue #443](https://github.com/mandariOSS/mandari/issues/443)).
 
-Ohne Installer, nur mit `docker-compose.yml`, `Caddyfile`, `scripts/init-website-db.sh` und `.env`: Ablauf in
-[DEPLOYMENT.md](DEPLOYMENT.md#ohne-installsh). Die Anwendung migriert beim Start nicht; der Ablauf dort
+Ohne Installer, nur mit `docker-compose.yml`, `Caddyfile`, `scripts/init-website-db.sh`, `deploy/seccomp/anwendung.json`
+und `.env`: Ablauf in [DEPLOYMENT.md](DEPLOYMENT.md#ohne-installsh). Die Anwendung migriert beim Start nicht; der Ablauf dort
 legt das Schema vor dem ersten `docker compose up -d` an.
 
 ### Kubernetes

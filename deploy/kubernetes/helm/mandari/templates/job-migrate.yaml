@@ -83,7 +83,7 @@ spec:
           image: {{ include "mandari.appImage" $root | quote }}
           imagePullPolicy: {{ $v.image.pullPolicy }}
           securityContext:
-            {{- toYaml $v.securityContext | nindent 12 }}
+            {{- include "mandari.appSecurityContext" $root | nindent 12 }}
           command:
             - sh
             - -c
@@ -137,6 +137,8 @@ spec:
             - secretRef:
                 name: {{ $v.app.extraEnvFromSecret }}
           {{- end }}
+          volumeMounts:
+            {{- include "mandari.tmpMount" $root | nindent 12 }}
           resources:
             {{- toYaml $v.migrationJob.resources | nindent 12 }}
         {{- if .website }}
@@ -165,6 +167,8 @@ spec:
             limits:
               memory: 1Gi
         {{- end }}
+      volumes:
+        {{- include "mandari.tmpVolume" $root | nindent 8 }}
 {{- end -}}
 
 {{- if .Values.migrationJob.enabled }}
