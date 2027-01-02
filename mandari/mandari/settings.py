@@ -1040,9 +1040,9 @@ if WORK_NOTIFICATION_SUBSCRIPTION not in ("aus", "schatten", "aktiv"):
 # TASKS_BACKEND=journal (Worker mit Zeitplänen); 0 = jede Benachrichtigung einzeln.
 WORK_BENACHRICHTIGUNG_BUENDELN_MINUTEN = int(os.environ.get("WORK_BENACHRICHTIGUNG_BUENDELN_MINUTEN") or "10")
 # Push-Mitteilungen auf Geräten der Person (Issue #1987): Web Push über die Pushdienste der Browserhersteller, Inhalt
-# Ende-zu-Ende verschlüsselt. false bietet sie nicht an. Weitere Pushdienste (Hosts, kommagetrennt), etwa für Browser
-# mit eigenem Dienst: WEB_PUSH_DIENSTE.
-WEB_PUSH = os.environ.get("WEB_PUSH", "true").strip().lower() in ("1", "true", "yes")
+# Ende-zu-Ende verschlüsselt. Ab Werk aus: Die Dienste sitzen in den USA, das Angebot ist eine Entscheidung des Betreibers
+# (docs/DATENSCHUTZ.md, 3.8). Weitere Pushdienste (Hosts, kommagetrennt), etwa für Browser mit eigenem Dienst: WEB_PUSH_DIENSTE.
+WEB_PUSH = os.environ.get("WEB_PUSH", "false").strip().lower() in ("1", "true", "yes")
 WEB_PUSH_DIENSTE = [teil.strip().lower() for teil in os.environ.get("WEB_PUSH_DIENSTE", "").split(",") if teil.strip()]
 # Mails von Session und Bürgerportal aus Ereignissen (Issue #529, apps/common/mail/ereignisse.py, DEPLOYMENT.md
 # „Mails von Session und Bürgerportal als Abonnement“), je Modul ein Schalter: "aus" (Standard) versendet wie bisher in der Anfrage.

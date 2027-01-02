@@ -75,8 +75,11 @@ ANMELDUNG_UNBEKANNT: Final = "Diese Anmeldung gilt nicht mehr. Bitte die Seite n
 
 
 def aktiv() -> bool:
-    """Bietet diese Installation Push-Mitteilungen an? In der öffentlichen Demo teilen sich viele ein Konto: nein."""
-    return bool(getattr(settings, "WEB_PUSH", True)) and not getattr(settings, "DEMO_INSTANCE", False)
+    """
+    Bietet diese Installation Push-Mitteilungen an? Nur wenn der Betreiber sie einschaltet (``WEB_PUSH``). In der
+    öffentlichen Demo teilen sich viele ein Konto: nein.
+    """
+    return bool(getattr(settings, "WEB_PUSH", False)) and not getattr(settings, "DEMO_INSTANCE", False)
 
 
 # ---------------------------------------------------------------------------

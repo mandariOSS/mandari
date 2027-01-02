@@ -566,7 +566,7 @@ ab; mehr als deren E-Mail-Einstellung lässt sich damit weder sehen noch ändern
 | Einstellung | Bedeutung |
 |---|---|
 | `WORK_BENACHRICHTIGUNG_BUENDELN_MINUTEN` | Minuten, in denen weitere Mails gesammelt werden (Standard 10); `0` = jede einzeln |
-| `WEB_PUSH` | Push-Mitteilungen anbieten (Standard `true`); `false` blendet sie aus und verschickt nichts mehr |
+| `WEB_PUSH` | Push-Mitteilungen anbieten (Standard `false`, vorher [DATENSCHUTZ.md](DATENSCHUTZ.md), Abschnitt 3.8 lesen); `false` blendet sie aus und verschickt nichts mehr |
 | `WEB_PUSH_DIENSTE` | weitere zulässige Pushdienste (Hosts, kommagetrennt) neben denen von Google, Mozilla, Apple und Microsoft |
 
 Gesammelt wird mit `TASKS_BACKEND=journal`; Mails und Push-Mitteilungen verschickt dann der Worker. Steht er, wartet alles,
