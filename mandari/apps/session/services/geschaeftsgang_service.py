@@ -31,6 +31,7 @@ from django.db.models import Q, QuerySet
 from django.urls import reverse
 from django.utils import timezone
 
+from ..rechte.aemter import eigene_aemter, konten_der_aemter
 from ..rechte.rollen import hat_rolle_mit_recht
 from . import delegation_service
 
@@ -101,11 +102,11 @@ def frist_setzen(antrag: SessionApplication) -> None:
 
 def aemter(session_user: SessionUser) -> dict[Any, SessionUser | None]:
     """Ämter, für die diese Person handelt: die eigenen (``None``) und die vertretener Personen (die Person)."""
-    ergebnis: dict[Any, SessionUser | None] = dict.fromkeys(session_user.departments.values_list("pk", flat=True))
+    ergebnis: dict[Any, SessionUser | None] = dict.fromkeys(eigene_aemter(session_user))
     for person in delegation_service.principals(session_user, delegation_service.SCOPE_WORKLIST):
         if not hat_rolle_mit_recht(person, SEHEN_RECHT):
             continue
-        for kennung in person.departments.values_list("pk", flat=True):
+        for kennung in eigene_aemter(person):
             ergebnis.setdefault(kennung, person)
     return ergebnis
 
@@ -255,11 +256,10 @@ def empfaenger(tenant_id: Any, amt_ids: Iterable[Any], *, ausser: SessionUser | 
     personen = [
         person
         for person in SessionUser.objects.filter(
-            tenant_id=tenant_id, is_active=True, user__is_active=True, departments__in=list(amt_ids)
+            konten_der_aemter(tenant_id, list(amt_ids)), tenant_id=tenant_id, is_active=True, user__is_active=True
         )
         .select_related("user")
         .prefetch_related("roles")
-        .distinct()
         if hat_rolle_mit_recht(person, SEHEN_RECHT)
     ]
     alle = personen + [

@@ -1727,6 +1727,8 @@ class SessionRoleAssignment(Mandantenbezug, models.Model):
         verbose_name="Quelle",
     )
     note = VerschluesseltesTextfeld(max_length=500, blank=True, verbose_name="Vermerk", einzeilig=True)
+    #: Nur bei einem Amt: zeichnet für das Amt mit und gibt Stellungnahmen ab (``rechte.aemter``)
+    responsible = models.BooleanField(default=False, db_default=False, verbose_name="Zuständig für das Amt")
 
     created_by = models.ForeignKey(
         SessionUser,
@@ -1775,6 +1777,10 @@ class SessionRoleAssignment(Mandantenbezug, models.Model):
                 condition=models.Q(scope_type="mandant", scope_id__isnull=True)
                 | (~models.Q(scope_type="mandant") & models.Q(scope_id__isnull=False)),
                 name="session_rz_bereich",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(responsible=False) | models.Q(scope_type="amt"),
+                name="session_rz_zustaendig",
             ),
         ]
 

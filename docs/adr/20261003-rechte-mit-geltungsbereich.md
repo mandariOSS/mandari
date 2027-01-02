@@ -138,6 +138,12 @@ zunächst in Session, umgestellt ohne Verhaltensänderung.
   bekommen Geltungsbereich und Stationsarten mit dem Ablauf-Regelwerk. Delegierbar bleiben nur
   Stationsrechte, nie Verwaltungs- und Kontrollrechte.
 
+- **Nachtrag zur Umsetzung (#775):** Die Zuständigkeit für ein Amt ist eine Angabe an der Zuweisung (`responsible`, nur bei
+  Geltungsbereich Amt) und wirkt neben der einfachen Zuordnung `SessionUser.departments`; beide liest nur
+  `rechte/aemter.py`. Die vorhandenen Zuordnungen werden nicht in Zuweisungen überführt: Eine Zuweisung verlangt eine
+  Rolle, und eine Leserolle für ein Amt machte sonst jede lesende Person zur mitzeichnenden. Zuständig ist man für genau
+  das Amt, nicht für die Sachgebiete darunter, sonst zeichnete eine Dezernatsleitung alle Stationen ihrer Ämter.
+
 **Stufe „vertraulich“ (#774)**
 
 - Drei Stufen je Vorlage, TOP und Anlage: öffentlich, nichtöffentlich, vertraulich. Vertraulich heißt Zugriff

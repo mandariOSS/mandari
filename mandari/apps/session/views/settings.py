@@ -35,11 +35,13 @@ from ..befehle import zuweisungen as zuweisungs_befehle
 from ..einstellungen import ALLE as EINSTELLUNGSRECHTE
 from ..models import (
     SessionInvitation,
+    SessionOrganization,
     SessionRole,
     SessionRoleAssignment,
     SessionUser,
 )
 from ..permissions import SessionViewMixin
+from ..rechte.aemter import zustaendig_je_konto
 from ..services import user_invitations
 from .konto_einladung import KONTO_VORHANDEN, konto_anlegen, konto_vorhanden
 
@@ -398,7 +400,7 @@ class UserListView(SessionViewMixin, ListView):
     def get_queryset(self):
         qs = super().get_queryset()
         # Adresse ist verschlüsselt (#1696): sortiert wird nach dem Laden
-        return sortiert(qs.select_related("user").prefetch_related("roles"), "user__email")
+        return sortiert(qs.select_related("user").prefetch_related("roles", "departments"), "user__email")
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -407,6 +409,15 @@ class UserListView(SessionViewMixin, ListView):
         context["available_roles"] = SessionRole.objects.filter(tenant=self.session_tenant, is_active=True).order_by(
             "-priority"
         )
+        context["departments"] = sortiert(
+            SessionOrganization.objects.filter(
+                tenant=self.session_tenant, organization_type="department", is_active=True
+            ),
+            "name",
+        )
+        je_konto = zustaendig_je_konto(self.session_tenant, context["session_users"])
+        for person in context["session_users"]:
+            person.zustaendig = je_konto.get(person.pk, [])
         context["pending_invitations"] = SessionInvitation.objects.filter(
             tenant=self.session_tenant,
             accepted_at__isnull=True,
@@ -541,6 +552,8 @@ class UserAssignmentsView(SessionViewMixin, TemplateView):
         for feld, name in (("valid_from", "gueltig_von"), ("valid_until", "gueltig_bis")):
             if request.POST.get(name):
                 inhalt[feld] = request.POST[name]
+        if request.POST.get("zustaendig") == "1":
+            inhalt["responsible"] = True
         ergebnis = ausfuehren(request, zuweisungs_befehle.ANLEGEN, inhalt)
         if ergebnis.ok:
             messages.success(request, f"Rolle für {ziel.user.email} zugewiesen.")

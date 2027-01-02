@@ -156,6 +156,15 @@ def regel_loeschen(kontext: Kontext) -> HandlerResult:
     return quittung
 
 
+def nicht_selbst(kontext: Kontext, person: SessionUser) -> None:
+    """403, wenn sich jemand selbst oder eine gerade vertretene Person zuständig macht; Administratoren dürfen das."""
+    if ist_administration(kontext.session_user):
+        return
+    vertretene = delegation_service.principals(kontext.session_user, delegation_service.SCOPE_WORKLIST)
+    if person.pk == kontext.session_user.pk or any(p.pk == person.pk for p in vertretene):
+        raise CommandError.of(403, "keine-berechtigung", SELBST_ZUORDNEN)
+
+
 @befehl(AMT_ZUORDNEN, recht="konto.rollen_verwalten")
 def amt_zuordnen(kontext: Kontext) -> HandlerResult:
     """
@@ -163,10 +172,7 @@ def amt_zuordnen(kontext: Kontext) -> HandlerResult:
     Person, die man gerade im Arbeitsvorrat vertritt; deshalb ordnet sich niemand selbst zu, außer Administratoren.
     """
     person, amt = _zuordnung(kontext)
-    if not ist_administration(kontext.session_user):
-        vertretene = delegation_service.principals(kontext.session_user, delegation_service.SCOPE_WORKLIST)
-        if person.pk == kontext.session_user.pk or any(p.pk == person.pk for p in vertretene):
-            raise CommandError.of(403, "keine-berechtigung", SELBST_ZUORDNEN)
+    nicht_selbst(kontext, person)
     person.departments.add(amt)
     kontext.protokoll("update", person, amt=amt.name, zuordnung="zugeordnet")
     return kontext.quittung(person, department=str(amt.pk))

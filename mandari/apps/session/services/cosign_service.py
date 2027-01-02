@@ -13,6 +13,7 @@ from typing import Final
 from django.db.models import Q
 
 from ..models import SessionCosignature, SessionCosignatureRule, SessionPaper, SessionUser
+from ..rechte.aemter import aemter_abfrage, ist_zustaendig
 from ..rechte.pruefung import Zugriff
 from ..rechte.rollen import ist_administration
 from ..visibility import paper_q
@@ -88,7 +89,7 @@ def _decides_own(session_user: SessionUser, department_id) -> bool:
     """Eigene Zuständigkeit (Amts-Zuordnung oder Admin) – ohne Vertretungen."""
     if _is_admin(session_user):
         return True
-    return session_user.departments.filter(pk=department_id).exists()
+    return ist_zustaendig(session_user, department_id)
 
 
 def acting_for(session_user: SessionUser, cosignature: SessionCosignature) -> SessionUser | None:
@@ -163,7 +164,7 @@ def my_pending_cosignatures(session_user: SessionUser, permissions=None):
 
         represented = principals(session_user, SCOPE_WORKLIST)
         if not any(_is_admin(principal) for principal in represented):
-            departments = Q(department__in=session_user.departments.all())
+            departments = Q(department__in=aemter_abfrage(session_user))
             for principal in represented:
                 # Ämter der vertretenen Person nur, wenn sie selbst mitzeichnen darf und die Vorlage sieht – sonst
                 # stünde die Station im Arbeitsvorrat, obwohl sie sich in Vertretung nicht entscheiden lässt
@@ -171,6 +172,6 @@ def my_pending_cosignatures(session_user: SessionUser, permissions=None):
                 if not {RECHT, "view_papers"} <= zugriff:
                     continue
                 sicht = paper_q(zugriff, "paper__")
-                departments |= Q(department__in=principal.departments.all()) & sicht
+                departments |= Q(department__in=aemter_abfrage(principal)) & sicht
             qs = qs.filter(departments)
     return qs.select_related("paper__main_organization", "department").order_by("paper__created_at", "order")

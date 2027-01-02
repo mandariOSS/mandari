@@ -35,7 +35,7 @@ bereiche {art: [(kennung, name)]}, available_roles.
                         <span class="inline-flex items-center gap-1.5"><svg class="w-2.5 h-2.5 shrink-0" viewBox="0 0 10 10" aria-hidden="true" focusable="false"><circle cx="5" cy="5" r="5" fill="{{ zuweisung.role.color|default:'#6b7280' }}"/></svg>{{ zuweisung.role.name }}</span>
                     </p>
                     <div class="min-w-0 flex-1 text-[0.8125rem] text-gray-800 dark:text-gray-200">
-                        <p>{{ zuweisung.get_scope_type_display }}{% if bereichsname %}: {{ bereichsname }}{% endif %}</p>
+                        <p>{{ zuweisung.get_scope_type_display }}{% if bereichsname %}: {{ bereichsname }}{% endif %}{% if zuweisung.responsible %}, zuständig{% endif %}</p>
                         <p class="liste-angaben tabular-nums">{% if zuweisung.valid_from and zuweisung.valid_until %}{{ zuweisung.valid_from|date:"d.m.Y" }} bis {{ zuweisung.valid_until|date:"d.m.Y" }}{% elif zuweisung.valid_until %}bis {{ zuweisung.valid_until|date:"d.m.Y" }}{% elif zuweisung.valid_from %}ab {{ zuweisung.valid_from|date:"d.m.Y" }}{% else %}unbefristet{% endif %}{% if zuweisung.note %}, {{ zuweisung.note }}{% endif %}</p>
                     </div>
                     <form method="post" action="{% url 'session:user_assignment_revoke' tenant_slug=tenant_slug session_user_id=ziel.id assignment_id=zuweisung.id %}" class="sm:ml-auto">

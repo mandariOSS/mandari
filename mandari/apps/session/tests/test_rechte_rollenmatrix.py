@@ -344,14 +344,14 @@ def test_konten_pflegen_ohne_rollen_zu_vergeben(tenant: SessionTenant) -> None:
     konten = _konto(tenant, lesen)
     basis = f"/session/{tenant.slug}/settings/users/"
     seite = _client(konten).get(basis).content.decode()
-    assert "Benutzer einladen" in seite and "Rollen ändern" not in seite and "Deaktivieren" in seite
+    assert "Benutzer einladen" in seite and "Rollen und Ämter" not in seite and "Deaktivieren" in seite
     mit_rolle = _befehl(konten, "session.invitation.create", {"email": "neu@example.org", "roles": [str(lesen.pk)]})
     assert mit_rolle.status_code == 403, mit_rolle.content
     ohne_rolle = _befehl(konten, "session.invitation.create", {"email": "neu@example.org"})
     assert ohne_rolle.status_code == 201, ohne_rolle.content
     # Umgekehrt: Wer nur Rollen vergibt, sieht die Liste, lädt aber nicht ein und deaktiviert niemanden
     seite = _client(_konto(tenant, _rolle(tenant, "konto.rollen_verwalten"))).get(basis).content.decode()
-    assert "Benutzer einladen" not in seite and "Rollen ändern" in seite and "Deaktivieren" not in seite
+    assert "Benutzer einladen" not in seite and "Rollen und Ämter" in seite and "Deaktivieren" not in seite
 
 
 # =============================================================================

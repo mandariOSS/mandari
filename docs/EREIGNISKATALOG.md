@@ -9991,6 +9991,7 @@ Beispiel 2:
 | `scope_id` | nein | Zeichenkette (uuid) | Kennung der Körperschaft, des Gremiums bzw. des Amts; fehlt bei mandant. |
 | `valid_from` | nein | Zeichenkette (date) | Erster Tag der Gültigkeit (einschließlich); ohne Angabe sofort. |
 | `valid_until` | nein | Zeichenkette (date) | Letzter Tag der Gültigkeit (einschließlich); ohne Angabe unbefristet. |
+| `responsible` | nein | Wahrheitswert | Nur bei amt: Die Person zeichnet für dieses Amt mit, gibt seine Stellungnahmen ab und gehört zu seinem benannten Kreis, so lange die Zuweisung gilt. Ohne Angabe nein; dann gibt die Zuweisung nur die Rechte der Rolle. Für sich selbst oder eine gerade vertretene Person nur als Administrator (403). |
 | `note` | ja | Zeichenkette (höchstens 500 Zeichen) | Anlass der Zuweisung für das Prüfprotokoll, z. B. Vertretung oder Zuständigkeit. |
 
 Beispiel 1:
@@ -10002,6 +10003,7 @@ Beispiel 1:
   "scope_type": "amt",
   "scope_id": "7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e0f",
   "valid_until": "2027-03-31",
+  "responsible": true,
   "note": "Sachbearbeitung Bauamt"
 }
 ```

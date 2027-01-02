@@ -50,6 +50,20 @@ erlaubt.
 Wer Rollen vergibt, Konten, Einstellungen oder Schnittstellen verwaltet oder das Prüfprotokoll liest, braucht einen
 zweiten Faktor, auch wenn es nur eines dieser Rechte ist.
 
+## Für ein Amt zuständig sein
+
+Eine Rolle sagt, was jemand darf. Für welches Amt er mitzeichnet, Stellungnahmen abgibt und an Vorgänge erinnert wird,
+sagt die Zuständigkeit. Es gibt zwei Wege:
+
+- **Dauerhaft:** „Einstellungen › Benutzer und Rechte › Benutzer › Rollen und Ämter“, Amt wählen, „Zuordnen“. Dasselbe
+  geht unter „Einstellungen › Vorlagen › Mitzeichnung“.
+- **Befristet oder mit Anlass:** auf der Seite „Rechte mit Geltungsbereich“ der Person eine Rolle für das Amt zuweisen und
+  „Zuständig für das Amt“ ankreuzen. Nach dem letzten Tag endet die Zuständigkeit von selbst. Dafür schaltet die
+  Administration „Rechte mit Geltungsbereich“ ein.
+
+Zuständig ist man für genau dieses Amt. Die Rechte einer Rolle für das Bauamt reichen auch in die Sachgebiete darunter,
+deren Stellungnahme gibt aber das Sachgebiet selbst ab. Sich selbst macht niemand zuständig, außer Administratoren.
+
 ## Nach dem Update auf 0.16
 
 Niemand gewinnt oder verliert ein Recht. mandari übersetzt jedes bisherige Häkchen in alle Einzelrechte, die es bisher
@@ -62,13 +76,14 @@ Aufgaben.
 - `session.role.create` und `session.role.update` nehmen Einzelrechte in `rights` (`["sitzung.sehen", "sitzung.laden"]`).
   Die bisherige Angabe `permissions` mit Sammelrechten (`edit_meetings`) gilt weiter: Ein neu genanntes Sammelrecht gibt
   alle seine Einzelrechte, bei einem schon vergebenen bleibt die Auswahl, wie sie ist. Beides zugleich geht nicht.
+- `session.role_assignment.create` nimmt `responsible` für die Zuständigkeit für ein Amt.
 - `session.role.delete` antwortet mit `status`: `geloescht` oder `deaktiviert`.
 - Jede Änderung steht mit erteilten und entzogenen Rechten im Prüfprotokoll. Das Ereignis `session.role.changed` meldet
   sie an angebundene Dienste, ohne Namen von Personen.
 
 ## Betrieb
 
-- Die Migration `session.0110` ergänzt eine Spalte. Das vorige Image läuft damit weiter: Es liest und schreibt die
+- Die Migrationen `session.0110` und `session.0111` ergänzen Spalten. Das vorige Image läuft damit weiter: Es liest und schreibt die
   bisherigen Häkchen, und weichen sie von den gespeicherten Einzelrechten ab, gelten die Häkchen.
 - Die Häkchen entfallen frühestens zwei Versionen später.
 - Rechte je Körperschaft, Gremium oder Amt sowie befristete Rechte vergibt die Seite „Rechte mit Geltungsbereich“ je

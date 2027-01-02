@@ -335,11 +335,13 @@ def zuweisen(
     quelle: str = "manuell",
     vermerk: str = "",
     von: Any = None,
+    zustaendig: bool = False,
 ) -> Any:
     """
     Eine Rolle zuweisen. Mandantenweit und unbefristet heißt: Eintrag in ``SessionUser.roles`` mit Spiegel.
 
     Administrator-Rollen nur mandantenweit und unbefristet; Rolle, Konto und Geltungsbereich aus demselben Mandanten.
+    ``zustaendig`` nur bei einem Amt: Die Person zeichnet für das Amt mit und gibt Stellungnahmen ab (``rechte.aemter``).
     Rechteprüfung (nur innerhalb der eigenen Rechte) und Prüfprotokoll liegen beim Aufrufer.
     """
     from apps.session.models import SessionRoleAssignment
@@ -348,6 +350,8 @@ def zuweisen(
         raise ValueError("Die Rolle gehört nicht zu diesem Mandanten.")
     if gueltig_von and gueltig_bis and gueltig_bis < gueltig_von:
         raise ValueError("Das Ende liegt vor dem Beginn.")
+    if zustaendig and bereich_art != SessionRoleAssignment.SCOPE_DEPARTMENT:
+        raise ValueError("Zuständig ist man nur für ein Amt.")
     _bereich_pruefen(session_user, bereich_art, bereich_kennung)
     spiegel = bereich_art == SessionRoleAssignment.SCOPE_TENANT and gueltig_von is None and gueltig_bis is None
     if rolle.is_admin and not spiegel:
@@ -368,6 +372,7 @@ def zuweisen(
         source=quelle,
         note=vermerk,
         created_by=von,
+        responsible=zustaendig,
     )
     melden([zuweisung], VERGEBEN)
     if spiegel:
