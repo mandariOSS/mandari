@@ -564,3 +564,17 @@ def test_dokument_checkliste_listen_und_abgeschalteter_typ(org: Any, verfasserin
     assert len(punkte) == 28 and punkte[-1] == "Offen: Letzter offener Punkt."
     # Ein Entwurf ohne Brieftext bekommt kein Paket
     assert anfrage_dokument.siegel(anfragen.Entwurf(hinweis=anfragen.KEIN_ENTWURF), org, verfasserin) == ""
+
+
+def test_name_unter_der_anfrage_bleibt_in_mandari(
+    org: Any, stadt: Musterstadt, mitglied: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Der Absender geht als Platzhalter hinaus (#2076); Namen im Text bleiben, nach ihnen sucht das Modell."""
+    fake = anbieter(monkeypatch, "BETREFF: Radweg\n\nGuten Tag [Name 1] [Name 2],\n\nvielen Dank für Ihre Frage.")
+    anfrage = f"{ANFRAGE} Was sagt Herr Petersen dazu?\n\nMit freundlichen Grüßen\nKarla Musterbürgerin"
+    entwurf = anfragen.entwerfen(org, mitglied, anfrage, stadt.body)
+
+    gesendet = json.dumps([a["messages"] for a in fake.aufrufe], ensure_ascii=False)
+    assert "Musterbürgerin" not in gesendet and "[Name 1] [Name 2]" in gesendet and "Petersen" in gesendet
+    assert "Platzhalter für vertrauliche Angaben" in gesendet
+    assert "Karla Musterbürgerin" in str(entwurf.absaetze[0])

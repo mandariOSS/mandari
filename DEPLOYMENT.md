@@ -3230,6 +3230,19 @@ curl -s https://<domain>/health/ready/
 docker compose exec mandari python manage.py doctor
 ```
 
+### Diagnose weitergeben, ohne Daten preiszugeben
+
+```bash
+python3 deploy/scripts/diagnosepaket.py                # Zustand und Protokolle der letzten 24 Stunden
+python3 deploy/scripts/diagnosepaket.py --seit 2h --dienst mandari
+kubectl logs deploy/mandari | python3 deploy/scripts/diagnosepaket.py --aus -   # vorhandene Protokolle anonymisieren
+```
+
+Schreibt eine Textdatei für eine Fehlermeldung und verschickt nichts. E-Mail- und IP-Adressen, Kennungen, Rufnummern,
+der Kurzname der Organisation sowie Domain und Rechnername stehen darin als zufällige Zeichenketten, die je Paket neu
+gewürfelt und nirgends gespeichert werden; Geheimnisse und Suchangaben fehlen ganz. Adressen fremder Server bleiben,
+damit sich Abruffehler finden lassen. Namen in Freitext erkennt das Programm nicht: vor dem Weitergeben durchlesen.
+
 ### Container startet nicht
 
 ```bash

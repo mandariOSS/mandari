@@ -862,17 +862,18 @@ id = "ASST.3.7"
 titel = "Pseudonymisierung"
 modalverb = "KANN"
 stufe = "erhöht"
-status = "partial"
-umsetzung = "Vor der Weitergabe an KI-Dienste entfernen Filter Kontaktdaten; der Eingang weitergeleiteter Anfragen ersetzt erkannte Kontaktdaten und Hausnummern durch Platzhalter. Namen werden nicht automatisch erkannt, eine allgemeine Pseudonymisierung gibt es nicht."
-nachweise = ["mandari/apps/work/ris/eingang.py"]
+status = "implemented"
+umsetzung = "Texte aus Work gehen an KI-Dienste nur mit Platzhaltern statt Namen und Kontaktdaten; die Zuordnung bleibt für die Dauer des Aufrufs im Arbeitsspeicher und stellt die Angaben in der Antwort wieder her. Erkannt werden Mitglieder, Namen nach Anrede, Grußformel oder Vorstellung sowie Kontakt- und Kontodaten. Der Eingang weitergeleiteter Anfragen speichert nur bereinigten Text, das Bürgerportal weist Fragen mit Kontaktdaten ab. Ausgenommen ist der Website-Assistent, dessen Inhalte für die Veröffentlichung bestimmt sind."
+nachweise = ["mandari/apps/common/pseudonyme.py", "mandari/apps/common/tests/test_pseudonyme.py", "mandari/apps/work/motions/tests/test_ki_pseudonyme.py", "mandari/apps/work/ris/eingang.py", "docs/KI.md"]
 
 [[anforderung]]
 id = "ASST.3.8"
 titel = "Anonymisierung"
 modalverb = "KANN"
 stufe = "erhöht"
-status = "planned"
-umsetzung = "Nicht umgesetzt: Eine Anonymisierung vor der Weitergabe ist nicht eingebaut."
+status = "implemented"
+umsetzung = "Für die Weitergabe zu Diagnosezwecken schreibt ein Werkzeug ein anonymes Paket: Adressen, Kennungen, Rufnummern, Organisation, Domain und Rechnername werden durch zufällige Zeichenketten ersetzt, deren Zuordnung nicht gespeichert wird, Geheimnisse und Suchangaben entfallen."
+nachweise = ["deploy/scripts/diagnosepaket.py", "mandari/apps/common/tests/test_diagnosepaket.py", "DEPLOYMENT.md"]
 
 [[anforderung]]
 id = "ASST.3.9"
