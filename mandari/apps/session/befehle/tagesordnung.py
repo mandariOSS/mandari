@@ -352,7 +352,10 @@ def anwesenheit_erfassen(kontext: Kontext) -> HandlerResult:
     # die Sitzung währenddessen das Gremium, lehnte die Prüfung am Ende den Befehl ab, und die Mail wäre schon hinaus (#773).
     # no_key: Eine gleichzeitige Rückmeldung über den Link hält die Zeile und verweist mit ihrem Versand auf die Sitzung
     SessionMeeting.objects.select_for_update(of=("self",), no_key=True).filter(
-        tenant=kontext.tenant, pk__in=SessionAttendance.objects.filter(pk=inhalt["attendance"]).values("meeting_id")
+        tenant=kontext.tenant,
+        pk__in=SessionAttendance.objects.filter(pk=inhalt["attendance"], meeting__tenant=kontext.tenant).values(
+            "meeting_id"
+        ),
     ).first()
     zeile: SessionAttendance = kontext.hole(
         SessionAttendance.objects.filter(meeting_q(kontext.rechte, "meeting__")).select_related("meeting", "person"),
