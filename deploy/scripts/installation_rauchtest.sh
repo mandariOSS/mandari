@@ -9,7 +9,9 @@
 #   - Caddy sperrt Scanner-Pfade (/wp-login.php → 404)
 #   - Admin-Konto angelegt, manage.py doctor ohne Fehler, jede Variable der .env kommt an
 # Danach ./update.sh auf denselben Stand (zweiter Weg: Migrationen in zwei Phasen, Worker-Wechsel) und dieselben
-# Prüfungen noch einmal.
+# Prüfungen noch einmal. Zuletzt die beiden Härtungen aus Issue #1950: eingeschränkte ausgehende Verbindungen
+# (deploy/scripts/firewall.sh) und verschlüsselt abgelegte Geheimnisse (deploy/geheimnisse), diese auch nach einem
+# nachgestellten Neustart, in der Sicherung und zurück.
 #
 # Nur auf einem Rechner ohne bestehende mandari-Installation starten: Das Skript legt Container, Volumes und eine
 # .env im Wurzelverzeichnis des Repositorys an und lässt sie stehen.
@@ -46,6 +48,9 @@ diagnose() {
         echo "---------------- $dienst"
         (cd "$WURZEL" && docker compose logs --tail 60 "$dienst") || true
     done
+    # Auf den Rechnern von GitHub ist Port 443 beim Start von Caddy gelegentlich belegt: Hier steht, wovon
+    echo "---------------- Ports 80 und 443 des Rechners"
+    sudo ss -tanp '( sport = :80 or sport = :443 )' || true
     [ -f "$WURZEL/logs/install.log" ] && { echo "---------------- install.log"; tail -80 "$WURZEL/logs/install.log"; }
     exit "$status"
 }
@@ -121,5 +126,105 @@ if [ "$UPDATE" = true ]; then
     ./update.sh --tag "$TAG" --no-backup --no-cleanup
     pruefen "Update"
 fi
+
+schritt "Ausgehende Verbindungen (deploy/scripts/firewall.sh)"
+# offen: Verbindung kommt zustande; gesperrt: sofort abgewiesen (RST der Regel), nicht nur unerreichbar
+verbindung() {
+    docker exec mandari python -c '
+import socket, sys
+try:
+    socket.create_connection((sys.argv[1], int(sys.argv[2])), 10).close()
+    print("offen")
+except ConnectionRefusedError:
+    print("gesperrt")
+except OSError as fehler:
+    print(type(fehler).__name__)
+' "$1" "$2"
+}
+erwarte() {
+    local ist
+    ist=$(verbindung "$1" "$2")
+    echo "  $1:$2: $ist"
+    [ "$ist" = "$3" ] || fehler "$1:$2 ist $ist, erwartet: $3"
+}
+sudo deploy/scripts/firewall.sh einrichten
+# Ein zweiter Lauf ersetzt die Regeln, statt sie zu verdoppeln
+sudo deploy/scripts/firewall.sh anwenden
+[ "$(sudo iptables -S DOCKER-USER | grep -c -- '-j MANDARI-')" = 1 ] || fehler "Sprung in die Kette fehlt oder ist doppelt"
+erwarte ghcr.io 443 offen
+erwarte postgres 5432 offen
+erwarte 1.1.1.1 853 gesperrt
+erwarte 169.254.169.254 80 gesperrt
+erwarte 10.255.255.1 443 gesperrt
+pruefen "mit Firewall"
+sudo deploy/scripts/firewall.sh status
+sudo deploy/scripts/firewall.sh entfernen
+if sudo deploy/scripts/firewall.sh status; then fehler "Regeln nach „entfernen“ noch da"; fi
+
+schritt "Geheimnisse verschlüsselt ablegen (deploy/geheimnisse)"
+geheimnisse() { sudo deploy/geheimnisse/geheimnisse.sh "$@"; }
+# Kennt das veröffentlichte Image NAME_FILE noch nicht (Änderung noch nicht in dev), kommt der Stand von hier dazu
+ergaenzt=false
+for bild in mandari ingestor; do
+    pakete=$(docker run --rm --entrypoint python "ghcr.io/mandarioss/$bild:$TAG" -c '
+import importlib.util, pathlib
+paket = pathlib.Path(importlib.util.find_spec("mandari_oparl").origin).parent
+print("" if (paket / "geheimnisse.py").exists() else paket)')
+    [ -n "$pakete" ] || continue
+    ergaenzt=true
+    echo "  $bild:$TAG liest noch keine Dateien, ergänzt um diesen Stand"
+    if [ "$bild" = mandari ]; then
+        eigene="COPY mandari/mandari/settings.py /app/mandari/
+COPY --chmod=755 mandari/docker-entrypoint.sh /app/"
+    else
+        eigene="COPY ingestor/src/config.py /app/src/"
+    fi
+    docker build -q -t "ghcr.io/mandarioss/$bild:$TAG" -f - . <<DOCKERFILE
+FROM ghcr.io/mandarioss/$bild:$TAG
+COPY shared/mandari_oparl/geheimnisse.py $pakete/
+$eigene
+DOCKERFILE
+done
+
+vorher=$(mktemp)
+cp .env "$vorher"
+hashes=$(docker compose config --hash '*' | sort)
+geheimnisse einrichten --ja
+docker compose up -d --force-recreate
+for name in SECRET_KEY ENCRYPTION_MASTER_KEY POSTGRES_PASSWORD REDIS_PASSWORD; do
+    wert=$(sed -n "s/^$name=//p" "$vorher" | tr -d "\"'")
+    [ -n "$wert" ] || fehler "$name fehlte schon in der .env"
+    if grep -qF -- "$wert" .env; then fehler "$name steht noch in der .env"; fi
+    # Was Docker je Container auf der Platte ablegt (dasselbe zeigt docker inspect)
+    if sudo grep -rqF --include=config.v2.json -- "$wert" /var/lib/docker/containers; then
+        fehler "$name steht in der Konfiguration eines Containers"
+    fi
+done
+echo "  keine Geheimnisse in .env und Container-Konfiguration"
+
+# Neustart des Servers nachstellen: /run ist leer, der Dienst entschlüsselt vor Docker
+docker compose stop
+sudo rm -rf /run/mandari
+sudo systemctl restart mandari-geheimnisse.service
+docker compose up -d
+pruefen "Geheimnisse verschlüsselt"
+geheimnisse status
+
+# Ein Update holt die veröffentlichten Images; das geht erst, wenn sie NAME_FILE kennen
+if [ "$UPDATE" = true ] && [ "$ergaenzt" = false ]; then
+    sudo ./update.sh --tag "$TAG" --no-backup --no-cleanup
+    pruefen "Update mit verschlüsselten Geheimnissen"
+fi
+
+sicherung=$(mktemp -d)
+if ./backup.sh "$sicherung" --no-media --no-files > /dev/null; then fehler "Sicherung ohne root, obwohl ihr die Geheimnisse fehlen"; fi
+sudo ./backup.sh "$sicherung" --no-media --no-files --verify | tee "$sicherung/ausgabe"
+grep -q "Konfiguration (.env): verschlüsselt" "$sicherung/ausgabe" || fehler "Konfiguration fehlt in der Sicherung"
+
+geheimnisse zurueck
+[ "$(docker compose config --hash '*' | sort)" = "$hashes" ] || fehler "Nach „zurueck“ weicht die Konfiguration von vorher ab"
+docker compose up -d --force-recreate
+pruefen "Geheimnisse wieder in der .env"
+rm -f "$vorher"
 
 schritt "Rauchtest bestanden"

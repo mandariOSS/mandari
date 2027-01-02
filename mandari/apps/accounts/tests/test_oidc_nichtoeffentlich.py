@@ -27,10 +27,11 @@ import pytest
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.test import Client
+from django.urls import reverse
 from django.utils import timezone
 from jwcrypto import jwk, jwt
 
-from apps.accounts.models import SecurityAuditLog, User
+from apps.accounts.models import SecurityAuditLog, User, WebAuthnCredential
 from apps.accounts.oidc import catalog, client_assertion, reauth
 from apps.accounts.oidc.models import OAuthApplication, OAuthClientAssertion, OAuthRefreshToken
 from apps.accounts.tests import oidc_hilfen as h
@@ -222,6 +223,29 @@ class TestPerson:
         assert code_step(client, current_code(geheimnis)).status_code == 302
         code = h.code_holen(client, app, challenge, scope=f"openid {NOE}")
         assert NOE in h.tokens_holen(client, app, secret, code, verifier)["scope"].split()
+
+    def test_nach_passkey_allein_zur_einrichtung_der_app_nicht_im_kreis_zur_anmeldung(self) -> None:
+        # Der Passkey ersetzt das Passwort, nicht den zweiten Faktor (#1923). Eine weitere Anmeldung mit Passkey
+        # änderte nichts: Die Autorisierung führt zur Authenticator-App. Ist sie eingerichtet, folgt die Anmeldung
+        user = make_user("passkey@example.org")
+        WebAuthnCredential.objects.create(
+            user=user, name="Laptop", credential_id="cGFzc2tleQ", public_key=b"k", sign_count=0, standalone_login=True
+        )
+        app, _secret = _app()
+        _verifier, challenge = h.pkce()
+        client = _angemeldet(user, zweiter_faktor=False)
+        sitzung = client.session
+        sitzung[reauth.PASSKEY_ONLY_KEY] = True
+        sitzung.save()
+
+        antwort = client.get("/oauth/authorize/", h.autorisierung(app, challenge, scope=f"openid {NOE}"))
+
+        assert antwort["Location"].startswith(reverse("accounts:two_factor_enroll"))
+        stumm = client.get("/oauth/authorize/", h.autorisierung(app, challenge, scope=f"openid {NOE}", prompt="none"))
+        assert h.rueckweg(stumm["Location"])["error"] == "login_required"
+        enable_2fa(user)
+        danach = client.get("/oauth/authorize/", h.autorisierung(app, challenge, scope=f"openid {NOE}"))
+        assert "/accounts/login/" in danach["Location"]
 
     def test_anmeldung_aelter_als_sieben_tage_verlangt_neue(self, person: User) -> None:
         app, _secret = _app()

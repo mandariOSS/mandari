@@ -9,7 +9,7 @@
             </p>
             <p class="mt-1 text-sm text-gray-500 dark:text-gray-400 flex flex-wrap items-center gap-2">
                 <span>Aufgerufen um {{ top.start_time|time:"H:i" }} Uhr</span>
-                {% if not top.is_public %}<c-ui.badge color="red" icon="lock">Nichtöffentlich</c-ui.badge>{% endif %}
+                {% if top.is_confidential %}<c-ui.badge color="red" icon="user-lock">Vertraulich</c-ui.badge>{% elif not top.is_public %}<c-ui.badge color="red" icon="lock">Nichtöffentlich</c-ui.badge>{% endif %}
                 {% if top.is_election %}<c-ui.badge color="blue" icon="vote">Wahl</c-ui.badge>{% endif %}
                 {% if top.requires_secrecy %}<c-ui.badge color="amber" icon="shield">Geheimhaltungspflichtig</c-ui.badge>{% endif %}
             </p>

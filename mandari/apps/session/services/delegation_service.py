@@ -36,6 +36,7 @@ from django.db.models import Exists, F, OuterRef, Q, QuerySet
 from django.utils import timezone
 
 from apps.session.permissions import grantable_permissions, role_permissions
+from apps.session.rechte import katalog
 from apps.session.rechte.rollen import ist_administration
 
 if TYPE_CHECKING:
@@ -61,8 +62,12 @@ SCOPES: dict[str, tuple[str, str]] = {
     ),
 }
 
-#: Rechte, die eine Vertretung im Umfang „Freigaben und Genehmigungen“ übernehmen kann
-DELEGABLE_PERMISSIONS = frozenset({"approve_papers", "approve_protocols"})
+#: Bisherige Rechtenamen, deren Rechte eine Vertretung im Umfang „Freigaben und Genehmigungen“ übernehmen kann
+_DELEGIERBAR = ("approve_papers", "approve_protocols")
+
+#: Rechte, die eine Vertretung übernehmen kann: Vorlagen freigeben und zurückweisen, Niederschriften genehmigen,
+#: berichtigen und veröffentlichen – jedes nur, soweit die vertretene Person es selbst hat (Issue #775)
+DELEGABLE_PERMISSIONS = katalog.rechte_aus_haekchen(_DELEGIERBAR) | frozenset(_DELEGIERBAR)
 
 #: Längste Vertretung – Dauerregelungen gehören in die Rollen
 MAX_DAYS = 366

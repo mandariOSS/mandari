@@ -1,14 +1,13 @@
 {% extends "work/base_work.html" %}
 {% comment %}
-Ladungen der Verwaltung im neuen Erscheinungsbild (Issue #951, Teilpaket 2; Ablauf Issue #225): Kopfband mit der
+Ladungen der Verwaltung (Issue #951, Teilpaket 2; Ablauf Issue #225): Kopfband mit der
 verbundenen Verwaltung, je Sitzung ein Eintrag in einer Liste mit Linien statt einer Karte: Termin und Ort, die
 Versände mit Empfangsstand (Punkt mit Text statt Farb-Badge) und Tagesordnung als PDF, die eigene Rückmeldung und die
 Formulare wie bisher (POST action=confirm|acknowledge, decline mit reason und substitute). Ohne Verbindung oder
-Zuordnung ein Satz statt Karte. Die bisherige Seite bleibt work/meetings/session_invitations.html.
+Zuordnung ein Satz statt Karte.
 {% endcomment %}
 
 {% block page_title %}Ladungen der Verwaltung{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Ladungen der Verwaltung" dicht text="{% if connected_tenant %}{{ connected_tenant.name }}: {% endif %}Empfang bestätigen und Teilnahme melden.">
@@ -27,7 +26,7 @@ Zuordnung ein Satz statt Karte. Die bisherige Seite bleibt work/meetings/session
 </c-rahmen.abschnitt>
 {% else %}
 {% if invitations %}
-<ul class="max-w-4xl divide-y divide-gray-200 dark:divide-gray-800 border-y border-gray-200 dark:border-gray-800" data-testid="ladungen">
+<ul class="liste max-w-4xl" data-testid="ladungen">
     {% for invitation in invitations %}
     <li class="py-5" aria-labelledby="ladung-{{ invitation.latest.id }}">
         <h2 id="ladung-{{ invitation.latest.id }}" class="text-base font-semibold text-gray-900 dark:text-white wrap-break-word">{{ invitation.meeting.name }}</h2>

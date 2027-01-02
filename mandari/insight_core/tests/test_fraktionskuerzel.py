@@ -548,7 +548,7 @@ def test_startseite_zuletzt_beschlossen_mit_kuerzel(body: OParlBody) -> None:
     html = _client(body).get("/insight/").content.decode()
 
     abschnitt = re.search(r'id="zuletzt-beschlossen".*?</section>', html, re.S)
-    assert abschnitt, "keine Liste „Zuletzt beschlossen“"
+    assert abschnitt, "keine Liste „Zuletzt entschieden“"
     assert "Bänke im Stadtpark" in abschnitt.group(0) and "CDU-Antrag" not in abschnitt.group(0)
     assert ">CDU</span>" in abschnitt.group(0)
 

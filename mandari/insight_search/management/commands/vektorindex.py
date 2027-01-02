@@ -3,7 +3,7 @@
 Vektorsuche verwalten (Issue #1694, DEPLOYMENT.md „Vektorsuche“).
 
     manage.py vektorindex status [--json]          # Schalter, pgvector, Abschnitte, ausstehend, Abonnement
-    manage.py vektorindex einrichten               # Erweiterung, Spalte und Index anlegen (nach dem Image-Wechsel)
+    manage.py vektorindex einrichten [--kommune UUID]  # Erweiterung, Spalte und Index; dazu eigener Index je Kommune
     manage.py vektorindex pruefen                  # Einbettungsdienste mit einem Probesatz aufrufen
     manage.py vektorindex aufbauen [--kommune UUID] [--index tops] [--einbetten]
     manage.py vektorindex einbetten [--parallel 4] [--hoechstens N]
@@ -50,7 +50,14 @@ class Command(BaseCommand):
         unter = parser.add_subparsers(dest="aktion", required=True)
         status = unter.add_parser("status", help="Schalter, pgvector, Abschnitte, ausstehend, Abonnement.")
         status.add_argument("--json", action="store_true")
-        unter.add_parser("einrichten", help="Erweiterung vector, Spalte und Index anlegen, soweit sie fehlen.")
+        einrichten = unter.add_parser("einrichten", help="Erweiterung vector, Spalte und Index, soweit sie fehlen.")
+        einrichten.add_argument(
+            "--kommune",
+            action="append",
+            default=[],
+            metavar="UUID",
+            help="Dazu ein eigener Index für diese Kommune (gebuchtes Kommunenportal), ohne die Tabelle zu sperren.",
+        )
         unter.add_parser("pruefen", help="Einbettungsdienste mit einem Probesatz aufrufen.")
         aufbauen = unter.add_parser("aufbauen", help="Abschnitte des Bestands schreiben (Erstbefüllung).")
         aufbauen.add_argument("--kommune", action="append", default=[], metavar="UUID")
@@ -65,7 +72,7 @@ class Command(BaseCommand):
         if aktion == "status":
             self._status(json_ausgabe=options["json"])
         elif aktion == "einrichten":
-            self._einrichten()
+            self._einrichten(self._kommunen(options))
         elif aktion == "pruefen":
             self._pruefen()
         elif aktion == "aufbauen":
@@ -114,7 +121,7 @@ class Command(BaseCommand):
                 f"Rückstand {a['rueckstand_sekunden']} s, geparkt {a['geparkt'] or 0}"
             )
 
-    def _einrichten(self) -> None:
+    def _einrichten(self, kommunen: list[uuid.UUID]) -> None:
         if connection.vendor != "postgresql":
             raise CommandError("Die Vektorsuche braucht PostgreSQL.")
         with connection.cursor() as cursor:
@@ -122,6 +129,12 @@ class Command(BaseCommand):
         if not speicher.verfuegbar():
             raise CommandError("pgvector ist auf diesem Server nicht verfügbar (Image deploy/postgres).")
         self.stdout.write("\n".join(schritte) if schritte else "Alles schon eingerichtet.")
+        for kommune in kommunen:
+            beginn = time.perf_counter()
+            with connection.cursor() as cursor:
+                neu = speicher.index_der_kommune(cursor, kommune)
+            dauer = f"angelegt in {time.perf_counter() - beginn:.0f} s" if neu else "schon vorhanden"
+            self.stdout.write(f"{speicher.indexname(kommune)}: {dauer}")
 
     def _pruefen(self) -> None:
         """
@@ -160,10 +173,7 @@ class Command(BaseCommand):
 
     def _aufbauen(self, options: dict[str, Any]) -> None:
         self._braucht_pgvector()
-        try:
-            kommunen = [uuid.UUID(k) for k in options["kommune"]]
-        except ValueError:
-            raise CommandError("--kommune: Kennung einer Kommune (UUID) angeben.") from None
+        kommunen = self._kommunen(options)
         dienst = self._dienst() if options["einbetten"] else None
         for index in [i for i in INDEXE if not options["index"] or i in options["index"]]:
             gesamt = projektion.Bilanz()
@@ -208,6 +218,13 @@ class Command(BaseCommand):
                     )
 
     # --- Hilfen -----------------------------------------------------------------------------------
+
+    @staticmethod
+    def _kommunen(options: dict[str, Any]) -> list[uuid.UUID]:
+        try:
+            return [uuid.UUID(k) for k in options["kommune"]]
+        except ValueError:
+            raise CommandError("--kommune: Kennung einer Kommune (UUID) angeben.") from None
 
     @staticmethod
     def _braucht_pgvector() -> None:

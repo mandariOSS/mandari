@@ -234,7 +234,7 @@ Personen mit laufender Mitgliedschaft und Ratsfragen) sowie in nummerierten Date
 10.000 Einträgen die Vorgänge mit ausgelesenem Text oder aus den letzten zwei Jahren und die Sitzungen mit
 Tagesordnung, Niederschrift oder Termin in den nächsten 60 Tagen (`/sitemap-insight-<slug>-vorgaenge-1.xml`,
 `/sitemap-insight-<slug>-sitzungen-1.xml` …). Die Aufteilung in diese Dateien rechnet der Zeitplan
-`sitemap_aufteilen` im Worker vor (alle 30 Minuten, neu nach drei Stunden). Für eine neu gelistete Kommune rechnet
+`sitemap_aufteilen` im Worker samt Inhalt vor (alle 30 Minuten, je Kommune neu nach 24 Stunden). Für eine neu gelistete Kommune rechnet
 sie der Index beim Abruf selbst, höchstens fünf Sekunden je Abruf; was dann noch fehlt, folgt mit dem nächsten Lauf.
 
 Im Einstieg gilt:
@@ -258,13 +258,17 @@ Im Einstieg gilt:
   Sitzungen, Vorgänge, Gremien, Personen, Beschlüsse, Ratsfragen, Dokumente, Suche, Karte,
   Nachbarschaft, Merkliste, Benachrichtigungen, Chat). Parameter werden nie weitergegeben.
 
+Eigene Farben, Schrift, Logo, Aufbau und Pflichtlinks bekommt eine Kommune mit einem gebuchten Kommunenportal
+([KOMMUNENPORTAL.md](KOMMUNENPORTAL.md)).
+
 Nicht gelistete Kommunen (z. B. Demo und Piloten) haben keinen Einstieg. Detailseiten anderer
 Kommunen bleiben über ihre direkte Adresse erreichbar, wie im gemeinsamen Portal.
 
 ### Eigener Host
 
-Optional ordnet die Umgebungsvariable `PORTAL_HOSTS` einem eigenen Hostnamen fest eine
-Körperschaft zu:
+Gebuchte Kommunenportale bekommen ihre Domain im Admin, mit Prüfung und Zertifikat
+([KOMMUNENPORTAL.md](KOMMUNENPORTAL.md), Abschnitt 4). Für Körperschaften ohne Kommunenportal ordnet die
+Umgebungsvariable `PORTAL_HOSTS` einem eigenen Hostnamen fest eine Körperschaft zu:
 
 ```bash
 PORTAL_HOSTS=ratsinfo.portal-a.example=portal-a,ratsinfo.portal-b.example=portal-b

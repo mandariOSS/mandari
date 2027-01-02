@@ -1,9 +1,9 @@
 {% comment %}
-Rechte Spalte der Vorlage im neuen Rahmen (Issue #944): Angaben (mit dem Weg zur Vorgangsakte, Issue #154), Bezüge,
-Fassungen und Herkunft aus einem Antrag.
-Eine Ebene: Abschnitte mit Überschrift, keine Kästen. Kontext wie PaperDetailView.
+Rechte Spalte der Vorlage (Issue #944): Angaben (mit dem Weg zur Vorgangsakte, Issue #154), Bezüge, Fassungen und
+Herkunft aus einem Antrag. Eine Ebene: Abschnitte mit Überschrift, keine Kästen. Kontext wie PaperDetailView.
 {% endcomment %}
-<aside class="min-w-0 space-y-8" aria-label="Angaben zur Vorlage">
+{% load verschluesselung %}
+<aside class="min-w-0 space-y-4" aria-label="Angaben zur Vorlage">
     <c-rahmen.abschnitt titel="Angaben" titel_id="angaben-titel">
         <c-ui.angaben class="mt-2" data-testid="vorlage-angaben">
             <dt>Status</dt>
@@ -18,6 +18,7 @@ Eine Ebene: Abschnitte mit Überschrift, keine Kästen. Kontext wie PaperDetailV
             <dt>Federführend</dt>
             <dd><c-ui.textlink href="{% url 'session:organization_detail' tenant_slug=tenant_slug organization_id=paper.main_organization.id %}">{{ paper.main_organization.name }}</c-ui.textlink></dd>
             {% endif %}
+            {% with ortschaften=paper.local_councils.all|sortiert %}{% if ortschaften %}<dt>Betrifft Ortschaft</dt><dd>{% for ortsrat in ortschaften %}{{ ortsrat.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</dd>{% endif %}{% endwith %}
             {% if paper.originator_organization %}
             <dt>Urheber</dt>
             <dd><c-ui.textlink href="{% url 'session:organization_detail' tenant_slug=tenant_slug organization_id=paper.originator_organization.id %}">{{ paper.originator_organization.name }}</c-ui.textlink></dd>
@@ -27,7 +28,7 @@ Eine Ebene: Abschnitte mit Überschrift, keine Kästen. Kontext wie PaperDetailV
             <dd><c-ui.textlink href="{% url 'session:person_detail' tenant_slug=tenant_slug person_id=paper.originator_person.id %}">{{ paper.originator_person.display_name }}</c-ui.textlink></dd>
             {% endif %}
             <dt>Sichtbarkeit</dt>
-            <dd>{% if paper.is_public %}Öffentlich{% else %}Nichtöffentlich{% endif %}</dd>
+            <dd>{% if paper.is_public %}Öffentlich{% elif paper.is_confidential %}Vertraulich{% if "edit_papers" in permission_checker.permissions %}<br><c-ui.textlink href="{% url 'session:paper_confidential' tenant_slug=tenant_slug paper_id=paper.id %}" data-testid="vorlage-kreis">Wer darf das sehen?</c-ui.textlink>{% endif %}{% else %}Nichtöffentlich{% endif %}</dd>
             {% if akte_id %}<dt>Akte</dt><dd><c-ui.textlink href="{% url 'session:ablage_akte' tenant_slug=tenant_slug akte_id=akte_id %}" data-testid="vorlage-akte">Vorgangsakte öffnen</c-ui.textlink></dd>{% endif %}
             {% if paper.created_by %}<dt>Erstellt von</dt><dd>{{ paper.created_by.user.email }}</dd>{% endif %}
             {% if paper.content_edited_by and paper.content_edited_by_id != paper.created_by_id %}<dt>Zuletzt bearbeitet</dt><dd>{{ paper.content_edited_by.user.email }}</dd>{% endif %}

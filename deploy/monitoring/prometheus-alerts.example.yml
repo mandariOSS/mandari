@@ -11,13 +11,14 @@ groups:
     rules:
       - alert: MandariAbonnementImRueckstand
         expr: |
-          max by (subscription) (mandari_events_lag_seconds) > 300
+          (max by (subscription) (mandari_events_lag_seconds{subscription!="vektorindex"}) > 300
+            or max by (subscription) (mandari_events_lag_seconds{subscription="vektorindex"}) > 7200)
             unless on (subscription) max by (subscription) (mandari_events_subscription_paused) == 1
         for: 5m
         labels:
           severity: warning
         annotations:
-          summary: "Abonnement {{ $labels.subscription }} liegt mehr als 5 Minuten zurück"
+          summary: "Abonnement {{ $labels.subscription }} liegt zu weit zurück"
           description: >-
             Die Zustellung läuft nicht oder kommt nicht nach. Admin-Seite „Ereignistechnik → Abonnements“
             und das Protokoll von events_dispatch prüfen.

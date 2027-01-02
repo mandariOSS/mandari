@@ -1,10 +1,9 @@
 {% load befehle %}
 {% comment %}
-Berichtigungen der Niederschrift im neuen Rahmen (Issues #222, #318, #944): Abschnitt mit den Wegen zum Berichtigen des
-allgemeinen Teils (und des NÖ-Teils) als Textlinks, darunter die Berichtigungen als Liste mit Stand als Punkt mit Text,
-Grund, Änderungen und Antrag. Beantragte Berichtigungen bestätigen bzw. ablehnen (mit Vermerk) ohne Füllfarbe; das
-Vier-Augen-Prinzip zeigt statt „Bestätigen“ seinen Hinweis. Formulare wie session/protocols/_corrections.html.
-Kontext: corrections, can_correct, can_view_np, meeting.
+Berichtigungen der Niederschrift (Issues #222, #318, #944): Abschnitt mit den Wegen zum Berichtigen des allgemeinen
+Teils (und des NÖ-Teils) als Textlinks, darunter die Berichtigungen als Liste mit Stand als Punkt mit Text, Grund,
+Änderungen und Antrag. Beantragte Berichtigungen bestätigen bzw. ablehnen (mit Vermerk) ohne Füllfarbe; das
+Vier-Augen-Prinzip zeigt statt „Bestätigen“ seinen Hinweis. Kontext: corrections, can_correct, can_view_np, meeting.
 {% endcomment %}
 {% if corrections or can_correct %}
 <c-rahmen.abschnitt titel="Berichtigungen" titel_id="berichtigungen-titel" zusatz="{% if corrections %}{{ corrections|length }}{% endif %}" data-testid="berichtigungen">
@@ -51,7 +50,7 @@ Kontext: corrections, can_correct, can_view_np, meeting.
                         {% idempotenzschluessel %}
                         <label for="ablehnen-vermerk-{{ c.id }}" class="sr-only">Vermerk zur Ablehnung</label>
                         <input id="ablehnen-vermerk-{{ c.id }}" type="text" name="note" placeholder="Vermerk (optional)"
-                               class="h-9 flex-1 sm:flex-none sm:w-64 min-w-0 rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell px-3 text-sm text-gray-900 dark:text-white placeholder-gray-500 focus:border-primary-600 focus:ring-1 focus:ring-primary-600 focus:outline-hidden">
+                               class="h-9 flex-1 sm:flex-none sm:w-64 min-w-0 rounded-md border border-input bg-band-hell px-3 text-sm text-gray-900 dark:text-white placeholder-gray-500 focus:border-primary-600 focus:ring-1 focus:ring-primary-600 focus:outline-hidden">
                         <c-ui.button type="submit" variant="secondary" size="sm" icon="x">Ablehnen</c-ui.button>
                     </form>
                 </div>

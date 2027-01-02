@@ -247,6 +247,7 @@ class TestAufbereitung:
             "paper",
             "stations",
             "decision",
+            "processing",
         }
 
 

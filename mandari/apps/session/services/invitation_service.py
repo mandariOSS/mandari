@@ -29,7 +29,8 @@ from apps.session.models import (
     SessionInvitationRecipient,
     SessionMeeting,
 )
-from apps.session.services import agenda_service, joint_meeting_service, meeting_format_service
+from apps.session.rechte.kreis import Kreis, kreis_von
+from apps.session.services import agenda_service, dokumentvorlagen, joint_meeting_service, meeting_format_service
 
 logger = logging.getLogger(__name__)
 
@@ -114,17 +115,33 @@ def get_recipients(meeting: SessionMeeting) -> list[dict]:
     return recipients
 
 
-def build_agenda_pdf(
+def build_agenda_pdf(meeting: SessionMeeting, **angaben: Any) -> bytes:
+    """
+    Einladungs-PDF mit Tagesordnung: aus der Hausvorlage der Körperschaft (Issue #1902), sonst mit dem amtlichen
+    Briefkopf des Mandanten. Angaben wie bei :func:`agenda_kontext`.
+    """
+    context = agenda_kontext(meeting, **angaben)
+    pdf = dokumentvorlagen.als_pdf(dokumentvorlagen.EINLADUNG, context)
+    return pdf if pdf is not None else html_to_pdf(render_to_string("session/pdf/invitation.html", context))
+
+
+def build_agenda_docx(meeting: SessionMeeting, **angaben: Any) -> bytes:
+    """Einladung als Word-Datei (Issue #1902); Angaben wie bei :func:`agenda_kontext`."""
+    return dokumentvorlagen.als_word(dokumentvorlagen.EINLADUNG, agenda_kontext(meeting, **angaben))
+
+
+def agenda_kontext(
     meeting: SessionMeeting,
     *,
     include_non_public: bool,
     supplementary_only: bool = False,
-    permissions=None,
+    permissions: Any = None,
     include_remote_access: bool | None = None,
     format_info: meeting_format_service.MeetingFormatInfo | None = None,
-) -> bytes:
+    kreis: Kreis | None = None,
+) -> dict[str, Any]:
     """
-    Einladungs-PDF mit Tagesordnung erzeugen (amtlicher Briefkopf des Mandanten).
+    Inhalt der Einladung für PDF und Word: Was hier fehlt, steht in keiner Fassung.
 
     Args:
         meeting: die Sitzung
@@ -137,13 +154,17 @@ def build_agenda_pdf(
             ``include_non_public`` – so erhalten ihn die Empfänger der vollständigen Ladung. Abrufe im
             Sitzungsdienst entscheiden selbst (nur mit Bearbeitungsrecht), die Sitzungsmappe nie.
         format_info: bereits ermittelte Formatangaben (Versand: einmal je Fassung statt je PDF)
+        kreis: wessen vertrauliche TOPs mit Titel dastehen (Issue #774); ohne Angabe die der abrufenden Person
+            (``permissions``). In der Ladung steht für vertrauliche TOPs immer nur ein Platzhalter.
 
     Returns:
-        bytes: PDF-Inhalt
+        dict: Kontext der Vorlage ``session/pdf/invitation.html``
     """
     from apps.session.visibility import paper_visible
 
-    agenda = agenda_service.grouped_agenda(meeting, include_non_public=include_non_public)
+    agenda = agenda_service.grouped_agenda(
+        meeting, include_non_public=include_non_public, kreis=kreis or kreis_von(permissions)
+    )
     for item in [*agenda["public"], *agenda["non_public"]]:
         for entry in [item, *item.children_list]:
             entry.paper_visible = entry.paper is not None and (
@@ -162,7 +183,7 @@ def build_agenda_pdf(
         return result
 
     tenant = meeting.tenant
-    context = {
+    return {
         "tenant": tenant,
         "meeting": meeting,
         "agenda_public": _filter(agenda["public"]),
@@ -179,8 +200,6 @@ def build_agenda_pdf(
         "generated_at": timezone.localtime(),
         "address_lines": [line for line in (tenant.address or "").splitlines() if line.strip()],
     }
-    html = render_to_string("session/pdf/invitation.html", context)
-    return html_to_pdf(html)
 
 
 def build_meeting_ics(meeting: SessionMeeting) -> bytes:

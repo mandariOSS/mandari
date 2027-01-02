@@ -1,0 +1,56 @@
+{% extends "session/pdf/base_pdf.html" %}
+{% comment %}
+Jahresbescheinigung über ausgezahlte Entschädigungen (Issue #152), für die Person selbst und die Verwaltung. Zählt nach
+dem Tag der Auszahlung; ohne Bankdaten. Kontext: services/meine_entschaedigung.bescheinigung_pdf.
+{% endcomment %}
+
+{% block content %}
+<h1>Bescheinigung über Entschädigungen {{ bescheinigung.jahr }}</h1>
+{% if bescheinigung.vorlaeufig %}<p class="tag">Zwischenstand vom {{ generated_at|date:"d.m.Y" }}. Das Jahr ist noch nicht abgeschlossen.</p>{% endif %}
+
+<table class="meta-table">
+    <tr><td>Empfänger/in:</td><td><strong>{{ person.display_name }}</strong></td></tr>
+    <tr><td>Zeitraum:</td><td>Auszahlungen vom 01.01.{{ bescheinigung.jahr }} bis {% if bescheinigung.vorlaeufig %}{{ generated_at|date:"d.m.Y" }}{% else %}31.12.{{ bescheinigung.jahr }}{% endif %}</td></tr>
+</table>
+
+{% if bescheinigung.arten %}
+<div class="section-title">Ausgezahlt</div>
+<table class="agenda">
+    <tr>
+        <td><strong>Art</strong></td>
+        <td class="zahl"><strong>Posten</strong></td>
+        <td class="zahl"><strong>Betrag</strong></td>
+    </tr>
+    {% for art, anzahl, betrag in bescheinigung.arten %}
+    <tr>
+        <td>{{ art }}</td>
+        <td class="zahl">{{ anzahl }}</td>
+        <td class="zahl">{{ betrag|floatformat:"2g" }} EUR</td>
+    </tr>
+    {% endfor %}
+    <tr>
+        <td colspan="2"><strong>Gesamt</strong></td>
+        <td class="zahl"><strong>{{ bescheinigung.summe|floatformat:"2g" }} EUR</strong></td>
+    </tr>
+</table>
+
+<div class="section-title">Nach steuerlicher Einordnung</div>
+<table class="agenda">
+    {% for einordnung, betrag in bescheinigung.steuern %}
+    <tr>
+        <td>{{ einordnung }}</td>
+        <td class="zahl">{{ betrag|floatformat:"2g" }} EUR</td>
+    </tr>
+    {% endfor %}
+</table>
+{% endif %}
+
+{% if bescheinigung.arbeitgeber %}
+<p>An den Arbeitgeber erstattet: {{ bescheinigung.arbeitgeber|floatformat:"2g" }} EUR. Dieser Betrag ist oben nicht enthalten.</p>
+{% endif %}
+
+<p class="hinweis">
+    Maßgeblich ist der Tag der Auszahlung. Die steuerliche Einordnung hat die Verwaltung bei den Posten hinterlegt.
+    Zuschüsse, etwa für Endgeräte, sind nicht enthalten.
+</p>
+{% endblock %}

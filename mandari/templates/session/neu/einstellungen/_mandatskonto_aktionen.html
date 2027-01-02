@@ -1,0 +1,34 @@
+{% load befehle %}
+{% comment %}
+Was sich am Mandatskonto einer Person tun lässt (Issue #1899), in der Liste der Mandatskonten und auf der Seite der
+Person: einladen, erneut senden, zurückziehen, Verknüpfung lösen. ``zurueck`` ist die Seite danach (ohne Angabe die
+Liste). Kontext: zeile (services/mandatskonten.Zeile), darf_einladen, tenant_slug, name (für Vorleser).
+{% endcomment %}
+<div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+    {% if zeile.einladbar and darf_einladen %}
+    <form method="post" action="{% url 'session:settings_mandate_accounts' tenant_slug=tenant_slug %}">
+        {% csrf_token %}
+        {% idempotenzschluessel %}
+        <input type="hidden" name="persons" value="{{ zeile.person.pk }}">
+        {% if zurueck %}<input type="hidden" name="next" value="{{ zurueck }}">{% endif %}
+        <c-ui.text-button dicht type="submit">{% if zeile.einladung %}Erneut senden{% else %}Einladen{% endif %}<span class="sr-only">: {{ name }}</span></c-ui.text-button>
+    </form>
+    {% endif %}
+    {% if zeile.einladung %}
+    <form method="post" action="{% url 'session:settings_mandate_withdraw' tenant_slug=tenant_slug person_id=zeile.person.pk %}">
+        {% csrf_token %}
+        {% idempotenzschluessel %}
+        {% if zurueck %}<input type="hidden" name="next" value="{{ zurueck }}">{% endif %}
+        <c-ui.text-button dicht type="submit" variant="danger">Zurückziehen<span class="sr-only">: {{ name }}</span></c-ui.text-button>
+    </form>
+    {% endif %}
+    {% if zeile.stand == "verknuepft" %}
+    <form method="post" action="{% url 'session:settings_mandate_unlink' tenant_slug=tenant_slug person_id=zeile.person.pk %}"
+          data-confirm="Verknüpfung mit dem Konto lösen? Das Mandat berechtigt dieses Konto danach zu nichts mehr. Für ein neues Konto laden Sie die Person erneut ein.">
+        {% csrf_token %}
+        {% idempotenzschluessel %}
+        {% if zurueck %}<input type="hidden" name="next" value="{{ zurueck }}">{% endif %}
+        <c-ui.text-button dicht type="submit" variant="danger">Verknüpfung lösen<span class="sr-only">: {{ name }}</span></c-ui.text-button>
+    </form>
+    {% endif %}
+</div>

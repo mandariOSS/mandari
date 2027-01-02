@@ -498,7 +498,7 @@ class TestAnzeige:
 
         html = _client(person.body).get(f"/insight/personen/{person.pk}/").content.decode()
 
-        kopf = html.split('<header class="rounded-2xl', 1)[1].split("</header>", 1)[0]
+        kopf = html.split("<header>", 1)[1].split("</header>", 1)[0]
         assert "Fraktion A" in kopf
         assert "Einblendung" not in html and "Live-Übertragung" not in html
 
@@ -513,7 +513,7 @@ class TestAnzeige:
 
         html = _client(person.body).get(f"/insight/personen/{person.pk}/").content.decode()
 
-        kopf = html.split('<header class="rounded-2xl', 1)[1].split("</header>", 1)[0]
+        kopf = html.split("<header>", 1)[1].split("</header>", 1)[0]
         assert "Fraktion A" in kopf and "redaktionell gepflegt" in kopf
 
 

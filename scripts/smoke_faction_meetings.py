@@ -610,7 +610,7 @@ participation_entry = audit_qs.filter(action="participation", membership=unsworn
 check("Teilnahme-Änderung protokolliert (Absage)", participation_entry is not None)
 check(
     "Abstimmung auf Genehmigungs-TOP protokolliert",
-    audit_qs.filter(action="decision", object_id=approval2.id).exists(),
+    audit_qs.filter(action="decision", object_id=approval2.decision.id).exists(),
 )
 check(
     "TOP-Erstellung protokolliert (inkl. NÖ-Kennzeichnung)",
@@ -887,7 +887,7 @@ resp = chair.get(f"{base}/faction/?time=all&status=cancelled")
 html = resp.content.decode("utf-8")
 check("Liste: entfallene Termine sichtbar", "Entfällt" in html and "Sommerpause" in html)
 resp = chair.get(f"{base}/faction/{m_occ2.id}/")
-check("Detail: Ausfallgrund sichtbar", "entfällt ersatzlos" in resp.content.decode("utf-8"))
+check("Detail: Ausfallgrund sichtbar", "Entfällt: Sommerpause" in resp.content.decode("utf-8"))
 
 # Pausierte Reihe erzeugt nichts
 FactionMeetingSchedule.objects.filter(pk=schedule.pk).update(is_active=False)
@@ -906,11 +906,11 @@ FactionMeetingSchedule.objects.filter(pk=schedule.pk).update(is_active=True)
 print()
 print("=== Phase J: NÖ-Abschottung über alle Ausgabewege ===")
 
-# Detailansicht: Nicht-Vereidigte sehen NUR "Gesperrte Information"
+# Detailansicht: Nicht-Vereidigte sehen nur, dass es nichtöffentliche Punkte gibt
 resp = unsworn.get(f"{base}/faction/{meeting1.id}/")
 html = resp.content.decode("utf-8")
 check("Detail (Nicht-Vereidigter) -> 200", resp.status_code == 200, f"got {resp.status_code}")
-check("Detail: Platzhalter 'Gesperrte Information'", "Gesperrte Information" in html)
+check("Detail: Hinweis statt Inhalt", "Diese Punkte sehen nur vereidigte Mitglieder" in html)
 check("Detail: NÖ-Titel NICHT sichtbar", "GEHEIM-TOP-OMEGA" not in html)
 check("Detail: NÖ-Protokolleintrag NICHT sichtbar", "GEHEIMER-EINTRAG-456" not in html)
 check("Detail: gesperrte Anzahl angezeigt", "gesperrt" in html)
@@ -1004,7 +1004,7 @@ resp = manager2.post(
 top_int2.refresh_from_db()
 check(
     "record_decision auf NÖ-TOP durch Nicht-Vereidigten -> 403",
-    resp.status_code == 403 and top_int2.has_decision is False,
+    resp.status_code == 403 and top_int2.recorded_decision is None,
     f"got {resp.status_code}",
 )
 
@@ -1454,8 +1454,8 @@ att_unsworn = m67.attendances.get(membership=unsworn_ms)
 
 # Einchecken mit Teilnahmeart online (Geschäftsführung/Fraktionspersonal)
 resp = manager.post(
-    f"{base}/faction/{m67.id}/action/",
-    {"action": "check_in", "attendance_id": str(att_sworn.id), "participation_type": "online"},
+    f"{base}/faction/{m67.id}/sitzung/aktion/",
+    {"action": "anwesenheit", "attendance_id": str(att_sworn.id), "status": "present", "participation_type": "online"},
 )
 att_sworn.refresh_from_db()
 check(
@@ -1465,22 +1465,22 @@ check(
 )
 
 resp = manager.post(
-    f"{base}/faction/{m67.id}/action/",
-    {"action": "check_in", "attendance_id": str(att_unsworn.id)},
+    f"{base}/faction/{m67.id}/sitzung/aktion/",
+    {"action": "anwesenheit", "attendance_id": str(att_unsworn.id), "status": "present"},
 )
 att_unsworn.refresh_from_db()
 check("Check-in Default vor Ort", att_unsworn.status == "present" and att_unsworn.participation_type == "onsite")
 
 # Teilnahmeart umschalten
 resp = manager.post(
-    f"{base}/faction/{m67.id}/action/",
-    {"action": "set_participation", "attendance_id": str(att_sworn.id), "participation_type": "onsite"},
+    f"{base}/faction/{m67.id}/sitzung/aktion/",
+    {"action": "anwesenheit", "attendance_id": str(att_sworn.id), "participation_type": "onsite"},
 )
 att_sworn.refresh_from_db()
 check("Teilnahmeart umschaltbar", att_sworn.participation_type == "onsite")
 resp = manager.post(
-    f"{base}/faction/{m67.id}/action/",
-    {"action": "set_participation", "attendance_id": str(att_sworn.id), "participation_type": "online"},
+    f"{base}/faction/{m67.id}/sitzung/aktion/",
+    {"action": "anwesenheit", "attendance_id": str(att_sworn.id), "participation_type": "online"},
 )
 att_sworn.refresh_from_db()
 check("Teilnahmeart zurück auf online", att_sworn.participation_type == "online")
@@ -1515,13 +1515,13 @@ check("Bestätigung auditiert (wer/wann)", confirm_audit is not None and confirm
 
 # Nach der Bestätigung: Teilnahme-Änderungen gesperrt
 resp = manager.post(
-    f"{base}/faction/{m67.id}/action/",
-    {"action": "check_in", "attendance_id": str(att_unsworn.id)},
+    f"{base}/faction/{m67.id}/sitzung/aktion/",
+    {"action": "anwesenheit", "attendance_id": str(att_unsworn.id), "status": "present"},
 )
-check("Nach Bestätigung: check_in -> 403", resp.status_code == 403, f"got {resp.status_code}")
+check("Nach Bestätigung: Einchecken -> 403", resp.status_code == 403, f"got {resp.status_code}")
 resp = manager.post(
-    f"{base}/faction/{m67.id}/action/",
-    {"action": "set_participation", "attendance_id": str(att_sworn.id), "participation_type": "onsite"},
+    f"{base}/faction/{m67.id}/sitzung/aktion/",
+    {"action": "anwesenheit", "attendance_id": str(att_sworn.id), "participation_type": "onsite"},
 )
 att_sworn.refresh_from_db()
 check(
@@ -1538,7 +1538,7 @@ check("Nach Bestätigung: add_attendee -> 403", resp.status_code == 403, f"got {
 # Anzeige in der Sitzungsansicht
 resp = chair.get(f"{base}/faction/{m67.id}/")
 html = resp.content.decode("utf-8")
-check("Detail zeigt finale Bestätigung", "Teilnahmen final bestätigt" in html)
+check("Detail zeigt finale Bestätigung", "Anwesenheit bestätigt" in html)
 
 # =============================================================================
 # Phase N: Quorum — beschlussfähig ab mehr als 50 % (Issue #69)
@@ -1586,29 +1586,35 @@ check("Fraktion: ohne Anwesende nicht beschlussfähig", q["met"] is False)
 
 for ms in (chair_ms, sworn_ms):
     att = m69.attendances.get(membership=ms)
-    manager.post(f"{base}/faction/{m69.id}/action/", {"action": "check_in", "attendance_id": str(att.id)})
+    manager.post(
+        f"{base}/faction/{m69.id}/sitzung/aktion/",
+        {"action": "anwesenheit", "attendance_id": str(att.id), "status": "present"},
+    )
 q = faction_quorum_status(m69)
 check("Fraktion: 2 von 4 (genau 50 %) -> NICHT beschlussfähig", q["voting_present"] == 2 and q["met"] is False, str(q))
 
 # Anzeige in der Sitzungsansicht (nicht beschlussfähig)
 resp = chair.get(f"{base}/faction/{m69.id}/")
 html = resp.content.decode("utf-8")
-check("Detail zeigt Beschlussfähigkeit", "Beschlussfähig" in html)
-check("Detail: Nein bei 50 %", "Nein" in html and "2/4 stimmberechtigt" in html)
+check("Detail: nicht beschlussfähig bei 50 %", "Nicht beschlussfähig" in html)
+check("Detail nennt Anwesende und nötige Zahl", "2 von 4 Stimmberechtigten anwesend, nötig sind 3." in html)
 
 att = m69.attendances.get(membership=manager_ms)
-manager.post(f"{base}/faction/{m69.id}/action/", {"action": "check_in", "attendance_id": str(att.id)})
+manager.post(
+    f"{base}/faction/{m69.id}/sitzung/aktion/",
+    {"action": "anwesenheit", "attendance_id": str(att.id), "status": "present"},
+)
 q = faction_quorum_status(m69)
 check("Fraktion: 3 von 4 -> beschlussfähig", q["voting_present"] == 3 and q["met"] is True, str(q))
 resp = chair.get(f"{base}/faction/{m69.id}/")
 html = resp.content.decode("utf-8")
-check("Detail: Ja bei mehr als 50 %", "3/4 stimmberechtigt" in html)
+check("Detail: beschlussfähig bei mehr als 50 %", "3 von 4 Stimmberechtigten anwesend" in html)
 
 # Online-Teilnahme zählt als Vollteilnahme (Teilnahmeart egal, #67)
 att_online = m69.attendances.get(membership=sworn_ms)
 manager.post(
-    f"{base}/faction/{m69.id}/action/",
-    {"action": "set_participation", "attendance_id": str(att_online.id), "participation_type": "online"},
+    f"{base}/faction/{m69.id}/sitzung/aktion/",
+    {"action": "anwesenheit", "attendance_id": str(att_online.id), "participation_type": "online"},
 )
 q = faction_quorum_status(m69)
 check("Online-Teilnahme zählt voll fürs Quorum", q["voting_present"] == 3 and q["met"] is True, str(q))
@@ -2066,7 +2072,7 @@ resp = sworn.get(f"{base}/profile/")
 profil_html = resp.content.decode("utf-8")
 check(
     "Profil zeigt die Feed-URL nicht erneut, bietet neue an",
-    resp.status_code == 200 and feed_raw not in profil_html and "Feed-URL neu erzeugen" in profil_html,
+    resp.status_code == 200 and feed_raw not in profil_html and "Adresse neu erzeugen" in profil_html,
 )
 resp = sworn.post(f"{base}/profile/", {"action": "regenerate_calendar_feed"})
 check("Feed-Erneuerung -> Redirect", resp.status_code == 302, f"got {resp.status_code}")

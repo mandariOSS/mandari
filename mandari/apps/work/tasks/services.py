@@ -261,27 +261,32 @@ def _protocol_entry_taken(entry: Any, organization: Organization) -> bool:
 
 
 @transaction.atomic
-def task_from_protocol_entry(entry: Any, membership: Membership, *, title: str, description: str) -> Task | None:
+def task_from_protocol_entry(
+    entry: Any, membership: Membership, *, title: str, description: str = "", assignee: Membership | None = None
+) -> Task | None:
     """
     Aufgabe aus einem Protokolleintrag der Fraktionssitzung anlegen; ``None``, wenn es zu dem Eintrag schon eine gibt.
+
+    Beide Wege aus dem Protokoll (einzeln in der Sitzung, gesammelt im Aufgabenbereich) legen hier über
+    :func:`create_task` an. ``assignee``: zuständige Person, sonst ``membership``; wer das sein darf, prüft der
+    Aufrufer (``faction.services.darf_zustaendig_sein``).
 
     Der Eintrag wird für die Dauer der Transaktion gesperrt: Zwei gleichzeitige Aufrufe legen nacheinander an und
     der zweite sieht die Aufgabe des ersten.
     """
     if _protocol_entry_taken(entry, entry.meeting.organization):
         return None
-    return Task.objects.create(
-        organization=entry.meeting.organization,
+    task = Task(
         title=title,
         description=description,
-        assigned_to=entry.action_assignee,
+        assigned_to=assignee,
         due_date=entry.action_due_date,
-        created_by=membership,
         related_faction_meeting=entry.meeting,
         # Aufgaben aus nichtöffentlichen TOPs unterliegen über den TOP dem Sichtschutz
         related_faction_agenda_item=entry.agenda_item,
         related_protocol_entry=entry,
     )
+    return create_task(task, entry.meeting.organization, membership)
 
 
 @transaction.atomic
@@ -366,28 +371,13 @@ def import_protocol_entries(organization: Organization, membership: Membership, 
         ):
             continue
         imported_ids.add(entry.id)
-        # Unter der Sperre des Eintrags erneut prüfen: Der Stand oben kann vor einer gleichzeitigen Übernahme liegen
-        if _protocol_entry_taken(entry, organization):
-            continue
         zustaendig = entry.action_assignee
         if zustaendig is not None and not faction_services.darf_zustaendig_sein(zustaendig, entry.agenda_item):
             zustaendig = None
-        task = Task.objects.create(
-            organization=organization,
-            title=entry.content[:500] if entry.content else "Protokoll-Aufgabe",
-            created_by=membership,
-            assigned_to=zustaendig or membership,
-            due_date=entry.action_due_date,
-            status="todo",
-            priority="medium",
-            position=selectors.next_position(organization, "todo"),
-            related_faction_meeting=entry.meeting,
-            # Wie die Einzelübernahme: Aufgaben aus einem nichtöffentlichen TOP bleiben im nichtöffentlichen Teil
-            related_faction_agenda_item=entry.agenda_item,
-            related_protocol_entry=entry,
-        )
-        log_activity(task, membership, "created")
-        created += 1
+        # Prüft unter der Sperre des Eintrags erneut: Der Stand oben kann vor einer gleichzeitigen Übernahme liegen
+        title = entry.content[:500] if entry.content else "Protokoll-Aufgabe"
+        if task_from_protocol_entry(entry, membership, title=title, assignee=zustaendig) is not None:
+            created += 1
     return created
 
 

@@ -1,9 +1,8 @@
 {% load befehle %}
 {% comment %}
-Bezüge einer Vorlage im neuen Rahmen (Issues #150, #944): Bezugsvorlage, Unternummern (Ergänzung, Neufassung, Antwort …)
-als Liste und das Anlegen einer neuen Unternummer in einer Zeile mit einem Knopf ohne Füllfarbe. Formular und Felder wie
-session/papers/_relations.html. Kontext: paper, parent_paper (nur wenn sichtbar), child_papers, relation_choices,
-can_create_papers.
+Bezüge einer Vorlage (Issues #150, #944): Bezugsvorlage, Unternummern (Ergänzung, Neufassung, Antwort …) als Liste und
+das Anlegen einer neuen Unternummer in einer Zeile mit einem Knopf ohne Füllfarbe. Kontext: paper, parent_paper (nur
+wenn sichtbar), child_papers, relation_choices, can_create_papers.
 {% endcomment %}
 {% if parent_paper or child_papers or can_create_papers %}
 <c-rahmen.abschnitt titel="Bezüge" titel_id="bezuege-titel" data-testid="bezuege">

@@ -60,7 +60,11 @@ _ERKLAERUNG_MAX: Final = 200
 _VERSCHOBEN_MAX_WOERTER: Final = 6
 
 _ABGESETZT: Final = re.compile(r"\babgesetzt\b|\babsetzung\b|\bvon der tagesordnung (genommen|abgesetzt|gestrichen)\b")
-_VERTAGT: Final = re.compile(r"\bvertagt\b|\bzurückgestellt\b|\bnicht behandelt\b|\bvertagung beschlossen\b")
+#: „geschoben“ schreibt Münster („ohne Beschlussfassung geschoben“), Moers auch ohne Leerzeichen („Geschobenin den Rat“)
+_VERTAGT: Final = re.compile(
+    r"\bvertagt\b|\bzurückgestellt\b|\bnicht behandelt\b|\bvertagung beschlossen\b|\b(?:auf)?geschoben"
+    r"|\bvertagung (?:auf .{1,120} )?empfohlen\b"
+)
 _VERWIESEN: Final = re.compile(r"\b(verwiesen|überwiesen|zurückverwiesen|verweisung|überweisung)\b")
 #: Antrag zum Verfahren (auch „Verweisungsantrag“); wird er abgelehnt, ist über die Sache nichts gesagt
 _VERFAHREN: Final = re.compile(r"\b(absetzung|vertagung|verweisung|überweisung|zurückverweisung|rückverweisung)")
@@ -68,13 +72,19 @@ _VERFAHREN: Final = re.compile(r"\b(absetzung|vertagung|verweisung|überweisung|
 _VERFAHREN_VERNEINT: Final = re.compile(
     r"\b(nicht|keine?)\s+(abgesetzt|vertagt|verwiesen|überwiesen|zurückverwiesen|zurückgestellt)\b"
 )
-#: Verneinte Zustimmung; sie zählt als Ablehnung und nicht als Beschluss
+#: Verneinte Zustimmung und empfohlene Ablehnung; sie zählen als Ablehnung und nicht als Beschluss
 _VERNEINT: Final = re.compile(
     r"\b(nicht|keine?)\s+(beschlossen|zugestimmt|angenommen|empfohlen|genehmigt|bestätigt|zustimmung|mehrheit)\b"
+    r"|\bempfiehlt\b.{0,300}?\bnicht (?:\w+ ){0,3}zuzustimmen\b|\bablehnung (?:wird |wurde )?empfohlen\b"
 )
-_ABGELEHNT: Final = re.compile(r"\babgelehnt\b|\bablehnung\b|\bverworfen\b")
+#: Empfehlung im Wortlaut („empfiehlt der Stadtverordnetenversammlung, der Vorlage zuzustimmen“) wie „empfohlen“; ohne
+#: „empfiehlt“ beschreibt der Infinitiv nur einen Antrag („Der Antrag, der Vorlage zuzustimmen, wurde zurückgezogen“)
+_ABGELEHNT: Final = re.compile(
+    r"\babgelehnt\b|\bablehnung\b|\bverworfen\b|\bempfiehlt\b(?:(?!\bnicht\b).){0,300}?\babzulehnen\b"
+)
 _BESCHLOSSEN: Final = re.compile(
     r"\bbeschlossen\b|\bbeschluss (gefasst|gemäß|gemäss|wie|nach|laut)\b|\bangenommen\b|\bzugestimmt\b|\bzustimmung\b"
+    r"|\bempfiehlt\b.{0,300}?\bzuzustimmen\b"
     r"|\bgenehmigt\b|\bempfohlen\b|\bgewählt\b|\bbestätigt\b|\bwie vorgeschlagen\b|\bgemä(ß|ss) (beschluss)?vorschlag\b"
     r"|\bgemä(ß|ss) vorlage\b"
 )
@@ -101,6 +111,10 @@ _VERSCHOBEN: Final = re.compile(r"\bverschoben\b")
 #: Enthaltung“) gilt als Beschluss, wenn nichts anderes zutrifft und nichts auf ein offenes Ende deutet
 _NUR_MEHRHEIT: Final = re.compile(r"^(einstimmig|mehrheitlich|einvernehmlich)\b")
 _OFFEN: Final = re.compile(r"\b(zurückgezogen|erledigt|ohne beschluss|nicht abgestimmt)\b")
+
+
+#: Feldname, den manche Systeme mitliefern („Abstimmungsergebnis:Einstimmig“), auch mehrfach oder ohne Ergebnis dahinter
+_VORSATZ: Final = re.compile(r"^(?:abstimmungsergebnis\s*:\s*)+", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -132,8 +146,13 @@ class Ergebnis:
         return f"{self.erklaerung} Im Ratsinformationssystem: „{_kuerzen(self.roh, _ERKLAERUNG_MAX)}“"
 
 
+def ohne_vorsatz(text: str) -> str:
+    """Ergebnistext ohne vorangestellten Feldnamen: „Abstimmungsergebnis:Einstimmig“ → „Einstimmig“."""
+    return _VORSATZ.sub("", text)
+
+
 def _bereinigen(roh: object) -> str:
-    return " ".join(str(roh or "").split()).strip(" .:;,")
+    return ohne_vorsatz(" ".join(str(roh or "").split())).strip(" .:;,")
 
 
 def _kuerzen(text: str, grenze: int) -> str:

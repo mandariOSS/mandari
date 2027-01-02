@@ -31,6 +31,7 @@ vergeben. Einstellungen → **Nummernkreise** legt fest, wie sie aussieht und wa
 | `{wp}` | Nummer der Wahlperiode (Einstellungen → Wahlperioden, Feld „Nr.“) |
 | `{prefix}` | Präfix des Kreises, z. B. `AN` |
 | `{gremium}` | Kurzname des federführenden Gremiums (eigener Zähler je Gremium) |
+| `{amt}` | Kurzname des federführenden Amts (eigener Zähler je Amt) |
 | `{koerperschaft}` | Kurzname der Körperschaft der Vorlage (eigener Zähler je Körperschaft) |
 
 Unternummern: `{parent}` (Nummer der Bezugsvorlage) und `{sub}` bzw. `{sub:2}`.
@@ -294,7 +295,8 @@ Cockpit, Protokollführung in der Erfassung bzw. Niederschrift):
 
 Fristen-Erinnerungen (Issue #83): Der tägliche Lauf `send_session_reminders` (Zeitplan im Worker um 07:00,
 `DEPLOYMENT.md`, „Geplante Aufgaben“) erinnert an Ladungs-, Vorlagen- und Erledigungsfristen der
-Beschlusskontrolle und an fehlende Rückmeldungen zur Ladung. Er ist idempotent: Jede Erinnerung geht je Objekt
+Beschlusskontrolle, an fehlende Rückmeldungen zur Ladung und an Antwortfristen von Anträgen samt den
+Stellungnahmen der Ämter ([Geschäftsgang](session/geschaeftsgang.md)). Er ist idempotent: Jede Erinnerung geht je Objekt
 und Frist genau einmal hinaus (Protokoll in `session_reminder_logs`); `--dry-run` versendet nichts. Typen,
 Vorlaufzeiten und An/Aus stellt jeder Mandant unter **Einstellungen → Fristen-Erinnerungen** ein; die
 Beschreibung für die Verwaltung steht auf docs.mandari.de (Session → Fristen-Erinnerungen).
@@ -411,7 +413,7 @@ verfügbar“ (410).
 
 - Service `insight_core/services/decision_tracking.py`, Views `insight_core/views/decisions.py`
 - Templates `pages/decisions/{list,detail,subscription_status}.html`, `emails/decisions/{confirm,status}.html`
-- Session: `views/settings.py` (`ImplementationPublishView`), `views/resolutions.py`, `resolutions/register.html`
+- Session: `views/settings.py` (`ImplementationPublishView`), `views/resolutions.py`, `session/neu/beschlussregister.html`
 - Migrationen `session/0024_beschluss_tracking_veroeffentlichung`, `insight_core/0026_decision_subscription`
 - Test `scripts/smoke_insight_decisions.py`
 
@@ -457,7 +459,7 @@ Vorlage ist ein Dokument wie in Word: eine Seite im Hauslayout mit Briefkopf und
 
 ### Editor
 
-- Adresse `<tenant>/papers/<id>/dokument/` (Lesen mit `view_papers`, Schreiben mit `edit_papers`), im neuen Rahmen
+- Adresse `<tenant>/papers/<id>/dokument/` (Lesen mit `view_papers`, Schreiben mit `edit_papers`)
   (`templates/session/neu/vorlage_editor.html`, Alpine-Komponente `vorlagenEditor` in
   `frontend/alpine/vorlagen-editor.ts`).
 - Seiten wie im Druck über die Satz-Kette (`frontend/satz/`), dieselbe Seitenaufteilung wie im PDF. Unter 900 px Breite
@@ -622,6 +624,16 @@ Person selbst). Für die Übergabe `session.dms_connection.configure` (nur die P
 Akte), `session.record.confirm_transfer` und `session.record.reject` (Adapter im Prozess oder „Einstellungen
 verwalten“; Wiederholungen ändern nichts, eine Rückmeldung gegen den Stand ergibt 409). Verträge unter
 `hub/contracts/schemas/`, Katalog in `docs/EREIGNISKATALOG.md`.
+
+### Nachweis gegen Schema und CMIS-Server
+
+`python scripts/dms_nachweis.py --ablage .cache/dms-nachweis` prüft die Abgabe 0401 und das Aussonderungspaket 0503
+gegen die amtlichen Schemadateien von xdomea 4.0.0 (XRepository) und legt eine Vorgangs- und eine Sitzungsakte über CMIS
+1.1 in Apache Chemistry OpenCMIS ab. Danach sieht es von außen nach: Ordner je Akte, Inhalt jedes Dokuments, nichts
+doppelt nach einem Ausfall, neue Fassung im selben Ordner. Nötig sind Java (ab Version 8) und beim ersten Lauf das
+Internet; weitere Läufe nehmen die Dateien aus dem Verzeichnis von `--ablage`, ohne die Angabe lädt jeder Lauf neu. In
+der CI läuft es bei Änderungen an der Anbindung und einmal im Monat (`.github/workflows/dms-nachweis.yml`). Die
+Eigenheiten eines bestimmten DMS (Pflichtfelder, eigene Dokumenttypen, Rechte) prüft die Einrichtung mit der Kommune.
 
 ### Schnittstelle zum Abholen
 

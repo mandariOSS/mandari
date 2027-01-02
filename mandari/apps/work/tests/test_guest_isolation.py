@@ -62,6 +62,9 @@ GUEST_ALLOWED = {
     "notifications_mark_all_read",
     "notification_count",
     "notification_latest",
+    # Push-Mitteilungen auf dem eigenen Gerät: Es gehört der Person, nicht der Organisation, und wird nach einer neuen
+    # Anmeldung auf der ersten Seite in Work erneuert, auch wenn sie dort Gast ist (#1987; test_push.py, test_gast_…)
+    "push_geraet",
 }
 # Kein Org-Kontext (Redirect-Helfer bzw. öffentliche Einladungsannahme)
 SKIP = {"root", "accept_invitation"}
@@ -696,7 +699,7 @@ def test_full_member_has_access_in_org_b(guests: Guests, label: str, path: str) 
 def test_org_switcher_shows_both_organizations(guests: Guests) -> None:
     in_b = _content(guests.c_guest.get(f"{guests.base_b}/"))
     assert f"/work/{guests.org_a.slug}/" in in_b, "Switcher in B zeigt Org A nicht"
-    assert "(Gast)" in in_b, "Switcher in B markiert Gast-Zugang nicht"
+    assert "Gastzugang" in in_b, "Switcher in B markiert Gast-Zugang nicht"
     in_a = _content(guests.c_guest.get(f"{BASE_A}/freigaben/"))
     assert f"/work/{guests.org_b.slug}/" in in_a, "Switcher in A (Gast-Ansicht) zeigt Org B nicht"
 

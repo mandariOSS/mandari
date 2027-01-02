@@ -1,7 +1,7 @@
 /**
  * pdf.js bei Bedarf laden: eigener Chunk samt Worker, einmal je Seite.
  *
- * Genutzt vom Briefkopf im Editor (letterhead.ts), vom Satz (Briefpapier) und von der Blattansicht der
+ * Genutzt vom Satz (Briefpapier) und von der Blattansicht der
  * Sitzungsvorbereitung (frontend/alpine/pdf-blatt.ts). Schlägt das Laden fehl, liefert die Funktion `null`; die
  * Aufrufer zeigen dann einen Hinweis, den PDF-Betrachter des Browsers oder lassen die Vorschau weg.
  *

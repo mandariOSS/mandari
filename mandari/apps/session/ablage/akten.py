@@ -55,6 +55,7 @@ from apps.session.models import (
     SessionPaper,
     SessionTenant,
 )
+from apps.session.rechte.pruefung import als_zugriff
 from apps.session.visibility import meeting_q, paper_q
 
 from . import aenderungen
@@ -357,10 +358,17 @@ def status(datei: SessionFile) -> str:
 
 
 def vertraulichkeit(datei: SessionFile) -> str:
-    """„oeffentlich“ oder „nichtoeffentlich“ nach der Regel für Anlagen (die Anlage selbst oder ihr Bezug)."""
-    from apps.session.services.file_service import is_non_public
+    """
+    „oeffentlich“, „nichtoeffentlich“ oder „vertraulich“ nach der Regel für Anlagen (die Anlage selbst oder ihr Bezug).
 
-    return "nichtoeffentlich" if is_non_public(datei) else "oeffentlich"
+    Vertraulich (Issue #774) ist auch ein eingefrorenes Dokument, das einen vertraulichen TOP zeigt. Die Akte im DMS
+    bleibt damit vollständig; wer Vertrauliches dort sieht, regelt die Verwaltung im DMS nach dieser Angabe.
+    """
+    from apps.session.services import file_service
+
+    if not file_service.is_non_public(datei):
+        return "oeffentlich"
+    return "vertraulich" if file_service.is_confidential(datei) else "nichtoeffentlich"
 
 
 def dms_link(datei: SessionFile) -> str:
@@ -384,9 +392,12 @@ def darf_ablage_sehen(rechte: Collection[str]) -> bool:
 def akten_q(rechte: Collection[str]) -> Q:
     """Bedingung für die Akten, die diese Rechte zeigen (siehe Moduldokumentation)."""
     bedingung = Q(pk__in=[])
-    if VORLAGEN_SEHEN in rechte:
+    # Mit einem Geltungsbereich (Issue #773) die Akten der Vorlagen und Sitzungen darin: Die Filter grenzen ein.
+    # Gremienakten und Ordner gehören zu keinem Geltungsbereich; sie zeigt nur ein Recht im ganzen Mandanten.
+    irgendwo = als_zugriff(rechte).irgendwo_menge
+    if VORLAGEN_SEHEN in irgendwo:
         bedingung |= Q(art=AKTE_VORGANG) & paper_q(rechte, "paper__")
-    if SITZUNGEN_SEHEN in rechte:
+    if SITZUNGEN_SEHEN in irgendwo:
         bedingung |= Q(art=AKTE_SITZUNG) & meeting_q(rechte, "meeting__")
     if darf_ablage_sehen(rechte):
         bedingung |= Q(art__in=[AKTE_GREMIUM, AKTE_ORDNER])

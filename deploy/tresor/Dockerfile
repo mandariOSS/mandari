@@ -7,7 +7,11 @@
 # restic-Repositorys, 7 Tage Frist. Nach Ablauf ist ein vernichteter Schlüssel in
 # keiner Sicherung mehr (docs/adr/20261202-personenschluessel-tresor.md).
 # =============================================================================
-ARG POSTGRES_IMAGE=postgres:16-alpine
+# Basis mit Digest: Ein Tag kann auf ein anderes Image zeigen, ein Digest nicht. Als eigene Stage, damit Dependabot
+# Tag und Digest hebt (ARG-Vorgaben fasst es nicht an). POSTGRES_IMAGE ersetzt sie durch ein anderes Image.
+ARG POSTGRES_IMAGE=postgres-basis
+
+FROM postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93 AS postgres-basis
 
 FROM restic/restic:0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a AS restic
 

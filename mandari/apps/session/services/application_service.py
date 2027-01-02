@@ -66,13 +66,13 @@ def manual_statuses(application: SessionApplication) -> set[str]:
     """
     Status, die die Antragsbearbeitung von Hand setzen darf.
 
-    „In Vorlage umgewandelt“ setzt nur die Umwandlung. Solange die Vorlage dazu besteht, bleibt ein
+    „In Vorlage umgewandelt“ setzt nur die Umwandlung, „Beantwortet“ nur die Antwort (Issue #1769). Solange die Vorlage dazu besteht, bleibt ein
     umgewandelter Antrag dabei – sonst stünde der Antrag wieder zur Umwandlung, obwohl es die Vorlage gibt.
     """
     if application.status == CONVERTED and application.created_papers.exists():
         return {CONVERTED}
     alle = {value for value, _ in SessionApplication._meta.get_field("status").flatchoices}
-    return (alle - {CONVERTED}) | {application.status}
+    return (alle - {CONVERTED, SessionApplication.ANSWERED}) | {application.status}
 
 
 def financial_impact(application: SessionApplication) -> tuple[bool | None, str]:
@@ -165,6 +165,8 @@ def convert_to_paper(
             is_public=True,
             date=timezone.localdate(),
             main_organization=main_organization,
+            # Das Amt, das den Antrag bearbeitet, führt auch die Vorlage (Issue #1769)
+            lead_department=application.lead_department,
             source_application=application,
             created_by=session_user,
             # Entwurf statt „Freigegeben“ (Issue #721): keine Freigabe am Freigabelauf vorbei

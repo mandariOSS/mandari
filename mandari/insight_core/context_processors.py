@@ -10,15 +10,55 @@ from typing import Any
 from django.apps import apps
 from django.conf import settings
 from django.http import HttpRequest
+from django.urls import reverse
 from django.utils.functional import SimpleLazyObject
 
 from apps.common import module
 from hub.ris import selectors as ris_selectors
 
+from .kommunenportal import assistent_an
 from .models import OParlBody
-from .navigation import KOMMUNEN_LISTEN, breadcrumb_area, more_area_listed, nav_area
+from .navigation import KOMMUNEN_SEITEN, Eintrag, breadcrumb_area, menue, nav_area
 from .publication import DETAIL_PAGES, PORTAL_NAMESPACE, body_id_of
+from .services import mitreden, vorgangsauswahl
 from .services.neuigkeiten import mandari_version
+
+
+def _entdecken(body: OParlBody | None, beteiligung: str) -> list[Eintrag]:
+    """Dieselben Ziele unter der Suche, in der Navigation und im mobilen Menü."""
+    if not body or not body.slug:
+        return []
+    bereiche = vorgangsauswahl.bereiche(body)
+    ziele = []
+    if "themen" in bereiche:
+        themen = reverse("insight_core:insight:portal_topic_list", args=[body.slug])
+        ziele.append(Eintrag("themen", "Themen", "layout-grid", themen))
+    if "stadtteile" in bereiche:
+        stadtteile = reverse("insight_core:insight:portal_district_list", args=[body.slug])
+        ziele.append(Eintrag("stadtteile", "Stadtteile", "map-pin", stadtteile))
+    if beteiligung:
+        ziele.append(Eintrag("mitreden", "Mitreden", "messages-square", beteiligung))
+    return ziele
+
+
+def _im_portal(match: Any) -> bool:
+    """Seiten des Bürgerportals und Seiten anderer Bereiche in seiner Hülle (``im_buergerportal`` an der Ansicht)."""
+    if match is None:
+        return False
+    if (match.namespace or "").startswith("insight_core"):
+        return True
+    ansicht = getattr(getattr(match, "func", None), "view_class", None)
+    return bool(getattr(ansicht, "im_buergerportal", False))
+
+
+def _ausgeblendet(portal: Any) -> set[str]:
+    """Bereiche ohne Eintrag in der Navigation: von der Installation abgeschaltet oder von der Kommune ausgeblendet."""
+    aus = set(portal.gestaltung.bereiche_aus) if portal is not None and portal.gestaltung is not None else set()
+    if not getattr(settings, "INSIGHT_QUESTIONS_ENABLED", False):
+        aus.add("ratsfragen")
+    if not assistent_an(portal.gestaltung if portal is not None else None):
+        aus.add("ki")
+    return aus
 
 
 def navigation_context(request: HttpRequest) -> dict[str, Any]:
@@ -42,8 +82,6 @@ def navigation_context(request: HttpRequest) -> dict[str, Any]:
         "insight_subscriptions_enabled": bool(getattr(settings, "INSIGHT_SUBSCRIPTIONS_ENABLED", False)),
         # Ratsfragen (INSIGHT_QUESTIONS_ENABLED, Issue #734): pausiert lesbar, ohne Stellen und Antwortquoten
         "insight_questions_enabled": bool(getattr(settings, "INSIGHT_QUESTIONS_ENABLED", False)),
-        # KI-Assistent (INSIGHT_KI_ASSISTENT, Issue #1767): ausgeschaltet kein Eintrag in der Navigation
-        "insight_ki_assistent": bool(getattr(settings, "INSIGHT_KI_ASSISTENT", True)),
         # Bereich der Seite in der Navigation (Hervorhebung und aria-current, Issue #783)
         "insight_area": nav_area(url_name),
         # Bereich als Brotkrume der Kopfzeile (Stufe 2)
@@ -75,8 +113,6 @@ def _offene_daten_url(body: Any) -> str:
         from hub.api.aggregator import directory_url
 
         return directory_url(body.slug if body is not None and body.slug else "")
-    from django.urls import reverse
-
     seite = reverse("insight_core:insight:offene_daten")
     return f"{seite}#kommune-{body.slug or body.pk}" if body is not None else seite
 
@@ -134,8 +170,6 @@ def _bereich_ziel(url_name: str | None, portal: Any, page_body: OParlBody | None
     die Kommune (``nofollow``, Issue #914). Leer auf der Übersicht des Bereichs selbst und außerhalb der Bereiche.
     """
     from urllib.parse import quote
-
-    from django.urls import reverse
 
     from .services.indexierung import liste_der_kommune
 
@@ -214,7 +248,7 @@ def active_body(request: HttpRequest) -> dict[str, Any]:
     publication_state = getattr(request, "insight_publication_state", None)
     match = getattr(request, "resolver_match", None)
     # Nur Seiten des Bürgerportals zeigen den Hinweis; Work und Session fragen den Stand nicht ab
-    portal_page = match is not None and (match.namespace or "").startswith("insight_core")
+    portal_page = _im_portal(match)
     own_body = hasattr(request, "insight_publication_body")
     if publication_state is None and body is not None and portal_page and not own_body:
         try:
@@ -233,7 +267,7 @@ def active_body(request: HttpRequest) -> dict[str, Any]:
         and (
             match.url_name in BODY_PAGES
             or match.url_name == "portal_entry"
-            or match.url_name in KOMMUNEN_LISTEN.values()
+            or match.url_name in KOMMUNEN_SEITEN.values()
         )
     )
 
@@ -263,10 +297,12 @@ def active_body(request: HttpRequest) -> dict[str, Any]:
     # Am Handy liegt der Bereich im Blatt „Mehr“: dann ist „Mehr“ in der Leiste unten hervorgehoben (Stufe 3) – aber
     # nur, wenn das Blatt den Bereich auch zeigt (Ratsfragen und Benachrichtigungen sind bedingt)
     area = nav_area(match.url_name if match is not None and match.namespace == PORTAL_NAMESPACE else None)
-    area_more = more_area_listed(
-        area,
-        questions=bool(getattr(settings, "INSIGHT_QUESTIONS_ENABLED", False)),
-        subscriptions=bool(getattr(settings, "INSIGHT_SUBSCRIPTIONS_ENABLED", False)),
+    beteiligung = mitreden.adresse(page_body)
+    # Die Navigation gehört wie die übrigen Listen zur Auswahl, auch bei einem Vorgang einer anderen Kommune.
+    entdecken = _entdecken(body, beteiligung if body == page_body else mitreden.adresse(body)) if portal_page else []
+    navigation = menue(portal, entdecken, ausgeblendet=_ausgeblendet(portal))
+    area_more = navigation.im_blatt(
+        area, benachrichtigungen=bool(getattr(settings, "INSIGHT_SUBSCRIPTIONS_ENABLED", False))
     )
 
     page_body_foreign = page_body is not None and portal is None and (body is None or str(page_body.pk) != str(body.pk))
@@ -297,6 +333,10 @@ def active_body(request: HttpRequest) -> dict[str, Any]:
         # leer für nicht gelistete Kommunen, die das Verzeichnis nicht nennt
         "page_body_oparl": (oparl_body := _oparl_body(page_body)),
         # Ziel von „Offene Daten“ im Fuß: die Übersicht, auf Seiten einer Kommune gleich deren Eintrag (Issue #1309)
+        # „Mitreden“ im Fuß (Issue #2034), nur wo die Kommune eine Seite hat; eine Cache-Abfrage, keine Datenbank
+        "page_body_mitreden": beteiligung,
+        # Einträge der Navigation, für alle ihre Formen dieselben (``navigation.Menue``)
+        "insight_menue": navigation,
         "offene_daten_url": _offene_daten_url(page_body if oparl_body else None),
         "available_bodies": bodies,
         "show_all_bodies": show_all_bodies,

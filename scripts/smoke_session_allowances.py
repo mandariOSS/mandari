@@ -149,7 +149,7 @@ absent = SessionPerson.objects.create(tenant=tenant, given_name="Abel", family_n
 SessionAttendance.objects.create(meeting=meeting, person=absent, status="absent", role="member")
 SessionAttendance.objects.create(meeting=cancelled_meeting, person=person_member, status="present", role="member")
 
-period = {"from": (start - timedelta(days=5)).date().isoformat(), "to": timezone.localdate().isoformat()}
+period = {"from": timezone.localdate(start - timedelta(days=5)).isoformat(), "to": timezone.localdate().isoformat()}
 
 # =============================================================================
 # Phase A: Zugriff + Sätze
@@ -281,14 +281,28 @@ chair_allowance.refresh_from_db()
 member_allowance.refresh_from_db()
 no_iban_allowance = SessionAllowance.objects.get(attendance__person=person_no_iban)
 check(
-    "Exportierte Positionen ausgezahlt + Referenz",
-    chair_allowance.status == "paid"
+    "Exportierte Positionen übergeben + Referenz",
+    chair_allowance.status == "transferred"
     and chair_allowance.export_reference.startswith("SG-")
-    and member_allowance.status == "paid",
+    and member_allowance.status == "transferred",
 )
 check(
     "Position ohne IBAN bleibt genehmigt",
     no_iban_allowance.status == "approved" and not no_iban_allowance.export_reference,
+)
+
+resp = kaemmerei.get(f"{base}/allowances/transfers/")
+check("Überweisungen -> 200", resp.status_code == 200, f"got {resp.status_code}")
+resp = kaemmerei.post(
+    f"{base}/allowances/transfers/confirm/",
+    {"reference": chair_allowance.export_reference, "paid_on": timezone.localdate().isoformat()},
+)
+chair_allowance.refresh_from_db()
+member_allowance.refresh_from_db()
+check(
+    "Auszahlung bestätigt -> ausgezahlt",
+    chair_allowance.status == "paid" and member_allowance.status == "paid",
+    f"got {resp.status_code} {chair_allowance.status}",
 )
 
 check(
@@ -314,7 +328,8 @@ check(
     f"got {resp.status_code}",
 )
 
-year = timezone.localdate().year
+# Jahr der Sitzung, nicht das laufende: Die Sitzung liegt zehn Tage zurück, Anfang Januar also im Vorjahr
+year = timezone.localdate(start).year
 resp = kaemmerei.get(f"{base}/allowances/year/", {"year": year})
 check("Jahresübersicht -> 200", resp.status_code == 200, f"got {resp.status_code}")
 rows = {row["person"].pk: row for row in resp.context["rows"]}

@@ -47,7 +47,14 @@ from apps.work.tasks.models import Task, TaskChecklistItem
 from apps.work.termine.models import Termin, TerminTeilnahme
 from hub.api.openapi import build_description
 from hub.commands import get_dispatcher
-from insight_core.models import OParlAgendaItem, OParlBody, OParlMeeting, OParlSource
+from insight_core.models import (
+    OParlAgendaItem,
+    OParlBody,
+    OParlConsultation,
+    OParlMeeting,
+    OParlPaper,
+    OParlSource,
+)
 
 from .befehlshilfen import api
 
@@ -867,3 +874,91 @@ def test_beschreibung_der_abfragen() -> None:
         "/api/mandari/v1/work/{organisation}/termine/{termin}/",
     ):
         assert pfade[pfad]["get"]["security"] == [{"mandariOidc": [catalog.WORK_LESEN]}], pfad
+
+
+# ---------------------------------------------------------------------------
+# Beratungsverlauf einer Vorlage (#1855)
+# ---------------------------------------------------------------------------
+
+
+class TestBeratungsverlauf:
+    def _vorlage(self, org: Any) -> tuple[OParlPaper, list[OParlAgendaItem]]:
+        """Vorlage: öffentlich im Ausschuss, dann nichtöffentlich, beide mit Ergebnis und Position der Organisation."""
+        from apps.work.meetings.models import AgendaItemPosition
+        from apps.work.meetings.serializers import set_encrypted
+
+        ris = "https://ris.example.org/verlauf"
+        quelle = OParlSource.objects.create(name="RIS", url=f"{ris}/system")
+        body = OParlBody.objects.create(external_id=f"{ris}/body", source=quelle, name="Musterstadt")
+        org.body = body
+        org.save(update_fields=["body"])
+        vorlage = OParlPaper.objects.create(
+            external_id=f"{ris}/paper/1",
+            body=body,
+            name="Radweg",
+            reference="V/1",
+            paper_type="Vorlage",
+            date=date(2026, 1, 5),
+        )
+        punkte = []
+        for nr, (gremium, oeffentlich) in enumerate((("Verkehrsausschuss", True), ("Vergabeausschuss", False)), 1):
+            sitzung = OParlMeeting.objects.create(
+                external_id=f"{ris}/meeting/{nr}",
+                body=body,
+                name=gremium,
+                start=timezone.now() - timedelta(days=20 - nr),
+            )
+            punkt = OParlAgendaItem.objects.create(
+                external_id=f"{ris}/agenda/{nr}",
+                meeting=sitzung,
+                number=str(nr),
+                order=nr,
+                public=oeffentlich,
+                result=f"empfohlen durch {gremium}",
+            )
+            OParlConsultation.objects.create(
+                external_id=f"{ris}/consultation/{nr}",
+                body=body,
+                paper=vorlage,
+                meeting_external_id=sitzung.external_id,
+                agenda_item_external_id=punkt.external_id,
+            )
+            position = AgendaItemPosition(organization=org, agenda_item=punkt, position="for")
+            set_encrypted(position, "reasoning", f"Grund {nr}")
+            position.save()
+            punkte.append(punkt)
+        return vorlage, punkte
+
+    def test_weg_ohne_nichtoeffentliches(self, org: Any, make_member: Any) -> None:
+        ich = make_member(org, [*RECHTE, "meetings.prepare"], email="vorbereitung@example.org")
+        vorlage, punkte = self._vorlage(org)
+        sitzung = FactionMeeting.objects.create(
+            organization=org, title="Fraktionssitzung", start=timezone.now() - timedelta(days=10), status="completed"
+        )
+        for titel, sichtbarkeit in (("Radweg offen", "public"), ("Radweg intern", "internal")):
+            top = FactionAgendaItem.objects.create(meeting=sitzung, title=titel, visibility=sichtbarkeit)
+            top.related_papers.add(vorlage)
+
+        antwort = _get(_token(ich.user, catalog.WORK_LESEN), f"{org.slug}/vorlagen/{vorlage.pk}/beratungsverlauf/")
+
+        assert antwort.status_code == 200, antwort.content
+        daten = antwort.json()
+        assert (daten["titel"], daten["nummer"], daten["eingebracht_am"]) == ("Radweg", "V/1", "2026-01-05")
+        oeffentlich, nichtoeffentlich, fraktion = daten["stationen"]
+        assert oeffentlich["titel"] == "Verkehrsausschuss" and oeffentlich["position"]["begruendung"] == "Grund 1"
+        assert oeffentlich["tagesordnungspunkt"] == str(punkte[0].pk)
+        assert nichtoeffentlich["oeffentlich"] is False
+        assert (nichtoeffentlich["ergebnis"], nichtoeffentlich["position"]) == ("", None)
+        assert "empfohlen durch Vergabeausschuss" not in antwort.content.decode()
+        assert "Grund 2" not in antwort.content.decode()
+        # Nur der öffentliche TOP der Fraktionssitzung, auch für Berechtigte
+        assert fraktion["art"] == "fraktion" and fraktion["oeffentlich"] is True
+
+    def test_ohne_recht_403_und_fremde_vorlage_404(self, org: Any, mitglied: Any, make_member: Any) -> None:
+        vorlage, _ = self._vorlage(org)
+        pfad = f"vorlagen/{vorlage.pk}/beratungsverlauf/"
+        assert _get(_token(mitglied.user, catalog.WORK_LESEN), f"{org.slug}/{pfad}").status_code == 403
+
+        fremde = OrganizationFactory(name="Andere", slug="andere-kommune")
+        person = make_member(fremde, [*RECHTE, "meetings.prepare"], email="fremd@example.org")
+        assert _get(_token(person.user, catalog.WORK_LESEN), f"{fremde.slug}/{pfad}").status_code == 404

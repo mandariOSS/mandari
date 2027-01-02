@@ -1,6 +1,6 @@
 [project]
 name = "mandari"
-version = "0.15.8"
+version = "0.16.0"
 description = "Mandari Insight - Kommunalpolitische Transparenz"
 readme = "README.md"
 license = { text = "AGPL-3.0-or-later" }
@@ -76,6 +76,8 @@ dependencies = [
     # über joserfc (BSD-3-Clause, JOSE nach RFC 7515–7519) und SAML 2.0 als Service Provider (pysaml2, Apache-2.0).
     # pysaml2 prüft Signaturen mit dem Programm xmlsec1 (Systempaket im Image und in der CI).
     "joserfc>=1.6.8",
+    # Push-Mitteilungen im Browser (apps/work/notifications/webpush.py, #1987): Verschlüsselung nach RFC 8188/8291, MIT
+    "http-ece>=1.2.3",
     "pysaml2>=7.5.5",
 
     # E-Mail: CSS-Inliner (Rust-Wheel, keine Systemabhängigkeiten) und Text-Alternative (Issue #175)
@@ -136,6 +138,7 @@ dev = [
     "pytest>=8.3.0",
     "pytest-django>=4.9.0",
     "pytest-cov>=6.0.0",
+    "hypothesis>=6.140",  # Fuzzing (tests_fuzz/, .github/workflows/fuzzing.yml, #2076)
     "factory-boy>=3.3.0",
     "pytest-playwright>=0.7.0",  # E2E (tests_e2e/), Browser: playwright install chromium
     "ruff==0.14.6",  # wie CI und pre-commit (Format weicht zwischen Versionen ab)
@@ -249,7 +252,6 @@ ignore_imports = [
     "insight_core.portal -> apps.session.services.insight_service",
     "insight_core.services.decision_tracking -> apps.session.models",
     "insight_core.views.decisions -> apps.session.models",
-    "insight_core.views.protocols -> apps.work.faction.models",
 ]
 
 [[tool.importlinter.contracts]]

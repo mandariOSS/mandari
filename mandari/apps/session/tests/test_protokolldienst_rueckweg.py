@@ -35,6 +35,7 @@ from apps.session.models import (
     SessionTenant,
 )
 from apps.session.protokolldienst import einstellungen, vorschlaege
+from apps.session.rechte.pruefung import Zugriff
 from apps.session.tests._niederschrift import client, nutzer
 
 pytestmark = pytest.mark.django_db
@@ -282,7 +283,7 @@ def test_fehlende_stimmenzahlen_nicht_als_null(w: Welt) -> None:
     Vorschlag.objects.create(
         meeting=w.meeting, agenda_item=w.top, source_document=DOKUMENT, vote_result="approved", votes_yes=3
     )
-    (anzeige,) = vorschlaege.offene(w.meeting, can_view_np=True)
+    (anzeige,) = vorschlaege.offene(w.meeting, zugriff=Zugriff(RECHTE))
     assert "Nein 0" not in anzeige.abstimmung and "Enthaltungen 0" not in anzeige.abstimmung
 
 
@@ -438,7 +439,7 @@ def test_ohne_noe_recht_kein_nichtoeffentlicher_vorschlag(w: Welt) -> None:
     ohne = RECHTE - {"view_non_public_meetings"}
     with pytest.raises(vorschlaege.VorschlagError):
         vorschlaege.uebernehmen(w.meeting, vorschlag.pk, permissions=ohne, session_user=None)
-    anzeige = vorschlaege.offene(w.meeting, can_view_np=False)
+    anzeige = vorschlaege.offene(w.meeting, zugriff=Zugriff(ohne))
     assert [a.item.number for a in anzeige] == ["5"]
 
 
@@ -479,9 +480,7 @@ def test_nach_der_genehmigung_nicht_mehr(w: Welt) -> None:
 # =============================================================================
 
 
-@pytest.mark.parametrize("neu", [False, True])
-def test_niederschrift_zeigt_vorschlaege_und_uebernimmt(w: Welt, neu: bool) -> None:
-    SessionTenant.objects.filter(pk=w.tenant.pk).update(session_new_design=neu)
+def test_niederschrift_zeigt_vorschlaege_und_uebernimmt(w: Welt) -> None:
     w.senden()
     SessionProtocol.objects.create(meeting=w.meeting, status="draft")
     protokoll = nutzer(w.tenant, "protokoll", "view_meetings", "view_protocols", "edit_protocols")
@@ -513,10 +512,8 @@ def test_ohne_bearbeitungsrecht_keine_entscheidung(w: Welt) -> None:
     assert vorschlag.status == Vorschlag.OFFEN
 
 
-@pytest.mark.parametrize("neu", [False, True])
-def test_einstellungsseite(neu: bool) -> None:
-    w = Welt(f"einst-{int(neu)}", angebunden=False)
-    SessionTenant.objects.filter(pk=w.tenant.pk).update(session_new_design=neu)
+def test_einstellungsseite() -> None:
+    w = Welt("einst", angebunden=False)
     verwaltung = nutzer(w.tenant, "verwaltung", "manage_settings")
     c = client(verwaltung)
     adresse = f"/session/{w.tenant.slug}/settings/protokolldienst/"
@@ -532,7 +529,7 @@ def test_einstellungsseite(neu: bool) -> None:
     assert "geheim" not in seite
     dienstkonto(w.tenant)
     # Dienstkonto eines anderen Mandanten erscheint nicht
-    dienstkonto(SessionTenant.objects.create(name="Fremd", slug=f"fremd-{int(neu)}"))
+    dienstkonto(SessionTenant.objects.create(name="Fremd", slug="fremd-1"))
     seite = c.get(adresse).content.decode()
     assert f"Protokolldienst {w.tenant.slug}" in seite and "Noch kein Dienstkonto" not in seite
     assert "Protokolldienst fremd-" not in seite

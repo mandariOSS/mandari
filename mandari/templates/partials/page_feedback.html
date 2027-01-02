@@ -11,7 +11,7 @@ Die Teile danke, ergaenzt und hinweis liefert views/feedback.py.
 {% page_feedback_context as fb %}
 {% if fb %}
 <section id="rueckmeldung" aria-label="Rückmeldung zu dieser Seite"
-         class="mt-16 rounded-2xl bg-gray-100 dark:bg-gray-800/60 px-5 sm:px-8 py-6">
+         class="mt-10 border-t border-gray-200 dark:border-gray-800 pt-6">
     <div id="rueckmeldung-inhalt" aria-live="polite">
         <form {% webmcp_werkzeug "seite_bewerten" %} method="post" action="{% url 'insight_core:insight:page_feedback' %}"
               hx-post="{% url 'insight_core:insight:page_feedback' %}" hx-target="#rueckmeldung-inhalt" hx-swap="innerHTML"

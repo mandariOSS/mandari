@@ -27,6 +27,9 @@ ERWARTET = {
     "session.api_token.create",
     "session.api_token.renew",
     "session.api_token.revoke",
+    # Kreis einer vertraulichen Unterlage (Issue #774)
+    "session.confidential_access.recover",
+    "session.confidential_access.save",
     "session.delegation.create",
     "session.delegation.revoke",
     # Zugang zum DMS (Benutzer und Kennwort der Anbindung, #154)
@@ -36,6 +39,18 @@ ERWARTET = {
     # Zugang zum Finanzverfahren (Benutzer und Kennwort der Kommunikationsvereinbarung, #593)
     "session.finance_connection.configure",
     "session.four_eyes.configure",
+    # Gesamtexport (Issue #1795): alle Daten des Mandanten bzw. der Organisation in einem Paket
+    "session.full_export.create",
+    "session.full_export.delete",
+    # Mandatskonten (Issue #1899): Einladung, Annahme und Verknüpfung von Person und Konto
+    "session.mandate_access.create",
+    "session.mandate_access.revoke",
+    "session.mandate_account.accept",
+    "session.mandate_account.invite",
+    "session.mandate_account.unlink",
+    "session.mandate_account.withdraw",
+    "session.mandate_api.save",
+    "session.mandate_rules.save",
     "session.oparl_access.save",
     "session.privacy_purge.run",
     "session.privacy_settings.save",
@@ -84,6 +99,8 @@ ERWARTET = {
     "work.e2e_vault.store",
     "work.encrypted_agenda_item_note.create",
     "work.encrypted_comment.create",
+    "work.full_export.create",
+    "work.full_export.delete",
     "work.guest.invite",
     "work.guest.resend_access",
     "work.invitation.cancel",
@@ -107,6 +124,11 @@ ERWARTET = {
     "work.organization.update_security",
     "work.public_api_access.regenerate_token",
     "work.public_api_access.update",
+    # Push auf dem Gerät dieser Anmeldung (Issue #1987): das Ziel der Mitteilungen bestimmt nur die Person selbst
+    "work.push_device.register",
+    "work.push_device.remove",
+    "work.push_device.test",
+    "work.push_device.update",
     "work.role.create",
     "work.role.delete",
     "work.role.reset_to_default",
@@ -115,6 +137,9 @@ ERWARTET = {
     "work.submission_connection.connect",
     "work.submission_connection.disconnect",
     "work.task.add_encrypted_comment",
+    # Website der Organisation: Domain und Schnittstellenschlüssel (Issue #1961)
+    "work.website.connect",
+    "work.website.disconnect",
 }
 
 

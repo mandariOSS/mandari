@@ -9,8 +9,9 @@ Selbst-Hoster und Vergabestellen (Issue #96).
 Wie wir intern planen, ausliefern und zurückportieren, steht in
 [Weiterentwicklung](WEITERENTWICKLUNG.md).
 
-> **Stand:** 26.11.2026: keine Pflegeversionen und kein LTS, MAJOR mindestens drei Monate vorher
-> angekündigt. Vorige Fassung vom 11.11.2026, gültig ab Release 0.13.0 (Issue #1341). Erste Fassung
+> **Stand:** 02.01.2027: Eine MINOR erscheint, sobald ihr Meilenstein fertig ist, im Schnitt etwa alle zwei
+> Wochen, statt an festen Terminen. Fassung vom 26.11.2026: keine Pflegeversionen und kein LTS, MAJOR mindestens
+> drei Monate vorher angekündigt. Fassung vom 11.11.2026, gültig ab Release 0.13.0 (Issue #1341). Erste Fassung
 > beschlossen am 17.09.2026, gültig ab 0.11.0 (eine Version 0.10.0 ist nicht erschienen). Änderungen
 > stehen am Ende dieser Seite und auf docs.mandari.de.
 
@@ -20,7 +21,7 @@ mandari folgt **Semantic Versioning 2.0** (`MAJOR.MINOR.PATCH`):
 
 | Teil | Bedeutung | Für Betreiber heißt das | Beispiel |
 |---|---|---|---|
-| **PATCH** | nur Fehlerbehebungen und Sicherheitskorrekturen, keine neuen Funktionen | ohne Prüfung einspielen | 0.16.0 → 0.16.1 |
+| **PATCH** | nur Fehlerbehebungen und Sicherheitskorrekturen, keine neuen Funktionen | ohne Prüfung einspielen, auch automatisch | 0.16.0 → 0.16.1 |
 | **MINOR** | neue Funktionen, Einstellungen, Schnittstellenversionen; alles Bisherige läuft weiter | einspielen ohne Handarbeit | 0.16 → 0.17 |
 | **MAJOR** | eine Migration mit Handarbeit, der Bruch einer veröffentlichten Schnittstelle oder der Wegfall einer Funktion | Umstellung planen, mindestens drei Monate vorher angekündigt | 1.x → 2.0 |
 
@@ -58,26 +59,27 @@ nie in eine PATCH-Version.
 
 | Art | Rhythmus | Inhalt |
 |---|---|---|
-| **MINOR** | alle **zwei Wochen**, dienstags | was am Stichtag in `dev` fertig war und seitdem in Produktion läuft |
+| **MINOR** | sobald der Meilenstein fertig ist, **etwa alle zwei Wochen** | was am Stichtag in `dev` fertig war und seitdem in Produktion läuft |
 | **PATCH** | bei Bedarf, innerhalb der Fristen aus Abschnitt 4 | nur Korrekturen nach Abschnitt 5, keine neuen Funktionen |
 | **MAJOR** | angekündigt mindestens **drei Monate** vorher | mit Migrationsleitfaden |
 
-- **Stichtag** ist der Donnerstag vor dem Release. Der an diesem Tag freigegebene Stand geht in
-  Produktion und wird am Dienstag als Version veröffentlicht, wenn er bis dahin ohne Fehler läuft,
-  die ein Release verhindern (Datenverlust, Sicherheitslücke, Ausfall, gescheiterte Migration).
+- **Stichtag** ist der Tag, an dem ein fertiger Meilenstein freigegeben wird und in Produktion geht. Als
+  Version veröffentlicht wird der Stand, wenn er dort mindestens einen Werktag ohne Fehler läuft, die ein
+  Release verhindern (Datenverlust, Sicherheitslücke, Ausfall, gescheiterte Migration).
   Das Release ist damit nie der erste Kontakt mit echtem Betrieb.
-- **Der Termin steht, der Inhalt folgt ihm.** Was am Stichtag nicht fertig ist, kommt zwei
-  Wochen später. Lässt sich ein Fehler nicht rechtzeitig beheben, entfällt das Release; das
-  nächste erscheint planmäßig.
+- **Kein fester Wochentag.** Ist ein Meilenstein früher fertig, erscheint er früher; fehlt noch wenig,
+  erscheint er einige Tage später. Zwei Wochen sind der Richtwert: Was deutlich länger dauert, kommt
+  mit der nächsten Version.
 - **Ausnahme Korrektur:** Muss nach dem Stichtag ein Fehler behoben werden, der das Release
-  verhindert, erscheint der korrigierte Stand aus `main`, wenn er bis Dienstag mindestens einen
-  Werktag in Produktion läuft. Er enthält auch, was seit dem Stichtag fertig wurde; isolierte
+  verhindert, erscheint der korrigierte Stand aus `main`, sobald er mindestens einen Werktag in
+  Produktion läuft. Er enthält auch, was seit dem Stichtag fertig wurde; isolierte
   Korrekturen auf dem Stichtagsstand gibt es nicht.
-- **Feiertage:** Fällt der Dienstag zwischen den 24.12. und den 01.01. oder auf einen bundesweiten
-  Feiertag, entfällt das Release. Fällt der Stichtag auf einen Feiertag, ist es der Werktag davor.
-- Die Termine stehen als Fälligkeit an den [Meilensteinen](https://github.com/mandariOSS/mandari/milestones).
+- **Feiertage:** An Wochenenden, bundesweiten Feiertagen und zwischen dem 24.12. und dem 01.01. erscheint
+  keine MINOR.
+- Den angepeilten Tag nennt die Fälligkeit am [Meilenstein](https://github.com/mandariOSS/mandari/milestones); er kann
+  sich um einige Tage verschieben.
 
-Warum zwei Wochen: Korrekturen und Funktionen erreichen alle Installationen schnell, jedes
+Warum etwa zwei Wochen: Korrekturen und Funktionen erreichen alle Installationen schnell, jedes
 Release bleibt klein und überschaubar. Jede MINOR lässt sich ohne Handarbeit einspielen,
 außer bei einer vor 1.0 angekündigten brechenden Änderung (mit Migrationsanleitung, Abschnitt 1)
 und bei einer MAJOR-Version (mit Migrationsleitfaden); gepflegt wird deshalb nur die jüngste
@@ -125,7 +127,14 @@ Schweregrad nach CVSS 3.1 (Bewertung siehe [SECURITY.md](../SECURITY.md#cvss-bes
 innerhalb der Frist erscheint. Die Frist beginnt mit der Bestätigung der Meldung
 (Eingangsbestätigung innerhalb von drei Werktagen, siehe `SECURITY.md`). Abhängigkeiten werden
 von Dependabot überwacht; `pip-audit` blockiert Änderungen mit jeder bekannten Lücke in
-Python-Abhängigkeiten, `npm audit` ab „high“. Technische Einzelheiten zum Angriffsweg folgen
+Python-Abhängigkeiten, `npm audit` ab „high“.
+
+Dieselben Fristen gelten für **Pakete in den Images** (Debian, Python): Gibt es für eine Lücke ab „hoch“ eine
+Korrektur und haben wir sie nicht begründet als nicht betroffen bewertet (`sicherheit/vex-bewertungen.toml`), bauen
+wir eine PATCH-Version, auch ohne Änderung am eigenen Code. Das prüft jede Nacht der Workflow
+`.github/workflows/vex.yml` an den Images der jüngsten Version und legt dafür ein Issue an. Installationen mit
+automatischen Updates spielen die PATCH-Version in der folgenden Nacht ein
+([DEPLOYMENT.md](../DEPLOYMENT.md#automatische-updates)). Technische Einzelheiten zum Angriffsweg folgen
 spätestens 90 Tage nach dem Advisory (Ablauf in [SECURITY.md](../SECURITY.md#umgang-mit-gemeldeten-lücken)).
 Ist eine Korrektur in der Frist nicht möglich, veröffentlichen wir eine
 Übergangsmaßnahme (Konfiguration, Abschaltung einer Funktion) und einen Termin.
@@ -193,7 +202,7 @@ Meldungen an uns: `security@mandari.de`, Ablauf in `SECURITY.md`.
 
 | Punkt | Regel |
 |---|---|
-| MINOR-Release | alle zwei Wochen, dienstags; Stichtag Donnerstag davor |
+| MINOR-Release | sobald der Meilenstein fertig ist, etwa alle zwei Wochen; vorher mindestens ein Werktag in Produktion |
 | Unterstützt | nur die jüngste MINOR: Sicherheitskorrekturen und kritische Fehler als PATCH oder mit der nächsten MINOR |
 | ältere MINOR | keine Korrekturen mehr; Aktualisierung ohne Handarbeit (Ausnahmen: angekündigte brechende Änderungen, MAJOR) |
 | Pflegeversionen, LTS | keine, auch nicht ab 1.0 |
@@ -209,6 +218,7 @@ Meldungen an uns: `security@mandari.de`, Ablauf in `SECURITY.md`.
 
 | Datum | Änderung |
 |---|---|
+| 02.01.2027 | MINOR erscheint, sobald der Meilenstein fertig ist, etwa alle zwei Wochen, statt fest alle zwei Wochen dienstags; die Fälligkeit am Meilenstein ist ein Richtwert |
 | 26.11.2026 | keine Pflegeversionen und kein LTS mehr, unterstützt wird nur die jüngste MINOR; 0.11 und 0.12 erhalten Korrekturen nur noch bis 31.01.2027 statt bis 03.05.2027 bzw. 17.05.2027; niedrige Sicherheitsbefunde mit der nächsten MINOR; MAJOR mindestens drei statt sechs Monate vorher angekündigt |
 | 11.11.2026 | Schnittstellentabelle ergänzt (OParl je Mandant, Einstieg, Anmeldung, Datenkatalog, MCP), Ausnahme für Korrekturen zur Normkonformität; Release alle zwei Wochen statt alle zwei Monate; Pflegeversionen je Quartal statt Pflege jeder vorherigen MINOR; Regeln zur Rückportierung; Frist für niedrige Befunde an die Pflegeversion gebunden; Übergang für 0.11 und 0.12 (Issue #1341) |
 | 10.11.2026 | ein Zweig je Version |

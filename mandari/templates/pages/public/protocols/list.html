@@ -8,7 +8,7 @@
 <div>
     <!-- Header -->
     <div class="mb-8">
-        <h1 class="text-3xl font-bold text-gray-900 dark:text-white mb-2">
+        <h1 class="text-3xl font-semibold tracking-tight text-foreground mb-2">
             Öffentliche Protokolle
         </h1>
         <p class="text-gray-600 dark:text-gray-400">
@@ -20,7 +20,7 @@
         </p>
     </div>
 
-    {% if protocols %}
+    {% if protocols or search_query or selected_year %}
     <!-- Filters -->
     <div class="mb-6">
         <form {% webmcp_werkzeug "protokolle_suchen" %} method="get" class="flex flex-col sm:flex-row gap-3">
@@ -48,16 +48,19 @@
                 </select>
             </div>
             {% endif %}
-            <button type="submit" class="px-4 py-2.5 bg-primary-600 text-white rounded-xl hover:bg-primary-700 transition-colors">
+            <button type="submit" class="px-4 py-2.5 bg-primary text-primary-foreground rounded-xl hover:bg-primary/90 transition-colors">
                 Suchen
             </button>
         </form>
     </div>
 
+    {% endif %}
+
+    {% if protocols %}
     <!-- Protocols List -->
     <div class="space-y-4">
         {% for protocol in protocols %}
-        <a href="{% url 'insight_core:public_protocol_detail' body_slug=body.slug meeting_id=protocol.id %}"
+        <a href="{% url 'public_protocol_detail' body_slug=body.slug meeting_id=protocol.id %}"
            class="block bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 hover:border-primary-300 dark:hover:border-primary-600 transition-colors">
             <div class="flex items-start justify-between gap-4">
                 <div class="flex-1 min-w-0">
@@ -103,7 +106,7 @@
         <ul class="flex items-center gap-1">
             {% if protocols.has_previous %}
             <li>
-                <a href="?page={{ protocols.previous_page_number }}{% if search_query %}&q={{ search_query }}{% endif %}{% if selected_year %}&year={{ selected_year }}{% endif %}"
+                <a href="?page={{ protocols.previous_page_number }}{% if search_query %}&q={{ search_query|urlencode }}{% endif %}{% if selected_year %}&year={{ selected_year }}{% endif %}"
                    class="px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700">
                     <i data-lucide="chevron-left" class="w-5 h-5"></i>
                 </a>
@@ -113,11 +116,11 @@
             {% for num in protocols.paginator.page_range %}
                 {% if num == protocols.number %}
                 <li>
-                    <span class="px-4 py-2 rounded-lg bg-primary-600 text-white font-medium">{{ num }}</span>
+                    <span class="px-4 py-2 rounded-lg bg-primary text-primary-foreground font-medium">{{ num }}</span>
                 </li>
                 {% elif num > protocols.number|add:'-3' and num < protocols.number|add:'3' %}
                 <li>
-                    <a href="?page={{ num }}{% if search_query %}&q={{ search_query }}{% endif %}{% if selected_year %}&year={{ selected_year }}{% endif %}"
+                    <a href="?page={{ num }}{% if search_query %}&q={{ search_query|urlencode }}{% endif %}{% if selected_year %}&year={{ selected_year }}{% endif %}"
                        class="px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700">
                         {{ num }}
                     </a>
@@ -127,7 +130,7 @@
 
             {% if protocols.has_next %}
             <li>
-                <a href="?page={{ protocols.next_page_number }}{% if search_query %}&q={{ search_query }}{% endif %}{% if selected_year %}&year={{ selected_year }}{% endif %}"
+                <a href="?page={{ protocols.next_page_number }}{% if search_query %}&q={{ search_query|urlencode }}{% endif %}{% if selected_year %}&year={{ selected_year }}{% endif %}"
                    class="px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700">
                     <i data-lucide="chevron-right" class="w-5 h-5"></i>
                 </a>

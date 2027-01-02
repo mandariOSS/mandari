@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Demo-Inhalte für das neue Design in Work (Issue #884).
+Demo-Inhalte für Work (Issue #884).
 
-Ergänzt die Musterfraktion der Demo-Umgebung so, dass das neue Design jeden Punkt des Work-Updates zeigen kann.
+Ergänzt die Musterfraktion der Demo-Umgebung so, dass sie jeden Bereich von Work mit Inhalt zeigt.
 Wird von ``setup_demo_environment`` am Ende des Work-Teils aufgerufen (auch im nächtlichen Neuaufbau der öffentlichen
 Demo) und arbeitet ausschließlich in der Demo-Organisation (``DEMO_ORG_SLUG``):
 
@@ -18,8 +18,6 @@ Demo) und arbeitet ausschließlich in der Demo-Organisation (``DEMO_ORG_SLUG``):
   Hauptausschuss („Mit Änderungsantrag“) erscheint in der Vorbereitung der Ratssitzung. Dazu vergangene
   Positionen mit Ergebnis
 - Antrag mit Kommentaren an Textstellen (offen, beantwortet, erledigt) und zwei Änderungsanträgen
-- gibt am Ende den Stand des Schalters aus; eingeschaltet ist das neue Design für die Demo schon in
-  ``setup_demo_environment`` (#852)
 
 Idempotent wie die Basisdemo: feste Titel sind natürliche Schlüssel, ein zweiter Lauf legt nichts doppelt an.
 """
@@ -61,7 +59,6 @@ from apps.work.faction.models import (
 )
 from apps.work.meetings.models import AgendaItemPosition, MeetingPreparation
 from apps.work.motions.models import Motion, MotionComment
-from apps.work.rahmen import neues_design
 from hub.ris import selectors as ris
 
 if TYPE_CHECKING:
@@ -147,11 +144,9 @@ class Command(BaseCommand):
             self._reihe(org)
             self._positionen(org, m, haupt2, rat2, bau1)
         self._zaehlen("Standard-TOPs", len(standard))
-        self.stdout.write(self.style.SUCCESS("Demo-Inhalte für das neue Work-Design:"))
+        self.stdout.write(self.style.SUCCESS("Demo-Inhalte für Work:"))
         for name, anzahl in self.zaehler.items():
             self.stdout.write(f"  - Work: {name}: {anzahl}")
-        stand = "an" if neues_design(org) else "aus"
-        self.stdout.write(f"  - Work: neues Design für {org.slug}: {stand}")
 
     def _termin(self, tage: int, stunde: int) -> datetime:
         """Termin relativ zum Aufbautag an einem Sitzungstag (wie die Termine der Basisdemo)."""
@@ -261,8 +256,6 @@ class Command(BaseCommand):
 
         tops = {item.title: item for item in sitzung.agenda_items.all()}
         beschluesse = tops["Beschlüsse"]
-        beschluesse.has_decision = True
-        beschluesse.save(update_fields=["has_decision"])
         FactionDecision.objects.update_or_create(
             agenda_item=beschluesse,
             defaults={

@@ -10,7 +10,8 @@ idempotent und durch eine Cache-Sperre gegen parallele Läufe geschützt:
 - ``fraktionseinladungen_senden``: alle ``FACTION_INVITATION_INTERVAL_MINUTES`` (Standard 15) Minuten
   automatische Einladungen und Freigabe-Hinweise (Issue #62).
 - ``fraktionssitzungen_erzeugen``: alle ``FACTION_SCHEDULE_INTERVAL_MINUTES`` (Standard 60) Minuten
-  Sitzungen aus Sitzungsreihen (Issue #61).
+  Sitzungen aus Sitzungsreihen (Issue #61), danach Vorschläge aus dem RIS für kommende Sitzungen (Issue #1826):
+  was die Ereignisse der Datendrehscheibe nicht auslösen, etwa eine verschobene Fraktionssitzung.
 - ``ris_verknuepfungen_abgleichen``: alle ``WORK_RIS_RELINK_INTERVAL_MINUTES`` (Standard 15) Minuten Work-Daten
   nach einer Neuveröffentlichung im RIS an den Nachfolger des Tagesordnungspunkts bzw. der Vorlage hängen
   (Issue #547); tut nichts, solange ``WORK_RIS_RELINK`` auf ``aus`` (Standard) steht.
@@ -29,6 +30,10 @@ idempotent und durch eine Cache-Sperre gegen parallele Läufe geschützt:
   nichts, solange ``WORK_SUCHE`` auf ``aus`` (Standard) steht.
 - ``papierkorb_leeren``: alle ``WORK_TRASH_INTERVAL_MINUTES`` (Standard 60) Minuten Dokumente endgültig löschen, die
   länger im Papierkorb liegen, als ihre Organisation es eingestellt hat (Issue #1820, ``motions/papierkorb.py``).
+- ``benachrichtigungen_buendeln``: jede Minute fällige Benachrichtigungen je Person zu einer Mail zusammenfassen
+  (gesammelt nach der ersten, nach der Ruhezeit, täglich oder wöchentlich; Issue #1987, ``notifications/zustellung.py``).
+- ``push_geraete_aufraeumen``: täglich Geräte für Push-Mitteilungen löschen, deren Anmeldung abgelaufen oder beendet ist
+  (Issue #1987, ``notifications/push.py``).
 
 Die Erinnerung zum Eintragen von TOPs und die automatische Einladung zum festen Zeitpunkt einer Reihe
 (Issue #871) laufen im Einladungslauf mit.
@@ -41,9 +46,11 @@ from django.tasks import task
 
 from apps.events.schedule import every
 
+from .durchlauf.abgleich import alle_abgleichen as durchlauf_abgleichen
 from .faction.generation import run_faction_schedule_pass
 from .faction.invitations import run_faction_invitation_pass
 from .faction.protocol_dispatch import run_faction_protocol_pass
+from .faction.ris_vorschlaege import alle_abgleichen
 from .faction.services import run_faction_reminder_pass
 from .organization.auslauf import run_membership_expiry_pass
 from .ris.verknuepfungen import abgleichen
@@ -71,8 +78,13 @@ def fraktionseinladungen_senden() -> None:
 @every(minutes=_minuten("FACTION_SCHEDULE_INTERVAL_MINUTES", 60))
 @task
 def fraktionssitzungen_erzeugen() -> None:
-    """Erzeugt Fraktionssitzungen aus Sitzungsreihen."""
+    """
+    Erzeugt Fraktionssitzungen aus Sitzungsreihen, führt die Vorlagen durch die Gremien weiter (Ergebnis, mitwandernde
+    Position, Issue #1839) und schlägt den Sitzungen Vorlagen aus dem RIS vor (Issue #1826).
+    """
     run_faction_schedule_pass()
+    durchlauf_abgleichen()
+    alle_abgleichen()
 
 
 @every(minutes=_minuten("WORK_RIS_RELINK_INTERVAL_MINUTES", 15))
@@ -115,10 +127,13 @@ def mitgliedschaften_auslaufen() -> dict[str, object]:
 @every(minutes=_minuten("WORK_E2E_CLEANUP_INTERVAL_MINUTES", 360))
 @task
 def e2e_fruehere_sicherungen_loeschen() -> dict[str, int]:
-    """Löscht frühere Schlüsselsicherungen und Tresore der Ende-zu-Ende-Verschlüsselung nach Ablauf der Frist."""
-    from .e2e.dienste import abgelaufene_vorherige_loeschen
+    """
+    Ende-zu-Ende-Verschlüsselung: löscht frühere Schlüsselsicherungen und Tresore nach Ablauf der Frist und
+    Nachrichten an Geräte, die seit 30 Tagen niemand abgeholt hat.
+    """
+    from .e2e.dienste import abgelaufene_vorherige_loeschen, verfallene_nachrichten_loeschen
 
-    return {"personen": abgelaufene_vorherige_loeschen()}
+    return {"personen": abgelaufene_vorherige_loeschen(), "nachrichten": verfallene_nachrichten_loeschen()}
 
 
 @every(days=1)
@@ -140,3 +155,21 @@ def papierkorb_leeren() -> dict[str, object]:
     from .motions.papierkorb import automatisch_leeren
 
     return automatisch_leeren()
+
+
+@every(minutes=1)
+@task
+def benachrichtigungen_buendeln() -> dict[str, int]:
+    """Fällige Benachrichtigungen je Mitgliedschaft zu einer Mail zusammenfassen und einreihen (Issue #1987)."""
+    from .notifications.zustellung import buendeln
+
+    return buendeln()
+
+
+@every(days=1)
+@task
+def push_geraete_aufraeumen() -> dict[str, int]:
+    """Geräte für Push-Mitteilungen löschen, deren Anmeldung abgelaufen oder beendet ist (Issue #1987)."""
+    from .notifications.push import aufraeumen
+
+    return {"geloescht": aufraeumen()}

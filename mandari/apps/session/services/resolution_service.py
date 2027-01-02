@@ -12,6 +12,9 @@ Zentrale Logik für:
   den genehmigten Stand samt Berichtigungen wieder; vorher ist er als vorläufig gekennzeichnet
 """
 
+from collections.abc import Callable
+from typing import Any
+
 from django.db import transaction
 from django.template.loader import render_to_string
 from django.utils import timezone
@@ -31,17 +34,17 @@ DECIDED_RESULTS = ("approved", "rejected", "noted")
 DECIDED_ITEMS_ORDERING = ("-meeting__start", "meeting_id", "order", "number", "id")
 
 
-def decided_items(tenant, *, include_non_public: bool):
-    """Alle gefassten Beschlüsse (TOPs mit Ergebnis) eines Mandanten."""
-    qs = (
+def decided_items(tenant: Any) -> Any:
+    """
+    Alle gefassten Beschlüsse (TOPs mit Ergebnis) eines Mandanten, auch nichtöffentliche und vertrauliche. Für eine
+    Person schränkt ``visible_to`` ein.
+    """
+    return (
         SessionAgendaItem.objects.filter(meeting__tenant=tenant, vote_result__in=DECIDED_RESULTS)
         .exclude(is_withdrawn=True)
         .select_related("meeting__organization", "paper")
         .order_by(*DECIDED_ITEMS_ORDERING)
     )
-    if not include_non_public:
-        qs = qs.filter(is_public=True, meeting__is_public=True)
-    return qs
 
 
 def assign_resolution_number(item: SessionAgendaItem) -> bool:
@@ -136,18 +139,39 @@ def touch_published_implementations(tenant) -> int:
     )
 
 
-def build_extract_pdf(items: list, *, internal: bool, permissions=None) -> bytes:
+def build_extract_pdf(items: list, *, umwandler: Callable[[str], bytes] | None = None, **angaben: Any) -> bytes:
     """
-    Beschlussauszug-PDF erzeugen (ein oder mehrere TOPs, je TOP eine Seite).
+    Beschlussauszug-PDF: aus der Hausvorlage der Körperschaft (Issue #1902), sonst im Layout von mandari. ``umwandler``
+    setzt das HTML statt ``html_to_pdf``, etwa als PDF/A für das Archiv, und damit immer im Layout von mandari. Weitere
+    Angaben wie bei :func:`auszug_kontext`.
+    """
+    from apps.session.services import dokumentvorlagen
+
+    context = auszug_kontext(items, **angaben)
+    if umwandler is None and (pdf := dokumentvorlagen.als_pdf(dokumentvorlagen.BESCHLUSSAUSZUG, context)) is not None:
+        return pdf
+    return (umwandler or html_to_pdf)(render_to_string("session/pdf/resolution_extract.html", context))
+
+
+def build_extract_docx(items: list, **angaben: Any) -> bytes:
+    """Beschlussauszug als Word-Datei (Issue #1902); Angaben wie bei :func:`auszug_kontext`."""
+    from apps.session.services import dokumentvorlagen
+
+    return dokumentvorlagen.als_word(dokumentvorlagen.BESCHLUSSAUSZUG, auszug_kontext(items, **angaben))
+
+
+def auszug_kontext(items: list, *, internal: bool, permissions: Any = None) -> dict[str, Any]:
+    """
+    Inhalt der Beschlussauszüge für PDF und Word (ein oder mehrere TOPs, je TOP eine Seite).
 
     Args:
-        items: Liste von SessionAgendaItems (bereits Ö/NÖ-gefiltert!)
+        items: Liste von SessionAgendaItems (bereits nach Sichtrecht gefiltert, auch nach dem Kreis für Vertrauliches!)
         internal: True = interne Ausfertigung inkl. NÖ-Beschlusstexten
         permissions: Rechte der abrufenden Person; eine nichtöffentliche Vorlage nennt auch die
             interne Ausfertigung nur mit dem NÖ-Recht für Vorlagen (das Sitzungsrecht genügt nicht)
 
     Returns:
-        bytes: PDF-Inhalt
+        dict: Kontext der Vorlage ``session/pdf/resolution_extract.html``
     """
     if not items:
         raise ValueError("Keine Beschlüsse für die Ausfertigung übergeben.")
@@ -188,7 +212,7 @@ def build_extract_pdf(items: list, *, internal: bool, permissions=None) -> bytes
         item.roll_call_votes = votes.roll_call
         item.excluded_persons = votes.excluded
 
-    context = {
+    return {
         "tenant": tenant,
         "items": items,
         "internal": internal,
@@ -198,5 +222,3 @@ def build_extract_pdf(items: list, *, internal: bool, permissions=None) -> bytes
         "generated_at": timezone.localtime(),
         "address_lines": [line for line in (tenant.address or "").splitlines() if line.strip()],
     }
-    html = render_to_string("session/pdf/resolution_extract.html", context)
-    return html_to_pdf(html)

@@ -13,7 +13,6 @@
  */
 
 import { defineComponent } from '../js/alpine/component'
-import { geerbteKoepfe } from '../js/hx-koepfe'
 
 type Maschinenmodul = typeof import('../e2e/maschine')
 type Ort = import('../e2e/maschine').Ort
@@ -140,8 +139,6 @@ export const e2eKommentarFormular = defineComponent(() => ({
       await window.htmx.ajax('post', daten.url || '', {
         target: '#panel-activity',
         swap: 'innerHTML',
-        // Im neuen Aufgaben-Board kommt der Verlauf in der neuen Fassung (hx-headers des Boards, Issue #951)
-        headers: geerbteKoepfe(this.$root as HTMLElement),
         values: { action: 'add_encrypted_comment', comment: kommentar, ciphertext: chiffrat },
       })
       // Gespeichert ist er erst, wenn er im Verlauf steht; sonst bleibt der Text im Feld
@@ -151,6 +148,10 @@ export const e2eKommentarFormular = defineComponent(() => ({
       }
       this.text = ''
       this.bestaetigt = []
+      // Der Kommentar ist gespeichert: Scheitert der Hinweis, darf das nicht wie ein Fehler beim Senden aussehen
+      void import('../e2e/kommentare')
+        .then(({ sicherungHinweisen }) => sicherungHinweisen(daten.org || '', maschine))
+        .catch(() => undefined)
     } catch (fehler) {
       const art = (fehler as { art?: string }).art
       if (art === 'neue-mitleser')
@@ -180,6 +181,10 @@ export const e2eEinrichtung = defineComponent(() => ({
   aktiv: false,
   eingerichtet: false,
   tresor: false,
+  /** Eine frühere Einrichtung brach vor dem Tresor ab (Identität oder Sicherung liegen schon vor, Issue #1943) */
+  unvollstaendig: false,
+  /** Der letzte Schritt der Einrichtung blieb ohne Antwort: „Erneut versuchen“ setzt genau dort fort */
+  abschlussOffen: false,
   kennung: '',
   geraet: '',
   geraete: [] as { device_id: string; bezeichnung: string; angelegt_am: string }[],
@@ -187,13 +192,18 @@ export const e2eEinrichtung = defineComponent(() => ({
   nummer: '',
   passphrase: '',
   passphraseAnzeige: '',
-  /** Passwort des Kontos, nur zum Ersetzen bestehender Schlüssel („Passphrase verloren“) */
+  /** Passwort des Kontos, nur zum Ersetzen bestehender Schlüssel („Passphrase verloren“, abgebrochene Einrichtung) */
   passwort: '',
   /** Frühere Sicherung nach einem Neueinrichten: gilt bis (ISO-Zeit) oder leer */
   vorherige: '',
   /** Dasselbe als Datum für die Anzeige (der CSP-Build von Alpine wertet `new Date(…)` nicht aus) */
   vorherigeBis: '',
   vorherPassphrase: '',
+  /** Dieses Gerät kennt den Schlüssel der zusätzlichen Hülle um die Schlüsselsicherung noch nicht (#1940) */
+  absichern: false,
+  /** Ein anderes Gerät hat die Sicherung schon umgestellt: Dieses sichert bis zur Eingabe nichts mehr */
+  sicherungUmgestellt: false,
+  absichernPassphrase: '',
   aufbewahrt: false,
   eingabe: '',
   gemeinsam: false,
@@ -324,14 +334,18 @@ export const e2eEinrichtung = defineComponent(() => ({
     )
   },
 
-  async neuLaden(): Promise<void> {
+  /** Stand der Seite neu laden; `false`, wenn der Schlüsseldienst ihn gerade nicht nennt. */
+  async neuLaden(): Promise<boolean> {
     this.laden = true
     this.fehler = ''
+    let genannt = false
     try {
       const { E2EMaschine } = await maschinenmodul()
       const status = await E2EMaschine.status(this.org)
+      genannt = true
       this.aktiv = status.aktiv
       this.tresor = status.tresor
+      this.unvollstaendig = status.tresor ? !!status.tresor_veraltet : !!status.identitaet || !!status.sicherung
       this.vorherige = status.vorherige || ''
       this.vorherigeBis = this.vorherige ? new Date(this.vorherige).toLocaleDateString('de-DE') : ''
       this.kennung = status.kennung
@@ -339,6 +353,8 @@ export const e2eEinrichtung = defineComponent(() => ({
       const maschine = await E2EMaschine.fuer(this.org, true)
       this.eingerichtet = !!maschine
       this.geraet = maschine?.geraet || ''
+      this.absichern = !!maschine && !maschine.abgesichert && !!status.sicherung
+      this.sicherungUmgestellt = !!status.sicherung_huelle
       if (maschine) {
         this.nummer = await maschine.eigeneSicherheitsnummer()
         const gruppe = await maschine.gruppeLaden()
@@ -364,24 +380,43 @@ export const e2eEinrichtung = defineComponent(() => ({
     } finally {
       this.laden = false
     }
+    return genannt
   },
 
   async einrichtenStarten(): Promise<void> {
-    if (
-      this.tresor &&
-      !window.confirm(
-        'Sie legen eine neue Identität an. Kommentare, die vorher verschlüsselt wurden, sind danach auf neuen Geräten nicht mehr lesbar. Fortfahren?',
+    // Enter im Passwortfeld kommt auch, während die Einrichtung schon läuft
+    if (this.arbeitet) return
+    // Bestehende Schlüssel (auch die einer abgebrochenen Einrichtung) ersetzt der Schlüsseldienst nur mit dem Passwort
+    const mitPasswort = this.tresor || this.unvollstaendig
+    // Ein offener Abschluss speichert nur noch den Tresor: keine neue Identität, also keine Rückfrage
+    if (!this.abschlussOffen) {
+      if (
+        this.tresor &&
+        !window.confirm(
+          'Sie legen eine neue Identität an. Kommentare, die vorher verschlüsselt wurden, sind danach auf neuen Geräten nicht mehr lesbar. Fortfahren?',
+        )
       )
-    )
-      return
-    if (this.tresor && !this.passwort) {
-      this.fehler = 'Bitte bestätigen Sie das Neueinrichten mit dem Passwort Ihres Kontos.'
-      return
+        return
+      if (mitPasswort && !this.passwort) {
+        this.fehler = this.tresor
+          ? 'Bitte bestätigen Sie das Neueinrichten mit dem Passwort Ihres Kontos.'
+          : 'Bitte bestätigen Sie mit dem Passwort Ihres Kontos.'
+        return
+      }
     }
     await this.arbeiten(async () => {
       const { E2EMaschine } = await maschinenmodul()
       const { passphraseAnzeigen } = await import('../e2e/tresor')
-      this.passphrase = await E2EMaschine.einrichten(this.org, this.gemeinsam, this.tresor ? this.passwort : '')
+      try {
+        this.passphrase = await E2EMaschine.einrichten(this.org, this.gemeinsam, mitPasswort ? this.passwort : '')
+      } catch (fehler) {
+        this.abschlussOffen = E2EMaschine.abschlussOffen(this.org)
+        // Sonst kann der Versuch einen halben Stand hinterlassen haben: Die Seite fragt dann beim nächsten nach dem
+        // Passwort. Nennt der Schlüsseldienst den Stand gerade nicht, gilt er vorsorglich als halb.
+        if (!this.abschlussOffen && !(await this.neuLaden())) this.unvollstaendig = true
+        throw fehler
+      }
+      this.abschlussOffen = false
       this.passwort = ''
       this.passphraseAnzeige = passphraseAnzeigen(this.passphrase)
       this.aufbewahrt = false
@@ -427,6 +462,22 @@ export const e2eEinrichtung = defineComponent(() => ({
       const anzahl = await maschine.vorherigeEinlesen(passphrase)
       this.vorherPassphrase = ''
       this.meldung = `${anzahl} frühere Schlüssel eingelesen. Frühere Kommentare sind auf diesem Gerät wieder lesbar.`
+    })
+  },
+
+  /** Schon eingerichtetes Gerät: Schlüssel der zusätzlichen Hülle ableiten und die Sicherung umstellen. */
+  async sicherungAbsichern(): Promise<void> {
+    await this.arbeiten(async () => {
+      const { passphraseLesen } = await import('../e2e/tresor')
+      const passphrase = passphraseLesen(this.absichernPassphrase)
+      if (!passphrase) throw new Error('Die Passphrase hat 32 Zeichen (Buchstaben und Ziffern).')
+      const { E2EMaschine } = await maschinenmodul()
+      const maschine = await E2EMaschine.fuer(this.org)
+      if (!maschine) throw new Error('Auf diesem Gerät ist die Ende-zu-Ende-Verschlüsselung nicht eingerichtet.')
+      await maschine.sicherungAbsichern(passphrase)
+      this.absichernPassphrase = ''
+      this.meldung = 'Schlüsselsicherung zusätzlich abgesichert.'
+      await this.neuLaden()
     })
   },
 
@@ -501,6 +552,9 @@ export const e2eEinrichtung = defineComponent(() => ({
       this.vergleich = null
       await nacheinander(() => anfrage.abbrechen()).catch(() => undefined)
     }
+    // Nie zwei Aktionen der Seite zugleich (Enter oder Doppelklick, während die erste läuft); die Schritte eines
+    // Emoji-Vergleichs laufen in ihrer eigenen Reihe
+    if (this.arbeitet && !imVergleich) return
     this.arbeitet = true
     this.fehler = ''
     this.meldung = ''

@@ -3,12 +3,12 @@
 # Multi-stage build: build-deps bleiben nicht im finalen Image
 
 # uv mit fester Version (Dependabot hebt sie wie die Python-Basis), nur für den Export aus uv.lock
-FROM ghcr.io/astral-sh/uv:0.13.10 AS uv
+FROM ghcr.io/astral-sh/uv:0.13.10@sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f AS uv
 
 # =============================================================================
 # Stage 1: Python dependencies bauen
 # =============================================================================
-FROM python:3.14-slim AS python-builder
+FROM python:3.14-slim@sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76 AS python-builder
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
@@ -35,6 +35,7 @@ ENV UV_NO_BUILD=1
 # Das Build-Backend von ../shared (Gruppe build-backend: hatchling) kommt ebenso mit Hashes aus uv.lock, aber in
 # die System-Python des Builders statt nach /install: Ins fertige Image geht nur /install.
 # scripts/check_image_hashes.py prüft diese Regeln.
+# --no-compile: Den Bytecode erzeugt der Schritt nach dem letzten Paket.
 COPY shared/pyproject.toml /build/shared/pyproject.toml
 COPY mandari/pyproject.toml mandari/uv.lock /build/mandari/
 WORKDIR /build/mandari
@@ -42,25 +43,30 @@ RUN uv export --quiet --locked --offline --no-dev --no-emit-project --no-emit-pa
         --format requirements.txt -o /tmp/requirements.lock \
     && uv export --quiet --locked --offline --only-group build-backend --no-emit-project \
         --format requirements.txt -o /tmp/build-backend.lock \
-    && pip install --no-cache-dir --prefix=/install --only-binary :all: --require-hashes -r /tmp/requirements.lock \
+    && pip install --no-cache-dir --no-compile --prefix=/install --only-binary :all: --require-hashes -r /tmp/requirements.lock \
     && pip install --no-cache-dir --only-binary :all: --require-hashes -r /tmp/build-backend.lock
 
 # Shared package ohne eigene Abhängigkeitsauflösung (pydantic kommt aus der Lock-Datei) und ohne Netz:
 # --no-build-isolation nimmt das Build-Backend aus dem Schritt davor, --no-index und --network=none verhindern,
 # dass pip etwas nachlädt.
 COPY shared/ /tmp/shared/
-RUN --network=none pip install --no-cache-dir --prefix=/install --no-deps --no-build-isolation --no-index /tmp/shared/
+RUN --network=none pip install --no-cache-dir --no-compile --prefix=/install --no-deps --no-build-isolation --no-index /tmp/shared/
+
+# Bytecode der Pakete ohne Zeitstempel: Mit der Vorgabe von pip stünde darin, wann das Image gebaut wurde, und nach dem
+# Angleichen der Zeitstempel eines Release passte er nicht mehr zur Quelldatei; Python übersetzte dann bei jedem Start
+# alles neu. „|| true“ wie bei pip: Manche Pakete enthalten Vorlagen, die kein gültiges Python sind.
+RUN PYTHONHASHSEED=0 python -m compileall -qq --invalidation-mode unchecked-hash -s /install -p /usr/local /install/lib || true
 
 # =============================================================================
 # Stage 2: Frontend assets bauen
 # =============================================================================
-FROM node:26-slim AS node-builder
+FROM node:26-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS node-builder
 
 WORKDIR /build
 
 # npm dependencies (cached layer)
-COPY mandari/package.json mandari/package-lock.json* ./
-RUN npm ci --ignore-scripts 2>/dev/null || npm install
+COPY mandari/package.json mandari/package-lock.json ./
+RUN npm ci --ignore-scripts
 
 # Tailwind + Vite sources
 COPY mandari/vite.config.ts mandari/tsconfig.json ./
@@ -85,13 +91,16 @@ RUN npx vite build
 # =============================================================================
 # Stage 3: Finales Runtime-Image (kein build-essential, kein Node.js)
 # =============================================================================
-FROM python:3.14-slim
+FROM python:3.14-slim@sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76
 
 # Environment
+# MALLOC_ARENA_MAX: glibc legt sonst je Thread eigene Speicherbereiche an (bis acht je Kern) und gibt sie kaum zurück.
+# Anwendung und Worker arbeiten mit vielen Threads; in Produktion lagen so 468 von 815 MB des Webprozesses brach (#1983).
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PYTHONPATH=/app \
-    DJANGO_SETTINGS_MODULE=mandari.settings
+    DJANGO_SETTINGS_MODULE=mandari.settings \
+    MALLOC_ARENA_MAX=2
 
 WORKDIR /app
 
@@ -102,11 +111,13 @@ WORKDIR /app
 # tesseract-ocr: OCR
 # shared-mime-info: MIME-Type-Erkennung
 # curl: Health-Checks
+# gnupg: verschlüsselt den Gesamtexport auf Wunsch mit dem OpenPGP-Schlüssel der Organisation (Issue #1795).
 # xmlsec1: pysaml2 prüft damit die Signaturen der SAML-Anmeldung je Session-Mandant (Issue #95).
-# Vorher die Sicherheitsupdates von Debian einspielen: Das Basisimage wird nur gelegentlich neu gebaut,
-# Korrekturen (etwa für perl-base) kämen sonst erst mit dem nächsten Basisimage ins Laufzeitimage.
-RUN apt-get update && apt-get upgrade -y --no-install-recommends \
-    && apt-get install -y --no-install-recommends \
+# Das Skript spielt vorher die Sicherheitsupdates von Debian ein. SOURCE_DATE_EPOCH und DEBIAN_STAND setzt nur der
+# Bau eines Release: Damit lässt sich das Image bitgleich nachbauen (sicherheit/README.md, „Images nachbauen“).
+ARG SOURCE_DATE_EPOCH
+ARG DEBIAN_STAND
+RUN --mount=type=bind,source=deploy/images/debian-pakete.sh,target=/run/debian-pakete.sh sh /run/debian-pakete.sh \
     libpq5 \
     libcairo2 \
     libpango-1.0-0 \
@@ -117,8 +128,8 @@ RUN apt-get update && apt-get upgrade -y --no-install-recommends \
     tesseract-ocr \
     tesseract-ocr-deu \
     xmlsec1 \
-    curl \
-    && rm -rf /var/lib/apt/lists/*
+    gnupg \
+    curl
 
 # Non-root user
 RUN useradd --create-home --shell /bin/bash mandari
@@ -126,22 +137,27 @@ RUN useradd --create-home --shell /bin/bash mandari
 # Python packages aus Builder-Stage
 COPY --from=python-builder /install /usr/local
 
-# Application code
-COPY --chown=mandari:mandari mandari/ .
+# Anwendungscode: gehört root und ist für die Anwendung nur lesbar. Ein Angreifer mit den Rechten der Anwendung kann so
+# weder Python-Dateien noch Skripte oder Bibliotheken austauschen, auch ohne das nur lesbare Dateisystem der
+# docker-compose.yml (Grundschutz++ KONF.7.11 und KONF.7.12, #2076)
+COPY mandari/ .
 
 # Ingestor code (für den eingebauten Sync-Daemon)
-COPY --chown=mandari:mandari ingestor/ /ingestor/
+COPY ingestor/ /ingestor/
 
 # Frontend assets aus Node-Builder-Stage (überschreibt Source-Versionen)
 COPY --from=node-builder /build/static/css/styles.css ./static/css/styles.css
 COPY --from=node-builder /build/static/dist/ ./static/dist/
 
-# Verzeichnisse + Berechtigungen
-RUN mkdir -p /app/staticfiles /app/media && \
-    chown -R mandari:mandari /app
+# Statische Dateien gleich ins Image: Der Start schreibt dann nichts mehr ins Dateisystem und ist schneller. Der
+# Schlüssel gilt nur für diesen Befehl, er signiert hier nichts und steht nicht im fertigen Image.
+RUN --network=none SECRET_KEY=nur-fuer-den-bau-des-images DEBUG=false python manage.py collectstatic --noinput -v 0
+
+# Beschreibbar sind nur die beiden Verzeichnisse der Volumes. Ein neues Volume übernimmt Besitzer und Rechte von hier.
+RUN mkdir -p /app/media /app/files && chown mandari:mandari /app/media /app/files
 
 # Entrypoint vorbereiten
-RUN sed -i 's/\r$//' /app/docker-entrypoint.sh && chmod +x /app/docker-entrypoint.sh
+RUN sed -i 's/\r$//' /app/docker-entrypoint.sh && chmod 755 /app/docker-entrypoint.sh
 
 USER mandari
 

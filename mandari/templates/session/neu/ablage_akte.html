@@ -1,18 +1,17 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Eine Akte im neuen Rahmen (Issue #154): Kopfband mit Art und Aktenzeichen, rechts der Weg zum Objekt der Akte. Links
-die Dokumente als Liste (Name zum Herunterladen, Dokumentart, Status, Vertraulichkeit, Fassung, Aufbewahrung und
-Führungsstatus als Text, „Im DMS öffnen“ nur mit https-Adresse aus dem DMS); „Einordnen“ klappt je Dokument ein ruhiges
-Formular auf (details, ohne Skript), nicht bei schreibgeschützten Kopien. Rechts die Angaben zur Akte, das Formular für
-Aktenplan und Frist, die Übergaben an das DMS mit „An das DMS übergeben“ (Paket 5b), das Aussonderungspaket für das
-Archiv (Recht „Einstellungen verwalten“, nur wer alle Dokumente sieht), „Dokument ablegen“ (nur Gremienakte und Ordner)
-und „Ordner löschen“ (nur leere Ordner). Formulare an ablage_akte mit aktion=akte|ablegen|einordnen|loeschen|uebergeben;
+Eine Akte (Issue #154): Kopfband mit Art und Aktenzeichen, rechts der Weg zum Objekt der Akte. Links die Dokumente als
+Liste (Name zum Herunterladen, Dokumentart, Status, Vertraulichkeit, Fassung, Aufbewahrung und Führungsstatus als
+Text, „Im DMS öffnen“ nur mit https-Adresse aus dem DMS); „Einordnen“ klappt je Dokument ein ruhiges Formular auf
+(details, ohne Skript), nicht bei schreibgeschützten Kopien. Rechts die Angaben zur Akte, das Formular für Aktenplan
+und Frist, die Übergaben an das DMS mit „An das DMS übergeben“ (Paket 5b), das Aussonderungspaket für das Archiv
+(Recht „Einstellungen verwalten“, nur wer alle Dokumente sieht), „Dokument ablegen“ (nur Gremienakte und Ordner) und
+„Ordner löschen“ (nur leere Ordner). Formulare an ablage_akte mit aktion=akte|ablegen|einordnen|loeschen|uebergeben;
 Kontext AkteView.
 {% endcomment %}
 
 {% block page_title %}{{ titel|default:"Akte" }}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
 <c-rahmen.kopfband titel="{{ titel|default:'Ohne Titel' }}" text="{{ akte.get_art_display }}{% if eintrag %} · Aktenzeichen {{ eintrag.kennzeichen }} {{ eintrag.titel }}{% endif %}" dicht>
@@ -23,7 +22,7 @@ Kontext AkteView.
 {% endblock %}
 
 {% block page_content %}
-<div class="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_22rem]">
+<div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
     <c-rahmen.abschnitt titel="Dokumente" titel_id="dokumente-titel" zusatz="{% if dokumente %}{{ dokumente|length }}{% endif %}" class="min-w-0" data-testid="dokumente">
         {% if dokumente %}
         <c-rahmen.liste class="mt-2">
@@ -33,9 +32,10 @@ Kontext AkteView.
                     <div class="min-w-0 flex-1">
                         <a href="{% url 'session:file_download' tenant_slug=tenant_slug file_id=d.datei.id %}" class="text-sm font-medium text-gray-900 dark:text-white hover:underline underline-offset-4 wrap-break-word">{{ d.datei.name }}</a>
                         <p class="text-[0.8125rem] text-gray-600 dark:text-gray-400">
-                            {{ d.dokumentart_text }} · {% if d.status == "endgueltig" %}endgültig{% else %}Entwurf{% endif %}{% if d.nichtoeffentlich %} · nichtöffentlich{% endif %} · Fassung <span class="tabular-nums">{{ d.datei.version }}</span>{% if d.aufbewahrung is not None %} · aufbewahren <span class="tabular-nums">{{ d.aufbewahrung }}</span> Jahre{% endif %}{% if d.fuehrung_text %} · {{ d.fuehrung_text }}{% endif %}
+                            {{ d.dokumentart_text }} · {% if d.status == "endgueltig" %}endgültig{% else %}Entwurf{% endif %}{% if d.stufe == "vertraulich" %} · vertraulich{% elif d.stufe == "nichtoeffentlich" %} · nichtöffentlich{% endif %} · Fassung <span class="tabular-nums">{{ d.datei.version }}</span>{% if d.aufbewahrung is not None %} · aufbewahren <span class="tabular-nums">{{ d.aufbewahrung }}</span> Jahre{% endif %}{% if d.fuehrung_text %} · {{ d.fuehrung_text }}{% endif %}
                         </p>
                     </div>
+                    {% if d.datei.hat_ansicht %}<c-ui.textlink href="{% url 'session:file_download' tenant_slug=tenant_slug file_id=d.datei.id %}?format=pdf" extern class="shrink-0 text-sm">Ansehen<span class="sr-only">: {{ d.datei.name }}</span></c-ui.textlink>{% endif %}
                     {% if d.dms_link %}<c-ui.textlink href="{{ d.dms_link }}" target="_blank" rel="noopener noreferrer" class="shrink-0 text-sm">Im DMS öffnen</c-ui.textlink>{% endif %}
                 </div>
                 {% if d.darf_bearbeiten and not d.schreibgeschuetzt %}
@@ -70,7 +70,7 @@ Kontext AkteView.
         {% endif %}
     </c-rahmen.abschnitt>
 
-    <aside class="min-w-0 space-y-10" aria-label="Angaben zur Akte">
+    <aside class="min-w-0 space-y-4" aria-label="Angaben zur Akte">
         <c-rahmen.abschnitt titel="Angaben" titel_id="angaben-titel" data-testid="akte-angaben">
             <c-ui.angaben class="mt-2">
                 <dt>Art</dt><dd>{{ akte.get_art_display }}</dd>

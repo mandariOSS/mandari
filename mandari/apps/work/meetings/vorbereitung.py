@@ -1,12 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Sitzungsvorbereitung im neuen Design (#856): Auswahl der Ansicht und feste Werte der Seite.
+Sitzungsvorbereitung (#856): feste Werte der Seite ``work/meetings/vorbereitung/seite.html``.
 
-Die neue Seite (``work/meetings/vorbereitung/seite.html``) erscheint nur, wenn die Organisation das neue
-Erscheinungsbild eingeschaltet hat (``apps.work.rahmen.neues_design``, #852). Der Weg zurück zur bisherigen Seite
-(``?ansicht=bisher``) war für 14 Tage nach der Umstellung vorgesehen und ist entfallen (#856). Positionen für Leiste,
-Blatt und Legende kommen
-aus ``AgendaItemPosition.POSITION_CHOICES``. Der Reiter „Aufgaben“ bekommt Rechte, Zahl der sichtbaren Aufgaben
+Positionen für Leiste, Blatt und Legende kommen aus ``AgendaItemPosition.POSITION_CHOICES``. Der Reiter „Aufgaben“ bekommt Rechte, Zahl der sichtbaren Aufgaben
 je TOP, die Liste der möglichen Zuständigen und den Endpunkt zum Abhaken (``aufgaben_config``).
 """
 
@@ -17,7 +13,6 @@ from typing import TYPE_CHECKING, Any, TypedDict
 from django.urls import reverse
 
 from apps.common.formatting import member_name
-from apps.work.rahmen import neues_design
 from apps.work.tasks import selectors as task_selectors
 
 from .models import AgendaItemPosition
@@ -25,8 +20,8 @@ from .models import AgendaItemPosition
 if TYPE_CHECKING:
     from apps.tenants.models import Membership, Organization
 
-#: Seite im neuen Design: Tagesordnung, Unterlagen groß, Arbeit der Fraktion, Leiste unten
-NEUE_VORLAGE = "work/meetings/vorbereitung/seite.html"
+#: Tagesordnung, Unterlagen groß, Arbeit der Fraktion, Leiste unten
+VORLAGE = "work/meetings/vorbereitung/seite.html"
 #: Vier gleichrangige Positionen in der Leiste (in dieser Reihenfolge); alle übrigen stehen unter „Andere …“
 HAUPT_POSITIONEN = ("for", "against", "abstain", "open")
 #: Letzter Eintrag unter „Andere …“ („Eigener Text …“): daneben ein Textfeld für genau diesen TOP (#1856)
@@ -36,7 +31,7 @@ POSITIONS_KLASSEN = {"for": "zustimmung", "against": "ablehnung", "abstain": "en
 
 
 class Positionen(TypedDict):
-    """Positionen der neuen Vorbereitung als (Code, Beschriftung[, Farbklasse])."""
+    """Positionen der Vorbereitung als (Code, Beschriftung[, Farbklasse])."""
 
     positionen_haupt: list[tuple[str, str, str]]
     positionen_andere: list[tuple[str, str]]
@@ -44,13 +39,8 @@ class Positionen(TypedDict):
     eigene_position: str
 
 
-def neue_ansicht(organization: Any) -> bool:
-    """Neue Seite, sobald die Organisation das neue Erscheinungsbild eingeschaltet hat."""
-    return neues_design(organization)
-
-
 def positionen_fuer_leiste() -> Positionen:
-    """Positionen für Leiste, Blatt und Legende der neuen Vorbereitung (Werte aus ``POSITION_CHOICES``)."""
+    """Positionen für Leiste, Blatt und Legende (Werte aus ``POSITION_CHOICES``)."""
     labels = {code: str(label) for code, label in AgendaItemPosition.POSITION_CHOICES}
     andere = [code for code in labels if code not in HAUPT_POSITIONEN]
     return {
@@ -61,6 +51,14 @@ def positionen_fuer_leiste() -> Positionen:
         ],
         "eigene_position": EIGENE_POSITION,
     }
+
+
+def redner(organization: Organization) -> list[dict[str, str]]:
+    """Mitglieder für „Es redet“ (Issue #1839), nach Namen: alle aktiven ohne Gastzugänge."""
+    return sorted(
+        ({"id": str(m.id), "name": member_name(m)} for m in task_selectors.assignable_members(organization)),
+        key=lambda eintrag: eintrag["name"].casefold(),
+    )
 
 
 def aufgaben_config(
@@ -88,10 +86,5 @@ def aufgaben_config(
         else {},
         "ich": str(membership.id),
         "abhaken": reverse("work:tasks_api", kwargs={"org_slug": organization.slug}) if darf_sehen else "",
-        "mitglieder": sorted(
-            ({"id": str(m.id), "name": member_name(m)} for m in task_selectors.assignable_members(organization)),
-            key=lambda eintrag: eintrag["name"].casefold(),
-        )
-        if darf_anlegen
-        else [],
+        "mitglieder": redner(organization) if darf_anlegen else [],
     }

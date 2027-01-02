@@ -204,7 +204,7 @@ def test_verknuepfen_ueber_die_kennung_findet_keine_zurueckgenommene_person(org:
 def test_gremienauswahl_und_vorschlaege_am_mitglied_ohne_zurueckgenommene(org: Any, daten: dict[str, Any]) -> None:
     """Auswahllisten und Vorschläge der Mitgliederverwaltung nennen weder zurückgenommene Gremien noch Mitgliedschaften."""
     bodies = selectors.bodies_for_organization(org)
-    heute = timezone.now().date()
+    heute = timezone.localdate()
 
     assert _namen(organisation.active_committees(bodies, heute)) == GREMIEN
     OParlOrganization.objects.all().update(end_date=heute - timedelta(days=1))
@@ -219,16 +219,13 @@ def test_gremienauswahl_und_vorschlaege_am_mitglied_ohne_zurueckgenommene(org: A
     assert _namen(organisation.suggested_committees(daten["person_sichtbar"], bodies, heute)) == {"Ausschuss sichtbar"}
 
 
-@pytest.mark.parametrize("neu", [False, True], ids=["bisher", "neu"])
 @pytest.mark.parametrize(
     ("art", "adresse", "kennung"),
     [("person", "work:ris_person_detail", "person_id"), ("gremium", "work:ris_organization_detail", "org_id")],
 )
 def test_detailseite_zurueckgenommen_410_ohne_inhalt(
-    org: Any, mitglied: Any, client_for: Any, daten: dict[str, Any], neu: bool, art: str, adresse: str, kennung: str
+    org: Any, mitglied: Any, client_for: Any, daten: dict[str, Any], art: str, adresse: str, kennung: str
 ) -> None:
-    org.work_new_design = neu
-    org.save(update_fields=["work_new_design"])
     client = client_for(mitglied.user)
 
     def aufruf(objekt_id: Any) -> Any:
@@ -273,12 +270,7 @@ def test_zurueckgenommen_einer_fremden_kommune_bleibt_404(
         assert antwort.status_code == 404
 
 
-@pytest.mark.parametrize("neu", [False, True], ids=["bisher", "neu"])
-def test_listenseiten_ohne_zurueckgenommene(
-    org: Any, mitglied: Any, client_for: Any, daten: dict[str, Any], neu: bool
-) -> None:
-    org.work_new_design = neu
-    org.save(update_fields=["work_new_design"])
+def test_listenseiten_ohne_zurueckgenommene(org: Any, mitglied: Any, client_for: Any, daten: dict[str, Any]) -> None:
     client = client_for(mitglied.user)
 
     def seite(name: str, **parameter: str) -> str:

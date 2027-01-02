@@ -394,3 +394,195 @@ Thread meldet das Umhängen (`apps/work/tests/test_e2e_vorbereitung.py`,
 `apps/work/ris/tests/test_neuveroeffentlichung.py`). Browsertest (`tests_e2e/test_e2e_vorbereitung.py`): Der
 umgehängte Beitrag erscheint mit Herkunft; verschweigt der Server die Herkunft oder nennt eine andere, erscheint er
 nicht.
+
+## Nachtrag 14.12.2026: Zusätzliche Hülle um die Schlüsselsicherung (Post-Quanten)
+
+**Kontext.** Issue #1940, Stufe 2 im Fahrplan des [Kryptokonzepts](../KRYPTOKONZEPT.md) (Abschnitt 9.4, #1924). Die
+Inhalte selbst sind mit Megolm symmetrisch verschlüsselt (AES-256, HMAC-SHA-256) und halten auch einem Quantenrechner
+stand. Zwei Stellen der Schicht hängen an Curve25519 und damit nicht:
+
+1. **Schlüsselsicherung** (`m.megolm_backup.v1.curve25519-aes-sha2`): Jede Megolm-Sitzung ist an den öffentlichen
+   Sicherungsschlüssel eingepackt, und der steht daneben auf dem Server. Die Sicherung liegt dauerhaft dort, also in
+   jeder Kopie der Datenbank und in jeder Sicherung des Betreibers. Wer eine Kopie hat (A1, A2), errechnet mit einem
+   Quantenrechner aus dem öffentlichen Schlüssel den privaten und liest alle gesicherten Inhalte.
+2. **Verteilung der Sitzungsschlüssel zwischen Geräten** (Olm): Diese Nachrichten liegen nur auf dem Server, bis das
+   Gerät sie abgeholt hat, und in den Sicherungen des Betreibers aus dieser Zeit. Was nach 30 Tagen noch wartet,
+   löscht der nächste Lauf des Zeitplans (Standard alle sechs Stunden; fällt er aus, entsprechend später).
+
+Der Tresor ist nicht betroffen (AES-256-GCM, Schlüssel aus 160 Bit Zufall). Die Bibliothek kennt noch kein
+Post-Quanten-Verfahren: Für Olm ist keines spezifiziert, und die Schlüsselsicherung der Matrix-Schnittstelle kennt nur
+das Verfahren mit Curve25519.
+
+**Optionen für die Schlüsselsicherung.**
+
+1. *Auf die Bibliothek warten.* Bis dahin wächst der Bestand, der später lesbar wird. Verworfen.
+2. *Eigenes Format statt des Pakets der Bibliothek:* Sitzungen exportieren und selbst verschlüsseln. Das ersetzt
+   Code der Bibliothek (Auswahl, Export und Import der Sitzungen, Merker „gesichert“) durch eigenen. Verworfen.
+3. *Zweite Hülle um das Paket der Bibliothek.* Die Bibliothek packt ein und aus wie bisher. Bevor ein Paket den
+   Browser verlässt, legt der Browser eine symmetrische Hülle darum; nach dem Abruf nimmt er sie wieder ab.
+
+**Entscheidung: Option 3.**
+
+- **Hülle:** AES-256-GCM aus WebCrypto, zufälliger 96-Bit-IV je Paket, Zusatzdaten
+  `mandari-e2e-sicherung|v1|<Organisation>|<Identität>|<Raum>|<Sitzung>`. Im Feld `session_data` steht dann
+  `{"huelle": "A256GCM", "v": 1, "iv": …, "ciphertext": …}` statt `{"ephemeral", "mac", "ciphertext"}`
+  (`frontend/e2e/huelle.ts`).
+- **Schlüssel der Hülle:** HKDF-SHA-256 aus der Wiederherstellungs-Passphrase, ohne Salz, mit
+  `info = mandari-e2e-sicherung-huelle|v1|<Organisation>|<Identität>`. Die Passphrase hat 160 Bit Zufall; der Zweck in
+  `info` trennt den Schlüssel von dem des Tresors. Gegen einen Quantenrechner bleiben davon rund 80 Bit (Suche nach
+  Grover), mehr als bei AES-128, das NIST als unterste Sicherheitsstufe gegen Quantenrechner führt.
+  - *Nicht aus dem privaten Sicherungsschlüssel abgeleitet:* Dessen öffentlicher Teil liegt auf dem Server. Ein
+    Quantenrechner errechnet daraus den privaten Schlüssel und damit alles, was aus ihm abgeleitet wäre.
+  - *Kein eigenes Zufallsgeheimnis im Tresor:* Es wäre nicht stärker als die Passphrase, die den Tresor verschließt,
+    bräuchte aber ein neues Format des Tresors und beim Umstellen zusätzlich das Passwort des Kontos.
+- **Auf dem Gerät** liegt der Schlüssel der Hülle neben dem Zufallswert für den Speicher der Bibliothek
+  (`localStorage`), also mit demselben Schutz wie die Sitzungsschlüssel selbst (A6).
+- **Verfahren der Sicherung:** `de.mandari.megolm_backup.v1.a256gcm.curve25519-aes-sha2`. Der Browser legt
+  Sicherungen nur noch so an, und eine solche Sicherung nimmt nur eingehüllte Sitzungen an. Das Verfahren ohne Hülle
+  nimmt `work.e2e_backup.create` weiter an: Es kommt nur noch von einer Seite, die über das Update hinweg offen war,
+  und die hat ihre Identität dann schon hochgeladen. Eine Ablehnung ließe die Einrichtung halb fertig zurück; so
+  entsteht eine Sicherung wie aus der Zeit davor, die der Browser nach dem Neuladen umstellt.
+- **Bestehende Sicherungen** stellt der Browser um, sobald er die Passphrase hat: bei der Wiederherstellung auf einem
+  neuen Gerät von selbst, auf einem schon eingerichteten Gerät nach einmaliger Eingabe auf der Seite
+  „Ende-zu-Ende-Verschlüsselung“. Er lädt die gesicherten Pakete, hüllt jedes ein (das Paket der Bibliothek bleibt,
+  wie es ist) und sendet sie zurück; der letzte Aufruf trägt `require_envelope`. Bis dahin gilt die Regel der
+  Matrix-Schnittstelle (der frühere erste Index gewinnt), bei gleichem Index ersetzt die eingehüllte Sitzung die ohne
+  Hülle, nie umgekehrt. Liegt keine Sitzung ohne Hülle mehr vor, stellt der Schlüsseldienst das Verfahren um. Ein
+  weiteres Gerät derselben Person, das den Schlüssel der Hülle noch nicht hat, sichert ab dann nichts mehr, bis die
+  Person die Passphrase auch dort eingibt; die Seite sagt das. Was es in der Zwischenzeit erzeugt, sichert das Gerät
+  mit dem Schlüssel, sobald es die Sitzung empfangen hat. Ohne Eingabe bleibt eine bestehende Sicherung nutzbar wie
+  bisher.
+- **Nur die eigene Sicherung:** Ein Gerät stellt nur die Sicherung um, deren Version seine Bibliothek nutzt. Nach
+  einem Neueinrichten auf einem anderen Gerät gehört sein Schlüssel der Hülle noch zur früheren Passphrase; was er
+  einhüllte, öffnete die neue nicht.
+- **Lesen:** erst die Hülle, dann das Paket der Bibliothek. Sitzungen ohne Hülle liest der Browser weiter.
+
+**Was der Schritt leistet.** Ab der Umstellung enthält keine Kopie der Datenbank mehr eine gesicherte Sitzung, die
+allein mit gebrochenem Curve25519 zu öffnen wäre: Es braucht zusätzlich die Passphrase. Vertraulichkeit hält, solange
+eine der beiden Schichten hält; an der Echtheit ändert sich nichts (die Sicherung bleibt nicht authentifiziert,
+Kommentare daraus tragen weiter „Echtheit nicht gesichert“).
+
+**Was er nicht leistet.**
+
+- *Rückwirkend:* Kopien aus der Zeit vor der Umstellung (etwa Sicherungen des Betreibers bis zum Ende ihrer
+  Aufbewahrung) enthalten die Pakete ohne Hülle.
+- *Frühere Sicherung nach einem Neueinrichten:* Sie bleibt bis zu 30 Tage liegen, wie sie war. Stammt sie aus der
+  Zeit vor der Hülle, lässt sie sich nicht mehr umstellen (Sitzungen nimmt nur die aktuelle Version an).
+- *Verteilung zwischen Geräten (Punkt 2 oben)* bleibt klassisch. Bewertet wurde eine eigene hybride Hülle um die
+  Nachrichten an Geräte: je Gerät ein Schlüsselpaar ML-KEM-768, vom Gerät signiert, und AES-256-GCM um das
+  Olm-Chiffrat. Anders als die Hülle der Sicherung wäre das ein eigenes Protokoll mit asymmetrischem Teil
+  (Veröffentlichen, Signieren und Wechseln der ML-KEM-Schlüssel), also die eigene Kryptografie, die dieses ADR
+  ausschließt. ML-KEM gibt es in WebCrypto noch nicht in allen Browsern (Stand 12/2026: in Chrome in Erprobung), es
+  käme also eine weitere Krypto-Bibliothek dazu. Die Angriffsfläche ist kleiner als bei der Sicherung: Nachrichten an
+  Geräte entfallen nach dem Abholen, die Verbindung zum Server handelt den Schlüssel schon hybrid aus (X25519MLKEM768),
+  es bleibt eine Kopie der Datenbank aus dem Zeitfenster der Zustellung. **Entschieden am 14.12.2026: kein
+  Eigenbau.** mandari entwirft hier kein eigenes Protokoll und übernimmt das Post-Quanten-Verfahren für Olm mit der
+  Bibliothek, sobald vodozemac oder die Matrix-Spezifikation eines bringt. Den Stand prüft der nächste Abgleich des
+  Kryptokonzepts (#1924).
+- *Signaturen* (Ed25519 der Geräte und Identitäten): erst mit einem Quantenrechner fälschbar und nicht rückwirkend
+  (Kryptokonzept 9.4, Stufe 3).
+
+**Rückschritt auf eine Version ohne Hülle.** Eingerichtete Geräte arbeiten weiter (ihre Sitzungen liegen lokal). Eine
+Wiederherstellung mit dem älteren Stand liest eingehüllte Sitzungen nicht; nach dem erneuten Update liest eine neue
+Wiederherstellung sie wieder. Sitzungen, die der ältere Stand ohne Hülle in eine umgestellte Sicherung schreibt, meldet
+die Statusabfrage (`sicherung_ungehuellt`), und das nächste Gerät, das diese Sicherung nutzt und den Schlüssel der
+Hülle hat, hüllt sie ein.
+
+**Prüfung.** `frontend/e2e/test/huelle.test.mjs` (Ableitung und Hülle gegen eine unabhängige Rechnung, falscher
+Schlüssel, andere Sitzung, verändertes Chiffrat), `apps/work/tests/test_befehle_e2e.py` (Annahmeregeln, Umstellung,
+Status, Sitzungen ohne Hülle nach einem Rückschritt), `tests_e2e/test_e2e_kommentare.py` (neue Sicherung mit Hülle;
+Umstellung einer früheren Sicherung auf beiden Wegen; ein neues Gerät liest den früheren Kommentar). Nicht durch einen
+Browsertest gedeckt sind zwei Tabs oder Geräte gleichzeitig, das Nachholen einer unterbrochenen Umstellung und das
+Einlesen der früheren Sicherung nach einem Neueinrichten.
+
+## Nachtrag 23.12.2026: Abgebrochene Einrichtung und frühere Sicherung
+
+**Kontext.** Issue #1943. Die Einrichtung legt auf dem Server nacheinander Gerät, Identität, Schlüsselsicherung und
+Tresor an. Brach sie dazwischen ab (Netz weg, Tab geschlossen), blieb ein halber Stand mit drei Folgen:
+
+1. Mit einer Identität ohne Tresor kam die Person nicht weiter: Ersetzen verlangt das Passwort des Kontos, die Seite
+   fragte aber nur im Zweig mit Tresor danach.
+2. Brach ein Neueinrichten nach dem Anlegen der neuen Sicherung ab, behielt der zweite Versuch als frühere Sicherung
+   die leere aus dem ersten und verwarf die mit den Sitzungen.
+3. Im selben Fall löschte der Zeitplan die bisherige Sicherung schon am Tag nach dem Abbruch: Er zählte die Frist ab
+   ihrem eigenen Alter, und das liegt fast immer über 30 Tagen.
+
+**Entscheidung.**
+
+- **Neu beginnen statt fortsetzen.** Ein abgebrochener Versuch wird ersetzt. Nach einem Fehler hat der Browser das
+  halbe Gerät samt seinen Schlüsseln schon verworfen; nach einem geschlossenen Tab liegt es noch im Browser, aber die
+  Person hat die Passphrase nie gesehen. Die Statusabfrage nennt `identitaet`; die Seite fragt bei Identität oder
+  Sicherung ohne Tresor nach dem Passwort. Die Regel „Ersetzen nur mit Passwort“ bleibt, wie sie ist.
+- **Abgebrochenes Neueinrichten erkennt der Server am Alter.** Der bisherige Tresor liegt dann noch da, gehört aber
+  zur ersetzten Identität. Die Einrichtung speichert den Tresor immer zuletzt; sind Identität oder aktuelle Sicherung
+  jünger als er, nennt die Statusabfrage `tresor_veraltet`. Für die Identität zählen Selbst- und
+  Nutzer-Signierschlüssel, weil sich der Hauptschlüssel auch mit jeder Signatur ändert. Damit das trägt, nimmt
+  `work.e2e_identity.upload` einen anderen Hauptschlüssel nur zusammen mit diesen beiden an; der bisherige hat sie
+  beglaubigt, sie gelten mit ihm ohnehin nicht mehr. Die Seite sagt dann, dass
+  sich gerade nicht wiederherstellen lässt, und führt zum Neueinrichten; ein Versuch mit der bisherigen Passphrase
+  bekommt dieselbe Auskunft statt „später erneut versuchen“. Ein eigenes Merkmal am Tresor wäre genauer, brauchte
+  aber eine Migration für einen Fall, den der nächste Versuch ohnehin beendet.
+- **Die Grenze ist der Tresor.** Bis er gespeichert ist, steht das neue Gerät im Browser an einem eigenen Platz („im
+  Aufbau“) und gilt nicht als eingerichtet. Ein schon eingerichtetes Gerät dieses Browsers bleibt bis dahin, wie es
+  ist, und weicht erst dem fertigen: Ein Versuch, der scheitert (falsches Passwort, Formular eines älteren Tabs),
+  kostet es nicht. Ein zurückgebliebenes Gerät im Aufbau entfernt der nächste Versuch. Scheitert das Entfernen (keine
+  Antwort, Dienst gestört, Anfrage abgelehnt), bleibt die Kennung gemerkt, und ein neuer Versuch beginnt erst, wenn
+  das Gerät entfernt ist; nur ein Gerät, das der Server nicht kennt, gilt als entfernt. Ab dem gespeicherten Tresor
+  gilt die Einrichtung, und die Seite zeigt die Passphrase auch dann, wenn danach noch ein Schritt scheitert oder nur
+  die Antwort auf das Speichern verloren ging (der Browser fragt dann nach, ob genau sein Tresor dort liegt, mehrmals
+  mit Pausen). Sonst läge ein Tresor auf dem Server, dessen Passphrase niemand kennt. Lässt es sich nicht klären,
+  verwirft der Browser nichts: Gerät, Passphrase und Tresor bleiben in der offenen Seite, und „Erneut versuchen“
+  fragt wieder nach und speichert nur, wenn der Tresor sicher fehlt.
+- **Ein Tab richtet ein.** Einrichten und Wiederherstellen laufen je Browser nur in einem Tab (Web Locks); ein
+  zweiter bekommt das gesagt. Er räumte sonst das Gerät weg, das der erste gerade aufbaut. Einträge im Browser
+  löscht und überschreibt ein Tab nur, solange sie noch sein Gerät nennen. Ob das Passwort nötig ist, entscheidet
+  der Stand zum Zeitpunkt des Versuchs, nicht der der Seite; nennt der Schlüsseldienst nach einem Fehlversuch
+  keinen Stand, fragt die Seite vorsorglich danach.
+- **Frühere Sicherung ist die neueste Version mit Sitzungen, früherer Tresor der, dessen Passphrase sie öffnet.**
+  Prüfen kann der Server das nicht, er kennt keine Schlüssel. Er hält es über die Reihenfolge fest:
+  `sicherung_anlegen` behält die neueste Version mit Sitzungen und vergisst einen früheren Tresor, dessen Sicherung
+  dabei entfällt; `tresor_speichern` macht den bisherigen Tresor nur dann zum früheren, wenn es eine frühere
+  Sicherung gibt und noch keiner gemerkt ist. Eine Einrichtung, die nichts gesichert hat, verdrängt so weder die
+  Sicherung davor noch deren Tresor, und deren Frist läuft weiter.
+- **Frist nach einem Abbruch:** 30 Tage ab dem abgebrochenen Versuch (Anlage der aktuellen Sicherung). Solange kann
+  die Person das Neueinrichten wiederholen und die bisherige Sicherung danach mit der früheren Passphrase einlesen.
+  War schon ein früherer Tresor gemerkt, gilt dessen Frist weiter: Sie ist der Person zugesagt und steht auf der
+  Seite.
+- **Eine Reihenfolge der Sperren.** Anlegen, Verwerfen und der Zeitplan sperren zuerst die Mitgliedschaft, dann
+  Sicherungen und Tresor. Der Zeitplan sperrte bisher den Tresor zuerst; seit das Anlegen einer Sicherung auch den
+  Tresor schreibt, hätten sich beide verklemmen können.
+- **Hinweis beim Schreiben.** Ein Gerät, das nichts sichert, weil ein anderes die Sicherung auf die Hülle umgestellt
+  hat, sagt das einmal je Tab nach dem Verschlüsseln eines Kommentars, mit der Seite als Ziel.
+
+**Grenzen.**
+
+- Wer sein Konto ohne Passwort führt, kann einen halben Stand so wenig ersetzen wie eine verlorene Passphrase.
+- Schließt die Person den Tab, während der Tresor gespeichert wird oder solange der Abschluss offen ist, kann er auf
+  dem Server liegen, ohne dass sie die Passphrase gesehen hat: Sie steht nur in der offenen Seite. Die Seite bietet
+  dann „Passphrase verloren?“ an.
+- Ohne Web Locks (sehr alte Browser) können zwei Tabs gleichzeitig einrichten; der spätere räumt dann das Gerät des
+  früheren weg.
+- Bleibt das bisherige Gerät des Browsers nach dem Abschluss auf dem Server stehen (keine Antwort beim Entfernen),
+  steht es weiter unter „Ihre Geräte“ und lässt sich dort entfernen.
+- Der neue Versuch nach einem Abbruch legt eine neue Identität an. Wer die Person schon bestätigt hatte, bestätigt
+  sie neu.
+- Ein schon eingerichtetes Gerät derselben Person erfährt von einem abgebrochenen Neueinrichten nichts. Es gehört
+  danach zur früheren Einrichtung, wie nach jedem Neueinrichten auf einem anderen Gerät.
+- Sitzungen, die nur das halbe Gerät eines abgebrochenen Versuchs erhalten hat, gehen mit ihm verloren (es hat nie
+  gesichert). Die Geräte der anderen Mitglieder und die eigene Sicherung betrifft das nicht.
+- Das Verfahren ohne Hülle nimmt `work.e2e_backup.create` weiter an. Ablehnen lässt es sich frühestens eine Version
+  nach der Hülle, wenn keine Seite mit älterem Stand mehr offen sein kann.
+
+**Prüfung.** `apps/work/tests/test_befehle_e2e.py` (jeder Abbruchpunkt der ersten Einrichtung, zweiter Versuch des
+Neueinrichtens, früherer Tresor über mehrere Neueinrichtungen, Zeitplan nach einem Abbruch mit und ohne früheren
+Tresor, `tresor_veraltet` nach Abbruch und nach einer bloßen Signatur, anderer Hauptschlüssel ohne die beiden
+abgeleiteten Schlüssel),
+`tests_e2e/test_e2e_kommentare.py` (Abbruch durch Fehler und durch geschlossenen Tab mit Neuladen, zweimal Enter im
+Passwortfeld, Passphrase trotz Fehler nach dem Tresor und trotz verlorener Antwort, Umstellen mit zwei Tabs und zwei
+Geräten gleichzeitig, Einlesen der früheren Sicherung nach abgebrochenem Neueinrichten samt Auskunft der Seite im
+halben Stand, Hinweis beim Schreiben genau einmal und nur auf dem Gerät, das nicht sichert, halbes Gerät, das der
+Server beim Verwerfen nicht entfernen konnte oder dessen Entfernen er ablehnt, älterer Tab mit falschem Passwort
+neben einem eingerichteten Gerät, zwei Tabs gleichzeitig, ungeklärter Tresor mit verlorener Antwort und mit nie
+angekommenem Speichern, Passwortfrage ohne Stand). Ohne Test bleibt die Reihenfolge der Sperren (die Testdatenbank
+kennt keine Zeilensperren). Von den Lücken aus dem Nachtrag vom 14.12.2026 bleibt das Nachholen einer
+unterbrochenen Umstellung ohne Browsertest.

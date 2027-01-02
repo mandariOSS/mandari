@@ -332,7 +332,7 @@ def umfrage_link_widerrufen(kontext: Kontext) -> HandlerResult:
 # =============================================================================
 
 
-@befehl(GERAET_ANLEGEN, recht=SEHEN, nur_person=GERAET_NUR_PERSON)
+@befehl(GERAET_ANLEGEN, recht=SEHEN, nur_person=GERAET_NUR_PERSON, bestaetigung=True)
 def geraet_anlegen(kontext: Kontext) -> HandlerResult:
     """
     Zugang für ein Kalenderprogramm anlegen. Das Passwort ist signiert und wird nicht gespeichert; die Seite zeigt es

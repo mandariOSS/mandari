@@ -223,11 +223,9 @@ def test_deaktivierter_zugang(
 # =============================================================================
 
 
-@pytest.mark.parametrize("neu", [False, True])
 def test_seite_zuweisen_und_aufheben(
-    tenant: SessionTenant, rollen: dict[str, SessionRole], bauamt: SessionOrganization, neu: bool
+    tenant: SessionTenant, rollen: dict[str, SessionRole], bauamt: SessionOrganization
 ) -> None:
-    SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=neu)
     admin, ziel = _konto(tenant, rollen["admin"]), _konto(tenant, rollen["viewer"])
     client = Client()
     client.force_login(admin.user)
@@ -255,9 +253,8 @@ def test_seite_zuweisen_und_aufheben(
     assert zuweisung.revoked_at is not None
 
 
-@pytest.mark.parametrize("neu", [False, True])
-def test_seite_ohne_schalter_nur_hinweis(tenant: SessionTenant, rollen: dict[str, SessionRole], neu: bool) -> None:
-    SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=neu, scoped_permissions_enabled=False)
+def test_seite_ohne_schalter_nur_hinweis(tenant: SessionTenant, rollen: dict[str, SessionRole]) -> None:
+    SessionTenant.objects.filter(pk=tenant.pk).update(scoped_permissions_enabled=False)
     admin, ziel = _konto(tenant, rollen["admin"]), _konto(tenant)
     client = Client()
     client.force_login(admin.user)

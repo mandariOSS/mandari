@@ -14,31 +14,29 @@ from django.http import JsonResponse
 from django.shortcuts import redirect
 from django.views.generic import TemplateView
 
-from apps.accounts import security_notifications
+from apps.accounts import bestaetigung, security_notifications, webauthn_service
 from apps.accounts.services import PasswordService, SessionService, TwoFactorService
 from apps.accounts.two_factor_policy import two_factor_required
 from apps.common.mixins import WorkViewMixin
 from apps.common.tokens import new_token
 from apps.work.befehle import _dienste, ausfuehren, formulare, profil
-from apps.work.rahmen import NeueVorlageMixin
 
 from .. import selectors, services
+from ..mandate import eigene_mandate
 
 # Neue Feed-URL bis zur nächsten Anzeige der Profilseite (Post/Redirect/Get), danach verworfen
 SESSION_KEY_NEW_FEED_URL = "calendar_feed_url_once"
 
 
-class ProfileView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class ProfileView(WorkViewMixin, TemplateView):
     """User profile within organization context."""
 
-    template_name = "work/profile/index.html"
-    neue_vorlage = "work/profile/neu/profil.html"
+    template_name = "work/profile/neu/profil.html"
     permission_required = "dashboard.view"
     guest_allowed = True  # Konto-Verwaltung auch für Gäste
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = None
 
         user = self.request.user
         is_2fa = TwoFactorService().is_2fa_enabled(user)
@@ -56,6 +54,7 @@ class ProfileView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         # deshalb genau einmal – auf der Seite direkt nach dem Erzeugen
         context["calendar_feed"] = selectors.calendar_feed(user)
         context["calendar_feed_url"] = self.request.session.pop(SESSION_KEY_NEW_FEED_URL, None)
+        context["eigene_mandate"] = eigene_mandate(user)["mandates"]
         return context
 
     def post(self, request, *args, **kwargs):
@@ -100,20 +99,20 @@ class ProfileView(NeueVorlageMixin, WorkViewMixin, TemplateView):
             messages.error(request, ergebnis.meldung)
 
 
-class SecurityView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class SecurityView(WorkViewMixin, TemplateView):
     """Security settings within organization context."""
 
-    template_name = "work/profile/security.html"
-    neue_vorlage = "work/profile/neu/sicherheit.html"
+    template_name = "work/profile/neu/sicherheit.html"
     permission_required = "dashboard.view"
     guest_allowed = True  # Konto-Sicherheit auch für Gäste
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = None
 
         user = self.request.user
         context["is_2fa_enabled"] = TwoFactorService().is_2fa_enabled(user)
+        # Passkey oder Sicherheitsschlüssel ohne Authenticator-App (#1923): Die Anmeldung verlangt ihn schon
+        context["hat_schluessel"] = webauthn_service.has_credentials(user)
         context["two_factor_required"] = two_factor_required(user)
 
         sessions = SessionService.get_user_sessions(user)
@@ -178,6 +177,8 @@ class SecurityView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         if tfa_service.is_2fa_enabled(user):
             messages.warning(request, "2FA ist bereits aktiviert.")
             return self._redirect()
+        # Wer nur die offene Sitzung hat, soll keinen eigenen Faktor am Konto einrichten (#1885)
+        bestaetigung.fuer_neuen_faktor(request)
 
         setup_data = tfa_service.setup_2fa(user)
 

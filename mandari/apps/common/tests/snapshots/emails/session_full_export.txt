@@ -1,0 +1,15 @@
+# Gesamtexport angestoßen
+
+Stadt Musterstadt
+
+Guten Tag,
+
+KD-1001 (Kundenkonto) hat am 14.09.2026 um 18:30 Uhr einen Export aller Daten des Sitzungsdienstes angestoßen. Er enthält auch Nichtöffentliches und personenbezogene Daten.
+
+Sie erhalten diese Nachricht, weil Sie den Sitzungsdienst administrieren. Wissen Sie von dem Export, müssen Sie nichts tun. Andernfalls sprechen Sie die Person bitte an; das Paket lässt sich vor dem Herunterladen löschen.
+
+[Exporte ansehen](https://mandari.example/session/musterstadt/settings/gesamtexport/)
+
+Diese E-Mail wurde automatisch im Auftrag von Stadt Musterstadt über mandari versendet.
+
+mandari — Open Source unter AGPL-3.0-or-later, © Sven Konopka · [Datenschutz](https://mandari.de/datenschutz/) · [Impressum](https://mandari.de/impressum/)

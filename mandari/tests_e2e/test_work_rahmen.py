@@ -1,12 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Neuer Rahmen von Work im Browser (Issue #852), eingeschaltet je Organisation.
+Rahmen von Work im Browser (Issue #852).
 
 Geprüft: Bereiche, Reiter und Brotkrumen auf den Kernseiten ohne schwere axe-Befunde und ohne Fehler im Browser,
 Strg+K setzt den Fokus in die Suche, Raum-Dialog und Blatt „Mehr“ schließen mit Escape und geben den Fokus an den
 auslösenden Knopf zurück, die schmale Leiste bleibt bedienbar, der Inhalt nutzt breite Bildschirme (ab 1.440 px
-rechts höchstens ein Viertel frei, #841) und läuft am Handy nicht seitlich über. Ohne Schalter bleibt der bisherige
-Rahmen. Screenshots hell und dunkel landen als CI-Artefakt.
+rechts höchstens ein Viertel frei, #841) und läuft am Handy nicht seitlich über. Screenshots hell und dunkel landen als CI-Artefakt.
 """
 
 from __future__ import annotations
@@ -33,14 +32,6 @@ SEITEN = ("", "meetings/", "faction/", "ris/", "ris/search/", "documents/", "tas
 FOKUS_RUECKGABE_MS = 2000
 
 
-@pytest.fixture
-def neu(admin: Any) -> Any:
-    organisation = admin.organization
-    organisation.work_new_design = True
-    organisation.save(update_fields=["work_new_design"])
-    return admin
-
-
 def _axe_rahmen(page: Any) -> AxeResult:
     """axe-core nur auf dem Rahmen: Der Inhalt der Seiten gehört zu ihren eigenen Issues (#851 ff.)."""
     axe_einspielen(page)
@@ -65,13 +56,13 @@ class TestNeuerRahmen:
         page: Any,
         goto: Any,
         login: Any,
-        neu: Any,
+        admin: Any,
         screenshot: Any,
         dark_mode: Any,
         problems: BrowserProblems,
     ) -> None:
-        login(neu.user.email, PASSWORD)
-        slug = neu.organization.slug
+        login(admin.user.email, PASSWORD)
+        slug = admin.organization.slug
         for pfad in SEITEN:
             goto(f"/work/{slug}/{pfad}")
             expect(page.locator('html[data-rahmen="neu"]')).to_have_count(1)
@@ -86,10 +77,10 @@ class TestNeuerRahmen:
         problems.assert_clean("Kernseiten im neuen Rahmen")
 
     def test_suche_mit_strg_k_und_raum_dialog(
-        self, page: Any, goto: Any, login: Any, neu: Any, problems: BrowserProblems
+        self, page: Any, goto: Any, login: Any, admin: Any, problems: BrowserProblems
     ) -> None:
-        login(neu.user.email, PASSWORD)
-        goto(f"/work/{neu.organization.slug}/documents/")
+        login(admin.user.email, PASSWORD)
+        goto(f"/work/{admin.organization.slug}/documents/")
         page.locator("body").click(position={"x": 600, "y": 500})
         page.keyboard.press("Control+k")
         assert _fokus(page) == "kopf-suche"
@@ -97,7 +88,7 @@ class TestNeuerRahmen:
         knopf = page.locator("#work-navigation button[aria-controls=raum-dialog]")
         knopf.click()
         expect(page.locator("#raum-dialog")).to_be_visible()
-        expect(page.locator('#raum-dialog a[aria-current="true"]')).to_contain_text(neu.organization.name)
+        expect(page.locator('#raum-dialog a[aria-current="true"]')).to_contain_text(admin.organization.name)
         page.keyboard.press("Escape")
         expect(page.locator("#raum-dialog")).to_be_hidden()
         # Der Fokus kehrt nach dem Schließen asynchron zurück ($nextTick bzw. Rückgabe der Fokusfalle, je ein
@@ -105,24 +96,26 @@ class TestNeuerRahmen:
         expect(knopf).to_be_focused(timeout=FOKUS_RUECKGABE_MS)
         problems.assert_clean("Suche und Raum-Dialog")
 
-    def test_schmale_leiste(self, page: Any, goto: Any, login: Any, neu: Any, screenshot: Any) -> None:
-        login(neu.user.email, PASSWORD)
-        goto(f"/work/{neu.organization.slug}/ris/")
+    def test_schmale_leiste(self, page: Any, goto: Any, login: Any, admin: Any, screenshot: Any) -> None:
+        login(admin.user.email, PASSWORD)
+        goto(f"/work/{admin.organization.slug}/ris/")
         page.locator("button[aria-controls=work-navigation]").click()
         expect(page.locator('html[data-leiste="schmal"]')).to_have_count(1)
         breite = page.evaluate("() => document.getElementById('work-navigation').getBoundingClientRect().width")
         assert breite == 64
         screenshot("work-rahmen-schmal")
-        # Die Wahl bleibt beim nächsten Aufruf erhalten (gleicher Schlüssel wie im bisherigen Rahmen)
-        goto(f"/work/{neu.organization.slug}/")
+        # Die Wahl bleibt beim nächsten Aufruf erhalten
+        goto(f"/work/{admin.organization.slug}/")
         expect(page.locator('html[data-leiste="schmal"]')).to_have_count(1)
 
     @pytest.mark.parametrize("breite", [1280, 1440, 1920, 2560])
-    def test_breite_bildschirme(self, page: Any, goto: Any, login: Any, neu: Any, screenshot: Any, breite: int) -> None:
-        login(neu.user.email, PASSWORD)
+    def test_breite_bildschirme(
+        self, page: Any, goto: Any, login: Any, admin: Any, screenshot: Any, breite: int
+    ) -> None:
+        login(admin.user.email, PASSWORD)
         page.set_viewport_size({"width": breite, "height": 900})
         for pfad in ("faction/", "ris/papers/", "team/"):
-            goto(f"/work/{neu.organization.slug}/{pfad}")
+            goto(f"/work/{admin.organization.slug}/{pfad}")
             messung = page.evaluate(MESSUNG)
             assert messung["scroll"] <= breite, (pfad, messung)
             if breite >= 1440:
@@ -131,11 +124,11 @@ class TestNeuerRahmen:
         screenshot(f"work-rahmen-team-{breite}")
 
     def test_handy_leiste_unten_und_blatt_mehr(
-        self, page: Any, goto: Any, login: Any, neu: Any, screenshot: Any, problems: BrowserProblems
+        self, page: Any, goto: Any, login: Any, admin: Any, screenshot: Any, problems: BrowserProblems
     ) -> None:
         page.set_viewport_size({"width": 390, "height": 844})
-        login(neu.user.email, PASSWORD)
-        goto(f"/work/{neu.organization.slug}/faction/")
+        login(admin.user.email, PASSWORD)
+        goto(f"/work/{admin.organization.slug}/faction/")
         leiste = page.get_by_role("navigation", name="Hauptbereiche")
         expect(leiste).to_be_visible()
         # Interne Sitzungen als eigener Eintrag „Intern“ in der Leiste unten (Entscheidung vom 06.10.2026)
@@ -158,8 +151,14 @@ class TestNeuerRahmen:
         problems.assert_clean("Leiste unten und Blatt Mehr")
 
 
-def test_ohne_schalter_bleibt_der_bisherige_rahmen(page: Any, goto: Any, login: Any, admin: Any) -> None:
+def test_gedruckt_wird_immer_hell(page: Any, goto: Any, login: Any, admin: Any, dark_mode: Any) -> None:
+    """Issue #1967: Im dunklen Design druckt der Browser hell; danach ist die Ansicht wieder dunkel."""
     login(admin.user.email, PASSWORD)
     goto(f"/work/{admin.organization.slug}/")
-    expect(page.locator("aside.work-sidebar")).to_have_count(1)
-    expect(page.locator('html[data-rahmen="neu"]')).to_have_count(0)
+    dark_mode(True)
+    dunkel = "() => document.documentElement.classList.contains('dark')"
+    page.wait_for_function(dunkel)
+    page.evaluate("() => window.dispatchEvent(new Event('beforeprint'))")
+    assert page.evaluate(dunkel) is False
+    page.evaluate("() => window.dispatchEvent(new Event('afterprint'))")
+    assert page.evaluate(dunkel) is True

@@ -94,7 +94,9 @@ def scraper_run_findings(source) -> dict:
     """
     leer = {"is_scraper": False, "status": "ok", "reasons": [], "parse_quota": None, "entities_stored": None, "at": ""}
     sync_config = source.sync_config if isinstance(source.sync_config, dict) else {}
-    if not str(sync_config.get("source_type") or "").startswith("scraper:"):
+    # Mit eigenem Abholweg läuft kein Scraper mehr, sein letzter Lauf sagt nichts über heute
+    eigener_abholweg = str(sync_config.get("fetch_via") or "").strip()
+    if not str(sync_config.get("source_type") or "").startswith("scraper:") or eigener_abholweg:
         return leer
     befund = dict(leer, is_scraper=True)
     last_run = (sync_config.get("scraper_state") or {}).get("last_run") or {}

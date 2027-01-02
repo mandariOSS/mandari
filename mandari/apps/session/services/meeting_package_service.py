@@ -205,7 +205,7 @@ def blocked_packages(packages: Iterable[Package]) -> set[Any]:
     Fertige Fassungen, die nicht mehr ausgeliefert werden dürfen (Primärschlüssel).
 
     Gesperrt ist eine Fassung, wenn ein enthaltener TOP, eine Vorlage oder Anlage gelöscht
-    wurde; die öffentliche Fassung außerdem, wenn die Sitzung, ein enthaltener TOP, eine
+    wurde oder inzwischen vertraulich ist (Issue #774); die öffentliche Fassung außerdem, wenn die Sitzung, ein enthaltener TOP, eine
     Vorlage oder Anlage inzwischen nichtöffentlich ist oder wenn sie mit einem älteren Aufbau
     entstand (``PUBLIC_MIN_FORMAT``). Geprüft wird mit denselben Regeln
     wie beim Erzeugen (``file_service.file_visible``) – in drei Abfragen für alle Fassungen.
@@ -222,17 +222,25 @@ def blocked_packages(packages: Iterable[Package]) -> set[Any]:
         paper_ids.update(contents.get("papers", []))
         file_ids.update(contents.get("files", []))
 
+    # Nur, was heute noch allgemein in eine Fassung darf: Vertrauliches fehlt hier wie Gelöschtes
     items = {
         str(pk): public
-        for pk, public in SessionAgendaItem.objects.filter(pk__in=item_ids).values_list("pk", "is_public")
+        for pk, public in SessionAgendaItem.objects.filter(pk__in=item_ids, is_confidential=False).values_list(
+            "pk", "is_public"
+        )
     }
     papers = {
-        str(pk): public for pk, public in SessionPaper.objects.filter(pk__in=paper_ids).values_list("pk", "is_public")
+        str(pk): public
+        for pk, public in SessionPaper.objects.filter(pk__in=paper_ids, is_confidential=False).values_list(
+            "pk", "is_public"
+        )
     }
     public_permissions = VARIANT_PERMISSIONS[PUBLIC]
     files = {
         str(f.pk): file_service.file_visible(public_permissions, f)
-        for f in SessionFile.objects.filter(pk__in=file_ids).select_related("paper", "agenda_item__meeting", "meeting")
+        for f in SessionFile.objects.filter(pk__in=file_ids, is_confidential=False).select_related(
+            "paper", "agenda_item__meeting", "meeting"
+        )
     }
 
     blocked: set[Any] = set()
@@ -357,7 +365,7 @@ def _build(package: Package) -> bool:
     names = [str(package.pdf_file.name), str(package.zip_file.name)]
     updated = Package.objects.filter(pk=package.pk, status=Package.STATUS_BUILDING).update(
         status=Package.STATUS_READY,
-        fingerprint=plan.fingerprint(),
+        fingerprint=plan.fingerprint(unfertig=result.retry),
         contents=plan.contents(),
         content_as_of=as_of,
         # Mit den Datenschlüsseln der beiden Dateien (verschlüsselt abgelegt, Issue #1695)

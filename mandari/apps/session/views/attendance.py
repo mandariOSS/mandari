@@ -13,7 +13,7 @@ from typing import Any
 
 from django import forms
 from django.contrib import messages
-from django.http import Http404
+from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.views import View
 
@@ -21,8 +21,8 @@ from apps.common.params import uuid_param
 
 from ..befehle import ausfuehren, ladung
 from ..models import SessionAttendance, SessionAttendanceDisruption, SessionMeeting, SessionPerson
-from ..permissions import SessionViewMixin
-from ..services import participation_service, protocol_lock
+from ..permissions import AM_OBJEKT, SessionViewMixin
+from ..services import anwesenheitsliste, participation_service, protocol_lock
 from ..visibility import meeting_q
 
 #: Meldung, wenn in einer Präsenzsitzung jemand zugeschaltet werden soll (Issue #139)
@@ -60,7 +60,7 @@ class SessionAttendanceForm(forms.ModelForm):
 def _get_meeting(view, meeting_id):
     qs = SessionMeeting.objects.filter(tenant=view.session_tenant)
     qs = qs.visible_to(view.session_permissions)
-    return get_object_or_404(qs, pk=meeting_id)
+    return view.bezug(get_object_or_404(qs, pk=meeting_id))
 
 
 def _meeting_redirect(view, meeting):
@@ -79,10 +79,26 @@ def _locked(view, meeting):
     return _done(view, meeting)
 
 
+class AttendanceListPdfView(SessionViewMixin, View):
+    """Anwesenheits- und Unterschriftenliste zum Ausdrucken (Issue #1902)."""
+
+    permission_required = "manage_attendance"
+    im_bereich = AM_OBJEKT
+    http_method_names = ["get"]
+
+    def get(self, request: HttpRequest, tenant_slug: str, meeting_id: Any) -> HttpResponse:
+        antwort = HttpResponse(
+            anwesenheitsliste.als_pdf(_get_meeting(self, meeting_id)), content_type="application/pdf"
+        )
+        antwort["Content-Disposition"] = 'inline; filename="anwesenheitsliste.pdf"'
+        return antwort
+
+
 class AttendanceGenerateView(SessionViewMixin, View):
     """Anwesenheitsliste aus der aktuellen Gremienbesetzung vorbefüllen."""
 
     permission_required = "manage_attendance"
+    im_bereich = AM_OBJEKT
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug, meeting_id):
@@ -116,6 +132,7 @@ class AttendanceAddView(SessionViewMixin, View):
     """Gast/Verwaltungsvertreter manuell zur Anwesenheitsliste ergänzen."""
 
     permission_required = "manage_attendance"
+    im_bereich = AM_OBJEKT
     http_method_names = ["post"]
 
     VALID_ROLES = {choice[0] for choice in SessionAttendance._meta.get_field("role").choices}
@@ -156,6 +173,7 @@ class AttendanceDeleteView(SessionViewMixin, View):
     """Anwesenheitszeile entfernen (z. B. versehentlich ergänzter Gast)."""
 
     permission_required = "manage_attendance"
+    im_bereich = AM_OBJEKT
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug, attendance_id):
@@ -167,7 +185,7 @@ class AttendanceDeleteView(SessionViewMixin, View):
             pk=attendance_id,
             meeting__tenant=self.session_tenant,
         )
-        meeting = attendance.meeting
+        meeting = self.bezug(attendance.meeting)
         gesperrt = _locked(self, meeting)
         if gesperrt:
             return gesperrt
@@ -241,6 +259,7 @@ class AttendanceDisruptionAddView(SessionViewMixin, View):
     """
 
     permission_required = "manage_attendance"
+    im_bereich = AM_OBJEKT
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug, meeting_id):
@@ -283,6 +302,7 @@ class AttendanceDisruptionUpdateView(SessionViewMixin, View):
     """Störung beenden („jetzt“ oder mit Uhrzeit), korrigieren oder entfernen (Issue #139)."""
 
     permission_required = "manage_attendance"
+    im_bereich = AM_OBJEKT
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug, disruption_id):
@@ -293,7 +313,7 @@ class AttendanceDisruptionUpdateView(SessionViewMixin, View):
             pk=disruption_id,
             attendance__meeting__tenant=self.session_tenant,
         )
-        meeting = disruption.attendance.meeting
+        meeting = self.bezug(disruption.attendance.meeting)
         gesperrt = _locked(self, meeting)
         if gesperrt:
             return gesperrt

@@ -26,6 +26,11 @@
         "never"
       ]
     },
+    "push_enabled": {
+      "title": "Push",
+      "description": "Benachrichtigungen als Push-Mitteilung auf den eingerichteten Geräten.",
+      "type": "boolean"
+    },
     "quiet_hours_enabled": {
       "title": "Ruhezeiten",
       "description": "In der Ruhezeit kommen keine Benachrichtigungen.",
@@ -45,7 +50,7 @@
     },
     "types": {
       "title": "Arten",
-      "description": "Je Art der Benachrichtigung, ob sie in Work (in_app) und per E-Mail (email) kommt.",
+      "description": "Je Art der Benachrichtigung, ob sie in Work (in_app), per E-Mail (email) und als Push-Mitteilung (push) kommt.",
       "type": "object",
       "maxProperties": 100,
       "propertyNames": {
@@ -62,6 +67,10 @@
           },
           "email": {
             "description": "Per E-Mail benachrichtigen.",
+            "type": "boolean"
+          },
+          "push": {
+            "description": "Als Push-Mitteilung benachrichtigen.",
             "type": "boolean"
           }
         }

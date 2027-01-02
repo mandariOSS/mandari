@@ -208,6 +208,25 @@ def test_rueckstau_der_zustellung_ausser_pausiert(monkeypatch: pytest.MonkeyPatc
 
 
 @pytest.mark.django_db
+def test_rueckstau_mit_eigener_grenze_je_abonnement(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``max_lag`` gilt nur für sein Abonnement: Andere scheitern weiter ab ``MAX_EVENT_LAG`` (Issue #1983)."""
+    from apps.events import metrics
+
+    lags = [
+        metrics.SubscriptionLag("vektorindex", "aktiv", 1, 3600.0, 7200.0),
+        metrics.SubscriptionLag("a", "aktiv", 1, 10.0),
+    ]
+    monkeypatch.setattr(metrics, "subscription_lags", lambda: lags)
+    ergebnis = status.check_backlog()
+    assert ergebnis.ok
+    assert "Zustellung 3600 s" in ergebnis.detail
+    lags[1] = metrics.SubscriptionLag("a", "aktiv", 1, status.MAX_EVENT_LAG + 1)
+    assert not status.check_backlog().ok
+    lags[:] = [metrics.SubscriptionLag("vektorindex", "aktiv", 1, 7201.0, 7200.0)]
+    assert not status.check_backlog().ok
+
+
+@pytest.mark.django_db
 def test_rueckstau_des_sequenzierers(monkeypatch: pytest.MonkeyPatch) -> None:
     from apps.events import metrics
 

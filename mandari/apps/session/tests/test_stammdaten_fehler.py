@@ -561,7 +561,7 @@ class TestRollenUndEinstellungen:
         _rolle(tenant, "Datenschutz", "view_audit_log")
         response = admin.post(
             _url(tenant, "/settings/roles/save/"),
-            {"role_id": str(rolle.pk), "name": "Datenschutz", "can_manage_allowances": "1"},
+            {"role_id": str(rolle.pk), "matrix": "1", "name": "Datenschutz", "rechte": "sitzungsgeld.erfassen"},
         )
         assert response.status_code == 302
         assert any("existiert bereits" in m for m in _meldungen(response))
@@ -605,7 +605,6 @@ class TestRollenUndEinstellungen:
         seite = client.get(_url(tenant, "/dashboard/")).content.decode()
         assert _url(tenant, "/organizations/") not in seite
         assert _url(tenant, "/persons/") not in seite
-        assert ">Sitzungsdienst<" not in seite
         assert _url(tenant, "/audit/") in seite
 
     def test_einladung_annehmen_ohne_zweites_konto(self, client: Client, tenant: SessionTenant) -> None:

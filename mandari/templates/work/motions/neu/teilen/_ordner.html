@@ -18,7 +18,7 @@ Kontext: siehe ablage.ordner_freigaben und FolderShareDialogView.angaben, dazu m
         {% endfor %}
         {% for gast in geerbt %}
         <li class="flex items-center justify-between gap-3 py-2">
-            <p class="text-sm text-gray-900 dark:text-white">{{ gast.name }} <span class="ml-1 rounded-sm bg-band-grau px-1.5 py-0.5 text-[0.75rem] font-medium text-gray-700 dark:text-gray-300">Gast</span></p>
+            <p class="text-sm text-gray-900 dark:text-white">{{ gast.name }} <span class="ml-1 rounded-sm bg-muted px-1.5 py-0.5 text-[0.75rem] font-medium text-gray-700 dark:text-gray-300">Gast</span></p>
             <span class="text-[0.8125rem] text-gray-600 dark:text-gray-400">{{ gast.stufe }} über Ordner „{{ gast.ordner }}“</span>
         </li>
         {% endfor %}

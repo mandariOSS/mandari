@@ -1,9 +1,9 @@
 {% extends "work/base_work.html" %}
 {% load member_tags zeitangaben %}
 {% comment %}
-Papierkorb im neuen Erscheinungsbild (Issue #951): gelöschte Dokumente als Liste mit Linien, je Eintrag
+Papierkorb (Issue #951): gelöschte Dokumente als Liste mit Linien, je Eintrag
 „Wiederherstellen“ und, wo erlaubt, „Endgültig löschen“; „Papierkorb leeren“ als Hauptaktion. Aktionen, Rückfragen
-und Rechte wie bisher (work/motions/trash.html, data-post mit data-confirm-*). Mehrfachauswahl wie in einem
+und Rechte wie bisher (data-post mit data-confirm-*). Mehrfachauswahl wie in einem
 Cloud-Speicher (Issue #1820): alle auswählen, Auswahl wiederherstellen oder endgültig löschen (Alpine
 papierkorbAuswahl, TrashSelectionView), dazu der Ordner, in dem das Dokument lag. Mit Frist der Organisation (Issue
 #1820) je Dokument das Datum der endgültigen Löschung (motion.loeschung_am). Echtzeit (Issue #1821): Kopfband
@@ -12,7 +12,6 @@ hält den Austausch an (ungespeichertes Formular). Kontext: MotionTrashView.
 {% endcomment %}
 
 {% block page_title %}Papierkorb{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Papierkorb" dicht id="papierkorb-kopf"
@@ -33,7 +32,7 @@ hält den Austausch an (ungespeichertes Formular). Kontext: MotionTrashView.
 {% block work_content %}
 <form method="get" role="search" aria-label="Papierkorb durchsuchen" class="flex flex-wrap items-center gap-2 max-w-xl">
     <c-form.suche id="papierkorb-suche" wert="{{ search_query|default:'' }}" label="Im Papierkorb suchen" platzhalter="Titel oder Kurzbeschreibung" class="flex-1 min-w-56" />
-    <c-ui.button type="submit" variant="secondary" size="sm">Suchen</c-ui.button>
+    <c-ui.button type="submit" variant="secondary">Suchen</c-ui.button>
 </form>
 
 <div id="papierkorb-inhalt" data-echtzeit="{% if not membership.is_guest %}dokumente.{{ organization.pk }} {% endif %}ich.dokumente" data-echtzeit-seite="1">
@@ -54,7 +53,7 @@ hält den Austausch an (ungespeichertes Formular). Kontext: MotionTrashView.
     </span>
 </div>
 {% endif %}
-<ul class="mt-4 divide-y divide-gray-200 dark:divide-gray-800 border-y border-gray-200 dark:border-gray-800" data-testid="papierkorb-liste">
+<ul class="liste mt-4" data-testid="papierkorb-liste">
     {% for motion in motions %}
     <li class="flex flex-wrap items-center gap-x-6 gap-y-2 py-3">
         {% if auswahl_erlaubt %}

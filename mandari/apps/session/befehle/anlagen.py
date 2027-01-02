@@ -2,9 +2,10 @@
 """
 Anlagen als Befehle (Issues #25, #226, Befehlsschicht #1589): hochladen, ändern, ersetzen, löschen, Inhalt löschen.
 
-- Das Recht hängt vom Elternobjekt ab: Vorlage „Vorlagen bearbeiten“, Sitzung und TOP „Sitzungen bearbeiten“, Anhang
-  eines eingereichten Antrags „Anträge bearbeiten“ (sonst 403). Nichtöffentliche Anlagen und Ziele gibt es ohne das
-  passende NÖ-Sichtrecht nicht (404). Die öffentliche Fassung der Niederschrift ändert nur deren Ablauf (403).
+- Das Recht hängt vom Elternobjekt ab: Vorlage „Vorlagen bearbeiten“, Sitzung „Sitzungen bearbeiten“, TOP „Tagesordnung
+  bearbeiten“, Anhang eines eingereichten Antrags „Eingang von Anträgen bearbeiten“ (sonst 403). Nichtöffentliche
+  Anlagen und Ziele gibt es ohne das passende NÖ-Sichtrecht nicht (404). Die öffentliche Fassung der Niederschrift
+  ändert nur deren Ablauf (403).
 - Ab der Vorlage zur Freigabe ist der Inhalt einer Vorlage festgeschrieben (409); geprüft wird am gespeicherten Stand
   der Vorlage unter ihrer Zeilensperre, unmittelbar vor dem Schreiben. Ö/NÖ bleibt umstellbar (Datenschutz).
 - **Dateien** gehen wie bei der Einreichung als Anlage des Befehls mit (``Command.attachments``): Der Inhalt nennt Name,
@@ -35,7 +36,7 @@ from hub.commands import CommandError, HandlerResult
 from .. import hub_events
 from ..ablage import fuehrung
 from ..models import SessionAgendaItem, SessionFile, SessionFileBlob, SessionMeeting, SessionPaper
-from ..services import file_service, file_version_service, paper_version_service
+from ..services import file_service, file_version_service, paper_version_service, vertraulichkeit
 from . import Kontext, befehl
 
 HOCHLADEN: Final = "session.file.upload"
@@ -45,9 +46,9 @@ LOESCHEN: Final = "session.file.delete"
 INHALT_LOESCHEN: Final = "session.fileblob.purge"
 
 #: Anlagen-Ziel -> benötigtes Bearbeitungsrecht (ein TOP gehört zur Sitzung, auch mit verknüpfter Vorlage)
-ZIEL_RECHTE: Final = {"paper": "edit_papers", "meeting": "edit_meetings", "agenda_item": "edit_meetings"}
+ZIEL_RECHTE: Final = {"paper": "edit_papers", "meeting": "edit_meetings", "agenda_item": "tagesordnung.bearbeiten"}
 #: Mindestens eines davon braucht jede Änderung an Anlagen; das genaue prüft die Fachfunktion am Elternobjekt
-BEARBEITEN: Final = ("edit_papers", "edit_meetings", "process_applications")
+BEARBEITEN: Final = ("edit_papers", "edit_meetings", "tagesordnung.bearbeiten", "process_applications")
 
 UNBEKANNT: Final = "Anlage nicht gefunden."
 ZIEL_UNBEKANNT: Final = "Das Ziel der Anlage ist nicht bekannt."
@@ -67,13 +68,11 @@ SCHREIBGESCHUETZT: Final = "schreibgeschuetzt"
 _BLOCK: Final = 1024 * 1024
 
 
-@befehl(HOCHLADEN, eines_von=("edit_papers", "edit_meetings"))
+@befehl(HOCHLADEN, eines_von=("edit_papers", "edit_meetings", "tagesordnung.bearbeiten"), im_bereich=True)
 def hochladen(kontext: Kontext) -> HandlerResult:
     """Eine Datei als Anlage an Vorlage, Sitzung oder TOP; legt Fassung 1 an (Issue #226)."""
     inhalt = kontext.inhalt
     art = inhalt["target_type"]
-    if ZIEL_RECHTE[art] not in kontext.rechte:
-        raise CommandError.of(403, "keine-berechtigung", FEHLENDES_RECHT)
     ziel = _ziel(kontext, art, inhalt["target"])
     datei = _datei(kontext)
     _pruefen(datei)
@@ -89,16 +88,18 @@ def hochladen(kontext: Kontext) -> HandlerResult:
         text_content=file_service.extract_text(_lesen(datei), mime_type, datei.name or ""),
     )
     setattr(session_file, art, ziel)
+    _stufe(kontext, session_file)
     # Speichert Inhalt (dedupliziert) und Anlage, legt Fassung 1 an (Issue #226); Drehscheibe (Issue #534)
     with hub_events.track(kontext.tenant) as tracked:
         # Festschreibung am gespeicherten Stand der Vorlage: Virenscan und Textauslese oben dauern
         _unverschlossen(session_file)
         tracked.file(session_file)
         file_version_service.attach_upload(session_file, datei, user=kontext.session_user)
+        vertraulichkeit.gespeichert(session_file, vorher=False, von=kontext.session_user)
     return kontext.quittung(session_file, version=session_file.version)
 
 
-@befehl(AENDERN, eines_von=BEARBEITEN)
+@befehl(AENDERN, eines_von=BEARBEITEN, im_bereich=True)
 def aendern(kontext: Kontext) -> HandlerResult:
     """Name und Ö/NÖ einer Anlage; der Name gehört ab der Freigabe zum festgeschriebenen Inhalt, Ö/NÖ nicht."""
     session_file = _anlage(kontext, kontext.inhalt["file"])
@@ -116,6 +117,8 @@ def aendern(kontext: Kontext) -> HandlerResult:
         session_file.is_public = bool(kontext.inhalt["is_public"]) and not file_service.is_application_file(
             session_file
         )
+    vertraulich_vorher = session_file.is_confidential
+    _stufe(kontext, session_file)
     # Drehscheibe (Issue #534): umbenannt, veröffentlicht oder zurückgenommen
     with hub_events.track(kontext.tenant) as tracked:
         if umbenannt:
@@ -123,10 +126,13 @@ def aendern(kontext: Kontext) -> HandlerResult:
             _unverschlossen(session_file)
         tracked.file(session_file)
         session_file.save()
-    return kontext.quittung(session_file, is_public=session_file.is_public)
+        vertraulichkeit.gespeichert(session_file, vorher=vertraulich_vorher, von=kontext.session_user)
+    return kontext.quittung(
+        session_file, is_public=session_file.is_public, is_confidential=session_file.is_confidential
+    )
 
 
-@befehl(ERSETZEN, eines_von=BEARBEITEN)
+@befehl(ERSETZEN, eines_von=BEARBEITEN, im_bereich=True)
 def ersetzen(kontext: Kontext) -> HandlerResult:
     """Neue Fassung einer Anlage; die bisherige bleibt im Verlauf abrufbar. Gleicher Inhalt ändert nichts."""
     session_file = _anlage(kontext, kontext.inhalt["file"])
@@ -160,7 +166,7 @@ def ersetzen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(session_file, version=session_file.version, replaced=True)
 
 
-@befehl(LOESCHEN, eines_von=BEARBEITEN)
+@befehl(LOESCHEN, eines_von=BEARBEITEN, im_bereich=True)
 def loeschen(kontext: Kontext) -> HandlerResult:
     """Anlage löschen (Prüfprotokoll über das Signal); wer sie öffentlich kannte, erfährt die Rücknahme."""
     session_file = _anlage(kontext, kontext.inhalt["file"])
@@ -203,10 +209,10 @@ def inhalt_loeschen(kontext: Kontext) -> HandlerResult:
 def bearbeitungsrecht(session_file: SessionFile) -> str:
     """Benötigtes Bearbeitungsrecht für eine Anlage: das ihres Elternobjekts."""
     if session_file.paper_id:
-        return "edit_papers"
+        return ZIEL_RECHTE["paper"]
     if file_service.is_application_file(session_file):
         return "process_applications"
-    return "edit_meetings"
+    return ZIEL_RECHTE["agenda_item" if session_file.agenda_item_id else "meeting"]
 
 
 def darf_bearbeiten(session_file: SessionFile, rechte: Any) -> bool:
@@ -235,8 +241,18 @@ def _anlage(kontext: Kontext, kennung: Any) -> SessionFile:
     return session_file
 
 
+def _stufe(kontext: Kontext, session_file: SessionFile) -> None:
+    """Stufe „vertraulich“ aus dem Inhalt übernehmen (Issue #774)."""
+    fehler = vertraulichkeit.stufe_uebernehmen(session_file, kontext.inhalt)
+    if fehler:
+        raise CommandError.rule(fehler, "is_public")
+
+
 def _ziel(kontext: Kontext, art: str, kennung: Any) -> Any:
-    """Vorlage, Sitzung oder TOP des Mandanten nach der Ö/NÖ-Regel (sonst 404)."""
+    """Vorlage, Sitzung oder TOP des Mandanten: Bearbeitungsrecht am Ziel (sonst 403), nach der Ö/NÖ-Regel (sonst 404)."""
+    recht = ZIEL_RECHTE[art]
+    if not kontext.irgendwo(recht):
+        raise CommandError.of(403, "keine-berechtigung", FEHLENDES_RECHT)
     queryset: Any
     if art == "paper":
         queryset = SessionPaper.objects.filter(tenant=kontext.tenant)
@@ -247,6 +263,9 @@ def _ziel(kontext: Kontext, art: str, kennung: Any) -> Any:
     ziel = queryset.visible_to(kontext.rechte).filter(pk=kennung).first()
     if ziel is None:
         raise CommandError.of(404, "nicht-gefunden", ZIEL_UNBEKANNT)
+    kontext.bezug(ziel)
+    if recht not in kontext.rechte:
+        raise CommandError.of(403, "keine-berechtigung", FEHLENDES_RECHT)
     return ziel
 
 

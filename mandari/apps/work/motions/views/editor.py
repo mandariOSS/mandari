@@ -21,7 +21,6 @@ from apps.common.feldverschluesselung import sortiert
 from apps.common.formatting import member_initials, member_name
 from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import antraege, ausfuehren
-from apps.work.rahmen import NeueVorlageMixin, neues_design
 from apps.work.ris import wissensbasis
 from apps.work.sanitize import safe_editor_html
 
@@ -43,11 +42,6 @@ from ..models import (
 from ..satz import editor_schriften, satz_konfig
 from ..services import MotionAIService
 from ._helpers import _flatten_folder_tree, _get_org_folder_or_404
-
-#: Neuer Antragseditor (Teil von #856) bzw. der bisherige; ``?ansicht=bisher`` öffnet den bisherigen auch bei
-#: eingeschaltetem neuen Erscheinungsbild (Rückweg, falls eine Funktion fehlt)
-EDITOR_NEU = "work/motions/editor_neu.html"
-EDITOR_BISHER = "work/motions/editor.html"
 
 
 def _current_content(motion) -> str:
@@ -185,16 +179,14 @@ def e2e_konfig(motion: Any, membership: Any) -> dict[str, Any]:
     return {"aktiv": aktiv, "org": motion.organization.slug, "ort": str(motion.pk)}
 
 
-class MotionCreateView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class MotionCreateView(WorkViewMixin, TemplateView):
     """Create a new document (Step 1: Basic data)."""
 
-    template_name = "work/motions/create.html"
-    neue_vorlage = "work/motions/neu/neu.html"
+    template_name = "work/motions/neu/neu.html"
     permission_required = "motions.create"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "documents"
         context["ai_available"] = MotionAIService(
             organization=self.organization, user_id=self.request.user.id
         ).is_available()
@@ -266,15 +258,9 @@ class MotionCreateView(NeueVorlageMixin, WorkViewMixin, TemplateView):
 class DocumentEditorView(WorkViewMixin, TemplateView):
     """Merged document editor view (combines former detail + edit pages, Google Docs style)."""
 
-    template_name = "work/motions/editor.html"
+    template_name = "work/motions/editor_neu.html"
     permission_required = "motions.view"
     guest_allowed = True  # Zugriff wird share-basiert geprüft (can_access)
-
-    def _neuer_editor(self) -> bool:
-        return neues_design(self.organization) and self.request.GET.get("ansicht") != "bisher"
-
-    def get_template_names(self) -> list[str]:
-        return [EDITOR_NEU if self._neuer_editor() else EDITOR_BISHER]
 
     def _eingebettet(self) -> bool:
         """Editor im Fenster der Sitzungsvorbereitung (Redebeitrag als Dokument): ohne Seitenleiste von Work, rahmbar."""
@@ -292,6 +278,7 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
         abfrage = Motion.objects.select_related("organization__e2e_raum")
         motion = abfrage.filter(id=motion_id, organization=self.organization).first()
         if motion is None:
+            # mandant: Dokument einer anderen Organisation, über eine Freigabe; ``access_level`` prüft sie gleich darunter
             motion = abfrage.filter(id=motion_id).exclude(organization=self.organization).first()
             if motion is None or motion.access_level(self.membership, status_lock=False) == "none":
                 raise Http404("Dokument nicht gefunden")
@@ -328,7 +315,6 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
         )
         _externe_kennzeichnen(comments, motion)
         inline_comments_data = _inline_kommentare(comments, motion)
-        neu = self._neuer_editor()
         can_edit = access_level in ("edit", "admin")
         context.update(
             {
@@ -356,23 +342,19 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
                 "approvals": [],
                 "ai_available": False,
                 "ai_quota": {},
-                "letterheads_json": [],
                 "collab_color": _cursor_farbe(self.request.user.id),
             }
         )
-        if neu:
-            context |= editor_neu.kontext(
-                motion=motion, membership=membership, comments=comments, approvals=[], darf_steuern=False
-            )
+        context |= editor_neu.kontext(
+            motion=motion, membership=membership, comments=comments, approvals=[], darf_steuern=False
+        )
         konfig = self._build_editor_config(
             motion=motion,
             access_level=access_level,
             ai_quota={},
-            letterhead=None,
             letterheads_json=[],
             inline_comments_data=inline_comments_data,
             collab_color=context["collab_color"],
-            neu=neu,
         )
         konfig.update(
             {
@@ -416,7 +398,6 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "documents"
         context["eingebettet"] = self._eingebettet()
 
         motion = self._dokument(kwargs.get("motion_id"))
@@ -571,73 +552,38 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
         letterheads = [*OrganizationLetterhead.alle.filter(dokument=motion), *letterheads]
         context["letterheads"] = letterheads
 
-        # Current letterhead for editor background preview
-        if motion.letterhead and (motion.letterhead.is_generated or motion.letterhead.pdf_file):
-            context["letterhead"] = motion.letterhead
-
-        # Serialize letterheads as JSON for dynamic JS-side rendering
-        letterheads_json = []
-        neu_editor = self._neuer_editor()
-        for lh in letterheads:
-            if not lh.is_generated and not lh.pdf_file:
-                continue
-            lh_pdf_url = (
-                reverse(
-                    "work:document_letterhead_file",
-                    kwargs={"org_slug": self.organization.slug, "letterhead_id": lh.id},
-                )
-                if not lh.is_generated
-                else ""
-            )
-            letterheads_json.append(
-                {
-                    "id": str(lh.id),
-                    "name": lh.name,
-                    "kind": lh.kind,
-                    "pdf_url": (
-                        reverse(
-                            "work:document_letterhead_file",
-                            kwargs={"org_slug": self.organization.slug, "letterhead_id": lh.id},
-                        )
-                        if (not lh.is_generated and lh.pdf_file)
-                        else ""
+        # Briefpapiere mit ihrem Satz für die Seitenansicht (Satz-Kette, #1584)
+        letterheads_json = [
+            {
+                "id": str(lh.id),
+                "satz": satz_konfig(
+                    lh,
+                    pdf_url=""
+                    if lh.is_generated
+                    else reverse(
+                        "work:document_letterhead_file",
+                        kwargs={"org_slug": self.organization.slug, "letterhead_id": lh.id},
                     ),
-                    "preview_url": (
-                        reverse(
-                            "work:document_letterhead_editor_preview",
-                            kwargs={"org_slug": self.organization.slug, "letterhead_id": lh.id},
-                        )
-                        if lh.is_generated
-                        else ""
-                    ),
-                    "margin_top": lh.content_margin_top,
-                    "margin_right": lh.content_margin_right,
-                    "margin_bottom": lh.content_margin_bottom,
-                    "margin_left": lh.content_margin_left,
-                    "font_family": lh.font_family,
-                    "font_size": lh.font_size,
-                    # Seitenansicht mit echten Seiten (Satz-Kette, #1584)
-                    "satz": satz_konfig(lh, pdf_url=lh_pdf_url) if neu_editor else None,
-                }
-            )
-        context["letterheads_json"] = letterheads_json
+                ),
+            }
+            for lh in letterheads
+            if lh.is_generated or lh.pdf_file
+        ]
 
         # Collaboration cursor color (deterministic from user ID)
         context["collab_color"] = _cursor_farbe(self.request.user.id)
 
-        # Neuer Editor (Teil von #856): Ablauf Entwurf → Abstimmung → Freigabe → Einreichung über die vorhandenen
-        # Status, Freigabe-Anfragen und Einreichungswege; der bisherige Editor braucht das nicht
-        neu = self._neuer_editor()
-        if neu:
-            context |= editor_neu.kontext(
-                motion=motion,
-                membership=self.membership,
-                comments=comments,
-                approvals=approvals,
-                # Status steuern wie MotionStatusView: Bearbeiten-Stufe ohne Status-Sperre (die Sperre gilt nur dem
-                # Text), sonst ließe sich ein freigegebener Antrag im Editor nicht mehr einreichen
-                darf_steuern=motion.can_edit(self.membership) and not context["is_guest"],
-            )
+        # Ablauf Entwurf → Abstimmung → Freigabe → Einreichung (#856) über die vorhandenen Status, Freigabe-Anfragen
+        # und Einreichungswege
+        context |= editor_neu.kontext(
+            motion=motion,
+            membership=self.membership,
+            comments=comments,
+            approvals=approvals,
+            # Status steuern wie MotionStatusView: Bearbeiten-Stufe ohne Status-Sperre (die Sperre gilt nur dem
+            # Text), sonst ließe sich ein freigegebener Antrag im Editor nicht mehr einreichen
+            darf_steuern=motion.can_edit(self.membership) and not context["is_guest"],
+        )
 
         # Konfiguration für die Alpine-Komponente `documentEditor`
         # (frontend/alpine/document-editor.ts), im Template per json_script
@@ -645,11 +591,9 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
             motion=motion,
             access_level=access_level,
             ai_quota=context["ai_quota"],
-            letterhead=context.get("letterhead"),
             letterheads_json=letterheads_json,
             inline_comments_data=inline_comments_data,
             collab_color=context["collab_color"],
-            neu=neu,
         )
 
         return context
@@ -660,45 +604,14 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
         motion,
         access_level,
         ai_quota,
-        letterhead,
         letterheads_json,
         inline_comments_data,
         collab_color,
-        neu=False,
     ) -> dict:
         """Server-Werte für den Editor als ein JSON-Objekt (keine String-Interpolation in JS)."""
         org_slug = self.organization.slug
         user = self.request.user
         is_guest = bool(getattr(self.membership, "is_guest", False))
-
-        letterhead_config = None
-        if letterhead:
-            margins = {
-                "top": letterhead.content_margin_top or 25,
-                "right": letterhead.content_margin_right or 20,
-                "bottom": letterhead.content_margin_bottom or 25,
-                "left": letterhead.content_margin_left or 20,
-            }
-            if letterhead.is_generated:
-                letterhead_config = {
-                    "kind": "generated",
-                    "previewUrl": reverse(
-                        "work:document_letterhead_editor_preview",
-                        kwargs={"org_slug": org_slug, "letterhead_id": letterhead.id},
-                    ),
-                    "pdfUrl": "",
-                    "margins": margins,
-                }
-            else:
-                letterhead_config = {
-                    "kind": "pdf",
-                    "previewUrl": "",
-                    "pdfUrl": reverse(
-                        "work:document_letterhead_file",
-                        kwargs={"org_slug": org_slug, "letterhead_id": letterhead.id},
-                    ),
-                    "margins": margins,
-                }
 
         motion_kwargs = {"org_slug": org_slug, "motion_id": motion.id}
         return {
@@ -718,16 +631,13 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
             "aiQuotaUsed": (ai_quota.get("used") if ai_quota else None) or 0,
             "collabUserName": user.get_full_name() or user.email,
             "collabUserColor": collab_color or "#3b82f6",
-            "letterhead": letterhead_config,
             "letterheads": letterheads_json,
             # Satz ohne Briefpapier und Schriftauswahl (neuer Editor, #1584)
-            "satzOhne": satz_konfig(None) if neu else None,
-            "schriften": editor_schriften() if neu else None,
+            "satzOhne": satz_konfig(None),
+            "schriften": editor_schriften(),
             "inlineComments": inline_comments_data,
             # Ende-zu-Ende-Verschlüsselung der Kommentare (Issue #1697): Kommentare der Gruppe nur verschlüsselt
             "e2e": e2e_konfig(motion, self.membership),
-            # Ansicht des Editors: „neu“ (Kommentare am Rand, Ablauf in der Kopfzeile) oder „bisher“
-            "ansicht": "neu" if neu else "bisher",
             "status": motion.status,
             # Kommentare erledigen dürfen ihre Verfasser und wer alle Dokumente bearbeiten darf (MotionCommentResolveView)
             "membershipId": str(self.membership.id),
@@ -738,7 +648,7 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
             and self.membership.has_permission("motions.edit")
             and motion.can_edit(self.membership),
             # „Als Vorlage speichern“ (Befehl work.template.create_from_document): Textzeilen des dokumenteigenen Briefpapiers
-            "vorlageSpeichern": self._vorlage_speichern(motion) if neu and not is_guest else None,
+            "vorlageSpeichern": self._vorlage_speichern(motion) if not is_guest else None,
             "urls": {
                 "comment": reverse("work:document_comment", kwargs=motion_kwargs),
                 "status": reverse("work:document_status", kwargs=motion_kwargs),
@@ -888,7 +798,7 @@ class DocumentEditorView(WorkViewMixin, TemplateView):
         return redirect("work:documents", org_slug=self.organization.slug)
 
 
-class GuestSharedDocumentsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class GuestSharedDocumentsView(WorkViewMixin, TemplateView):
     """
     Gast-Übersicht: "Freigegebene Dokumente".
 
@@ -898,8 +808,7 @@ class GuestSharedDocumentsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
     Auch für reguläre Mitglieder aufrufbar (zeigt deren persönliche Freigaben).
     """
 
-    template_name = "work/motions/guest_documents.html"
-    neue_vorlage = "work/motions/neu/freigaben.html"
+    template_name = "work/motions/neu/freigaben.html"
     permission_required = None  # Gäste haben keine Berechtigungen
     guest_allowed = True
 
@@ -909,7 +818,6 @@ class GuestSharedDocumentsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         from ..models import FolderGuestShare
 
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "guest_documents"
 
         level_rank = {"view": 0, "comment": 1, "edit": 2, "admin": 3}
         level_labels = dict(MotionShare.LEVEL_CHOICES)

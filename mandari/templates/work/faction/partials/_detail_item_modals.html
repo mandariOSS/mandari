@@ -4,7 +4,7 @@
 
 {# TOP anlegen / bearbeiten #}
 <c-ui.alpine-modal show="showItemModal">
-    {# Anwesenheit (Issue #1821): neuer TOP mit demselben Schlüssel wie im neuen Erscheinungsbild (neu/_vb_tagesordnung.html) #}
+    {# Anwesenheit (Issue #1821): neuer TOP mit demselben Schlüssel wie (neu/_vb_tagesordnung.html) #}
     <form hx-post="{% url 'work:faction_action' org_slug=organization.slug meeting_id=meeting.id %}"
           hx-target="#agenda-container" hx-swap="innerHTML"
           x-bind:data-echtzeit-formular="itemMode === 'add' && !parentId ? (itemVisibility === 'internal' ? 'top-neu-nichtoeffentlich' : 'top-neu-oeffentlich') : null"
@@ -17,7 +17,7 @@
 
         <div class="p-4 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between">
             <h3 class="text-lg font-semibold" x-text="itemMode === 'add' ? (parentId ? 'Unterpunkt hinzufügen' : 'TOP hinzufügen') : 'TOP bearbeiten'"></h3>
-            <button type="button" @click="showItemModal = false" class="p-1 text-gray-400 hover:text-gray-600 rounded-sm">
+            <button type="button" @click="showItemModal = false" class="p-1 text-gray-500 dark:text-gray-400 hover:text-gray-600 rounded-sm">
                 <i data-lucide="x" class="w-5 h-5"></i>
             </button>
         </div>
@@ -43,10 +43,7 @@
     </form>
 </c-ui.alpine-modal>
 
-{# TOP löschen (Issue #897): Folgen und ggf. die Eingabe lädt factionDetail.openDeleteItem() beim Öffnen #}
-<c-ui.modal id="delete-item-modal" title="TOP löschen" size="sm">
-    <div id="delete-item-body"></div>
-</c-ui.modal>
+{% include "work/faction/partials/_dialog_top_loeschen.html" %}
 
 {# Abstimmung erfassen #}
 <c-ui.alpine-modal show="showDecisionModal">
@@ -59,7 +56,7 @@
 
         <div class="p-4 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between">
             <h3 class="text-lg font-semibold">Abstimmung erfassen</h3>
-            <button type="button" @click="showDecisionModal = false" class="p-1 text-gray-400 hover:text-gray-600 rounded-sm">
+            <button type="button" @click="showDecisionModal = false" class="p-1 text-gray-500 dark:text-gray-400 hover:text-gray-600 rounded-sm">
                 <i data-lucide="x" class="w-5 h-5"></i>
             </button>
         </div>

@@ -37,11 +37,17 @@ from ..models import (
     SessionMeeting,
     SessionPaper,
 )
-from ..permissions import SessionViewMixin
-from ..rahmen import neues_design
-from ..services import agenda_service, agenda_template_service, participation_service, protocol_lock
+from ..permissions import AM_OBJEKT, SessionViewMixin
+from ..services import (
+    agenda_service,
+    agenda_template_service,
+    participation_service,
+    protocol_lock,
+    vertraulichkeit,
+)
 from ..visibility import meeting_q
 from .attendance import SessionAttendanceForm
+from .stufe import StufeFormMixin, neu_vertraulich
 
 # =============================================================================
 # HELPERS
@@ -78,11 +84,11 @@ def _papers(view, current_id=None):
 
 
 def _get_meeting(view, meeting_id):
-    return get_object_or_404(_meetings(view), pk=meeting_id)
+    return view.bezug(get_object_or_404(_meetings(view), pk=meeting_id))
 
 
 def _get_item(view, item_id):
-    return get_object_or_404(_items(view), pk=item_id)
+    return view.bezug(get_object_or_404(_items(view), pk=item_id))
 
 
 def _meeting_redirect(view, meeting):
@@ -118,13 +124,25 @@ def _top_inhalt(form) -> dict[str, Any]:
         "parent": _kennung(daten.get("parent")),
         "requires_secrecy": bool(daten.get("requires_secrecy")),
         "kind": daten.get("kind") or "",
+        # Stufe „vertraulich“ (Issue #774) nur bei einer Änderung: Sonst folgt der TOP seiner Vorlage und dem Oberpunkt
+        **({"is_confidential": bool(daten["is_confidential"])} if "is_confidential" in form.changed_data else {}),
     }
+
+
+def _nach_dem_speichern(view, form, item):
+    """Zur Sitzung; gerade vertraulich gestellt: zuerst zur Frage, wer den TOP sehen darf (Issue #774)."""
+    if neu_vertraulich(form):
+        return reverse("session:agenda_item_confidential", args=[view.session_tenant.slug, item.pk])
+    if item.is_confidential and "is_confidential" not in form.changed_data and not form.initial.get("is_confidential"):
+        messages.info(view.request, vertraulichkeit.TOP_FOLGT)
+    return reverse("session:meeting_detail", args=[view.session_tenant.slug, item.meeting_id])
 
 
 class AgendaTemplateApplyView(SessionViewMixin, View):
     """Tagesordnungsvorlage übernehmen (Issue #757), z. B. „Konstituierende Sitzung (Niedersachsen)“."""
 
-    permission_required = "edit_meetings"
+    permission_required = "tagesordnung.bearbeiten"
+    im_bereich = AM_OBJEKT
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug, meeting_id):
@@ -155,19 +173,14 @@ class AgendaTemplateApplyView(SessionViewMixin, View):
 # =============================================================================
 
 
-class AgendaItemCreateView(SessionViewMixin, CreateView):
+class AgendaItemCreateView(StufeFormMixin, SessionViewMixin, CreateView):
     """Create a new agenda item via HTMX (mit Merkmal „geheimhaltungspflichtig“, Issue #754)."""
 
     model = SessionAgendaItem
-    template_name = "session/partials/agenda_item_form.html"
-    fields = ["name", "is_public", "paper", "parent", "requires_secrecy", "kind"]
-    permission_required = "edit_meetings"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944): ruhige Zeile unter der Tagesordnung statt der blauen Fläche
-        if neues_design(self.session_tenant):
-            return ["session/neu/_formular_top_anlegen.html"]
-        return [self.template_name]
+    template_name = "session/neu/_formular_top_anlegen.html"
+    fields = ["name", "is_public", "is_confidential", "paper", "parent", "requires_secrecy", "kind"]
+    permission_required = "tagesordnung.bearbeiten"
+    im_bereich = AM_OBJEKT
 
     def get_form(self, form_class=None):
         # Sitzung des Mandanten mit Sichtrecht – schon für das Formular, nicht erst beim Speichern
@@ -187,26 +200,22 @@ class AgendaItemCreateView(SessionViewMixin, CreateView):
             ergebnis.in_formular(form, regeln_am_feld=True)
             return self.form_invalid(form)
         self.object = SessionAgendaItem.objects.get(pk=ergebnis.quittung.reference)
+        ziel = _nach_dem_speichern(self, form, self.object)
         if self.is_htmx:
-            return HttpResponse(
-                status=204,
-                headers={"HX-Trigger": "agendaItemCreated", "HX-Refresh": "true"},
-            )
-        return _meeting_redirect(self, meeting)
+            weiter = {"HX-Redirect": ziel} if neu_vertraulich(form) else {"HX-Refresh": "true"}
+            return HttpResponse(status=204, headers={"HX-Trigger": "agendaItemCreated", **weiter})
+        return redirect(ziel)
 
 
-class AgendaItemUpdateView(SessionViewMixin, UpdateView):
+class AgendaItemUpdateView(StufeFormMixin, SessionViewMixin, UpdateView):
     """TOP bearbeiten (Betreff, Ö/NÖ, Vorlagenzuordnung, Unterpunkt-Zuordnung, Geheimhaltungspflicht #754)."""
 
     model = SessionAgendaItem
-    template_name = "session/meetings/agenda_form.html"
-    fields = ["name", "is_public", "paper", "parent", "requires_secrecy", "kind"]
+    template_name = "session/neu/top_formular.html"
+    fields = ["name", "is_public", "is_confidential", "paper", "parent", "requires_secrecy", "kind"]
     pk_url_kwarg = "item_id"
-    permission_required = "edit_meetings"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
-        return ["session/neu/top_formular.html"] if neues_design(self.session_tenant) else [self.template_name]
+    permission_required = "tagesordnung.bearbeiten"
+    im_bereich = AM_OBJEKT
 
     def get_queryset(self):
         return _items(self)
@@ -256,7 +265,7 @@ class AgendaItemUpdateView(SessionViewMixin, UpdateView):
             return self.form_invalid(form)
         self.object.refresh_from_db()
         messages.success(self.request, f"TOP „{self.object.name}“ wurde aktualisiert.")
-        return redirect(self.get_success_url())
+        return redirect(_nach_dem_speichern(self, form, self.object))
 
     def get_success_url(self):
         return reverse(
@@ -271,7 +280,8 @@ class AgendaItemUpdateView(SessionViewMixin, UpdateView):
 class AgendaItemWithdrawView(SessionViewMixin, View):
     """TOP absetzen (dokumentiert statt gelöscht) bzw. Absetzung aufheben."""
 
-    permission_required = "edit_meetings"
+    permission_required = "tagesordnung.bearbeiten"
+    im_bereich = AM_OBJEKT
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug, item_id):
@@ -292,7 +302,8 @@ class AgendaItemWithdrawView(SessionViewMixin, View):
 class AgendaItemDeleteView(SessionViewMixin, View):
     """TOP löschen (für versehentlich angelegte Punkte; Absetzen bevorzugen)."""
 
-    permission_required = "edit_meetings"
+    permission_required = "tagesordnung.bearbeiten"
+    im_bereich = AM_OBJEKT
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug, item_id):
@@ -310,7 +321,8 @@ class AgendaItemDeleteView(SessionViewMixin, View):
 class AgendaItemMoveView(SessionViewMixin, View):
     """TOP per Auf-/Ab-Schaltfläche innerhalb seines Teils verschieben."""
 
-    permission_required = "edit_meetings"
+    permission_required = "tagesordnung.bearbeiten"
+    im_bereich = AM_OBJEKT
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug, item_id):
@@ -328,7 +340,8 @@ class AgendaItemMoveView(SessionViewMixin, View):
 class AgendaReorderView(SessionViewMixin, View):
     """Drag-and-drop-Reihenfolge übernehmen (Liste von TOP-IDs)."""
 
-    permission_required = "edit_meetings"
+    permission_required = "tagesordnung.bearbeiten"
+    im_bereich = AM_OBJEKT
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug, meeting_id):
@@ -360,19 +373,14 @@ class AttendanceUpdateView(SessionViewMixin, UpdateView):
     """Anwesenheitszeile speichern (Schnellerfassung per HTMX, nur POST)."""
 
     model = SessionAttendance
-    template_name = "session/partials/attendance_row.html"
+    template_name = "session/neu/_anwesenheit_zeile.html"
     context_object_name = "attendance"  # auch bei ungültiger Eingabe rendert die Zeile
     # Teilnahmeart (Issue #139): nur in hybriden und digitalen Sitzungen zugeschaltet
     form_class = _AttendanceRowForm
     pk_url_kwarg = "attendance_id"
     permission_required = "manage_attendance"
+    im_bereich = AM_OBJEKT
     http_method_names = ["post"]
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944): die Zeile der Liste statt der Tabellenzeile
-        if neues_design(self.session_tenant):
-            return ["session/neu/_anwesenheit_zeile.html"]
-        return [self.template_name]
 
     def get_queryset(self):
         # Anwesenheit nichtöffentlicher Sitzungen nur mit NÖ-Sichtrecht (wie das Anlegen)

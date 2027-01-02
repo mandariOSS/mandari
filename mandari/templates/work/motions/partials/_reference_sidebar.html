@@ -13,7 +13,7 @@ Issue #735: bezug.visibility_suggestion öffnet den Teilen-Dialog mit der Sichtb
         Bezug
     </h4>
 
-    <p class="text-[11px] font-medium text-gray-400 mb-1">Änderungsantrag zu</p>
+    <p class="text-[11px] font-medium text-gray-500 dark:text-gray-400 mb-1">Änderungsantrag zu</p>
     {% if bezug.parent %}
     <div class="flex items-start gap-2 text-sm">
         <span class="shrink-0 px-1.5 py-0.5 rounded-sm bg-gray-100 dark:bg-gray-700 text-[10px] text-gray-600 dark:text-gray-300">{{ bezug.parent.kind }}</span>
@@ -50,7 +50,7 @@ Issue #735: bezug.visibility_suggestion öffnet den Teilen-Dialog mit der Sichtb
     <div id="bezug-antrag-treffer" class="mt-1"></div>
     {% endif %}
 
-    <p class="text-[11px] font-medium text-gray-400 mt-4 mb-1">Bezugssitzung</p>
+    <p class="text-[11px] font-medium text-gray-500 dark:text-gray-400 mt-4 mb-1">Bezugssitzung</p>
     {% if bezug.meeting %}
     <div class="flex items-start gap-2 text-sm">
         <a href="{{ bezug.meeting.url }}" class="flex-1 min-w-0 wrap-break-word text-primary-600 hover:underline">{{ bezug.meeting.label }}</a>
@@ -74,7 +74,7 @@ Issue #735: bezug.visibility_suggestion öffnet den Teilen-Dialog mit der Sichtb
     {% endif %}
 
     {% if bezug.amendments %}
-    <p class="text-[11px] font-medium text-gray-400 mt-4 mb-1">Änderungsanträge zu diesem Dokument</p>
+    <p class="text-[11px] font-medium text-gray-500 dark:text-gray-400 mt-4 mb-1">Änderungsanträge zu diesem Dokument</p>
     <ul class="space-y-1">
         {% for amendment in bezug.amendments %}
         <li class="flex items-center gap-1.5 text-sm">

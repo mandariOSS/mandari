@@ -175,6 +175,23 @@ class SourceTypeListFilter(admin.SimpleListFilter):
         return queryset
 
 
+class SourceVerbindungListFilter(admin.SimpleListFilter):
+    """Filter nach Verschlüsselung der Adresse (Issue #1950)."""
+
+    title = "Verbindung"
+    parameter_name = "verbindung"
+
+    def lookups(self, request: HttpRequest, model_admin: Any) -> list[tuple[str, str]]:
+        return [("https", "HTTPS"), ("http", "nur HTTP")]
+
+    def queryset(self, request: HttpRequest, queryset: QuerySet[OParlSource]) -> QuerySet[OParlSource]:
+        if self.value() == "http":
+            return queryset.filter(url__istartswith="http://")
+        if self.value() == "https":
+            return queryset.exclude(url__istartswith="http://")
+        return queryset
+
+
 class SourceHealthListFilter(admin.SimpleListFilter):
     """Filter nach Bewertung des Betriebsmonitors (ok / Warnung / kritisch …)."""
 
@@ -205,6 +222,7 @@ class OParlSourceAdmin(ModelAdmin):
         "name",
         "url",
         "source_type_display",
+        "verbindung_display",
         "is_active",
         "health_display",
         "sync_status_display",
@@ -212,7 +230,7 @@ class OParlSourceAdmin(ModelAdmin):
         "last_successful_sync_ago",
         "body_count",
     ]
-    list_filter = ["is_active", SourceHealthListFilter, SourceTypeListFilter]
+    list_filter = ["is_active", SourceHealthListFilter, SourceTypeListFilter, SourceVerbindungListFilter]
     search_fields = ["name", "url"]
     readonly_fields = [
         "id",
@@ -295,7 +313,12 @@ class OParlSourceAdmin(ModelAdmin):
             color, label = "#0891b2", source_type
         else:
             color, label = "#16a34a", "oparl"
-        return status_text(color, label)
+        return status_text(color, f"{label} über {obj.fetch_via}" if obj.fetch_via else label)
+
+    @admin.display(description="Verbindung")
+    def verbindung_display(self, obj: OParlSource) -> str:
+        """HTTPS oder „nur HTTP“: Eine Quelle ohne HTTPS bleibt anbindbar, ist hier aber gekennzeichnet."""
+        return status_text("#d97706", "nur HTTP") if obj.nur_http else "HTTPS"
 
     @admin.display(description="Scraper-Status")
     def scraper_status_display(self, obj: OParlSource) -> str:
@@ -2123,7 +2146,7 @@ class PersonFraktionAdmin(ModelAdmin):
 # Antragstellende Fraktionen (Issue #1138)
 # =============================================================================
 
-from .models import FraktionsBezeichnung, FraktionsZugehoerigkeit, VorgangUrheber  # noqa: E402
+from .models import Bearbeitungsstand, FraktionsBezeichnung, FraktionsZugehoerigkeit, VorgangUrheber  # noqa: E402
 
 
 @admin.register(FraktionsZugehoerigkeit)
@@ -2155,6 +2178,21 @@ class FraktionsBezeichnungAdmin(ModelAdmin):
     readonly_fields = ["angelegt", "geaendert"]
 
 
+@admin.register(Bearbeitungsstand)
+class BearbeitungsstandAdmin(ModelAdmin):
+    """Stände aus Berichten der Verwaltung (nur lesen; sie entstehen beim Einlesen eines Berichts neu)."""
+
+    list_display = ["paper_id", "stand", "zeitpunkt", "berichtet_am", "seite", "angelegt"]
+    list_filter = ["stand", "berichtet_am"]
+    search_fields = ["=paper_id", "=bericht_id"]
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        return False
+
+    def has_change_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return False
+
+
 @admin.register(VorgangUrheber)
 class VorgangUrheberAdmin(ModelAdmin):
     """Ermittelte antragstellende Fraktionen (nur lesen; sie entstehen bei jedem Lauf neu)."""
@@ -2168,3 +2206,7 @@ class VorgangUrheberAdmin(ModelAdmin):
 
     def has_change_permission(self, request: HttpRequest, obj: Any = None) -> bool:
         return False
+
+
+# Kommunenportale (Epic #2040): eigene Datei, registriert sich beim Import
+from . import admin_portal as admin_portal  # noqa: E402

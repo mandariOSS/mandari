@@ -11,14 +11,17 @@ der genaue Gremium-Filter gelten nur mit ``INSIGHT_SEARCH_FACETTEN`` und der Abb
 die Abbildung je Zielindex (``meetings`` und ``files`` lassen sich einzeln umstellen).
 """
 
+import contextlib
 import logging
 import time
 import uuid
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any
 
 from django.conf import settings
+from django.utils import timezone
 from django.utils.html import escape
 from django.utils.safestring import SafeString, mark_safe
 from elasticsearch import Elasticsearch
@@ -628,8 +631,9 @@ class ElasticsearchService:
         Gewichte der Rangfusion (Index mit 0 wird nur gezählt), ``kinds`` behält nur Gruppen dieser Arten
         (``paper``, ``meeting``, ``file``, ``person``, ``organization``) – so zählt ein Aufruf für alle Reiter.
         ``boost`` gewichtet nach dem Bezug einer Organisation (Work); die Treffermenge bleibt dieselbe.
-        ``hybrid`` mischt die Treffer nach Bedeutung dazu (Issue #1694); ``None`` folgt ``SUCHE_HYBRID``, ``True``
-        erzwingt es für Messungen (``suchqualitaet bedeutung``), soweit pgvector eingerichtet ist. Filter ohne
+        ``hybrid`` mischt die Treffer nach Bedeutung dazu (Issue #1694); ``None`` folgt dem Schalter am Portal der
+        Kommune bzw. ``SUCHE_HYBRID`` (``vektor.suche.aktiv``), ``True`` und ``False`` gehen ihnen vor: für Messungen
+        (``suchqualitaet bedeutung``) und die Vorschau eines Portals, soweit pgvector eingerichtet ist. Filter ohne
         Gegenstück in den Abschnitten (Gremium, Art) und „Neueste“ bleiben bei Wörtern.
 
         Dateien mit Vorgang stehen unter ihm, auch wenn der Vorgang selbst nicht trifft; Unterlagen ohne
@@ -678,14 +682,16 @@ class ElasticsearchService:
             ranked.hits_by_index[INDEX_FILES] = [
                 h for h in files if _datei_passt(h.get("_source") or {}, erlaubt, arten)
             ]
-        if hybrid is None:
-            hybrid = getattr(settings, "SUCHE_HYBRID", "aus") == "aktiv"
         mit_bedeutung = (
-            hybrid
+            hybrid is not False
             and bool(query)
             and sort == SORT_RELEVANCE
             and not (organization_name or paper_type or stand or file_paper_filter is not None)
         )
+        if mit_bedeutung and hybrid is None:
+            from insight_search.vektor import suche as vektorsuche
+
+            mit_bedeutung = vektorsuche.aktiv(body_ids if body_ids is not None else ([body_id] if body_id else None))
         bedeutung = self._bedeutung(query, body_id, body_ids, weights, date_from, date_to) if mit_bedeutung else []
         groups = self._groups(ranked, indexes, weights, sort, bedeutung)
         if kinds is not None:
@@ -1530,6 +1536,12 @@ def _text(value: Any, fallback: str = "") -> SafeString:
     return escape(str(value) if value not in (None, "") else fallback)
 
 
+def _tag(wert: Any) -> str:
+    """Zeitpunkt aus dem Suchindex (UTC) als „12.03.2026“ in Ortszeit (Issue #2107); ``ValueError`` ohne Datum."""
+    zeitpunkt = datetime.fromisoformat(str(wert).replace("Z", "+00:00"))
+    return (timezone.localtime(zeitpunkt) if timezone.is_aware(zeitpunkt) else zeitpunkt).strftime("%d.%m.%Y")
+
+
 def format_search_result(hit: dict[str, Any]) -> dict[str, Any]:
     """
     Formatiert einen Elasticsearch-Treffer für die Template-Anzeige.
@@ -1584,13 +1596,8 @@ def format_search_result(hit: dict[str, Any]) -> dict[str, Any]:
     if result_type == "meeting":
         subtitle = None
         if hit.get("start"):
-            try:
-                from datetime import datetime
-
-                dt = datetime.fromisoformat(hit["start"].replace("Z", "+00:00"))
-                subtitle = dt.strftime("%d.%m.%Y")
-            except (ValueError, AttributeError):
-                pass
+            with contextlib.suppress(ValueError):
+                subtitle = _tag(hit["start"])
         return {
             "type": "meeting",
             "title": highlighted_name or _text(hit.get("name"), "Sitzung"),
@@ -1609,13 +1616,8 @@ def format_search_result(hit: dict[str, Any]) -> dict[str, Any]:
         if org_names and isinstance(org_names, list) and org_names[0]:
             subtitle_parts.append(org_names[0])
         if hit.get("meeting_date"):
-            try:
-                from datetime import datetime
-
-                dt = datetime.fromisoformat(str(hit["meeting_date"]).replace("Z", "+00:00"))
-                subtitle_parts.append(dt.strftime("%d.%m.%Y"))
-            except (ValueError, AttributeError):
-                pass
+            with contextlib.suppress(ValueError):
+                subtitle_parts.append(_tag(hit["meeting_date"]))
         return {
             "type": "file",
             "title": highlighted_name or _text(hit.get("name") or hit.get("file_name"), "Datei"),

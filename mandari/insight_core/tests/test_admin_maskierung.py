@@ -33,6 +33,8 @@ def test_quellenart_normal_unveraendert(source_admin: Any) -> None:
 
     assert source_admin.source_type_display(quelle) == '<span style="color: #16a34a; font-weight: 600;">oparl</span>'
 
+    quelle.sync_config = {"fetch_via": "<b>dienst</b>"}
+    assert "oparl über &lt;b&gt;dienst&lt;/b&gt;" in source_admin.source_type_display(quelle)
     quelle.sync_config = {"source_type": "scraper:sessionnet"}
     assert (
         source_admin.source_type_display(quelle)

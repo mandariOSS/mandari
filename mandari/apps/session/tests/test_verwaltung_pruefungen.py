@@ -241,5 +241,5 @@ class TestSchnittstelle:
 
 def test_rechte_matrix_ohne_wirkungslose_haekchen(tenant: SessionTenant, admin: SessionUser) -> None:
     seite = _client(admin).get(f"/session/{tenant.slug}/settings/roles/").content.decode()
-    assert 'name="can_access_api"' in seite
-    assert 'name="can_access_oparl_api"' not in seite
+    assert 'value="einstellung.api_nutzen"' in seite
+    assert "einstellung.oparl_lesen" not in seite

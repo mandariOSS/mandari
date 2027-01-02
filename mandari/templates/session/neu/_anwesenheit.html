@@ -1,20 +1,22 @@
 {% load befehle %}
 {% comment %}
-Anwesenheit der Sitzung im neuen Rahmen (Issues #30, #139, #944): eine Liste statt Tabelle, eine Zeile je Person
-(session/neu/_anwesenheit_zeile.html). Die Beschlussfähigkeit steht als Satz mit Punkt unter der Überschrift, „Liste aus
-Besetzung erzeugen“ bzw. „Besetzung nachziehen“ als Textknopf daneben. Hinweise zur Teilnahmeart nur, wenn etwas zu tun
-ist; Störungsvermerke Zugeschalteter (session/neu/_stoerungen.html) und „Gast oder Verwaltung ergänzen“ darunter.
-Formulare, Felder und htmx-Aufrufe wie session/meetings/_attendance.html; Kontext aus
-attendance_service.attendance_panel und MeetingDetailView. Echtzeit (Issue #1821): lädt über die Seite nach
-(gremiensitzung.<sitzung>); eine Auswahl mit dem Fokus und ungespeicherte Vermerke halten den Austausch an.
+Anwesenheit der Sitzung (Issues #30, #139, #944): eine Liste statt Tabelle, eine Zeile je Person
+(session/neu/_anwesenheit_zeile.html). Die Beschlussfähigkeit steht als Satz mit Punkt unter der Überschrift, „Liste
+aus Besetzung erzeugen“ bzw. „Besetzung nachziehen“ als Textknopf daneben. Hinweise zur Teilnahmeart nur, wenn etwas
+zu tun ist; Störungsvermerke Zugeschalteter (session/neu/_stoerungen.html) und „Gast oder Verwaltung ergänzen“
+darunter. Kontext aus attendance_service.attendance_panel und MeetingDetailView. Echtzeit (Issue #1821): lädt über die
+Seite nach (gremiensitzung.<sitzung>); eine Auswahl mit dem Fokus und ungespeicherte Vermerke halten den Austausch an.
 {% endcomment %}
 <c-rahmen.abschnitt titel="Anwesenheit" titel_id="anwesenheit-titel" zusatz="{% if attendances %}{{ attendances|length }} Person{{ attendances|length|pluralize:'en' }}{% endif %}" id="anwesenheit" data-testid="anwesenheit"
                    data-echtzeit="gremiensitzung.{{ meeting.id }}" data-echtzeit-seite="1">
     {% if attendance_can_manage %}
     <c-slot name="link">
+        <span class="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <c-ui.textlink href="{% url 'session:attendance_list_pdf' tenant_slug=tenant_slug meeting_id=meeting.id %}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 min-h-8" data-testid="anwesenheitsliste-pdf"><i data-lucide="printer" class="w-4 h-4" aria-hidden="true"></i>Unterschriftenliste</c-ui.textlink>
         <button type="submit" form="anwesenheit-erzeugen" class="inline-flex items-center gap-1 min-h-8 font-medium text-primary-700 dark:text-primary-300 hover:underline underline-offset-4">
             <i data-lucide="user-plus" class="w-4 h-4" aria-hidden="true"></i>{% if attendances %}Besetzung nachziehen{% else %}Liste aus Besetzung erzeugen{% endif %}
         </button>
+        </span>
     </c-slot>
     {% endif %}
     {% if attendance_can_manage %}

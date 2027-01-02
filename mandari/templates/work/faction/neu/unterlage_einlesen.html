@@ -1,14 +1,12 @@
 {% extends "work/base_work.html" %}
 {% load befehle %}
 {% comment %}
-Nichtöffentliche Unterlage (PDF) einlesen im neuen Erscheinungsbild (Issue #951, Teilpaket 2; Ablauf Issue #873):
+Nichtöffentliche Unterlage (PDF) einlesen (Issue #951, Teilpaket 2; Ablauf Issue #873):
 Kopfband mit Sitzung und Weg zurück, ein Absatz, das Dateifeld mit Ablagefläche (c-form.datei) und die eine
-Hauptaktion. Formular wie bisher (POST multipart, Feld „datei“). Kontext: meeting, max_mb, error. Die bisherige Seite
-bleibt work/faction/internal_import.html.
+Hauptaktion. Formular wie bisher (POST multipart, Feld „datei“). Kontext: meeting, max_mb, error.
 {% endcomment %}
 
 {% block page_title %}Nichtöffentliche Unterlage einlesen{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 {% block brotkrumen_aktuell %}<c-rahmen.brotkrume href="{% url 'work:faction_detail' org_slug=organization.slug meeting_id=meeting.id %}">Sitzung vom {{ meeting.start|date:"d.m.Y" }}</c-rahmen.brotkrume><c-rahmen.brotkrume>Unterlage einlesen</c-rahmen.brotkrume>{% endblock %}
 
 {% block work_header %}

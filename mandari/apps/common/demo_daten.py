@@ -3,7 +3,7 @@
 Feste Kennungen und Termine der Demo-Umgebung (gemeinsam für ``setup_demo_environment`` und ``setup_demo_work``).
 
 Die Basisdemo (``apps/common/management/commands/setup_demo_environment.py``) legt Kommune, Work-Organisation und
-Session-Mandanten an; die Work-Inhalte für das neue Design ergänzt ``setup_demo_work`` im Work-Modul (Issue #884).
+Session-Mandanten an; weitere Work-Inhalte ergänzt ``setup_demo_work`` im Work-Modul (Issue #884).
 Beide brauchen dieselben Kennungen und dieselbe Terminregel. Sie stehen hier, in der Plattform, damit das
 Work-Modul sie nutzen kann, ohne den Aufbau des Sitzungsdienstes (Session) mitzuziehen – die Fachmodule kennen
 sich nicht (Schichtenmodell, ``[tool.importlinter]``).
@@ -46,7 +46,7 @@ DEMO_USERS = {
         "first_name": "Greta",
         "last_name": "Gast",
     },
-    # Weitere Work-Rollen für die Prüfung des neuen Designs (Issue #884): sachkundige Bürgerin und ein
+    # Weitere Work-Rollen für die Prüfung von Work (Issue #884): sachkundige Bürgerin und ein
     # Fraktionsmitglied, das noch nicht vereidigt ist (sieht keine nicht-öffentlichen Inhalte)
     "sachkundig": {
         "email": f"demo-sachkundig@{DEMO_EMAIL_DOMAIN}",

@@ -1,12 +1,9 @@
 {% load l10n %}
 {# Seitenleiste der Sitzung: Karte des Sitzungsorts und weitere Angaben (Ende, Adresse) #}
 {% if location_coordinates %}
-<div class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden">
-    <div class="p-4 border-b border-gray-200 dark:border-gray-700">
-        <h3 class="font-semibold text-gray-900 dark:text-white flex items-center gap-2">
-            <i data-lucide="map" class="w-4 h-4 text-primary-500"></i>
-            Veranstaltungsort
-        </h3>
+<div class="tafel">
+    <div class="px-5 py-4 border-b border-gray-200 dark:border-gray-700">
+        <h3 class="text-base font-semibold text-foreground">Veranstaltungsort</h3>
         {% if meeting.location_name %}
         <p class="text-sm text-gray-600 dark:text-gray-400 mt-1">{{ meeting.location_name }}</p>
         {% endif %}
@@ -20,9 +17,9 @@
 
 {# Weitere Angaben: Beginn und Ort stehen schon im Kopf der Seite (Issue #841), hier nur Ende und Adresse #}
 {% if meeting.end and meeting.start and meeting.end > meeting.start or meeting.end and not meeting.start or meeting.location_address %}
-<div class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6">
-    <h3 class="font-semibold text-gray-900 dark:text-white mb-4">Details</h3>
-    <dl class="space-y-4">
+<div class="abschnitt">
+    <h3 class="text-base font-semibold text-foreground">Details</h3>
+    <dl class="mt-3 space-y-3">
         {% if meeting.end and meeting.start and meeting.end > meeting.start or meeting.end and not meeting.start %}
         {# Ein Ende vor oder gleich dem Beginn (oft Mitternacht ohne Uhrzeit aus der Quelle) ist keine Angabe #}
         <div>

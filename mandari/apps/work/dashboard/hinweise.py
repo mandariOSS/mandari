@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Hinweisband oben auf Start (Issue #857): immer höchstens ein Hinweis zur Zeit.
+Hinweise auf Start (Issues #857, #1967).
 
-Quellen nach Vorrang (``hinweis_fuer_start``), das Band (``templates/work/partials/hinweisband.html``) bleibt dasselbe:
-
-1. die neueste ungelesene Ankündigung,
-2. die Empfehlung, das Konto mit einem zweiten Faktor zu schützen (nur ohne zweiten Faktor). „Später“ stellt sie
-   für ``ZWEI_FAKTOR_SPAETER_TAGE`` Tage zurück; der Zeitpunkt steht in ``User.settings`` (gilt für die Person in
-   allen Organisationen).
+- Band oben im Inhalt (``hinweis_fuer_start``, ``templates/work/partials/hinweisband.html``): die Empfehlung, das Konto
+  mit einem zweiten Faktor zu schützen (nur ohne zweiten Faktor). „Später“ stellt sie für
+  ``ZWEI_FAKTOR_SPAETER_TAGE`` Tage zurück; der Zeitpunkt steht in ``User.settings`` (gilt für die Person in allen
+  Organisationen).
+- Kurzmeldung unten rechts (``ankuendigung_fuer_start``, ``templates/partials/toasts.html``): die neueste ungelesene
+  Ankündigung, etwa „Was ist neu in Work“. Jeder Browser zeigt sie einmal; ungelesen bleibt sie in der Glocke.
 """
 
 from __future__ import annotations
@@ -35,26 +35,48 @@ class Hinweis:
 
     titel: str
     text: str
-    #: POST-Adresse, die den Hinweis als gelesen markiert (Wegklicken und Folgen des Links)
+    link: str
+    linktext: str
+    icon: str
+    #: POST-Adresse, die den Hinweis zurückstellt, und die Beschriftung der Schaltfläche dafür
+    ausblenden_url: str
+    ausblenden_text: str
+
+
+@dataclass(frozen=True)
+class Ankuendigungsmeldung:
+    """Inhalt der Meldung unten rechts zu einer Ankündigung."""
+
+    #: Merkt sich der Browser, damit er die Ankündigung nur einmal zeigt: je Person, für alle ihre Organisationen
+    kennung: str
+    titel: str
+    text: str
+    #: POST-Adresse, die die Ankündigung als gelesen markiert (Schließen und Folgen des Links)
     gelesen_url: str
-    link: str = ""
-    linktext: str = ""
-    #: Zweiter, schlichter Link „Rückmeldung geben“ (leer: keiner)
-    rueckmeldung_url: str = ""
-    icon: str = "megaphone"
-    #: Folgen des Links markiert den Hinweis ebenfalls als gelesen (Ankündigung); sonst ein schlichter Link
-    link_markiert_gelesen: bool = True
-    #: Beschriftung der Schaltfläche zum Ausblenden (z. B. „Später“); leer: Symbol „Schließen“
-    ausblenden_text: str = ""
+    link: str
+    linktext: str
+    #: Zweiter Link „Rückmeldung geben“ (leer: keiner)
+    rueckmeldung_url: str
+
+    @property
+    def als_meldung(self) -> dict[str, Any]:
+        """Für den Stapel der Kurzmeldungen (``frontend/js/alpine/toast.ts``)."""
+        aktionen = [
+            {"text": self.linktext, "link": self.link, "gelesen": True},
+            {"text": "Rückmeldung geben", "link": self.rueckmeldung_url, "gelesen": False},
+        ]
+        return {
+            "kennung": self.kennung,
+            "titel": self.titel,
+            "message": self.text,
+            "gelesen_url": self.gelesen_url,
+            "aktionen": [aktion for aktion in aktionen if aktion["link"]],
+        }
 
 
-def hinweis_fuer_start(membership: Membership) -> Hinweis | None:
-    """Der eine Hinweis für Start oder ``None``."""
-    return _ankuendigung(membership) or _zwei_faktor_empfehlung(membership)
-
-
-def _ankuendigung(membership: Membership) -> Hinweis | None:
-    benachrichtigung = ankuendigung.fuer_band(membership)
+def ankuendigung_fuer_start(membership: Membership) -> Ankuendigungsmeldung | None:
+    """Die neueste Ankündigung, solange sie ungelesen ist, oder ``None``."""
+    benachrichtigung = ankuendigung.neueste_ungelesene(membership)
     if benachrichtigung is None:
         return None
     org_slug = membership.organization.slug
@@ -62,7 +84,9 @@ def _ankuendigung(membership: Membership) -> Hinweis | None:
     rueckmeldung_url = ""
     if metadaten.get("rueckmeldung") and not membership.is_guest:
         rueckmeldung_url = reverse("work:support", kwargs={"org_slug": org_slug})
-    return Hinweis(
+    schluessel = metadaten.get(ankuendigung.METADATEN_SCHLUESSEL) or benachrichtigung.id
+    return Ankuendigungsmeldung(
+        kennung=f"{membership.user_id}:{schluessel}",
         titel=benachrichtigung.title,
         text=benachrichtigung.message,
         gelesen_url=reverse(
@@ -74,7 +98,7 @@ def _ankuendigung(membership: Membership) -> Hinweis | None:
     )
 
 
-def _zwei_faktor_empfehlung(membership: Membership) -> Hinweis | None:
+def hinweis_fuer_start(membership: Membership) -> Hinweis | None:
     """Empfehlung für Konten ohne zweiten Faktor, solange sie nicht mit „Später“ zurückgestellt ist."""
     user = membership.user
     # Zurückgestellt zuerst: kostet keine Abfrage
@@ -87,11 +111,10 @@ def _zwei_faktor_empfehlung(membership: Membership) -> Hinweis | None:
             "Wer nur Ihr Passwort kennt, kommt dann nicht mehr in Ihr Konto: Sie bestätigen die Anmeldung zusätzlich "
             "mit einem Code aus einer Authenticator-App. Die Einrichtung dauert etwa eine Minute."
         ),
-        gelesen_url=reverse("work:two_factor_hint_later", kwargs={"org_slug": org_slug}),
         link=reverse("work:security", kwargs={"org_slug": org_slug}),
         linktext="Einrichten",
         icon="shield",
-        link_markiert_gelesen=False,
+        ausblenden_url=reverse("work:two_factor_hint_later", kwargs={"org_slug": org_slug}),
         ausblenden_text="Später",
     )
 

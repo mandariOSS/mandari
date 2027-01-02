@@ -12,7 +12,6 @@ steht alles gesperrt im fieldset, mit Hinweis wie im Muster. Kontext: Organizati
 {% endcomment %}
 
 {% block page_title %}Interne Sitzungen{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Einstellungen" dicht
@@ -35,7 +34,7 @@ steht alles gesperrt im fieldset, mit Hinweis wie im Muster. Kontext: Organizati
 {% endblock %}
 
 {% block work_content %}
-<div class="lg:flex lg:gap-10">
+<div class="lg:flex lg:gap-6">
 {% include "work/organization/neu/_unterpunkte.html" with seite="fraktion" %}
 <div class="wf fs-einst min-w-0 flex-1" data-testid="fs-einstellungen">
     {% if nur_lesen %}

@@ -27,6 +27,8 @@ from typing import Any
 import httpcore
 import httpx
 
+from mandari_oparl import https_zuerst
+
 
 class BlockedDestinationError(httpx.RequestError):
     """Das Ziel ist nicht öffentlich erreichbar oder nicht auflösbar."""
@@ -103,7 +105,10 @@ class _PinnedAsyncBackend(httpcore.AnyIOBackend):
 
 
 class PinnedAsyncTransport(httpx.AsyncHTTPTransport):
-    """``httpx``-Transport, der nur mit geprüften Adressen verbindet (siehe Modulbeschreibung)."""
+    """
+    ``httpx``-Transport, der nur mit geprüften Adressen verbindet (siehe Modulbeschreibung) und http://-Adressen
+    zuerst über HTTPS abruft (``mandari_oparl.https_zuerst``).
+    """
 
     def __init__(self, *, allow_private: bool = False, allowed_hosts: Iterable[str] = (), **kwargs: Any) -> None:
         super().__init__(**kwargs)
@@ -112,7 +117,7 @@ class PinnedAsyncTransport(httpx.AsyncHTTPTransport):
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
         try:
-            return await super().handle_async_request(request)
+            return await https_zuerst.senden_async(request, super().handle_async_request)
         except BlockedDestinationError as exc:
             # Dieselbe Klasse mit der Anfrage: Aufrufer unterscheiden „nicht auflösbar“ (später erneut) von
             # „nicht öffentlich“ (überspringen)

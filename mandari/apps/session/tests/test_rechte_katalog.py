@@ -45,6 +45,11 @@ def _referenz(session_user: Any) -> set[str]:
     return permissions
 
 
+def _namen(rechte: Any) -> set[str]:
+    """Nur die bisherigen Rechtenamen; die Menge enthält daneben die Kennungen des Katalogs (Issue #775)."""
+    return {recht for recht in rechte if recht not in katalog.KATALOG}
+
+
 class TestKatalog:
     def test_kennungen_sind_gueltig_und_eindeutig(self) -> None:
         kennungen = [recht.kennung for recht in katalog.RECHTE]
@@ -113,18 +118,22 @@ class TestAequivalenz:
         rollen = SessionRole.create_default_roles(tenant)
         for schluessel, rolle in rollen.items():
             konto = self._konto(tenant, rolle)
-            assert role_permissions(konto) == _referenz(konto), schluessel
+            assert _namen(role_permissions(konto)) == _referenz(konto), schluessel
         alle = self._konto(tenant, *rollen.values())
-        assert role_permissions(alle) == _referenz(alle)
+        assert _namen(role_permissions(alle)) == _referenz(alle)
 
     @pytest.mark.parametrize("feld", HAEKCHEN)
     @pytest.mark.parametrize("admin", [False, True])
     def test_jedes_einzelne_haekchen(self, tenant: SessionTenant, feld: str, admin: bool) -> None:
         konto = self._konto(tenant, self._rolle(tenant, f"Nur {feld}", {feld}, admin=admin))
-        assert role_permissions(konto) == _referenz(konto)
+        assert _namen(role_permissions(konto)) == _referenz(konto)
+        # Die Kennungen sind genau die Rechte des Häkchens, bei Administratoren samt Vollmacht
+        assert role_permissions(konto) & set(katalog.KATALOG) == katalog.rechte_aus_haekchen({feld[4:]}) | (
+            katalog.ADMIN_RECHTE if admin else frozenset()
+        )
         # Vergaberecht (#221): Administratoren auch die Kontrollrechte, sonst nie
         erwartet = _referenz(konto) | AUDIT_PERMISSIONS if admin else _referenz(konto) - AUDIT_PERMISSIONS
-        assert grantable_permissions(konto) == erwartet
+        assert _namen(grantable_permissions(konto)) == erwartet
 
     def test_ohne_rollen_und_ohne_konto(self, tenant: SessionTenant) -> None:
         konto = self._konto(tenant)
@@ -144,8 +153,8 @@ class TestAequivalenz:
                 for j in range(zufall.randint(1, 3))
             ]
             konto = self._konto(tenant, *rollen)
-            assert role_permissions(konto) == _referenz(konto), [r.name for r in rollen]
-            assert SessionPermissionChecker(konto).permissions == _referenz(konto)
+            assert _namen(role_permissions(konto)) == _referenz(konto), [r.name for r in rollen]
+            assert _namen(SessionPermissionChecker(konto).permissions) == _referenz(konto)
 
     def test_keine_zusaetzliche_abfrage_bei_vorgeladenen_rollen(self, tenant: SessionTenant) -> None:
         rollen = SessionRole.create_default_roles(tenant)

@@ -9,6 +9,7 @@ Provides:
 """
 
 import time
+from collections.abc import Callable, Collection
 from typing import Any
 
 from django.contrib.auth.mixins import LoginRequiredMixin
@@ -18,11 +19,16 @@ from django.http import Http404
 from apps.common.demo import ist_demo
 from apps.common.mixins import HTMXMixin
 from apps.common.params import without_nul
+from apps.session.rechte import katalog
 from apps.session.rechte.pruefung import Zugriff, zugriff_fuer
 
 USER_TENANTS_MAX_AGE = 600
 USER_TENANTS_SESSION_KEY = "session_user_tenants"
 USER_GROUPS_SESSION_KEY = "session_user_leitstellen"
+
+#: Werte von ``SessionPermissionMixin.im_bereich``
+AM_OBJEKT = "objekt"
+LISTE = "liste"
 
 #: Kontrollrechte (Issue #221): Protokoll einsehen bzw. exportieren und prüfen. Funktionstrennung:
 #: Sie sind nicht in der Administrator-Vollmacht enthalten und werden je Rolle vergeben.
@@ -116,11 +122,6 @@ ALL_PERMISSIONS = frozenset(
     }
 )
 
-#: Häkchen der Rolle ohne Wirkung, deshalb weder in der Rechte-Matrix noch beim Rechteumfang gezählt:
-#: Die OParl-Schnittstelle ist öffentlich und anonym (nur freigegebene Mandanten, nur Öffentliches) –
-#: ein Recht darauf kann nichts erlauben oder verwehren. Das Feld bleibt für ältere Images bestehen.
-HIDDEN_ROLE_FLAGS = frozenset({"can_access_oparl_api"})
-
 
 def role_permissions(session_user: Any) -> set[str]:
     """
@@ -132,13 +133,13 @@ def role_permissions(session_user: Any) -> set[str]:
     Administratoren haben alle Fachrechte; die Kontrollrechte (Protokoll einsehen und
     exportieren, Issue #221) kommen auch bei ihnen nur aus den Einzelhaken der Rolle.
 
-    Seit Issue #772 über den Rechtekatalog aufgelöst (``apps.session.rechte``): Rollen → Rechte nach Objektart und
-    Aktion → bisherige Rechtenamen über das Leitrecht je Häkchen. Grundlage sind nur die mandantenweiten,
-    unbefristeten Rollen aus ``SessionUser.roles`` – dasselbe Ergebnis wie bisher, ohne zusätzliche Abfrage.
+    Über den Rechtekatalog aufgelöst (``apps.session.rechte``, Issues #772 und #775): die Katalogrechte der Rollen
+    (``vorlage.freigeben``) und dazu die bisherigen Rechtenamen, deren Leitrecht darunter ist (``approve_papers``).
+    Grundlage sind nur die mandantenweiten, unbefristeten Rollen aus ``SessionUser.roles``, ohne zusätzliche Abfrage.
     """
-    from apps.session.rechte.aufloesung import bisherige_rechte
+    from apps.session.rechte.aufloesung import rechte_aus_rollen
 
-    return bisherige_rechte(session_user)
+    return rechte_aus_rollen(session_user)
 
 
 def is_admin_user(session_user: Any) -> bool:
@@ -157,25 +158,17 @@ def grantable_permissions(session_user: Any) -> set[str]:
     (Funktionstrennung), richten aber die Rolle der Revision bzw. des Datenschutzes ein.
     """
     own = role_permissions(session_user)
+    kontrolle = AUDIT_PERMISSIONS | katalog.KONTROLLRECHTE
     if is_admin_user(session_user):
-        return own | AUDIT_PERMISSIONS
-    return own - AUDIT_PERMISSIONS
-
-
-def role_flags(role: Any) -> set[str]:
-    """Rechte, die eine Rolle über ihre Einzelhaken gewährt (ohne ``can_``)."""
-    return {
-        field.name[4:]
-        for field in role._meta.concrete_fields
-        if field.name.startswith("can_") and field.name not in HIDDEN_ROLE_FLAGS and getattr(role, field.name)
-    }
+        return own | kontrolle
+    return own - kontrolle
 
 
 def role_within_scope(role: Any, grantable: set[str], *, admin: bool) -> bool:
     """Darf jemand mit diesem Umfang die Rolle zuweisen oder entziehen? (Administratoren: jede Rolle)"""
     if admin:
         return True
-    return not role.is_admin and role_flags(role) <= grantable
+    return not role.is_admin and katalog.vergebene_rechte(role) - katalog.OHNE_WIRKUNG <= grantable
 
 
 class SessionPermissionChecker:
@@ -188,18 +181,20 @@ class SessionPermissionChecker:
             # ...
     """
 
-    def __init__(self, session_user: Any) -> None:
+    def __init__(self, session_user: Any, zugriff: Zugriff | None = None) -> None:
         """
         Initialize with a SessionUser instance.
 
         Args:
             session_user: The SessionUser to check permissions for
+            zugriff: Schon berechneter Zugriff der Anfrage, auf Seiten zu einem Objekt an diesem verortet
+                (``Zugriff.an``, Issue #773); ohne ihn die Rechte aus Rollen und Vertretungen
         """
         self.session_user = session_user
-        self._permissions_cache = None
+        self._permissions_cache = zugriff
 
     @property
-    def permissions(self) -> set:
+    def permissions(self) -> set | frozenset:
         """Get all permissions as a set (cached)."""
         if self._permissions_cache is None:
             self._permissions_cache = self._collect_permissions()
@@ -213,6 +208,14 @@ class SessionPermissionChecker:
         from apps.session.services import delegation_service
 
         return own | delegation_service.delegated_permissions(self.session_user, own)
+
+    @property
+    def irgendwo(self) -> Collection[str]:
+        """
+        Rechte, die im ganzen Mandanten oder in einem Geltungsbereich gelten (Issue #773): für „Neue Vorlage“ auf
+        Listenseiten. Für Aktionen an einem Objekt gilt ``permissions``.
+        """
+        return getattr(self.permissions, "irgendwo_menge", self.permissions)
 
     def has_permission(self, permission: str) -> bool:
         """Check if user has a specific permission."""
@@ -230,7 +233,7 @@ class SessionPermissionChecker:
         """Check if user is an administrator."""
         if not self.session_user:
             return False
-        return self.session_user.roles.filter(is_admin=True).exists()
+        return is_admin_user(self.session_user)
 
     @property
     def schaltet_geltungsbereich(self) -> bool:
@@ -330,10 +333,17 @@ class SessionMixin(LoginRequiredMixin):
         if request.user.is_authenticated:
             self.check_view_permissions()
 
-        return super().dispatch(request, *args, **kwargs)
+        antwort = super().dispatch(request, *args, **kwargs)
+        if request.user.is_authenticated:
+            self.check_objekt_geprueft()
+        return antwort
 
     def check_view_permissions(self):
         """Hook für Berechtigungsprüfungen (Default: keine)."""
+        return
+
+    def check_objekt_geprueft(self) -> None:
+        """Hook nach der Verarbeitung: Hat eine Seite für Rechte mit Geltungsbereich ihr Objekt geprüft? (Issue #773)"""
         return
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
@@ -342,41 +352,42 @@ class SessionMixin(LoginRequiredMixin):
         context["session_tenant"] = self.session_tenant
         context["session_user"] = self.session_user
         context["tenant_slug"] = self.session_tenant.slug
-        checker = SessionPermissionChecker(self.session_user)
-        context["permission_checker"] = checker
+        zugriff = self.session_permissions
+        context["permission_checker"] = SessionPermissionChecker(self.session_user, zugriff)
+        # Arbeitsvorrat und Navigation: Rechte, die irgendwo im Mandanten gelten (Issue #773)
+        irgendwo = zugriff.irgendwo_menge
         # Mandantenwechsel (z. B. Bezirke mit gemeinsamer Leitstelle): aktive Mandanten des Nutzers
         context["user_tenants"] = user_tenants(self.request)
         # Leitstellen-Übersicht (Issue #317): nur ein Wegweiser, der Zugriff wird dort selbst geprüft
         context["user_leitstellen"] = user_leitstellen(self.request)
 
         # Arbeitsvorrat-Badge (Issue #33): Anzahl zu prüfender Vorlagen
-        if checker.has_permission("approve_papers"):
+        if "vorlage.freigeben" in irgendwo:
             from apps.session.models import SessionPaper
 
             review_qs = SessionPaper.objects.filter(tenant=self.session_tenant, status="review")
-            context["papers_review_count"] = review_qs.visible_to(self.session_permissions).count()
+            review_qs = review_qs.filter(zugriff.recht_q("vorlage.freigeben"))
+            context["papers_review_count"] = review_qs.visible_to(zugriff).count()
 
         # Arbeitsvorrat-Badge (Issue #81): offene Mitzeichnungen der eigenen Ämter
-        if checker.has_permission("view_papers"):
+        if "vorlage.mitzeichnen" in irgendwo:
             from apps.session.services import cosign_service
 
             context["cosign_count"] = cosign_service.my_pending_cosignatures(
                 self.session_user, self.session_permissions
             ).count()
 
-        from apps.session.rahmen import OFFENE_ANTRAEGE, neues_design, rahmen_kontext
+        from apps.session.rahmen import OFFENE_ANTRAEGE, rahmen_kontext
 
-        # Arbeitsvorrat-Badge (Issue #944): offene Anträge an „Anträge“, nur in der Leiste des neuen Rahmens (gezählt
-        # wie auf dem Start); die bisherige Seitenleiste bleibt unverändert
-        if neues_design(self.session_tenant) and checker.has_permission("view_applications"):
+        # Arbeitsvorrat-Badge (Issue #944): offene Anträge an „Anträge“, gezählt wie auf dem Start
+        if "antrag.sehen" in irgendwo:
             from apps.session.models import SessionApplication
 
             context["pending_applications_count"] = SessionApplication.objects.filter(
-                tenant=self.session_tenant, status__in=OFFENE_ANTRAEGE
+                zugriff.antrag_q(), tenant=self.session_tenant, status__in=OFFENE_ANTRAEGE
             ).count()
 
-        # Neues Erscheinungsbild je Mandant (Issue #944): Schalter und, wenn an, die Navigation des neuen Rahmens –
-        # aus dem Kontext oben, ohne weitere Abfrage
+        # Navigation des Rahmens (Issue #944), aus dem Kontext oben, ohne weitere Abfrage
         context.update(rahmen_kontext(self, context))
         return context
 
@@ -392,9 +403,12 @@ class SessionPermissionMixin(SessionMixin):
     """
     Mixin that checks for specific permissions.
 
+    Rechte sind Kennungen des Katalogs (``apps.session.rechte.katalog``, etwa ``sitzung.laden``). Ein bisheriger
+    Rechtename (``edit_meetings``) steht für sein Leitrecht (``sitzung.bearbeiten``).
+
     Usage:
         class MyView(SessionPermissionMixin, TemplateView):
-            permission_required = "view_meetings"
+            permission_required = "sitzung.laden"
             # or
             permission_required = ["view_meetings", "edit_meetings"]
 
@@ -406,6 +420,13 @@ class SessionPermissionMixin(SessionMixin):
 
     permission_required: str | list[str] | None = None
     permission_require_all: bool = True
+    #: Genügt ein Recht mit Geltungsbereich (Issue #773)? Leer: nein, es muss im ganzen Mandanten gelten.
+    #: ``AM_OBJEKT``: ja, die Seite verortet ihren Zugriff an ihrem Objekt (:meth:`bezug`; ``get_object`` tut es selbst).
+    #: ``LISTE``: ja, die Seite zeigt nur, was ihre Filter hergeben (``visible_to``, ``Zugriff.recht_q``), oder sendet
+    #: einen Befehl, der selbst am Objekt prüft.
+    im_bereich: str = ""
+    _nur_im_bereich: bool = False
+    _verortet: bool = False
 
     def check_view_permissions(self):
         """Berechtigungen prüfen — läuft VOR der View-Verarbeitung (SessionMixin)."""
@@ -416,21 +437,40 @@ class SessionPermissionMixin(SessionMixin):
         """Verify the user has required permissions."""
         if not self.session_user:
             raise PermissionDenied("Nicht authentifiziert")
+        zugriff = self.session_permissions
+        if self._hat_noetige(zugriff.__contains__):
+            return
+        if not self.im_bereich or not self._hat_noetige(zugriff.irgendwo_menge.__contains__):
+            raise PermissionDenied("Fehlende Berechtigung")
+        self._nur_im_bereich = True
 
-        checker = SessionPermissionChecker(self.session_user)
+    def _hat_noetige(self, hat: Callable[[str], bool]) -> bool:
+        noetig = self.permission_required or ()
+        if isinstance(noetig, str):
+            noetig = [noetig]
+        return (all if self.permission_require_all else any)(hat(recht) for recht in noetig)
 
-        # Normalize to list
-        permissions = self.permission_required
-        if isinstance(permissions, str):
-            permissions = [permissions]
-
-        # Check permissions
-        if self.permission_require_all:
-            if not checker.has_all_permissions(permissions):
+    def bezug(self, objekt: Any) -> Any:
+        """
+        Zugriff am Objekt dieser Seite verorten (``Zugriff.an``) und das Objekt zurückgeben. Danach gelten für die Seite,
+        ihre Knöpfe und ihre Unterlisten auch die Rechte, die die Person hier über einen Geltungsbereich hat. 403, wenn
+        ein nötiges Recht nur in anderen Geltungsbereichen gilt.
+        """
+        self._session_permissions = self.session_permissions.an(objekt)
+        if self._nur_im_bereich:
+            if not self._hat_noetige(self._session_permissions.moeglich):
                 raise PermissionDenied("Fehlende Berechtigung")
-        else:
-            if not checker.has_any_permission(permissions):
-                raise PermissionDenied("Fehlende Berechtigung")
+            self._verortet = True
+        return objekt
+
+    def get_object(self, queryset: Any = None) -> Any:
+        """Objekt der Seite (Detail- und Bearbeiten-Seiten), gleich mit verortetem Zugriff."""
+        return self.bezug(super().get_object(queryset))  # type: ignore[misc]
+
+    def check_objekt_geprueft(self) -> None:
+        """Wer nur mit Geltungsbereich hereinkam, bekommt ohne geprüftes Objekt nichts zu sehen (Programmierfehler)."""
+        if self._nur_im_bereich and self.im_bereich != LISTE and not self._verortet:
+            raise PermissionDenied("Fehlende Berechtigung")
 
     def has_permission(self, permission: str) -> bool:
         """
@@ -438,9 +478,7 @@ class SessionPermissionMixin(SessionMixin):
 
         Useful in templates: {% if view.has_permission "create_meetings" %}
         """
-        if not self.session_user:
-            return False
-        return SessionPermissionChecker(self.session_user).has_permission(permission)
+        return permission in self.session_permissions
 
 
 class SessionViewMixin(HTMXMixin, SessionPermissionMixin):

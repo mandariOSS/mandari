@@ -89,7 +89,10 @@ def _gruppenrollen(tenant: SessionTenant, eintraege: Sequence[Mapping[str, Any]]
     ergebnis = []
     kennungen = {str(eintrag.get("role", "")) for eintrag in eintraege}
     vorhanden = {
-        str(pk) for pk in SessionRole.objects.filter(tenant=tenant, pk__in=kennungen).values_list("pk", flat=True)
+        str(pk)
+        for pk in SessionRole.objects.filter(tenant=tenant, is_active=True, pk__in=kennungen).values_list(
+            "pk", flat=True
+        )
     }
     for eintrag in eintraege:
         gruppe, rolle = str(eintrag.get("group", "")).strip(), str(eintrag.get("role", ""))
@@ -123,7 +126,9 @@ def speichern(tenant: SessionTenant, inhalt: Mapping[str, Any]) -> tuple[Session
     dienst.create_accounts = bool(inhalt.get("create_accounts", True))
     dienst.group_roles = _gruppenrollen(tenant, inhalt.get("group_roles") or [])
     standard = str(inhalt.get("default_role") or "")
-    dienst.default_role = SessionRole.objects.filter(tenant=tenant, pk=standard).first() if standard else None
+    dienst.default_role = (
+        SessionRole.objects.filter(tenant=tenant, is_active=True, pk=standard).first() if standard else None
+    )
     if standard and dienst.default_role is None:
         raise ValidationError(ROLLE_UNBEKANNT)
     dienst.mfa_from_idp = bool(inhalt.get("mfa_from_idp", False))

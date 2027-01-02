@@ -3,9 +3,9 @@
  *
  * Vite-Einstieg der Editor-Seiten: setzt `window.MandariEditor` (Fabriken, Diff,
  * Briefkopf) und registriert die Alpine-Komponenten `documentEditor`
- * (frontend/alpine/document-editor.ts), `preparationApp`
- * (frontend/alpine/prepare-meeting.ts), `vorbereitung` (frontend/alpine/vorbereitung.ts) und die der
- * Sitzungsansicht (frontend/alpine/faction-session.ts, frontend/alpine/session-notes.ts).
+ * (frontend/alpine/document-editor.ts), `vorbereitung` (frontend/alpine/vorbereitung.ts) und die der
+ * Sitzungsansicht (frontend/alpine/faction-session.ts, frontend/alpine/session-notes.ts) sowie `websiteEditor`
+ * (frontend/alpine/website-editor.ts, HTML-Felder der Website-Verwaltung).
  */
 
 import Alpine from '@alpinejs/csp'
@@ -20,17 +20,16 @@ import {
   anwesenheitsListe,
   beschlussLeiste,
   fraktionssitzung,
-  sitzungsMenue,
   sitzungsUnterlagen,
   topKopf,
   topNeu,
   unterlageAnhaengen,
   zustaendigAuswahl,
 } from '../alpine/faction-session'
-import { preparationApp } from '../alpine/prepare-meeting'
 import { type NotizenFormat, sitzungsNotizen } from '../alpine/session-notes'
 import { vorbereitung } from '../alpine/vorbereitung'
 import { vorlagenEditor } from '../alpine/vorlagen-editor'
+import { websiteEditor } from '../alpine/website-editor'
 import { SatzSteuerung } from '../satz/steuerung'
 import { dokumentErweiterungen, dokumentStarterKit } from './basis'
 import type { CollabOptions, CollabResult, CollabStatus, CollabUser, ReloadReason } from './collaboration'
@@ -41,7 +40,6 @@ import { type ErwaehnbarePerson, Erwaehnung } from './extensions/erwaehnung'
 import { FindReplace } from './extensions/find-replace'
 import { PageBreakNode } from './extensions/page-break-node'
 import { YjsUndo } from './extensions/yjs-undo'
-import { renderLetterhead } from './letterhead'
 import { cleanPastedHtml } from './paste-cleanup'
 import { ladePdfJs } from './pdfjs-laden'
 
@@ -51,12 +49,6 @@ export interface EditorOptions {
   editable: boolean
   onUpdate?: (html: string) => void
   onSelectionUpdate?: (state: FormatState) => void
-  onPageCount?: (count: number, currentPage: number) => void
-  /**
-   * Echte Seiten über die Satz-Kette (frontend/satz/, Issue #1584) statt der geschätzten Seitenlücken: Die Lücken setzt
-   * eine SatzSteuerung, sobald die Seitenansicht an ist.
-   */
-  satz?: boolean
   /** Fließtext ohne Seitenlücken (Redebeitrag), siehe DokumentErweiterungsOptionen */
   ohneSeiten?: boolean
   /** Suchen & Ersetzen: wird bei Änderung der Trefferliste aufgerufen */
@@ -73,7 +65,7 @@ export interface CollaborativeEditorOptions extends EditorOptions {
   /** WebSocket URL for collaboration */
   wsUrl: string
   /** Current user info */
-  user: { name: string; color: string }
+  user: { name: string; color: string; id?: string }
   /** Called when presence list changes */
   onPresenceChange?: (users: CollabUser[]) => void
   /** Called on connection status change */
@@ -430,7 +422,6 @@ export {
   initCollaboration,
   PageBreakNode,
   renderDiff,
-  renderLetterhead,
 }
 
 /** Satz-Kette der Seitenansicht (frontend/satz/) mit pdf.js für ein Briefpapier als PDF */
@@ -455,7 +446,6 @@ const MandariEditor = {
   PageBreakNode,
   cleanPastedHtml,
   renderDiff,
-  renderLetterhead,
   initCollaboration,
   satzSteuerung,
 }
@@ -470,12 +460,10 @@ window.MandariEditor = MandariEditor
 // Registrierung vor Alpine.start() (main.ts startet erst bei DOMContentLoaded);
 // Vite teilt den Alpine-Chunk, es ist dieselbe Instanz wie in main.ts.
 Alpine.data('documentEditor', documentEditor)
-Alpine.data('preparationApp', preparationApp)
-// Sitzungsvorbereitung im neuen Design (#856), baut auf preparationApp auf
+// Sitzungsvorbereitung (#856), baut auf preparationApp auf (frontend/alpine/prepare-meeting.ts)
 Alpine.data('vorbereitung', vorbereitung)
 // Sitzungsansicht der laufenden Fraktionssitzung (Issue #874)
 Alpine.data('fraktionssitzung', fraktionssitzung)
-Alpine.data('sitzungsMenue', sitzungsMenue)
 Alpine.data('topKopf', topKopf)
 Alpine.data('sitzungsUnterlagen', sitzungsUnterlagen)
 Alpine.data('unterlageAnhaengen', unterlageAnhaengen)
@@ -486,3 +474,5 @@ Alpine.data('zustaendigAuswahl', zustaendigAuswahl)
 Alpine.data('sitzungsNotizen', sitzungsNotizen)
 // Vorlageneditor in Session: Dokument im Hauslayout mit festen Abschnitten (Issue #150)
 Alpine.data('vorlagenEditor', vorlagenEditor)
+// HTML-Felder der Website-Verwaltung in Work (Issue #1961)
+Alpine.data('websiteEditor', websiteEditor)

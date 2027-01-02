@@ -28,8 +28,7 @@ from apps.common.dateiverschluesselung import VerschluesselteDatei
 from ..befehle import ausfuehren
 from ..befehle import sitzungsmappe as mappe
 from ..models import SessionMeeting, SessionMeetingPackage, SessionTenant, SessionUser
-from ..permissions import SessionViewMixin
-from ..rahmen import neues_design
+from ..permissions import AM_OBJEKT, SessionViewMixin
 from ..rechte.pruefung import Zugriff
 from ..services import meeting_package_service
 from ..services.meeting_package_plan import VARIANT_LABELS, variants_for
@@ -41,6 +40,7 @@ class _MeetingPackageView(SessionViewMixin, View):
     """Gemeinsame Grundlage: Sitzung laden (Ö/NÖ wie überall) und abrufbare Fassungen bestimmen."""
 
     permission_required = "view_meetings"
+    im_bereich = AM_OBJEKT
 
     @property
     def tenant(self) -> SessionTenant:
@@ -56,12 +56,11 @@ class _MeetingPackageView(SessionViewMixin, View):
 
     def meeting_and_variants(self) -> tuple[SessionMeeting, list[str]]:
         # Ö/NÖ wie in allen Sitzungsansichten: nichtöffentliche Sitzungen nur für Berechtigte
-        permissions = self.permissions()
         qs = SessionMeeting.objects.filter(tenant=self.tenant).select_related(
             "tenant", "organization", "legislative_term"
         )
-        meeting = get_object_or_404(qs.visible_to(permissions), pk=self.kwargs["meeting_id"])
-        variants = variants_for(permissions, meeting)
+        meeting = self.bezug(get_object_or_404(qs.visible_to(self.permissions()), pk=self.kwargs["meeting_id"]))
+        variants = variants_for(self.permissions(), meeting)
         if not variants:
             raise PermissionDenied("Fehlende Berechtigung für die Sitzungsmappe")
         return meeting, variants
@@ -74,8 +73,6 @@ class _MeetingPackageView(SessionViewMixin, View):
             "entries": entries,
             "polling": any(entry.in_progress for entry in entries),
             "poll_seconds": POLL_SECONDS,
-            # Erscheinungsbild des Mandanten (Issue #944): im neuen Rahmen ohne Kasten
-            "session_neues_design": neues_design(self.tenant),
         }
         return render(self.request, "session/partials/meeting_package.html", context)
 

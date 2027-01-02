@@ -21,12 +21,12 @@ from django.views.generic import TemplateView, View
 logger = logging.getLogger("apps.work.motions")
 
 from apps.common.feldverschluesselung import sortiert, treffer_im_speicher
+from apps.common.mandanten import fuer_organisation
 from apps.common.mixins import WorkViewMixin
 from apps.common.next_url import safe_next_url
 from apps.work.befehle import antrag_freigaben, ausfuehren
-from apps.work.rahmen import NeueVorlageMixin
 from apps.work.ris import wissensbasis
-from apps.work.stats_text import documents_sentence, documents_sentence_links
+from apps.work.stats_text import documents_sentence_links
 
 from .. import ablage, freigaben
 from ..administration_feedback import fill_references
@@ -110,18 +110,16 @@ def _ablage_kontext(context: dict[str, Any], membership: Any, flattened: list[An
     config["documents"] = [str(row["motion"].id) for row in context["motion_rows"]]
 
 
-class MotionListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class MotionListView(WorkViewMixin, TemplateView):
     """List of documents (formerly motions)."""
 
-    template_name = "work/motions/list.html"
-    neue_vorlage = "work/motions/neu/liste.html"
+    template_name = "work/motions/neu/liste.html"
     permission_required = "motions.view"
 
     def get_context_data(self, **kwargs):
         from apps.tenants.models import Membership, Topic
 
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "documents"
 
         # Grundmenge: nur Dokumente, die das Mitglied sehen darf. Liste,
         # Änderungsanträge, Kacheln und Ordner-Zähler rechnen über dieselbe Menge.
@@ -129,12 +127,11 @@ class MotionListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         motions = visible
 
         # Ordner (?ordner=<id>) wie in einem Cloud-Speicher (Issue #1820): die eigenen Dokumente des Ordners; Suche,
-        # Filter und ?unterordner=1 erfassen auch alle Unterordner. Die bisherige Vorlage hat weder Unterordner noch
-        # den Schalter und zeigt deshalb weiter den ganzen Teilbaum. Fremde/ungültige Ordner → 404 (Org-Grenze).
+        # Filter und ?unterordner=1 erfassen auch alle Unterordner. Fremde/ungültige Ordner → 404 (Org-Grenze).
         current_folder = None
         subtree_ids: list[Any] | None = None
         folder_param = self.request.GET.get("ordner")
-        context["mit_unterordnern"] = not self.neue_ansicht() or ablage.mit_unterordnern(self.request.GET)
+        context["mit_unterordnern"] = ablage.mit_unterordnern(self.request.GET)
         if folder_param:
             current_folder = _get_org_folder_or_404(self.organization, folder_param, self.membership)
             subtree_ids = [current_folder.id]
@@ -219,11 +216,10 @@ class MotionListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         context["motions"] = page_obj
         context["paginator"] = paginator
 
-        # Kinder der Seite laden und gruppiert anhängen. Im geöffneten Ordner der neuen Ansicht (Issue #1820) ohne die
-        # Änderungsanträge, die selbst in einem anderen Ordner liegen; ohne eigenen Ordner gehören sie zu ihrem
-        # Hauptantrag. Die bisherige Ansicht zeigt wie vorher alle sichtbaren.
+        # Kinder der Seite laden und gruppiert anhängen. Im geöffneten Ordner (Issue #1820) ohne die Änderungsanträge,
+        # die selbst in einem anderen Ordner liegen; ohne eigenen Ordner gehören sie zu ihrem Hauptantrag.
         kinder = visible.filter(parent_motion__in=list(page_obj))
-        if subtree_ids is not None and self.neue_ansicht():
+        if subtree_ids is not None:
             kinder = kinder.filter(Q(folder_id__in=subtree_ids) | Q(folder__isnull=True))
         amendments = list(kinder.select_related(*related).prefetch_related(*prefetches).order_by("-updated_at"))
         amendments_by_parent = {}
@@ -240,15 +236,12 @@ class MotionListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
             for amendment in amendments_by_parent.get(motion.id, []):
                 motion_rows.append({"motion": amendment, "is_amendment": True})
         context["motion_rows"] = motion_rows
-        if self.neue_ansicht():
-            # Neue Liste (#951): Spalten ohne einen einzigen Wert auf der Seite entfallen (nutzt die Prefetches)
-            context["spalten"] = _spalten_mit_wert([row["motion"] for row in motion_rows])
+        # Spalten ohne einen einzigen Wert auf der Seite entfallen (#951, nutzt die Prefetches)
+        context["spalten"] = _spalten_mit_wert([row["motion"] for row in motion_rows])
 
         # Statistik über dieselbe sichtbare Menge wie Liste und Ordner-Zähler
         context["stats"] = _stand_nach_status(visible, timezone.localdate())
-        # Zahlen im Satz statt als Zählerkacheln (Issue #851); im neuen Rahmen führt jede Zahl in die gefilterte
-        # Liste (Issue #1492)
-        context["stats_sentence"] = documents_sentence(context["stats"])
+        # Zahlen im Satz statt als Zählerkacheln (Issue #851); jede Zahl führt in die gefilterte Liste (Issue #1492)
         context["stats_satz"] = documents_sentence_links(
             context["stats"], reverse("work:documents", kwargs={"org_slug": self.organization.slug})
         )
@@ -424,7 +417,7 @@ class DocumentFolderUpdateView(WorkViewMixin, View):
             messages.error(request, ergebnis.meldung)
             return redirect(back_url)
 
-        folder = DocumentFolder.objects.get(pk=folder_id)
+        folder = fuer_organisation(DocumentFolder, self.organization).get(pk=folder_id)
         # Wissensbasis (#1488): nur wenn der Dialog den Schalter angeboten hat, sonst bleibt die Freigabe, wie sie ist
         if request.POST.get("ki_quelle_angezeigt") == "1":
             gewuenscht = request.POST.get("ki_quelle") == "on"

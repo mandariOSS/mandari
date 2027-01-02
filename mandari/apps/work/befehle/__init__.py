@@ -185,6 +185,7 @@ def befehl(
     gaeste: bool = False,
     auslauf: bool = False,
     nur_person: bool | str = False,
+    bestaetigung: channel.Bestaetigungsregel = False,
 ) -> Callable[[Fachfunktion], Fachfunktion]:
     """
     Registriert eine Fachfunktion als Befehl von Work und gibt ihn für die Schnittstelle frei.
@@ -205,6 +206,9 @@ def befehl(
 
     ``nur_person``: Nur die Person selbst sendet den Befehl, nie eine Anwendung mit Access-Token in ihrem Namen
     (eigene Meldung als Text statt ``True``; Zugänge, Rollen, Einladungen, Sicherheit; ``hub.commands.channel.NUR_PERSON``).
+
+    ``bestaetigung``: Heikler Schritt, der mit Browser-Sitzung eine frische Anmeldung oder Bestätigung der Person
+    braucht (``apps.accounts.bestaetigung``, Issue #1885); eine Funktion statt ``True`` entscheidet am Inhalt.
     """
     noetig = (recht,) if isinstance(recht, str) else tuple(recht)
     if ohne_mitgliedschaft:
@@ -215,6 +219,8 @@ def befehl(
 
     if nur_person:
         channel.nur_person(name)
+    if bestaetigung:
+        channel.bestaetigung(name, bestaetigung)
 
     def decorate(fachfunktion: Fachfunktion) -> Fachfunktion:
         @functools.wraps(fachfunktion)
@@ -381,7 +387,9 @@ def register() -> None:
     # antrag_dateien, antrag_details, antrag_freigaben, dokument_einstellungen, dokumente, einreichung, Live-Bearbeitung dokument_live;
     # Sitzungsvorbereitung: vorbereitung; Einstellungen der Fraktionssitzungen: fraktion_einstellungen; übrige Seiten
     # der Organisation und das Profil: stammdaten, rat_verwaltung, email_versand, schnittstelle, profil, datenschutz,
-    # aenderungsantraege; Issue #1590); Schlüsseldienst der Ende-zu-Ende-Verschlüsselung: e2e (Issue #1697)
+    # aenderungsantraege; Issue #1590); Geräte für Push-Mitteilungen: push (Issue #1987); Schlüsseldienst der Ende-zu-
+    # Ende-Verschlüsselung: e2e (Issue #1697); Verbindung zur Website der Organisation: website (Issue #1961);
+    # Gesamtexport der Organisation: gesamtexport (Issue #1795)
     from . import (  # noqa: F401
         aenderungsantraege,
         antraege,
@@ -399,6 +407,7 @@ def register() -> None:
         email_versand,
         fraktion_einstellungen,
         fraktionssitzungen,
+        gesamtexport,
         koalitionen,
         laufende_sitzung,
         mitglieder,
@@ -407,6 +416,7 @@ def register() -> None:
         persoenlich,
         profil,
         protokoll,
+        push,
         rat_verwaltung,
         ris,
         rollen,
@@ -417,4 +427,5 @@ def register() -> None:
         termine,
         themen,
         vorbereitung,
+        website,
     )

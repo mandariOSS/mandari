@@ -23,6 +23,7 @@ from django.core.validators import URLValidator, validate_email
 from django.db import models
 from django.utils.text import slugify
 
+from apps.accounts import leerlauf
 from apps.common.dateiverschluesselung import VerschluesseltesBildfeld
 from apps.common.encryption import MandantenManager, encrypt_key, exclude_key_fields_from_save, generate_key
 from apps.common.feldverschluesselung import (
@@ -452,8 +453,15 @@ class Organization(models.Model):
         verbose_name="2FA erforderlich",
         help_text="Alle Mitglieder müssen 2FA aktivieren",
     )
-    # Neues Erscheinungsbild von Work (Issue #852): Seitenleiste wie Insight, Suche in der Kopfzeile, Leiste
-    # unten am Handy. Standard aus, der bisherige Rahmen bleibt bis zur Freigabe; je Organisation einschaltbar.
+    admin_idle_minutes = models.PositiveIntegerField(
+        default=leerlauf.STANDARD_WORK,
+        db_default=leerlauf.STANDARD_WORK,
+        choices=leerlauf.AUSWAHL,
+        verbose_name="Verwaltung abmelden nach",
+        help_text="So lange ohne Eingabe bleiben Mitglieder mit Verwaltungsrechten angemeldet (Issue #1885)",
+    )
+    # Ohne Wirkung seit 0.16 (Issue #1773): Work hat nur noch ein Erscheinungsbild. Die Spalte bleibt bis 0.17, damit
+    # ein Rückweg auf 0.15 (``deploy.sh rollback``) die Organisationen im gewohnten Erscheinungsbild zeigt.
     work_new_design = models.BooleanField(
         default=False,
         db_default=False,

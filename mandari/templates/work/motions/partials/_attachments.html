@@ -33,7 +33,7 @@ Kontext: organization, motion, documents, can_edit_attachments, attachment_accep
                 <a href="{% url 'work:document_file_download' org_slug=organization.slug motion_id=motion.id document_id=attachment.id %}?vorschau" target="_blank" rel="noopener"
                    class="truncate flex-1 text-sm text-gray-700 dark:text-gray-200 hover:text-primary-600 dark:hover:text-primary-400">{{ attachment.filename }}</a>
                 {% endif %}
-                <span class="text-[11px] text-gray-400 shrink-0">{{ attachment.file_size|filesizeformat }}</span>
+                <span class="text-[11px] text-gray-500 dark:text-gray-400 shrink-0">{{ attachment.file_size|filesizeformat }}</span>
                 {% if can_edit_attachments %}
                 <form hx-post="{% url 'work:document_file_delete' org_slug=organization.slug motion_id=motion.id document_id=attachment.id %}"
                       hx-target="#motion-attachments" hx-swap="outerHTML"
@@ -42,7 +42,7 @@ Kontext: organization, motion, documents, can_edit_attachments, attachment_accep
                     {% csrf_token %}
                     {% idempotenzschluessel %}
                     <button type="submit" title="Anhang entfernen" aria-label="Anhang {{ attachment.filename }} entfernen"
-                            class="p-1 text-gray-400 hover:text-red-600 rounded-sm">
+                            class="p-1 text-gray-500 dark:text-gray-400 hover:text-red-600 rounded-sm">
                         <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                     </button>
                 </form>
@@ -50,7 +50,7 @@ Kontext: organization, motion, documents, can_edit_attachments, attachment_accep
             </div>
             {% if can_edit_attachments %}
             <details class="px-2 pb-1.5">
-                <summary class="text-[11px] text-gray-400 hover:text-primary-600 cursor-pointer select-none">Umbenennen</summary>
+                <summary class="text-[11px] text-gray-500 dark:text-gray-400 hover:text-primary-600 cursor-pointer select-none">Umbenennen</summary>
                 <form hx-post="{% url 'work:document_file_rename' org_slug=organization.slug motion_id=motion.id document_id=attachment.id %}"
                       hx-target="#motion-attachments" hx-swap="outerHTML"
                       class="mt-1 flex items-center gap-1.5">
@@ -59,7 +59,7 @@ Kontext: organization, motion, documents, can_edit_attachments, attachment_accep
                     <label class="sr-only" for="attachment-name-{{ attachment.id }}">Neuer Name</label>
                     <input id="attachment-name-{{ attachment.id }}" type="text" name="filename" value="{{ attachment.filename }}" maxlength="255" required
                            class="flex-1 min-w-0 px-2 py-1 text-xs bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 outline-hidden">
-                    <button type="submit" class="px-2 py-1 text-xs font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700">Speichern</button>
+                    <button type="submit" class="px-2 py-1 text-xs font-medium text-primary-foreground bg-primary rounded-lg hover:bg-primary/90">Speichern</button>
                 </form>
             </details>
             {% endif %}
@@ -67,7 +67,7 @@ Kontext: organization, motion, documents, can_edit_attachments, attachment_accep
         {% endfor %}
     </ul>
     {% else %}
-    <p class="text-xs text-gray-400 px-1">Keine Anhänge.</p>
+    <p class="text-xs text-gray-500 dark:text-gray-400 px-1">Keine Anhänge.</p>
     {% endif %}
 
     {% if can_edit_attachments %}
@@ -83,7 +83,7 @@ Kontext: organization, motion, documents, can_edit_attachments, attachment_accep
             <input type="file" name="file" multiple class="sr-only" accept="{{ attachment_accept }}"
                    @change="$el.files.length && $el.closest('form').requestSubmit()">
         </label>
-        <p class="mt-1 text-[11px] text-gray-400 px-1">PDF, Office, Bilder, Tabellen – bis {{ attachment_max_mb }} MB je Datei. Anhänge gehen bei der Einreichung an die Verwaltung mit.</p>
+        <p class="mt-1 text-[11px] text-gray-500 dark:text-gray-400 px-1">PDF, Office, Bilder, Tabellen – bis {{ attachment_max_mb }} MB je Datei. Anhänge gehen bei der Einreichung an die Verwaltung mit.</p>
     </form>
     {% endif %}
 </div>

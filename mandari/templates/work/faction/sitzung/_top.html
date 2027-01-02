@@ -2,6 +2,9 @@
 {# Teilung nur mit Unterlagen; Trenner zum Ziehen, Pfeiltasten und Doppelklick, Unterlagen ausblendbar (Issue #1289, fraktionssitzung) #}
 {# Kontext: views.session.top_kontext; mit oob (TOP-Wechsel, neuer TOP per HTMX) kommen die Leiste unten und die Tagesordnung mit (neue TOPs anderer, Issue #1166), mit oob_kopf der Kopf #}
 <section class="fs-fokus" id="fs-fokus" data-top="{{ item.pk }}" aria-labelledby="fs-top-titel">
+    {# Nach einer Änderung im Panel (agenda-refresh) kommt der TOP neu, mit Leiste unten und Tagesordnung; die Notizen sind vorher gesichert (Issue #1773) #}
+    <div hidden hx-get="{% url 'work:faction_session_item' org_slug=org_slug meeting_id=meeting.pk item_id=item.pk %}" hx-trigger="agenda-refresh from:body delay:150ms"
+         hx-target="#fs-fokus" hx-swap="outerHTML" data-sichern-vorher></div>
     {% include "work/faction/sitzung/_top_kopf.html" %}
     <div class="fs-arbeit{% if not unterlagen %} ohne-unterlagen{% endif %}">
         {# Nichtöffentlich: Abdeckung statt Unterlagen und Protokoll, bis Nichtöffentliches eingeblendet ist (Sichtschutz, Issues #1166, #1201) #}

@@ -13,8 +13,8 @@ Punkt als Ausschnitt und springt zu ihm (``tagesordnungspunkte``).
 
 ``aehnliche_vorgaenge`` sucht zur mittleren Richtung eines Vorgangs (Titel und erste Abschnitte) die nächsten
 anderen Vorgänge derselben Kommunen; ein Tagesordnungspunkt zählt für seine Vorlage, Punkte ohne Vorlage liefert
-``aehnliche`` getrennt. Beides ist aus, solange ``SUCHE_HYBRID`` nicht ``aktiv`` ist oder pgvector fehlt;
-dann bleibt alles bei Wörtern.
+``aehnliche`` getrennt. Ob beides gilt, entscheidet in einer Kommune mit eigenem Portal dessen Schalter (Epic #2040),
+sonst ``SUCHE_HYBRID`` (``aktiv``). Ohne pgvector bleibt alles bei Wörtern.
 """
 
 from __future__ import annotations
@@ -52,9 +52,24 @@ def verfuegbar() -> bool:
         return False
 
 
-def aktiv() -> bool:
-    """Hybride Suche eingeschaltet (``SUCHE_HYBRID``) und pgvector eingerichtet?"""
-    return settings.SUCHE_HYBRID == "aktiv" and verfuegbar()
+def aktiv(body_ids: Sequence[object] | None = None, vorgabe: bool | None = None) -> bool:
+    """
+    Sucht eine Suche in diesen Kommunen auch nach Bedeutung (und ist pgvector eingerichtet)?
+
+    In genau einer Kommune mit freigeschaltetem Portal entscheidet dessen Schalter, an wie aus; sonst
+    ``SUCHE_HYBRID``, auch über mehrere Kommunen hinweg. ``vorgabe`` geht beidem vor: der Schalter eines Portals in der
+    Vorschau (``insight_core.portal.bedeutung_der_vorschau``).
+    """
+    an = vorgabe if vorgabe is not None else _schalter_der_kommune(body_ids)
+    return (settings.SUCHE_HYBRID == "aktiv" if an is None else an) and verfuegbar()
+
+
+def _schalter_der_kommune(body_ids: Sequence[object] | None) -> bool | None:
+    if body_ids is None or len(body_ids) != 1:
+        return None
+    from insight_core.kommunenportal import sucht_nach_bedeutung
+
+    return sucht_nach_bedeutung(body_ids[0])
 
 
 @dataclass(frozen=True)
@@ -203,13 +218,16 @@ class Aehnliche:
     tagesordnungspunkte: list[str]
 
 
-def aehnliche(vorgang_id: uuid.UUID, body_ids: Sequence[str] | None, limit: int = 5) -> Aehnliche:
+def aehnliche(
+    vorgang_id: uuid.UUID, body_ids: Sequence[str] | None, limit: int = 5, vorgabe: bool | None = None
+) -> Aehnliche:
     """
     Die ähnlichsten anderen Vorgänge (sichtbar, gleiche Kommunen) und bis zu ``AEHNLICHE_PUNKTE`` Tagesordnungspunkte
     ohne Vorlage (Berichte, Anfragen, Anregungen), einen Tag im Cache. Ein Punkt mit Vorlage zählt für die Vorlage.
+    ``vorgabe`` wie bei ``aktiv``.
     """
     leer = Aehnliche(vorgaenge=[], tagesordnungspunkte=[])
-    if not aktiv():
+    if not aktiv(body_ids, vorgabe):
         return leer
     kommunen = sorted(str(k) for k in body_ids) if body_ids is not None else None
     schluessel = f"vektor-aehnlich:2:{settings.VEKTOR_MODELL}:{vorgang_id}:{','.join(kommunen or ['*'])}:{limit}"
@@ -257,6 +275,8 @@ def aehnliche(vorgang_id: uuid.UUID, body_ids: Sequence[str] | None, limit: int 
     return Aehnliche(vorgaenge=vorgaenge, tagesordnungspunkte=punkte)
 
 
-def aehnliche_vorgaenge(vorgang_id: uuid.UUID, body_ids: Sequence[str] | None, limit: int = 5) -> list[str]:
+def aehnliche_vorgaenge(
+    vorgang_id: uuid.UUID, body_ids: Sequence[str] | None, limit: int = 5, vorgabe: bool | None = None
+) -> list[str]:
     """Kennungen der ähnlichsten anderen Vorgänge (sichtbar, gleiche Kommunen), einen Tag im Cache (``aehnliche``)."""
-    return aehnliche(vorgang_id, body_ids, limit).vorgaenge
+    return aehnliche(vorgang_id, body_ids, limit, vorgabe).vorgaenge

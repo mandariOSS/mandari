@@ -5,7 +5,6 @@ Views für Mandari Insight Core.
 Server-Side Rendering mit Django Templates + HTMX.
 """
 
-import json
 from datetime import timedelta
 
 from django.db.models import Q
@@ -18,8 +17,9 @@ from django.views.generic import TemplateView
 from hub.ris import selectors as ris_selectors
 
 from ..models import OParlAgendaItem, OParlBody, OParlPaper
-from ..services import fraktionskuerzel, indexierung, kommunenverzeichnis
-from ..services.paper_status import ENTSCHEIDUNG, KEINE_ENTSCHEIDUNG, ist_beschluss
+from ..portal import get_portal
+from ..services import fraktionskuerzel, indexierung, kommunenverzeichnis, stadtteilseiten, themenseiten
+from ..services.paper_status import ENTSCHEIDUNG, OHNE_BESCHLUSS, ist_beschluss
 from ._helpers import get_active_body, is_all_bodies_mode
 
 # =============================================================================
@@ -27,7 +27,7 @@ from ._helpers import get_active_body, is_all_bodies_mode
 # =============================================================================
 
 #: Dritte Liste der Übersicht: so viele Ergebnisse, aus Sitzungen höchstens so viele Tage zurück
-BESCHLUESSE_ANZAHL = 4
+BESCHLUESSE_ANZAHL = 5
 BESCHLUESSE_TAGE = 180
 
 
@@ -45,7 +45,7 @@ def zuletzt_beschlossen(body: OParlBody, anzahl: int = BESCHLUESSE_ANZAHL) -> li
     # Kenntnisnahmen, Antworten und Vertagungen ohne Entscheidungswort schon in der Abfrage aussortieren: Auch nach
     # vielen Kenntnisnahmen erscheinen so bis zu ``anzahl`` Beschlüsse (Feinprüfung danach mit ist_beschluss)
     keine = Q()
-    for wort in (*KEINE_ENTSCHEIDUNG, "vertagt", "zurückgestellt", "abgesetzt", "verschoben"):
+    for wort in OHNE_BESCHLUSS:
         keine |= Q(result__icontains=wort)
     entscheidung = Q()
     for wort in ENTSCHEIDUNG:
@@ -125,15 +125,13 @@ class PortalHomeView(TemplateView):
                 [*context["recent_papers"], *(punkt.vorgang for punkt in context["recent_decisions"])]
             )
 
-            # Stadtteile für Nachbarschafts-Schnellwahl
-            import os
-
-            data_path = os.path.join(os.path.dirname(__file__), "data", "stadtteile.json")
-            if os.path.exists(data_path):
-                with open(data_path, encoding="utf-8") as f:
-                    all_districts = json.load(f)
-                slug = body.slug or ""
-                context["home_districts"] = all_districts.get(slug, [])
+            # Einstieg in die Seiten je Stadtteil (Issue #2030) und je Thema (Issue #2032)
+            context["stadtteile"] = stadtteilseiten.einstiege(body)
+            context["themen"] = themenseiten.einstiege(body)
+            # Abschnitte, die eine Kommune in ihrem gebuchten Portal nicht zeigen will (Epic #2040)
+            kontext = get_portal(self.request)
+            gestaltung = kontext.gestaltung if kontext is not None else None
+            context["startseite_aus"] = gestaltung.startseite_aus if gestaltung is not None else frozenset()
 
         # SEO-Kontext
         from ..seo import get_portal_home_seo

@@ -8,7 +8,8 @@ Bezug: BSI IT-Grundschutz **CON.1 Kryptokonzept**, Parameterwahl abgeglichen mit
 
 Stand: erstellt am 16.09.2026, Schlüsselwechsel (Abschnitt 5) überarbeitet am 26.09.2026,
 Zahl der verschlüsselten Felder (Abschnitt 1) abgeglichen im November 2026, Inventar aller Inhalte einer
-Organisation und Fahrplan zur Vollverschlüsselung (Abschnitte 1.1 bis 1.3) am 02.12.2026 (Issue #1695).
+Organisation und Fahrplan zur Vollverschlüsselung (Abschnitte 1.1 bis 1.3) am 02.12.2026 (Issue #1695),
+Post-Quanten-Kryptografie (Abschnitt 9), Schlüsselaustausch (2.2) und Passwörter (2.3) am 13.12.2026 (Issue #1924).
 
 ---
 
@@ -120,7 +121,7 @@ Dazu kommen die Inhalte der Dateien (jedes Dateifeld steht in der offenen Liste)
 
 | Abgeleitete Daten | Stand |
 |---|---|
-| Dateien im Datei- und Objektspeicher (Anhänge, Dokumente, Briefköpfe, Sitzungspakete, Exporte) | Work-Anhänge, Unterlagen, Briefköpfe und Logos sowie in Session die Inhalte der Anlagen samt Fassungen, Sitzungsmappen und Einreichungs-Uploads mit Umschlag je Datei (Schritt 3); Exporte und Profilbilder folgen |
+| Dateien im Datei- und Objektspeicher (Anhänge, Dokumente, Briefköpfe, Sitzungspakete, Exporte) | Work-Anhänge, Unterlagen, Briefköpfe und Logos sowie in Session die Inhalte der Anlagen samt Fassungen, Sitzungsmappen und Einreichungs-Uploads, dazu die Pakete des Gesamtexports mit Umschlag je Datei (Schritt 3); Exporte der eigenen Daten und Profilbilder folgen |
 | Extrahierter Text von Dateien (`text_content`) | verschlüsselt (`MotionDocument`, `SessionFile`) |
 | Dokumente samt Fassungen und gemeinsamer Bearbeitung (Editor-Zustand) | verschlüsselt (`Motion`, `MotionRevision`, `FactionNotesState`), auch Titel, Zusammenfassung, Kommentare und Schlagwörter |
 | Postausgang (Mails mit Anhängen bis zum Versand) | verschlüsselt |
@@ -146,7 +147,7 @@ Dazu kommen die Inhalte der Dateien (jedes Dateifeld steht in der offenen Liste)
 | `CalendarFeedToken` | – | `token` (Prüfwert) | – |
 | `DataExport` | – | `file_path` (Technik), `error_message` (Technik) | – |
 | `DocumentFolder` | – | – | `name` |
-| `FactionAgendaItem` | `description_encrypted`, `decision_encrypted`, `notes_encrypted` | `number` (Kennung) | `title`, `reference_links`, `rejection_reason` |
+| `FactionAgendaItem` | `description_encrypted`, `notes_encrypted` | `number` (Kennung) | `title`, `reference_links`, `rejection_reason` |
 | `FactionAgendaItemAttachment` | – | `mime_type` (Technik) | `file`, `filename` |
 | `FactionAttendance` | – | – | `member_name_snapshot`, `guest_name`, `confirmed_final_by_name_snapshot`, `response_message`, `invitation_error`, `rsvp_reminder_error`, `reminder_error` |
 | `FactionAttendanceCertificate` | – | `token` (Prüfwert), `checksum` (Prüfwert) | – |
@@ -190,7 +191,6 @@ Dazu kommen die Inhalte der Dateien (jedes Dateifeld steht in der offenen Liste)
 | `TaskActivity` | – | – | `content`, `details` |
 | `TaskAttachment` | – | `mime_type` (Technik) | `file`, `filename` |
 | `TaskChecklistItem` | – | – | `title` |
-| `TaskComment` | – | – | `content` |
 | `TaskLabel` | – | – | `name` |
 | `Termin` | `description_encrypted` | – | `title`, `location`, `video_url` |
 | `Terminumfrage` | `description_encrypted` | – | `title`, `location` |
@@ -231,6 +231,7 @@ Dazu kommen die Inhalte der Dateien (jedes Dateifeld steht in der offenen Liste)
 | `SessionInvitationDispatch` | – | – | `subject`, `message` |
 | `SessionInvitationRecipient` | – | `response_nonce` (Prüfwert) | `name`, `email`, `membership_role`, `error` |
 | `SessionLegislativeTerm` | – | – | `name` |
+| `SessionMandateInvitation` | – | – | `email` |
 | `SessionMeeting` | `internal_notes_encrypted`, `remote_access_encrypted` | – | `name`, `location`, `room`, `street_address`, `postal_code`, `locality`, `format_reason`, `public_access_url`, `public_access_note`, `cancellation_reason`, `invitation_text` |
 | `SessionMeetingPackage` | – | `fingerprint` (Prüfwert), `contents` (Technik), `error` (Technik) | `pdf_file`, `zip_file` |
 | `SessionMonthlyAllowance` | – | `export_reference` (Kennung) | – |
@@ -466,6 +467,12 @@ entschlüsselten Werten, **nur im Speicher**. Sie speichern nichts im Klartext u
   Grenze: Nach dem Löschen eines Kontos bleiben `email_index` (in den Sicherungen bis zu deren Frist) und der
   Indexschlüssel bestehen. Die Adresse ist dann nicht mehr lesbar; wer Hauptschlüssel und Sicherung hat, könnte
   aber eine vermutete Adresse daran prüfen.
+- **Geräte für Push-Mitteilungen** (Issue #1987, `work.PushGeraet`): Adresse beim Pushdienst, Schlüssel des Browsers und
+  Gerätename mit dem Personenschlüssel. Die Kennung des Geräts ist der gekürzte Blind-Index der Adresse
+  (`blind_index_plattform`, Zweck `push.ziel`). Der Inhalt einer Mitteilung ist nach RFC 8291 für das Gerät verschlüsselt
+  (ECDH auf P-256, HKDF, AES-128-GCM; Bibliothek `http-ece`). Das Schlüsselpaar, mit dem sich die Installation beim
+  Pushdienst ausweist (VAPID, RFC 8292), entsteht zufällig beim ersten Gebrauch und liegt mit dem
+  Hauptschlüssel eingepackt in der Datenbank (`common.Indexschluessel`, Zweck `push.vapid`).
 - **Session-Person** (Issue #1696): Adresse, Telefon, Anschrift und Bankverbindung mit dem Personenschlüssel
   (`telefon`, `anschrift`, `kontoinhaber`, `iban`, `bic`; die binäre Altablage `*_encrypted` zieht
   `inhalte_verschluesseln` um). Namen, Titel und Anrede mit dem Mandantenschlüssel: Sie bleiben nach dem
@@ -568,29 +575,28 @@ rückgängig zu machen ist.
 **Abgleich TR-02102-2:** TLS 1.2 als Mindestversion, TLS 1.3 bevorzugt, alte
 Versionen abgewiesen — entspricht der Empfehlung. **Konform.**
 
+**Schlüsselaustausch**, gemessen am 13.12.2026: Das Produktivsystem bietet unter TLS 1.3 den hybriden
+Schlüsselaustausch **X25519MLKEM768** an (X25519 zusammen mit ML-KEM-768, FIPS 203). Mitgeschnittener Verkehr bleibt
+damit auch dann vertraulich, wenn ein Quantenrechner X25519 bricht. Bewertung, Messung der ausgehenden Verbindungen
+und die tägliche Prüfung stehen in Abschnitt 9.
+
 ### 2.3 Passwörter
 
 | Eigenschaft | Umsetzung |
 |---|---|
-| Verfahren | **PBKDF2-HMAC-SHA256** |
-| Iterationen | **1.200.000** |
+| Verfahren | **Argon2id** (`apps/accounts/hashers.py`, seit 0.15.2) |
+| Parameter | 19 MiB Arbeitsspeicher, zwei Durchläufe, ein Faden (Empfehlung von OWASP) |
 | Salt | je Passwort, von Django erzeugt |
 | Mindestlänge | 12 Zeichen |
 
-**Entscheidung zu Argon2id:** Argon2id gilt heute als das modernere Verfahren,
-weil es zusätzlich Arbeitsspeicher bindet und damit Angriffe mit
-Spezialhardware verteuert. PBKDF2 mit SHA-256 bleibt gleichwohl ein zugelassenes
-Verfahren, und 1,2 Millionen Iterationen liegen deutlich über den üblichen
-Mindestempfehlungen.
+Argon2id bindet je Versuch neben Rechenzeit auch Arbeitsspeicher. Grafikkarten und Spezialhardware raten gestohlene
+Hashes deshalb um Größenordnungen langsamer als bei PBKDF2. BSI TR-02102-1 empfiehlt Argon2id für das Speichern von
+Passwörtern. **Konform.**
 
-Wir bleiben vorerst bei PBKDF2, aus zwei Gründen: Es ist ohne zusätzliche
-Abhängigkeit verfügbar, und ein Wechsel würde bei Selbst-Hostern eine weitere
-native Bibliothek erforderlich machen. `Argon2PasswordHasher` ist in der
-Hasher-Liste bereits vorgesehen — ein späterer Wechsel greift beim nächsten
-Login jedes Kontos automatisch und braucht keine Migration.
-
-**Diese Entscheidung ist zu überprüfen**, sobald Argon2 in der Zielumgebung
-ohnehin vorhanden ist oder eine Vergabestelle es ausdrücklich verlangt.
+Ältere Hashes (PBKDF2-HMAC-SHA256 mit 1.200.000 Iterationen, bis 0.15.1 das Verfahren) bleiben prüfbar und werden
+bei der nächsten erfolgreichen Anmeldung ersetzt, ohne Migration und ohne Zurücksetzen. Wer sich seither nicht
+angemeldet hat, hat noch einen PBKDF2-Hash; auch der ist ein zugelassenes Verfahren. Einzelheiten:
+`docs/ACCOUNT_SECURITY.md`.
 
 ### 2.4 Zufallszahlen
 
@@ -630,12 +636,32 @@ Personenschlüssel selbst wechseln nicht. Betrieb, Sicherung und Wiederherstellu
 „Schlüsseltresor“.
 
 Der 2FA-Schlüssel wird nicht gespeichert, sondern zweckgebunden aus dem Hauptschlüssel
-abgeleitet (SHA-256 mit festem Kontext) und mit Fernet genutzt (AES-128-CBC mit
-HMAC-SHA256, ebenfalls authentifiziert). Er wechselt deshalb mit dem Hauptschlüssel.
+abgeleitet. Er wechselt deshalb mit dem Hauptschlüssel. Es gibt zwei Formate, gelesen
+werden immer beide:
+
+- **AES-256-GCM** (ab 0.16, Issue #1924): Schlüssel per HKDF-SHA256 aus den Bytes des
+  Hauptschlüssels, Wert mit dem Kennzeichen `2fa:v2:`, gebunden an seinen Zweck
+  (zusätzliche authentifizierte Daten).
+- **Fernet** (bis 0.15): AES-128-CBC mit HMAC-SHA256, Schlüssel per SHA-256 mit festem
+  Kontext aus dem Text des Hauptschlüssels.
+
+Welches Format geschrieben wird, sagt `TWO_FACTOR_AES256`. In 0.16 ist der Schalter
+standardmäßig aus, weil 0.15 das neue Format nicht liest: Wer ihn einschaltet, kann
+nicht mehr auf 0.15 zurück. Die Vorversion sperrt Konten mit zweitem Faktor im neuen
+Format aus und überschreibt Werte, die sie nicht lesen kann. Ablauf:
+0.16 ausrollen → stabil → `TWO_FACTOR_AES256=true` setzen und die Container neu
+erzeugen → `python manage.py rotate_encryption --master-only` schreibt alle Werte um
+(ohne den Lauf geschieht das je Konto beim nächsten Einsatz des zweiten Faktors) →
+`rotate_encryption --dry-run` nennt in der Zeile „Zweiter Faktor“ das Format
+AES-256-GCM und zeigt keinen Wert mehr unter „alter Schlüssel“. Steht dort Fernet,
+ist der Schalter im Container nicht angekommen. Ein Wert, der einmal mit
+AES-256-GCM steht, bleibt dabei, auch bei einem späteren Wechsel des
+Hauptschlüssels ohne Schalter. Ab 0.17 ist AES-256-GCM der Standard.
 
 Der Hauptschlüssel liegt ausschließlich in der Umgebung der Container, die ihn brauchen
 (Anwendung, die Worker `worker`, `worker-heavy` und `worker-live` und der Migrationsjob; Quelle ist die `.env` beziehungsweise das
-Kubernetes-Secret) und wird **nie** persistiert. Die
+Kubernetes-Secret) und wird **nie** persistiert. Mit `deploy/geheimnisse` liegt auch die Quelle verschlüsselt, und die
+Anwendung liest den Schlüssel aus einer Datei im Arbeitsspeicher (DEPLOYMENT.md, „Geheimnisse verschlüsselt ablegen“). Die
 Mandantenschlüssel liegen verschlüsselt in der Datenbank. Daraus folgt: Eine
 Kopie der Datenbank allein — etwa ein entwendetes Backup — gibt keine
 verschlüsselten Inhalte preis.
@@ -713,7 +739,8 @@ gehört eine frische Datenbanksicherung dazu.
    Migrationsjob), den neuen Schlüssel eintragen und den
    bisherigen in `ENCRYPTION_MASTER_KEY_PREVIOUS`. Dienste neu starten. Ab jetzt wird mit
    dem neuen Schlüssel geschrieben, alles Bisherige bleibt lesbar.
-   - Docker Compose: beide Variablen in der `.env`. Wer eine eigene Compose-Datei
+   - Docker Compose: beide Variablen in der `.env`; liegen die Geheimnisse verschlüsselt
+     (`deploy/geheimnisse`), danach `sudo deploy/geheimnisse/geheimnisse.sh einrichten`. Wer eine eigene Compose-Datei
      betreibt, muss `ENCRYPTION_MASTER_KEY_PREVIOUS` dort ebenfalls an die Dienste
      weiterreichen.
    - Helm: `secrets.encryptionKey` (neu) und `secrets.encryptionKeyPrevious` (bisher);
@@ -857,7 +884,110 @@ Das Wichtigste in drei Sätzen:
 3. Vor dem ersten Produktivbetrieb eine Wiederherstellung üben.
 
 Für TLS genügt die mitgelieferte Caddy-Konfiguration; sie handelt TLS 1.3 aus und
-weist alte Versionen ab.
+weist alte Versionen ab. Zum hybriden Schlüsselaustausch siehe Abschnitt 9.5.
+
+## 9. Post-Quanten-Kryptografie
+
+Ein ausreichend großer Quantenrechner bricht die heute üblichen Verfahren mit öffentlichen Schlüsseln (RSA,
+Diffie-Hellman, elliptische Kurven). Symmetrische Verfahren und Hashfunktionen bleiben sicher, wenn die Schlüssel
+lang genug sind. Daraus folgen zwei Angriffe mit unterschiedlicher Dringlichkeit:
+
+- **Heute mitschneiden, später entschlüsseln.** Wer heute verschlüsselte Daten aufzeichnet oder kopiert, kann sie
+  lesen, sobald der Schlüsselaustausch gebrochen ist. Das betrifft alles, was lange vertraulich bleiben muss, und
+  zwar ab dem Tag der Aufzeichnung. Dagegen hilft nur, den Schlüsselaustausch **jetzt** umzustellen.
+- **Heute vertrauen, später fälschen.** Signaturen lassen sich erst fälschen, wenn es den Quantenrechner gibt, und
+  nicht rückwirkend. Das betrifft Zertifikate, Tokens und Anmeldungen. Hier genügt es, die Verfahren rechtzeitig
+  tauschen zu können.
+
+**Grundsatz für mandari: hybrid und austauschbar.** Ein neues Verfahren (ML-KEM, FIPS 203) kommt immer zusammen
+mit einem bewährten klassischen zum Einsatz; die Verbindung bleibt sicher, solange eines von beiden hält. So
+empfiehlt es auch BSI TR-02102-1. ML-KEM allein setzen wir nicht ein: Das Verfahren ist jung, und seine empfohlenen
+Parameter können sich noch ändern. Kein Verfahren ist fest verdrahtet: Jeder gespeicherte Geheimtext nennt sein
+Verfahren (`enc:v1:…`, `algorithm` in der Ende-zu-Ende-Schicht), und für jeden Schlüssel gibt es einen Wechsel
+(Abschnitt 5).
+
+Vorgehen nach der Empfehlung der NSA vom 02.12.2026: Bestand aufnehmen, Risiko bewerten, nach Dringlichkeit
+umsetzen. Als Zeitrahmen dient der Fahrplan der EU-Mitgliedstaaten vom Juni 2025: Beginn der Umstellung bis Ende
+2026, Anwendungen mit hohem Risiko bis Ende 2030.
+
+### 9.1 Bestand und Bewertung
+
+Stand 14.12.2026. „Mitschnitt“ steht für den ersten Angriff, „Fälschung“ für den zweiten.
+
+| Stelle | Verfahren | Risiko | Stand und nächster Schritt |
+|---|---|---|---|
+| Browser und Apps zu mandari (TLS 1.3, Schlüsselaustausch) | **X25519MLKEM768** (X25519 mit ML-KEM-768) | Mitschnitt | **umgestellt.** Der Betriebsmonitor prüft täglich, dass es so bleibt (9.3) |
+| mandari nach außen: Mailversand, Abruf der Ratsinformationssysteme, KI-Anbieter, Objektspeicher, Webhooks, Anmeldedienste | TLS der Gegenstelle; mandari bietet X25519MLKEM768 an erster Stelle an | Mitschnitt | **von unserer Seite umgestellt** (9.2). Ob es ausgehandelt wird, entscheidet die Gegenstelle; prüfbar mit `tls_hybrid_pruefen` |
+| Feldverschlüsselung, Schlüsselhierarchie, Schlüsseltresor (Abschnitte 2.1 und 3) | AES-256-GCM | keines | symmetrisch mit 256 Bit, kein Handlungsbedarf |
+| Passwörter, Einmal-Links, signierte Sitzungsdaten | Argon2id, HMAC-SHA-256 | keines | Hash- und symmetrische Verfahren, kein Handlungsbedarf |
+| Sicherungen | restic, AES-256 | keines | symmetrisch, kein Handlungsbedarf (`docs/BACKUP.md`) |
+| Geheimnisse des zweiten Faktors | AES-256-GCM mit `TWO_FACTOR_AES256`, sonst AES-128 (Fernet) | gering | **umstellbar seit 0.16** (Abschnitt 3): Schalter setzen, `rotate_encryption --master-only`. Ab 0.17 Standard. 128 Bit gelten auch gegen Quantenrechner als ausreichend (NIST, Sicherheitsstufe 1); 256 Bit sind die Linie für alles Symmetrische |
+| Chiffre der TLS-Verbindung | AES-128 (`TLS_AES_128_GCM_SHA256`) | gering | wie oben ausreichend. Die Reihenfolge der Chiffren bestimmt der Proxy; bei der nächsten Änderung dort AES-256 voranstellen |
+| Ende-zu-Ende-Verschlüsselung (`docs/ENDE_ZU_ENDE.md`): Schlüsselsicherung | Paket der Bibliothek (Curve25519) in einer zweiten Hülle aus AES-256-GCM, Schlüssel aus der Wiederherstellungs-Passphrase; die Inhalte selbst mit AES-256 (Megolm) | Mitschnitt | **umgestellt seit 0.16** (#1940): Der Browser legt neue Sicherungen nur mit Hülle an. Bestehende stellt er um, sobald die Person ihre Passphrase eingibt; bis dahin bleiben sie klassisch |
+| Ende-zu-Ende-Verschlüsselung: Schlüssel zwischen Geräten | Olm mit Curve25519 | **Mitschnitt** | **offen** (9.4, Stufe 2). Die Nachrichten liegen nur bis zum Abholen auf dem Server; was nach 30 Tagen noch wartet, löscht der nächste Lauf des Zeitplans (Standard alle sechs Stunden). Betroffen ist eine Kopie der Datenbank aus dieser Zeit. Die Bibliothek kennt noch kein Post-Quanten-Verfahren. Entschieden am 14.12.2026: kein Eigenbau, mandari übernimmt das Verfahren mit der Bibliothek ([ADR](adr/20261202-ende-zu-ende-verschluesselung.md), Nachtrag vom 14.12.2026) |
+| TLS-Zertifikate | ECDSA oder RSA | Fälschung | folgt den Zertifizierungsstellen; die automatisch bezogenen Zertifikate laufen höchstens 90 Tage und sind damit schnell getauscht |
+| OpenID-Connect-Anbieter: ID-Tokens, Anmeldung von Diensten mit eigenem Schlüssel | RS256 (RSA ab 2048 Bit), ES256 | Fälschung | Tokens gelten kurz, der Schlüsselwechsel ist eingeübt (`docs/schnittstelle/anmeldung.md`). Umstellung auf ML-DSA (FIPS 204), sobald JOSE und die Bibliotheken es tragen |
+| Passkeys und Sicherheitsschlüssel (WebAuthn) | Signatur des Geräts (ES256, EdDSA, RS256) | Fälschung | folgt Browsern und Geräten; mandari nimmt neue Verfahren an, sobald die Bibliothek sie prüft |
+| Anmeldedienste der Organisation (SAML, OpenID Connect) | Signatur des Identitätsanbieters | Fälschung | folgt dem Anbieter der Organisation |
+| E-Mail-Signaturen (DKIM) | RSA, Ed25519 | Fälschung | folgt dem Standard; betrifft die Echtheit neuer Mails, nicht die Vertraulichkeit alter |
+
+### 9.2 Messung
+
+Gemessen am 13.12.2026 mit `manage.py tls_hybrid_pruefen` (`apps/common/tls_hybrid.py`):
+
+| Richtung | Ergebnis |
+|---|---|
+| Eingehend, Produktivsystem | bietet X25519MLKEM768 an (HelloRetryRequest für die Gruppe `0x11EC`) |
+| Ausgehend, Image der Anwendung (`python:3.14-slim`, OpenSSL 3.5) | nennt die Gruppen X25519MLKEM768, X25519, secp256r1, X448, secp384r1, secp521r1, ffdhe2048, ffdhe3072 in dieser Reihenfolge und schickt Schlüsselanteile für X25519MLKEM768 und X25519 mit |
+
+Ausgehend heißt das: Kann die Gegenstelle das hybride Verfahren, wird es ohne Rückfrage ausgehandelt; kann sie es
+nicht, fällt die Verbindung auf X25519 zurück. Einstellen muss man dafür nichts. Verbindungen, die nicht über
+Pythons `ssl` laufen (etwa die Datenbank über ein fremdes Netz), hängen an der dort eingesetzten Bibliothek und sind
+gesondert zu prüfen.
+
+### 9.3 Dauerhafte Prüfung
+
+Der hybride Schlüsselaustausch ist eine Eigenschaft des Proxys und kann mit einem Update oder einer geänderten
+Konfiguration unbemerkt wegfallen: Die Verbindung kommt weiter zustande, nur eben klassisch. Deshalb prüft der
+Betriebsmonitor ihn täglich mit.
+
+Ablauf: Zeitplan `check_service_levels` (täglich 06:30) → fragt jeden Host aus `SITE_URL` und `MONITOR_TLS_HOSTS`
+mit einem einzelnen ClientHello, das nur X25519MLKEM768 nennt → bietet ein Host das Verfahren nicht mehr an, geht
+eine Mail an `INSIGHT_ALERT_EMAILS` → ein Mensch stellt es am Proxy wieder her. Ohne diese Mail gibt es nichts zu
+tun. Die Prüfung baut keine Verbindung auf und überträgt nichts; sie lässt sich mit `SERVICE_LEVEL_TLS_HYBRID=false`
+abschalten (`docs/MONITORING.md`, Abschnitt „Service-Level-Alarme“).
+
+Von Hand, auch für andere Server:
+
+```bash
+python manage.py tls_hybrid_pruefen                       # Hosts aus SITE_URL und MONITOR_TLS_HOSTS
+python manage.py tls_hybrid_pruefen mail.example.org:465  # ein anderer Server, hier SMTP über TLS
+python manage.py tls_hybrid_pruefen mail.example.org:25+smtp   # mit STARTTLS
+python manage.py tls_hybrid_pruefen --ausgehend           # was dieses System selbst anbietet
+```
+
+### 9.4 Fahrplan
+
+| Stufe | Inhalt | Stand |
+|---|---|---|
+| 1 | Bestand, Bewertung, Messung und dauerhafte Prüfung des Schlüsselaustauschs | erledigt mit Issue #1924 |
+| 2 | Ende-zu-Ende-Schicht: Schlüsselsicherung zusätzlich symmetrisch einpacken; Schlüssel zwischen Geräten hybrid verteilen (Curve25519 mit ML-KEM-768). [ADR](adr/20261202-ende-zu-ende-verschluesselung.md), Nachtrag vom 14.12.2026 | Schlüsselsicherung erledigt mit Issue #1940. Verteilung zwischen Geräten offen: Die eingesetzte Bibliothek kennt noch kein Post-Quanten-Verfahren; ein eigenes Protokoll baut mandari nicht (Entscheidung vom 14.12.2026) |
+| 3 | Signaturen: ML-DSA für Tokens, Zertifikate, Passkeys und Mail | offen, sobald Standards, Bibliotheken und Browser es tragen |
+
+Überprüft wird dieser Abschnitt bei jeder Änderung der Empfehlungen von BSI oder NIST und mit jeder neuen Fassung
+des Kryptokonzepts.
+
+### 9.5 Für Selbst-Hoster
+
+- **Proxy:** Den hybriden Schlüsselaustausch liefert der Proxy vor der Anwendung. Die mitgelieferte
+  Caddy-Konfiguration bietet ihn ab Caddy 2.10 von sich aus an; nginx und HAProxy brauchen dafür OpenSSL ab 3.5.
+  Prüfen mit `python manage.py tls_hybrid_pruefen`.
+- **Image:** Das Image der Anwendung bringt OpenSSL 3.5 mit. Ausgehende Verbindungen bieten das Verfahren damit
+  ohne Einstellung an.
+- **Zugänge zum Server:** OpenSSH handelt seit Version 9.0 von sich aus einen hybriden Schlüsselaustausch aus, seit
+  10.0 mit ML-KEM. Ältere Versionen ablösen.
+- **Tunnel zwischen Servern:** WireGuard sieht für diesen Zweck einen zusätzlichen, vorab geteilten Schlüssel vor
+  (`PresharedKey`). Er macht mitgeschnittenen Verkehr auch für einen Quantenrechner unlesbar.
 
 ---
 
@@ -867,8 +997,10 @@ weist alte Versionen ab.
 |---|---|
 | Feldverschlüsselung AES-256-GCM | konform zu TR-02102-1 |
 | Transportverschlüsselung TLS 1.2/1.3 | konform zu TR-02102-2 |
+| Schlüsselaustausch gegen späteres Entschlüsseln | hybrid (X25519MLKEM768), ein- und ausgehend angeboten, täglich geprüft (Abschnitt 9) |
 | Zufallszahlen | konform |
-| Passwort-Hashing PBKDF2, 1.200.000 Iterationen | zulässig; Wechsel auf Argon2id offen und begründet zurückgestellt |
+| Passwort-Hashing Argon2id | konform zu TR-02102-1 |
 | Schlüsselhierarchie und -trennung | konform |
 | Schlüsselwechsel | vollständig über ein geprüftes Verzeichnis aller verschlüsselten Felder; transaktional, fortsetzbar, ohne Ausfallzeit; Hauptschlüssel im Notfall in Minuten gewechselt (Abschnitt 5) |
 | Notfallvorsorge | beschrieben, Übung über #229 zu verzahnen |
+| Post-Quanten-Kryptografie | Bestand bewertet; offen sind in der Ende-zu-Ende-Schicht die Verteilung der Schlüssel zwischen Geräten (Stufe 2) und die Signaturen (Stufe 3, Abschnitt 9.4) |

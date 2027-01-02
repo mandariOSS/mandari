@@ -206,7 +206,7 @@ class TestBasisdemo:
         assert SessionAgendaItem.objects.get(paper=vorlage).meeting.name == DEMO_RATSSITZUNG
 
     def test_ankuendigung_fuer_die_mitglieder_ohne_gast(self) -> None:
-        """Hinweisband auf Start und Glocke zeigen in der Demo eine neutrale Ankündigung (Issue #857)."""
+        """Meldung auf Start und Glocke zeigen in der Demo eine neutrale Ankündigung (Issue #857)."""
         self.aufbauen()
         self.aufbauen()
 

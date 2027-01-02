@@ -2,17 +2,17 @@
 """
 Fraktionssitzung vor der Sitzung nach dem Muster (Issue #1071, Schritt 2): Planung, Einladung und Rückmeldungen.
 
-Fachlogik der neuen Seite für Sitzungen im Entwurf, geplant oder eingeladen (``templates/work/faction/neu/vorbereiten*``).
+Fachlogik der Seite für Sitzungen im Entwurf, geplant oder eingeladen (``templates/work/faction/neu/vorbereiten*``).
 Alles wird aus vorhandenen Daten abgeleitet; geschrieben wird nur über die bisherigen Aktionen
 (``FactionActionView``, ``FactionItemPanelActionView``). Die Views rufen nur hier hinein.
 
-Grenzen wie in der bisherigen Seite (``detail.html``):
+Grenzen:
 
 - Nichtöffentliche TOPs (auch als Unterpunkt) und ihre Unterlagen sehen nur Vereidigte
   (:mod:`apps.work.faction.visibility`). Für alle anderen enthält der Kontext keine nichtöffentlichen Objekte, nur die
   Anzahl (gesperrter Teil mit Erklärung).
 - Verwalten (Tagesordnung bearbeiten, Termin ändern, Rückmeldungen und Versandergebnis aller) darf, wer die Sitzung
-  angelegt hat oder ``faction.manage`` hat (``can_edit`` der bisherigen Seite). Einladen verlangt ``faction.invite``,
+  angelegt hat oder ``faction.manage`` hat (``can_edit``). Einladen verlangt ``faction.invite``,
   Freigeben das Recht aus :func:`apps.work.faction.invitations.can_release_invitations`.
 """
 
@@ -28,7 +28,6 @@ from django.utils import timezone
 from django.utils.formats import date_format
 
 from apps.common.formatting import count_label
-from apps.work.rahmen import neues_design
 
 from . import invitations, sitzung
 from .invitations import (
@@ -46,16 +45,8 @@ if TYPE_CHECKING:
 
     from .models import FactionAgendaItem, FactionMeeting
 
-#: Zustände vor der Sitzung, die die neue Seite zeigt; laufend, abgeschlossen und abgesagt bleiben, wo sie sind
-VOR_DER_SITZUNG = ("draft", "planned", "invited")
-
 SEITE = "work/faction/neu/vorbereiten.html"
 TAGESORDNUNG = "work/faction/neu/_vb_tagesordnung.html"
-
-
-def zeigt_vorbereitung(meeting: FactionMeeting, ansicht: str | None) -> bool:
-    """Neue Seite vor der Sitzung? Nur mit dem Schalter der Organisation; ``?ansicht=bisher`` führt zurück."""
-    return meeting.status in VOR_DER_SITZUNG and ansicht != "bisher" and neues_design(meeting.organization)
 
 
 def ist_eingeladen(meeting: FactionMeeting) -> bool:
@@ -63,7 +54,7 @@ def ist_eingeladen(meeting: FactionMeeting) -> bool:
 
 
 def darf_verwalten(membership: Membership, meeting: FactionMeeting) -> bool:
-    """Wie ``can_edit`` der bisherigen Seite: Ersteller oder ``faction.manage``, solange die Sitzung offen ist."""
+    """Ersteller oder ``faction.manage``, solange die Sitzung offen ist."""
     return meeting.status in ("draft", "planned", "invited", "ongoing") and sitzung.darf_verwalten(membership, meeting)
 
 
@@ -238,13 +229,18 @@ def _aufgenommen_von(item: FactionAgendaItem) -> str:
     return str(item.reviewed_by.user.get_display_name())
 
 
-def _bezug(item: FactionAgendaItem, verweise: list[Verweis], aufgenommen_von: str = "") -> str:
+def _bezug(item: FactionAgendaItem, verweise: list[Verweis], membership: Membership, aufgenommen_von: str = "") -> str:
     """
     Zweite Spalte der Planungsliste: wofür der TOP steht (Genehmigung, Vorschlag, Unterlagen). Bei Vorschlägen sehen
-    Genehmigende zusätzlich, wer ihn aufgenommen hat (``aufgenommen_von``, Issue #1512).
+    Genehmigende zusätzlich, wer ihn aufgenommen hat (``aufgenommen_von``, Issue #1512). Das Datum der vorigen Sitzung
+    steht nur dort, wo das Mitglied sie sehen darf (Sitzungsarten, Issue #1239).
     """
+    from .sitzungsarten import darf_sehen
+
     vorige = item.approves_meeting if item.is_approval_item and item.approves_meeting_id else None
     if vorige is not None and vorige.start:
+        if not darf_sehen(membership, vorige):
+            return "genehmigt das Protokoll der vorigen Sitzung"
         return f"genehmigt das Protokoll vom {timezone.localtime(vorige.start):%d.%m.}"
     if item.proposed_by_id and item.proposed_by is not None:
         bezug = f"Vorschlag von {item.proposed_by.user.get_display_name()}"
@@ -289,7 +285,7 @@ def tagesordnung(
                 unter=z.unter,
                 intern=z.intern,
                 unterlagen=verweise,
-                bezug=_bezug(item, verweise, aufgenommen_von),
+                bezug=_bezug(item, verweise, membership, aufgenommen_von),
                 aufgenommen_von=aufgenommen_von,
                 von_mir=bool(item.proposed_by_id and item.proposed_by_id == membership.pk),
                 verschiebbar=not item.is_approval_item,
@@ -561,27 +557,6 @@ def offene_erinnern(meeting: FactionMeeting, now: Any = None, *, actor: Any = No
     # Nur im Schatten geschrieben: nach dem bisherigen Weg, mit dem Zeitpunkt davor
     ereignisse.offene_erinnert(meeting, actor, occurred_at=vorher)
     return ergebnis
-
-
-def bisherige_ansicht(meeting: FactionMeeting, membership: Membership) -> dict[str, Any]:
-    """
-    Versandergebnis und Hinweis auf die Testmail für die bisherige Seite (Issue #855), aus denselben Daten wie die neue:
-    Wer die Sitzung verwaltet, sieht nach dem Versand das Ergebnis je Person mit Grund; wer einladen darf, vor der ersten
-    Einladung der Organisation den Hinweis. Ohne erfasstes Ergebnis (Versand vor dieser Erfassung) entfällt der Abschnitt.
-    """
-    ergebnis = None
-    if ist_eingeladen(meeting) and darf_verwalten(membership, meeting):
-        liste = personen(meeting)
-        zahl = versand(liste)
-        if zahl["unbekannt"] < zahl["gesamt"]:
-            ergebnis = {"zahl": zahl, "personen": liste, "fehler": [p for p in liste if p.fehler]}
-    erste_einladung = (
-        not ist_eingeladen(meeting)
-        and meeting.status in ("draft", "planned")
-        and membership.has_permission("faction.invite")
-        and erstversand(meeting.organization)
-    )
-    return {"versandergebnis": ergebnis, "erste_einladung": erste_einladung}
 
 
 def erstversand(organization: Any) -> bool:

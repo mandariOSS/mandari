@@ -1,14 +1,14 @@
 {% extends "session/base_session.html" %}
 {% comment %}
-Person im neuen Rahmen (Issue #944): Kopfband mit Namen (``display_name`` enthält den Titel schon), Anrede und Stand,
-daneben Bearbeiten, Auskunft (Art. 15 DSGVO, nur mit Einstellungsrecht) und Deaktivieren bzw. Reaktivieren.
-Darunter die Mitgliedschaften (ihre Zahl nur an der Überschrift) und die letzten Anwesenheiten als Listen, rechts
-Kontaktdaten und, nur mit dem Recht zu Sitzungsgeldern, die Bankdaten und das Entschädigungsprofil (Issue #152). Alle Aktionen der bisherigen Seite bleiben
-erreichbar; Rechte und Kontext wie PersonDetailView. Die bisherige Seite bleibt session/persons/detail.html.
+Person (Issue #944): Kopfband mit Namen (``display_name`` enthält den Titel schon), Anrede und Stand, daneben
+Bearbeiten, Auskunft (Art. 15 DSGVO, nur mit Einstellungsrecht) und Deaktivieren bzw. Reaktivieren. Darunter die
+Mitgliedschaften (ihre Zahl nur an der Überschrift), die Rechte aus dem Mandat (Issue #761, nur mit „Benutzer
+verwalten“) und die letzten Anwesenheiten als Listen, rechts Kontaktdaten (mit dem Recht darauf), das
+Mandatskonto (nur mit „Benutzer verwalten“) und, nur mit dem Recht zu Sitzungsgeldern, die Bankdaten und das Entschädigungsprofil (Issue #152). Rechte und Kontext wie
+PersonDetailView.
 {% endcomment %}
 
 {% block page_title %}{{ person.display_name }}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
 <c-rahmen.kopfband titel="{{ person.display_name }}" dicht>
@@ -34,8 +34,8 @@ erreichbar; Rechte und Kontext wie PersonDetailView. Die bisherige Seite bleibt 
 {% endblock %}
 
 {% block page_content %}
-<div class="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_20rem] min-[1600px]:grid-cols-[minmax(0,1fr)_24rem]">
-    <div class="min-w-0 space-y-10">
+<div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] min-[1600px]:grid-cols-[minmax(0,1fr)_24rem]">
+    <div class="min-w-0 space-y-4">
         <c-rahmen.abschnitt titel="Mitgliedschaften" titel_id="mitgliedschaften-titel" zusatz="{{ memberships|length }}" data-testid="mitgliedschaften">
             {% if memberships %}
             <c-rahmen.liste class="mt-2">
@@ -54,11 +54,13 @@ erreichbar; Rechte und Kontext wie PersonDetailView. Die bisherige Seite bleibt 
             {% endif %}
         </c-rahmen.abschnitt>
 
+        {% if mandatsrechte %}{% include "session/neu/_person_mandatsrechte.html" %}{% endif %}
+
         {% if recent_attendances %}
         <c-rahmen.abschnitt titel="Letzte Anwesenheiten" titel_id="anwesenheiten-titel">
             <c-rahmen.liste class="mt-2">
                 {% for attendance in recent_attendances %}
-                <li class="relative grid grid-cols-[5.5rem_minmax(0,1fr)] sm:grid-cols-[5.5rem_minmax(0,1fr)_9rem] items-baseline gap-x-4 gap-y-0.5 py-2.5 hover:bg-band-grau/60">
+                <li class="relative grid grid-cols-[5.5rem_minmax(0,1fr)] sm:grid-cols-[5.5rem_minmax(0,1fr)_9rem] items-baseline gap-x-4 gap-y-0.5 py-2.5 hover:bg-muted/50">
                     <span class="pl-1 text-sm font-semibold tabular-nums text-gray-900 dark:text-white">{{ attendance.meeting.start|date:"d.m.Y" }}</span>
                     <div class="min-w-0">
                         <a href="{% url 'session:meeting_detail' tenant_slug=tenant_slug meeting_id=attendance.meeting.id %}" class="font-medium text-gray-900 dark:text-white hover:underline underline-offset-4 wrap-break-word after:absolute after:inset-0">{{ attendance.meeting.name }}</a>
@@ -72,7 +74,8 @@ erreichbar; Rechte und Kontext wie PersonDetailView. Die bisherige Seite bleibt 
         {% endif %}
     </div>
 
-    <aside class="min-w-0 space-y-8" aria-label="Kontaktdaten">
+    <aside class="min-w-0 space-y-4" aria-label="Kontaktdaten">
+        {% if can_view_contact %}
         <c-rahmen.abschnitt titel="Kontakt" titel_id="kontakt-titel">
             <c-ui.angaben class="mt-2" data-testid="person-angaben">
                 {% if person.email %}
@@ -89,6 +92,15 @@ erreichbar; Rechte und Kontext wie PersonDetailView. Die bisherige Seite bleibt 
                 {% if person.end_date %}<dt>Aktiv bis</dt><dd class="tabular-nums">{{ person.end_date|date:"d.m.Y" }}</dd>{% endif %}
             </c-ui.angaben>
         </c-rahmen.abschnitt>
+        {% endif %}
+
+        {% if mandatskonto %}
+        {# Mandatskonto (Issue #1899), nur mit „Benutzer verwalten“ #}
+        <c-rahmen.abschnitt titel="Mandatskonto" titel_id="mandatskonto-titel" data-testid="person-mandatskonto">
+            <c-rahmen.satz eng>{% if mandatskonto.stand == "verknuepft" %}Verknüpft mit <span class="font-medium text-foreground wrap-anywhere">{{ person.account.email }}</span>{% if person.account_linked_at %} seit {{ person.account_linked_at|date:"d.m.Y" }}{% endif %}.{% elif mandatskonto.stand == "eingeladen" %}Eingeladen am {{ mandatskonto.einladung.sent_at|date:"d.m.Y" }}, der Link gilt bis {{ mandatskonto.einladung.expires_at|date:"d.m.Y" }}.{% elif mandatskonto.stand == "abgelaufen" %}Die Einladung gilt nicht mehr.{% elif mandatskonto.stand == "offen" %}Noch kein Konto.{% else %}{{ mandatskonto.hindernis }}{% endif %}</c-rahmen.satz>
+            <div class="mt-2">{% include "session/neu/einstellungen/_mandatskonto_aktionen.html" with zeile=mandatskonto name=person.display_name zurueck=request.path %}</div>
+        </c-rahmen.abschnitt>
+        {% endif %}
 
         {% if can_view_bank_data %}
         <c-rahmen.abschnitt titel="Bankdaten für Sitzungsgelder" titel_id="bank-titel" data-testid="bankdaten">
@@ -99,8 +111,8 @@ erreichbar; Rechte und Kontext wie PersonDetailView. Die bisherige Seite bleibt 
                 <dt>BIC</dt><dd class="font-mono">{{ bank_bic|default:"–" }}</dd>
             </c-ui.angaben>
         </c-rahmen.abschnitt>
-        {% include "session/neu/_person_entschaedigung.html" with profil=entschaedigung_profil %}
         {% endif %}
+        {% if personengruppe_text %}{% include "session/neu/_person_entschaedigung.html" with profil=entschaedigung_profil %}{% endif %}
     </aside>
 </div>
 {% endblock %}

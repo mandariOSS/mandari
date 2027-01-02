@@ -1,0 +1,39 @@
+{% extends "accounts/base_auth.html" %}
+{% load nutzungsbedingungen %}
+{% comment %}
+Zustimmung zu den Nutzungsbedingungen (Issue #1953, NutzungsbedingungenView): offen mit Knopf, sonst Fassung und
+Zeitpunkt. Kontext: offen, geaendert, next.
+{% endcomment %}
+
+{% block title %}Nutzungsbedingungen{% endblock %}
+
+{% block header_title %}Nutzungsbedingungen{% endblock %}
+{% block header_subtitle %}{% rechtstexte as texte %}Fassung vom {{ texte.fassung|date:"d.m.Y" }}{% endblock %}
+
+{% block content %}
+{% rechtstexte as texte %}
+<div class="space-y-6">
+    {% if offen %}
+    <div class="space-y-3 text-gray-700 dark:text-gray-300">
+        <p>{% if geaendert %}Die Nutzungsbedingungen haben sich geändert. Nach der Zustimmung zur neuen Fassung geht es weiter.{% else %}Für dieses Konto gelten Nutzungsbedingungen. Nach der Zustimmung geht es weiter.{% endif %}</p>
+        <p><c-ui.textlink href="{{ texte.nutzungsbedingungen_url }}" extern>Nutzungsbedingungen lesen</c-ui.textlink></p>
+    </div>
+    <form method="post">
+        {% csrf_token %}
+        {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+        <c-ui.button type="submit" size="lg" full>Zustimmen und weiter</c-ui.button>
+    </form>
+    <form method="post" action="{% url 'accounts:logout' %}" class="text-center">
+        {% csrf_token %}
+        <c-ui.text-button type="submit">Ohne Zustimmung abmelden</c-ui.text-button>
+    </form>
+    {% else %}
+    <p class="text-gray-700 dark:text-gray-300">Dieser Fassung wurde am {{ request.user.terms_accepted_at|date:"d.m.Y" }} um {{ request.user.terms_accepted_at|date:"H:i" }} Uhr zugestimmt.</p>
+    <p><c-ui.textlink href="{{ texte.nutzungsbedingungen_url }}" extern>Nutzungsbedingungen lesen</c-ui.textlink></p>
+    <c-ui.button href="{{ next|default:'/' }}" variant="secondary" full>{% if next %}Zurück{% else %}Zur Startseite{% endif %}</c-ui.button>
+    {% endif %}
+    <p class="text-sm text-gray-600 dark:text-gray-400">Welche Daten das Konto braucht und wofür, steht in der <c-ui.textlink href="{{ texte.datenschutz_url }}" extern>Datenschutzerklärung</c-ui.textlink>.</p>
+</div>
+{% endblock %}
+
+{% block footer %}{% endblock %}

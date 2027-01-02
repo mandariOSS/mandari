@@ -1,0 +1,92 @@
+/* Eigenes Bürgerportal einer Kommune (Epic #2040). Farben, Rundung und Schrift setzt das Layout als Variablen
+   (insight_core/gestaltung.py): --portal-kopf, --portal-fuss (je mit -schrift), --portal-streifen,
+   --portal-ueberschrift. Ohne Angabe gelten die Werte des Bürgerportals, auch im dunklen Modus. */
+[data-kommunenportal] :is(h1, h2, h3, .portal-titel) {
+  font-family: var(--portal-ueberschrift, inherit);
+}
+
+/* Kopf und Fuß: Auf der Farbe der Kommune steht eine Schriftfarbe mit geprüftem Kontrast; gedämpfte Texte nehmen
+   dieselbe, denn eine Abschwächung fiele auf mittleren Farben unter 4,5 : 1 */
+.portal-kopf,
+.portal-fuss {
+  color: var(--foreground);
+}
+.portal-kopf {
+  background: var(--background);
+}
+.portal-fuss {
+  background: var(--muted);
+}
+[data-portal-kopf="farbig"] .portal-kopf {
+  --foreground: var(--portal-kopf-schrift);
+  --muted-foreground: var(--portal-kopf-schrift);
+  --border: color-mix(in srgb, var(--portal-kopf-schrift) 25%, var(--portal-kopf));
+  --accent: color-mix(in srgb, var(--portal-kopf-schrift) 14%, var(--portal-kopf));
+  background: var(--portal-kopf);
+}
+/* Am Handy trägt die Kopfzeile der Seite die Farbe; am Rechner stehen darin nur die Brotkrumen */
+@media (width < 64rem) {
+  [data-portal-kopf="farbig"] .portal-kopf-handy {
+    --foreground: var(--portal-kopf-schrift);
+    --muted-foreground: var(--portal-kopf-schrift);
+    --accent: color-mix(in srgb, var(--portal-kopf-schrift) 14%, var(--portal-kopf));
+    background: var(--portal-kopf);
+    color: var(--portal-kopf-schrift);
+  }
+}
+[data-portal-fuss="farbig"] .portal-fuss {
+  --foreground: var(--portal-fuss-schrift);
+  --border: transparent;
+  background: var(--portal-fuss);
+}
+[data-portal-kopf="farbig"] :is(.portal-kopf, .portal-kopf-handy) :focus-visible,
+[data-portal-fuss="farbig"] .portal-fuss :focus-visible {
+  outline-color: currentcolor;
+}
+/* Suchfeld und Aufklappmenü bleiben eigene helle Flächen im farbigen Kopf */
+[data-portal-kopf="farbig"] .portal-kopf :is(input, .portal-aufklapper) {
+  --foreground: #111827;
+  --muted-foreground: #4b5563;
+  --accent: #eef0f4;
+  --border: #dde1e9;
+  background: #fff;
+  color: #111827;
+}
+[data-portal-streifen] .portal-kopf {
+  border-bottom: 4px solid var(--portal-streifen);
+}
+@media (width < 64rem) {
+  [data-portal-streifen] .portal-kopf-handy {
+    border-bottom: 3px solid var(--portal-streifen);
+  }
+}
+
+/* Felder mit derselben Rundung wie die Knöpfe daneben */
+[data-kommunenportal] main :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+  border-radius: max(0px, var(--radius));
+}
+
+/* Bereiche in der Kopfleiste: Der geöffnete trägt eine Linie, nicht nur eine Farbe */
+.portal-bereich {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 2.75rem;
+  padding-inline: 0.75rem;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  border-bottom: 3px solid transparent;
+}
+.portal-bereich:hover {
+  border-bottom-color: color-mix(in srgb, currentcolor 35%, transparent);
+}
+.portal-bereich[aria-current] {
+  border-bottom-color: currentcolor;
+  font-weight: 700;
+}
+
+@media (min-width: 64rem) {
+  html[data-portal-aufbau="kopf"] {
+    scroll-padding-top: 1rem;
+  }
+}

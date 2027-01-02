@@ -22,6 +22,78 @@
 # der Version und dass keine Version fehlt.
 
 [[eintrag]]
+datum = 2027-01-06
+version = "0.16.0"
+titel = "Suchen Sie einfach mit einer Frage."
+text = """Fragen Sie „Wann wird der Radweg an der Hammer Straße gebaut?“, sucht mandari nach „Radweg Hammer Straße“ \
+und zeigt Ihnen über den Treffern, wonach es gesucht hat. Den Link zu einer Suche können Sie unter den Treffern \
+kopieren und weitergeben; er führt mit Kommune, Suchbegriff und Filtern zu derselben Liste."""
+
+[[eintrag]]
+datum = 2027-01-06
+version = "0.16.0"
+titel = "Zu Themen wie Kita, Radverkehr oder Wohnen gibt es eigene Seiten."
+text = """Unter „Themen“ finden Sie auf einen Blick, was in Ihrer Kommune zu einem Thema ansteht und was in den \
+letzten zwei Jahren beraten und beschlossen wurde. Jede Themenseite können Sie als Feed abonnieren. Auf der Seite \
+eines Vorgangs führen seine Themen dorthin. Eine Seite erscheint, sobald es genug Vorgänge zum Thema gibt."""
+
+[[eintrag]]
+datum = 2027-01-06
+version = "0.16.0"
+titel = "In ersten Kommunen hat jeder Stadtteil eine eigene Seite."
+text = """Unter „Stadtteile“ sehen Sie, was bei Ihnen vor der Haustür ansteht und was beschlossen wurde, mit einer \
+Karte der Orte und den nächsten Sitzungen der Bezirksvertretung. Auch Startseite, Suche und Nachbarschaft führen \
+dorthin, und jede Stadtteilseite lässt sich als Feed abonnieren."""
+
+[[eintrag]]
+datum = 2027-01-06
+version = "0.16.0"
+titel = "Sie finden schnell, in welcher Sitzung Sie eine Frage stellen können."
+text = """Unter „Mitreden“ stehen die nächsten Sitzungen mit einer Einwohnerfragestunde und die Gremien, in denen \
+sie üblich ist. In Nordrhein-Westfalen und Niedersachsen lesen Sie dort auch, wie Sie eine Anregung oder Beschwerde \
+an den Rat oder Kreistag richten. Vorgänge und Sitzungen weisen ebenfalls auf eine Fragestunde hin."""
+
+[[eintrag]]
+datum = 2027-01-06
+version = "0.16.0"
+titel = "Bei Anträgen lesen Sie, was daraus geworden ist."
+text = """Verweist der Rat einen Antrag in einen Ausschuss, steht jetzt dabei, dass noch nichts entschieden ist und \
+wie es weitergeht. In Münster zeigt mandari zusätzlich, was die Verwaltung in ihrem Bericht zum Stand der \
+Ratsanträge schreibt: ob ein Antrag erledigt ist und mit welcher Begründung."""
+
+[[eintrag]]
+datum = 2027-01-06
+version = "0.16.0"
+titel = "In weiteren Kommunen sehen Sie, wie abgestimmt wurde."
+text = """Manche Kommunen nennen das Ergebnis einer Abstimmung nur im Text einer Datei, etwa Darmstadt, Gladbeck \
+oder der Kreis Recklinghausen. mandari liest es dort und zeigt es beim Vorgang, in der Sitzung und in der Suche. \
+„Zuletzt beschlossen“ nennt nur noch Punkte, über die das Gremium wirklich entschieden hat."""
+
+[[eintrag]]
+datum = 2027-01-06
+version = "0.16.0"
+titel = "Wie schnell antwortet die Verwaltung? Eine Seite zeigt es in Zahlen."
+text = """Die Seite „Anfragen in Zahlen“ nennt, wie viele Anfragen Ratsmitglieder und Fraktionen gestellt haben, wie \
+viele beantwortet sind und wie lange das üblich dauert. Sie erreichen sie über die Liste der Vorgänge und über jede \
+Anfrage. Es gibt sie in Kommunen mit genügend Anfragen."""
+
+[[eintrag]]
+datum = 2027-01-06
+version = "0.16.0"
+titel = "Zusammenfassungen nennen keine überholten Termine mehr."
+text = """Was als Nächstes ansteht, sehen Sie im Stand über der Zusammenfassung, und der bleibt aktuell. Beschreibt \
+ein älterer Text eine vergangene Beratung noch als offen, weist die Seite darauf hin und bietet „Neu zusammenfassen“ \
+an."""
+
+[[eintrag]]
+datum = 2027-01-06
+version = "0.16.0"
+titel = "Das Bürgerportal ist klarer gegliedert."
+text = """Jeder Abschnitt steht in einer eigenen Karte mit deutlicher Überschrift. Termine erkennen Sie am \
+Kalenderblatt, und der nächste öffentliche Termin steht direkt beim Stand eines Vorgangs. Am Handy braucht die Suche \
+weniger Platz, Themen, Stadtteile und Mitreden erreichen Sie über das Menü."""
+
+[[eintrag]]
 datum = 2026-12-27
 version = "0.15.8"
 titel = "Der Weg einer Vorlage nennt auch vergangene Sitzungen."

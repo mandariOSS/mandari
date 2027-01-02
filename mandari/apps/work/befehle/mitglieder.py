@@ -15,8 +15,10 @@ der Eigentümer überträgt die Eigentümerschaft), prüfen die Dienste mit der 
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any, Final
 
+from apps.common.params import uuid_param
 from hub.commands import HandlerResult
 
 from ..organization import auslauf, selectors, services
@@ -88,7 +90,7 @@ def fachgebiete_zuordnen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(mitglied)
 
 
-@befehl(ROLLEN, recht=SEITE, nur_person=True)
+@befehl(ROLLEN, recht=SEITE, nur_person=True, bestaetigung=True)
 def rollen_zuordnen(kontext: Kontext) -> HandlerResult:
     """Rollen zuordnen (keine Rechteausweitung, mindestens ein Administrator); die Liste ersetzt die bisherige."""
     mitglied = _mitglied(kontext, aktion=("members.manage_roles", KEINE_ROLLEN))
@@ -97,7 +99,7 @@ def rollen_zuordnen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(mitglied)
 
 
-@befehl(EINZELRECHTE, recht=SEITE, nur_person=True)
+@befehl(EINZELRECHTE, recht=SEITE, nur_person=True, bestaetigung=True)
 def einzelrechte_aendern(kontext: Kontext) -> HandlerResult:
     """Zusätzliche und verweigerte Einzelrechte (nur Administratoren); beide Listen ersetzen die bisherigen."""
     mitglied = _mitglied(kontext)
@@ -120,7 +122,16 @@ def deaktivieren(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(mitglied)
 
 
-@befehl(REAKTIVIEREN, recht=SEITE, nur_person=True)
+def rueckkehr_mit_verwaltungsrechten(inhalt: Mapping[str, Any], mandant: str) -> bool:
+    """
+    Kehrt mit dieser Mitgliedschaft jemand zurück, der die Organisation verwalten darf? Das ist so heikel, wie die Rolle
+    neu zu vergeben.
+    """
+    kennung = uuid_param(str(inhalt.get("membership", "")))
+    return kennung is not None and selectors.mitgliedschaft_verwaltet(mandant, pk=kennung)
+
+
+@befehl(REAKTIVIEREN, recht=SEITE, nur_person=True, bestaetigung=rueckkehr_mit_verwaltungsrechten)
 def reaktivieren(kontext: Kontext) -> HandlerResult:
     """Deaktivierte Mitgliedschaft wieder aktivieren und die Person per Mail informieren."""
     mitglied = _mitglied(kontext)
@@ -160,7 +171,7 @@ def loeschung_zuruecknehmen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(mitglied)
 
 
-@befehl(EIGENTUEMER, recht=SEITE, nur_person=True)
+@befehl(EIGENTUEMER, recht=SEITE, nur_person=True, bestaetigung=True)
 def eigentuemer_uebertragen(kontext: Kontext) -> HandlerResult:
     """Eigentümerschaft auf ein aktives Mitglied übertragen (nur durch den Eigentümer)."""
     mitglied = _mitglied(kontext)

@@ -22,14 +22,10 @@ import { CommentMark } from './extensions/comment-mark'
 import { FindReplace } from './extensions/find-replace'
 import { Indent } from './extensions/indent'
 import { PageBreakNode } from './extensions/page-break-node'
-import { PageBreaks } from './extensions/page-breaks'
 import { SlashCommands } from './extensions/slash-commands'
 
 export interface DokumentErweiterungsOptionen {
   placeholder?: string
-  /** Echte Seiten über die Satz-Kette statt geschätzter Seitenlücken (bisheriger Editor) */
-  satz?: boolean
-  onPageCount?: (count: number, currentPage: number) => void
   onSearchUpdate?: (current: number, total: number) => void
   /** Ohne Rückgängig (Kollaboration: Yjs übernimmt) */
   ohneVerlauf?: boolean
@@ -114,8 +110,8 @@ export function dokumentErweiterungen(options: DokumentErweiterungsOptionen) {
     Indent,
     // Abstände, Zeilenabstand und Einzüge treu übernommener PDFs (#1600)
     Absatzformat,
-    // Seiten: echte Seiten über die Satz-Kette oder (bisheriger Editor) geschätzte Lücken; Fließtext ohne Seiten
-    ...(options.ohneSeiten ? [] : options.satz ? [Satz] : [PageBreaks.configure({ onPageCount: options.onPageCount })]),
+    // Seiten: echte Seiten über die Satz-Kette; Fließtext ohne Seiten
+    ...(options.ohneSeiten ? [] : [Satz]),
     // Manueller Seitenumbruch (Strg+Enter, Toolbar, /-Menü)
     PageBreakNode,
     // Suchen & Ersetzen (lokale Decorations, kollaborationssicher)

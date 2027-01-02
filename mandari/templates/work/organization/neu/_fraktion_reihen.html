@@ -1,7 +1,6 @@
 {% comment %}
 Sitzungsreihen der Einstellungen › Fraktionssitzungen (Issues #61, #871, #897, nach dem Muster #1071): je Reihe ein
-Abschnitt (_fraktion_reihe.html), darunter „Neue Sitzungsreihe …“ (section=add_schedule, wie bisher). Wege wie bisher
-(partials/_faction_schedules.html): toggle_schedule, update_schedule_automation, add_exception, delete_exception,
+Abschnitt (_fraktion_reihe.html), darunter „Neue Sitzungsreihe …“ (section=add_schedule). Wege: toggle_schedule, update_schedule_automation, add_exception, delete_exception,
 add_rule, delete_rule, add_schedule, delete_schedule (Dialog nur mit faction.delete). Kontext: schedules,
 schedule_horizon_days, ris_organizations, recurrence_choices, weekday_choices, can_delete_schedules, nur_lesen.
 {% endcomment %}
@@ -18,7 +17,7 @@ schedule_horizon_days, ris_organizations, recurrence_choices, weekday_choices, c
 {% if not nur_lesen %}
 <section aria-labelledby="reihe-neu-h">
     <details{% if not schedules %} open{% endif %}>
-        <summary class="wf-textlink" id="reihe-neu-h">Neue Sitzungsreihe …</summary>
+        <summary class="wf-knopf wf-klein" id="reihe-neu-h">Neue Sitzungsreihe …</summary>
         <form method="post">
             {% csrf_token %}
             {% idempotenzschluessel %}

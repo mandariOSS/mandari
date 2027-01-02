@@ -134,6 +134,10 @@ class SessionSource:
     implementation_public: Callable[[Any], bool] | None = None
 
 
+def _nie(_objekt: Any) -> bool:
+    return False
+
+
 @dataclass(frozen=True)
 class SessionSicht:
     """
@@ -150,6 +154,9 @@ class SessionSicht:
     - ``nonpublic_resolution_text(top)``: nichtöffentlicher Teil des Beschlusstexts (leer: keiner)
     - ``public``: Adressen der öffentlichen Ausgabe desselben Mandanten (``kommparl:publicId``); ``None``, wenn der
       Mandant keine öffentliche Ausgabe hat
+    - ``agenda(sitzung)``: nur Ladung und Tagesordnung (Zuhörrecht aus dem Mandat, Issue #761)
+    - ``agenda_item_listed(top)``: Tagesordnungspunkt nur mit Nummer und Überschrift, ohne Texte, Ergebnis, Beratung und
+      Anlagen
     """
 
     meeting: Callable[[Any], bool]
@@ -158,6 +165,8 @@ class SessionSicht:
     file: Callable[[Any], bool]
     nonpublic_resolution_text: Callable[[Any], str]
     public: SessionUris | None
+    agenda: Callable[[Any], bool] = _nie
+    agenda_item_listed: Callable[[Any], bool] = _nie
 
 
 class SessionUris:
@@ -235,6 +244,10 @@ class SessionUris:
 
     def submission_withdraw(self, pk: Any) -> str:
         return f"{self.submission(pk)}withdraw/"
+
+    def submission_answer(self, pk: Any) -> str:
+        """Dokument der Antwort (Erweiterung von mandari, Issue #1769)."""
+        return f"{self.submission(pk)}answer/"
 
     def submission_uploads(self) -> str:
         """Anlagen hochladen (``kommparl:submissionUpload``)."""
@@ -327,14 +340,18 @@ class SessionMapping:
 
     def _meeting_full(self, meeting: Any) -> bool:
         """Sitzung vollständig abbilden (öffentlich oder in der Sicht), nicht nur den Termin?"""
-        return bool(meeting.is_public) or (self.sicht is not None and self.sicht.meeting(meeting))
+        if meeting.is_public:
+            return True
+        return self.sicht is not None and (self.sicht.meeting(meeting) or self.sicht.agenda(meeting))
 
     @staticmethod
     def _item_public(item: Any) -> bool:
         return bool(item.is_public and item.meeting.is_public)
 
     def _item_visible(self, item: Any) -> bool:
-        return self._item_public(item) or (self.sicht is not None and self.sicht.agenda_item(item))
+        if self._item_public(item):
+            return True
+        return self.sicht is not None and (self.sicht.agenda_item(item) or self.sicht.agenda_item_listed(item))
 
     def _paper_visible(self, paper: Any) -> bool:
         return bool(self.source.is_published(paper)) or (self.sicht is not None and self.sicht.paper(paper))
@@ -667,6 +684,8 @@ class SessionMapping:
         # Nur der öffentliche Teil öffentlicher Sitzungen, in der nichtöffentlichen Sicht auch mehr
         _require_public("agendaitem", item, self._item_visible(item))
         public = self._item_public(item)
+        if not public and self.sicht is not None and not self.sicht.agenda_item(item):
+            return self._listed_item(item)
         consultation = self._visible_consultation(item)
         consultation_url = self.uris.obj("consultation", consultation.id) if consultation else None
         if consultation_url and not self.source.is_published(consultation.paper):
@@ -702,6 +721,22 @@ class SessionMapping:
                 "mandari:vote": self._vote(item),
                 "mandari:rollCall": self._roll_call(item),
                 "mandari:implementation": self._implementation(item),
+            }
+        )
+
+    def _listed_item(self, item: Any) -> Objekt:
+        """Nichtöffentlicher TOP aus dem Zuhörrecht (Issue #761): Nummer und Überschrift, sonst nichts."""
+        return clean(
+            {
+                "id": self.uris.obj("agendaitem", item.id),
+                "type": schema_type("agendaitem"),
+                "meeting": self.uris.obj("meeting", item.meeting_id),
+                "number": item.number,
+                "order": item.order,
+                "name": item.name,
+                "public": False,
+                **self._timestamps(item),
+                **self._marks(None, non_public=True),
             }
         )
 

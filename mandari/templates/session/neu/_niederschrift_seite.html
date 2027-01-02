@@ -1,10 +1,10 @@
 {% comment %}
-Rechte Spalte der Niederschrift im neuen Rahmen (Issues #31, #221, #944): Ablauf als Angaben (erstellt, zur Prüfung
-gegeben, genehmigt mit Vertretung und Sitzung, veröffentlicht, Unterschriften), die Fassungen als PDF (interne Fassung nur
-mit dem NÖ-Recht) und das Teilnehmerverzeichnis. Eine Ebene: Abschnitte mit Überschrift, keine Kästen.
-Kontext wie ProtocolDetailView.
+Rechte Spalte der Niederschrift (Issues #31, #221, #944): Ablauf als Angaben (erstellt, zur Prüfung gegeben, genehmigt
+mit Vertretung und Sitzung, veröffentlicht, Unterschriften), die Fassungen als PDF (interne Fassung nur mit dem
+NÖ-Recht) und das Teilnehmerverzeichnis. Eine Ebene: Abschnitte mit Überschrift, keine Kästen. Kontext wie
+ProtocolDetailView.
 {% endcomment %}
-<aside class="min-w-0 space-y-8" aria-label="Ablauf, Fassungen und Teilnehmer">
+<aside class="min-w-0 space-y-4" aria-label="Ablauf, Fassungen und Teilnehmer">
     <c-rahmen.abschnitt titel="Ablauf" titel_id="ablauf-titel">
         <c-ui.angaben class="mt-2" data-testid="niederschrift-ablauf">
             <dt>Stand</dt>
@@ -40,9 +40,9 @@ Kontext wie ProtocolDetailView.
 
     <c-rahmen.abschnitt titel="Fassungen" titel_id="fassungen-titel">
         <ul class="mt-2 space-y-1.5 text-sm">
-            <li><c-ui.textlink href="{% url 'session:meeting_protocol_pdf' tenant_slug=tenant_slug meeting_id=meeting.id %}" class="inline-flex items-center gap-2 min-h-6"><i data-lucide="file-down" class="w-4 h-4" aria-hidden="true"></i>Öffentliche Fassung (PDF)</c-ui.textlink></li>
+            <li class="flex flex-wrap items-center gap-x-1.5"><c-ui.textlink href="{% url 'session:meeting_protocol_pdf' tenant_slug=tenant_slug meeting_id=meeting.id %}" class="inline-flex items-center gap-2 min-h-6"><i data-lucide="file-down" class="w-4 h-4" aria-hidden="true"></i>Öffentliche Fassung (PDF)</c-ui.textlink><span aria-hidden="true">·</span><c-ui.textlink href="{% url 'session:meeting_protocol_pdf' tenant_slug=tenant_slug meeting_id=meeting.id %}?format=word" class="inline-flex items-center min-h-6" aria-label="Öffentliche Fassung als Word-Datei">Word</c-ui.textlink></li>
             {% if can_view_np %}
-            <li><c-ui.textlink href="{% url 'session:meeting_protocol_pdf' tenant_slug=tenant_slug meeting_id=meeting.id %}?fassung=intern" class="inline-flex items-center gap-2 min-h-6"><i data-lucide="file-lock" class="w-4 h-4" aria-hidden="true"></i>Interne Fassung mit NÖ-Teil (PDF)</c-ui.textlink></li>
+            <li class="flex flex-wrap items-center gap-x-1.5"><c-ui.textlink href="{% url 'session:meeting_protocol_pdf' tenant_slug=tenant_slug meeting_id=meeting.id %}?fassung=intern" class="inline-flex items-center gap-2 min-h-6"><i data-lucide="file-lock" class="w-4 h-4" aria-hidden="true"></i>Interne Fassung mit NÖ-Teil (PDF)</c-ui.textlink><span aria-hidden="true">·</span><c-ui.textlink href="{% url 'session:meeting_protocol_pdf' tenant_slug=tenant_slug meeting_id=meeting.id %}?fassung=intern&amp;format=word" class="inline-flex items-center min-h-6" aria-label="Interne Fassung als Word-Datei">Word</c-ui.textlink></li>
             {% endif %}
         </ul>
     </c-rahmen.abschnitt>

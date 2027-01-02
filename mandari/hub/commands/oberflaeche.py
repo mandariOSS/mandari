@@ -21,6 +21,9 @@ Module bieten dafür einen kurzen Helfer, der den Mandanten aus der Anfrage nimm
   für die Meldungen der Oberfläche, ``feldfehler`` ordnet die Fehler den Feldern des Inhalts zu, ``in_formular``
   überträgt sie in ein Django-Formular. Felder heißen wie im Vertrag, ihre Namen für Menschen stehen dort als
   ``title`` der Eigenschaft.
+- **Heikle Befehle** (``befehl(…, bestaetigung=True)``) brauchen eine frische Anmeldung oder Bestätigung der Person
+  (``apps.accounts.bestaetigung``). Fehlt sie, bricht ``ausfuehren`` die View ab und die Middleware zeigt die
+  Bestätigungsseite; danach läuft dieselbe Anfrage noch einmal. Vor einem solchen Befehl ändert eine View deshalb nichts.
 - ``dispatch()`` darf nicht in einer offenen Transaktion laufen (``NestedTransactionError``): Die View öffnet keine
   eigene um den Aufruf.
 """
@@ -37,12 +40,13 @@ from typing import Any, Final
 
 from django.http import HttpRequest
 
+from apps.accounts.bestaetigung import verlangen
 from apps.common.api.idempotency import FORM_FIELD, valid_idempotency_key
 from apps.common.observability import current_request_id
 from apps.events.publishing import correlation_id_for_request
 from hub.contracts import UnknownContractError
 
-from .channel import OBERFLAECHE, Channel, channel
+from .channel import OBERFLAECHE, Channel, braucht_bestaetigung, channel
 from .clients import CommandClient, InProcessClient
 from .dispatcher import KEY_REUSED, get_dispatcher
 from .problems import CONTRACT_VIOLATED, RULE_KIND, VALIDATION_KIND, CommandError, Problem
@@ -185,6 +189,9 @@ def ausfuehren(
     ``mandant`` ist der Mandant wie in der Ereignishülle (``session:<uuid>``, ``org:<uuid>``). ``client`` ist sonst
     der ``InProcessClient``; derselbe Befehl über HTTP liefe durch denselben Dispatcher.
     """
+    if braucht_bestaetigung(name, inhalt, mandant):
+        # Fehlt sie, zeigt die Middleware die Bestätigungsseite und sendet dieselben Angaben danach erneut
+        verlangen(request)
     user = getattr(request, "user", None)
     actor = f"user:{user.pk}" if user is not None and user.is_authenticated else None
     command = Command(

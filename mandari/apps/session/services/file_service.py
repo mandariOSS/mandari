@@ -20,6 +20,8 @@ from django.conf import settings
 from django.http import FileResponse
 from django.utils.module_loading import import_string
 
+from apps.common import pdf_word
+
 logger = logging.getLogger(__name__)
 
 # Erlaubte Dateiendungen für Anlagen (Verwaltungs-Alltag)
@@ -78,6 +80,9 @@ MAX_FILE_SIZE_MB = getattr(settings, "SESSION_FILE_MAX_SIZE_MB", 50)
 
 # Größenlimit für die Text-Extraktion (große Dateien überspringen)
 TEXT_EXTRACTION_MAX_SIZE_MB = 25
+
+#: Office-Formate vor 2007 und RTF: kein XML, das ``mandari_dokumente.office`` lesen könnte
+ALTE_OFFICE_FORMATE: Final = frozenset({".doc", ".xls", ".ppt", ".rtf"})
 
 
 class FileValidationError(Exception):
@@ -169,6 +174,7 @@ def eingefroren_aus(session_file: Any) -> Any:
 
         kennung, art = session_file.erzeugt_aus, session_file.dokumentart
         sitzung = None
+        top = None
         if art in AUS_SITZUNG:
             sitzung = SessionMeeting.objects.filter(tenant_id=session_file.tenant_id, pk=kennung).first()
         elif art in AUS_TOP:
@@ -179,7 +185,14 @@ def eingefroren_aus(session_file: Any) -> Any:
             )
             sitzung = top.meeting if top is not None else None
         session_file._eingefroren_aus = sitzung
+        session_file._eingefrorener_top = top
     return session_file._eingefroren_aus
+
+
+def eingefrorener_top(session_file: Any) -> Any:
+    """TOP, aus dem ein eingefrorener Beschlussauszug entstand; None bei Niederschrift und Einladung."""
+    eingefroren_aus(session_file)
+    return session_file._eingefrorener_top
 
 
 def is_application_file(session_file: Any) -> bool:
@@ -219,6 +232,24 @@ def is_non_public(session_file: Any) -> bool:
     if session_file.agenda_item_id:
         return not (parent.is_public and parent.meeting.is_public)
     return not parent.is_public
+
+
+def is_confidential(session_file: Any) -> bool:
+    """
+    Ist die Anlage selbst, ihre Vorlage oder ihr TOP vertraulich? (Issue #774) Ein nichtöffentliches eingefrorenes
+    Dokument (Niederschrift, Einladung, Beschlussauszug) ist es, wenn es einen vertraulichen TOP zeigt.
+    """
+    parent = file_parent(session_file)
+    if session_file.is_confidential or getattr(parent, "is_confidential", False):
+        return True
+    if session_file.is_public or not getattr(session_file, "erzeugt_aus", None) or parent is None:
+        return False
+    if session_file.paper_id or session_file.agenda_item_id or session_file.meeting_id:
+        return False
+    top = eingefrorener_top(session_file)
+    if top is not None:
+        return bool(top.is_confidential)
+    return bool(parent.agenda_items.filter(is_confidential=True).exists())
 
 
 def non_public_allowed(permissions: Set[str], session_file: Any) -> bool:
@@ -317,7 +348,8 @@ def file_response(handle: Any, filename: str, *, inline: bool = False) -> FileRe
 
 def extract_text(data: bytes, mime_type: str, file_name: str) -> str:
     """
-    Text aus einer Anlage extrahieren (Grundlage für die Session-Suche).
+    Text aus einer Anlage extrahieren (Grundlage für die Session-Suche): PDF, Text und Office-Dateien. Alte
+    Office-Formate (DOC, XLS, PPT, RTF) liest nur LibreOffice; ihr Text kommt aus der PDF-Fassung (Issue #1774).
 
     Best effort: Fehler werden geloggt, der Upload schlägt dadurch nie fehl.
     """
@@ -327,8 +359,15 @@ def extract_text(data: bytes, mime_type: str, file_name: str) -> str:
         from insight_core.services.document_extraction import extract_text_from_file
 
         # Anlagen in Session (auch nichtöffentliche): nur Erkennung im eigenen Betrieb (Issue #950)
+        if pdf_word.endung(file_name) in ALTE_OFFICE_FORMATE:
+            if not pdf_word.verfuegbar():
+                return ""
+            data, mime_type, file_name = pdf_word.office_zu_pdf(data, file_name), "application/pdf", "anlage.pdf"
         text, _ocr_used, _pages, _method = extract_text_from_file(data, mime_type, file_name, allow_external=False)
         return text or ""
+    except pdf_word.WordPdfNichtMoeglichError as fehler:
+        logger.warning("Kein Text aus Office-Datei: %s", fehler)
+        return ""
     except Exception:
         logger.exception("Text-Extraktion für '%s' fehlgeschlagen.", file_name)
         return ""

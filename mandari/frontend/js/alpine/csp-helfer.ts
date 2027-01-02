@@ -6,12 +6,8 @@
  * verbietet Zuweisungen an DOM-Objekte. Was Templates dafür bisher inline schrieben, steht hier einmal:
  *
  * Komponenten
- * - `x-data="hellDunkel"`: Dunkelmodus der einfachen Layouts (Anmeldung, Fehlerseiten, bisherige Rahmen), gemerkt
- *   im Browser unter `darkMode`.
- * - `x-data="seitenleiste" data-merken="<Schlüssel>"`: Seitenleiste der bisherigen Rahmen (`sidebarOpen`, die im
- *   Browser gemerkte `sidebarCollapsed`).
- * - `x-data="dateiAblage"`: Ablagefläche für Dateien (`dragging`, `fileCount`); `@drop.prevent="ablegen"` übernimmt
- *   die gezogenen Dateien in das Dateifeld `x-ref="fileInput"`.
+ * - `x-data="hellDunkel"`: Dunkelmodus der einfachen Layouts (Anmeldung, Fehlerseiten), gemerkt im Browser unter
+ *   `darkMode`.
  * - `x-data="eingebettet" data-quelle="<Pfad>" data-laden="<Feld>" data-titel="…"`: iframe, dessen Adresse im Feld
  *   `<Pfad>` steht; nach dem Laden wird `<Feld>` falsch (statt `:src`/`@load` am iframe, die der Build nicht auswertet).
  * - `x-data="menue"`: Aufklappmenü (`offen`, für bisherige Menüs auch `open`; `umschalten`, `schliessen`). Ein Punkt
@@ -79,33 +75,6 @@ export const hellDunkel = defineComponent(() => ({
 
   init() {
     this.$watch('darkMode', (wert: boolean) => gemerktSchreiben('darkMode', String(wert)))
-  },
-}))
-
-export const seitenleiste = defineComponent(() => ({
-  sidebarOpen: false,
-  sidebarCollapsed: false,
-
-  init() {
-    const schluessel = (this.$el as HTMLElement).dataset.merken
-    if (!schluessel) return
-    this.sidebarCollapsed = gemerktLesen(schluessel) === 'true'
-    this.$watch('sidebarCollapsed', (wert: boolean) => gemerktSchreiben(schluessel, String(wert)))
-  },
-}))
-
-export const dateiAblage = defineComponent(() => ({
-  dragging: false,
-  fileCount: 0,
-
-  /** Gezogene Dateien in das Dateifeld `x-ref="fileInput"` übernehmen. */
-  ablegen(event: DragEvent) {
-    this.dragging = false
-    const feld = this.$refs.fileInput as HTMLInputElement | undefined
-    const dateien = event.dataTransfer?.files
-    if (!feld || !dateien) return
-    feld.files = dateien
-    this.fileCount = feld.files?.length ?? 0
   },
 }))
 
@@ -231,8 +200,6 @@ export const menue = defineComponent(() => ({
 /** Komponenten, Magics und Direktiven registrieren (vor `Alpine.start()`, siehe main.ts). */
 export function registriereCspHelfer(Alpine: AlpineTyp): void {
   Alpine.data('hellDunkel', hellDunkel)
-  Alpine.data('seitenleiste', seitenleiste)
-  Alpine.data('dateiAblage', dateiAblage)
   Alpine.data('menue', menue)
   Alpine.data('eingebettet', eingebettet)
 

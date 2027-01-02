@@ -1,14 +1,12 @@
 {% extends "work/base_work.html" %}
 {% load befehle %}
 {% comment %}
-Mein Profil › Gremien im neuen Erscheinungsbild (Issue #951, Teilpaket 4): „Meine Gremien“ (Auswahl für Start und
+Mein Profil › Gremien (Issue #951, Teilpaket 4): „Meine Gremien“ (Auswahl für Start und
 Sitzungen, Feld committees) und „Meine Fachgebiete“ (action=save_expertise, Feld expertise_topics) als zwei Formulare
-ohne Kästen; zugewiesene Gremien als Text statt Chips, Themen ohne Farbpunkt. Kontext: ProfileCommitteesView; die
-bisherige Seite bleibt work/profile/committees.html.
+ohne Kästen; zugewiesene Gremien als Text statt Chips, Themen ohne Farbpunkt. Kontext: ProfileCommitteesView.
 {% endcomment %}
 
 {% block page_title %}Meine Gremien{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Mein Profil" dicht data-testid="profil-kopf"
@@ -40,7 +38,7 @@ bisherige Seite bleibt work/profile/committees.html.
 </form>
 
 {% if assigned_committees %}
-<c-rahmen.abschnitt titel="Zugewiesene Gremien" titel_id="gremien-zugewiesen" class="mt-10 max-w-4xl">
+<c-rahmen.abschnitt titel="Zugewiesene Gremien" titel_id="gremien-zugewiesen" class="mt-4 max-w-4xl">
     <p class="mt-2 text-sm text-gray-800 dark:text-gray-200">{% for committee in assigned_committees %}{{ committee.name|default:committee.short_name }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
     <c-rahmen.satz>Die Organisation hat Ihnen diese Gremien zugewiesen. Änderungen beantragen Sie unter <c-ui.textlink href="{% url 'work:profile_requests' org_slug=organization.slug %}">Anträge</c-ui.textlink>.</c-rahmen.satz>
 </c-rahmen.abschnitt>

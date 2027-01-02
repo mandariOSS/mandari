@@ -536,7 +536,7 @@ def test_mitzeichnung_nennt_vorlage_ohne_nummer(welt: Any, mitzeichnung: Any) ->
     paper, station = mitzeichnung
     client = _client(welt.admin)
     html = client.get(f"/session/{welt.tenant.slug}/cosignatures/").content.decode()
-    assert "Nummer folgt: Vorlage in Prüfung" in html
+    assert "Nummer folgt · Station 1" in html and "Vorlage in Prüfung" in html
     html = client.get(f"/session/{welt.tenant.slug}/papers/review/").content.decode()
     assert "Nummer folgt" in html
     antwort = client.post(f"/session/{welt.tenant.slug}/cosignatures/{station.id}/sign/")

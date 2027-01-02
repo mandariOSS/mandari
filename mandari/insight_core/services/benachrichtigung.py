@@ -9,6 +9,8 @@ Ereignisse (Nutzlast nur Kennungen, nie Name, Adresse oder Text der Bürgerinnen
   ``.answer_published`` (an die fragende Person), ``.reminder_requested`` (Erinnerung aus dem Admin an das
   Ratsmitglied).
 - Insight-Abo (``abos``): ``portal.subscriber.confirmation_requested`` (Bitte um Bestätigung).
+- E-Mail bei Neuem zu einem Vorgang (``vorgang_abo``): ``portal.paper_subscription.confirmation_requested`` (Bitte um
+  Bestätigung). Die Neuigkeiten selbst versendet ein Zeitplan.
 - Beschluss-Tracking (``decision_tracking``): ``portal.decision_subscription.confirmation_requested`` (Bitte um
   Bestätigung) und ``portal.decision.implementation_changed`` (neuer Umsetzungsstand an alle bestätigten Abos).
 
@@ -16,7 +18,7 @@ Die Mails versendet das Abonnement ``insight.benachrichtigung`` (``benachrichtig
 erst der Auftrag aus dem (bei Abos verschlüsselten) Speicher. Schalter ``INSIGHT_NOTIFICATION_SUBSCRIPTION``
 (``aus``, ``schatten``, ``aktiv``; Standard ``aus``).
 
-Ratsfragen und Insight-Abos gehören zur Kommune (``source:<Quelle>``, ``body_id``), Beschlüsse zum Session-Mandanten,
+Ratsfragen, Insight-Abos und Vorgangs-Abos gehören zur Kommune (``source:<Quelle>``, ``body_id``), Beschlüsse zum Session-Mandanten,
 der sie veröffentlicht (``session:<Mandant>``). Das Kontaktformular hat keinen Mandanten: Seine Mails gehen mit dem
 Schalter als Auftrag ohne Ereignis aus der Anfrage (``kontakt``).
 """
@@ -39,6 +41,7 @@ ANTWORT_EINGEREICHT: Final = "portal.question.answered"
 ANTWORT_FREIGESCHALTET: Final = "portal.question.answer_published"
 ERINNERUNG: Final = "portal.question.reminder_requested"
 ABO_BESTAETIGUNG: Final = "portal.subscriber.confirmation_requested"
+VORGANG_ABO_BESTAETIGUNG: Final = "portal.paper_subscription.confirmation_requested"
 BESCHLUSS_ABO_BESTAETIGUNG: Final = "portal.decision_subscription.confirmation_requested"
 BESCHLUSS_STAND: Final = "portal.decision.implementation_changed"
 
@@ -76,6 +79,11 @@ def frage(typ: str, question: Any, **payload: Any) -> bool:
 def abonnent(typ: str, subscriber: Any) -> bool:
     """Ereignis zu einem Insight-Abo; ``True``, wenn das Abonnement die Mail versendet."""
     return _zur_kommune(typ, ("InsightSubscriber", subscriber.pk), subscriber.body_id, {"subscriber": subscriber.pk})
+
+
+def vorgang_abo(typ: str, abo: Any, body_id: Any) -> bool:
+    """Ereignis zu einem Vorgangs-Abo; ``True``, wenn das Abonnement die Mail versendet."""
+    return _zur_kommune(typ, ("VorgangAbo", abo.pk), body_id, {"paper_subscription": abo.pk})
 
 
 def beschluss_abo(typ: str, subscription: Any) -> bool:

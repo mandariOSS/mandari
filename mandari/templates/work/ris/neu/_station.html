@@ -1,0 +1,15 @@
+{% comment %}
+Detailzeilen einer Station auf dem Weg der Vorlage (apps.work.ris.weg.Station, Issue #1855) im Zeitstrahl der Recherche:
+Angaben der Beratung, Ergebnis, Hinweis, Position der Fraktion mit Rede und Abweichung, bei Fraktionssitzungen Beschluss
+und Notizen. Nichtöffentliche TOPs der Fraktion stehen unter dem Sichtschutz (#1201). Kontext: station.
+{% endcomment %}
+{% if station.detail %}{{ station.detail }}.{% endif %}
+{% firstof station.ergebnis station.sonderweg as ausgang %}{% if ausgang %}Ergebnis: <span class="font-semibold text-gray-900 dark:text-white">{{ ausgang }}</span>{% endif %}
+{% if station.zitat %}<span class="mt-1 block text-sm wrap-break-word">„{{ station.zitat }}“</span>{% endif %}
+{% if station.hinweis %}<span class="mt-1 block text-sm font-medium text-gray-900 dark:text-white">{{ station.hinweis }}</span>{% endif %}
+{% if station.position %}<span class="mt-1 block text-sm">Position der Fraktion: {% include "work/ris/neu/_position.html" with position=station.position %}{% if station.position.abweichend %} · anders entschieden{% endif %}{% if station.position.rede %} · Rede: {{ station.position.rede }}{% endif %}</span>{% endif %}
+{% if station.beratung %}
+{% if station.beratung.beschluss %}<span class="mt-1 block text-sm">Beschluss: <span class="font-semibold text-gray-900 dark:text-white">{% include "work/faction/sitzung/_noe_text.html" with text=station.beratung.beschluss noe=station.beratung.intern %}</span></span>{% endif %}
+{% if station.beratung.beschlusstext %}<span class="mt-1 block text-sm wrap-break-word">{% include "work/faction/sitzung/_noe_text.html" with text=station.beratung.beschlusstext noe=station.beratung.intern %}</span>{% endif %}
+{% if station.beratung.notiz %}<span class="mt-1 block text-sm wrap-break-word">Notizen: {% include "work/faction/sitzung/_noe_text.html" with text=station.beratung.notiz noe=station.beratung.intern %}</span>{% endif %}
+{% endif %}

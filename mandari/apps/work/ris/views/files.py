@@ -18,14 +18,11 @@ from ._mixins import RISBodiesMixin
 class RISFilesView(RISBodiesMixin, WorkViewMixin, TemplateView):
     """RIS files/documents list."""
 
-    template_name = "work/ris/files.html"
-    neue_vorlage = "work/ris/neu/dokumente.html"
+    template_name = "work/ris/neu/dokumente.html"
     permission_required = "ris.view"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "ris"
-        context["active_subnav"] = "ris_files"
 
         bodies = self.setup_body_context(context)
         if bodies is None:

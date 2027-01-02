@@ -125,6 +125,38 @@ vorherige Image zurückführen kann.
 Welche Versionen unterstützt werden, steht in [SECURITY.md](SECURITY.md#unterstützte-versionen),
 die Regeln in der [Release-Politik](docs/RELEASE_POLITIK.md).
 
+### Automatische Updates
+
+`install.sh` richtet sie ein (Rückfrage, unbeaufsichtigt `AUTO_UPDATE`), auf einem bestehenden Server
+`./update.sh --auto-einrichten`. Danach startet die Crontab jede Nacht zwischen 4 und 5 Uhr
+`./update.sh --auto`:
+
+1. `manage.py neue_version` fragt die öffentliche Liste der Releases bei GitHub ab
+   (`api.github.com`, ohne Angaben zur Installation).
+2. Eine neue **Patch-Version** derselben Linie (0.16.1 → 0.16.3) enthält nur Korrekturen und kommt von selbst:
+   Sicherung, Migrationen, Umschalten, Anwendungsprüfung und Rückfall wie bei einem Update von Hand. Scheitert
+   die Sicherung, bleibt alles, wie es ist.
+3. Eine **neue Version** (0.17.0) bringt Funktionen und Migrationen mit. Sie wird einmal gemeldet, mit Hinweis, falls
+   sie Sicherheitskorrekturen enthält; eingespielt wird sie mit `./update.sh --tag <Version>`.
+4. Das Ergebnis geht per Mail an die Empfänger der Betriebsalarme (`INSIGHT_ALERT_EMAILS`, sonst die Superuser).
+   Nach einem Rückfall versucht der Lauf dieselbe Version nicht noch einmal.
+
+| `AUTO_UPDATE` in der `.env` | Wirkung |
+|---|---|
+| `patch` | Patch-Versionen einspielen, neue Versionen melden (Vorgabe von `install.sh`) |
+| `alle` | auch neue Versionen einspielen, außer einer neuen Hauptversion |
+| `aus` oder ohne Eintrag | nichts einspielen, nichts melden |
+
+Aus `IMAGE_TAG=latest` oder `v0.16` wird beim ersten automatischen Update die feste Version, damit der Rückfall
+greift. Entwicklungsstände (`dev`, Commit-Tags) bleiben unberührt. Liegt die Installation in einem Git-Checkout, spult
+der Lauf ihn auf den Commit der Version vor; eigene Änderungen daran lässt er stehen und meldet es im Protokoll.
+Die Uhrzeit steht in der Crontab (`crontab -e`), das Protokoll in `logs/auto-update.log`. Ob die Installation auf dem
+Stand ist, zeigt `manage.py doctor` (Prüfung `aktualisierung`).
+
+Das **Betriebssystem des Servers** und Docker aktualisiert der Betreiber, unter Debian und Ubuntu etwa mit
+`unattended-upgrades`. Für Kubernetes siehe
+[deploy/kubernetes/README.md](deploy/kubernetes/README.md#automatische-patch-updates).
+
 ### Mit Skript: Gesundheitsprüfung und automatischer Rückfall
 
 `deploy/scripts/deploy.sh` ist nicht interaktiv (für Betrieb, Cron, CI) und macht aus
@@ -262,7 +294,7 @@ kann `GITHUB_TOKEN` ein Token ohne jede Berechtigung enthalten.
 
 - [ ] Linux-Server mit mindestens 8 GB Arbeitsspeicher, 16 GB für mittlere Kommunen (siehe
   [README](README.md#installation) und [docs/LASTTESTS.md](docs/LASTTESTS.md)); die Speichergrenzen aller Dienste
-  in `docker-compose.yml` ergeben zusammen rund 10,2 GB
+  in `docker-compose.yml` ergeben zusammen rund 10,8 GB
 - [ ] Domain, deren DNS auf den Server zeigt
 
 ### Nach der Installation
@@ -277,6 +309,10 @@ kann `GITHUB_TOKEN` ein Token ohne jede Berechtigung enthalten.
   zeigt die Zeitpläne (Abschnitt „Geplante Aufgaben“); in der Crontab nur Aufgaben des Betriebssystems
 - [ ] Testmail aus den Systemeinstellungen: Message-ID endet auf die eigene Domain, nicht auf eine
   Container-ID (Abschnitt „Mailversand: Message-ID und EHLO“)
+- [ ] Geheimnisse verschlüsselt ablegen: `sudo deploy/geheimnisse/geheimnisse.sh einrichten` (Abschnitt „Geheimnisse
+  verschlüsselt ablegen“)
+- [ ] Firewall des Servers: eingehend nur SSH, 80 und 443, ausgehend mit `sudo deploy/scripts/firewall.sh einrichten`
+  (Abschnitt „Firewall des Servers“)
 - [ ] Mailserver eingerichtet (Systemeinstellungen im Admin oder `EMAIL_*`), `doctor --nur smtp` meldet „Anmeldung
   angenommen“; ohne Mailserver gehen keine Einladungen und Passwort-Links hinaus
 - [ ] Absender: Systemeinstellungen oder `DEFAULT_FROM_EMAIL` mit einer Adresse der eigenen Domain (SPF, DKIM)
@@ -308,6 +344,9 @@ ebenso und zeigt, was dort ankommt.
 |---------|--------------------|
 | `umgebung` | `SECRET_KEY`, `ENCRYPTION_MASTER_KEY`, `DATABASE_URL`, `REDIS_URL` und `SITE_URL` sind gesetzt, keine trägt noch den Platzhalter aus `.env.example`, der Hauptschlüssel ist ein gültiger Schlüssel |
 | `umgebung-datei` | nur mit `--env-datei`: Jede Zuweisung der `.env` ist im Prozess angekommen und hat dort denselben Wert. Abweichen dürfen nur Werte, die `docker-compose.yml` selbst setzt. Ein anderer Wert heißt meist: Die Dienste wurden nach der Änderung nicht neu erstellt (`docker compose up -d`, ein `restart` liest die Datei nicht neu). Gemeldet werden nur Namen |
+| `csp` | die strenge Content-Security-Policy der Anwendung wird erzwungen (Vorgabe); mit `CSP_ERZWINGEN=false` eine Warnung |
+| `aktualisierung` | mit `AUTO_UPDATE=patch` oder `alle`: Die Installation läuft mit der jüngsten Version; sonst eine Warnung mit der Version, die nachts kommt oder auf Freigabe wartet. Ohne automatische Updates übersprungen, ohne Anfrage nach außen |
+| `nutzungsbedingungen` | geltende Fassung der Nutzungsbedingungen für Konten und die Adresse ihres Textes; ohne `NUTZUNGSBEDINGUNGEN_FASSUNG` übersprungen ([docs/ACCOUNT_SECURITY.md](docs/ACCOUNT_SECURITY.md)) |
 | `datenbank` | Datenbank erreichbar |
 | `tresor` | Schlüsseltresor für Personenschlüssel (Issue #1696): eigener Tresor eingerichtet und erreichbar, Vorrat gesicherter Schlüssel; ohne eigenen Tresor Warnung, mit `TRESOR_PFLICHT=an` Fehler |
 | `cache` | Redis erreichbar (Leseprobe); ohne Redis übersprungen |
@@ -382,7 +421,9 @@ Zurück auf ein Image vor `common.0007`, etwa `v0.11.0` (Issue #604): **vorher**
 `docker exec mandari python manage.py migrate common 0014` ausführen. Das legt die mit `common.0015` gelöschten Spalten
 `site_name` und `site_description` mit ihren Standardwerten wieder an; ohne sie scheitert in diesen Images jeder Zugriff
 auf die Systemeinstellungen. Der automatische Rückfall von `update.sh` macht das nicht von selbst. Images ab `common.0007`
-brauchen die Spalten nicht.
+brauchen die Spalten nicht. Derselbe Befehl nimmt auch `work.0134` und `accounts.0020` zurück und legt damit die Spalte
+„Zielsitzung“ der Dokumente und zwei leere Tabellen der Konten wieder an, die diese alten Images ebenfalls erwarten
+(Issue #481). Danach nichts weiter migrieren: `migrate work …` liefe wieder vorwärts und löschte die Spalten erneut.
 
 Zurück auf ein Image ohne persönliche Freigaben und Koalitionen (Migration `work.0120`, Issue #582): Ältere Images
 kennen die Spalte `OrganizationShare.person` nicht und behandeln eine persönliche Freigabe als Freigabe an die ganze
@@ -1016,6 +1057,16 @@ GOTENBERG_URL=http://gotenberg:3000
 # GOTENBERG_MEM_LIMIT=1g
 ```
 
+Das Image enthält auch LibreOffice. Damit gibt der Sitzungsdienst Einladungen, Niederschriften und Beschlussauszüge
+aus der eigenen Word-Vorlage der Verwaltung als PDF aus (Issue #1902, `docs/session/hausvorlagen.md`). LibreOffice
+startet bei der ersten Umwandlung und endet nach zehn Minuten ohne Auftrag. Beide zusammen brauchten in der Messung
+rund 250 MB. Mit dem kleineren Image `gotenberg/gotenberg:<Version>-chromium` bleiben diese PDFs im Layout von mandari.
+
+Über LibreOffice laufen auch Office-Anlagen des Sitzungsdienstes, für die Ansicht im Browser und die Sitzungsmappe (Issue
+#1774, `docs/session/office-anlagen.md`). Ohne den Dienst gibt es keine Ansicht, und die Mappe verweist auf das ZIP-Paket.
+Den Text für die Suche liest mandari selbst; nur die alten Formate DOC, XLS, PPT und RTF brauchen auch dafür den Dienst.
+**Einmal nach dem Update:** `python manage.py anlagen_text_nachholen --anwenden` liest den Text vorhandener Anlagen.
+
 Der Dienst bekommt alle Dateien mit und lädt nichts von außen (`--chromium-allow-list` nur für die hochgeladenen
 Dateien). Ohne `GOTENBERG_URL` oder bei einem Fehler entsteht das PDF wie bisher (xhtml2pdf). Bei mehreren Servern
 läuft Gotenberg auf den web-Servern. Worker auf einem anderen Server erreichen ihn nur über eine Freigabe im privaten
@@ -1084,7 +1135,10 @@ python manage.py events_worker --heartbeat-file /tmp/mandari-worker.heartbeat
   Neustartregel des Containers startet ihn neu.
 - **Lebenszeichen:** Hängt eine Rolle länger als `--stale-after`, erneuert der Worker weder die
   Heartbeat-Datei noch seinen Eintrag in `events_worker`; `/health` antwortet dann 503.
-- **Speicher:** `TASKS_MAX_MEMORY_MB` (Standard 400) unter das Speicherlimit des Containers legen.
+- **Speicher:** `TASKS_MAX_MEMORY_MB` (Compose und Helm: 650, ohne Angabe 400) unter das Speicherlimit
+  des Containers (1,5 GB) legen, aber deutlich über den Grundbedarf des Workers (250 bis 400 MB).
+  Zu knapp heißt: Er startet unter Last ständig neu, erkennbar an „Speichergrenze überschritten“ im
+  Protokoll, und jeder Neustart verwirft den laufenden Stapel der Zustellung.
   Texterkennung und KI (`ocr`, `ai`) laufen in einem eigenen Worker (Dienst `worker-heavy`): Jeder
   Neustart des Runners wartet auf den längsten laufenden Auftrag seines Prozesses (`ocr` bis
   30 min); im selben Prozess stünden Mails und Suche so lange.
@@ -1129,7 +1183,8 @@ Auftrag an, auch mit mehreren Workern; ein verpasster Termin wird einmal nachgeh
 |---|---|---|
 | `insight_sync.schedules.haengende_syncs_bereinigen` | alle 5 min | Sync-Protokolle, die länger als 15 min laufen, als fehlgeschlagen markieren |
 | `insight_core.schedules.verortung_automatisch` | alle `GEOREF_AUTO_INTERVAL_MINUTES` (15) min | begrenzter Verortungslauf (`GEOREF_AUTO_ENABLED`, `GEOREF_AUTO_LIMIT`) |
-| `insight_core.schedules.sitemap_aufteilen` | alle 30 min | Aufteilung der Sitemaps je gelistete Kommune vorberechnen, fehlende zuerst, sonst älter als drei Stunden, höchstens 240 s je Lauf; der Sitemap-Index liest nur diese Werte (Issue #1259) |
+| `insight_core.schedules.sitemap_aufteilen` | alle 30 min | Aufteilung und Einträge der Sitemaps je gelistete Kommune vorberechnen, fehlende zuerst, sonst älter als 24 Stunden, höchstens 240 s je Lauf; Sitemap-Index und nummerierte Dateien lesen nur diese Werte (Issues #1259, #1934) |
+| `insight_core.schedules.snapshots_pflegen` | stündlich | Snapshot-Dateien der offenen Schnittstelle nach drei Tagen entfernen, liegen gebliebene Anforderungen wieder einreihen (Issue #2007). Gebaut wird nur auf Abruf: `oparl_snapshots_bauen` als eigener Prozess, höchstens eine Stunde |
 | `insight_core.schedules.oeffentliche_zahlen_fortschreiben` | alle 10 min | Zahlen je Kommune für `/api/stats/` und `/api/stats/bodies/` zählen und ablegen; die Abrufe lesen nur diesen Stand. Ohne Stand (er verfällt 30 min nach dem letzten Ablegen) zählt der nächste Abruf selbst, den nicht der Cache der Antwort bedient. Lässt sich der Stand nicht ablegen, scheitert der Lauf (Issue #1478) |
 | `apps.work.schedules.fraktionserinnerungen_senden` | alle `FACTION_REMINDER_INTERVAL_MINUTES` (15) min | Erinnerungen an Fraktionssitzungen |
 | `apps.work.schedules.fraktionseinladungen_senden` | alle `FACTION_INVITATION_INTERVAL_MINUTES` (15) min | automatische Einladungen (auch zum festen Zeitpunkt einer Reihe), Freigabe-Hinweise, Erinnerungen zum Eintragen von TOPs |
@@ -1141,11 +1196,14 @@ Auftrag an, auch mit mehreren Workern; ein verpasster Termin wird einmal nachgeh
 | `apps.work.schedules.verwaltung_rueckmeldungen_abrufen` | alle `WORK_VERWALTUNG_RUECKMELDUNG_INTERVAL_MINUTES` (15) min | Rückmeldestand von Einreichungen bei einer Verwaltung in einer anderen mandari-Installation über deren Session-API v1, mit Wartezeiten der Gegenstelle (Issue #542) |
 | `apps.work.schedules.e2e_fruehere_sicherungen_loeschen` | alle `WORK_E2E_CLEANUP_INTERVAL_MINUTES` (360) min | Ende-zu-Ende-Verschlüsselung: frühere Schlüsselsicherung und früheren Tresor nach dem Neueinrichten nach 30 Tagen löschen (Issue #1697) |
 | `apps.work.schedules.suchindex_aufraeumen` | täglich | Suchindex der eigenen Inhalte: Grabsteine löschen, die älter als zwei Tage und als der Schnappschuss ihrer Organisation sind; nur mit `WORK_SUCHE=aktiv` (Issue #1698, `docs/WORK.md` Abschnitt 4) |
+| `apps.work.schedules.benachrichtigungen_buendeln` | jede Minute | fällige Benachrichtigungen je Person zu einer Mail zusammenfassen: gesammelt nach der ersten, nach der Ruhezeit, täglich oder wöchentlich (Issue #1987, `docs/WORK.md` Abschnitt 5) |
+| `apps.work.schedules.push_geraete_aufraeumen` | täglich | Geräte für Push-Mitteilungen löschen, deren Anmeldung abgelaufen oder beendet ist (Issue #1987) |
 | `apps.events.schedules.idempotenzschluessel_aufraeumen` | täglich 03:40 | Idempotenzschlüssel nach `EVENTS_IDEMPOTENCY_RETENTION_DAYS` |
 | `apps.events.schedules.auftraege_aufraeumen` | täglich 03:50 | beendete Aufträge: erledigte nach `EVENTS_TASKS_DONE_RETENTION_DAYS` (14), tote und fehlgeschlagene nach `EVENTS_TASKS_DEAD_RETENTION_DAYS` (90) Tagen |
 | `befehl:events_purge` | täglich 04:10, nur mit `EVENTS_JOURNAL_PURGE_ENABLED` (Standard aus) | Journal nach `EVENTS_JOURNAL_RETENTION_DAYS` (90), nie über den kleinsten Cursor; `docs/MONITORING.md`, „Nachspielen und Aufräumen des Journals“ |
 
-**Sitemaps nach dem Update (Issue #1259):** Ein neuer Zeitplan beginnt mit seinem nächsten Termin. Bis zum
+**Sitemaps nach dem Update (Issues #1259, #1934):** Ein neuer Zeitplan beginnt mit seinem nächsten Termin. Seit 0.16
+hält die Vorberechnung auch die Einträge der Dateien; `sitemap_aufteilen` ergänzt sie nach dem Update von selbst. Bis zum
 ersten Lauf von `sitemap_aufteilen` (höchstens 30 Minuten) ist die Vorberechnung leer: Der Sitemap-Index rechnet je
 Abruf höchstens 5 s selbst, die nummerierten Dateien der übrigen Kommunen fehlen so lange. Sofort füllen lässt sie
 sich einmal von Hand (höchstens 240 s, danach macht der Zeitplan weiter):
@@ -1204,7 +1262,7 @@ gelöscht, die Zeile ohne Inhalt nach 14 Tagen (fehlgeschlagen nach 90 Tagen).
 | `MAIL_QUEUE_MAX_BYTES` | größere Mails (Texte und Anhänge) gehen sofort raus, Standard 20 MB |
 
 Voraussetzung ist `TASKS_BACKEND=journal` mit laufendem Worker für die Warteschlange `mail`; ohne
-`journal` wirkt `MAIL_QUEUE` nicht. Mailarten: `konto.passwort`, `konto.sicherheit`,
+`journal` wirkt `MAIL_QUEUE` nicht. Mailarten: `konto.passwort`, `konto.sicherheit`, `konto.adresse`,
 `work.zugang.<vorlage>` (Einladung, Gastzugang, Registrierung), `work.fraktion.einladung`,
 `work.fraktion.erinnerung`, `work.fraktion.freigabe`, `work.benachrichtigung`, `session.zugang`,
 `session.vorlage`, `session.rueckmeldung`, `session.erinnerung`, `session.frist`,
@@ -1215,7 +1273,10 @@ Ladung (`session.ladung`, Zustellung je Empfänger). Ebenfalls sofort gehen Mail
 einer Organisation, die keinen Ersatzweg über mandari erlaubt: Ihr Scheitern muss in der Oberfläche
 sichtbar bleiben. Benachrichtigungsmails (`work.benachrichtigung`) entstehen in einem eigenen Auftrag;
 passt ihre Art zu `MAIL_QUEUE`, legt er sie in den Postausgang (ein Schlüssel je Benachrichtigung, Issue
-#529), sonst versendet er sie direkt. Vor jedem Versandversuch prüft der Postausgang, ob die Empfängerin noch
+#529), sonst versendet er sie direkt. Mehrere kurz nacheinander, nach einer Ruhezeit oder als Zusammenfassung kommen
+in einer Mail (Zeitplan `benachrichtigungen_buendeln`, `WORK_BENACHRICHTIGUNG_BUENDELN_MINUTEN`, `docs/WORK.md` Abschnitt 5,
+Issue #1987). Push-Mitteilungen auf Geräten (`push_an_geraet`, `push_nach_ruhezeit`) laufen ebenfalls in der Warteschlange
+`mail` und brauchen ausgehendes HTTPS zu den Pushdiensten der Browser (Issue #1987); sie sind ab Werk aus (`WEB_PUSH`). Vor jedem Versandversuch prüft der Postausgang, ob die Empfängerin noch
 aktiv ist und den Bezug sehen darf; sonst verwirft er die Mail (`mandari_mail_total{result="dropped"}`). Vorübergehende SMTP-Antworten (4xx, etwa Greylisting) werden
 wiederholt, nur dauerhafte (5xx) beenden den Versand sofort.
 
@@ -1596,7 +1657,7 @@ Wörtern (ein Tagesordnungspunkt zeigt seine Sitzung und springt zu ihm), an Vor
 |---|---|
 | `POSTGRES_IMAGE` | `ghcr.io/mandarioss/mandari-postgres:16-pgvector0.8.7`: dasselbe PostgreSQL 16 auf Alpine mit pgvector (`deploy/postgres`); Standard bleibt `postgres:16-alpine` |
 | `VEKTORSUCHE` | `aus` (Standard) oder `aktiv`: Abonnement `vektorindex` hält Abschnitte und Vektoren aktuell |
-| `SUCHE_HYBRID` | `aus` (Standard) oder `aktiv`: Suche nach Bedeutung in Bürgerportal, Work und KI-Assistent |
+| `SUCHE_HYBRID` | `aus` (Standard) oder `aktiv`: Suche nach Bedeutung in Bürgerportal, Work und KI-Assistent. Für die Kommune eines freigeschalteten Kommunenportals entscheidet dessen Schalter ([docs/KOMMUNENPORTAL.md](docs/KOMMUNENPORTAL.md), Abschnitt 5) |
 | `VEKTOR_LOKAL_URL` | eigener Einbettungsdienst, etwa `http://einbettung:80/v1` (Profil `vektor`); bettet die Suchanfragen ein |
 | `VEKTOR_DOKUMENTE` | `lokal` (Standard) oder `anbieter`: Dokumente über den KI-Anbieter des Bürgerportals (nur öffentliche Daten) |
 | `VEKTOR_ANBIETER_MODELL` | Kennung des Einbettungsmodells beim Anbieter wie auf Hugging Face, Standard `BAAI/bge-m3` (Hetzner lehnt `bge-m3` mit 401 ab) |
@@ -1646,8 +1707,15 @@ an der Stapelgröße `EINBETTUNG_MAX_BATCH_TOKENS` (Standard 2048): Mit 16384 ü
    und `manage.py suchqualitaet messen` (wörtlicher Satz). Erst wenn hybrid bei den Pflichtfällen deutlich vorn
    liegt und der wörtliche Satz nicht schlechter wird: `SUCHE_HYBRID=aktiv`, Anwendung neu starten.
 
-**Rückweg:** `SUCHE_HYBRID=aus` und Neustart (Suche wie vorher, sofort). Ganz zurück: `VEKTORSUCHE=aus`, Abonnement
-im Admin entfernen, `TRUNCATE suche_abschnitt` gibt den Platz frei; das Image kann bleiben (pgvector schadet nicht)
+**Eigener Index für eine Kommune:** `manage.py vektorindex einrichten --kommune <BODY-UUID>` legt einen Teilindex nur über
+ihre Abschnitte an, im laufenden Betrieb (`CREATE INDEX CONCURRENTLY`). Er lohnt sich für Kommunen mit gebuchtem Portal,
+sobald sie einige tausend Abschnitte haben: Eine Suche in ihrem Bestand liest dann nicht mehr alle ihre Abschnitte und
+geht auch nicht durch die der anderen. PostgreSQL wählt ihn selbst; Platz rund 0,4 KB je Abschnitt. Der Befehl nennt den
+Namen, `DROP INDEX CONCURRENTLY <Name>` entfernt ihn.
+
+**Rückweg:** `SUCHE_HYBRID=aus` und Neustart (Suche wie vorher, sofort). Freigeschaltete Kommunenportale folgen dem nicht:
+Im Admin unter „Kommunenportale“ bei jedem zusätzlich „Suche nach Bedeutung“ ausschalten; das wirkt mit dem Speichern. Ganz
+zurück: `VEKTORSUCHE=aus`, Abonnement im Admin entfernen, `TRUNCATE suche_abschnitt` gibt den Platz frei; das Image kann bleiben (pgvector schadet nicht)
 oder mit `POSTGRES_IMAGE=postgres:16-alpine` zurück, nachdem die Spalten mit `ALTER TABLE suche_abschnitt DROP COLUMN
 bits, DROP COLUMN vektor` und `DROP EXTENSION vector` entfernt sind.
 
@@ -1856,6 +1924,35 @@ docker compose exec -d mandari python manage.py vorgang_urheber_ermitteln --stap
 Kommunen ohne Fraktionsmitgliedschaften in OParl bekommen eine gepflegte Liste (Admin „Fraktionszugehörigkeiten“ oder
 `manage.py fraktionszugehoerigkeiten_import <csv>`; Startdaten Münster unter `mandari/insight_core/fraktionslisten/`). Danach die
 Kommune neu ermitteln: `vorgang_urheber_ermitteln --kommune <slug> --alle`.
+
+### Bearbeitungsstand der Ratsanträge (Issue #2024)
+
+Das Abonnement `insight.bearbeitungsstand` liest den Bericht der Verwaltung zum Bearbeitungsstand der Ratsanträge,
+sobald sein Text erkannt ist, und schreibt nur die eigene Tabelle `insight_bearbeitungsstand`. Einen Schalter gibt es
+nicht; ohne solche Berichte bleibt es ohne Wirkung. Berichte, die vor dem Update vorlagen, liest einmalig:
+
+```bash
+docker compose exec -T mandari python manage.py bearbeitungsstand_einlesen --probe   # nur zählen
+docker compose exec -T mandari python manage.py bearbeitungsstand_einlesen
+```
+
+Der Lauf dauert Sekunden und lässt sich wiederholen, etwa nach einer Änderung der Leseregel. Was der Bericht liefert
+und welche Kommunen lesbar sind, steht in [docs/INSIGHT.md](docs/INSIGHT.md), Abschnitt 6.
+
+### Ergebnisse aus Beschlussdateien (Issue #2041)
+
+Quellen mit more! rubin (`*.gremien.info`, etwa Darmstadt, dazu der Regionalverband Ruhr) nennen das Ergebnis eines
+Tagesordnungspunkts nur in der Beschlussdatei, Herzogenrath (ALLRIS) teils nur im Beschlusstext. Der Ingestor liest es bei jedem Abgleich mit, einen Schalter gibt es nicht. Was vor dem Update schon im
+Bestand lag, trägt einmalig nach, ohne einen Abruf bei der Kommune:
+
+```bash
+docker compose exec -T mandari python manage.py ergebnisse_aus_beschlussdateien --kommune <Kennung> --nur-zaehlen
+docker compose exec -T mandari python manage.py ergebnisse_aus_beschlussdateien --kommune <Kennung>
+```
+
+Ohne `--kommune` geht der Befehl alle Tagesordnungspunkte durch. Er schreibt nur, was sich ändert, und lässt sich
+wiederholen, etwa nach einer Änderung der Regeln. Suche und Änderungsfeed folgen über das Ereignis
+`ris.agendaitem.changed`. Hintergrund: [docs/SCRAPER_SOURCES.md](docs/SCRAPER_SOURCES.md), Abschnitt 6.
 
 ### Work-Daten nach Neuveröffentlichung im RIS
 
@@ -2120,10 +2217,22 @@ Verarbeitungsort. Die Datenschutzerklärung des Betreibers sollte Anthropic als 
 
    `--kommune` (mehrfach) und `--ab JJJJ-MM-TT` grenzen ein, höchstens 500 Vorgänge je Lauf. Zusammenfassungen von
    vor #1257 kennen keinen Stand und gelten als veraltet, sobald der Vorgang ein Ergebnis hat.
+
+   **Überholte Aussagen (#2028):** Bis Prompt-Fassung 2 nannte ein Text auch angesetzte Beratungen („am 15.12.2026
+   angesetzt“). Seit Fassung 3 steht nichts Offenes mehr im Text, denn der Stand steht auf der Seite darüber. Ältere
+   Texte mit einer solchen Aussage erkennt mandari, sobald der Termin vorbei ist, und zeigt den Hinweis „Neu
+   zusammenfassen“. Der Tagesbatch erzeugt sie nicht von selbst neu, weil das für den ganzen Bestand Kosten
+   verursacht. Zählen, schätzen und mit `--ausfuehren` nachziehen:
+
+   ```bash
+   docker exec mandari python manage.py zusammenfassungen_nachziehen --ueberholt --limit 500
+   ```
 5. Mechanische Prüfung und Prompt-Fassung (#1271): Jede neue Zusammenfassung (Klick und Batch) wird vor dem Speichern
    gegen das Material ihres Prompts geprüft; Verworfene stehen im Admin unter „Verworfene KI-Zusammenfassungen“ und
    gehen mit derselben Prompt-Fassung nicht erneut in den Tagesbatch. Bestehende Zusammenfassungen bleiben stehen,
-   nichts wird deswegen neu erzeugt. Vor einer neuen Prompt-Fassung (`PROMPT_FASSUNG` in
+   nichts wird deswegen neu erzeugt. Beim Klick auf „Zusammenfassen“ bekommt das Modell nach einem verworfenen Text
+   einen zweiten Versuch mit dem Grund (#2028), wenn der erste höchstens 60 Sekunden gebraucht hat; beide Versuche zählen
+   als Verbrauch. Der Tagesbatch versucht es nicht erneut. Vor einer neuen Prompt-Fassung (`PROMPT_FASSUNG` in
    `insight_ai/services/prompts.py`) einen Prüfbogen ziehen; ohne `--ausfuehren` mit den vorhandenen
    Zusammenfassungen und ohne KI-Aufruf, mit `--ausfuehren` 30 Einzelaufrufe zum vollen Preis (nur nach Freigabe):
 
@@ -2224,7 +2333,7 @@ gleich setzen**, sonst arbeiten beide oder keiner:
   Abschnitt). Schonung und robots.txt einer Quelle betreffen deshalb nur den Abruf, nicht die Erkennung. Die
   Speichergrenze des Containers muss `OCR_MEMORY_LIMIT_MB` und den Worker selbst tragen: `worker-heavy` hat
   3 GB und eine eigene Seitengrenze (`WORKER_HEAVY_OCR_MEMORY_LIMIT_MB`, Standard 2048), Anwendung und `worker`
-  (1 GB) haben `512`.
+  (1 und 1,5 GB) haben `512`.
 
 Je Datei speichern beide Wege höchstens 5.000.000 Zeichen Text (feste Grenze `MAX_TEXT_CHARS` in
 `shared/mandari_dokumente`); was darüber hinausgeht, wird verworfen und in `text_extraction_error` vermerkt.
@@ -2289,7 +2398,7 @@ jeder Schritt ist ohne Deploy umkehrbar.
   eigene Compose-Dateien brauchen das ebenso. Fehlt es, plant die Anwendung alles wie bisher in `ocr` ein, und
   `/health/worker/?pruefung=lebenszeichen` meldet „kein Worker für tasks (Warteschlangen text)“. Kein anderer
   Worker bedient `ocr`: Ein Worker ohne `--queues` bedient alle Warteschlangen und trüge die Texterkennung dann mit
-  1 GB.
+  1,5 GB.
 - Die Dokumentablage (`mandari_files` unter `OPARL_FILES_ROOT`) ist in Anwendung, `worker` und `worker-heavy`
   eingehängt, mit Objektspeicher haben alle drei dieselben `OBJ_*`-Werte. Compose erledigt beides über die
   gemeinsame Umgebung; eigene Compose-Dateien oder Umgebungsdateien müssen sie auch `worker-heavy` geben. Laufen
@@ -2306,7 +2415,7 @@ jeder Schritt ist ohne Deploy umkehrbar.
   überflüssig und gibt seinen Speicher frei. Auf kleinen Servern (4 GB) z. B. `2g` und `1024`; große Seiten
   werden dann mit kleinerer Auflösung erkannt oder übersprungen (Issue #817). Mit Helm: `worker.heavy` (3Gi,
   `worker.heavy.ocrMemoryLimitMb`), `TASKS_BACKEND` über `app.extraEnv`, `TEXT_EXTRACTION_RUNNER` über
-  `files.textExtractionRunner` (erreicht auch den Ingestor). Die erste Stufe läuft im Dienst `worker` (1 GB) in
+  `files.textExtractionRunner` (erreicht auch den Ingestor). Die erste Stufe läuft im Dienst `worker` (1,5 GB) in
   eigenen Prozessen mit je höchstens `TEXT_LAYER_MEMORY_LIMIT_MB` (512) Adressraum, meist unter 150 MB, mit
   niedriger Priorität (`nice`). Reicht der Speicher des Containers nicht, beendet der Speicherwächter zuerst einen
   dieser Prozesse, nicht den Worker; die Datei geht dann an `ocr`.
@@ -2521,10 +2630,12 @@ Ausgabe steht im Protokoll des Workers (`docker compose logs worker`).
 | `befehl:purge_login_attempts` | täglich 04:35 | Anmeldeversuche der Drosselung nach `LOGIN_ATTEMPT_RETENTION_DAYS` (30 Tage, Issue #366) |
 | `befehl:purge_security_audit_log` | täglich 04:40 | Sicherheitsprotokoll nach Frist |
 | `befehl:session_privacy_purge` | am 1. um 05:00 | DSGVO-Löschlauf mit Archivpaket |
+| `befehl:session_mandatsrechte` | täglich 00:10 | Beginn und Ende der Mandatsrechte ins Prüfprotokoll und als Ereignis (`docs/session/mandatsrechte.md`) |
 | `befehl:einreichung_aufraeumen` | stündlich :25 | nicht eingereichte Anlagen des Profils Einreichung nach ihrem Ablauf löschen (Issue #1228) |
 | `befehl:build_meeting_packages` | jede Minute | Sitzungsmappen (Issue #218): `--limit 5 --max-seconds 240` |
 
-Dazu die Zeitpläne aus dem Abschnitt „Worker“ (Fraktionssitzungen, Verortung, Aufräumen).
+Dazu die Zeitpläne aus dem Abschnitt „Worker“ (Fraktionssitzungen, Verortung, Aufräumen) und täglich um 07:15 die
+E-Mails bei Neuem zu einem Vorgang (nur mit `INSIGHT_VORGANG_MAILS_ENABLED`, `docs/INSIGHT.md`, Abschnitt 7).
 `python manage.py events_scheduler --list` zeigt alle mit dem zuletzt geplanten Termin; von Hand
 läuft ein Befehl weiter mit `docker compose exec worker python manage.py <befehl> --trotz-zeitplan`.
 Aufrufe, die nur lesen oder berichten, laufen immer: `--dry-run`, `check_source_health --report`, `datenabgleich --report`,
@@ -2571,7 +2682,7 @@ läuft ohne Doppelläufe und ohne Lücke:
 
    ```bash
    crontab -l > ~/crontab-vor-zeitplaenen-$(date +%Y%m%d).txt
-   crontab -l | grep -v -E 'manage\.py (send_session_reminders|send_task_due_reminders|send_question_reminders|sync_plan_boundaries|cleanup_orphaned_accounts|sitzungen_aufraeumen|chat_nutzung_aufraeumen|demo_ablauf|anfragen_abholen|cache_files|loeschabgleich|dokumentablage|generate_alerts|send_digest|check_source_health|check_service_levels|datenabgleich|availability_report|verify_audit_chain|purge_login_attempts|purge_security_audit_log|session_privacy_purge|oidc_zugriffe_aufraeumen|einreichung_aufraeumen|build_meeting_packages|tresor_abgleich|finanzverfahren_abgleich|ablage_feed_aufraeumen)' | crontab -
+   crontab -l | grep -v -E 'manage\.py (send_session_reminders|send_task_due_reminders|send_question_reminders|sync_plan_boundaries|cleanup_orphaned_accounts|sitzungen_aufraeumen|chat_nutzung_aufraeumen|demo_ablauf|anfragen_abholen|cache_files|loeschabgleich|dokumentablage|generate_alerts|send_digest|check_source_health|check_service_levels|datenabgleich|availability_report|verify_audit_chain|purge_login_attempts|purge_security_audit_log|session_privacy_purge|session_mandatsrechte|oidc_zugriffe_aufraeumen|einreichung_aufraeumen|build_meeting_packages|tresor_abgleich|finanzverfahren_abgleich|ablage_feed_aufraeumen)' | crontab -
    crontab -l | grep 'manage\.py' || echo "keine Verwaltungsbefehle mehr in der Crontab"
    ```
 
@@ -2641,9 +2752,9 @@ steht in dessen Datenschutz-Einstellungen (`session_privacy_purge` wendet sie an
 
 Die Sitzungsmappen (Gesamt-PDF und ZIP-Paket, Issue #218) erzeugt der Zeitplan
 `befehl:build_meeting_packages`; die Oberfläche legt nur Anforderungen an, ohne Worker bleibt eine
-Mappe bei „wird erstellt“. Im Leerlauf schreibt der Lauf nichts. Er läuft als eigener Prozess im Worker-Container (1 GB);
+Mappe bei „wird erstellt“. Im Leerlauf schreibt der Lauf nichts. Er läuft als eigener Prozess im Worker-Container (1,5 GB);
 `SESSION_PACKAGE_MAX_EMBED_MB` (Vorgabe 200) und `SESSION_PACKAGE_MAX_PAGES` (Vorgabe 3000) begrenzen,
-wie viele PDF-Anlagen je Mappe in das Gesamt-PDF eingebunden werden – weitere erscheinen dort als
+wie viele PDF- und Office-Anlagen je Mappe in das Gesamt-PDF eingebunden werden – weitere erscheinen dort als
 Verweisseite und bleiben im ZIP-Paket vollständig.
 
 **Abos zu Themen und Orten im Bürgerportal** (`/insight/benachrichtigungen/`) sind standardmäßig
@@ -3068,7 +3179,8 @@ gesund, läuft das Update weiter, und `mandari` beantwortet das Portal.
 
 **Eigene Hosts (`PORTAL_HOSTS`):** Einen ganzen Host eines Portals nicht an `web-public` schicken, sondern wie im
 mitgelieferten Caddyfile nur dessen Portal-Adressen: `/robots.txt`, `/feedback/` oder das Manifest beantwortet nur
-`mandari`.
+`mandari`. Für eigene Domains der Kommunenportale (`PORTAL_DOMAINS`, `docs/KOMMUNENPORTAL.md`) macht das der
+mitgelieferte Caddyfile schon so.
 
 **Mehrere Server:** `web-public` läuft mit `deploy/roles/web.yml` auf den web-Servern, mit denselben Verbindungen
 wie `mandari` (`DATA_HOST`, `DATA_PG_PORT`); auf data- und worker-Servern ist er aus. Im Verbindungsbudget zählen
@@ -3148,10 +3260,105 @@ Statusseite: [docs/MONITORING.md](docs/MONITORING.md), Abschnitte „Liveness un
 ## 🔒 Sicherheit
 
 - TLS: Caddy holt und erneuert die Zertifikate selbst
-- Alle Secrets in der `.env` (nie im Code!); `install.sh` erzeugt sie
+- Alle Secrets in der `.env` (nie im Code!); `install.sh` erzeugt sie. Verschlüsselt ablegen lassen sie sich mit
+  `deploy/geheimnisse` (Abschnitt „Geheimnisse verschlüsselt ablegen“)
 - Daten verschlüsselt (AES-256-GCM)
-- Härtung des Hosts (SSH nur mit Schlüssel, Firewall, fail2ban) richtet der Installer nicht ein;
-  sie liegt beim Betreiber
+- Härtung des Hosts (SSH nur mit Schlüssel, fail2ban) richtet der Installer nicht ein; sie liegt beim
+  Betreiber. Für die Firewall gibt es unten eine Vorlage
+
+### Firewall des Servers
+
+**Eingehend** braucht mandari nur 80 und 443 (TCP), dazu SSH für die Verwaltung. Mit ufw:
+
+```bash
+sudo ufw default deny incoming
+sudo ufw allow OpenSSH
+sudo ufw allow 80,443/tcp
+sudo ufw enable
+```
+
+Veröffentlichte Ports von Containern stellt Docker an ufw vorbei bereit. Von mandari sind das nur 80 und 443 (Caddy);
+Datenbank, Cache und Suchindex veröffentlichen keinen Port.
+
+**Ausgehend** erreichen die Container ohne weitere Regeln jedes Ziel. `deploy/scripts/firewall.sh` beschränkt sie auf
+das, was mandari braucht: einander, DNS und öffentliche Adressen auf den Ports für HTTP(S), Mailversand und Postfach.
+Private Netze, die Metadaten des Hosters (`169.254.169.254`) und alle anderen Ports sind danach gesperrt.
+
+```bash
+sudo deploy/scripts/firewall.sh einrichten   # setzt die Regeln und hält sie aktuell (systemd-Zeitgeber)
+sudo deploy/scripts/firewall.sh status       # Regeln mit Zählern
+journalctl -k -g mandari-aus                 # was abgewiesen wurde
+sudo deploy/scripts/firewall.sh entfernen    # Rückweg
+```
+
+Steht etwas im eigenen Netz oder auf einem anderen Port, kommt es vorher in die `.env`; nach einer Änderung einmal
+`sudo deploy/scripts/firewall.sh anwenden`:
+
+| Variable | Beispiel | Wirkung |
+|----------|----------|---------|
+| `AUSGEHEND_ZIELE` | `10.20.0.15=443,10.30.0.0/24` | Adressen oder Netze, die erreichbar bleiben, wahlweise mit `=Port` (TCP): Ratsinformationssystem im Verwaltungsnetz, eigener Mailserver, Objektspeicher, Datenserver bei mehreren Servern |
+| `AUSGEHEND_PORTS` | `80,443,587` | Ports zu öffentlichen Adressen (Vorgabe `80,443,25,465,587,2525,993`) |
+
+Die Regeln hängen an `DOCKER-USER`, der Kette, die Docker für eigene Regeln vorsieht, und gelten nur für das Netz
+dieser Installation. Den Weg vom Container zum Server selbst regelt `ufw default deny incoming`. Das Helm-Chart bringt
+dieselbe Einschränkung als NetworkPolicy mit ([deploy/kubernetes/README.md](deploy/kubernetes/README.md),
+„Ausgehende Verbindungen“).
+
+### Geheimnisse verschlüsselt ablegen
+
+In der `.env` stehen Schlüssel und Passwörter im Klartext, geschützt nur durch die Rechte der Datei, und Docker schreibt
+sie noch einmal in die Konfiguration jedes Containers. `deploy/geheimnisse` legt sie stattdessen in eine Datei, die
+`systemd-creds` verschlüsselt: mit dem Schlüssel des Servers und, wo es eines gibt, mit dem TPM. Entschlüsselt liegen
+sie nur im Arbeitsspeicher unter `/run`, und jeder Dienst sieht nur seine eigenen. Voraussetzungen: mandari ab 0.16 und
+systemd ab 250 (Debian 12, Ubuntu 24.04 oder neuer), eine Installation auf einem Server.
+
+```bash
+sudo deploy/geheimnisse/geheimnisse.sh einrichten   # verschlüsselt, leert die .env, richtet den Start ein
+docker compose up -d --force-recreate               # Dienste lesen ab jetzt die Dateien (kurze Unterbrechung)
+sudo deploy/geheimnisse/geheimnisse.sh status       # welche Geheimnisse verschlüsselt liegen (nur Namen)
+docker compose exec -T mandari python manage.py doctor --env-datei - < .env
+```
+
+**Vorher** `ENCRYPTION_MASTER_KEY` und die Passphrase der Sicherung außerhalb des Servers verwahren: Die verschlüsselte
+Datei `/etc/mandari/<projekt>-geheimnisse.cred` lässt sich nur auf diesem Server öffnen.
+
+**Was sich danach ändert:**
+
+- **Einen Wert ändern:** `NAME=neuer-wert` in die `.env` schreiben, `einrichten` noch einmal aufrufen und die Dienste neu
+  erstellen. `NAME=` ohne Wert löscht das Geheimnis. Das Skript nimmt die Zeile aus der `.env` wieder heraus.
+- **Sicherung und Updates:** `backup.sh` setzt die vollständige Konfiguration für das Archiv zusammen und braucht dafür
+  root, ebenso `update.sh`, das vorher sichert. Die nächtlichen Aufrufe von beiden (`backup.sh`, `update.sh --auto`) aus
+  der eigenen Crontab in die von root umziehen (`sudo crontab -e`), sonst bleiben Sicherung und automatische Updates
+  aus. Das Git-Verzeichnis gehört danach weiter dem bisherigen Konto. Wer `deploy/backup` betreibt, bindet
+  dort das entschlüsselte Verzeichnis ein ([docs/BACKUP.md](docs/BACKUP.md), „Was gesichert wird“); sonst fehlt der
+  Sicherung der `ENCRYPTION_MASTER_KEY`.
+- **Wiederherstellen:** Auf einem anderen Server entsteht wieder eine `.env` im Klartext; danach dort `einrichten`.
+- **Neustart des Servers:** Der Dienst `<projekt>-geheimnisse` entschlüsselt die Dateien, bevor Docker startet. Fehlen
+  sie, starten die Dienste nicht.
+- **Alte Kopien:** Frühere Sicherungen des Servers, Snapshots und Kopien der `.env` enthalten die Werte weiter im
+  Klartext. Wer sie nicht löschen kann, wechselt die Werte.
+- **Rückweg:** `sudo deploy/geheimnisse/geheimnisse.sh zurueck` und die Dienste neu erstellen. Nötig auch vor dem
+  Schritt zurück auf eine Version vor 0.16, die keine Dateien liest.
+
+Ohne TPM liegt der Schlüssel des Servers (`/var/lib/systemd/credential.secret`) auf derselben Platte. Das schützt eine
+kopierte `.env`, die Dateien von Docker und Sicherungen einzelner Verzeichnisse, nicht aber eine vollständige Kopie der
+Platte; dagegen hilft ein TPM oder eine verschlüsselte Platte. Eigene Zugangsdaten haben weiterhin die Stapel
+`deploy/backup` und `deploy/tresor` sowie `backup.sh` (`.backup-passphrase`).
+
+**Eigener Secret-Store.** Anwendung und Ingestor lesen zu jedem Geheimnis auch `NAME_FILE`, den Pfad einer Datei mit dem
+Wert (Liste: `shared/mandari_oparl/geheimnisse.py`). Wer OpenBao, SOPS oder Docker Swarm Secrets betreibt, legt die
+Dateien damit an und bindet sie ein; `deploy/geheimnisse/compose.yml` zeigt, wie die übrigen Dienste an ihre Werte
+kommen. In Kubernetes liest das Chart ein eigenes Secret
+([deploy/kubernetes/README.md](deploy/kubernetes/README.md), „Zugangsdaten verschlüsselt ablegen“).
+
+### Content-Security-Policy
+
+Die Anwendung schickt auf jeder Seite eine strenge Content-Security-Policy und erzwingt sie ab Werk: Skripte nur vom
+eigenen Ursprung oder mit Nonce, ohne `eval`. Das mitgelieferte `Caddyfile` und das Helm-Chart setzen eine eigene nur
+für Antworten ohne eine solche. Wer einen anderen Proxy davor betreibt, lässt den Kopf `Content-Security-Policy` der
+Anwendung unverändert durch: Ein überschriebener Kopf schwächt den Schutz, ein zusätzlicher ohne die Nonces blockiert
+die Skripte. Lädt eine Seite danach nicht richtig, schaltet `CSP_ERZWINGEN=false` in der `.env` auf reines Melden
+zurück; die Meldungen beschreibt [docs/MONITORING.md](docs/MONITORING.md) (Abschnitt „CSP-Verstoßmeldungen“).
 
 ### Ursprünge, Hosts und Cookies
 

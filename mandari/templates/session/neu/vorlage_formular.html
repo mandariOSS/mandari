@@ -1,16 +1,13 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Vorlage anlegen und bearbeiten im neuen Rahmen (Issue #944): eine ruhige Formularspalte mit Abschnitten statt Kasten
-(Grunddaten mit Vorlagennummer, Inhalt mit Textbausteinen, Zuordnung, Veröffentlichung, beim Bearbeiten der Stand),
-Felder dicht. Speichern ist die eine Hauptaktion am Formularende, „Abbrechen“ ein Textlink. Felder, Optionen
-(Körperschaft, Gremien nach Körperschaft gruppiert, Ämter, Urheber), schreibgeschützter Inhalt ab der Vorlage zur
-Freigabe und Fehler wie session/papers/form.html, die bisherige Seite bleibt. Kontext wie
+Vorlage anlegen und bearbeiten (Issue #944): eine ruhige Formularspalte mit Abschnitten statt Kasten (Grunddaten mit
+Vorlagennummer, Inhalt mit Textbausteinen, Zuordnung, Veröffentlichung, beim Bearbeiten der Stand), Felder dicht.
+Speichern ist die eine Hauptaktion am Formularende, „Abbrechen“ ein Textlink. Kontext wie
 PaperCreateView/PaperUpdateView.
 {% endcomment %}
 
 {% block page_title %}{% if object %}Vorlage bearbeiten{% else %}Neue Vorlage{% endif %}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 {# Beim Bearbeiten: Weg zurück zur Vorlage #}
 {% block brotkrumen_aktuell %}{% if object %}<c-rahmen.brotkrume href="{% url 'session:paper_detail' tenant_slug=tenant_slug paper_id=object.id %}">{{ object.display_reference|default:object.name|truncatechars:60 }}</c-rahmen.brotkrume><c-rahmen.brotkrume>Bearbeiten</c-rahmen.brotkrume>{% else %}<c-rahmen.brotkrume>Neue Vorlage</c-rahmen.brotkrume>{% endif %}{% endblock %}
 
@@ -28,7 +25,7 @@ PaperCreateView/PaperUpdateView.
 
 {% block page_content %}
 {% if object %}{% url 'session:paper_detail' tenant_slug=tenant_slug paper_id=object.id as abbrechen %}{% else %}{% url 'session:papers' tenant_slug=tenant_slug as abbrechen %}{% endif %}
-<form method="post" class="max-w-3xl space-y-8" data-testid="vorlage-formular">
+<form method="post" class="max-w-3xl space-y-4" data-testid="vorlage-formular">
     {% include "session/neu/_formular_fehler.html" %}
     {% if content_locked and not form.non_field_errors %}
     <p class="text-sm text-amber-800 dark:text-amber-300" data-testid="inhalt-gesperrt">{{ content_locked_message }}</p>
@@ -85,11 +82,8 @@ PaperCreateView/PaperUpdateView.
                 {% include "session/neu/_formular_feld.html" with feld=form.date label="Datum" typ="date" wert=form.date.value|default:''|stringformat:'s' %}
                 {% include "session/neu/_formular_feld.html" with feld=form.deadline label="Frist" typ="date" wert=form.deadline.value|default:''|stringformat:'s' %}
             </div>
-            <div>
-                <c-form.checkbox :field="form.is_public" label="Öffentliche Vorlage" dicht />
-                <p class="ml-6 mt-1 text-[0.8125rem] text-gray-600 dark:text-gray-400">Öffentliche Vorlagen werden über die OParl-API veröffentlicht.</p>
-                {% if form.is_public.errors %}<p class="ml-6 mt-1 text-sm text-red-700 dark:text-red-400" role="alert">{{ form.is_public.errors.0 }}</p>{% endif %}
-            </div>
+            {% if object.is_confidential %}{% url 'session:paper_confidential' tenant_slug=tenant_slug paper_id=object.pk as kreis_url %}{% endif %}
+            {% include "session/neu/_stufe_feld.html" with klasse="sm:w-1/2" hinweis="Öffentliche Vorlagen erscheinen im Bürgerportal und über OParl. Vertrauliches sieht nur, wen Sie danach benennen; allgemeine Rechte auf Nichtöffentliches reichen dafür nicht." %}
         </div>
     </c-rahmen.abschnitt>
 

@@ -552,3 +552,22 @@ def apply_standard_agenda(meeting: FactionMeeting) -> int:
 
     logger.info("Standard-Tagesordnung übernommen (meeting=%s, tops=%d)", meeting.id, len(templates))
     return len(templates)
+
+
+def offene_vorschlaege(meeting: FactionMeeting, *, intern: bool) -> QuerySet[FactionAgendaItem]:
+    """
+    TOP-Vorschläge, die auf Genehmigung warten (vor der Sitzung, in der laufenden Sitzung und beim Protokoll, Issue
+    #1287). NÖ-Vorschläge nur für Vereidigte (``intern``). Organisation mitgeladen: Die Beschreibung wird je Vorschlag
+    mit ihrem Schlüssel entschlüsselt. Vorlagen aus dem RIS stehen in einer eigenen Liste
+    (``ris_vorschlaege.Vorschlagsliste``).
+    """
+    from .models import FactionAgendaItem
+
+    vorschlaege = (
+        meeting.agenda_items.filter(proposal_status="proposed")
+        .exclude(proposal_source=FactionAgendaItem.PROPOSAL_SOURCE_RIS)
+        .select_related("proposed_by__user", "meeting__organization")
+        .prefetch_related("proposed_by__roles")
+        .order_by("proposed_at", "created_at")
+    )
+    return vorschlaege if intern else vorschlaege.exclude(visibility="internal")

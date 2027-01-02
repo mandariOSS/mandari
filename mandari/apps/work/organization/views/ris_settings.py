@@ -17,23 +17,20 @@ from django.views.generic import TemplateView
 from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import _dienste, ausfuehren, schnittstelle
 from apps.work.motions import administration_feedback, ris_submission, verwaltung_entfernt
-from apps.work.rahmen import NeueVorlageMixin
 
 from .. import selectors
 
 
-class OrganizationRisSettingsView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class OrganizationRisSettingsView(WorkViewMixin, TemplateView):
     """Reiter „Verwaltung“: Token hinterlegen, Status sehen, Verbindung trennen."""
 
-    template_name = "work/organization/ris_settings.html"
-    neue_vorlage = "work/organization/neu/einreichung.html"
+    template_name = "work/organization/neu/einreichung.html"
     permission_required = "faction.manage"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         connection = ris_submission.get_connection(self.organization)
         usable, reason = ris_submission.connection_state(connection)
-        context["active_nav"] = "organization"
         context["active_tab"] = "ris"
         context["can_manage_faction"] = True
         context["connection"] = connection

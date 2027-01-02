@@ -52,6 +52,9 @@ TIMEOUT: Final = httpx.Timeout(10.0, connect=5.0)
 GESAMTFRIST: Final = 15.0
 #: Größte Antwort, die gelesen wird (Quittung, Verbindung, Rückmeldestand)
 MAX_ANTWORT: Final = 1024 * 1024
+#: Größtes Dokument einer Antwort und längste Dauer seines Abrufs (Issue #1769)
+MAX_DOKUMENT: Final = 60 * 1024 * 1024
+DOKUMENTFRIST: Final = 60.0
 MAX_ADRESSE: Final = 300
 #: Länge der gespeicherten Adresse des Rückmeldestands (``AdministrationConnection.remote_feedback_url``)
 MAX_RUECKMELDEADRESSE: Final = 500
@@ -230,25 +233,36 @@ class _Begrenzt(httpx.BaseTransport):
     """
     Liest jede Antwort höchstens ``MAX_ANTWORT`` Bytes weit, entpackt mitgezählt; der ganze Aufruf (Verbindung, Senden,
     Kopf und Rumpf der Antwort) dauert höchstens ``GESAMTFRIST`` Sekunden. Darüber bricht er mit einem Fehler von httpx
-    ab. Die Antwort geht entpackt weiter.
+    ab. Die Antwort geht entpackt weiter. ``max_antwort`` und ``gesamtfrist`` ersetzen die Grenzen dieses Moduls für
+    andere Gegenstellen (Website der Organisation, ``apps.work.website.verbindung``).
     """
 
-    def __init__(self, innen: httpx.BaseTransport, frist: _Frist | None = None) -> None:
+    def __init__(
+        self,
+        innen: httpx.BaseTransport,
+        frist: _Frist | None = None,
+        *,
+        max_antwort: int | None = None,
+        gesamtfrist: float | None = None,
+    ) -> None:
         self.innen = innen
         self.frist = frist
+        self.max_antwort = max_antwort
+        self.gesamtfrist = gesamtfrist
 
     def handle_request(self, request: httpx.Request) -> httpx.Response:
         from insight_core.services import redirects
 
-        bis = time.monotonic() + GESAMTFRIST
+        bis = time.monotonic() + (self.gesamtfrist if self.gesamtfrist is not None else GESAMTFRIST)
         if self.frist is not None:
             self.frist.bis = bis
         # Nur Kodierungen, die ``read_limited`` begrenzt entpackt
         request.headers["Accept-Encoding"] = redirects.ACCEPT_ENCODING
         antwort = self.innen.handle_request(request)
         antwort.request = request
+        grenze = self.max_antwort if self.max_antwort is not None else MAX_ANTWORT
         try:
-            inhalt = redirects.read_limited(antwort, MAX_ANTWORT, deadline=bis)
+            inhalt = redirects.read_limited(antwort, grenze, deadline=bis)
         finally:
             antwort.close()
         kopf = [
@@ -262,10 +276,12 @@ class _Begrenzt(httpx.BaseTransport):
         self.innen.close()
 
 
-def transport() -> httpx.BaseTransport:
+def transport(*, max_antwort: int | None = None, gesamtfrist: float | None = None) -> httpx.BaseTransport:
     """
     Transport für alle Aufrufe: streng geprüfte Ziele (``safe_fetch.StrictPinnedTransport``), Frist ab dem
     Verbindungsaufbau, begrenzte Antworten. Je Aufruf neu (der Client schließt ihn). Tests ersetzen diese Funktion.
+    Ohne Angaben gelten ``MAX_ANTWORT`` und ``GESAMTFRIST``; die Website der Organisation braucht größere Antworten
+    (Beschreibung der Schnittstelle, Medien) und setzt eigene Grenzen.
     """
     from insight_core.services import safe_fetch
 
@@ -273,7 +289,7 @@ def transport() -> httpx.BaseTransport:
     frist = _Frist()
     pool: Any = innen._pool
     pool._network_backend = _FristBackend(pool._network_backend, frist)
-    return _Begrenzt(innen, frist)
+    return _Begrenzt(innen, frist, max_antwort=max_antwort, gesamtfrist=gesamtfrist)
 
 
 def _zieladresse(adresse: str, url: str) -> str:
@@ -433,6 +449,32 @@ def client(connection: Any) -> HttpClient:
         timeout=TIMEOUT,
         transport=transport(),
     )
+
+
+def antwortdokument_holen(connection: Any, antrag: Any) -> bytes | None:
+    """
+    Inhalt des Dokuments, mit dem die Verwaltung geantwortet hat (Session-API v1, ``…/applications/<id>/answer/`` neben
+    dem Rückmeldestand); ``None``, wenn es dort keines gibt, sonst bei einer Störung ``VerwaltungError``.
+    """
+    if abgeschaltet():
+        raise VerwaltungError("demo")
+    basis, trenner, rest = connection.remote_feedback_url.rpartition("/feedback/")
+    if not trenner or rest:
+        raise VerwaltungError("antwort")
+    url = f"{basis}/answer/".replace("{id}", str(uuid.UUID(str(antrag))))
+    adresse_pruefen(connection.remote_url)
+    kopf = {"Authorization": f"Bearer {connection.get_remote_token()}", "User-Agent": USER_AGENT}
+    weg = transport(max_antwort=MAX_DOKUMENT, gesamtfrist=DOKUMENTFRIST)
+    try:
+        with httpx.Client(transport=weg, timeout=TIMEOUT, follow_redirects=False) as http:
+            antwort = http.get(_zieladresse(connection.remote_url, url), headers=kopf)
+    except httpx.HTTPError:
+        raise VerwaltungError("nicht_erreichbar") from None
+    if antwort.status_code == 404:
+        return None
+    if antwort.status_code != 200:
+        raise _fehler(antwort.status_code, antwort.headers)
+    return antwort.content
 
 
 def rueckmeldung_holen(connection: Any, antrag: Any) -> dict[str, Any]:

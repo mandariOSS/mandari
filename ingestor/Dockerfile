@@ -3,9 +3,9 @@
 # Optimized for faster builds with better caching
 
 # uv mit fester Version (Dependabot hebt sie wie die Python-Basis)
-FROM ghcr.io/astral-sh/uv:0.13.10 AS uv
+FROM ghcr.io/astral-sh/uv:0.13.10@sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f AS uv
 
-FROM python:3.14-slim AS builder
+FROM python:3.14-slim@sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76 AS builder
 
 # Install build dependencies
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -42,15 +42,16 @@ RUN uv export --quiet --locked --offline --only-group build-backend --no-emit-pr
         -r /tmp/build-backend.lock
 
 # Lokale Pakete ohne eigene Abhängigkeitsauflösung (alle Abhängigkeiten kommen aus der Lock-Datei) und ohne Netz:
-# Wheels mit dem Build-Backend von oben bauen (--no-build-isolation), dann ins System installieren.
+# Wheels mit dem Build-Backend von oben bauen (--no-build-isolation), dann ins System installieren. Mit pip statt uv:
+# uv legt bei lokalen Paketen ab, wann das Wheel entstand, und kein Bau gliche dem anderen.
 # [tool.uv.sources] (lokales ../shared) gilt nur für uv lock/sync und spielt hier keine Rolle.
 COPY shared/ /build/shared/
 RUN --network=none /opt/build-backend/bin/pip wheel --no-cache-dir --no-deps --no-build-isolation --no-index \
         --wheel-dir /tmp/wheels /build/shared/ /build/ingestor/ \
-    && uv pip install --system --no-deps --no-index /tmp/wheels/*.whl
+    && PYTHONDONTWRITEBYTECODE=1 pip install --no-cache-dir --no-compile --no-deps --no-index /tmp/wheels/*.whl
 
 # --- Final stage ---
-FROM python:3.14-slim
+FROM python:3.14-slim@sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76
 
 WORKDIR /app
 
@@ -61,14 +62,14 @@ COPY --from=builder /usr/local/lib/python3.14/site-packages /usr/local/lib/pytho
 COPY --from=builder /usr/local/bin /usr/local/bin
 
 # Install system packages for OCR
-# Vorher die Sicherheitsupdates von Debian einspielen: Das Basisimage wird nur gelegentlich neu gebaut,
-# Korrekturen (etwa für perl-base) kämen sonst erst mit dem nächsten Basisimage ins Laufzeitimage.
-RUN apt-get update && apt-get upgrade -y --no-install-recommends \
-    && apt-get install -y --no-install-recommends \
+# Das Skript spielt vorher die Sicherheitsupdates von Debian ein. SOURCE_DATE_EPOCH und DEBIAN_STAND setzt nur der
+# Bau eines Release: Damit lässt sich das Image bitgleich nachbauen (sicherheit/README.md, „Images nachbauen“).
+ARG SOURCE_DATE_EPOCH
+ARG DEBIAN_STAND
+RUN --mount=type=bind,source=deploy/images/debian-pakete.sh,target=/run/debian-pakete.sh sh /run/debian-pakete.sh \
     tesseract-ocr \
     tesseract-ocr-deu \
-    poppler-utils \
-    && rm -rf /var/lib/apt/lists/*
+    poppler-utils
 
 # Copy application code
 COPY ingestor/src/ src/
@@ -79,14 +80,15 @@ COPY ingestor/src/ src/
 # greenlet ausdrücklich: Es kommt ab SQLAlchemy 2.1 nur noch über das Extra [asyncio]. Unter 2.0 ließ sich
 # sqlalchemy.ext.asyncio auch ohne greenlet importieren und scheiterte erst beim ersten Datenbankzugriff;
 # die eigene Zeile hält die Prüfung von der SQLAlchemy-Version unabhängig.
-RUN python -m pip check \
+RUN python -B -m pip check \
     && python -B -c "import importlib, pkgutil, src; import greenlet, sqlalchemy.ext.asyncio; \
 [importlib.import_module(m.name) for m in pkgutil.walk_packages(src.__path__, 'src.') if not m.name.endswith('__main__')]"
 
-# Create data directory and non-root user
-RUN mkdir -p /app/data && \
-    useradd -m -u 1000 appuser && \
-    chown -R appuser:appuser /app
+# Benutzer ohne Verwaltungsrechte. Der Code gehört root; beschreibbar sind nur die Verzeichnisse der Volumes
+# (Grundschutz++ KONF.7.11, #2076). Ein neues Volume übernimmt Besitzer und Rechte von hier.
+RUN useradd -m -u 1000 appuser && \
+    mkdir -p /app/data /app/files && \
+    chown appuser:appuser /app/data /app/files
 
 USER appuser
 

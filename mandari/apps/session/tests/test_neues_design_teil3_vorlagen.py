@@ -1,11 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Neues Erscheinungsbild des Sitzungsdienstes, Teil 3: Zu prüfen, Meine Mitzeichnungen und Suche (Issue #944).
+Seiten des Sitzungsdienstes, Teil 3: Zu prüfen, Meine Mitzeichnungen und Suche (Issues #944, #1773).
 
-Geprüft: Die drei Seiten haben mit eingeschaltetem Schalter eine eigene neue Vorlage, ohne Schalter bleiben die
-bisherigen. Keine Funktion entfällt und keine kommt hinzu: Jede Aktion der bisherigen Seite (Links, Formulare mit
-Methode, Feldern und Optionen, Rückfragen, Sperren) steht auch auf der neuen, für jede Standardrolle und in jedem
-Zustand des Bestands: Vorlagen in Prüfung (freigabefähig, in Vertretung, durch das Vier-Augen-Prinzip gesperrt,
+Geprüft: Die drei Seiten bieten je Standardrolle nur erreichbare Links und alle Aktionen samt Rückfragen und Sperren an,
+in jedem Zustand des Bestands: Vorlagen in Prüfung (freigabefähig, in Vertretung, durch das Vier-Augen-Prinzip gesperrt,
 nichtöffentlich in einer zweiten Körperschaft), mit und ohne Körperschaftsfilter und leer; Mitzeichnungsstationen
 (dran, wartend, in Vertretung, mit finanziellen Auswirkungen), leer und ohne Amt; die Suche ohne Begriff, mit Treffern
 aller Arten über der Höchstzahl, mit allen Filtern und ohne Treffer. Vertretungen, Vier-Augen-Gründe und Leerzustände
@@ -44,8 +42,8 @@ from apps.session.models import (
     SessionUser,
 )
 from apps.session.services import file_version_service
-from apps.session.tests.gleichstand import gezeigt, reiter_ausnahmen, vergleichen
-from apps.session.tests.test_neues_design import _client, _mandant, _volle_welt, _vorlagen
+from apps.session.tests.angebot import _client, angebot_je_rolle, gezeigt
+from apps.session.tests.test_neues_design import _mandant, _volle_welt, _vorlagen
 
 pytestmark = pytest.mark.django_db
 
@@ -58,7 +56,7 @@ SEITEN = {
 #: Neue Vorlagen dieses Teils (für die Prüfung der Schriftgrößen)
 DATEIEN = ("zu_pruefen.html", "mitzeichnungen.html", "suche.html")
 #: Alle Seiten des Bestands für den Gleichstand (Name → Schlüssel in der Welt); „_leer“ setzt die Vorlagen vorher frei
-VERGLEICH = (
+STAENDE = (
     "zu_pruefen",
     "zu_pruefen_koerperschaft",
     "zu_pruefen_leer",
@@ -293,7 +291,6 @@ def _abruf(tenant: SessionTenant, welt: dict[str, Any], rolle: str, name: str, *
     client_fuer, konten = _konten(tenant, welt["leitung_obj"])
     client = client_fuer(tenant, rolle)
     _vorher(welt, konten)(rolle, name)
-    SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=neu)
     antwort = client.get(welt[name])
     assert antwort.status_code == 200, (rolle, name, antwort.status_code)
     return antwort.content.decode()
@@ -304,21 +301,15 @@ def _abruf(tenant: SessionTenant, welt: dict[str, Any], rolle: str, name: str, *
 # =============================================================================
 
 
-def test_seiten_waehlen_ihre_vorlage_nach_dem_schalter() -> None:
-    tenant = _mandant("vorlagen3", neu=False)
+def test_seiten_im_rahmen() -> None:
+    tenant = _mandant("vorlagen3")
     welt = _welt_3(tenant)
     client_fuer, _ = _konten(tenant, welt["leitung_obj"])
     client = client_fuer(tenant, "Administrator")
     for name, vorlage in SEITEN.items():
-        SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=False)
-        alt = client.get(welt[name])
-        assert alt.status_code == 200, name
-        assert vorlage not in _vorlagen(alt) and "session/base_session_alt.html" in _vorlagen(alt), name
-        SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=True)
         neu = client.get(welt[name])
         assert neu.status_code == 200, name
-        assert {vorlage, "session/base_session_neu.html"} <= _vorlagen(neu), name
-        assert 'data-gestaltung="neu"' in neu.content.decode(), name
+        assert {vorlage, "session/base_session.html"} <= _vorlagen(neu), name
 
 
 # =============================================================================
@@ -326,25 +317,22 @@ def test_seiten_waehlen_ihre_vorlage_nach_dem_schalter() -> None:
 # =============================================================================
 
 
-def test_gleichstand_fuer_alle_rollen() -> None:
+def test_seiten_bieten_je_rolle_nur_erreichbares() -> None:
     """
-    Jede Aktion der bisherigen Seiten steht mit denselben Merkmalen auf der neuen, für alle sechs Standardrollen und
-    jeden Zustand des Bestands; die neue Seite bietet nichts an, was die bisherige nicht hatte. Einzige Ausnahme wie in
-    Teil 1, 2a und 2b: die vier Seiten, die die bisherige Seitenleiste direkt verlinkte und die jetzt als Reiter über
-    ihrer Liste stehen – eine Änderung des Rahmens, nicht der Seiten.
+    Jeder Link ist für die Rolle erreichbar, der er gezeigt wird, für alle sechs Standardrollen und jeden Zustand des
+    Bestands; alle erwarteten Aktionen stehen da, unerlaubte nicht.
     """
-    tenant = _mandant("gleich3", neu=False)
+    tenant = _mandant("gleich3")
     welt = _welt_3(tenant)
     client_fuer, konten = _konten(tenant, welt["leitung_obj"])
-    fehlt, gesehen = vergleichen(
+    fehlt, gesehen = angebot_je_rolle(
         tenant,
-        {name: welt[name] for name in VERGLEICH},
-        ausnahmen=reiter_ausnahmen(tenant),
+        {name: welt[name] for name in STAENDE},
         client_fuer=client_fuer,
         vorher=_vorher(welt, konten),
     )
     assert not fehlt, "\n".join(fehlt)
-    # Der Bestand zeigt wirklich, was er prüfen soll (sonst wäre der Vergleich leer)
+    # Der Bestand zeigt wirklich, was er prüfen soll
     assert welt["erwartet_3"] <= gezeigt(gesehen), sorted(welt["erwartet_3"] - gezeigt(gesehen))
     assert not welt["nie_3"] & gezeigt(gesehen), sorted(welt["nie_3"] & gezeigt(gesehen))
     # Die Optionen der Suchfilter (Trefferart, Gremium, Wahlperiode) gehören zum Formular
@@ -353,16 +341,13 @@ def test_gleichstand_fuer_alle_rollen() -> None:
     assert any(any(f.startswith("term∈") for f in felder) for felder in suche), suche
 
 
-def test_mitzeichnungen_ohne_amt_gleich_und_als_satz() -> None:
-    """Ohne Amt und ohne Vertretung bleibt die Liste leer, mit dem Satz dazu – wie bisher, ohne Hinweiskasten."""
-    tenant = _mandant("ohneamt3", neu=False)
+def test_mitzeichnungen_ohne_amt_als_satz() -> None:
+    """Ohne Amt und ohne Vertretung bleibt die Liste leer, mit dem Satz dazu, ohne Hinweiskasten."""
+    tenant = _mandant("ohneamt3")
     welt = _welt_3(tenant)
     seiten = {"mitzeichnungen_ohne_amt": welt["mitzeichnungen"]}
-    fehlt, _ = vergleichen(
-        tenant, seiten, rollen_liste=["Lesezugriff", "Sachbearbeiter"], ausnahmen=reiter_ausnahmen(tenant)
-    )
+    fehlt, _ = angebot_je_rolle(tenant, seiten, rollen_liste=["Lesezugriff", "Sachbearbeiter"])
     assert not fehlt, "\n".join(fehlt)
-    SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=True)
     html = _client(tenant, "Lesezugriff").get(welt["mitzeichnungen"]).content.decode()
     assert "Keine offenen Mitzeichnungen. Sie sind bisher keinem Amt/Fachbereich zugeordnet." in html
     assert 'data-testid="meine-vertretungen"' not in html
@@ -374,7 +359,7 @@ def test_mitzeichnungen_ohne_amt_gleich_und_als_satz() -> None:
 
 
 def test_zu_pruefen_vertretung_und_vier_augen_als_satz() -> None:
-    tenant = _mandant("pruefen3", neu=True)
+    tenant = _mandant("pruefen3")
     welt = _welt_3(tenant)
     html = _abruf(tenant, welt, "Lesezugriff", "zu_pruefen")
     inhalt = html[html.index('class="work-page-content"') : html.index("</main>")]
@@ -395,14 +380,14 @@ def test_zu_pruefen_vertretung_und_vier_augen_als_satz() -> None:
 
 
 def test_mitzeichnungen_stand_als_punkt_mit_text() -> None:
-    tenant = _mandant("mitzeichnen3", neu=True)
+    tenant = _mandant("mitzeichnen3")
     welt = _welt_3(tenant)
     html = _abruf(tenant, welt, "Sachbearbeiter", "mitzeichnungen")
     assert "4 offene Mitzeichnungsstationen Ihrer Ämter: " in html and "Bauamt" in html and "Rechtsamt" in html
     inhalt = html[html.index('class="work-page-content"') : html.index("</main>")]
     assert "Wartet auf die vorherige Station" in inhalt and "Mit finanziellen Auswirkungen" in inhalt
     assert "In Vertretung für leitung@example.org" in inhalt
-    # Zurückweisen klappt das Feld für den Grund auf (Pflicht wie bisher)
+    # Zurückweisen klappt das Feld für den Grund auf (Pflicht)
     assert 'x-data="{ rejectOpen: false }"' in inhalt and 'name="comment" required' in inhalt
     # Körperschaft gewählt: nur die nichtöffentliche Vorlage der zweiten Körperschaft
     gefiltert = _abruf(tenant, welt, "Sachbearbeiter", "mitzeichnungen_koerperschaft")
@@ -411,7 +396,7 @@ def test_mitzeichnungen_stand_als_punkt_mit_text() -> None:
 
 
 def test_suche_listen_statt_karten() -> None:
-    tenant = _mandant("suche3", neu=True)
+    tenant = _mandant("suche3")
     welt = _welt_3(tenant)
     html = _abruf(tenant, welt, "Sachbearbeiter", "suche")
     inhalt = html[html.index('class="work-page-content"') : html.index("</main>")]
@@ -437,14 +422,14 @@ def test_suche_listen_statt_karten() -> None:
 
 def test_hoechstens_die_hauptaktion_im_kopfband_ist_gefuellt() -> None:
     """Gefüllt ist höchstens „Suchen“ im Kopfband; im Inhalt kein gefüllter und kein farbiger Knopf."""
-    tenant = _mandant("knoepfe3", neu=True)
+    tenant = _mandant("knoepfe3")
     welt = _welt_3(tenant)
-    for name in VERGLEICH:
+    for name in STAENDE:
         html = _abruf(tenant, welt, "Administrator", name)
-        seite = html[html.index('data-gestaltung="neu"') : html.index("</main>")]
+        seite = html[html.index('<main id="inhalt"') : html.index("</main>")]
         inhalt = html[html.index('class="work-page-content"') : html.index("</main>")]
-        assert seite.count("bg-primary-600 hover:bg-primary-700") <= 1, f"{name}: mehr als ein gefüllter Knopf"
-        assert "bg-primary-600 hover:bg-primary-700" not in inhalt, f"{name}: gefüllter Knopf im Inhalt"
+        assert seite.count("bg-primary text-primary-foreground") <= 1, f"{name}: mehr als ein gefüllter Knopf"
+        assert "bg-primary text-primary-foreground" not in inhalt, f"{name}: gefüllter Knopf im Inhalt"
         for farbe in ("green", "blue", "indigo", "amber", "red", "teal", "purple"):
             # Punkte des Stands (session/neu/_status.html) sind gefüllt, aber kein Knopf: nur Knöpfe mit Zeigefarbe
             assert f"bg-{farbe}-600 hover:bg-{farbe}-700" not in seite, f"{name}: Knopf in {farbe}"
@@ -460,9 +445,9 @@ def test_listen_nicht_in_12_px() -> None:
             assert baustein not in text, f"{datei}: {baustein}"
 
 
-def test_aktionen_wirken_wie_bisher() -> None:
+def test_aktionen_wirken() -> None:
     """Die neuen Seiten senden an dieselben Ziele: Freigeben, Zurückweisen mit Anmerkung und Mitzeichnen wirken."""
-    tenant = _mandant("wirkung3", neu=True)
+    tenant = _mandant("wirkung3")
     welt = _welt_3(tenant)
     client_fuer, konten = _konten(tenant, welt["leitung_obj"])
     client = client_fuer(tenant, "Administrator")
@@ -493,8 +478,8 @@ def test_aktionen_wirken_wie_bisher() -> None:
 
 
 def test_vertretung_ohne_umfang_arbeitsvorrat() -> None:
-    """Gleichstand auch, wenn die Vertretung nur Freigaben umfasst: keine Stationen der Leitung im Arbeitsvorrat."""
-    tenant = _mandant("umfang3", neu=False)
+    """Umfasst die Vertretung nur Freigaben, stehen keine Stationen der Leitung im Arbeitsvorrat."""
+    tenant = _mandant("umfang3")
     welt = _welt_3(tenant)
     client_fuer, konten = _konten(tenant, welt["leitung_obj"])
 
@@ -503,11 +488,10 @@ def test_vertretung_ohne_umfang_arbeitsvorrat() -> None:
         SessionDelegation.objects.filter(deputy=konten[rolle]).update(scope_worklist=False)
         return client
 
-    fehlt, gesehen = vergleichen(
+    fehlt, gesehen = angebot_je_rolle(
         tenant,
         {"mitzeichnungen": welt["mitzeichnungen"], "zu_pruefen": welt["zu_pruefen"]},
         rollen_liste=["Lesezugriff", "Revision"],
-        ausnahmen=reiter_ausnahmen(tenant),
         client_fuer=nur_freigaben,
         vorher=_vorher(welt, konten),
     )

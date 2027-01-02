@@ -91,9 +91,12 @@ def test_mit_journal_wird_die_mail_eingereiht_und_im_runner_versendet(journal: J
 
 def test_mailauftrag_ist_idempotent(journal: JournalBackend, mitglied: Any) -> None:
     """Zustellung mindestens einmal: Ein wiederholter Auftrag verschickt keine zweite Mail."""
+    from apps.work.background_tasks import send_notification_email_task
+
     notification = _benachrichtigen(mitglied)
     NotificationHub._queue_email(notification)
-    assert TaskRow.objects.count() == 2
+    assert TaskRow.objects.count() == 1, "ein Auftrag je Benachrichtigung"
+    send_notification_email_task.enqueue(str(notification.id))
 
     assert run_pending() == 2
     assert len(mail.outbox) == 1

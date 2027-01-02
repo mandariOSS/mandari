@@ -1,6 +1,6 @@
 {% extends "work/base_work.html" %}
 {% comment %}
-Recherche im neuen Rahmen (Issues #853, #1823): Startseite des Bereichs. Kopf mit dem Suchfeld (sichtbare Beschriftung,
+Recherche (Issues #853, #1823): Startseite des Bereichs. Kopf mit dem Suchfeld (sichtbare Beschriftung,
 Hauptaktion „Suchen“), dem zweiten Weg „Mit KI recherchieren“ (nur wenn die Organisation KI zulässt) und rechts der
 Aktion „Anfrage beantworten“. Darunter der
 Ergebnisbereich #suchergebnis: ohne Suchbegriff der Leerzustand (Filter und Übersicht, partials/suche_start.html), sonst
@@ -14,7 +14,6 @@ Recherche als Formular an (POST mit CSRF-Schutz). Daten: apps/work/ris/suche.py,
 {% endcomment %}
 
 {% block page_title %}{% if query %}„{{ query }}“ – Recherche{% else %}Recherche{% endif %}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
 {# Kopfband wie auf den übrigen Seiten der Recherche; Titel und Satz aktualisiert HTMX out of band (suche-titel, suche-zahl) #}
@@ -24,7 +23,7 @@ Recherche als Formular an (POST mit CSRF-Schutz). Daten: apps/work/ris/suche.py,
     {# „Anfrage beantworten“ ist eine Aktion, kein Reiter (rahmen._RIS_SEITEN): zweiter Weg als Umriss-Knopf #}
     <c-slot name="aktionen"><c-ui.button href="{% url 'work:ris_anfrage' org_slug=organization.slug %}" variant="secondary" size="sm" icon="message-square-reply" data-testid="suche-anfrage">Anfrage beantworten</c-ui.button></c-slot>
     {# Feste Breite wie bisher (max-w-3xl): Der Titelbereich des Kopfbands richtet sich nach seinem Inhalt #}
-    <div class="w-3xl max-w-full mt-1">
+    <div class="w-3xl max-w-full mt-4">
         <c-suche.feld adresse="{{ suche_adresse }}" :wert="query" beschriftung="Thema, Straße oder Vorlagennummer" dicht :fokus="suche_fokus">
             {% if fragen_verfuegbar %}
             <c-slot name="zusatz">

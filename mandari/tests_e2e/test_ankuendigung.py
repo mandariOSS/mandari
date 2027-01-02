@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Ankündigung im Hinweisband auf Start im Browser (Issue #857).
+Ankündigung auf Start im Browser (Issues #857, #1967).
 
-Das Band zeigt die neueste ungelesene Ankündigung, ist barrierefrei (axe-core) und verschwindet nach dem
-Wegklicken – auch nach dem Neuladen. Bilder hell, dunkel und am Handy für die Durchsicht.
+Die neueste ungelesene Ankündigung steht im Stapel der Kurzmeldungen, nicht im Inhalt. Sie ist barrierefrei (axe-core),
+erscheint je Browser einmal, und Schließen markiert sie als gelesen. Bilder hell, dunkel und am Handy für die Durchsicht.
 """
 
 from __future__ import annotations
@@ -19,6 +19,9 @@ from tests_e2e.conftest import AxeResult, BrowserProblems, axe_einspielen
 
 playwright_sync = pytest.importorskip("playwright.sync_api")
 expect = playwright_sync.expect
+
+
+ANKUENDIGUNG = "[data-art=neuigkeit]"
 
 
 def _ankuendigen() -> None:
@@ -42,14 +45,14 @@ def _ankuendigen() -> None:
 def _assert_axe_clean(page: Any) -> None:
     axe_einspielen(page)
     ergebnis = page.evaluate(
-        "async () => await axe.run('[data-testid=hinweisband]', { resultTypes: ['violations'], runOnly: { type: 'tag',"
+        "async () => await axe.run('[data-art=neuigkeit]', { resultTypes: ['violations'], runOnly: { type: 'tag',"
         " values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] } })"
     )
     befunde = AxeResult(violations=json.loads(json.dumps(ergebnis.get("violations", []))))
-    assert not befunde.failing, f"axe: kritische/schwere Befunde im Hinweisband:\n{befunde.describe()}"
+    assert not befunde.failing, f"axe: kritische/schwere Befunde in der Meldung:\n{befunde.describe()}"
 
 
-def test_band_zeigen_und_wegklicken(
+def test_meldung_zeigen_und_schliessen(
     page: Any,
     goto: Any,
     login: Any,
@@ -64,29 +67,54 @@ def test_band_zeigen_und_wegklicken(
     start = f"/work/{membership.organization.slug}/"
 
     goto(start)
-    band = page.get_by_test_id("hinweisband")
-    expect(band).to_be_visible()
-    expect(band).to_contain_text("Was ist neu in Work")
-    expect(band.get_by_role("link", name="Was ist neu")).to_have_attribute(
+    meldung = page.locator(ANKUENDIGUNG)
+    expect(meldung).to_be_visible()
+    expect(meldung).to_contain_text("Was ist neu in Work")
+    expect(meldung.get_by_role("link", name="Was ist neu")).to_have_attribute(
         "href", "https://docs.mandari.de/work/was-ist-neu/"
     )
-    expect(band.get_by_role("link", name="Rückmeldung geben")).to_be_visible()
+    expect(meldung.get_by_role("link", name="Rückmeldung geben")).to_be_visible()
+    # unten rechts über der Seite, nicht im Inhalt
+    assert page.locator(f"main {ANKUENDIGUNG}").count() == 0
+    kasten, fenster = meldung.bounding_box(), page.viewport_size
+    assert kasten["x"] > fenster["width"] / 2 and kasten["y"] > fenster["height"] / 2, kasten
     _assert_axe_clean(page)
-    screenshot("work-start-hinweisband")
+    screenshot("work-start-ankuendigung")
     dark_mode(True)
-    screenshot("work-start-hinweisband-dunkel")
+    _assert_axe_clean(page)
+    screenshot("work-start-ankuendigung-dunkel")
     dark_mode(False)
+
+    # Am Handy über der Leiste unten; der Browser vergisst dafür, dass er sie schon gezeigt hat
+    page.evaluate("localStorage.removeItem('mandari:ankuendigungen-gezeigt')")
     page.set_viewport_size({"width": 390, "height": 844})
     page.reload()
-    expect(page.get_by_test_id("hinweisband")).to_be_visible()
-    screenshot("work-start-hinweisband-handy")
+    expect(page.locator(ANKUENDIGUNG)).to_be_visible()
+    screenshot("work-start-ankuendigung-handy")
     page.set_viewport_size({"width": 1280, "height": 900})
-    page.reload()
 
     with page.expect_response(lambda antwort: "/mark-read/" in antwort.url):
-        page.get_by_role("button", name="Hinweis ausblenden").click()
-    expect(page.get_by_test_id("hinweisband")).to_have_count(0)
+        page.locator(ANKUENDIGUNG).get_by_role("button", name="Meldung schließen").click()
+    expect(page.locator(ANKUENDIGUNG)).to_have_count(0)
 
     goto(start)
-    expect(page.get_by_test_id("hinweisband")).to_have_count(0)
-    problems.assert_clean("Hinweisband auf Start")
+    expect(page.locator(ANKUENDIGUNG)).to_have_count(0)
+    problems.assert_clean("Ankündigung auf Start")
+
+
+def test_meldung_erscheint_je_browser_einmal(
+    page: Any, goto: Any, login: Any, member_user: tuple[Any, str], problems: BrowserProblems
+) -> None:
+    membership, password = member_user
+    _ankuendigen()
+    login(membership.user.email, password)
+    start = f"/work/{membership.organization.slug}/"
+
+    goto(start)
+    expect(page.locator(ANKUENDIGUNG)).to_be_visible()
+    page.wait_for_function("() => localStorage.getItem('mandari:ankuendigungen-gezeigt')", timeout=15000)
+
+    goto(start)
+    page.wait_for_function("() => document.documentElement.dataset.meldungen === 'bereit'")
+    expect(page.locator(ANKUENDIGUNG)).to_have_count(0)
+    problems.assert_clean("Ankündigung auf Start")

@@ -5,7 +5,7 @@ Kontext: person (name, email, gast, aktiv, freigabe, stufe), dialog_url, stufen,
 {% endcomment %}
 <li class="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2" data-testid="teilen-person">
     <div class="flex-1 min-w-[10rem]">
-        <p class="text-sm text-gray-900 dark:text-white">{{ person.name }}{% if person.gast %} <span class="ml-1 rounded-sm bg-band-grau px-1.5 py-0.5 text-[0.75rem] font-medium text-gray-700 dark:text-gray-300">Gast</span>{% endif %}{% if not person.aktiv %} <span class="text-[0.8125rem] text-gray-600 dark:text-gray-400">(kein Zugang mehr)</span>{% endif %}</p>
+        <p class="text-sm text-gray-900 dark:text-white">{{ person.name }}{% if person.gast %} <span class="ml-1 rounded-sm bg-muted px-1.5 py-0.5 text-[0.75rem] font-medium text-gray-700 dark:text-gray-300">Gast</span>{% endif %}{% if not person.aktiv %} <span class="text-[0.8125rem] text-gray-600 dark:text-gray-400">(kein Zugang mehr)</span>{% endif %}</p>
         <p class="text-[0.8125rem] text-gray-600 dark:text-gray-400 break-all">{{ person.email }}</p>
     </div>
     {% if stufe_aendern %}
@@ -36,7 +36,7 @@ Kontext: person (name, email, gast, aktiv, freigabe, stufe), dialog_url, stufen,
         <input type="hidden" name="aktion" value="entziehen">
         <input type="hidden" name="share" value="{{ person.freigabe.id }}">
         <button type="submit" aria-label="Freigabe für {{ person.name }} entziehen" title="Freigabe entziehen"
-                class="inline-flex items-center justify-center w-8 h-8 rounded-md text-gray-600 dark:text-gray-400 hover:bg-band-grau hover:text-red-700 dark:hover:text-red-400">
+                class="inline-flex items-center justify-center w-8 h-8 rounded-md text-gray-600 dark:text-gray-400 hover:bg-accent hover:text-red-700 dark:hover:text-red-400">
             <i data-lucide="x" class="w-4 h-4" aria-hidden="true"></i>
         </button>
     </form>

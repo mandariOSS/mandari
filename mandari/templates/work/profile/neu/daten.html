@@ -1,14 +1,13 @@
 {% extends "work/base_work.html" %}
 {% load befehle %}
 {% comment %}
-Mein Profil › Daten und Privatsphäre im neuen Erscheinungsbild (Issue #951, Teilpaket 4): Datenexport nach DSGVO
+Mein Profil › Daten und Privatsphäre (Issue #951, Teilpaket 4): Datenexport nach DSGVO
 (dataExport wie bisher: Format, Start, Liste mit Stand, Herunterladen, Löschen, Nachfragen während der Erstellung),
 letzte Anmeldungen und die gespeicherten Daten als Begriff und Wert, „Mitgliedschaft beenden“ ohne roten Kasten.
-Kontext: ProfileDataPrivacyView; die bisherige Seite bleibt work/profile/data_privacy.html.
+Kontext: ProfileDataPrivacyView.
 {% endcomment %}
 
 {% block page_title %}Daten und Privatsphäre{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Mein Profil" dicht data-testid="profil-kopf" />
@@ -18,8 +17,8 @@ Kontext: ProfileDataPrivacyView; die bisherige Seite bleibt work/profile/data_pr
 {% block work_content %}
 {% include "work/profile/neu/_unterseiten.html" with reiter="daten" seite="daten" %}
 {{ exports_data|json_script:"data-exports" }}
-<div class="grid gap-x-16 gap-y-10 xl:grid-cols-2">
-    <div class="space-y-10 min-w-0">
+<div class="grid gap-4 xl:grid-cols-2">
+    <div class="space-y-4 min-w-0">
         {% include "work/profile/neu/_datenexport.html" %}
 
         <c-rahmen.abschnitt titel="Gespeicherte Daten" titel_id="daten-gespeichert">
@@ -28,13 +27,14 @@ Kontext: ProfileDataPrivacyView; die bisherige Seite bleibt work/profile/data_pr
                 <dt>Name</dt><dd>{{ request.user.get_full_name|default:"–" }}</dd>
                 <dt>Telefon</dt><dd>{{ request.user.phone|default:"–" }}</dd>
                 <dt>Profilbild</dt><dd>{% if request.user.avatar %}vorhanden{% else %}keines{% endif %}</dd>
+                {% if request.user.terms_version %}<dt>Nutzungsbedingungen</dt><dd>Fassung vom {{ request.user.terms_version|date:"d.m.Y" }}, zugestimmt am {{ request.user.terms_accepted_at|date:"d.m.Y" }}</dd>{% endif %}
                 <dt>Registriert seit</dt><dd>{{ request.user.date_joined|date:"d.m.Y" }}</dd>
                 <dt>Mitglied seit</dt><dd>{{ membership.joined_at|date:"d.m.Y" }}</dd>
             </c-ui.angaben>
         </c-rahmen.abschnitt>
     </div>
 
-    <div class="space-y-10 min-w-0">
+    <div class="space-y-4 min-w-0">
         <c-rahmen.abschnitt titel="Letzte Anmeldungen" titel_id="daten-anmeldungen">
             {% if recent_sessions %}
             <c-rahmen.liste class="mt-3">

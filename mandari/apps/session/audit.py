@@ -62,7 +62,7 @@ CONTENT_FIELDS: dict[str, frozenset[str]] = {
     "SessionPaper": frozenset({"main_text", "resolution_text", "financial_impact_note"}),
     "SessionAgendaItem": frozenset({"resolution_text", "protocol_note"}),
     "SessionProtocol": frozenset({"content"}),
-    "SessionApplication": frozenset({"justification", "resolution_proposal", "financial_impact"}),
+    "SessionApplication": frozenset({"justification", "resolution_proposal", "financial_impact", "answer_text"}),
     "SessionFile": frozenset({"text_content"}),
     "SessionPerson": frozenset({"email", "contact_publish", "contact_consent_date", "contact_consent_evidence"}),
     "SessionAttendanceDisruption": frozenset({"note"}),
@@ -81,6 +81,8 @@ INHALT_MODELLE: frozenset[str] = frozenset(
         "SessionAgendaItem",
         "SessionProtocol",
         "SessionApplication",
+        "SessionApplicationStation",
+        "SessionApplicationProgress",
         "SessionSubmissionUpload",
         "SessionFile",
         "SessionFileVersion",
@@ -583,6 +585,7 @@ def log_nonpublic_read(
     abruf: str,
     objekte: list[str],
     action: str = "view",
+    mandatsperson: Any = None,
 ) -> Any:
     """
     Abruf mit nichtöffentlichen Inhalten über die nichtöffentliche Ausgabe protokollieren (Issue #565): **jeder**
@@ -592,7 +595,8 @@ def log_nonpublic_read(
     Anders als :func:`log_read` scheitert der Abruf, wenn der Eintrag nicht geschrieben werden kann: Nichtöffentliches
     ohne Eintrag im Prüfprotokoll gibt es nicht. Der Aufrufer fängt den Fehler und antwortet ohne Inhalte.
 
-    Wer abruft, steht nur in ``user`` (``None`` bei einem Dienst); eine Anmeldung im Browser, deren Cookie die Anfrage
+    Wer abruft, steht nur in ``user`` (``None`` bei einem Dienst) oder, bei einem Mandatskonto ohne Zugang zum
+    Sitzungsdienst (#761), als ``mandatsperson`` im Eintrag; eine Anmeldung im Browser, deren Cookie die Anfrage
     zufällig mitbringt, gilt nicht (``actor_from_request=False``).
     """
     kennungen = list(dict.fromkeys(objekte))
@@ -605,6 +609,8 @@ def log_nonpublic_read(
         "anzahl": len(kennungen),
         "kennungen": kennungen[:NONPUBLIC_MAX_IDS],
     }
+    if mandatsperson is not None:
+        changes["mandatsperson"] = {"kennung": str(mandatsperson.pk), "name": mandatsperson.display_name}
     if len(kennungen) > NONPUBLIC_MAX_IDS:
         changes["weitere"] = len(kennungen) - NONPUBLIC_MAX_IDS
     return log_event(

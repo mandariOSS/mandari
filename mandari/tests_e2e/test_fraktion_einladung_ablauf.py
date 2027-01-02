@@ -35,7 +35,6 @@ from apps.events.schedule import registry
 from apps.work import schedules
 from apps.work.faction.invitations import invitation_dispatch_at
 from apps.work.faction.models import FactionAgendaItem, FactionAttendance, FactionMeeting
-from apps.work.faction.tests.test_sitzungsansicht import schalter_an
 from tests_e2e.conftest import ADMIN_PASSWORD as PASSWORT
 from tests_e2e.conftest import BrowserProblems, login_via_form, wait_for_bundle, wait_for_component
 from tests_e2e.test_fraktionssitzung import NOTIZ, oeffnen
@@ -80,7 +79,6 @@ def _einrichten(person: Any, vorname: str, nachname: str, *, vereidigt: bool) ->
 
 @pytest.fixture
 def fraktion(org: Any, make_member: Any, admin: Any) -> Fraktion:
-    schalter_an(org)
     org.settings = {**(org.settings or {}), "faction": {"invitation_dispatch": "approval"}}
     org.save(update_fields=["settings"])
     konto = UserFactory(email="gast-e2e@example.org")  # type: ignore[no-untyped-call]
@@ -426,56 +424,7 @@ def test_abgelehnte_adresse_wird_angezeigt_und_bleibt_nach_dem_neuladen(
     problems.assert_clean("Abgelehnte Adresse")
 
 
-def test_bisherige_ansicht_zeigt_testmail_und_abgelehnte_adresse(
-    page: Any,
-    goto: Any,
-    login: Any,
-    fraktion: Fraktion,
-    monkeypatch: pytest.MonkeyPatch,
-    problems: BrowserProblems,
-    screenshot: Any,
-) -> None:
-    """Neu angelegte Organisationen starten mit dem Schalter aus: Sie brauchen dasselbe Versandergebnis (Issue #855)."""
-    fraktion.org.work_new_design = False
-    fraktion.org.save(update_fields=["work_new_design"])
-    meeting = _geplante_sitzung(fraktion)
-    abgelehnt = fraktion.sachkundig.user.email
-    _mailserver_lehnt_ab(monkeypatch, abgelehnt)
-    page.set_viewport_size(BREIT)
-    login(fraktion.vorsitz.user.email, PASSWORT)
-    goto(_sitzung_url(fraktion, meeting))
-
-    hinweis = page.get_by_test_id("fs-testmail-bisher")
-    expect(hinweis).to_contain_text("Ihre erste Einladung über diesen Versandweg.")
-    expect(hinweis.get_by_role("link", name="Einstellungen › E-Mail-Versand")).to_be_visible()
-    hinweis.get_by_role("button", name="Testmail an mich senden").click()
-    expect(hinweis.locator("#fs-testmail-erg")).to_contain_text(f"Testmail an {fraktion.vorsitz.user.email} versendet")
-
-    page.get_by_role("button", name="Einladen", exact=True).click()
-    page.get_by_role("button", name="Bestätigen").click()  # hx-confirm: eigener Dialog statt confirm()
-    ergebnis = page.get_by_test_id("fs-versand-bisher")
-    expect(ergebnis).to_contain_text("2 von 3 versendet, 1 nicht.")
-    wait_for_bundle(page)
-    assert sorted(_einladungsmails()) == sorted(p.user.email for p in (fraktion.vorsitz, fraktion.rat))
-
-    def ergebnis_pruefen() -> None:
-        expect(ergebnis).to_contain_text("2 von 3 versendet, 1 nicht.")
-        fehler = page.get_by_test_id("fs-versand-fehler")
-        expect(fehler).to_contain_text("Klara Kopie: Nicht versendet.")
-        expect(fehler).to_contain_text(f"Der Mailserver hat die Adresse {abgelehnt} abgelehnt.")
-        expect(hinweis).to_have_count(0)
-        expect(page.locator("body")).not_to_contain_text(re.compile("zugestellt", re.IGNORECASE))
-
-    ergebnis_pruefen()
-    ergebnis.get_by_text("Alle Empfänger").click()
-    expect(ergebnis.locator("li", has_text="Vera Beispiel")).to_contain_text("versendet")
-    screenshot("fraktion_versandergebnis_bisherige_ansicht_1440")
-    _neu_laden(page)
-    ergebnis_pruefen()
-    problems.assert_clean("Versandergebnis in der bisherigen Ansicht")
-
-
-def test_gesperrte_tops_mit_erklaerung_auch_in_der_bisherigen_ansicht(
+def test_gesperrte_tops_mit_erklaerung(
     page: Any,
     goto: Any,
     login: Any,
@@ -498,55 +447,24 @@ def test_gesperrte_tops_mit_erklaerung_auch_in_der_bisherigen_ansicht(
     result = axe()
     assert not result.failing, result.describe()
 
-    goto(f"{url}?ansicht=bisher")
-    expect(page.locator("#agenda-container")).to_contain_text("Gesperrte Information")
-    erklaerung = page.get_by_test_id("fs-gesperrt-bisher")
-    expect(erklaerung).to_contain_text(ERKLAERUNG)
-    expect(erklaerung).to_contain_text(ZUGANG)
-    assert TOP_NOE not in page.content()
-    screenshot("fraktion_gesperrt_bisherige_ansicht_1440")
+    screenshot("fraktion_gesperrt_1440")
     problems.assert_clean("Gesperrte TOPs")
 
 
-@pytest.mark.parametrize("ansicht", ["tagesordnung", "bisher"])
 def test_tagesordnung_laedt_sich_nach_aktionen_im_panel_neu(
-    page: Any, goto: Any, login: Any, fraktion: Fraktion, problems: BrowserProblems, ansicht: str
+    page: Any, goto: Any, login: Any, fraktion: Fraktion, problems: BrowserProblems
 ) -> None:
     """Der Auslöser sitzt neben dem Container (Issue #855); das Ereignis des Panels muss ihn weiter erreichen."""
     meeting = _geplante_sitzung(fraktion)
     page.set_viewport_size(BREIT)
     login(fraktion.vorsitz.user.email, PASSWORT)
-    goto(f"{_sitzung_url(fraktion, meeting)}?ansicht={ansicht}")
+    goto(f"{_sitzung_url(fraktion, meeting)}?ansicht=tagesordnung")
     tagesordnung = page.locator("#agenda-container")
     expect(tagesordnung).to_contain_text(TOP_HAUSHALT)
     FactionAgendaItem.objects.create(meeting=meeting, number="2", title=TOP_RADWEG, visibility="public", order=3)
     page.evaluate("() => window.htmx.trigger(document.body, 'agenda-refresh')")
     expect(tagesordnung).to_contain_text(TOP_RADWEG)
     problems.assert_clean("Neu laden der Tagesordnung")
-
-
-def test_bisherige_ansicht_nimmt_vorschlag_auf(
-    page: Any, goto: Any, login: Any, fraktion: Fraktion, problems: BrowserProblems
-) -> None:
-    """Formulare in der Tagesordnung senden ihre eigene Aktion, nicht die des Neuladens (Issue #855)."""
-    meeting = _geplante_sitzung(fraktion)
-    vorschlag = FactionAgendaItem.objects.create(
-        meeting=meeting,
-        title=TOP_RADWEG,
-        visibility="public",
-        proposal_status="proposed",
-        proposed_by=fraktion.sachkundig,
-        proposed_at=timezone.now(),
-        order=3,
-    )
-    page.set_viewport_size(BREIT)
-    login(fraktion.vorsitz.user.email, PASSWORT)
-    goto(f"{_sitzung_url(fraktion, meeting)}?ansicht=bisher")
-    page.locator("#agenda-container").get_by_role("button", name="Annehmen").click()
-    expect(page.locator("#agenda-container").get_by_role("button", name="Annehmen")).to_have_count(0)
-    vorschlag.refresh_from_db()
-    assert vorschlag.proposal_status == "active"
-    problems.assert_clean("Vorschlag aufnehmen")
 
 
 def test_vorschlag_nach_dem_versand(

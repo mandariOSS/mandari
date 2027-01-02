@@ -10,6 +10,7 @@ import json as json_mod
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any
 
 from django.http import HttpResponse
@@ -206,6 +207,15 @@ VERMERKE: tuple[Vermerk, ...] = (
         lambda o: f"{o.agenda_item}: {o.get_position_display()}",
         select=("agenda_item",),
     ),
+    Vermerk(
+        "AgendaItemPosition.speaker",
+        "Sitzungsvorbereitung",
+        "Rede im Gremium vorgesehen",
+        "organization",
+        "updated_at",
+        lambda o: str(o.agenda_item),
+        select=("agenda_item",),
+    ),
     # Dokumente
     Vermerk(
         "MotionRevision.changed_by",
@@ -327,6 +337,14 @@ VERMERKE: tuple[Vermerk, ...] = (
         "connected_at",
         lambda o: "Digitale Einreichung",
     ),
+    Vermerk(
+        "Website.connected_by",
+        "Organisation",
+        "Website verbunden",
+        "organization",
+        "connected_at",
+        lambda o: o.domain,
+    ),
     # Aufgaben
     Vermerk(
         "TaskActivity.actor",
@@ -373,6 +391,14 @@ VERMERKE: tuple[Vermerk, ...] = (
         "decided_at",
         lambda o: o.get_request_type_display(),
     ),
+    Vermerk(
+        "Gesamtexport.requested_by",
+        "Organisation",
+        "Gesamtexport angestoßen",
+        "organization",
+        "created_at",
+        lambda o: o.get_status_display(),
+    ),
 )
 
 #: Verweise, die ein eigener Abschnitt des Exports abdeckt (Modell.feld → Abschnitt)
@@ -411,6 +437,7 @@ IM_EXPORT: dict[str, str] = {
     "MemberChangeRequest.requester": "change_requests",
     "Notification.recipient": "notifications",
     "NotificationPreference.membership": "notifications.preferences",
+    "PushGeraet.user": "notifications.push_devices",
     "SupportTicket.created_by": "support",
     "SupportTicketMessage.author_membership": "support / support_messages",
     "DataExport.membership": "account_extras.data_exports",
@@ -433,10 +460,6 @@ NICHT_IM_EXPORT: dict[str, str] = {
     "E2ETresor.membership": (
         "Tresor der Ende-zu-Ende-Verschlüsselung, im Browser mit der Wiederherstellungs-Passphrase verschlüsselt; "
         "der Server kann ihn nicht lesen."
-    ),
-    "TaskComment.author": (
-        "Altmodell: Aufgabenkommentare liegen seit Migration 0027 als Aufgaben-Aktivität (Typ Kommentar) "
-        "vor und stehen von dort mit Inhalt bei den Aufgaben."
     ),
     "Notification.actor": (
         "Benachrichtigungen an andere Personen; der auslösende Vorgang steht im jeweiligen Abschnitt."
@@ -464,7 +487,7 @@ class DsgvoExportService:
         return {
             "meta": {
                 "export_date": now.isoformat(),
-                "export_date_display": now.strftime("%d.%m.%Y um %H:%M Uhr"),
+                "export_date_display": timezone.localtime(now).strftime("%d.%m.%Y um %H:%M Uhr"),
                 "format": "DSGVO Art. 15/20 Datenexport",
                 "organization": organization.name,
             },
@@ -506,6 +529,8 @@ class DsgvoExportService:
             "date_joined": _dt(user.date_joined),
             "last_login": _dt(user.last_login),
             "email_verified": user.email_verified,
+            "terms_version": user.terms_version.strftime("%d.%m.%Y") if user.terms_version else None,
+            "terms_accepted_at": _dt(user.terms_accepted_at),
             "settings": user.settings or {},
         }
 
@@ -1444,7 +1469,25 @@ class DsgvoExportService:
         return {
             "notifications": notif_list,
             "preferences": preferences,
+            "push_devices": self._collect_push_devices(membership.user),
         }
+
+    def _collect_push_devices(self, user) -> list:
+        """Geräte mit Push-Mitteilungen. Die Zustelladresse ist ein Zugangsgeheimnis; genannt wird nur ihr Dienst."""
+        from urllib.parse import urlsplit
+
+        from apps.work.notifications.models import PushGeraet
+
+        return [
+            {
+                "name": geraet.name,
+                "service": urlsplit(str((geraet.abo or {}).get("ziel") or "")).hostname or "",
+                "shows_content": geraet.inhalt_zeigen,
+                "created_at": _dt(geraet.eingerichtet_am),
+                "last_used_at": _dt(geraet.zuletzt_am),
+            }
+            for geraet in PushGeraet.objects.filter(user=user)
+        ]
 
     # -------------------------------------------------------------------------
     # Support
@@ -1608,7 +1651,7 @@ class DsgvoExportService:
     def export_to_json(self, data: dict) -> HttpResponse:
         """Export data as JSON download."""
         content = json_mod.dumps(data, indent=2, ensure_ascii=False, default=str)
-        filename = f"mandari-datenexport-{timezone.now().strftime('%Y%m%d')}.json"
+        filename = f"mandari-datenexport-{timezone.localdate().strftime('%Y%m%d')}.json"
         response = HttpResponse(content, content_type="application/json; charset=utf-8")
         response["Content-Disposition"] = f'attachment; filename="{filename}"'
         return response
@@ -1626,7 +1669,7 @@ class DsgvoExportService:
 
         pdf_bytes = self._html_to_pdf(html_content)
 
-        filename = f"mandari-datenexport-{timezone.now().strftime('%Y%m%d')}.pdf"
+        filename = f"mandari-datenexport-{timezone.localdate().strftime('%Y%m%d')}.pdf"
         response = HttpResponse(pdf_bytes, content_type="application/pdf")
         response["Content-Disposition"] = f'attachment; filename="{filename}"'
         return response
@@ -1667,12 +1710,17 @@ def _mit_zustaendig_ids(membership: Any, organization: Any) -> set[Any]:
     )
 
 
+def _ortszeit(value: Any) -> Any:
+    """Zeitpunkte in Ortszeit (Issue #2107): Die Datenbank liefert sie in UTC, der Export nennt eine Uhrzeit ohne Zone."""
+    return timezone.localtime(value) if isinstance(value, datetime) and timezone.is_aware(value) else value
+
+
 def _dt(value) -> str | None:
     """Format a datetime as short German format for human-readable export."""
     if value is None:
         return None
     try:
-        return value.strftime("%d.%m.%Y %H:%M")
+        return str(_ortszeit(value).strftime("%d.%m.%Y %H:%M"))
     except (AttributeError, ValueError):
         return str(value)
 
@@ -1682,7 +1730,7 @@ def _date(value) -> str | None:
     if value is None:
         return None
     try:
-        return value.strftime("%d.%m.%Y")
+        return str(_ortszeit(value).strftime("%d.%m.%Y"))
     except (AttributeError, ValueError):
         return str(value)
 

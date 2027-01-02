@@ -4,8 +4,6 @@ Work-Erscheinungsbild Stufe 0 im Browser (Issue #851).
 
 - Inter lädt aus dem eigenen Ursprung (keine Schriftanfrage an Dritte).
 - Die Meldung nach der Anmeldung liegt unter der Kopfzeile und verdeckt Glocke und Kürzel nicht.
-- Am Handy ist das Menü ein Dialog: Escape schließt es, der Fokus kehrt auf den Menüknopf zurück, geschlossen
-  ist die Leiste nicht per Tastatur erreichbar.
 - Start, Dokumente, Fraktionssitzungen und RIS-Übersicht: axe ohne kritische/schwere Befunde, kein
   waagerechtes Überlaufen bei 1280, 1440 und 390 px; Screenshots hell/dunkel als Artefakt.
 """
@@ -62,7 +60,7 @@ def test_schrift_und_meldung_nach_der_anmeldung(page: Any, live_server: Any, vor
     # Meldung „Erfolgreich angemeldet“: unterhalb der Kopfzeile, nicht über Glocke und Kürzel
     meldung = page.locator('[x-data="toastManager"] > div').first
     expect(meldung).to_be_visible()
-    kopf = _box(page, ".work-topbar")
+    kopf = _box(page, "header")
     toast = dict(meldung.bounding_box() or {})
     assert toast["y"] >= kopf["y"] + kopf["height"], (toast, kopf)
 
@@ -70,38 +68,6 @@ def test_schrift_und_meldung_nach_der_anmeldung(page: Any, live_server: Any, vor
     assert page.evaluate("() => document.fonts.check('16px Inter')")
     assert schriften, "Inter wurde nicht geladen"
     assert all(url.startswith(live_server.url) for url in schriften), schriften
-
-
-def test_menue_am_handy_ist_ein_dialog(page: Any, live_server: Any, vorsitz: Any, problems: BrowserProblems) -> None:
-    page.set_viewport_size({"width": 390, "height": 844})
-    _anmelden(page, live_server, vorsitz)
-    page.goto(f"{live_server.url}/work/{vorsitz.organization.slug}/documents/")
-    wait_for_bundle(page)
-
-    knopf = page.get_by_role("button", name="Menü", exact=True)
-    leiste = page.locator("#work-navigation")
-    expect(knopf).to_have_attribute("aria-expanded", "false")
-    # Geschlossen: Links der Leiste sind nicht erreichbar
-    expect(leiste).to_be_hidden()
-
-    knopf.click()
-    expect(leiste).to_have_attribute("role", "dialog")
-    expect(leiste).to_have_attribute("aria-modal", "true")
-    expect(knopf).to_have_attribute("aria-expanded", "true")
-    aktiv = leiste.locator('a[aria-current="page"]')
-    expect(aktiv).to_have_count(1)
-    expect(aktiv).to_contain_text("Dokumente")
-    # Die Fokusfalle setzt den Fokus in die Leiste (x-trap aktiviert sich nach dem Öffnen) und hält ihn dort
-    im_menue = "() => document.getElementById('work-navigation').contains(document.activeElement)"
-    page.wait_for_function(im_menue, timeout=5000)
-    page.keyboard.press("Shift+Tab")
-    assert page.evaluate(im_menue)
-
-    page.keyboard.press("Escape")
-    expect(leiste).to_be_hidden()
-    expect(knopf).to_be_focused()
-    expect(knopf).to_have_attribute("aria-expanded", "false")
-    problems.assert_clean("Menü am Handy")
 
 
 @pytest.mark.parametrize(

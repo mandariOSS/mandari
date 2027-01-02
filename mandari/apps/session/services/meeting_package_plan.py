@@ -38,7 +38,7 @@ from apps.session.models import (
     SessionMeetingPackage,
     SessionPaper,
 )
-from apps.session.services import agenda_service, file_service
+from apps.session.services import agenda_service, file_service, office_pdf
 from apps.session.visibility import paper_visible
 
 #: Erhöhen, wenn sich Aufbau oder Gestaltung der Mappe ändern – ältere Fassungen gelten dann als veraltet
@@ -173,18 +173,23 @@ class MeetingPackagePlan:
             # Aufbau, mit dem die Fassung entstand (Sperre älterer öffentlicher Fassungen, siehe Service)
             "format": FORMAT_VERSION,
             "meeting_public": self.meeting.is_public,
-            "items": sorted({str(top.item.pk) for top in self.all_tops()}),
+            # Vertrauliche TOPs stehen nur als Platzhalter da (Issue #774) und gehören nicht zum Inhalt
+            "items": sorted({str(top.item.pk) for top in self.all_tops() if not top.item.verdeckt}),
             "papers": sorted({str(paper.paper.pk) for paper in self.all_papers()}),
             "files": sorted({str(planned.file.pk) for planned in self.all_files()}),
         }
 
-    def fingerprint(self) -> str:
-        """SHA-256 über alles, was in PDF und ZIP sichtbar wird."""
+    def fingerprint(self, *, unfertig: bool = False) -> str:
+        """
+        SHA-256 über alles, was in PDF und ZIP sichtbar wird. ``unfertig``: Eine Office-Anlage ließ sich gerade nicht
+        umwandeln (Dienst nicht erreichbar); die Fassung gilt dann als veraltet und lässt sich neu anfordern.
+        """
         meeting = self.meeting
         tenant = meeting.tenant
         payload = {
             "format": FORMAT_VERSION,
             "variant": self.variant,
+            **({"unfertig": True} if unfertig else {}),
             "tenant": [
                 tenant.name,
                 tenant.address,
@@ -228,6 +233,8 @@ def _file_fingerprint(session_file: SessionFile) -> list[Any]:
         session_file.mime_type,
         session_file.is_public,
         session_file.updated_at,
+        # Office-Anlagen stehen als PDF in der Mappe (Issue #1774), sobald die Installation einen PDF-Dienst hat
+        *(["pdf"] if office_pdf.moeglich(session_file.name) else []),
     ]
 
 
@@ -252,7 +259,8 @@ def _paper_fingerprint(planned: PlannedPaper) -> list[Any]:
 def _top_fingerprint(top: PlannedTop) -> list[Any]:
     item = top.item
     return [
-        str(item.pk),
+        # Platzhalter haben je Aufbau eine neue Kennung; verglichen wird mit der des TOP
+        str(getattr(item, "sortier_id", item.pk)),
         item.number,
         item.name,
         item.is_public,

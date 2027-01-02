@@ -319,7 +319,7 @@ check(
 )
 
 html = admin.get(f"{base}/circulars/{circular.id}/").content.decode("utf-8")
-check("Auszählung sichtbar", "3/3" in html)
+check("Auszählung sichtbar", "3 von 3 Stimmberechtigten haben geantwortet" in html)
 
 # Ergebnis feststellen
 resp = admin.post(

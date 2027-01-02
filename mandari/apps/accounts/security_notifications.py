@@ -10,6 +10,7 @@ damit eine Änderung durch Dritte auffällt:
 - Passwort geändert oder über den Link zurückgesetzt
 - zweiter Faktor eingerichtet, abgeschaltet oder von der Administration zurückgesetzt
 - Sicherheitsschlüssel/Passkey hinzugefügt oder entfernt
+- Anmeldung an einem neuen Gerät (abstellbar, mit „Das war ich nicht“, ``neues_geraet.py``)
 
 Beendete Sitzungen erscheinen nur auf der Seite (die Person hat sie dort selbst beendet).
 
@@ -39,6 +40,8 @@ TWO_FACTOR_ENABLED = "2fa_enabled"
 TWO_FACTOR_DISABLED = "2fa_disabled"
 DEVICE_ADDED = "device_added"
 DEVICE_REMOVED = "device_removed"
+#: Anmeldung in einem Browser, den das Konto noch nicht kennt (``neues_geraet.py``)
+NEW_LOGIN = "new_login"
 SESSION_REVOKED = "session_revoked"
 #: Die Sperre nach Fehlversuchen hat für das Konto gegriffen (Art „Verdächtige Aktivität“)
 LOGIN_BLOCKED = "suspicious_activity"
@@ -63,7 +66,7 @@ def notify(
     der Hinweis nicht angelegt werden konnte (nie eine Ausnahme).
     """
     try:
-        ip_address, device_info = _client(request)
+        ip_address, device_info = herkunft(request)
         notification = SecurityNotification.objects.create(
             user=user,
             notification_type=notification_type,
@@ -139,6 +142,11 @@ def send_mail(notification_id: Any) -> bool:
             "occurred_at": timezone.localtime(notification.created_at),
             "reset_url": f"{site_url}{reverse('accounts:password_reset')}",
         }
+        if notification.notification_type == NEW_LOGIN:
+            from .neues_geraet import link
+
+            context["nicht_ich_url"] = link(notification)
+            context["einstellung_url"] = f"{site_url}{reverse('accounts:security_keys')}#mail-neues-geraet"
         html, text = render_email("accounts/emails/security_notification.html", context)
         sent = mail.send(
             kind="konto.sicherheit",
@@ -171,7 +179,7 @@ def mark_read(user: Any, notifications: list[SecurityNotification]) -> None:
         SecurityNotification.objects.filter(user=user, pk__in=unread).update(is_read=True, read_at=timezone.now())
 
 
-def _client(request: Any) -> tuple[str | None, str]:
+def herkunft(request: Any) -> tuple[str | None, str]:
     """IP-Adresse und grobe Gerätebezeichnung der auslösenden Anfrage.
 
     Ohne übergebene Anfrage gilt die laufende (``OrganizationMiddleware`` hält sie für jede

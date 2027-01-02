@@ -8,7 +8,8 @@
  * `<dialog>`, Issue #897) laden ihre Folgen beim Öffnen frisch vom Server.
  * Die Konfiguration kommt aus dem View per `{{ detail_config|json_script:"faction-detail-config" }}`.
  *
- * Markup: `templates/work/faction/detail.html` und die `partials/_detail_*`-Partials.
+ * Markup: `templates/work/faction/neu/` (vor und nach der Sitzung) und für die laufende Sitzung
+ * `templates/work/faction/sitzung/_verwalten.html` (Issue #1773).
  */
 
 import { defineComponent } from '../js/alpine/component'
@@ -50,7 +51,7 @@ function errorMessage(xhr: XMLHttpRequest | undefined): string {
 }
 
 /**
- * Fehlermeldung als Hinweis (Toast-Container beider Rahmen). Nicht beim automatischen Speichern: Das TOP-Panel erklärt
+ * Fehlermeldung als Hinweis (Toast-Container). Nicht beim automatischen Speichern: Das TOP-Panel erklärt
  * den Fehler selbst (frontend/alpine/autosave-anzeige.ts, #854), ein Toast daneben wäre dieselbe Meldung noch einmal.
  */
 function showHtmxError(event: Event): void {
@@ -76,6 +77,36 @@ function openDeleteDialog(dialogId: string, bodyId: string, url: string, values:
     if (body.contains(loading)) dialog.close()
   }
   void window.htmx.ajax('post', url, { target: body, swap: 'innerHTML', values }).then(closeIfEmpty, closeIfEmpty)
+}
+
+/** Woher das Panel geöffnet wurde: Dorthin geht der Fokus beim Schließen zurück */
+let fokusVorPanel: Element | null = null
+/** Kennung der TOP-Zeile, in der der Auslöser stand (Tagesordnung vor der Sitzung) */
+let zeileVorPanel = ''
+
+function fokusMerken(): void {
+  fokusVorPanel = document.activeElement
+  zeileVorPanel = fokusVorPanel?.closest('[data-testid="fs-top"]')?.id ?? ''
+}
+
+/**
+ * Fokus zurück auf den Auslöser. Hat ein Neuaufbau ihn ersetzt oder war er ein Menüpunkt, der jetzt verborgen ist,
+ * dann auf den Menüknopf derselben TOP-Zeile bzw. auf „Bearbeiten“ im Kopf des TOPs der laufenden Sitzung.
+ */
+function fokusZurueck(): void {
+  const zeile = zeileVorPanel ? document.getElementById(zeileVorPanel) : null
+  const ziele = [
+    fokusVorPanel?.isConnected ? fokusVorPanel : null,
+    zeile?.querySelector('[aria-haspopup="menu"]') ?? null,
+    document.querySelector('[data-testid="fs-top-bearbeiten"]'),
+  ]
+  fokusVorPanel = null
+  zeileVorPanel = ''
+  for (const ziel of ziele) {
+    if (!(ziel instanceof HTMLElement) || ziel === document.body) continue
+    ziel.focus({ preventScroll: true })
+    if (document.activeElement === ziel) return
+  }
 }
 
 export const factionDetail = defineComponent(() => ({
@@ -108,17 +139,23 @@ export const factionDetail = defineComponent(() => ({
   panelItemId: null as string | null,
 
   init() {
+    // In der laufenden Sitzung meldet die Seite die Fehler (`fraktionssitzung`), sonst stünde jede Meldung doppelt da
+    if (this.$el.dataset.fehler === 'seite') return
     document.body.addEventListener('htmx:responseError', showHtmxError)
   },
 
   openItemPanel(itemId: string) {
+    // Unterpunkte öffnen sich im selben Panel: Der Fokus geht danach trotzdem dorthin zurück, wo es zuerst aufging
+    if (!this.openPanel) fokusMerken()
     this.panelItemId = itemId
     this.openPanel = true
+    this.$nextTick(() => this.$refs.panel?.focus({ preventScroll: true }))
     const url = this.config.panelUrlTemplate.replace(PANEL_ITEM_PLACEHOLDER, itemId)
     void window.htmx.ajax('get', url, { target: '#agenda-panel-content', swap: 'innerHTML' })
   },
 
   closePanel() {
+    if (this.openPanel) fokusZurueck()
     this.openPanel = false
     this.panelItemId = null
   },

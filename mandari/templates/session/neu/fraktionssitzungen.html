@@ -5,12 +5,11 @@ Fraktionssitzungen (Issue #152), Unterseite der Sitzungsgelder: Sachkundige Bür
 Ratsmitglieder erhalten Sitzungsgeld auch für Fraktionssitzungen. Kopfband mit einem Satz zum Zeitraum, darunter der
 Zeitraum als Filter, die Meldungen als Liste (Datum und Zeit, Fraktion, Art, Teilnehmende, Stand; Anerkennen, Ablehnen
 mit Begründung, Löschen nur ohne Posten) und zugeklappt „Fraktionssitzung melden“ mit den Mitgliedern der gewählten
-Fraktion als Häkchen. Erst anerkannte Sitzungen gehen in den Abrechnungslauf. Rechte und Kontext wie
-views/entschaedigung.FraktionssitzungenView.
+Fraktion als Häkchen. Erst anerkannte Sitzungen gehen in den Abrechnungslauf. Melden und Löschen mit darf_erfassen,
+Anerkennen und Ablehnen mit darf_pruefen. Kontext: views/entschaedigung.FraktionssitzungenView.
 {% endcomment %}
 
 {% block page_title %}Fraktionssitzungen{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
 <c-rahmen.kopfband titel="Fraktionssitzungen" dicht>
@@ -25,10 +24,10 @@ views/entschaedigung.FraktionssitzungenView.
 <c-form.reihe method="get" aria-label="Zeitraum wählen" data-testid="fraktionssitzungen-filter">
     <c-form.field name="from" id="zeitraum-von" type="date" label="Von" value="{{ period_start|date:'Y-m-d' }}" dicht class="w-40" />
     <c-form.field name="to" id="zeitraum-bis" type="date" label="Bis" value="{{ period_end|date:'Y-m-d' }}" dicht class="w-40" />
-    <c-ui.button type="submit" variant="secondary" size="sm">Anzeigen</c-ui.button>
+    <c-ui.button type="submit" variant="secondary">Anzeigen</c-ui.button>
 </c-form.reihe>
 
-<div class="mt-8 space-y-10">
+<div class="mt-4 space-y-4">
     <c-rahmen.abschnitt titel="Meldungen" titel_id="meldungen-titel" data-testid="fraktionssitzungen">
         {% if sitzungen %}
         <c-rahmen.liste class="mt-2">
@@ -43,7 +42,7 @@ views/entschaedigung.FraktionssitzungenView.
                         {% if sitzung.entschieden_am %}<span class="tabular-nums">{{ sitzung.entschieden_am|date:"d.m.Y" }}{% if sitzung.entschieden_von %} von {{ sitzung.entschieden_von.user.email }}{% endif %}</span>{% endif %}
                         {% if sitzung.status == "abgelehnt" and sitzung.anmerkung %}<span>Begründung: {{ sitzung.anmerkung }}</span>{% endif %}
                     </p>
-                    {% if sitzung.status != "abgelehnt" %}
+                    {% if darf_pruefen and sitzung.status != "abgelehnt" %}
                     <details class="mt-1">
                         <summary class="cursor-pointer text-[0.8125rem] font-medium text-primary-700 dark:text-primary-300 hover:underline underline-offset-4">Ablehnen</summary>
                         <c-form.reihe method="post" action="{% url 'session:allowance_faction_meeting_reject' tenant_slug=tenant_slug faction_meeting_id=sitzung.id %}" class="mt-2">
@@ -54,12 +53,13 @@ views/entschaedigung.FraktionssitzungenView.
                             <c-form.field name="anmerkung" id="ablehnen-{{ sitzung.id }}" label="Begründung" placeholder="etwa keine Sitzung im Sinne der Satzung" maxlength="500" required dicht class="min-w-0 flex-1 basis-64" />
                             <c-ui.button type="submit" variant="secondary" size="sm">Ablehnen</c-ui.button>
                         </c-form.reihe>
+                        {% if sitzung.quelle == "work" %}<p class="mt-1 text-[0.8125rem] text-gray-600 dark:text-gray-400">Der Vorstand der Fraktion liest die Begründung in mandari Work.</p>{% endif %}
                         {% if sitzung.status == "anerkannt" %}<p class="mt-1 text-[0.8125rem] text-gray-600 dark:text-gray-400">Offene Posten dieser Sitzung werden storniert.</p>{% endif %}
                     </details>
                     {% endif %}
                 </div>
                 <div class="flex items-start gap-1 text-gray-600 dark:text-gray-400">
-                    {% if sitzung.status == "gemeldet" %}
+                    {% if darf_pruefen and sitzung.status == "gemeldet" %}
                     <form method="post" action="{% url 'session:allowance_faction_meeting_recognize' tenant_slug=tenant_slug faction_meeting_id=sitzung.id %}">
                         {% csrf_token %}
                         {% idempotenzschluessel %}
@@ -68,7 +68,7 @@ views/entschaedigung.FraktionssitzungenView.
                         <c-ui.button type="submit" variant="secondary" size="sm" icon="check">Anerkennen</c-ui.button>
                     </form>
                     {% endif %}
-                    {% if not sitzung.posten_anzahl %}
+                    {% if darf_erfassen and not sitzung.posten_anzahl %}
                     <form method="post" action="{% url 'session:allowance_faction_meeting_delete' tenant_slug=tenant_slug faction_meeting_id=sitzung.id %}" data-confirm="Meldung löschen?">
                         {% csrf_token %}
                         {% idempotenzschluessel %}
@@ -86,6 +86,7 @@ views/entschaedigung.FraktionssitzungenView.
         {% endif %}
     </c-rahmen.abschnitt>
 
+    {% if darf_erfassen %}
     <c-rahmen.abschnitt titel="Fraktionssitzung melden" titel_id="melden-titel" data-testid="fraktionssitzung-melden">
         {% if fraktionen %}
         <form method="post" action="{% url 'session:allowance_faction_meeting_report' tenant_slug=tenant_slug %}" class="mt-2 max-w-3xl space-y-3" x-data="{ fraktion: '{{ fraktionen.0.id }}' }">
@@ -127,5 +128,6 @@ views/entschaedigung.FraktionssitzungenView.
         <c-rahmen.satz>Es gibt noch keine Fraktion oder Gruppe. Legen Sie sie unter Gremien mit der Art „Fraktion“ oder „Gruppe“ an.</c-rahmen.satz>
         {% endif %}
     </c-rahmen.abschnitt>
+    {% endif %}
 </div>
 {% endblock %}

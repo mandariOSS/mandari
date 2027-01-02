@@ -16,7 +16,7 @@ Zentrale Logik für:
 
 import dataclasses
 import logging
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from typing import Any, cast
 
@@ -36,11 +36,15 @@ from apps.session.models import (
     SessionProtocolCorrection,
     SessionTenant,
 )
-from apps.session.services import agenda_service, four_eyes_service, voting_service
+from apps.session.rechte.kreis import Kreis, kreis_von
+from apps.session.services import agenda_service, dokumentvorlagen, four_eyes_service, voting_service
 
 logger = logging.getLogger(__name__)
 
 # Erlaubte Statusübergänge (Workflow-Guard): Aktion -> (mögliche Ausgangsstatus, Zielstatus)
+#: Recht zum Veröffentlichen und Zurücknehmen (Zurückweisen und Genehmigen: „Niederschriften genehmigen“)
+VEROEFFENTLICHEN = "niederschrift.veroeffentlichen"
+
 TRANSITIONS = {
     "submit": (("draft",), "review"),
     "reject": (("review",), "draft"),
@@ -300,7 +304,11 @@ def _perform_action(
         release = action == "approve" or (action == "publish" and old_status == "review")
         try:
             vertreten = four_eyes_service.authorize(
-                four_eyes_service.PROCESS_PROTOCOL, protocol, user, four_eyes=release
+                four_eyes_service.PROCESS_PROTOCOL,
+                protocol,
+                user,
+                four_eyes=release,
+                recht=VEROEFFENTLICHEN if action in ("publish", "unpublish") else None,
             )
         except four_eyes_service.ApprovalError as exc:
             raise WorkflowError(exc.user_message) from exc
@@ -462,19 +470,28 @@ def change_lines(correction: SessionProtocolCorrection) -> list[str]:
     return lines
 
 
-def correction_notes(protocol: SessionProtocol, *, internal: bool, visible_item_ids: set | None = None) -> list[dict]:
+def correction_notes(
+    protocol: SessionProtocol,
+    *,
+    internal: bool,
+    visible_item_ids: set | None = None,
+    verdeckt: Collection[Any] = (),
+) -> list[dict]:
     """
     Wirksame Berichtigungen für die Niederschrift: „Berichtigung vom … (Grund)“ (Issue #318).
 
     Öffentliche Fassung (``internal=False``): nur Berichtigungen des öffentlichen Teils, deren TOP
     noch öffentlich ist; ausschließlich unverschlüsselte Felder, nichts wird entschlüsselt. Interne
-    Fassung: alle, der Grund nichtöffentlicher Berichtigungen entschlüsselt.
+    Fassung: alle, der Grund nichtöffentlicher Berichtigungen entschlüsselt. Berichtigungen zu TOPs in ``verdeckt``
+    (vertraulich, außerhalb des Kreises der lesenden Person; Issue #774) entfallen.
     """
     notes = []
     corrections = protocol.corrections.filter(status=SessionProtocolCorrection.STATUS_APPLIED).select_related(
         "agenda_item"
     )
     for correction in corrections.order_by("applied_at", "requested_at"):
+        if correction.agenda_item_id in verdeckt:
+            continue
         if not internal:
             if not correction.is_public:
                 continue
@@ -499,9 +516,30 @@ def correction_notes(protocol: SessionProtocol, *, internal: bool, visible_item_
     return notes
 
 
-def build_protocol_pdf(protocol: SessionProtocol, *, internal: bool, permissions: Any = None) -> bytes:
+def build_protocol_pdf(
+    protocol: SessionProtocol, *, umwandler: Callable[[str], bytes] | None = None, **angaben: Any
+) -> bytes:
     """
-    Niederschrift-PDF erzeugen.
+    Niederschrift-PDF: aus der Hausvorlage der Körperschaft (Issue #1902), sonst im Layout von mandari. ``umwandler``
+    setzt das HTML statt ``html_to_pdf``, etwa als PDF/A für das Archiv, und damit immer im Layout von mandari. Weitere
+    Angaben wie bei :func:`protokoll_kontext`.
+    """
+    context = protokoll_kontext(protocol, **angaben)
+    if umwandler is None and (pdf := dokumentvorlagen.als_pdf(dokumentvorlagen.NIEDERSCHRIFT, context)) is not None:
+        return pdf
+    return (umwandler or html_to_pdf)(render_to_string("session/pdf/protocol.html", context))
+
+
+def build_protocol_docx(protocol: SessionProtocol, **angaben: Any) -> bytes:
+    """Niederschrift als Word-Datei (Issue #1902); Angaben wie bei :func:`protokoll_kontext`."""
+    return dokumentvorlagen.als_word(dokumentvorlagen.NIEDERSCHRIFT, protokoll_kontext(protocol, **angaben))
+
+
+def protokoll_kontext(
+    protocol: SessionProtocol, *, internal: bool, permissions: Any = None, kreis: Kreis | None = None
+) -> dict[str, Any]:
+    """
+    Inhalt der Niederschrift für PDF und Word: Was hier fehlt, steht in keiner Fassung.
 
     Args:
         protocol: das Protokoll
@@ -509,16 +547,18 @@ def build_protocol_pdf(protocol: SessionProtocol, *, internal: bool, permissions
                   False = Ö-Fassung (NÖ-Inhalte erscheinen niemals; nichts wird entschlüsselt)
         permissions: Rechte der abrufenden Person; eine nichtöffentliche Vorlage nennt auch die
             interne Fassung nur mit dem NÖ-Recht für Vorlagen (wie Beschlussauszug und Tagesordnung)
+        kreis: wessen vertrauliche TOPs mit Inhalt dastehen (Issue #774); ohne Angabe die der abrufenden Person
+            (``permissions``), ohne beide nur Platzhalter. Die Ablage übergibt ``kreis.ALLE``.
 
     Returns:
-        bytes: PDF-Inhalt
+        dict: Kontext der Vorlage ``session/pdf/protocol.html``
     """
     from apps.session.oparl_publication import UNVEROEFFENTLICHT
     from apps.session.visibility import paper_visible
 
     meeting = protocol.meeting
     tenant = meeting.tenant
-    agenda = agenda_service.grouped_agenda(meeting, include_non_public=internal)
+    agenda = agenda_service.grouped_agenda(meeting, include_non_public=internal, kreis=kreis or kreis_von(permissions))
 
     # NÖ-Texte nur für die interne Fassung entschlüsseln
     def add_votes(item):
@@ -545,7 +585,7 @@ def build_protocol_pdf(protocol: SessionProtocol, *, internal: bool, permissions
                 add_votes(sub)
         return items
 
-    context = {
+    return {
         "tenant": tenant,
         "meeting": meeting,
         "protocol": protocol,
@@ -555,9 +595,9 @@ def build_protocol_pdf(protocol: SessionProtocol, *, internal: bool, permissions
         "agenda_non_public": decorate(agenda["non_public"]) if internal else [],
         "participants": participant_directory(meeting),
         "content_np": (protocol.get_content_decrypted() or "") if internal else "",
-        "corrections": correction_notes(protocol, internal=internal, visible_item_ids=public_item_ids(agenda)),
+        "corrections": correction_notes(
+            protocol, internal=internal, visible_item_ids=public_item_ids(agenda), verdeckt=agenda["verdeckt"]
+        ),
         "generated_at": timezone.localtime(),
         "address_lines": [line for line in (tenant.address or "").splitlines() if line.strip()],
     }
-    html = render_to_string("session/pdf/protocol.html", context)
-    return html_to_pdf(html)

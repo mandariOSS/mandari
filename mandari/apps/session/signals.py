@@ -21,6 +21,8 @@ from apps.session.models import (
     SessionAttendanceDisruption,
     SessionBody,
     SessionConsultation,
+    SessionDocumentTemplate,
+    SessionEntschaedigungsangabe,
     SessionEntschaedigungsprofil,
     SessionEntschaedigungsregel,
     SessionFile,
@@ -48,6 +50,7 @@ from apps.session.services import (
     four_eyes_service,
     joint_meeting_service,
     leitstelle_service,
+    mandatsrechte,
     protocol_lock,
 )
 
@@ -79,6 +82,8 @@ AUDITED_MODELS = [
     SessionEntschaedigungsregel,
     SessionEntschaedigungsprofil,
     SessionFraktionssitzung,
+    # Angaben der Mandatstragenden; ihre Texte nur als „geändert“
+    SessionEntschaedigungsangabe,
 ]
 
 for _model in AUDITED_MODELS:
@@ -92,6 +97,20 @@ for _model in AUDITED_MODELS:
 # verschwindenden Mandanten anlegen (IntegrityError/hängende Fremdschlüssel).
 pre_delete.connect(audit.tenant_pre_delete, sender=SessionTenant, dispatch_uid="session_audit_tenant_pre_delete")
 post_delete.connect(audit.tenant_post_delete, sender=SessionTenant, dispatch_uid="session_audit_tenant_post_delete")
+
+
+# =============================================================================
+# Rechte aus dem Mandat (Issue #761): Beginn und Ende sofort festhalten
+# =============================================================================
+# Nach den Audit-Receivern registriert: person_geaendert nutzt den dort geladenen Altzustand.
+
+post_save.connect(
+    mandatsrechte.besetzung_geaendert, sender=SessionOrganizationMembership, dispatch_uid="session_mandat_besetzung"
+)
+post_delete.connect(
+    mandatsrechte.besetzung_geaendert, sender=SessionOrganizationMembership, dispatch_uid="session_mandat_besetzung_weg"
+)
+post_save.connect(mandatsrechte.person_geaendert, sender=SessionPerson, dispatch_uid="session_mandat_person")
 
 
 def anbindungen_entfernen(sender: Any, instance: SessionTenant, **kwargs: Any) -> None:
@@ -482,6 +501,34 @@ post_delete.connect(
 )
 
 
+def document_template_post_delete(sender: Any, instance: Any, **kwargs: Any) -> None:
+    """Word-Hausvorlage (Issue #1902): Die Datei geht mit ihrer Zeile, auch mit Körperschaft oder Mandant."""
+    if instance.file:
+        name, storage = instance.file.name, instance.file.storage
+        transaction.on_commit(lambda: storage.delete(name))
+
+
+post_delete.connect(
+    document_template_post_delete,
+    sender=SessionDocumentTemplate,
+    dispatch_uid="session_document_template_file_post_delete",
+)
+
+
+def entschaedigungsangabe_post_delete(sender: Any, instance: Any, **kwargs: Any) -> None:
+    """Beleg einer Angabe zur Entschädigung (Issue #152): Die Datei geht mit ihrer Zeile, auch mit Person oder Mandant."""
+    if instance.beleg:
+        name, storage = instance.beleg.name, instance.beleg.storage
+        transaction.on_commit(lambda: storage.delete(name))
+
+
+post_delete.connect(
+    entschaedigungsangabe_post_delete,
+    sender=SessionEntschaedigungsangabe,
+    dispatch_uid="session_entschaedigungsangabe_post_delete",
+)
+
+
 # =============================================================================
 # Fassungen (Issue #226): bei Workflow-Übergängen und Beratungsergebnissen sichern
 # =============================================================================
@@ -583,10 +630,10 @@ def blob_reference_post_delete(sender, instance, **kwargs):
 
 
 def blob_post_delete(sender, instance, **kwargs):
-    """Inhalt gelöscht (Aufräumen oder Mandanten-Löschung): Datei aus dem Speicher entfernen."""
+    """Inhalt gelöscht (Aufräumen oder Mandanten-Löschung): Datei und PDF-Fassung aus dem Speicher entfernen."""
     from apps.session.services import file_version_service
 
-    file_version_service.release_storage_names([instance.file.name] if instance.file else [])
+    file_version_service.release_storage_names([str(datei.name) for datei in (instance.file, instance.pdf) if datei])
 
 
 post_delete.connect(file_storage_post_delete, sender=SessionFile, dispatch_uid="session_file_storage_post_delete")

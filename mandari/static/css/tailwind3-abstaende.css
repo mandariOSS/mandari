@@ -30,18 +30,18 @@
 .divide-amber-100 > :not([hidden]) ~ :not([hidden]) { border-color: var(--color-amber-100); }
 .divide-amber-200 > :not([hidden]) ~ :not([hidden]) { border-color: var(--color-amber-200); }
 .divide-blue-200 > :not([hidden]) ~ :not([hidden]) { border-color: var(--color-blue-200); }
-.divide-gray-100 > :not([hidden]) ~ :not([hidden]) { border-color: var(--color-gray-100); }
-.divide-gray-200 > :not([hidden]) ~ :not([hidden]) { border-color: var(--color-gray-200); }
+.divide-gray-100 > :not([hidden]) ~ :not([hidden]) { border-color: var(--border); }
+.divide-gray-200 > :not([hidden]) ~ :not([hidden]) { border-color: var(--border); }
 .dark\:divide-amber-800:is(.dark *) > :not([hidden]) ~ :not([hidden]) { border-color: var(--color-amber-800); }
 .dark\:divide-amber-800\/50:is(.dark *) > :not([hidden]) ~ :not([hidden]) {
   border-color: color-mix(in oklab, var(--color-amber-800) 50%, transparent);
 }
 .dark\:divide-blue-800:is(.dark *) > :not([hidden]) ~ :not([hidden]) { border-color: var(--color-blue-800); }
-.dark\:divide-gray-700:is(.dark *) > :not([hidden]) ~ :not([hidden]) { border-color: var(--color-gray-700); }
+.dark\:divide-gray-700:is(.dark *) > :not([hidden]) ~ :not([hidden]) { border-color: var(--border); }
 .dark\:divide-gray-700\/50:is(.dark *) > :not([hidden]) ~ :not([hidden]) {
-  border-color: color-mix(in oklab, var(--color-gray-700) 50%, transparent);
+  border-color: var(--border);
 }
-.dark\:divide-gray-800:is(.dark *) > :not([hidden]) ~ :not([hidden]) { border-color: var(--color-gray-800); }
+.dark\:divide-gray-800:is(.dark *) > :not([hidden]) ~ :not([hidden]) { border-color: var(--border); }
 
 @media (min-width: 1280px) {
   .xl\:divide-y-0 > :not([hidden]) ~ :not([hidden]) { border-top-width: 0; border-bottom-width: 0; }

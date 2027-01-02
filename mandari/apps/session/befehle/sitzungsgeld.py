@@ -78,7 +78,7 @@ AUFTRAGGEBER_PROTOKOLL: Final = {
 # =============================================================================
 
 
-@befehl(SATZ_SETZEN, recht=RECHT)
+@befehl(SATZ_SETZEN, recht="sitzungsgeld.saetze_verwalten")
 def satz_setzen(kontext: Kontext) -> HandlerResult:
     """Satz für Gremium und Funktion anlegen oder ändern."""
     inhalt = kontext.inhalt
@@ -95,7 +95,7 @@ def satz_setzen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(satz, betrag=allowance_service.csv_amount(betrag))
 
 
-@befehl(SATZ_LOESCHEN, recht=RECHT)
+@befehl(SATZ_LOESCHEN, recht="sitzungsgeld.saetze_verwalten")
 def satz_loeschen(kontext: Kontext) -> HandlerResult:
     """Satz löschen; danach gilt der Standardsatz des Gremiums."""
     satz = kontext.hole(
@@ -115,7 +115,7 @@ def satz_loeschen(kontext: Kontext) -> HandlerResult:
 # =============================================================================
 
 
-@befehl(AUFTRAGGEBER_SETZEN, recht=RECHT, nur_person=True)
+@befehl(AUFTRAGGEBER_SETZEN, recht="sitzungsgeld.saetze_verwalten", nur_person=True)
 def auftraggeber_setzen(kontext: Kontext) -> HandlerResult:
     """Auftraggeberkonto der Kommune speichern; IBAN mit Prüfziffer, BIC nach ISO 9362."""
     werte = auftraggeber_aus(kontext.inhalt)
@@ -172,13 +172,13 @@ def _auftraggeber_aenderungen(vorher: Mapping[str, Any], nachher: Mapping[str, A
 # =============================================================================
 
 
-@befehl(PAUSCHALE_ANLEGEN, recht=RECHT)
+@befehl(PAUSCHALE_ANLEGEN, recht="sitzungsgeld.saetze_verwalten")
 def pauschale_anlegen(kontext: Kontext) -> HandlerResult:
     """Pauschale im Katalog anlegen (aktiv)."""
     return _pauschale_speichern(kontext, None)
 
 
-@befehl(PAUSCHALE_AENDERN, recht=RECHT)
+@befehl(PAUSCHALE_AENDERN, recht="sitzungsgeld.saetze_verwalten")
 def pauschale_aendern(kontext: Kontext) -> HandlerResult:
     """
     Pauschale ändern; ``is_active: false`` deaktiviert sie (nicht mehr abgerechnet). Bereits erzeugte Posten behalten
@@ -190,7 +190,7 @@ def pauschale_aendern(kontext: Kontext) -> HandlerResult:
     return _pauschale_speichern(kontext, pauschale)
 
 
-@befehl(PAUSCHALE_LOESCHEN, recht=RECHT)
+@befehl(PAUSCHALE_LOESCHEN, recht="sitzungsgeld.saetze_verwalten")
 def pauschale_loeschen(kontext: Kontext) -> HandlerResult:
     """Pauschale löschen, nur solange nichts abgerechnet ist (sonst 409: deaktivieren)."""
     pauschale = kontext.hole(

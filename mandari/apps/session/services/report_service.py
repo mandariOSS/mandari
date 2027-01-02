@@ -23,6 +23,7 @@ from ..models import (
     SessionMeeting,
     SessionPaper,
 )
+from ..visibility import meeting_q
 
 # Als „anwesend" zählen auch Verspätete und vorzeitig Gegangene
 PRESENT_STATUSES = ("present", "joined_late", "left_early")
@@ -30,18 +31,17 @@ PRESENT_STATUSES = ("present", "joined_late", "left_early")
 DECIDED_RESULTS = ("approved", "rejected", "noted")
 
 
-def _meetings(tenant, year, organization=None, *, include_non_public):
-    qs = SessionMeeting.objects.filter(tenant=tenant, start__year=year, cancelled=False)
+def _meetings(tenant, year, organization=None, *, permissions):
+    """Sitzungen des Jahres, die die Person sehen darf (Zugriff bzw. Rechte wie in :mod:`apps.session.visibility`)."""
+    qs = SessionMeeting.objects.filter(meeting_q(permissions), tenant=tenant, start__year=year, cancelled=False)
     if organization is not None:
         qs = qs.filter(organization=organization)
-    if not include_non_public:
-        qs = qs.filter(is_public=True)
     return qs
 
 
-def attendance_stats(tenant, year, organization=None, *, include_non_public):
+def attendance_stats(tenant, year, organization=None, *, permissions):
     """Anwesenheit je Person: eingeladen, anwesend, entschuldigt, Quote."""
-    meetings = _meetings(tenant, year, organization, include_non_public=include_non_public)
+    meetings = _meetings(tenant, year, organization, permissions=permissions)
     rows = (
         SessionAttendance.objects.filter(meeting__in=meetings)
         .values("person_id", "person__given_name", "person__family_name")
@@ -71,9 +71,9 @@ def attendance_stats(tenant, year, organization=None, *, include_non_public):
     return result
 
 
-def meeting_stats(tenant, year, *, include_non_public):
+def meeting_stats(tenant, year, *, permissions):
     """Sitzungsstatistik je Gremium: Sitzungen, TOPs, Beschlüsse, Ø-Dauer."""
-    meetings = _meetings(tenant, year, include_non_public=include_non_public).select_related("organization")
+    meetings = _meetings(tenant, year, permissions=permissions).select_related("organization")
     per_org: dict = {}
     for meeting in meetings:
         entry = per_org.setdefault(

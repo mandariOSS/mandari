@@ -29,6 +29,8 @@ from django.utils import timezone
 
 from apps.common.feldverschluesselung import sortiert
 
+from . import mandatsrechte
+
 logger = logging.getLogger(__name__)
 
 # Defaults (Jahre); 0 = deaktiviert. Orientierung: gängige kommunale
@@ -101,6 +103,23 @@ def _anonymize_person(person) -> list[str]:
     if person.contact_publish or person.contact_consent_date or person.contact_consent_evidence:
         plain.update(contact_publish=False, contact_consent_date=None, contact_consent_evidence="")
         cleared.append("Einwilligung zur Veröffentlichung")
+    # Mandatskonto (Issue #1899): Verknüpfung lösen, Einladungen (mit Adresse) löschen; das Konto selbst bleibt
+    einladungen = person.mandate_invitations.all()
+    if person.account_id is not None or einladungen.exists():
+        plain.update(account=None, account_linked_at=None)
+        einladungen.delete()
+        cleared.append("Verknüpfung mit dem Konto")
+    # Zugewiesene Einsicht (Issue #761): Der Nachweis der Verpflichtung ist freier Text; Gremien und Zeitraum stehen im
+    # Prüfprotokoll
+    einsichten = person.mandate_accesses.all()
+    if einsichten.exists():
+        einsichten.delete()
+        cleared.append("Zugewiesene Einsicht")
+    # Eingereichte Angaben zur Entschädigung (Issue #152) mit ihren Belegen; die daraus entstandenen Posten bleiben
+    angaben = person.entschaedigungsangaben.all()
+    if angaben.exists():
+        angaben.delete()
+        cleared.append("Eingereichte Angaben zur Entschädigung")
     encrypted = False
     if person.get_phone_decrypted():
         person.set_phone_encrypted("")
@@ -125,6 +144,10 @@ def _anonymize_person(person) -> list[str]:
         type(person).objects.filter(pk=person.pk).update(**plain, updated_at=timezone.now())
         for name, value in plain.items():
             setattr(person, name, value)
+        if "account" in plain:
+            # ``update()`` löst kein Signal aus: Ende der Rechte aus dem Mandat hier festhalten (Issue #761)
+            mandatsrechte.abgleichen(person.pk)
+            person.mandate_grants.update(account=None)
     if encrypted:
         person.save()
 
@@ -297,6 +320,10 @@ def run_privacy_purge(
                     or person.get_address_decrypted()
                     or person.get_bank_iban_decrypted()
                     or person.get_bank_account_holder_decrypted()
+                    or person.account_id is not None
+                    or person.mandate_invitations.exists()
+                    or person.mandate_accesses.exists()
+                    or person.entschaedigungsangaben.exists()
                 )
                 if has_data:
                     stats["persons_anonymized"] += 1
@@ -522,7 +549,23 @@ def subject_access_export(tenant, person, *, include_bank=False, permissions=Non
             "mandatsende": person.end_date.isoformat() if person.end_date else None,
             "zustellweg_ladungen": person.get_delivery_channel_display(),
         },
+        # Mandatskonto (Issue #1899): verknüpftes Konto und Einladungen dazu
+        "mandatskonto": {
+            "konto": person.account.email if person.account is not None else None,
+            "verknuepft_am": person.account_linked_at.isoformat() if person.account_linked_at else None,
+            "einladungen": [
+                {
+                    "adresse": einladung.email,
+                    "gesendet_am": einladung.sent_at.isoformat(),
+                    "gueltig_bis": einladung.expires_at.isoformat(),
+                    "angenommen_am": einladung.accepted_at.isoformat() if einladung.accepted_at else None,
+                }
+                for einladung in person.mandate_invitations.order_by("created_at")
+            ],
+        },
     }
+
+    data["mandatsrechte"] = mandatsrechte.auskunft(person)
 
     if include_bank:
         data["bankdaten"] = {
@@ -616,6 +659,20 @@ def subject_access_export(tenant, person, *, include_bank=False, permissions=Non
         )
     ]
     data["entschaedigungsprofil"] = _entschaedigungsprofil(person, include_bank=include_bank)
+    data["entschaedigungsangaben"] = [
+        {
+            "eingereicht_am": angabe.created_at.isoformat(),
+            "datum": angabe.datum.isoformat(),
+            "art": angabe.get_art_display(),
+            "menge": str(angabe.menge) if angabe.menge is not None else None,
+            "betrag": str(angabe.betrag) if angabe.betrag is not None else None,
+            "beschreibung": angabe.beschreibung,
+            "beleg": angabe.beleg_name if angabe.beleg else None,
+            "status": angabe.get_status_display(),
+            "begruendung": angabe.begruendung,
+        }
+        for angabe in person.entschaedigungsangaben.order_by("created_at")
+    ]
     data["fraktionssitzungen"] = [
         {
             "fraktion": teilnahme.sitzung.fraktion.name,

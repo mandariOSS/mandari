@@ -1,19 +1,16 @@
 {% extends "work/base_work.html" %}
 {% load static %}
 {% comment %}
-Neuer Antragseditor (Teil von #856, Svens Wahl E1+E2 vom 05.10.2026): eine Kopfzeile mit Titel, Stand, Speicheranzeige,
+Antragseditor (Teil von #856, Svens Wahl E1+E2 vom 05.10.2026): eine Kopfzeile mit Titel, Stand, Speicheranzeige,
 Menü Datei … Ablauf und Ablaufleiste; eine Werkzeugleiste; Gliederung links, Text über die Breite, Kommentare am Rand
-neben ihrer Stelle. Nur bei eingeschaltetem neuen Erscheinungsbild (Organization.work_new_design); der bisherige
-Editor (editor.html) bleibt unverändert und ist über „Ansicht → Bisherige Ansicht“ (?ansicht=bisher) erreichbar.
-Dieselbe Alpine-Komponente documentEditor, dieselben Daten und Endpunkte wie bisher.
+neben ihrer Stelle. Alpine-Komponente documentEditor (frontend/alpine/document-editor.ts).
 {% endcomment %}
 
 {% block page_title %}{{ motion.title }}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_extra_head %}
 {% load django_vite %}{% vite_asset 'frontend/editor/index.ts' %}
-{% include "work/motions/partials/_editor_styles.html" %}
+<link rel="stylesheet" href="{% static 'css/work-editor.css' %}">
 {# Schriften und Satz der Seitenansicht: dieselben Dateien wie im PDF (Issue #1584) #}
 <link rel="stylesheet" href="{% static 'vendor/schriften/schriften.css' %}">
 <link rel="stylesheet" href="{% static 'css/dokument-satz.css' %}">
@@ -28,7 +25,7 @@ Suche und Dunkelmodus selbst mit (partials/neu/_kopf.html).{% endcomment %}
 {% block work_content %}
 {{ editor_config|json_script:"document-editor-config" }}
 {% if ablauf.aktion == "abstimmung" %}{{ abstimmung_vorauswahl|json_script:"editor-abstimmung-vorauswahl" }}{{ abstimmung_ohne_zugang|json_script:"editor-abstimmung-ohne-zugang" }}{% endif %}
-<div class="editor-wrapper ke-editor" x-data="documentEditor" data-ansicht="neu"
+<div class="editor-wrapper ke-editor" x-data="documentEditor"
      @click="menueKlick($event)" @click.outside="menueSchliessen()" @keydown="menueTaste($event)"
      :class="{ 'ke-seiten': seitenansicht, 'ke-mit-panel': panel !== '', 'ke-ohne-gliederung': !gliederungAn || !gliederung.length, 'ke-menue-offen': menue !== '' }">
     {% comment %}Echtzeit (Issue #1821): Kommentare, Freigaben und Status anderer laden nach

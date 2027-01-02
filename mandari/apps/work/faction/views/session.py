@@ -2,7 +2,7 @@
 """
 Sitzungsansicht der laufenden Fraktionssitzung (Issue #874).
 
-Seite (über :class:`FactionMeetingDetailView`, wenn der Schalter der Organisation an ist), TOP-Wechsel und
+Seite (über :class:`FactionMeetingDetailView`), TOP-Wechsel und
 Unterlagen als HTMX-Teile sowie ein Aktions-Endpunkt für Notizen, Beschluss, Aufgaben, Unterlagen,
 Anwesenheit und neue TOPs (Issue #1166). Fachlogik und Datenzugriffe in :mod:`apps.work.faction.sitzung`; jede
 Änderung ist ein Befehl (:mod:`apps.work.befehle.laufende_sitzung` und die Befehle der Tagesordnung, Issue #1590).
@@ -29,19 +29,20 @@ from apps.common.uploads import is_embeddable
 from apps.work.befehle import ausfuehren, formulare, laufende_sitzung
 from apps.work.befehle import fraktionssitzungen as befehle_sitzungen
 from apps.work.befehle import tagesordnung as befehle_tagesordnung
-from apps.work.rahmen import neues_design
 from apps.work.sanitize import safe_editor_html
 from hub.commands import Ergebnis
 from hub.commands.problems import VALIDATION_KIND
 from hub.ris import selectors as ris
 
-from .. import sitzung, zuruecknehmen
+from .. import agenda, deletion, sitzung, zuruecknehmen
 from ..models import FactionAgendaItem, FactionDecision, FactionMeeting
 from ..quorum import quorum_der_sitzung
 from ..regeln import ABSTIMMUNGEN_AUS
 from ..sitzungsarten import darf_sehen
 from ..visibility import can_view_internal, is_item_internal
-from ._helpers import offene_vorschlaege
+from ._helpers import _can_import_internal
+from .panel import darf_im_panel_bearbeiten
+from .vorbereiten import _detail_config
 
 if TYPE_CHECKING:
     from apps.tenants.models import Membership, Organization
@@ -142,6 +143,12 @@ def _rechte(membership: Any, meeting: FactionMeeting) -> dict[str, bool]:
         "noe_neu": can_view_internal(membership) and meeting.nichtoeffentlich_erlaubt,
         "abstimmungen": meeting.abstimmungen_erlaubt,
         "abstimmen": meeting.abstimmungen_erlaubt and sitzung.darf_protokollieren(membership, meeting),
+        # Bearbeiten wie vor der Sitzung (Issue #1773): Sitzung ändern und absagen, Panel des TOPs, löschen, Historie
+        "verwalten": agenda.editable_by(meeting, membership),
+        "top_bearbeiten": darf_im_panel_bearbeiten(meeting, membership),
+        "loeschen": deletion.can_delete(membership),
+        "historie": membership.has_permission("faction.view_audit"),
+        "unterlage_einlesen": _can_import_internal(membership, meeting),
     }
 
 
@@ -159,7 +166,7 @@ def _basis(view: Any, meeting: FactionMeeting) -> dict[str, Any]:
         # Offene Vorschläge unter der Tagesordnung (Issue #1287); die Abfrage läuft erst, wenn die Vorlage sie zeigt
         "can_approve_proposals": view.membership.has_permission("agenda.approve"),
         "can_view_internal": can_view_internal(view.membership),
-        "pending_proposals": offene_vorschlaege(meeting, intern=can_view_internal(view.membership)),
+        "pending_proposals": agenda.offene_vorschlaege(meeting, intern=can_view_internal(view.membership)),
     }
 
 
@@ -192,6 +199,7 @@ def seiten_kontext(view: Any, meeting: FactionMeeting, top_id: Any = None) -> di
     zeile = sitzung.aktueller_top(ordnung, top_id)
     kontext = _basis(view, meeting)
     kontext |= _kopf_kontext(meeting, ordnung, kontext["quorum"], kontext["rechte"])
+    kontext["detail_config"] = _detail_config(meeting)
     if zeile is not None:
         kontext |= top_kontext(view, meeting, zeile.item, ordnung=ordnung)
     return kontext
@@ -226,6 +234,7 @@ def top_kontext(
         "verlauf": sitzung.beratungsverlauf(item, meeting.organization)
         if sitzung.darf_beratungsverlauf_sehen(membership)
         else [],
+        "stand": sitzung.stand_der_vorlage(item),
         "herkunft": sitzung.herkunft(item, membership),
         "beschreibung": cast(Any, item).get_description_decrypted() or "",
         "notizen_html": safe_editor_html(notizen),
@@ -309,7 +318,7 @@ def unterlage_kontext(unterlage: sitzung.Unterlage, membership: Any, request: An
 def _sitzung_oder_404(view: Any, meeting_id: Any) -> FactionMeeting:
     meeting = sitzung.sitzung_laden(view.organization, meeting_id)
     # Sitzungsarten (Issue #1239): unsichtbare Sitzungen wie unbekannte
-    if meeting is None or not neues_design(meeting.organization) or not darf_sehen(view.membership, meeting):
+    if meeting is None or not darf_sehen(view.membership, meeting):
         raise Http404
     return meeting
 
@@ -368,7 +377,7 @@ class FactionSessionPartView(_SitzungsView):
         teil = kwargs["teil"]
         if teil not in ("anwesenheit", "tagesordnung"):
             raise Http404
-        if not sitzung.zeigt_sitzungsansicht(meeting, None):
+        if not sitzung.laeuft(meeting):
             return HttpResponse(status=204, headers={"HX-Trigger": VERALTET})
         kontext = _basis(self, meeting)
         ordnung = sitzung.tagesordnung(meeting, self.mitglied)
@@ -453,6 +462,7 @@ class FactionSessionActionView(_SitzungsView):
             "notizen": self._notizen,
             "beschluss": self._beschluss,
             "beschluss_aendern": self._beschluss_aendern,
+            "beschluss_entfernen": self._beschluss_entfernen,
             "aufgaben": self._aufgaben,
             "aufgabe_erledigt": self._aufgabe_erledigt,
             "datei": self._datei,
@@ -532,7 +542,7 @@ class FactionSessionActionView(_SitzungsView):
             return HttpResponse("Ungültige Stimmzahlen.", status=400)
         inhalt = self._am_top(meeting, item) | stimmen
         inhalt |= {"result": _wert(request, "result") or "accepted", "decision_text": _wert(request, "decision_text")}
-        # Ohne Anmerkungen: vorhandene aus der bisherigen Ansicht bleiben
+        # Ohne Anmerkungen: vorhandene (aus dem Panel des TOPs) bleiben
         ergebnis = ausfuehren(request, befehle_tagesordnung.ABSTIMMUNG_ERFASSEN, inhalt)
         if not ergebnis.ok:
             return _abgelehnt(ergebnis, {"result": UNGUELTIG})
@@ -548,6 +558,16 @@ class FactionSessionActionView(_SitzungsView):
         if not meeting.abstimmungen_erlaubt:
             return HttpResponse(ABSTIMMUNGEN_AUS, status=400)
         return self._render(request, UNTEN, self._top_basis(meeting, item) | {"aendern": True})
+
+    def _beschluss_entfernen(self, request: HttpRequest, meeting: FactionMeeting) -> HttpResponse:
+        """Erfasste Abstimmung wieder entfernen, etwa wenn sie am falschen TOP steht (Issue #1773)."""
+        item = self._top(request, meeting)
+        ergebnis = ausfuehren(request, befehle_tagesordnung.ABSTIMMUNG_ENTFERNEN, {"item": str(item.pk)})
+        if not ergebnis.ok:
+            return _abgelehnt(ergebnis)
+        # Neu laden: Die entfernte Abstimmung hängt noch am geladenen TOP
+        kontext = self._top_basis(meeting, _top_oder_404(self, meeting, item.pk)) | {"oob_zeile": True}
+        return _mit_meldung(self._render(request, UNTEN, kontext), "Abstimmung entfernt")
 
     # -- Aufgaben ----------------------------------------------------------
 

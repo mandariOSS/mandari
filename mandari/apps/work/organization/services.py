@@ -41,6 +41,7 @@ from apps.tenants.models import (
     Role,
     UserInvitation,
 )
+from apps.work.durchlauf import SCHALTER as DURCHLAUF_SCHALTER
 
 from . import audit, emails, selectors
 from . import ereignisse as mitglieder_ereignisse
@@ -1030,7 +1031,7 @@ def apply_committee_suggestions(organization: Organization, member: Membership) 
     bodies = selectors.organization_bodies(organization)
     if not bodies.exists() or not member.oparl_person:
         raise ServiceError("Keine RIS-Person verknüpft oder keine Kommune zugeordnet.")
-    suggested = selectors.suggested_committees(member.oparl_person, bodies, timezone.now().date())
+    suggested = selectors.suggested_committees(member.oparl_person, bodies, timezone.localdate())
     member.oparl_committees.set(suggested)
     return len(suggested)
 
@@ -1504,7 +1505,8 @@ def save_email_settings(organization: Organization, data: EmailSettingsInput) ->
     E-Mail-Einstellungen speichern. Passwort nur überschreiben, wenn ein neues eingegeben wurde —
     Ablage ausschließlich über den verschlüsselnden Accessor. Ändern sich Server, Port oder Benutzer
     ohne neues Passwort, verfällt das gespeicherte: Zugangsdaten gehen nur an den Server, für den
-    sie eingegeben wurden. Server in internen Netzen und andere als Mail-Ports sind nicht möglich.
+    sie eingegeben wurden. Server in internen Netzen, andere als Mail-Ports und der Versand ohne TLS sind nicht
+    möglich: Ohne TLS gingen Zugangsdaten und Inhalte im Klartext durchs Netz (Issue #1950).
     Liefert ``True``, wenn eigenes SMTP aktiv ist, aber kein Server hinterlegt wurde (Hinweis für die Oberfläche).
     """
     from apps.common.org_email import SMTP_PORTS, OrgMailError, check_smtp_server
@@ -1519,6 +1521,8 @@ def save_email_settings(organization: Organization, data: EmailSettingsInput) ->
         port = int(data.smtp_port_raw or 587)
     except (TypeError, ValueError):
         port = 587
+    if data.smtp_host and not data.smtp_use_tls:
+        raise ServiceError("Bitte TLS einschalten: Ohne TLS gingen Passwort und E-Mails unverschlüsselt durchs Netz.")
     try:
         check_smtp_server(data.smtp_host, port)
     except OrgMailError as exc:
@@ -1754,15 +1758,23 @@ def save_registration_settings(
     )
 
 
-def update_two_factor_requirement(organization: Organization, *, required: bool) -> None:
-    """Zwei-Faktor-Pflicht für alle Mitglieder ein- oder ausschalten.
+def update_sign_in_security(organization: Organization, *, required: bool, idle_minutes: int | None = None) -> None:
+    """Zwei-Faktor-Pflicht für alle Mitglieder ein- oder ausschalten und Leerlauf-Grenze der Verwaltung setzen.
 
     Die Administration, Mitglieder mit Verwaltungsrechten (Mitglieder, Rollen, Einstellungen, API-Zugänge) und
     Rollen mit „2FA erforderlich" sind unabhängig davon immer verpflichtet (apps/accounts/two_factor_policy.py).
+    ``idle_minutes``: So lange ohne Eingabe bleiben Mitglieder mit Verwaltungsrechten angemeldet
+    (apps/accounts/leerlauf.py); ``None`` lässt die Einstellung stehen.
     """
+    fields = []
     if organization.require_2fa != required:
         organization.require_2fa = required
-        _save_organization(organization, update_fields=["require_2fa"])
+        fields.append("require_2fa")
+    if idle_minutes is not None and organization.admin_idle_minutes != idle_minutes:
+        organization.admin_idle_minutes = idle_minutes
+        fields.append("admin_idle_minutes")
+    if fields:
+        _save_organization(organization, update_fields=fields)
 
 
 def update_party_search(organization: Organization, *, listed: bool) -> None:
@@ -1967,6 +1979,8 @@ def notification_preferences_from_form(form: Mapping[str, str]) -> dict[str, Any
     """
     from apps.work.notifications.models import CONFIGURABLE_TYPES
 
+    if form.get("fassung") == "2":
+        return _notification_preferences_from_matrix(form)
     angaben: dict[str, Any] = {
         "email_enabled": form.get("email_enabled") == "on",
         "email_digest": form.get("email_digest", "instant"),
@@ -1985,14 +1999,51 @@ def notification_preferences_from_form(form: Mapping[str, str]) -> dict[str, Any
     return angaben
 
 
+def _notification_preferences_from_matrix(form: Mapping[str, str]) -> dict[str, Any]:
+    """
+    Dasselbe für die Seite der Einstellungen (Issue #1987): E-Mail als eine Auswahl (``email_digest``, „never“
+    schaltet sie aus und behält die Häufigkeit) und je Art die Wege „In mandari“, E-Mail und Push.
+
+    Gesperrte Kästchen schickt der Browser nicht mit. Was gerade nicht wählbar ist, behält deshalb seinen Stand: E-Mail
+    und Push einer Art ohne „In mandari“, alle E-Mail-Kästchen bei ausgeschalteten E-Mails, Push ohne Angebot
+    (``mit_push``) oder solange es ganz ausgeschaltet ist (``push_enabled``).
+    """
+    from apps.work.notifications.models import CONFIGURABLE_TYPES, EIGENER_MAILWEG
+
+    angaben: dict[str, Any] = {"quiet_hours_enabled": form.get("quiet_hours_enabled") == "on", "types": {}}
+    wahl = form.get("email_digest", "")
+    if wahl:
+        angaben["email_enabled"] = wahl != "never"
+        if wahl != "never":
+            angaben["email_digest"] = wahl
+    # Nur einschalten: Steht das Kästchen nicht auf der Seite, ist Push an
+    push_einschalten = form.get("push_enabled") == "on"
+    if push_einschalten:
+        angaben["push_enabled"] = True
+    mit_push = form.get("mit_push") == "1" or push_einschalten
+    for feld in ("quiet_hours_start", "quiet_hours_end"):
+        if form.get(feld):
+            angaben[feld] = form[feld]
+    for ntype in CONFIGURABLE_TYPES:
+        wege = {"in_app": form.get(f"type_{ntype}_in_app") == "on"}
+        if (wege["in_app"] or ntype in EIGENER_MAILWEG) and wahl != "never":
+            wege["email"] = form.get(f"type_{ntype}_email") == "on"
+        if wege["in_app"] and mit_push:
+            wege["push"] = form.get(f"type_{ntype}_push") == "on"
+        angaben["types"][ntype] = wege
+    return angaben
+
+
 def update_notification_preferences(membership: Membership, **angaben: Any) -> NotificationPreference:
     """
     Kanal-, Ruhezeit- und Typ-Einstellungen übernehmen; nur die genannten Angaben ändern sich. Beginn und Ende der
-    Ruhezeit gelten nur bei eingeschalteter Ruhezeit. ``types`` nennt je Art ``in_app`` und ``email``; Arten, die es
-    nicht nennt, behalten ihren Stand (Issue #423).
+    Ruhezeit gelten nur bei eingeschalteter Ruhezeit. ``types`` nennt je Art ``in_app``, ``email`` und ``push``; Arten
+    und Wege, die es nicht nennt, behalten ihren Stand (Issue #423).
     """
+    from apps.work.notifications.models import KANAELE
+
     prefs = ensure_notification_preferences(membership)
-    for feld in ("email_enabled", "email_digest", "quiet_hours_enabled"):
+    for feld in ("email_enabled", "email_digest", "push_enabled", "quiet_hours_enabled"):
         if feld in angaben:
             setattr(prefs, feld, angaben[feld])
     if prefs.quiet_hours_enabled:
@@ -2003,10 +2054,14 @@ def update_notification_preferences(membership: Membership, **angaben: Any) -> N
     for ntype, kanaele in dict(angaben.get("types") or {}).items():
         bisher = type_settings.get(ntype)
         neu = dict(bisher) if isinstance(bisher, dict) else {}
-        neu.update({kanal: bool(wert) for kanal, wert in dict(kanaele).items() if kanal in ("in_app", "email")})
+        neu.update({kanal: bool(wert) for kanal, wert in dict(kanaele).items() if kanal in KANAELE})
         type_settings[ntype] = neu
     prefs.type_settings = type_settings
     prefs.save()
+    # Schon Vorgemerktes folgt der neuen Einstellung (Issue #1987)
+    from apps.work.notifications.zustellung import neu_planen
+
+    neu_planen(membership)
     return prefs
 
 
@@ -2286,7 +2341,7 @@ def update_general_settings(
 ) -> None:
     """
     Name, Beschreibung, Farben und Logo (JPG/PNG/WebP, max. 5 MB) speichern. Leere oder ungültige Farben lassen die
-    bisherige stehen (die Zweitfarbe ist seit Issue #1230 in Work bearbeitbar, die bisherige Vorlage schickt sie nicht).
+    bisherige stehen (die Zweitfarbe ist seit Issue #1230 in Work bearbeitbar).
     """
     if not name:
         raise ServiceError("Der Name darf nicht leer sein.")
@@ -2348,6 +2403,8 @@ FACTION_SETTINGS_SWITCHES = (
     "auto_lock_protocol_on_complete",
     "require_protocol_approval",
 )
+#: Vorlagen aus dem RIS vorschlagen und durch die Gremien weiterführen (Issues #1826, #1839): Standard an, für alle Arten
+FACTION_RIS_SWITCHES = ("ris_proposals", *DURCHLAUF_SCHALTER)
 #: Felder, die die Einstellungsseite einzeln speichert (Issue #1071, sofort speichern); ``publish_protocols`` nur mit
 #: ``protocols.publish``
 FACTION_SETTINGS_FIELDS = frozenset(
@@ -2367,6 +2424,7 @@ FACTION_SETTINGS_FIELDS = frozenset(
         "first_agenda_title_no_previous",
         "first_agenda_description",
         "publish_protocols",
+        *FACTION_RIS_SWITCHES,
     }
 )
 
@@ -2411,12 +2469,18 @@ def _apply_faction_settings(
 
     settings = organization.settings or {}
     faction_settings = settings.get("faction", {})
-    # Erinnerung an die Sitzung (Issue #1071): Das Formular als Ganzes (ohne JavaScript, bisherige Vorlage) enthält sie
-    # nur in der neuen Vorlage; fehlt das Stundenfeld, bleibt sie, wie sie ist.
+    # Erinnerung an die Sitzung (Issue #1071): Fehlt das Stundenfeld im Formular, bleibt sie, wie
+    # sie ist.
     meeting_reminder_in_form = wanted is not None or "meeting_reminder_hours" in form
     _apply_faction_fields(
         faction_settings, form, want, strict, before=faction_settings, meeting_reminder_in_form=meeting_reminder_in_form
     )
+
+    # Vorlagen aus dem RIS (Issues #1826, #1839): Standard an, gilt für die ganze Organisation. Ein Formular ohne das Feld
+    # (Schnittstelle, Stand vor 0.16) ändert es nicht.
+    for schalter in FACTION_RIS_SWITCHES:
+        if (wanted is not None and schalter in wanted) or (wanted is None and schalter in form):
+            faction_settings[schalter] = form.get(schalter) == "on"
 
     settings["faction"] = faction_settings
     organization.settings = settings
@@ -2565,8 +2629,8 @@ def _protokollkette_ordnen(organization: Organization, meeting_type: FactionMeet
 
 
 #: Felder, die eine Sitzungsart übersteuern kann (Issue #1240): alle der Einstellungsseite außer den öffentlichen
-#: Protokollen, die für die ganze Organisation gelten
-MEETING_TYPE_SETTINGS_FIELDS = FACTION_SETTINGS_FIELDS - {"publish_protocols"}
+#: Protokollen und den Vorschlägen aus dem RIS, die für die ganze Organisation gelten
+MEETING_TYPE_SETTINGS_FIELDS = FACTION_SETTINGS_FIELDS - {"publish_protocols", *FACTION_RIS_SWITCHES}
 
 
 def save_meeting_type_settings(

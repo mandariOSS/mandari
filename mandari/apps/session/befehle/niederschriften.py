@@ -35,7 +35,7 @@ from hub.commands import CommandError, HandlerResult
 from .. import hub_events
 from ..ablage import uebergabe
 from ..models import SessionMeeting, SessionProtocol, SessionProtocolCorrection
-from ..rechte.pruefung import als_zugriff
+from ..rechte.pruefung import Zugriff, als_zugriff
 from ..services import (
     four_eyes_service,
     participation_service,
@@ -125,14 +125,14 @@ def _niederschrift(sitzung: SessionMeeting) -> SessionProtocol:
 # =============================================================================
 
 
-@befehl(ANLEGEN, recht=ANLEGEN_RECHT)
+@befehl(ANLEGEN, recht=ANLEGEN_RECHT, im_bereich=True)
 def anlegen(kontext: Kontext) -> HandlerResult:
     """Niederschrift anlegen; eine vorhandene bleibt unverändert."""
     protokoll, neu = protocol_service.get_or_create_protocol(_sitzung(kontext), created_by=kontext.session_user)
     return kontext.quittung(protokoll, angelegt=neu)
 
 
-@befehl(BEARBEITEN, recht=BEARBEITEN_RECHT)
+@befehl(BEARBEITEN, recht=BEARBEITEN_RECHT, im_bereich=True)
 def bearbeiten(kontext: Kontext) -> HandlerResult:
     """
     Allgemeiner Teil, Unterschriften und TOPs in einer Transaktion unter der Sperre von Sitzung und Niederschrift.
@@ -144,9 +144,15 @@ def bearbeiten(kontext: Kontext) -> HandlerResult:
     inhalt = kontext.inhalt
     sitzung = _sitzung(kontext)
     # Nichtöffentliche Teile nur, wer sie an dieser Sitzung sehen darf (zentrale Prüfung, #773)
-    noe = als_zugriff(kontext.rechte).sieht_noe_niederschrift(sitzung)
-    if not noe and ("content_np" in inhalt or any("protocol_note_np" in top for top in inhalt.get("items", ()))):
-        raise CommandError.of(403, "keine-berechtigung", NOE_OHNE_RECHT)
+    zugriff = als_zugriff(kontext.rechte)
+    if not zugriff.sieht_noe_niederschrift(sitzung):
+        # Vertraulicher TOP: Den nichtöffentlichen Protokolltext schreibt, wer im benannten Kreis steht (#774)
+        benannt = {
+            str(top.pk) for top in sitzung.agenda_items.filter(is_confidential=True) if zugriff.sieht_noe_top(top)
+        }
+        texte = (_kennung(top["agenda_item"]) for top in inhalt.get("items", ()) if "protocol_note_np" in top)
+        if "content_np" in inhalt or any(kennung not in benannt for kennung in texte):
+            raise CommandError.of(403, "keine-berechtigung", NOE_OHNE_RECHT)
     protokoll = _niederschrift(sitzung)
     meldungen: list[dict[str, str]] = []
     # Drehscheibe (Issue #535): Ergebnisse, Summen und Beschlusstexte der TOPs
@@ -166,7 +172,7 @@ def bearbeiten(kontext: Kontext) -> HandlerResult:
             protokoll.save(update_fields=[*felder, "updated_at"])
         tracked.agenda(sitzung)
         gespeichert = _tops_speichern(
-            sitzung, inhalt.get("items", ()), noe=noe, meldungen=meldungen, von=kontext.session_user
+            sitzung, inhalt.get("items", ()), zugriff=zugriff, meldungen=meldungen, von=kontext.session_user
         )
     # TOPs, die es in der Sitzung nicht (mehr) gibt oder die die Person nicht sehen darf: die übrigen Änderungen gelten,
     # die Quittung nennt sie (ohne zu unterscheiden, warum)
@@ -180,15 +186,17 @@ def _kennung(wert: Any) -> str:
 
 
 def _tops_speichern(
-    sitzung: SessionMeeting, eintraege: Any, *, noe: bool, meldungen: list[dict[str, str]], von: Any
+    sitzung: SessionMeeting, eintraege: Any, *, zugriff: Zugriff, meldungen: list[dict[str, str]], von: Any
 ) -> set[str]:
     """Protokolltexte und Beschlussergebnisse je TOP (unter der Sperre der Sitzung); Ergebnis: gespeicherte TOPs."""
     je_top = {_kennung(eintrag["agenda_item"]): eintrag for eintrag in eintraege}
     if not je_top:
         return set()
-    items = list(sitzung.agenda_items.filter(pk__in=list(je_top)))
-    if not noe:
-        items = [item for item in items if item.is_public]
+    items = [
+        item
+        for item in sitzung.agenda_items.select_related("meeting", "parent").filter(pk__in=list(je_top))
+        if item.is_public or zugriff.sieht_noe_top(item)
+    ]
     # Stimmrecht (Issue #318): Stimmenzahlen gegen die stimmberechtigten Anwesenden prüfen
     assessed = voting_service.eligibility(sitzung)
     for item in items:
@@ -231,7 +239,7 @@ def _tops_speichern(
                 for field, value in counts.items():
                     setattr(item, field, value)
         _ergebnisregel(item, stored, meldungen)
-        if noe and "protocol_note_np" in werte:
+        if "protocol_note_np" in werte and zugriff.sieht_noe_top(item):
             cast(Any, item).set_protocol_note_encrypted(werte["protocol_note_np"])
         item.save(update_fields=ITEM_FIELDS)
         if item.vote_result != stored["vote_result"]:
@@ -297,32 +305,32 @@ def _schritt(kontext: Kontext, action: str, daten: Mapping[str, Any]) -> Handler
     )
 
 
-@befehl(ZUR_PRUEFUNG, recht=BEARBEITEN_RECHT)
+@befehl(ZUR_PRUEFUNG, recht=BEARBEITEN_RECHT, im_bereich=True)
 def zur_pruefung(kontext: Kontext) -> HandlerResult:
     """Entwurf zur Prüfung geben."""
     return _schritt(kontext, "submit", {})
 
 
-@befehl(ZURUECKWEISEN, recht=GENEHMIGEN_RECHT)
+@befehl(ZURUECKWEISEN, recht=GENEHMIGEN_RECHT, im_bereich=True)
 def zurueckweisen(kontext: Kontext) -> HandlerResult:
     """Prüfung zurück in den Entwurf, mit Anmerkung im Prüfprotokoll."""
     return _schritt(kontext, "reject", {"comment": kontext.inhalt.get("comment", "")})
 
 
-@befehl(GENEHMIGEN, recht=GENEHMIGEN_RECHT)
+@befehl(GENEHMIGEN, recht=GENEHMIGEN_RECHT, im_bereich=True)
 def genehmigen(kontext: Kontext) -> HandlerResult:
     """Niederschrift genehmigen, mit Genehmigungsvermerk und TOP bzw. Folgesitzung."""
     daten = {name: kontext.inhalt.get(name, "") for name in ("approval_item", "approval_meeting", "approval_note")}
     return _schritt(kontext, "approve", daten)
 
 
-@befehl(VEROEFFENTLICHEN, recht=GENEHMIGEN_RECHT)
+@befehl(VEROEFFENTLICHEN, recht="niederschrift.veroeffentlichen", im_bereich=True)
 def veroeffentlichen(kontext: Kontext) -> HandlerResult:
     """Öffentliche Fassung über OParl und Bürgerportal veröffentlichen."""
     return _schritt(kontext, "publish", {})
 
 
-@befehl(ZURUECKNEHMEN, recht=GENEHMIGEN_RECHT)
+@befehl(ZURUECKNEHMEN, recht="niederschrift.veroeffentlichen", im_bereich=True)
 def zuruecknehmen(kontext: Kontext) -> HandlerResult:
     """Veröffentlichung zurücknehmen; die Niederschrift bleibt genehmigt."""
     return _schritt(kontext, "unpublish", {})
@@ -333,20 +341,22 @@ def zuruecknehmen(kontext: Kontext) -> HandlerResult:
 # =============================================================================
 
 
-@befehl(BERICHTIGEN, recht=GENEHMIGEN_RECHT)
+@befehl(BERICHTIGEN, recht="niederschrift.berichtigen", im_bereich=True)
 def berichtigen(kontext: Kontext) -> HandlerResult:
     """Berichtigung beantragen; ohne Vier-Augen-Prinzip sofort wirksam."""
     inhalt = kontext.inhalt
     sitzung = _sitzung(kontext)
-    noe = als_zugriff(kontext.rechte).sieht_noe_niederschrift(sitzung)
+    zugriff = als_zugriff(kontext.rechte)
+    noe = zugriff.sieht_noe_niederschrift(sitzung)
     protokoll = SessionProtocol.objects.select_related("meeting__tenant").filter(meeting=sitzung).first()
     ziel = inhalt["target"]
     item = None
     if protokoll is not None and protokoll.is_locked and ziel == SessionProtocolCorrection.TARGET_ITEM:
         tops = sitzung.agenda_items.select_related("meeting", "parent")
-        if not noe:
-            tops = tops.filter(is_public=True)
         item = tops.filter(pk=inhalt["agenda_item"]).first() if inhalt.get("agenda_item") else None
+        if item is not None:
+            noe = zugriff.sieht_noe_top(item)
+            item = item if item.is_public or noe else None
     if (
         protokoll is None
         or not protokoll.is_locked
@@ -397,14 +407,12 @@ def _berichtigung(kontext: Kontext) -> SessionProtocolCorrection:
         sperren=True,
         protocol__meeting=sitzung,
     )
-    if not als_zugriff(kontext.rechte).sieht_noe_niederschrift(
-        sitzung
-    ) and not protocol_correction_service.currently_public(berichtigung, berichtigung.protocol):
+    if not protocol_correction_service.visible_to(berichtigung, berichtigung.protocol, als_zugriff(kontext.rechte)):
         raise CommandError.of(404, "nicht-gefunden", BERICHTIGUNG_UNBEKANNT)
     return berichtigung
 
 
-@befehl(BERICHTIGUNG_BESTAETIGEN, recht=GENEHMIGEN_RECHT)
+@befehl(BERICHTIGUNG_BESTAETIGEN, recht="niederschrift.berichtigen", im_bereich=True)
 def berichtigung_bestaetigen(kontext: Kontext) -> HandlerResult:
     """Beantragte Berichtigung bestätigen und wirksam werden lassen (Vier-Augen-Prinzip)."""
     berichtigung = _berichtigung(kontext)
@@ -419,7 +427,7 @@ def berichtigung_bestaetigen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(berichtigung, status=berichtigung.status)
 
 
-@befehl(BERICHTIGUNG_ABLEHNEN, recht=GENEHMIGEN_RECHT)
+@befehl(BERICHTIGUNG_ABLEHNEN, recht="niederschrift.berichtigen", im_bereich=True)
 def berichtigung_ablehnen(kontext: Kontext) -> HandlerResult:
     """Beantragte Berichtigung ablehnen, auch durch die antragstellende Person (Rückzug)."""
     berichtigung = _berichtigung(kontext)

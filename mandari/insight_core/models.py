@@ -7,7 +7,7 @@ Migriert von SQLAlchemy zu Django ORM.
 
 import re
 import uuid
-from typing import Any
+from typing import Any, ClassVar
 
 from django.core.exceptions import ValidationError
 from django.core.validators import (
@@ -40,6 +40,12 @@ from apps.common.tokens import HashedTokenMixin, unusable_token_hash
 
 #: Kennung gespiegelter Objekte aus der OParl-API von mandari Session: ``…/session/<slug>/api/oparl/…``
 SESSION_OPARL_MARKERS = ("/session/", "/api/oparl/")
+
+# Kommunen, deren Name im Satz einen Artikel braucht: „in der Samtgemeinde Sittensen“, „im Kreis Viersen“
+_NAME_MIT_DER = re.compile(
+    r"(?:(?:samt|verbands|orts)?gemeinde|(?:hanse|kreis|landeshaupt|universitäts)?stadt|(?:städte)?region)\s", re.I
+)
+_NAME_MIT_IM = re.compile(r"^amt\s|(?:kreis|regionalverband|regionalrat)\b", re.I)
 
 #: Gründe einer Löschmarkierung im RIS-Bestand (Issue #524, ADR ``docs/adr/20260929-kanonisches-modell.md``), wie im
 #: Vertrag ``ris.object.depublished``: in der Quelle gelöscht (``deleted``) oder vom Herausgeber zurückgenommen
@@ -378,8 +384,21 @@ class OParlSource(models.Model):
         return self.SOURCE_TYPE_OPARL
 
     @property
+    def fetch_via(self) -> str:
+        """
+        Eigener Abholweg (``sync_config["fetch_via"]``): Ein Dienst der Installation holt die Quelle ab, der Ingestor
+        liest sie dort. Leer: Der Ingestor fragt die Kommune selbst (``ingestor/src/sync/abholwege.py``).
+        """
+        return str(self.sync_config.get("fetch_via") or "").strip() if isinstance(self.sync_config, dict) else ""
+
+    @property
     def is_scraper_source(self) -> bool:
         return self.source_type.startswith("scraper:")
+
+    @property
+    def nur_http(self) -> bool:
+        """Steht die Quelle mit einer unverschlüsselten Adresse in der Verwaltung (Issue #1950)?"""
+        return self.url.lower().startswith("http://")
 
     def id_bases(self) -> IdBases:
         """
@@ -726,6 +745,16 @@ class OParlBody(SourceDeletionModel):
         return self.display_name or self.short_name or self.name
 
     @property
+    def ortsangabe(self) -> str:
+        """Der Anzeigename im Satz: „in Münster“, „im Kreis Viersen“, „in der Samtgemeinde Sittensen“."""
+        name = self.get_display_name()
+        if _NAME_MIT_DER.match(name):
+            return f"in der {name}"
+        if _NAME_MIT_IM.search(name):
+            return f"im {re.sub(r'er Kreis$', 'en Kreis', name)}"  # „im Märkischen Kreis“
+        return f"in {name}"
+
+    @property
     def aus_mandari_session(self) -> bool:
         """Veröffentlicht die Kommune selbst mit mandari Session (Kennung aus der OParl-API eines Session-Mandanten)?
 
@@ -803,7 +832,7 @@ class OParlOrganization(SourceDeletionModel):
         if self.end_date is None:
             return True
         end = self.end_date.date() if isinstance(self.end_date, datetime) else self.end_date
-        return end >= timezone.now().date()
+        return end >= timezone.localdate()
 
 
 class OParlPerson(SourceDeletionModel):
@@ -1067,19 +1096,6 @@ class OParlMeeting(SourceDeletionModel):
             return eigener
         return GREMIUM_NICHT_VEROEFFENTLICHT if fehlt else "Sitzung"
 
-    def get_organization_names(self):
-        """Gibt die Namen der beteiligten Gremien zurück."""
-        orgs = self.organizations.all()
-        if orgs:
-            return [org.short_name or org.name for org in orgs]
-        # Fallback: raw_json
-        org_urls = self.raw_json.get("organization", []) if self.raw_json else []
-        if org_urls:
-            from .models import OParlOrganization as OrgModel
-
-            return list(OrgModel.objects.filter(external_id__in=org_urls).values_list("name", flat=True))
-        return []
-
 
 class OParlPaper(SourceDeletionModel):
     """Ein Vorgang/eine Vorlage."""
@@ -1238,6 +1254,14 @@ class OParlAgendaItem(SourceDeletionModel):
     name = models.TextField(blank=True, null=True)
     public = models.BooleanField(default=True)
     result = models.TextField(blank=True, null=True)
+    # Nennt die Quelle kein Ergebnis, liest der Ingestor es aus dem Text der Beschlussdatei oder aus ``resolutionText``,
+    # wenn sie eins davon am Punkt mitliefert (``mandari_oparl.beschlussdatei``, Issue #2041).
+    result_from_file = models.BooleanField(
+        "Ergebnis aus der Beschlussdatei",
+        default=False,
+        db_default=False,
+        help_text="Der Ergebnistext stammt aus dem Text der Beschlussdatei, nicht aus der Angabe der Quelle.",
+    )
     resolution_text = models.TextField(blank=True, null=True)
 
     # Beschlussfassung (Erweiterungen des kanonischen Modells, Issue #525): Beschlussnummer, Abstimmung (eine je
@@ -1745,7 +1769,7 @@ class OParlMembership(SourceDeletionModel):
         if self.end_date is None:
             return True
         end = self.end_date.date() if isinstance(self.end_date, datetime) else self.end_date
-        return end >= timezone.now().date()
+        return end >= timezone.localdate()
 
 
 class OParlLocation(SourceDeletionModel):
@@ -1888,7 +1912,7 @@ class OParlLegislativeTerm(SourceDeletionModel):
 
         from django.utils import timezone
 
-        today = timezone.now().date()
+        today = timezone.localdate()
         start = self.start_date
         end = self.end_date
         if start and isinstance(start, datetime):
@@ -2816,6 +2840,72 @@ class SitemapAufteilung(models.Model):
         return f"Sitemap {self.art} ({self.body_id})"
 
 
+class SitemapDatei(models.Model):
+    """
+    Vorberechnete Einträge einer Sitemap-Datei (Issue #1934): Kennung, letzte Änderung und Datum je Eintrag.
+
+    Entsteht zusammen mit der Aufteilung in einem Durchgang (``services/sitemaps.py``, ``aufteilen``). Der Abruf einer
+    Datei liest nur diese Zeile; vorher suchte er jedes Mal im ganzen Bestand der Kommune. Abgeleitete Daten ohne
+    Fremdschlüssel, wie ``SitemapAufteilung``.
+    """
+
+    body_id = models.UUIDField("Kommune")
+    art = models.CharField("Art", max_length=20)
+    seite = models.PositiveIntegerField("Seite")
+    #: Gepackte Einträge (``services.sitemaps._packen``)
+    eintraege = models.BinaryField("Einträge")
+    #: Wie an der Aufteilung derselben Berechnung. Weicht es ab, gilt die Datei nicht: Ein älteres Image hat nach einem
+    #: Rückfall nur die Aufteilung neu geschrieben
+    berechnet_am = models.DateTimeField("Berechnet am")
+
+    class Meta:
+        db_table = "insight_sitemap_datei"
+        verbose_name = "Sitemap-Datei"
+        verbose_name_plural = "Sitemap-Dateien"
+        constraints = [
+            models.UniqueConstraint(fields=["body_id", "art", "seite"], name="sitemap_datei_je_seite"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Sitemap {self.art} {self.seite} ({self.body_id})"
+
+
+class SnapshotDatei(models.Model):
+    """
+    Fertiger Snapshot einer Kommune in einer Form der offenen Schnittstelle (Issue #2007, ``hub.api.snapshot_ablage``):
+    wann ihn jemand angefordert hat und wo die gepackte Datei liegt, mit dem Stand des Änderungsfeeds, ab dem ein
+    Abnehmer weiterliest. Abgeleitete Daten ohne Fremdschlüssel, wie ``SitemapDatei``.
+    """
+
+    body_id = models.UUIDField("Kommune")
+    form = models.CharField("Form", max_length=20)
+    #: Gesetzt, solange der Worker ihn bauen oder erneuern soll
+    angefordert_at = models.DateTimeField("Angefordert am", blank=True, null=True)
+    #: Zeitpunkt des Cursors, vor dem Lesen des Bestands festgehalten; leer, solange es keine Datei gibt
+    erstellt_at = models.DateTimeField("Stand vom", blank=True, null=True)
+    cursor = models.TextField("Cursor", blank=True, default="")
+    folgenummer = models.BigIntegerField("Folgenummer des Feeds", default=0)
+    #: Abschnitt des Bestands (``hub.api.changes.Feed.epoch``), für den Datei und Cursor gelten
+    abschnitt = models.TextField("Abschnitt", blank=True, default="")
+    #: Kennwert der Objekte, die vor dem Lesen zurückgenommen waren (``snapshot_ablage._ruecknahmen``)
+    ruecknahmen = models.CharField("Rücknahmen", max_length=64, blank=True, default="")
+    objekte = models.PositiveIntegerField("Objekte", default=0)
+    groesse = models.PositiveBigIntegerField("Größe gepackt (Byte)", default=0)
+    #: Name der Datei unter ``snapshots/`` in der Dokumentablage
+    datei = models.CharField("Datei", max_length=120, blank=True, default="")
+
+    class Meta:
+        db_table = "insight_snapshot_datei"
+        verbose_name = "Snapshot-Datei"
+        verbose_name_plural = "Snapshot-Dateien"
+        constraints = [
+            models.UniqueConstraint(fields=["body_id", "form"], name="snapshot_datei_je_form"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Snapshot {self.form} ({self.body_id})"
+
+
 # =============================================================================
 # Contact Requests (Public Contact Form)
 # =============================================================================
@@ -2910,7 +3000,9 @@ class ContactRequest(models.Model):
         ordering = ["-created_at"]
 
     def __str__(self):
-        return f"{self.name} - {self.get_subject_display()} ({self.created_at.strftime('%d.%m.%Y')})"
+        return (
+            f"{self.name} - {self.get_subject_display()} ({timezone.localtime(self.created_at).strftime('%d.%m.%Y')})"
+        )
 
 
 # =============================================================================
@@ -3091,6 +3183,16 @@ class ChatUsage(models.Model):
     prompt_tokens = models.IntegerField(default=0, db_default=0, verbose_name="Eingabe-Token")
     completion_tokens = models.IntegerField(default=0, db_default=0, verbose_name="Ausgabe-Token")
     rounds = models.PositiveSmallIntegerField(default=0, db_default=0, verbose_name="Modellaufrufe")
+    #: Gebuchtes Portal, dessen Tageskontingent die Antwort zählt; leer im gemeinsamen Bürgerportal (Epic #2040). Mit
+    #: dem Portal gelöscht: Leer gesetzt zählten seine Antworten gegen die Grenzen des gemeinsamen
+    kommunenportal = models.ForeignKey(
+        "insight_core.Kommunenportal",
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="+",
+        verbose_name="Kommunenportal",
+    )
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
 
     class Meta:
@@ -3243,35 +3345,62 @@ class SubscriptionAlert(models.Model):
 ABO_EMAIL_INDEX_ZWECK = "insight-beschluss-abo-email"
 
 
-def abo_email_index(email: str | None) -> str | None:
-    """Blind-Index der Adresse eines Beschluss-Abos: klein geschrieben, ohne Rand; leer bleibt leer."""
+def abo_email_index(email: str | None, zweck: str = ABO_EMAIL_INDEX_ZWECK) -> str | None:
+    """Blind-Index der Adresse eines Abos (Standard: Beschluss-Abo): klein geschrieben, ohne Rand; leer bleibt leer."""
     wert = str(email or "").strip().lower()
-    return blind_index_plattform(wert, zweck=ABO_EMAIL_INDEX_ZWECK) if wert else None
+    return blind_index_plattform(wert, zweck=zweck) if wert else None
 
 
-class DecisionSubscription(models.Model):
+class AdressAbo(models.Model):
     """
-    Abo eines einzelnen Beschlusses im öffentlichen Beschluss-Tracking (Issue #48).
-    Double-Opt-In wie beim Insight-Digest; keine Anmeldung nötig.
+    Abo per E-Mail-Adresse ohne Konto (Double-Opt-in): die Adresse verschlüsselt mit einem Schlüssel je Abo im Tresor
+    (Issue #1696), gefunden über ``email_index``. Der Zweck des Index ist je Art verschieden: Aus den Tabellen lässt
+    sich nicht ablesen, dass dieselbe Person Beschlüsse und Vorgänge abonniert hat.
     """
+
+    EMAIL_INDEX_ZWECK: ClassVar[str]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    # Bürgerdaten (Issue #1696): verschlüsselt mit einem Schlüssel je Abo im Tresor, gefunden über ``email_index``
     email = VerschluesseltesTextfeld(max_length=254, einzeilig=True, validators=[validate_email], person=SELBST)
-    #: Blind-Index der klein geschriebenen Adresse (``abo_email_index``); eindeutig je Tagesordnungspunkt
+    #: Blind-Index der klein geschriebenen Adresse (``abo_email_index``); eindeutig je abonniertem Objekt
     email_index = models.CharField(max_length=64, null=True, blank=True, editable=False)
-    agenda_item = models.ForeignKey(
-        "session.SessionAgendaItem", on_delete=models.CASCADE, related_name="insight_subscriptions"
-    )
     token = models.UUIDField(unique=True, default=uuid.uuid4)
     confirmed = models.BooleanField(default=False)
     confirmed_at = models.DateTimeField(null=True, blank=True)
-    unsubscribed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     #: Schlüssel dieses Abos im Tresor; mit dem Abo gelöscht, wird er vernichtet
     personenschluessel = PersonenschluesselFeld(
         null=True, blank=True, unique=True, editable=False, verbose_name="Personenschlüssel (Kennung)"
     )
+
+    class Meta:
+        abstract = True
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        """Index der Adresse immer mitschreiben, auch am Dienst vorbei (Admin, Shell)."""
+        if "email" in self.get_deferred_fields() or isinstance(self.email, Unlesbar):
+            # Adresse nicht geladen oder ihr Schlüssel gerade nicht zu haben: Index bleibt wie gespeichert
+            super().save(*args, **kwargs)
+            return
+        self.email_index = abo_email_index(self.email, self.EMAIL_INDEX_ZWECK)
+        update_fields = kwargs.get("update_fields")
+        if update_fields is not None and "email" in update_fields and "email_index" not in update_fields:
+            kwargs["update_fields"] = [*update_fields, "email_index"]
+        super().save(*args, **kwargs)
+
+
+class DecisionSubscription(AdressAbo):
+    """
+    Abo eines einzelnen Beschlusses im öffentlichen Beschluss-Tracking (Issue #48).
+    Double-Opt-In wie beim Insight-Digest; keine Anmeldung nötig.
+    """
+
+    EMAIL_INDEX_ZWECK = ABO_EMAIL_INDEX_ZWECK
+
+    agenda_item = models.ForeignKey(
+        "session.SessionAgendaItem", on_delete=models.CASCADE, related_name="insight_subscriptions"
+    )
+    unsubscribed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         db_table = "insight_decision_subscriptions"
@@ -3281,24 +3410,39 @@ class DecisionSubscription(models.Model):
             models.UniqueConstraint(fields=["agenda_item", "email_index"], name="uniq_decision_subscription_index")
         ]
 
-    def save(self, *args: Any, **kwargs: Any) -> None:
-        """Index der Adresse immer mitschreiben, auch am Dienst vorbei (Admin, Shell)."""
-        if "email" in self.get_deferred_fields() or isinstance(self.email, Unlesbar):
-            # Adresse nicht geladen oder ihr Schlüssel gerade nicht zu haben: Index bleibt wie gespeichert
-            super().save(*args, **kwargs)
-            return
-        self.email_index = abo_email_index(self.email)
-        update_fields = kwargs.get("update_fields")
-        if update_fields is not None and "email" in update_fields and "email_index" not in update_fields:
-            kwargs["update_fields"] = [*update_fields, "email_index"]
-        super().save(*args, **kwargs)
-
     def __str__(self):
         return f"{self.email} → {self.agenda_item_id}"
 
     @property
     def is_active(self):
         return self.confirmed and self.unsubscribed_at is None
+
+
+class VorgangAbo(AdressAbo):
+    """
+    E-Mail bei Neuem zu einem Vorgang (Issue #2025, ``services/vorgang_abo.py``). Abmelden löscht die Zeile.
+
+    ``gemeldet`` sind die Kennungen der Ereignisse, die die Person schon kennt (``services/feed_eintraege.py``): Alles
+    andere steht in der nächsten Mail. ``zuletzt_am`` ist der Tag der letzten Mail, je Adresse geht höchstens eine am
+    Tag raus. Vorgang als Kennung wie bei ``VorgangUrheber``.
+    """
+
+    EMAIL_INDEX_ZWECK = "insight-vorgang-abo-email"
+
+    paper_id = models.UUIDField("Vorgang", db_index=True)
+    gemeldet = models.JSONField("Schon gemeldet", default=list, blank=True)
+    zuletzt_am = models.DateField("Letzte Mail am", null=True, blank=True)
+
+    class Meta:
+        db_table = "insight_vorgang_abo"
+        verbose_name = "Vorgangs-Abo"
+        verbose_name_plural = "Vorgangs-Abos"
+        constraints = [
+            models.UniqueConstraint(fields=["paper_id", "email_index"], name="uniq_vorgang_abo_index"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Vorgangs-Abo {self.pk} ({'bestätigt' if self.confirmed else 'unbestätigt'})"
 
 
 class DigestLog(models.Model):
@@ -3749,3 +3893,54 @@ class VorgangUrheberStand(models.Model):
 
     def __str__(self) -> str:
         return f"{self.paper_id} v{self.version}"
+
+
+class Bearbeitungsstand(models.Model):
+    """Was ein Bericht der Verwaltung zum Stand eines Antrags sagt (Issue #2024, ``services/bearbeitungsstand.py``).
+
+    Eine Zeile je Antrag und Bericht; ältere Berichte bleiben, damit ein verschobener Zeitpunkt sichtbar ist. Der
+    Wortlaut stammt aus dem Bericht, Datei und Seite nennen die Fundstelle. Abgeleitete Daten mit Kennungen statt
+    Fremdschlüsseln wie ``VorgangUrheber``: Sie entstehen jederzeit neu aus dem Text des Berichts.
+    """
+
+    class Stand(models.TextChoices):
+        OFFEN = "offen", "Nicht erledigt"
+        ERLEDIGT = "erledigt", "Erledigt"
+        ERLEDIGT_VERWALTUNG = "erledigt_verwaltung", "Aus Sicht der Verwaltung erledigt"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    paper_id = models.UUIDField("Antrag", db_index=True)
+    body_id = models.UUIDField("Kommune")
+    bericht_id = models.UUIDField("Bericht (Vorgang)", db_index=True)
+    datei_id = models.UUIDField("Bericht (Datei)")
+    berichtet_am = models.DateField("Datum des Berichts")
+    seite = models.PositiveSmallIntegerField("Seite")
+    stand = models.CharField("Stand", max_length=20, choices=Stand.choices)
+    begruendung = models.TextField("Begründung", blank=True, default="")
+    zeitpunkt = models.TextField("Voraussichtlich abgearbeitet", blank=True, default="")
+    vorlage = models.CharField("Erledigt mit Vorlage", max_length=40, blank=True, default="")
+    gremium = models.CharField("Gremium", max_length=80, blank=True, default="")
+    sitzung = models.DateField("Sitzung", blank=True, null=True)
+    ergebnis = models.CharField("Ergebnis", max_length=200, blank=True, default="")
+    angelegt = models.DateTimeField("Eingelesen", auto_now_add=True)
+
+    #: Vorlagen zu ``bericht_id`` und ``vorlage`` (keine Felder), eingetragen von ``bearbeitungsstand.staende``
+    bericht: "OParlPaper"
+    erledigt_mit: "OParlPaper | None"
+
+    class Meta:
+        db_table = "insight_bearbeitungsstand"
+        verbose_name = "Bearbeitungsstand"
+        verbose_name_plural = "Bearbeitungsstände"
+        ordering = ["berichtet_am"]
+        constraints = [
+            models.UniqueConstraint(fields=["paper_id", "bericht_id"], name="bearbeitungsstand_je_bericht"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.get_stand_display()} ({self.berichtet_am:%d.%m.%Y})"
+
+
+# Eigenes Bürgerportal einer Kommune (Epic #2040): eigene Datei, gehört zu dieser App
+from .models_portal import Kommunenportal as Kommunenportal  # noqa: E402
+from .models_portal import PortalDomain as PortalDomain  # noqa: E402

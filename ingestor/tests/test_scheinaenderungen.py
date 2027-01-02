@@ -551,7 +551,8 @@ async def test_vollabgleich_allris_meldet_beratungen_nur_bei_aenderung(
         async with speicher._engine.begin() as conn:
             zeile = await conn.execute(
                 text(
-                    "SELECT meeting_external_id, agenda_item_external_id, raw_json, updated_at FROM oparl_consultations"
+                    "SELECT meeting_external_id, agenda_item_external_id, raw_json, xmin::text, updated_at"
+                    " FROM oparl_consultations"
                 )
             )
             stand = zeile.one()
@@ -564,7 +565,7 @@ async def test_vollabgleich_allris_meldet_beratungen_nur_bei_aenderung(
     for _ in range(2):
         ereignisse, stand = await abgleich()
         assert ereignisse == []
-        assert stand == erster
+        assert stand == erster  # dieselbe Fassung der Zeile: nicht einmal geschrieben
 
     rolle[0] = "Kenntnisnahme"
     ereignisse, stand = await abgleich()

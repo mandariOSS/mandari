@@ -7,6 +7,7 @@ Provides views for the Session RIS administration interface.
 
 from datetime import timedelta
 
+from django.db.models import F
 from django.urls import reverse
 from django.utils import timezone
 from django.views.generic import (
@@ -17,13 +18,12 @@ from ..models import (
     SessionAgendaItem,
     SessionApplication,
     SessionMeeting,
-    SessionOrganization,
     SessionPaper,
-    SessionPerson,
 )
 from ..permissions import SessionViewMixin
-from ..rahmen import OFFENE_ANTRAEGE, neues_design
-from ..services import audit_log_service, joint_meeting_service
+from ..rahmen import OFFENE_ANTRAEGE
+from ..rechte.katalog import SITZUNGSGELD
+from ..services import audit_log_service, geschaeftsgang_service, joint_meeting_service
 
 # =============================================================================
 # DASHBOARD
@@ -34,7 +34,7 @@ from ..services import audit_log_service, joint_meeting_service
 #: eine eigene Karte (Protokollkontrolle).
 ROLE_AREAS = (
     (
-        ("manage_allowances",),
+        SITZUNGSGELD,
         "session:allowances",
         "Sitzungsgelder",
         "banknote",
@@ -66,7 +66,7 @@ def _anzahl(zahl: int, einzahl: str, mehrzahl: str) -> str:
 
 def start_satz(stats: dict, review_count: int | None) -> str:
     """
-    Ein Satz zum Stand für das Kopfband des neuen Starts (Issue #944) statt Zählerkacheln: nur Zahlen, die die Person
+    Ein Satz zum Stand für das Kopfband des Starts (Issue #944) statt Zählerkacheln: nur Zahlen, die die Person
     auch in den Listen sähe (``stats`` aus der Ansicht, ``review_count`` nur mit dem Prüfrecht).
     """
     teile = []
@@ -88,14 +88,8 @@ def start_satz(stats: dict, review_count: int | None) -> str:
 class DashboardView(SessionViewMixin, TemplateView):
     """Main dashboard for Session RIS."""
 
-    template_name = "session/dashboard.html"
+    template_name = "session/neu/start.html"
     permission_required = "view_dashboard"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); der bisherige Start bleibt unverändert
-        if neues_design(self.session_tenant):
-            return ["session/neu/start.html"]
-        return [self.template_name]
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -104,9 +98,12 @@ class DashboardView(SessionViewMixin, TemplateView):
         permissions = self.session_permissions
         # Jede Kachel nur mit ihrem Fachrecht (Funktionstrennung, Issue #221): Das Dashboard-Recht
         # allein zeigt keine Sitzungen, Vorlagen oder Anträge
-        can_meetings = "view_meetings" in permissions
-        can_papers = "view_papers" in permissions
-        can_applications = "view_applications" in permissions
+        # (mit Geltungsbereich die Objekte darin, Issue #773; die Filter grenzen die Listen ein)
+        irgendwo = permissions.irgendwo_menge
+        can_meetings = "view_meetings" in irgendwo
+        can_papers = "view_papers" in irgendwo
+        can_applications = "view_applications" in irgendwo
+        can_review = "approve_papers" in irgendwo
         context.update(
             {
                 "can_view_meetings": can_meetings,
@@ -120,7 +117,7 @@ class DashboardView(SessionViewMixin, TemplateView):
             context["audit_summary"] = audit_log_service.dashboard_summary(
                 tenant, with_verify="export_audit_log" in permissions
             )
-        if not (can_meetings or can_papers or can_applications or "approve_papers" in permissions):
+        if not (can_meetings or can_papers or can_applications or can_review):
             context["without_content_tiles"] = True
             context["role_areas"] = role_areas(permissions, tenant.slug)
         meetings = SessionMeeting.objects.filter(tenant=tenant).visible_to(permissions)
@@ -155,7 +152,6 @@ class DashboardView(SessionViewMixin, TemplateView):
             joint_meeting_service.prefetch_joint(candidates)
             warnings = sorted(candidates, key=lambda m: m.invitation_deadline)
             context["invitation_warnings"] = warnings
-            context["invitation_overdue_count"] = sum(1 for m in warnings if m.invitation_overdue)
 
         # Beschlusskontrolle (Issue #37): überfällige Beschlüsse prominent warnen
         if can_meetings:
@@ -181,33 +177,33 @@ class DashboardView(SessionViewMixin, TemplateView):
 
         # Pending applications
         open_applications = SessionApplication.objects.filter(
+            permissions.antrag_q(),
             tenant=tenant,
             status__in=OFFENE_ANTRAEGE,
         )
         if can_applications:
             context["pending_applications"] = open_applications.order_by("-submitted_at")[:5]
+            # Anträge der eigenen Ämter (Issue #1769), die nächste Antwortfrist zuerst; zuständig zu sein ersetzt das
+            # Leserecht nicht
+            context["department_applications"] = list(
+                geschaeftsgang_service.meine_antraege(self.session_user)
+                .filter(permissions.antrag_q())
+                .order_by(F("response_due").asc(nulls_last=True), "submitted_at")[:5]
+            )
 
         # Arbeitsvorrat „Meine zu prüfenden Vorlagen" (Issue #33)
-        if "approve_papers" in permissions:
-            review_papers = papers.filter(status="review")
+        if can_review:
+            review_papers = papers.filter(permissions.recht_q("vorlage.freigeben"), status="review")
             context["review_papers"] = review_papers.select_related("main_organization").order_by("created_at")[:5]
 
-        # Statistics – nur Zahlen, die die Person auch in den Listen sähe
+        # Zahlen für den Satz im Kopfband – nur, was die Person auch in den Listen sähe
         stats = {}
         if can_meetings:
-            stats["meetings_total"] = meetings.count()
             stats["meetings_upcoming"] = meetings.filter(start__date__gte=today, cancelled=False).count()
-            stats["organizations_count"] = SessionOrganization.objects.filter(tenant=tenant, is_active=True).count()
-            stats["persons_count"] = SessionPerson.objects.filter(tenant=tenant, is_active=True).count()
         if can_papers:
-            stats["papers_total"] = papers.count()
             stats["papers_draft"] = papers.filter(status="draft").count()
         if can_applications:
             stats["applications_pending"] = open_applications.count()
         context["stats"] = stats
-        if neues_design(tenant):
-            context["start_satz"] = start_satz(
-                stats, context.get("papers_review_count", 0) if "approve_papers" in permissions else None
-            )
-
+        context["start_satz"] = start_satz(stats, context.get("papers_review_count", 0) if can_review else None)
         return context

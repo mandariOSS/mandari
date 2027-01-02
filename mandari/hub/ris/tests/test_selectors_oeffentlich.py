@@ -9,7 +9,7 @@ import pytest
 
 from hub.ris import selectors as ris
 from insight_ai.tests.musterstadt import JETZT, Musterstadt, baue_musterstadt, kennung, zeit
-from insight_core.models import OParlAgendaItem, OParlBody, OParlMeeting, OParlOrganization
+from insight_core.models import OParlAgendaItem, OParlBody, OParlConsultation, OParlMeeting, OParlOrganization
 
 pytestmark = pytest.mark.django_db
 
@@ -67,11 +67,29 @@ def test_beratungsfolge_ohne_nichtoeffentliche_ergebnisse(stadt: Musterstadt) ->
     assert ris.public_consultation_history([]) == {}
 
 
+def test_termine_der_beratungen_wie_im_verlauf(stadt: Musterstadt) -> None:
+    termine = ris.public_consultation_dates([stadt.vorlage.pk, "keine-kennung"])
+    assert termine == {stadt.vorlage.pk: [stadt.vergangene_sitzung.start, stadt.rat_sitzung.start]}
+
+    stadt.vergangene_sitzung.mark_deleted()
+    OParlMeeting.objects.filter(pk=stadt.rat_sitzung.pk).update(cancelled=True)
+    assert ris.public_consultation_dates([stadt.vorlage.pk]) == {}
+    assert ris.public_consultation_dates([]) == {}
+
+
 def test_beratung_in_geloeschter_sitzung_ohne_termin(stadt: Musterstadt) -> None:
     stadt.vergangene_sitzung.mark_deleted()
     radweg = ris.public_consultation_history([stadt.vorlage.pk])[stadt.vorlage.pk]
     # Termin unbekannt: steht zuletzt, ohne Sitzung und ohne Tagesordnungspunkt
     assert radweg[-1].meeting_id is None and radweg[-1].date is None and radweg[-1].result is None
+
+
+def test_in_der_quelle_geloeschte_beratung_fehlt(stadt: Musterstadt) -> None:
+    """more! rubin legt Beratungen bei jeder Änderung neu an; die alten sind gelöscht (#1528, #2028)."""
+    beratung = OParlConsultation.objects.get(paper=stadt.vorlage, meeting_external_id=stadt.rat_sitzung.external_id)
+    beratung.mark_deleted()
+    radweg = ris.public_consultation_history([stadt.vorlage.pk])[stadt.vorlage.pk]
+    assert [schritt.meeting_id for schritt in radweg] == [stadt.vergangene_sitzung.pk]
 
 
 def test_vorlagen_nur_der_kommune_und_nicht_geloescht(stadt: Musterstadt) -> None:

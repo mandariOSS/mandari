@@ -15,7 +15,11 @@
 # Bauen:   docker build -t mandari-postgres:16-pgvector0.8.7 deploy/postgres
 # Prüfen:  docker run --rm mandari-postgres:16-pgvector0.8.7 sh -c 'ls /usr/local/lib/postgresql/vector.so'
 # =============================================================================
-ARG POSTGRES_IMAGE=postgres:16-alpine
+# Basis mit Digest: Ein Tag kann auf ein anderes Image zeigen, ein Digest nicht. Als eigene Stage, damit Dependabot
+# Tag und Digest hebt (ARG-Vorgaben fasst es nicht an). POSTGRES_IMAGE ersetzt sie durch ein anderes Image.
+ARG POSTGRES_IMAGE=postgres-basis
+
+FROM postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93 AS postgres-basis
 
 FROM ${POSTGRES_IMAGE} AS bau
 
@@ -38,6 +42,10 @@ LABEL org.opencontainers.image.title="mandari-postgres" \
       org.opencontainers.image.description="postgres:16-alpine mit pgvector ${PGVECTOR_VERSION} für mandari" \
       org.opencontainers.image.source="https://github.com/mandariOSS/mandari" \
       org.opencontainers.image.licenses="PostgreSQL"
+
+# Die Basis steht mit Digest fest; Korrekturen der Alpine-Pakete holt der wöchentliche Neubau hier.
+# hadolint ignore=DL3017
+RUN apk upgrade --no-cache
 
 COPY --from=bau /tmp/ziel/usr/local/ /usr/local/
 RUN test -f "$(pg_config --pkglibdir)/vector.so" \

@@ -516,7 +516,8 @@ Befehle beschreibt `DEPLOYMENT.md`.
 | Beschluss-Tracking in Work und Bürgerportal | – (Lese-Fassade `hub.ris.selectors`, Angaben der Verwaltung über die Abfragen `session.implementation.*`) | `RIS_DECISION_TRACKING` (`session`, `bestand`) | „Beschluss-Tracking aus dem RIS-Bestand“ | #538 |
 
 Ohne Umstellung eines alten Weges laufen außerdem die Abonnements `insight.urheber` (`URHEBER_SUBSCRIPTION`,
-Standard `aktiv`), `insight.indexnow` (mit `INDEXNOW_KEY`), `insight.fraktionen_live` (Live-Übertragungen) und
+Standard `aktiv`), `insight.indexnow` (mit `INDEXNOW_KEY`), `insight.fraktionen_live` (Live-Übertragungen),
+`insight.bearbeitungsstand` (Berichte der Verwaltung zu Ratsanträgen, ohne Schalter; `docs/INSIGHT.md`) und
 `work.echtzeit` (Hinweise der Startseite zu Sitzungen aus dem RIS, ohne Schalter; `docs/ECHTZEIT.md`).
 Die Etappe 3 der Dokumentkette (Abonnement für den Abruf über Ereignisse) ist im Code noch nicht angelegt; Stand in
 #919 und ADR `docs/adr/20261007-dokumentkette.md`.
@@ -602,6 +603,10 @@ Zur Einordnung (die ersten drei Punkte beschreiben die erste Erhebung am 10. Nov
   Vorlage, Station, TOP und Sitzung liegen jetzt in Session und melden einen Hinweis (Abschnitt 7.1), den Work empfängt.
   Neun Ausnahmen Work → Session in `module-unabhaengig` entfallen; es bleiben die drei der Beschlussverfolgung (#538).
   Je Vertrag jetzt 13 (`schichten`), 10 (`module-unabhaengig`) und 8 (`plattform-fachfrei`) Einträge.
+- **K7 am 31. Dezember (#1732):** Die öffentlichen Protokolle der Fraktionen sind Seiten von Work
+  (`apps/work/faction/views/oeffentlich.py`) in der Hülle des Bürgerportals, unter derselben Adresse. Die Ausnahme
+  `insight_core.views.protocols` → Work in `schichten` entfällt; aus dem Bürgerportal führt damit kein Import mehr nach
+  Work. Je Vertrag jetzt 12 (`schichten`), 10 (`module-unabhaengig`) und 8 (`plattform-fachfrei`) Einträge.
 - **K5b** kam mit #1593 dazu (Etappe 7, Bürgerportal herauslösen) und ist nicht Teil dieser Erhebung: 119
   Direktzugriffe vor, 39 nach dem ersten Schritt (Stand 28. November 2026). Seiten, Einstieg je Körperschaft und
   Kontext des Portals lesen seitdem nur über die Fassade.
@@ -854,7 +859,7 @@ eine Session-View in einer halben Stunde umzustellen.
 | Fachfunktion | `mandari/apps/session/befehle/<bereich>.py` | `apps/session/befehle/textbausteine.py` |
 | Registrierung | Import in `register()` von `mandari/apps/session/befehle/__init__.py` | `from . import textbausteine` |
 | View | die bisherige View, nur noch Formular lesen und `ausfuehren(…)` | `apps/session/views/textblocks.py` |
-| Formular | `{% load befehle %}` und `{% idempotenzschluessel %}` | `templates/session/settings/textblocks.html` |
+| Formular | `{% load befehle %}` und `{% idempotenzschluessel %}` | `templates/session/neu/einstellungen/textbausteine.html` |
 | Tests | `mandari/apps/session/tests/test_befehle_<bereich>.py` | `test_befehle_textbausteine.py` |
 
 Ohne weiteren Code kommen dazu: Prüfung von Idempotenzschlüssel und Vertrag (422 mit `errors` als JSON-Pointer),
@@ -1131,6 +1136,9 @@ Regeln:
 | `session.invitation.portal_recipient` | Session | ein Versand an die Person mit Sitzung, Person und Rückmeldefrist |
 | `session.invitation.portal_agenda` | Session | Tagesordnung eines Versands als PDF in der Fassung, die der Person zusteht |
 | `session.person.names` | Session | Namen von Personen des Mandanten (benachrichtigte Stellvertretungen) |
+| `session.mandate.own` | Session | Verwaltungen, bei denen das Konto des Auslösers mit einer Person verknüpft ist, mit der Adresse von „Meine Entschädigung“ (Issue #152) |
+| `session.faction_meeting.report_state` | Session | nimmt die Verwaltung Fraktionssitzungen an, welche Fraktion und welche Konten kennt sie, wie steht die Meldung zu dieser Sitzung (Issue #152) |
+| `work.factionmeeting.confirmed_attendance` | Work | Tag, Zeiten und bestätigte Anwesende einer Fraktionssitzung als Konten, ohne Titel, Tagesordnung und Gäste (Issue #152) |
 | `session.api_token.lookup` | Session | Verwaltung und Stand eines Tokens zu einem Hash, zum Verbinden einer Organisation |
 | `session.application.feedback` | Session | Rückmeldestand eines Antrags für die einreichende Organisation (Form der Session-API v1) |
 | `session.application.paper_references` | Session | veröffentlichte Drucksachennummern zu Anträgen einer Organisation (Listen) |

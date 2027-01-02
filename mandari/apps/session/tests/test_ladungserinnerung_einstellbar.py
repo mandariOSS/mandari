@@ -195,7 +195,7 @@ class TestDieselbeRegel:
         _einstellen(welt, rsvp_reason=ACK)
         seite = welt.client.get(f"/session/beispiel/meetings/{welt.meeting.id}/invitation/rueckmeldungen/")
         inhalt = seite.content.decode()
-        assert "2 Empfänger zu erinnern" in inhalt
+        assert "2 Empfänger sind zu erinnern" in inhalt
         assert "Empfangsbestätigung fehlt" in inhalt
 
 

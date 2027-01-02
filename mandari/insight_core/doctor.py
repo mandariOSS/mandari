@@ -4,7 +4,8 @@ Prüfungen der Dokumentablage, der Texterkennung und der Geodienste für ``manag
 
 - **Objektspeicher:** Eingeschaltet, aber unvollständig eingestellt, ist er stillschweigend aus
   (``object_storage.enabled``); genau das meldet die Prüfung als Fehler. Vollständig eingestellt fragt sie nur
-  ``HeadBucket``: Sie liest, schreibt und löscht kein Objekt.
+  ``HeadBucket``: Sie liest, schreibt und löscht kein Objekt. Eine ``http://``-Adresse außerhalb des eigenen Netzes
+  ist eine Warnung.
 - **Texterkennung:** Tesseract und pdftoppm vorhanden, Sprachpaket ``deu`` installiert (lokal, ohne Netz).
 - **Externe Texterkennung:** Mistral-kompatibler Dienst; nur mit Schlüssel, Basis-URL und erlaubtem Host aktiv. Die
   Prüfung fragt nur die Modellliste ab (kostenlos), der Schlüssel erscheint nie.
@@ -15,10 +16,12 @@ Prüfungen der Dokumentablage, der Texterkennung und der Geodienste für ``manag
 
 from __future__ import annotations
 
+import ipaddress
 import re
 import shutil
 import subprocess
 from typing import Final
+from urllib.parse import urlsplit
 
 import httpx
 from django.conf import settings
@@ -43,6 +46,18 @@ def _fehlercode(exc: BaseException) -> str:
     return code if _CODE.fullmatch(code) else ""
 
 
+def _unverschluesselt_nach_aussen(adresse: str) -> bool:
+    """``http://`` zu einer öffentlichen Adresse; im eigenen Netz (MinIO im selben Cluster) ist das zulässig."""
+    teile = urlsplit(adresse)
+    host = teile.hostname or ""
+    if teile.scheme.lower() != "http":
+        return False
+    try:
+        return ipaddress.ip_address(host).is_global
+    except ValueError:
+        return "." in host and not host.endswith((".local", ".internal", ".lan", ".svc"))
+
+
 @pruefung("objektspeicher", "Objektspeicher (S3)", rang=50)
 def pruefe_objektspeicher(kontext: Kontext) -> Befund:
     if not getattr(settings, "OBJ_ENABLED", False):
@@ -63,6 +78,8 @@ def pruefe_objektspeicher(kontext: Kontext) -> Befund:
             return fehler(f"Zugang abgelehnt (Code {code})", f"OBJ_KEY, OBJ_SECRET und die Rechte am Bucket? {_WO}")
         art = f"Code {code}" if code else type(exc).__name__
         return fehler(f"nicht erreichbar ({art})", f"OBJ_ENDPOINT, OBJ_REGION und Firewall? {_WO}")
+    if _unverschluesselt_nach_aussen(settings.OBJ_ENDPOINT):
+        return warnung("Bucket erreichbar, aber unverschlüsselt (http://)", f"OBJ_ENDPOINT mit https:// angeben. {_WO}")
     return ok("Bucket erreichbar (nur gelesen)")
 
 

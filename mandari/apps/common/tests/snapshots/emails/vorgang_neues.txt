@@ -1,0 +1,25 @@
+# Neues zu 2 Vorgängen
+
+## [Radweg an der Uferstraße](https://mandari.example/insight/vorgaenge/00000000-0000-0000-0000-000000000341/)
+
+Stadt Musterstadt
+
+Der Rat hat am 11.03.2027 einstimmig beschlossen.
+
+[Zu diesem Vorgang keine E-Mails mehr](https://mandari.example/insight/vorgaenge/abo/abmelden/00000000-0000-0000-0000-000000000351/)
+
+## [Mehr Trinkbrunnen](https://mandari.example/insight/vorgaenge/00000000-0000-0000-0000-000000000342/)
+
+Stadt Musterstadt
+
+Neues Dokument zum Vorgang: Stellungnahme der Verwaltung
+
+Dazu 3 weitere Neuigkeiten auf der Seite des Vorgangs.
+
+[Zu diesem Vorgang keine E-Mails mehr](https://mandari.example/insight/vorgaenge/abo/abmelden/00000000-0000-0000-0000-000000000352/)
+
+Sie bekommen diese E-Mail, weil Sie sich auf der Seite dieser Vorgänge eingetragen haben.
+
+[Alle abbestellen](https://mandari.example/insight/vorgaenge/abo/abmelden/alle/kennung/)
+
+mandari — Open Source unter AGPL-3.0-or-later, © Sven Konopka · [Datenschutz](https://mandari.de/datenschutz/) · [Impressum](https://mandari.de/impressum/)

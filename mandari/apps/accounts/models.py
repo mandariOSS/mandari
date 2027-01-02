@@ -130,6 +130,9 @@ class UserManager(BaseUserManager):
         extra_fields.setdefault("is_staff", True)
         extra_fields.setdefault("is_superuser", True)
         extra_fields.setdefault("is_active", True)
+        # Wer die Installation betreibt, legt das Konto an und bürgt für die Adresse (wie bei Konten, die eine
+        # Verwaltung anlegt). Ohne bestätigte Adresse gäbe es weder Anmeldelink noch neue Passkeys (#1923).
+        extra_fields.setdefault("email_verified", True)
 
         if extra_fields.get("is_staff") is not True:
             raise ValueError("Superuser muss is_staff=True haben")
@@ -180,6 +183,12 @@ class User(AbstractBaseUser, PermissionsMixin):
     # Timestamps
     date_joined = models.DateTimeField(default=timezone.now, verbose_name="Beigetreten")
     last_login = models.DateTimeField(blank=True, null=True, verbose_name="Letzter Login")
+
+    # Nutzungsbedingungen (Issue #1953, nutzungsbedingungen.py): Fassung nach ihrem Datum und Zeitpunkt der Zustimmung
+    terms_version = models.DateField(blank=True, null=True, editable=False, verbose_name="Nutzungsbedingungen, Fassung")
+    terms_accepted_at = models.DateTimeField(
+        blank=True, null=True, editable=False, verbose_name="Nutzungsbedingungen, zugestimmt am"
+    )
 
     # Settings
     settings = models.JSONField(default=dict, blank=True, verbose_name="Einstellungen")
@@ -427,10 +436,13 @@ class EmailVerificationToken(HashedTokenMixin, models.Model):
         return self.verified_at is None and timezone.now() < self.expires_at
 
     @classmethod
-    def create_for_user(cls, user, valid_hours: int = 48):
-        """Neuer Bestätigungslink; das Token für die Mail steht nur in ``plain_token``."""
+    def create_for_user(cls, user, valid_hours: int = 48, raw: str | None = None):
+        """
+        Neuer Bestätigungslink; das Token für die Mail steht nur in ``plain_token``. ``raw`` ist ein Token, das der
+        Aufrufer selbst erzeugt hat (``HashedTokenMixin.issue_token``), etwa mit einem Vorsatz für den Zweck.
+        """
         verification = cls(user=user, email=user.email, expires_at=timezone.now() + timedelta(hours=valid_hours))
-        verification.issue_token()
+        verification.issue_token(raw)
         verification.save()
         return verification
 
@@ -484,11 +496,11 @@ class SecurityNotification(models.Model):
 
 class WebAuthnCredential(models.Model):
     """
-    Sicherheitsschlüssel oder Passkey (WebAuthn/FIDO2) als zusätzlicher zweiter Faktor.
+    Passkey oder Sicherheitsschlüssel (WebAuthn/FIDO2): Anmeldung ohne Passwort (``standalone_login``) und zweiter
+    Anmeldeschritt.
 
     Gespeichert werden nur öffentliche Schlüsseldaten; das Geheimnis verlässt
-    das Gerät nie. Voraussetzung ist eine eingerichtete Authenticator-App
-    (Rückfall mit Backup-Codes).
+    das Gerät nie.
     """
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -501,6 +513,10 @@ class WebAuthnCredential(models.Model):
     aaguid = models.CharField(max_length=36, blank=True, verbose_name="Geräte-Modell (AAGUID)")
     device_type = models.CharField(max_length=32, blank=True, verbose_name="Gerätetyp")
     backed_up = models.BooleanField(default=False, verbose_name="Synchronisiert")
+    # Passkey für die Anmeldung ohne Passwort (auffindbar, das Konto hat ihn schon mit Prüfung der Person benutzt);
+    # ``None``: offen (vor #1923 registriert oder der Browser meldete es nicht), bis er im zweiten Schritt mit Prüfung
+    # der Person benutzt wird; ``False``: nur zweiter Schritt nach Passwort oder Anmeldelink
+    standalone_login = models.BooleanField(blank=True, null=True, verbose_name="Anmeldung ohne Passwort")
     created_at = models.DateTimeField(auto_now_add=True)
     last_used_at = models.DateTimeField(blank=True, null=True)
 
@@ -532,7 +548,8 @@ class SecurityAuditLog(models.Model):
     pausieren oder ein geparktes Ereignis verwerfen) mit Aktion und Kennungen in ``details``.
     Der OpenID-Connect-Anbieter (Issue #1206) schreibt hier die Ausgabe von Tokens (``oidc_token``), jeden
     Widerruf (``oidc_widerruf``) und Änderungen an Anwendungen (``oidc_anwendung``), mit Client-ID und Scopes,
-    nie mit einem Token oder Secret.
+    nie mit einem Token oder Secret. Die Zustimmung zu den Nutzungsbedingungen (``terms_accepted``, Issue #1953) nennt
+    die Fassung.
 
     Datensparsam: kein Passwort, keine eingegebene Kennung im Klartext. Für Fehlversuche mit
     unbekannter Kennung steht nur ein geheimer, schlüsselgebundener Hash (HMAC-SHA-256) darin –
@@ -549,6 +566,7 @@ class SecurityAuditLog(models.Model):
         ("login_failed", "Anmeldung fehlgeschlagen"),
         ("login_throttled", "Anmeldung durch Drosselung abgewiesen"),
         ("betrieb", "Eingriff in den Betrieb"),
+        ("terms_accepted", "Nutzungsbedingungen zugestimmt"),
         # OpenID-Connect-Anbieter (Issue #1206, apps/accounts/oidc/audit.py)
         ("oidc_token", "Token für eine Anwendung ausgegeben"),
         ("oidc_widerruf", "Zugang einer Anwendung widerrufen"),
@@ -602,6 +620,80 @@ class SecurityAuditLog(models.Model):
         raise ValueError("Protokolleinträge sind unveränderbar und können nicht gelöscht werden.")
 
 
+class Rundmail(models.Model):
+    """
+    Rundmail an alle Konten (Issue #1935): Sicherheitshinweis, Betriebsmitteilung, wichtige Information oder
+    Mitteilung zum Konto, angestoßen vom System des Betreibers über die Provisioning-API v2.
+
+    Das aufrufende System schickt die fertige Mail (Betreff, HTML und Text) unter seiner eigenen Kennung ``ref``;
+    mandari hält beim Anlegen die Empfänger fest (:class:`RundmailEmpfaenger`) und legt je Konto eine Mail in den
+    Postausgang (``apps.accounts.rundmail``). Die Adressen verlassen mandari nie, das aufrufende System sieht nur
+    Anzahlen. Inhalt ohne Personenbezug, deshalb unverschlüsselt; er bleibt als Nachweis, was an alle Konten ging.
+    """
+
+    class Status(models.TextChoices):
+        LAEUFT = "laeuft", "Wird eingereiht"
+        EINGEREIHT = "eingereiht", "Eingereiht"
+
+    class Kategorie(models.TextChoices):
+        SICHERHEIT = "sicherheit", "Sicherheitshinweis"
+        BETRIEB = "betrieb", "Betriebsmitteilung"
+        INFORMATION = "information", "Wichtige Information"
+        KONTO = "konto", "Mitteilung zum Konto"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    ref = models.CharField(max_length=64, unique=True, verbose_name="Kennung im aufrufenden System")
+    kategorie = models.CharField(max_length=20, choices=Kategorie.choices, verbose_name="Art")
+    betreff = models.CharField(max_length=200, verbose_name="Betreff")
+    text = models.TextField(verbose_name="Text")
+    html = models.TextField(verbose_name="HTML")
+    antwort_an = models.EmailField(blank=True, verbose_name="Antwort an")
+    angefordert_von = models.CharField(max_length=200, blank=True, verbose_name="Angefordert von")
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.LAEUFT, verbose_name="Status")
+    empfaenger_anzahl = models.PositiveIntegerField(default=0, verbose_name="Empfänger beim Anlegen")
+    erstellt_am = models.DateTimeField(auto_now_add=True, verbose_name="Angelegt am")
+    eingereiht_am = models.DateTimeField(blank=True, null=True, verbose_name="Eingereiht am")
+
+    class Meta:
+        verbose_name = "Rundmail"
+        verbose_name_plural = "Rundmails"
+        ordering = ["-erstellt_am"]
+
+    def __str__(self) -> str:
+        return f"{self.ref}: {self.betreff}"
+
+
+class RundmailEmpfaenger(models.Model):
+    """
+    Ein Konto im Empfängerkreis einer Rundmail (Issue #1935), festgehalten beim Anlegen.
+
+    Nur diese Konten bekommen die Rundmail, auch wenn später weitere ihre Adresse bestätigen. Der Zustand hält je
+    Konto fest, ob die Mail schon im Postausgang liegt; eine Wiederaufnahme reiht nur offene Konten ein, auch wenn
+    der Postausgang versendete Zeilen längst gelöscht hat. Keine Adresse, nur der Verweis aufs Konto; wird das Konto
+    gelöscht, bleibt die Zeile ohne Verweis (die Zählung bleibt stimmig).
+    """
+
+    class Zustand(models.TextChoices):
+        OFFEN = "offen", "Offen"
+        EINGEREIHT = "eingereiht", "Eingereiht"
+        UEBERSPRUNGEN = "uebersprungen", "Übersprungen"
+
+    rundmail = models.ForeignKey(Rundmail, on_delete=models.CASCADE, related_name="empfaenger", verbose_name="Rundmail")
+    konto = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", verbose_name="Konto"
+    )
+    zustand = models.CharField(max_length=20, choices=Zustand.choices, default=Zustand.OFFEN, verbose_name="Zustand")
+
+    class Meta:
+        verbose_name = "Empfänger einer Rundmail"
+        verbose_name_plural = "Empfänger von Rundmails"
+        constraints = [models.UniqueConstraint(fields=["rundmail", "konto"], name="rundmail_empfaenger_einmal")]
+        indexes = [models.Index(fields=["rundmail", "zustand"], name="rundmail_empf_zustand_idx")]
+
+    def __str__(self) -> str:
+        return f"{self.rundmail_id} → {self.konto_id}: {self.zustand}"
+
+
 # OpenID-Connect-Anbieter (Issue #1206): eigene Modelle für django-oauth-toolkit, siehe apps/accounts/oidc/models.py
 from .oidc.models import (  # noqa: E402
     OAuthAccessToken,
@@ -625,6 +717,8 @@ __all__ = [
     "OAuthIDToken",
     "OAuthRefreshToken",
     "OAuthTokenUse",
+    "Rundmail",
+    "RundmailEmpfaenger",
     "SecurityAuditLog",
     "SecurityNotification",
     "TwoFactorDevice",

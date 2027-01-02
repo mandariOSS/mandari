@@ -303,9 +303,8 @@ def test_api_setzt_freie_credits_je_monat(api: Client, org: Organization) -> Non
 
 
 def test_seite_zeigt_stand_und_nachkaufen(org: Organization, mitglied: Any, client_for: Any, settings: Any) -> None:
-    org.work_new_design = True
     org.provisioning_ref = "BS-00001"
-    org.save(update_fields=["work_new_design", "provisioning_ref"])
+    org.save(update_fields=["provisioning_ref"])
     ki_credits.aufladen(org, credits=2500, referenz="RE-7")
     adresse = reverse("work:organization_ki_credits", kwargs={"org_slug": org.slug})
     client = client_for(mitglied.user)
@@ -318,8 +317,3 @@ def test_seite_zeigt_stand_und_nachkaufen(org: Organization, mitglied: Any, clie
     mit = client.get(adresse).content.decode()
     assert "https://kunden.example.org/kunden/ki-credits?organisation=BS-00001" in mit
     assert 'data-testid="ki-credits-rest">1.000 Credits' in mit
-
-    org.work_new_design = False
-    org.save(update_fields=["work_new_design"])
-    bisher = client.get(adresse)
-    assert bisher.status_code == 200 and "Credits nachkaufen" in bisher.content.decode()

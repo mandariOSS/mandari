@@ -17,11 +17,12 @@ Formular und rufen den Befehl auf, den auch die Schnittstelle anbietet. Rechte, 
 Prüfprotokoll und Ereignisse liegen beim Befehl.
 """
 
+from typing import Any
 from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.http import HttpResponse
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.views import View
@@ -39,9 +40,8 @@ from ..models import (
     SessionUser,
     SessionVote,
 )
-from ..permissions import SessionViewMixin
+from ..permissions import AM_OBJEKT, SessionViewMixin
 from ..protokolldienst import vorschlaege as protokolldienst_vorschlaege
-from ..rahmen import neues_design
 from ..services import (
     agenda_service,
     four_eyes_service,
@@ -50,6 +50,7 @@ from ..services import (
     protocol_service,
     voting_service,
 )
+from .dokumentvorlagen import dokument, will_word
 
 #: Formularfelder: Protokolltext je TOP (``protocol_note_<TOP>``) und Einzelstimmen einer Berichtigung
 NOTE_FIELD = "protocol_note_"
@@ -61,7 +62,7 @@ STATUS_TONES = {"draft": "gray", "review": "amber", "approved": "blue", "publish
 def _get_meeting(view, meeting_id):
     qs = SessionMeeting.objects.filter(tenant=view.session_tenant).select_related("organization", "tenant")
     qs = qs.visible_to(view.session_permissions)
-    return get_object_or_404(qs, pk=meeting_id)
+    return view.bezug(get_object_or_404(qs, pk=meeting_id))
 
 
 def _protocol_redirect(view, meeting):
@@ -72,34 +73,43 @@ def _protocol_redirect(view, meeting):
     )
 
 
+def _tagesordnung(view: Any, meeting: SessionMeeting, *, can_view_np: bool) -> dict[str, Any]:
+    """
+    Tagesordnung für die Niederschrift; nichtöffentliche Protokolltexte nur an TOPs, deren Nichtöffentliches die Person
+    sieht (``noe_text``), beim vertraulichen TOP also nur für den benannten Kreis (Issue #774).
+    """
+    agenda = agenda_service.grouped_agenda(
+        meeting, include_non_public=can_view_np, kreis=view.session_permissions.kreis
+    )
+    for item in agenda["public"] + agenda["non_public"]:
+        for entry in [item, *item.children_list]:
+            entry.noe_text = not entry.verdeckt and (can_view_np or entry.is_confidential)
+            entry.protocol_note_np = entry.get_protocol_note_decrypted() if entry.noe_text else ""
+    return agenda
+
+
 class ProtocolDetailView(SessionViewMixin, TemplateView):
     """Protokoll-Ansicht: Status, Workflow-Aktionen, TOP-Struktur, Teilnehmer, Berichtigungen."""
 
-    template_name = "session/protocols/detail.html"
+    template_name = "session/neu/niederschrift.html"
     permission_required = "view_protocols"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
-        return ["session/neu/niederschrift.html"] if neues_design(self.session_tenant) else [self.template_name]
+    im_bereich = AM_OBJEKT
 
     def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
         meeting = _get_meeting(self, self.kwargs["meeting_id"])
+        context = super().get_context_data(**kwargs)
         protocol = getattr(meeting, "protocol", None)
 
         can_view_np = self.session_permissions.sieht_noe_niederschrift(meeting)
-        agenda = agenda_service.grouped_agenda(meeting, include_non_public=can_view_np)
+        agenda = _tagesordnung(self, meeting, can_view_np=can_view_np)
 
-        # NÖ-Protokolltexte für Berechtigte entschlüsseln
-        if can_view_np:
-            for item in agenda["public"] + agenda["non_public"]:
-                item.protocol_note_np = item.get_protocol_note_decrypted()
-                for sub in item.children_list:
-                    sub.protocol_note_np = sub.get_protocol_note_decrypted()
-
-        can_approve = self.has_permission("approve_protocols")
+        can_approve = self.has_permission("niederschrift.genehmigen")
+        can_publish = self.has_permission("niederschrift.veroeffentlichen")
+        direct_mode = self.session_tenant.protocol_direct_publication
         corrections = (
-            protocol_correction_service.internal_rows(protocol, can_view_np=can_view_np, actor=self.session_user)
+            protocol_correction_service.internal_rows(
+                protocol, zugriff=self.session_permissions, actor=self.session_user
+            )
             if protocol
             else []
         )
@@ -115,19 +125,22 @@ class ProtocolDetailView(SessionViewMixin, TemplateView):
                 "can_create": self.has_permission("create_protocols"),
                 "can_edit": self.has_permission("edit_protocols"),
                 "can_approve": can_approve,
+                "can_publish": can_publish,
                 "locked": bool(protocol and protocol.is_locked),
                 "status_tone": STATUS_TONES.get(protocol.status, "gray") if protocol else "gray",
-                "direct_mode": self.session_tenant.protocol_direct_publication,
+                "direct_mode": direct_mode,
                 "corrections": corrections,
-                "can_correct": bool(protocol and protocol.is_locked and can_approve),
+                "can_correct": bool(
+                    protocol and protocol.is_locked and self.has_permission("niederschrift.berichtigen")
+                ),
                 # Vorschläge eines angebundenen Protokolldienstes (docs/PROTOKOLLDIENST.md)
-                "vorschlaege": protokolldienst_vorschlaege.offene(meeting, can_view_np=can_view_np),
+                "vorschlaege": protokolldienst_vorschlaege.offene(meeting, zugriff=self.session_permissions),
                 "vorschlaege_editierbar": self.has_permission("edit_protocols")
                 and (protocol is None or protocol.status in protokolldienst_vorschlaege.EDITABLE),
             }
         )
         # Genehmigungsvermerk: TOP „Genehmigung der Niederschrift“ bzw. Folgesitzung des Gremiums
-        if protocol and protocol.status == "review" and can_approve:
+        if protocol and protocol.status == "review" and (can_approve or can_publish and direct_mode):
             context["approval_items"] = protocol_service.approval_candidates(
                 meeting, permissions=self.session_permissions
             )
@@ -143,11 +156,14 @@ class ProtocolDetailView(SessionViewMixin, TemplateView):
             )
             # Vier-Augen-Prinzip und Vertretung (Issue #222): Hinweis statt wirkungslosem Knopf
             context["freigabe"] = four_eyes_service.evaluate(
-                four_eyes_service.PROCESS_PROTOCOL, protocol, self.session_user
+                four_eyes_service.PROCESS_PROTOCOL,
+                protocol,
+                self.session_user,
+                recht="niederschrift.veroeffentlichen" if direct_mode else None,
             )
         # Lesezugriff auf nichtöffentliche Niederschriftteile protokollieren (Issue #221)
         np_corrections = any(not row["correction"].is_public for row in corrections)
-        if can_view_np and (not meeting.is_public or agenda["non_public"] or context["content_np"] or np_corrections):
+        if agenda["non_public"] or (can_view_np and (not meeting.is_public or context["content_np"] or np_corrections)):
             audit.log_read(
                 self.request,
                 protocol or meeting,
@@ -162,6 +178,7 @@ class ProtocolCreateView(SessionViewMixin, View):
     """Protokoll zu einer Sitzung anlegen (vorbefüllt aus den Sitzungsdaten)."""
 
     permission_required = "create_protocols"
+    im_bereich = AM_OBJEKT
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug, meeting_id):
@@ -182,14 +199,9 @@ class ProtocolEditView(SessionViewMixin, TemplateView):
     TOP-weise Protokolltexte + Beschlussergebnisse.
     """
 
-    template_name = "session/protocols/form.html"
+    template_name = "session/neu/niederschrift_bearbeiten.html"
     permission_required = "edit_protocols"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
-        return (
-            ["session/neu/niederschrift_bearbeiten.html"] if neues_design(self.session_tenant) else [self.template_name]
-        )
+    im_bereich = AM_OBJEKT
 
     def _load(self):
         meeting = _get_meeting(self, self.kwargs["meeting_id"])
@@ -211,15 +223,10 @@ class ProtocolEditView(SessionViewMixin, TemplateView):
         return super().get(request, *args, **kwargs)
 
     def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
         meeting, protocol = self._load()
+        context = super().get_context_data(**kwargs)
         can_view_np = self.session_permissions.sieht_noe_niederschrift(meeting)
-        agenda = agenda_service.grouped_agenda(meeting, include_non_public=can_view_np)
-        if can_view_np:
-            for item in agenda["public"] + agenda["non_public"]:
-                item.protocol_note_np = item.get_protocol_note_decrypted()
-                for sub in item.children_list:
-                    sub.protocol_note_np = sub.get_protocol_note_decrypted()
+        agenda = _tagesordnung(self, meeting, can_view_np=can_view_np)
         context.update(
             {
                 "meeting": meeting,
@@ -305,14 +312,15 @@ class ProtocolWorkflowView(SessionViewMixin, View):
     """
 
     http_method_names = ["post"]
+    im_bereich = AM_OBJEKT
 
     # Aktion -> benötigte Berechtigung
     ACTION_PERMS = {
-        "submit": "edit_protocols",
-        "reject": "approve_protocols",
-        "approve": "approve_protocols",
-        "publish": "approve_protocols",
-        "unpublish": "approve_protocols",
+        "submit": "niederschrift.bearbeiten",
+        "reject": "niederschrift.genehmigen",
+        "approve": "niederschrift.genehmigen",
+        "publish": "niederschrift.veroeffentlichen",
+        "unpublish": "niederschrift.veroeffentlichen",
     }
 
     def check_view_permissions(self):
@@ -340,6 +348,7 @@ class ProtocolWorkflowView(SessionViewMixin, View):
             return _protocol_redirect(self, meeting)
         daten = ergebnis.quittung.data
         vertreten = (
+            # mandant: Kennung aus der Quittung des Befehls
             SessionUser.objects.select_related("user").filter(pk=daten["vertreten"]).first()
             if daten.get("vertreten")
             else None
@@ -357,21 +366,14 @@ class ProtocolCorrectionView(SessionViewMixin, TemplateView):
     (``?top=<id>``, ``?teil=allgemein`` oder ``?teil=allgemein-noe``) und Antrag.
     """
 
-    template_name = "session/protocols/correction_form.html"
-    permission_required = "approve_protocols"
+    template_name = "session/neu/niederschrift_berichtigen.html"
+    permission_required = "niederschrift.berichtigen"
+    im_bereich = AM_OBJEKT
 
     TARGETS = {
         "allgemein": SessionProtocolCorrection.TARGET_GENERAL,
         "allgemein-noe": SessionProtocolCorrection.TARGET_GENERAL_NP,
     }
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
-        return (
-            ["session/neu/niederschrift_berichtigen.html"]
-            if neues_design(self.session_tenant)
-            else [self.template_name]
-        )
 
     def _load(self):
         meeting = _get_meeting(self, self.kwargs["meeting_id"])
@@ -385,11 +387,11 @@ class ProtocolCorrectionView(SessionViewMixin, TemplateView):
         if params.get("top"):
             target = SessionProtocolCorrection.TARGET_ITEM
             qs = meeting.agenda_items.select_related("meeting", "parent")
-            if not can_view_np:
-                qs = qs.filter(is_public=True)
             try:
                 item = qs.filter(pk=params.get("top")).first()
             except (ValueError, ValidationError):
+                item = None
+            if item is not None and not item.is_public and not self.session_permissions.sieht_noe_top(item):
                 item = None
             if item is None:
                 return meeting, protocol, None, None
@@ -413,9 +415,13 @@ class ProtocolCorrectionView(SessionViewMixin, TemplateView):
         return super().get(request, *args, **kwargs)
 
     def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
         meeting, protocol, target, item = self._load()
-        can_view_np = self.session_permissions.sieht_noe_niederschrift(meeting)
+        context = super().get_context_data(**kwargs)
+        can_view_np = (
+            self.session_permissions.sieht_noe_top(item)
+            if item is not None
+            else self.session_permissions.sieht_noe_niederschrift(meeting)
+        )
         specs = protocol_correction_service.field_specs(target, item, can_view_np=can_view_np)
         source = item if item is not None else protocol
         values = protocol_correction_service.current_values(source, specs)
@@ -514,7 +520,8 @@ class ProtocolCorrectionView(SessionViewMixin, TemplateView):
 class ProtocolCorrectionDecisionView(SessionViewMixin, View):
     """Beantragte Berichtigung bestätigen oder ablehnen (Vier-Augen-Prinzip, Issue #318)."""
 
-    permission_required = "approve_protocols"
+    permission_required = "niederschrift.berichtigen"
+    im_bereich = AM_OBJEKT
     http_method_names = ["post"]
 
     #: Entscheidung aus der Adresse -> Befehl und Meldung
@@ -525,11 +532,11 @@ class ProtocolCorrectionDecisionView(SessionViewMixin, View):
 
     def post(self, request, tenant_slug, meeting_id, correction_id, decision):
         meeting = _get_meeting(self, meeting_id)
-        qs = SessionProtocolCorrection.objects.all()
-        # Nichtöffentliche Berichtigungen nur, wer das Nichtöffentliche der Sitzung sieht (zentrale Prüfung, #773)
-        if not self.session_permissions.sieht_noe_niederschrift(meeting):
-            qs = qs.filter(is_public=True)
+        qs = SessionProtocolCorrection.objects.select_related("agenda_item__parent", "protocol__meeting")
         correction = get_object_or_404(qs, pk=correction_id, protocol__meeting=meeting)
+        # Nichtöffentliche Berichtigungen nur, wer das Nichtöffentliche ihres Gegenstands sieht (zentrale Prüfung, #773)
+        if not protocol_correction_service.visible_to(correction, correction.protocol, self.session_permissions):
+            raise Http404
         if decision not in self.DECISIONS:
             raise PermissionDenied("Unbekannte Aktion")
         name, erfolg = self.DECISIONS[decision]
@@ -554,13 +561,14 @@ def _berichtigungswert(feld, raw):
 
 class ProtocolPdfView(SessionViewMixin, TemplateView):
     """
-    Niederschrift-PDF.
+    Niederschrift als PDF, mit ``?format=word`` als Word-Datei (Issue #1902).
 
     - Ö-Fassung (Standard): nur öffentliche Inhalte, für view_protocols
     - Interne NÖ-Fassung (?fassung=intern): zusätzlich view_non_public_meetings
     """
 
     permission_required = "view_protocols"
+    im_bereich = AM_OBJEKT
 
     def get(self, request, *args, **kwargs):
         meeting = _get_meeting(self, self.kwargs["meeting_id"])
@@ -573,9 +581,9 @@ class ProtocolPdfView(SessionViewMixin, TemplateView):
         if internal and not self.session_permissions.sieht_noe_niederschrift(meeting):
             raise PermissionDenied("Fehlende Berechtigung für die interne Fassung")
 
-        pdf_bytes = protocol_service.build_protocol_pdf(
-            protocol, internal=internal, permissions=self.session_permissions
-        )
+        word = will_word(request)
+        erzeugen = protocol_service.build_protocol_docx if word else protocol_service.build_protocol_pdf
+        daten = erzeugen(protocol, internal=internal, permissions=self.session_permissions)
         if internal:
             # Interne Fassung enthält den nichtöffentlichen Teil (Issue #221)
             audit.log_read(
@@ -584,9 +592,6 @@ class ProtocolPdfView(SessionViewMixin, TemplateView):
                 tenant=self.session_tenant,
                 user=self.session_user,
                 action="download",
-                changes={"dokument": "Niederschrift, interne Fassung (PDF)"},
+                changes={"dokument": f"Niederschrift, interne Fassung ({'Word' if word else 'PDF'})"},
             )
-        filename = "niederschrift-intern.pdf" if internal else "niederschrift.pdf"
-        response = HttpResponse(pdf_bytes, content_type="application/pdf")
-        response["Content-Disposition"] = f'attachment; filename="{filename}"'
-        return response
+        return dokument(daten, "niederschrift-intern" if internal else "niederschrift", word=word)

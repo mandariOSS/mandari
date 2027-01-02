@@ -8,6 +8,8 @@ Geprüft wird:
   gegen ``SERVICE_LEVEL_DISK_MIN_FREE_PERCENT`` und ``SERVICE_LEVEL_DISK_MIN_FREE_GB``.
 - **TLS-Zertifikate** der eigenen Domains (``SITE_URL`` und ``MONITOR_TLS_HOSTS``):
   Restlaufzeit unter ``SERVICE_LEVEL_TLS_MIN_DAYS`` oder Handschlag nicht möglich.
+- **Hybrider Schlüsselaustausch** derselben Domains (Post-Quanten-Kryptografie, Issue #1924): Der Server bietet
+  X25519MLKEM768 nicht mehr an, etwa nach einem Update oder Wechsel des Proxys (``apps.common.tls_hybrid``).
 - **Fehlerquote 5xx** aus den Metriken der laufenden Instanz (``METRICS_URL``). Die Zähler
   leben im Web-Prozess und beginnen bei jedem Neustart bei null; deshalb merkt sich der Lauf
   den letzten Zählerstand im Cache und bewertet die Differenz seit dem letzten Lauf – bei
@@ -39,6 +41,8 @@ from django.conf import settings
 from django.core.cache import cache
 from django.utils import timezone
 from prometheus_client.parser import text_string_to_metric_families
+
+from apps.common import tls_hybrid
 
 logger = logging.getLogger(__name__)
 
@@ -157,6 +161,34 @@ def pruefe_tls(hosts: list[str] | None = None, *, min_days: int | None = None) -
                 f"läuft in {tage:.0f} Tagen ab; Schwelle {min_days} Tage",
             )
         )
+    return befunde
+
+
+def pruefe_tls_hybrid(hosts: list[str] | None = None) -> list[Befund]:
+    """
+    Bieten die eigenen Domains den hybriden Schlüsselaustausch X25519MLKEM768 an (``SERVICE_LEVEL_TLS_HYBRID``)?
+
+    Ein Host, der gar nicht erreichbar ist, bekommt hier keinen Befund: Das meldet schon die Prüfung des Zertifikats,
+    und zwei Alarme für eine Ursache helfen niemandem. Ein „nicht angeboten“ wird einmal nachgefragt, bevor es
+    zählt: Eine einzelne abgerissene Verbindung soll keinen Alarm auslösen.
+    """
+    if not getattr(settings, "SERVICE_LEVEL_TLS_HYBRID", True):
+        return []
+    befunde = []
+    for host in tls_hosts() if hosts is None else hosts:
+        try:
+            angeboten, erlaeuterung = tls_hybrid.pruefe_server(host)
+            if not angeboten:
+                angeboten, erlaeuterung = tls_hybrid.pruefe_server(host)
+        except OSError:
+            continue
+        detail = (
+            f"angeboten ({erlaeuterung})"
+            if angeboten
+            else f"nicht angeboten: {erlaeuterung}. Mitgeschnittener Verkehr ließe sich später mit einem "
+            "Quantenrechner entschlüsseln; Proxy prüfen (docs/KRYPTOKONZEPT.md, „Post-Quanten-Kryptografie“)"
+        )
+        befunde.append(Befund(f"tls-hybrid:{host}", angeboten, f"Hybrider Schlüsselaustausch {host}", detail))
     return befunde
 
 
@@ -317,6 +349,7 @@ def alle_pruefungen() -> list[Befund]:
     return [
         *pruefe_speicherplatz(),
         *pruefe_tls(),
+        *pruefe_tls_hybrid(),
         *pruefe_fehlerquote(),
         *pruefe_tote_ereignisse(),
     ]

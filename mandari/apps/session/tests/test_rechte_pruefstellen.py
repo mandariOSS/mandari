@@ -1,17 +1,16 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Heutige Prüfstellen der Session-Views und ihre Katalogrechte (Issue #772, Grundlage für #773).
+Prüfstellen der Session-Views und ihre Katalogrechte (Issue #772, #775).
 
-Jede geroutete Session-View prüft heute Häkchen (``permission_required``, je Aktion ``ACTION_PERMS``). Hier steht,
-welchen Rechten des Katalogs diese Stellen entsprechen. Regel: Die Herkünfte der zugeordneten Rechte sind **genau**
-die Häkchen, die die Stelle heute prüft. Dann behält jede Rolle ihre Funktionen, wenn die Prüfstellen auf den
-Katalog umgestellt werden und Rollen Katalogrechte speichern (#773, #775) – etwa die Rücknahme einer Vorlage im
-Bearbeiten-Formular (``edit_papers``) oder die Absage einer Sitzung (``edit_meetings``).
+Jede geroutete Session-View prüft Rechte des Katalogs (``permission_required``, je Aktion ``ACTION_PERMS``). Ein
+bisheriger Rechtename wie ``edit_papers`` steht dabei für sein Leitrecht. Hier steht, welche Stelle mehr oder etwas
+anderes als ein Leitrecht prüft: Ein Einzelrecht der Rollenmatrix wirkt nur, wenn seine Stelle genau dieses Recht
+verlangt und nicht das bisherige Sammelhäkchen.
 
-Ohne Eintrag in :data:`ZUORDNUNG` entspricht eine Stelle den Leitrechten ihrer Häkchen. Eingetragen ist, was eine
-Stelle darüber hinaus oder statt des Leitrechts erlaubt. Außerdem: Jedes Recht mit Herkunft hat eine Prüfstelle
-oder steht mit Begründung in :data:`OHNE_VIEW`; jedes Recht ohne Herkunft steht in :data:`NEUE_FUNKTIONEN`, und
-keine heutige Stelle entspricht ihm.
+Was erst der Inhalt zeigt, steht in :data:`IM_INHALT` – etwa die Rücknahme einer Vorlage im Bearbeiten-Formular oder
+die Absage einer Sitzung; der Befehl prüft es. Außerdem: Jedes Recht mit Herkunft hat eine Prüfstelle oder steht mit
+Begründung in :data:`OHNE_VIEW`; jedes Recht ohne Herkunft steht in :data:`NEUE_FUNKTIONEN`, und keine heutige Stelle
+entspricht ihm.
 """
 
 from __future__ import annotations
@@ -21,6 +20,7 @@ from typing import Any
 import pytest
 from django.urls import URLResolver, get_resolver
 
+from apps.session.einstellungen import ALLE as EINSTELLUNGSRECHTE
 from apps.session.permissions import SessionPermissionMixin
 from apps.session.rechte import katalog
 
@@ -37,6 +37,7 @@ ZUORDNUNG: dict[str, set[str]] = {
     "invitation_responses.MeetingInvitationProofView": {"sitzung.laden"},
     "invitation_responses.MeetingResponseEntryView": {"sitzung.laden", "sitzung.anwesenheit_fuehren"},
     # Tagesordnung
+    "agenda.AgendaTemplateApplyView": {"tagesordnung.bearbeiten"},
     "agenda.AgendaItemCreateView": {"tagesordnung.bearbeiten"},
     "agenda.AgendaItemUpdateView": {"tagesordnung.bearbeiten"},
     "agenda.AgendaItemDeleteView": {"tagesordnung.bearbeiten"},
@@ -91,10 +92,24 @@ ZUORDNUNG: dict[str, set[str]] = {
     "bodies.BodyCreateView": {"koerperschaft.verwalten"},
     "bodies.BodyUpdateView": {"koerperschaft.verwalten"},
     "bodies.BodyDefaultView": {"koerperschaft.verwalten"},
+    "meeting_formats.BodyLocalRulesView": {"koerperschaft.verwalten"},
     # Sitzungsgeld, Pauschalen
+    "allowances.AllowanceListView": set(katalog.SITZUNGSGELD),
+    "allowances.AllowanceYearView": set(katalog.SITZUNGSGELD_POSTEN),
+    "allowances.AllowanceNoticePdfView": set(katalog.SITZUNGSGELD_POSTEN),
+    "allowances.AllowanceCertificateView": set(katalog.SITZUNGSGELD_POSTEN),
+    "monthly_allowances.MonthlyAllowanceView": set(katalog.SITZUNGSGELD),
+    "entschaedigung.FraktionssitzungenView": set(katalog.SITZUNGSGELD_POSTEN),
+    "auszahlung.UeberweisungenView": set(katalog.SITZUNGSGELD_POSTEN),
     "allowances.AllowanceRateSaveView": {"sitzungsgeld.saetze_verwalten"},
     "allowances.AllowanceRateDeleteView": {"sitzungsgeld.saetze_verwalten"},
     "allowances.AllowanceDebtorSaveView": {"sitzungsgeld.saetze_verwalten"},
+    "entschaedigung.RegelSpeichernView": {"sitzungsgeld.saetze_verwalten"},
+    "entschaedigung.RegelBeendenView": {"sitzungsgeld.saetze_verwalten"},
+    "entschaedigung.RegelLoeschenView": {"sitzungsgeld.saetze_verwalten"},
+    "entschaedigung.FraktionssitzungAnerkennenView": {"sitzungsgeld.pruefen"},
+    "entschaedigung.FraktionssitzungAblehnenView": {"sitzungsgeld.pruefen"},
+    "finanzverfahren.UebergabeView": {"sitzungsgeld.exportieren"},
     "allowances.AllowanceApproveView": {"sitzungsgeld.anordnen"},
     "allowances.AllowanceCsvExportView": {"sitzungsgeld.exportieren"},
     "allowances.AllowanceSepaExportView": {"sitzungsgeld.exportieren"},
@@ -112,26 +127,58 @@ ZUORDNUNG: dict[str, set[str]] = {
     "roles.RoleListView": {"konto.rollen_verwalten"},
     "roles.RoleSaveView": {"konto.rollen_verwalten"},
     "roles.RoleDeleteView": {"konto.rollen_verwalten"},
+    "settings.UserListView": {"konto.verwalten", "konto.rollen_verwalten"},
+    "settings.UserInviteView": {"konto.verwalten", "konto.rollen_verwalten"},
     "settings.UserRolesUpdateView": {"konto.rollen_verwalten"},
     "cosign.DepartmentAssignmentView": {"konto.rollen_verwalten"},
+    "settings.ScopedPermissionsView": {"konto.rollen_verwalten"},
+    "settings.UserAssignmentsView": {"konto.rollen_verwalten"},
+    "settings.UserAssignmentRevokeView": {"konto.rollen_verwalten"},
+    "mandatsrechte.PersonAccessView": {"konto.rollen_verwalten"},
     "approvals.DelegationListView": {"konto.vertretungen_verwalten"},
     "approvals.DelegationCreateView": {"konto.vertretungen_verwalten"},
     "approvals.DelegationRevokeView": {"konto.vertretungen_verwalten"},
     # Einstellungen, Schnittstellen, Veröffentlichung
     "api_tokens.APITokenListView": {"einstellung.schnittstellen_verwalten"},
     "api_tokens.APITokenCreateView": {"einstellung.schnittstellen_verwalten"},
+    "api_tokens.APITokenRenewView": {"einstellung.schnittstellen_verwalten"},
     "api_tokens.APITokenRevokeView": {"einstellung.schnittstellen_verwalten"},
+    "finanzverfahren.FinanzverfahrenEinstellungenView": {"einstellung.schnittstellen_verwalten"},
+    "protokolldienst.ProtokolldienstEinstellungenView": {"einstellung.schnittstellen_verwalten"},
+    "anwendungen.OidcApplicationsView": {"einstellung.schnittstellen_verwalten"},
+    "ablage.AblageEinstellungenView": {"einstellung.schnittstellen_verwalten"},
     "settings.OParlAccessView": {"einstellung.schnittstellen_verwalten"},
     "settings.OParlLicenseView": {"einstellung.schnittstellen_verwalten"},
     "settings.ImplementationPublishView": {"einstellung.veroeffentlichung_verwalten"},
     "settings.InsightPublishView": {"einstellung.veroeffentlichung_verwalten"},
     "settings.PortalPublicationEndView": {"einstellung.veroeffentlichung_verwalten"},
+    # Übersicht: mit jedem Recht, das eine Seite der Einstellungen öffnet
+    "settings.SettingsView": set(EINSTELLUNGSRECHTE),
+    "antwortfristen.ResponsePeriodSettingsView": {
+        "einstellung.verwalten",
+        "einstellung.veroeffentlichung_verwalten",
+    },
+}
+
+#: Rechte einer Stelle, die erst der Inhalt zeigt (der Befehl bzw. ein Abschnitt der Seite prüft sie)
+IM_INHALT: dict[str, set[str]] = {
+    "meetings.MeetingUpdateView": {"sitzung.absagen"},
+    "papers.PaperUpdateView": {"vorlage.zurueckziehen"},
+    "applications.ApplicationProcessView": {"antrag.zuweisen"},
+    "persons.PersonDetailView": {"person.kontaktdaten_sehen"},
+    "settings.UserInviteView": {"konto.rollen_verwalten"},
 }
 
 #: Geroutete Views ohne eigenes Häkchen: Sie prüfen das Objekt, zu dem sie gehören
 OHNE_KLASSENRECHT: dict[str, str] = {
+    "files.FileUploadView": "Anlage hochladen: Bearbeitungsrecht am Ziel (Vorlage, Sitzung, TOP) samt Geltungsbereich",
+    "files.FileDownloadView": "Anlage öffnen: sichtbar genau wie die Vorlage, die Sitzung oder der TOP dazu",
+    "files.FileUpdateView": "Anlage kennzeichnen: Bearbeitungsrecht am Objekt, zu dem sie gehört",
+    "files.FileReplaceView": "Anlage ersetzen: Bearbeitungsrecht am Objekt, zu dem sie gehört",
+    "files.FileDeleteView": "Anlage löschen: Bearbeitungsrecht am Objekt, zu dem sie gehört",
     "files.FileVersionListView": "Verlauf einer Anlage: sichtbar genau wie die Anlage selbst",
     "files.FileVersionDownloadView": "frühere Fassung einer Anlage: sichtbar genau wie die Anlage selbst",
+    "vertraulichkeit.ConfidentialAccessView": "Kreis einer Vorlage, eines TOPs oder einer Anlage: Recht je Art, Kreis",
 }
 
 #: Rechte mit Herkunft ohne eigene View-Prüfstelle → wo sie heute wirken
@@ -139,13 +186,12 @@ OHNE_VIEW: dict[str, str] = {
     "sitzung.noe_sehen": "Prüfungen in Views, Diensten und visible_to() (view_non_public_meetings)",
     "vorlage.noe_sehen": "Prüfungen in Views, Diensten und visible_to() (view_non_public_papers)",
     "niederschrift.noe_sehen": "nichtöffentliche Teile der Niederschrift (view_non_public_meetings)",
-    "person.bankdaten_sehen": "Bankdaten in Person und Betroffenenauskunft (manage_allowances)",
+    "person.bankdaten_sehen": "Bankdaten in Person und Betroffenenauskunft",
     "einstellung.api_nutzen": "Session-API (access_api)",
     "einstellung.oparl_lesen": "ohne Wirkung: die OParl-Schnittstelle ist öffentlich",
     "sitzung.loeschen": "keine Prüfstelle: das Häkchen prüft heute keine Stelle",
     "vorlage.loeschen": "keine Prüfstelle: das Häkchen prüft heute keine Stelle",
-    "antrag.beantworten": "Funktion folgt als Station; wer heute Anträge bearbeitet, erhält sie",
-    "sitzungsgeld.pruefen": "Station; heute Teil der Genehmigung mit Vier-Augen-Prinzip",
+    "antrag.beantworten": "Befehle session.application.* des Geschäftsgangs (Issue #1769) oder federführendes Amt",
 }
 
 #: Rechte ohne Herkunft: Die Funktion gibt es noch nicht; bis zur Rollenmatrix nur in der Administrator-Vollmacht
@@ -178,22 +224,22 @@ def _views() -> dict[str, type[SessionPermissionMixin]]:
 
 
 def _pruefstellen() -> dict[str, set[str]]:
-    """Stelle → Häkchen, die sie heute prüft (bei Aktionen je Aktion)."""
+    """Stelle → Katalogrechte, die sie prüft (bei Aktionen je Aktion); ein bisheriger Name steht für sein Leitrecht."""
     stellen: dict[str, set[str]] = {}
     for name, klasse in _views().items():
         aktionen = getattr(klasse, "ACTION_PERMS", None)
         if aktionen:
-            stellen.update({f"{name}:{aktion}": {haekchen} for aktion, haekchen in aktionen.items()})
+            stellen.update({f"{name}:{aktion}": {recht} for aktion, recht in aktionen.items()})
             continue
-        haekchen = klasse.permission_required
-        if haekchen is None:
+        rechte = klasse.permission_required
+        if rechte is None:
             continue
-        stellen[name] = {haekchen} if isinstance(haekchen, str) else set(haekchen)
-    return stellen
+        stellen[name] = {rechte} if isinstance(rechte, str) else set(rechte)
+    return {name: {katalog.LEITRECHTE.get(recht, recht) for recht in rechte} for name, rechte in stellen.items()}
 
 
-def _rechte_der_stelle(stelle: str, haekchen: set[str]) -> set[str]:
-    return ZUORDNUNG.get(stelle) or {katalog.LEITRECHTE[name] for name in haekchen}
+def _rechte_der_stelle(stelle: str, geprueft: set[str]) -> set[str]:
+    return geprueft | IM_INHALT.get(stelle, set())
 
 
 @pytest.fixture(scope="module")
@@ -208,18 +254,21 @@ def test_views_gefunden(pruefstellen: dict[str, set[str]]) -> None:
     )
 
 
-def test_herkunft_ist_genau_das_gepruefte_haekchen(pruefstellen: dict[str, set[str]]) -> None:
-    abweichend = {}
-    for stelle, haekchen in sorted(pruefstellen.items()):
-        rechte = _rechte_der_stelle(stelle, haekchen)
-        herkunft = {katalog.KATALOG[recht].herkunft for recht in rechte}
-        if herkunft != haekchen:
-            abweichend[stelle] = (sorted(haekchen), {recht: katalog.KATALOG[recht].herkunft for recht in rechte})
+def test_jede_stelle_prueft_genau_ihr_recht(pruefstellen: dict[str, set[str]]) -> None:
+    """Eingetragene Stellen prüfen genau das Eingetragene; ohne Eintrag bleibt es bei Leitrechten (Issue #775)."""
+    leitrechte = set(katalog.LEITRECHTE.values())
+    abweichend = {
+        stelle: sorted(rechte)
+        for stelle, rechte in sorted(pruefstellen.items())
+        if (
+            _rechte_der_stelle(stelle, rechte) != ZUORDNUNG[stelle] if stelle in ZUORDNUNG else not rechte <= leitrechte
+        )
+    }
     assert not abweichend
 
 
 def test_zuordnung_ohne_veraltete_eintraege(pruefstellen: dict[str, set[str]]) -> None:
-    assert set(ZUORDNUNG) <= set(pruefstellen)
+    assert set(ZUORDNUNG) <= set(pruefstellen) and set(IM_INHALT) <= set(ZUORDNUNG)
     for rechte in ZUORDNUNG.values():
         assert rechte and rechte <= set(katalog.KATALOG)
 
@@ -234,7 +283,7 @@ def test_views_ohne_klassenrecht_sind_benannt() -> None:
 
 
 def test_jedes_recht_mit_herkunft_hat_eine_pruefstelle(pruefstellen: dict[str, set[str]]) -> None:
-    genutzt = set().union(*(_rechte_der_stelle(stelle, haekchen) for stelle, haekchen in pruefstellen.items()))
+    genutzt = set().union(*(_rechte_der_stelle(stelle, rechte) for stelle, rechte in pruefstellen.items()))
     mit_herkunft = {recht.kennung for recht in katalog.RECHTE if recht.herkunft}
     assert not genutzt & set(OHNE_VIEW)
     assert genutzt | set(OHNE_VIEW) == mit_herkunft
@@ -243,7 +292,7 @@ def test_jedes_recht_mit_herkunft_hat_eine_pruefstelle(pruefstellen: dict[str, s
 def test_rechte_ohne_herkunft_gibt_es_heute_nicht(pruefstellen: dict[str, set[str]]) -> None:
     ohne_herkunft = {recht.kennung for recht in katalog.RECHTE if recht.herkunft is None}
     assert ohne_herkunft == set(NEUE_FUNKTIONEN)
-    genutzt = set().union(*(_rechte_der_stelle(stelle, haekchen) for stelle, haekchen in pruefstellen.items()))
+    genutzt = set().union(*(_rechte_der_stelle(stelle, rechte) for stelle, rechte in pruefstellen.items()))
     assert not genutzt & ohne_herkunft
 
 

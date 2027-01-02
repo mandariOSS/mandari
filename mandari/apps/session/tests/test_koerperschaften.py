@@ -351,7 +351,7 @@ class TestNummernkreise:
         allgemein = SessionNumberRange.objects.get(tenant=tenant)
         allgemein.pattern = "{koerperschaft}/{jahr}/{lfd}"
         allgemein.save()
-        with pytest.raises(NumberingError, match="alle Körperschaften"):
+        with pytest.raises(NumberingError, match="je Körperschaft"):
             numbering_service.set_next_number(allgemein, 50)
         eigener = SessionNumberRange.objects.create(
             tenant=tenant, body=mitglied, name="MD", pattern="{koerperschaft}-{jahr}-{lfd}"

@@ -30,6 +30,7 @@ from apps.session.models import (
     SessionProtocolCorrection,
     SessionUser,
 )
+from apps.session.rechte.pruefung import Zugriff
 from apps.session.services import (
     four_eyes_service,
     protocol_correction_service,
@@ -320,7 +321,7 @@ def test_berichtigung_eines_nachtraeglich_nichtoeffentlichen_top_nur_mit_noe_rec
     w = welt()
     berichtigung = _berichtigung(w)
     assert berichtigung.is_public
-    zeilen = protocol_correction_service.internal_rows(_lesestand(w), can_view_np=False)
+    zeilen = protocol_correction_service.internal_rows(_lesestand(w), zugriff=Zugriff())
     assert [zeile["correction"].pk for zeile in zeilen] == [berichtigung.pk]
 
     # Rücknahme aus der Veröffentlichung: Der TOP wird nichtöffentlich, das Kennzeichen der Berichtigung bleibt
@@ -328,8 +329,8 @@ def test_berichtigung_eines_nachtraeglich_nichtoeffentlichen_top_nur_mit_noe_rec
     item.is_public = False
     item.save()
 
-    assert protocol_correction_service.internal_rows(_lesestand(w), can_view_np=False) == []
-    mit_recht = protocol_correction_service.internal_rows(_lesestand(w), can_view_np=True)
+    assert protocol_correction_service.internal_rows(_lesestand(w), zugriff=Zugriff()) == []
+    mit_recht = protocol_correction_service.internal_rows(_lesestand(w), zugriff=Zugriff({"view_non_public_meetings"}))
     assert [zeile["correction"].pk for zeile in mit_recht] == [berichtigung.pk]
 
     seite = client(w.leser).get(f"{base(w)}/meetings/{w.sitzung.pk}/protocol/")

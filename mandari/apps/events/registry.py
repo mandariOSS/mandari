@@ -26,6 +26,9 @@ Handler, der ein solches Modul voraussetzt, registriert sich nicht.
   gilt der Zustand in der Datenbank (``events_subscription.state``).
 - ``from_beginning=True``: Ein neu angelegtes Abonnement beginnt am Anfang des Journals statt an
   dessen Ende. Sichten werden sonst beim Umschalten einmal aus dem Bestand gebaut.
+- ``max_lag``: Rückstand in Sekunden, ab dem die Statusprüfung ``rueckstau`` und der Admin warnen
+  (Standard ``DEFAULT_MAX_LAG``). Höher nur für Ableitungen, die beim nächtlichen Abgleich planmäßig
+  nachlaufen und auf die niemand wartet.
 
 Wirft ein Handler eine Ausnahme, wird das betroffene Ereignis geparkt und wiederholt; wirft er
 ``TargetUnavailableError``, ist das Ziel als Ganzes nicht erreichbar: Dann wird nichts geparkt und
@@ -51,6 +54,8 @@ if TYPE_CHECKING:
 
 #: Standard-Batchgröße (Spezifikation N5: 100 Ereignisse/s je Abonnement bei Batch 200)
 DEFAULT_BATCH = 200
+#: Rückstand (Sekunden), ab dem ein Abonnement als gestört gilt (Statusprüfung, Admin)
+DEFAULT_MAX_LAG = 300.0
 #: Obergrenze, damit ein Batch den Speicher des Workers nicht sprengt
 MAX_BATCH = 5000
 
@@ -108,6 +113,7 @@ class Subscriber:
     transactional: bool = True
     shadow: bool = False
     from_beginning: bool = False
+    max_lag: float = DEFAULT_MAX_LAG
 
     @property
     def lease_name(self) -> str:
@@ -175,6 +181,7 @@ def subscriber(
     transactional: bool = True,
     shadow: bool = False,
     from_beginning: bool = False,
+    max_lag: float = DEFAULT_MAX_LAG,
 ) -> Callable[[Handler], Handler]:
     """Registriert den dekorierten Handler als Abonnement ``name`` (siehe Moduldokumentation)."""
 
@@ -188,6 +195,7 @@ def subscriber(
             transactional=transactional,
             shadow=shadow,
             from_beginning=from_beginning,
+            max_lag=max_lag,
         )
         _pruefen(eintrag)
         if module.abgeschaltet_fuer(module.code_von(handler)) is not None:

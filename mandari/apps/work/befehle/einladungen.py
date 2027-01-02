@@ -16,13 +16,16 @@ Eine Einladung annehmen kann nur, wer noch nicht Mitglied ist; der Befehl gilt d
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any, Final
 
+from apps.common.params import uuid_param
 from hub.commands import CommandError, HandlerResult
 
 from ..organization import selectors, services
 from . import Kontext, befehl
 from ._dienste import dienstfehler
+from .mitglieder import rueckkehr_mit_verwaltungsrechten
 
 EINLADEN: Final = "work.invitation.create"
 ERNEUT_SENDEN: Final = "work.invitation.resend"
@@ -77,7 +80,19 @@ def _offene_anfrage(kontext: Kontext) -> Any:
     return kontext.hole(anfragen, kontext.inhalt["membership"], meldung=ANFRAGE_UNBEKANNT)
 
 
-@befehl(EINLADEN, recht="members.invite", nur_person=True)
+def _mit_verwaltungsrechten(inhalt: Mapping[str, Any], mandant: str) -> bool:
+    """
+    Bekommt die eingeladene Person Rechte, mit denen sie die Organisation verwaltet? Das ist ein heikler Schritt. Eine
+    deaktivierte Mitgliedschaft lebt mit ihren bisherigen Rechten wieder auf, gleich welche Rollen der Befehl nennt.
+    """
+    kennungen = [kennung for kennung in map(uuid_param, map(str, inhalt.get("roles", ()))) if kennung]
+    if kennungen and selectors.verwaltende_rollen(kennungen).exists():
+        return True
+    konto = selectors.find_user_by_email(str(inhalt.get("email", "")).strip())
+    return konto is not None and selectors.mitgliedschaft_verwaltet(mandant, user=konto, is_active=False)
+
+
+@befehl(EINLADEN, recht="members.invite", nur_person=True, bestaetigung=_mit_verwaltungsrechten)
 def einladen(kontext: Kontext) -> HandlerResult:
     """
     Mitglied per Mail einladen. Hat die Adresse schon eine deaktivierte Mitgliedschaft, wird sie reaktiviert bzw. eine
@@ -171,7 +186,7 @@ def gast_zugang_senden(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(gast)
 
 
-@befehl(FREISCHALTEN, recht="members.invite", nur_person=True)
+@befehl(FREISCHALTEN, recht="members.invite", nur_person=True, bestaetigung=rueckkehr_mit_verwaltungsrechten)
 def freischalten(kontext: Kontext) -> HandlerResult:
     """Offene Registrierungsanfrage freischalten und die Person per Mail informieren."""
     anfrage = _offene_anfrage(kontext)

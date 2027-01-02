@@ -9,6 +9,7 @@ neue Vorlage                       ``vorgang/<vorgang>``                      Da
 Beratung mit Ergebnis              ``vorgang/<vorgang>/beratung/<sitzung>``   Beginn der Sitzung
 Beratung angesetzt (nur Vorgang)   ``vorgang/<vorgang>/termin/<sitzung>``     seit wann wir die Beratung kennen
 neues Dokument (nur Vorgang)       ``vorgang/<vorgang>/dokument/<datei>``     Datum des Dokuments
+Stand der Verwaltung (nur Vorgang) ``vorgang/<vorgang>/bericht/<bericht>``    Datum des Berichts
 Beschluss (Gremium, Beschlüsse)    ``beschluss/<tagesordnungspunkt>``          Beginn der Sitzung
 Sitzung angesetzt (Gremium)        ``sitzung/<sitzung>``                      seit wann wir die Sitzung kennen
 Tagesordnung veröffentlicht        ``sitzung/<sitzung>/tagesordnung``          erster öffentlicher Punkt bekannt
@@ -45,6 +46,7 @@ from ..models import (
     OParlPaper,
     VorgangUrheber,
 )
+from . import bearbeitungsstand
 from .ergebnis import ergebnis
 from .feeds import Eintrag, kennung, tagesbeginn, text
 from .search_presentation import normalize_paper_type
@@ -286,6 +288,47 @@ def dokument_eintraege(paper: OParlPaper, dateien: Iterable[OParlFile], adressen
             )
         )
     return eintraege
+
+
+def bericht_eintraege(paper: OParlPaper, staende: Iterable[Any], adressen: Adressen) -> list[Eintrag]:
+    """Stand eines Antrags nach den Berichten der Verwaltung (``bearbeitungsstand.staende``), je Bericht ein Eintrag."""
+    ueber = _ueber(paper, "")
+    eintraege = []
+    for stand in staende:
+        zeitpunkt = bearbeitungsstand.zeitpunkt(stand)
+        fundstelle, _ = bearbeitungsstand.fundstelle(stand)
+        eintraege.append(
+            Eintrag(
+                kennung=kennung("vorgang", paper.pk, "bericht", stand.bericht_id),
+                titel=f"{bearbeitungsstand.TITEL[stand.stand]} – {ueber}",
+                zeitpunkt=tagesbeginn(stand.berichtet_am) or stand.angelegt,
+                link=adressen.vorgang(paper.pk),
+                zusammenfassung=bearbeitungsstand.satz(stand)
+                + (f" Voraussichtlich abgearbeitet: {zeitpunkt}." if zeitpunkt else "")
+                + f" Fundstelle: Bericht {fundstelle}.",
+            )
+        )
+    return eintraege
+
+
+def neues_zum_vorgang(paper: OParlPaper, adressen: Adressen, *, body_slug: str = "") -> list[Eintrag]:
+    """
+    Alles, was zu einem Vorgang nach der Vorlage selbst geschah: angesetzte Beratungen, Ergebnisse, Dokumente und
+    Berichte der Verwaltung. Gemeinsame Quelle für den Feed und die E-Mail bei Neuem (``vorgang_abo``).
+    """
+    from . import file_reconcile
+
+    dateien = [
+        datei
+        for datei in paper.files.defer("text_content", "raw_json")
+        if not datei.withdrawn_by_publisher and not file_reconcile.is_blocked(datei)
+    ]
+    beratungen = beratungen_aus_verlauf(ris_selectors.consultation_history(paper))
+    return [
+        *beratung_eintraege(paper, beratungen, adressen, timezone.now(), body_slug=body_slug, mit_terminen=True),
+        *dokument_eintraege(paper, dateien, adressen),
+        *bericht_eintraege(paper, bearbeitungsstand.staende(paper), adressen),
+    ]
 
 
 def vorgaenge_eintraege(papers: Sequence[OParlPaper], adressen: Adressen, *, body_slug: str = "") -> list[Eintrag]:

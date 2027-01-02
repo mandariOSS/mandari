@@ -78,7 +78,6 @@ class SucheView(WorkViewMixin, TemplateView):
         adresse = reverse("work:suche", kwargs={"org_slug": self.organization.slug})
         context.update(
             {
-                "active_nav": "suche",
                 "query": query,
                 "gruppe": gruppe,
                 "seite": seite,

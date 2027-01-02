@@ -20,8 +20,9 @@ Der Ingestor liest die Textebene nur so und gibt ``extract_text`` die dort geles
 ``TextLayerOutcome.layer``) bzw. eine leere, wenn der Prozess an einer Grenze endete: Sein langlebiger Prozess liest
 sie nie selbst.
 
-Text- und HTML-Dateien werden dekodiert, andere Dateien nur, wenn sie wie Text aussehen; Word-Dateien und
-andere Binärformate ergeben keinen Text. Das Ergebnis ist ein ``ExtractionResult`` ohne Null-Bytes
+Text- und HTML-Dateien werden dekodiert, andere Dateien nur, wenn sie wie Text aussehen. Office-Dateien (DOCX, XLSX,
+PPTX, ODT, ODS, ODP) liest ``mandari_dokumente.office`` (Issue #1774), im Prozess der ersten Stufe; alte Word-Dateien
+(DOC) und andere Binärformate ergeben keinen Text. Das Ergebnis ist ein ``ExtractionResult`` ohne Null-Bytes
 (PostgreSQL lehnt sie in Textfeldern ab) und mit höchstens ``MAX_TEXT_CHARS`` Zeichen (``limit_text``): Eine kleine
 Datei kann sehr viel Text ergeben, und jeder Leseweg müsste ihn sonst ganz verarbeiten. ``OcrMemoryLimitError`` aus
 der Texterkennung geht an den Aufrufer: Er entscheidet, ob die Datei als gescheitert gilt („Speichergrenze“).
@@ -43,7 +44,8 @@ from typing import Final
 
 from .mistral import MistralConfig, MistralError, extract_text_with_mistral
 from .ocr import MEMORY_LIMIT_REASON, OcrLimits, OcrMemoryLimitError, ocr_pdf
-from .textebene import MAX_TEXT_CHARS, TextLayer, plausible_page_count, read_text_layer
+from .office import OfficeNichtLesbarError, ist_archiv, office_text
+from .textebene import TextLayer, plausible_page_count, read_text_layer
 from .textpruefung import bereinigen, besser, textebene_unlesbar
 
 logger = logging.getLogger(__name__)
@@ -72,8 +74,13 @@ METHOD_PYPDF: Final = "pypdf"
 METHOD_MISTRAL: Final = "mistral"
 METHOD_TESSERACT: Final = "tesseract"
 METHOD_TEXT: Final = "text"
+METHOD_OFFICE: Final = "office"
 METHOD_NONE: Final = "none"
 OCR_METHODS: Final = frozenset({METHOD_MISTRAL, METHOD_TESSERACT})
+
+#: Vermerke zu Office-Dateien (ohne Inhalte)
+OFFICE_GEKUERZT: Final = "Text der Office-Datei an der Obergrenze gekürzt"
+OFFICE_ABGEBROCHEN: Final = "Office-Datei nicht gelesen: Speicher- oder Zeitgrenze"
 
 
 @dataclass(frozen=True)
@@ -202,7 +209,9 @@ def _from_layer(layer: TextLayer) -> ExtractionResult:
 
 
 def _extract_other(source: Path | bytes, mime: str, file_name: str) -> ExtractionResult:
-    """Dateien außer PDFs: Text und HTML dekodiert, Word- und Binärdateien ohne Text."""
+    """Dateien außer PDFs: Office-Dateien, Text und HTML; alte Word-Dateien und Binärdateien ohne Text."""
+    if ist_archiv(_head(source)):
+        return _extract_office(source, file_name)
     if mime in WORD_MIME_TYPES:
         logger.info("Word-Datei ohne Texterkennung: %s", file_name or "ohne Namen")
         return ExtractionResult("", METHOD_NONE)
@@ -216,6 +225,17 @@ def _extract_other(source: Path | bytes, mime: str, file_name: str) -> Extractio
         text = _decode(data)
         return ExtractionResult(text, METHOD_TEXT if text.strip() else METHOD_NONE)
     return ExtractionResult("", METHOD_NONE)
+
+
+def _extract_office(source: Path | bytes, file_name: str) -> ExtractionResult:
+    try:
+        gelesen = office_text(source)
+    except OfficeNichtLesbarError as fehler:
+        logger.warning("Office-Datei nicht lesbar (%s): %s", fehler, file_name or "ohne Namen")
+        return ExtractionResult("", METHOD_NONE)
+    if gelesen is None or not gelesen.text:
+        return ExtractionResult("", METHOD_NONE)
+    return ExtractionResult(gelesen.text, METHOD_OFFICE, None, (OFFICE_GEKUERZT,) if gelesen.gekuerzt else ())
 
 
 def _extract_pdf(source: Path | bytes, file_name: str, config: ExtractionConfig, layer: TextLayer) -> ExtractionResult:
@@ -400,12 +420,32 @@ def extract_text_layer_isolated(
 
     Reicht die Textebene nicht (``LAYER_NEEDS_OCR``), trägt ``layer`` die im Prozess gelesene Textebene.
 
-    Dateien, die keine PDFs sind, erkennt sie ohne eigenen Prozess wie ``extract_text`` (ohne pypdf, höchstens
+    Office-Dateien liest derselbe Prozess (ein großes Tabellenblatt braucht Sekunden). Eine zweite Stufe haben sie
+    nicht: An einer Grenze bleibt die Datei ohne Text, mit Vermerk.
+
+    Andere Dateien, die keine PDFs sind, erkennt sie ohne eigenen Prozess wie ``extract_text`` (ohne pypdf, höchstens
     ``MAX_TEXT_BYTES``): Der Prozess brächte nichts und reichte ihren Text nur als JSON durch.
     """
     mime = _mime(mime_type)
     if not _is_pdf(source, mime, file_name):
-        return TextLayerOutcome(_clean(_extract_other(source, mime, file_name), config.clean_text), LAYER_OK)
+        if not ist_archiv(_head(source)):
+            return TextLayerOutcome(_clean(_extract_other(source, mime, file_name), config.clean_text), LAYER_OK)
+        stufe = _im_eigenen_prozess(source, mime_type, file_name, config, limits, runner)
+        if stufe.result is not None:
+            return stufe
+        return TextLayerOutcome(ExtractionResult("", METHOD_NONE, None, (OFFICE_ABGEBROCHEN,)), LAYER_OK)
+    return _im_eigenen_prozess(source, mime_type, file_name, config, limits, runner)
+
+
+def _im_eigenen_prozess(
+    source: Path,
+    mime_type: str | None,
+    file_name: str,
+    config: ExtractionConfig,
+    limits: IsolationLimits | None,
+    runner: IsolatedRunner | None,
+) -> TextLayerOutcome:
+    """Der Lauf hinter ``extract_text_layer_isolated``: Prozess starten, Grenzen auswerten, Ausgabe lesen."""
     limits = limits or IsolationLimits()
     # Werte mit "=": ein Dateiname, der mit "-" beginnt, gilt sonst als Option
     command = [

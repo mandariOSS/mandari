@@ -47,13 +47,13 @@ SELBST_ZUORDNEN: Final = (
 )
 
 
-@befehl(MITZEICHNEN, recht="view_papers")
+@befehl(MITZEICHNEN, recht="vorlage.mitzeichnen", im_bereich=True)
 def mitzeichnen(kontext: Kontext) -> HandlerResult:
     """Station mitzeichnen (im eigenen Namen oder in Vertretung)."""
     return _entscheiden(kontext, "signed")
 
 
-@befehl(ZURUECKWEISEN, recht="view_papers")
+@befehl(ZURUECKWEISEN, recht="vorlage.mitzeichnen", im_bereich=True)
 def zurueckweisen(kontext: Kontext) -> HandlerResult:
     """Station zurückweisen: Die Vorlage geht zurück in den Entwurf, die Sachbearbeitung erfährt es per E-Mail."""
     return _entscheiden(kontext, "rejected")
@@ -126,7 +126,7 @@ def _station(kontext: Kontext) -> SessionCosignature:
 # =============================================================================
 
 
-@befehl(REGEL_ANLEGEN, recht="manage_settings")
+@befehl(REGEL_ANLEGEN, recht="ablauf.verwalten")
 def regel_anlegen(kontext: Kontext) -> HandlerResult:
     """Mitzeichnungsregel: Amt, Vorlagenart (leer: alle), Reihenfolge, nur bei finanziellen Auswirkungen."""
     inhalt = kontext.inhalt
@@ -146,7 +146,7 @@ def regel_anlegen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(regel)
 
 
-@befehl(REGEL_LOESCHEN, recht="manage_settings")
+@befehl(REGEL_LOESCHEN, recht="ablauf.verwalten")
 def regel_loeschen(kontext: Kontext) -> HandlerResult:
     """Mitzeichnungsregel löschen; laufende Mitzeichnungen bleiben, wie sie sind."""
     regel = kontext.hole(SessionCosignatureRule, kontext.inhalt["rule"], meldung=REGEL_UNBEKANNT, sperren=True)
@@ -156,23 +156,29 @@ def regel_loeschen(kontext: Kontext) -> HandlerResult:
     return quittung
 
 
-@befehl(AMT_ZUORDNEN, recht="manage_users")
+def nicht_selbst(kontext: Kontext, person: SessionUser) -> None:
+    """403, wenn sich jemand selbst oder eine gerade vertretene Person zuständig macht; Administratoren dürfen das."""
+    if ist_administration(kontext.session_user):
+        return
+    vertretene = delegation_service.principals(kontext.session_user, delegation_service.SCOPE_WORKLIST)
+    if person.pk == kontext.session_user.pk or any(p.pk == person.pk for p in vertretene):
+        raise CommandError.of(403, "keine-berechtigung", SELBST_ZUORDNEN)
+
+
+@befehl(AMT_ZUORDNEN, recht="konto.rollen_verwalten")
 def amt_zuordnen(kontext: Kontext) -> HandlerResult:
     """
     Person einem Amt zuordnen. Die Zuordnung entscheidet über die Mitzeichnungsstation des Amts – auch die einer
     Person, die man gerade im Arbeitsvorrat vertritt; deshalb ordnet sich niemand selbst zu, außer Administratoren.
     """
     person, amt = _zuordnung(kontext)
-    if not ist_administration(kontext.session_user):
-        vertretene = delegation_service.principals(kontext.session_user, delegation_service.SCOPE_WORKLIST)
-        if person.pk == kontext.session_user.pk or any(p.pk == person.pk for p in vertretene):
-            raise CommandError.of(403, "keine-berechtigung", SELBST_ZUORDNEN)
+    nicht_selbst(kontext, person)
     person.departments.add(amt)
     kontext.protokoll("update", person, amt=amt.name, zuordnung="zugeordnet")
     return kontext.quittung(person, department=str(amt.pk))
 
 
-@befehl(AMT_ENTFERNEN, recht="manage_users")
+@befehl(AMT_ENTFERNEN, recht="konto.rollen_verwalten")
 def amt_entfernen(kontext: Kontext) -> HandlerResult:
     """Zuordnung einer Person zu einem Amt entfernen."""
     person, amt = _zuordnung(kontext)

@@ -11,10 +11,11 @@ Geschrieben wird nur über Befehle (Issue #1589): Die Views lesen ihr Formular u
 und protokollieren tun die Fachfunktionen, für die Oberfläche wie für die Schnittstelle.
 """
 
+import contextlib
 import logging
+from typing import Any
 
 from django.contrib import messages
-from django.contrib.auth import login
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -24,22 +25,25 @@ from django.views.generic import (
     TemplateView,
 )
 
-from apps.accounts.services import SessionService
+from apps.accounts import known_device, leerlauf
 from apps.common.feldverschluesselung import mit_adresse, sortiert
 from apps.common.params import uuid_param
 from hub.commands import ausfuehren as befehl_ausfuehren
 
 from ..befehle import BEREICH, ausfuehren, benutzer, einstellungen
 from ..befehle import zuweisungen as zuweisungs_befehle
+from ..einstellungen import ALLE as EINSTELLUNGSRECHTE
 from ..models import (
     SessionInvitation,
+    SessionOrganization,
     SessionRole,
     SessionRoleAssignment,
     SessionUser,
 )
 from ..permissions import SessionViewMixin
-from ..rahmen import neues_design
+from ..rechte.aemter import zustaendig_je_konto
 from ..services import user_invitations
+from .konto_einladung import KONTO_VORHANDEN, konto_anlegen, konto_vorhanden
 
 logger = logging.getLogger(__name__)
 
@@ -64,20 +68,14 @@ class SettingsView(SessionViewMixin, TemplateView):
     """
     Einstellungsübersicht.
 
-    Auch mit dem Recht „Benutzer verwalten“ allein erreichbar: Von hier führen die Kacheln zu Benutzern,
-    Rollen und Vertretungen, und deren Brotkrumen verlinken hierher. Die Bereiche für Einstellungen
-    zeigt die Seite nur mit „Einstellungen verwalten“.
+    Mit jedem Recht erreichbar, das eine Seite der Einstellungen öffnet: Von hier führen die Reiter dorthin, und
+    deren Brotkrumen verlinken hierher. Ihre Abschnitte zeigt die Übersicht mit dem Recht dazu: Anmeldung und
+    Erinnerungen mit „Einstellungen verwalten“, Bürgerportal und OParl mit „Veröffentlichung“ bzw. „Schnittstellen“.
     """
 
-    template_name = "session/settings/index.html"
-    permission_required = ["manage_settings", "manage_users"]
+    template_name = "session/neu/einstellungen/allgemein.html"
+    permission_required = list(EINSTELLUNGSRECHTE)
     permission_require_all = False
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944, Teil 2b); die bisherige Seite bleibt unverändert
-        return (
-            ["session/neu/einstellungen/allgemein.html"] if neues_design(self.session_tenant) else [self.template_name]
-        )
 
     def get_context_data(self, **kwargs):
         from hub.adapters.dcat.http import enabled as dcat_enabled
@@ -86,8 +84,12 @@ class SettingsView(SessionViewMixin, TemplateView):
         from ..services import oparl_access, portal_publication
 
         context = super().get_context_data(**kwargs)
-        if not self.has_permission("manage_settings"):
+        context["darf_einstellen"] = self.has_permission("einstellung.verwalten")
+        context["darf_oparl"] = self.has_permission("einstellung.schnittstellen_verwalten")
+        context["darf_veroeffentlichen"] = self.has_permission("einstellung.veroeffentlichung_verwalten")
+        if not (context["darf_einstellen"] or context["darf_oparl"] or context["darf_veroeffentlichen"]):
             return context
+        context["leerlauf_auswahl"] = leerlauf.AUSWAHL
         context["reminder_config"] = self.session_tenant.reminder_config()
         context["rsvp_reason_choices"] = SessionTenant.RSVP_REASON_CHOICES
         context["rsvp_audience_choices"] = SessionTenant.RSVP_AUDIENCE_CHOICES
@@ -159,7 +161,7 @@ class ReminderSettingsView(SessionViewMixin, View):
 
 
 class TwoFactorPolicyView(SessionViewMixin, View):
-    """Zwei-Faktor-Pflicht für alle Nutzer des Mandanten ein- oder ausschalten.
+    """Zwei-Faktor-Pflicht für alle Nutzer und Leerlauf-Grenze für die Verwaltung (apps/accounts/leerlauf.py).
 
     Administratoren sowie Nutzer mit Benutzer- oder Einstellungsrechten sind
     unabhängig davon immer verpflichtet (apps/accounts/two_factor_policy.py).
@@ -169,10 +171,17 @@ class TwoFactorPolicyView(SessionViewMixin, View):
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug):
-        required = request.POST.get("require_2fa") == "1"
-        ergebnis = ausfuehren(request, einstellungen.ZWEI_FAKTOR, {"required": required})
+        # Das Formular der Leerlauf-Grenze nennt die Pflicht nicht: Sie bleibt, wie sie gerade ist
+        required = request.POST.get("require_2fa", "1" if self.session_tenant.require_2fa else "0") == "1"
+        inhalt: dict[str, Any] = {"required": required}
+        leerlauf_gewaehlt = "admin_idle_minutes" in request.POST
+        with contextlib.suppress(KeyError, ValueError):
+            inhalt["admin_idle_minutes"] = int(request.POST["admin_idle_minutes"])
+        ergebnis = ausfuehren(request, einstellungen.ZWEI_FAKTOR, inhalt)
         if not ergebnis.ok:
             messages.error(request, ergebnis.meldung)
+        elif leerlauf_gewaehlt:
+            messages.success(request, "Gespeichert. Die Grenze gilt spätestens in fünf Minuten für alle Angemeldeten.")
         elif required:
             messages.success(
                 request,
@@ -191,7 +200,7 @@ class TwoFactorPolicyView(SessionViewMixin, View):
 class ImplementationPublishView(SessionViewMixin, View):
     """Öffentliches Beschluss-Tracking ein-/ausschalten (Issue #48)."""
 
-    permission_required = "manage_settings"
+    permission_required = "einstellung.veroeffentlichung_verwalten"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug):
@@ -230,7 +239,7 @@ class InsightPublishView(SessionViewMixin, View):
     :class:`PortalPublicationEndView` mit Auswahl, was mit dem Bestand geschieht (Issue #618).
     """
 
-    permission_required = "manage_settings"
+    permission_required = "einstellung.veroeffentlichung_verwalten"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug):
@@ -273,7 +282,7 @@ class OParlAccessView(SessionViewMixin, View):
     mit Datum am Mandanten und im Audit-Log.
     """
 
-    permission_required = "manage_settings"
+    permission_required = "einstellung.schnittstellen_verwalten"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug):
@@ -302,7 +311,7 @@ class OParlAccessView(SessionViewMixin, View):
 class OParlLicenseView(SessionViewMixin, View):
     """Lizenz der offenen Daten festlegen (OParl ``license`` an System und Body), mit Audit-Eintrag."""
 
-    permission_required = "manage_settings"
+    permission_required = "einstellung.schnittstellen_verwalten"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug):
@@ -326,14 +335,9 @@ class PortalPublicationEndView(SessionViewMixin, TemplateView):
     Bestätigung (POST mit ``confirm=1``) beendet bzw. wechselt die Möglichkeit, mit Audit-Eintrag.
     """
 
-    template_name = "session/settings/portal_publication.html"
-    permission_required = "manage_settings"
+    template_name = "session/neu/einstellungen/veroeffentlichung_beenden.html"
+    permission_required = "einstellung.veroeffentlichung_verwalten"
     http_method_names = ["get", "post"]
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944, Teil 2b), auch für Schritt 2 (render_to_response im POST)
-        neu = "session/neu/einstellungen/veroeffentlichung_beenden.html"
-        return [neu] if neues_design(self.session_tenant) else [self.template_name]
 
     def get_context_data(self, **kwargs):
         from ..services import portal_publication
@@ -386,25 +390,34 @@ class UserListView(SessionViewMixin, ListView):
     """List of session users (mit Rollen-Verwaltung und Einladungen)."""
 
     model = SessionUser
-    template_name = "session/settings/users.html"
+    template_name = "session/neu/einstellungen/benutzer.html"
     context_object_name = "session_users"
     paginate_by = 50
-    permission_required = "manage_users"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944, Teil 2b); die bisherige Seite bleibt unverändert
-        return (
-            ["session/neu/einstellungen/benutzer.html"] if neues_design(self.session_tenant) else [self.template_name]
-        )
+    #: Konten verwalten oder Rollen vergeben: Beides beginnt in dieser Liste (Issue #775)
+    permission_required = ["konto.verwalten", "konto.rollen_verwalten"]
+    permission_require_all = False
 
     def get_queryset(self):
         qs = super().get_queryset()
         # Adresse ist verschlüsselt (#1696): sortiert wird nach dem Laden
-        return sortiert(qs.select_related("user").prefetch_related("roles"), "user__email")
+        return sortiert(qs.select_related("user").prefetch_related("roles", "departments"), "user__email")
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["available_roles"] = SessionRole.objects.filter(tenant=self.session_tenant).order_by("-priority")
+        context["darf_konten_verwalten"] = self.has_permission("konto.verwalten")
+        context["darf_rollen_vergeben"] = self.has_permission("konto.rollen_verwalten")
+        context["available_roles"] = SessionRole.objects.filter(tenant=self.session_tenant, is_active=True).order_by(
+            "-priority"
+        )
+        context["departments"] = sortiert(
+            SessionOrganization.objects.filter(
+                tenant=self.session_tenant, organization_type="department", is_active=True
+            ),
+            "name",
+        )
+        je_konto = zustaendig_je_konto(self.session_tenant, context["session_users"])
+        for person in context["session_users"]:
+            person.zustaendig = je_konto.get(person.pk, [])
         context["pending_invitations"] = SessionInvitation.objects.filter(
             tenant=self.session_tenant,
             accepted_at__isnull=True,
@@ -419,7 +432,7 @@ class ScopedPermissionsView(SessionViewMixin, View):
     Administration des Mandanten (prüft der Befehl).
     """
 
-    permission_required = "manage_users"
+    permission_required = "konto.rollen_verwalten"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug):
@@ -439,18 +452,15 @@ class ScopedPermissionsView(SessionViewMixin, View):
 class UserInviteView(SessionViewMixin, TemplateView):
     """Benutzer per E-Mail einladen (mit vorbelegten Rollen)."""
 
-    template_name = "session/settings/invite.html"
+    template_name = "session/neu/einstellungen/einladen.html"
     permission_required = "manage_users"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944, Teil 2b); die bisherige Seite bleibt unverändert
-        return (
-            ["session/neu/einstellungen/einladen.html"] if neues_design(self.session_tenant) else [self.template_name]
-        )
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["available_roles"] = SessionRole.objects.filter(tenant=self.session_tenant).order_by("-priority")
+        context["darf_rollen_vergeben"] = self.has_permission("konto.rollen_verwalten")
+        context["available_roles"] = SessionRole.objects.filter(tenant=self.session_tenant, is_active=True).order_by(
+            "-priority"
+        )
         return context
 
     def post(self, request, *args, **kwargs):
@@ -474,7 +484,7 @@ class UserInviteView(SessionViewMixin, TemplateView):
 class UserRolesUpdateView(SessionViewMixin, View):
     """Rollen eines Benutzers zuweisen/entziehen."""
 
-    permission_required = "manage_users"
+    permission_required = "konto.rollen_verwalten"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug, session_user_id):
@@ -500,14 +510,8 @@ class UserAssignmentsView(SessionViewMixin, TemplateView):
     Geltungsbereich“ nur ein Hinweis.
     """
 
-    template_name = "session/settings/user_assignments.html"
-    permission_required = "manage_users"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt erhalten
-        if neues_design(self.session_tenant):
-            return ["session/neu/einstellungen/zuweisungen.html"]
-        return [self.template_name]
+    template_name = "session/neu/einstellungen/zuweisungen.html"
+    permission_required = "konto.rollen_verwalten"
 
     def _ziel(self):
         return get_object_or_404(
@@ -528,7 +532,7 @@ class UserAssignmentsView(SessionViewMixin, TemplateView):
         # Administrator-Rollen gibt es nur mandantenweit und unbefristet („Rollen“). Der Name ist verschlüsselt
         # (#1695): nach dem Laden sortieren statt in der Datenbank
         context["available_roles"] = sorted(
-            SessionRole.objects.filter(tenant=self.session_tenant, is_admin=False),
+            SessionRole.objects.filter(tenant=self.session_tenant, is_active=True, is_admin=False),
             key=lambda rolle: (-rolle.priority, rolle.name.casefold()),
         )
         return context
@@ -548,6 +552,8 @@ class UserAssignmentsView(SessionViewMixin, TemplateView):
         for feld, name in (("valid_from", "gueltig_von"), ("valid_until", "gueltig_bis")):
             if request.POST.get(name):
                 inhalt[feld] = request.POST[name]
+        if request.POST.get("zustaendig") == "1":
+            inhalt["responsible"] = True
         ergebnis = ausfuehren(request, zuweisungs_befehle.ANLEGEN, inhalt)
         if ergebnis.ok:
             messages.success(request, f"Rolle für {ziel.user.email} zugewiesen.")
@@ -559,7 +565,7 @@ class UserAssignmentsView(SessionViewMixin, TemplateView):
 class UserAssignmentRevokeView(SessionViewMixin, View):
     """Zuweisung mit Geltungsbereich oder Frist aufheben (Befehl ``session.role_assignment.revoke``, Issue #775)."""
 
-    permission_required = "manage_users"
+    permission_required = "konto.rollen_verwalten"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug, session_user_id, assignment_id):
@@ -722,43 +728,17 @@ class InvitationAcceptView(View):
             messages.error(request, ergebnis.meldung)
             return redirect("session:invitation_accept", token=token)
         messages.success(request, f"Willkommen im Sitzungsdienst von {invitation.tenant.name}.")
-        return redirect("session:dashboard", tenant_slug=invitation.tenant.slug)
+        # Diesen Browser kennt das Konto damit (Mail bei neuem Gerät, Issue #1885)
+        antwort = redirect("session:dashboard", tenant_slug=invitation.tenant.slug)
+        return known_device.remember(request, antwort, request.user.email)
 
     def _konto_anlegen(self, request, token, invitation):
         """Konto für die Adresse der Einladung anlegen und anmelden; ``None`` bei Erfolg, sonst die Antwort."""
-        from apps.accounts.models import User
-
         # Groß-/Kleinschreibung zählt nicht (wie beim Einladen): kein zweites Konto für dieselbe Adresse
-        if User.objects.mit_email(invitation.email).exists():
-            messages.info(request, "Für diese E-Mail existiert bereits ein Konto. Bitte zuerst anmelden.")
+        if konto_vorhanden(invitation.email):
+            messages.info(request, KONTO_VORHANDEN)
             return redirect("session:invitation_accept", token=token)
-
-        password = request.POST.get("password", "")
-        password_confirm = request.POST.get("password_confirm", "")
-        if password != password_confirm:
-            messages.error(request, "Die Passwörter stimmen nicht überein.")
-            return redirect("session:invitation_accept", token=token)
-
-        from django.contrib.auth.password_validation import validate_password
-        from django.core.exceptions import ValidationError
-
-        try:
-            validate_password(password)
-        except ValidationError as exc:
-            for error in exc.messages:
-                messages.error(request, error)
-            return redirect("session:invitation_accept", token=token)
-
-        user = User.objects.create_user(
-            email=invitation.email,
-            password=password,
-            first_name=request.POST.get("first_name", "").strip()[:150],
-            last_name=request.POST.get("last_name", "").strip()[:150],
-            # Der Einladungslink kam per E-Mail – die Adresse ist damit bestätigt
-            email_verified=True,
-        )
-        login(request, user)
-        # In die Geräteliste wie jede Anmeldung: Dort lässt sich die Sitzung sehen und beenden
-        if request.session.session_key:
-            SessionService.create_session(user, request, request.session.session_key)
-        return None
+        meldungen = konto_anlegen(request, invitation.email)
+        for meldung in meldungen:
+            messages.error(request, meldung)
+        return redirect("session:invitation_accept", token=token) if meldungen else None

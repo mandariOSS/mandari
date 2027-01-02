@@ -1,0 +1,47 @@
+{% comment %}
+Bearbeitung eines eingereichten Antrags in der Verwaltung (Issue #1769): Antwort, Zwischenstand, wo der Antrag liegt,
+Frist und Termin, darunter die beteiligten Ämter. Zeigt, was die Verwaltung den Einreichenden zeigt: Ämter, nie Personen.
+Kontext: stand (hub.contracts.rueckmeldestand.Processing), organization, motion
+{% endcomment %}
+{% if stand.answer %}
+<c-rahmen.abschnitt titel="Antwort der Verwaltung" titel_id="antwort-titel" data-testid="antwort-verwaltung">
+    <div class="mt-2 max-w-3xl text-[0.9375rem] leading-relaxed text-foreground">
+        {% if stand.answer.text %}<p class="whitespace-pre-wrap wrap-break-word">{{ stand.answer.text }}</p>{% endif %}
+        {% if stand.answer.document %}<p class="mt-2 text-sm"><c-ui.textlink href="{% url 'work:document_administration_answer' org_slug=organization.slug motion_id=motion.id %}" class="wrap-break-word">{{ stand.answer.document }}</c-ui.textlink></p>{% endif %}
+        {% if stand.answer.answered_on %}<p class="mt-2 text-[0.8125rem] text-muted-foreground">Beantwortet am {{ stand.answer.answered_on|date:"d.m.Y" }}{% if stand.lead_department %}, {{ stand.lead_department }}{% endif %}</p>{% endif %}
+    </div>
+</c-rahmen.abschnitt>
+{% endif %}
+{% if not stand.answer or stand.stations %}
+<c-rahmen.abschnitt titel="Bearbeitung in der Verwaltung" titel_id="bearbeitung-titel" data-testid="bearbeitung-verwaltung">
+    {% if stand.progress %}
+    <div class="mt-2 max-w-3xl" data-testid="zwischenstand">
+        {% if stand.progress.message %}<p class="whitespace-pre-wrap wrap-break-word text-[0.9375rem] leading-relaxed text-foreground">{{ stand.progress.message }}</p>{% endif %}
+        <p class="mt-0.5 text-[0.8125rem] text-muted-foreground">Zwischenstand{% if stand.progress.reported_on %} vom {{ stand.progress.reported_on|date:"d.m.Y" }}{% endif %}{% if stand.progress.department %}, {{ stand.progress.department }}{% endif %}</p>
+    </div>
+    {% endif %}
+    {% if not stand.answer %}
+    <c-ui.angaben class="mt-3">
+        {% if stand.current %}<dt>Liegt bei</dt><dd data-testid="liegt-bei">{{ stand.current|join:", " }}</dd>{% endif %}
+        {% if stand.progress.waiting_reason_label %}<dt>Wartet auf</dt><dd>{{ stand.progress.waiting_reason_label }}</dd>{% endif %}
+        {% if stand.expected_on %}<dt>Antwort voraussichtlich</dt><dd data-testid="voraussichtlich">{{ stand.expected_on|date:"d.m.Y" }}</dd>{% endif %}
+        {% if stand.response_due %}<dt>Antwortfrist</dt><dd data-testid="antwortfrist">{{ stand.response_due|date:"d.m.Y" }}{% if stand.overdue %}<span class="font-medium text-red-700 dark:text-red-400"> abgelaufen</span>{% endif %}</dd>{% endif %}
+        {% if stand.lead_department %}<dt>Federführung</dt><dd>{{ stand.lead_department }}{% if stand.assigned_on %}<span class="text-muted-foreground"> seit {{ stand.assigned_on|date:"d.m.Y" }}</span>{% endif %}</dd>{% endif %}
+    </c-ui.angaben>
+    {% endif %}
+    {% if stand.stations %}
+    <h3 class="mt-4 text-sm font-semibold text-foreground">Beteiligte Ämter</h3>
+    <c-rahmen.liste geordnet class="mt-1" data-testid="aemter">
+        {% for station in stand.stations %}
+        <li class="py-2" data-stand="{{ station.status }}">
+            <p class="flex flex-wrap items-baseline justify-between gap-x-4 text-sm">
+                <span class="font-medium text-foreground wrap-break-word">{{ station.department }}</span>
+                <span class="text-[0.8125rem] text-muted-foreground">{{ station.status_label }}{% if station.given and station.completed_on %} am {{ station.completed_on|date:"d.m.Y" }}{% elif station.active and station.since %} am {{ station.since|date:"d.m.Y" }}{% endif %}</span>
+            </p>
+            {% if station.result %}<p class="mt-0.5 max-w-3xl text-sm text-foreground whitespace-pre-wrap wrap-break-word">{{ station.result }}</p>{% endif %}
+        </li>
+        {% endfor %}
+    </c-rahmen.liste>
+    {% endif %}
+</c-rahmen.abschnitt>
+{% endif %}

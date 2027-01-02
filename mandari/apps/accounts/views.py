@@ -16,6 +16,7 @@ from collections.abc import Callable
 from datetime import timedelta
 from urllib.parse import quote, urlencode
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import SESSION_KEY
 from django.contrib.auth import login as auth_login
@@ -34,21 +35,38 @@ from django.contrib.auth.views import (
     PasswordResetView as DjangoPasswordResetView,
 )
 from django.core.cache import cache
-from django.http import HttpResponseRedirect
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
+from django.http import Http404, HttpResponseRedirect
+from django.http.request import split_domain_port
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare
+from django.utils.decorators import method_decorator
 from django.views import View
+from django.views.decorators.cache import never_cache
 from django.views.generic import TemplateView
 
 from apps.common import module
 from apps.common.next_url import safe_next_url
 
-from . import anmeldeschritt, known_device, security_audit, security_notifications, webauthn_service
+from . import (
+    adressbestaetigung,
+    anmeldelink,
+    anmeldeschritt,
+    bestaetigung,
+    known_device,
+    neues_geraet,
+    nutzungsbedingungen,
+    security_audit,
+    security_notifications,
+    webauthn_service,
+)
 from .anmeldeschritt import PENDING_2FA_MAX_AGE_SECONDS
 from .anmeldeschritt import PENDING_2FA_SESSION_KEY as PENDING_2FA_SESSION_KEY  # bisheriger Ort, weiter importierbar
-from .forms import LoginForm, PasswordResetForm, RegistrationForm, SetPasswordForm
+from .anmeldeschritt import REAUTH_PARAM as REAUTH_PARAM
+from .forms import LoginForm, PasswordResetForm, RegistrationForm, SetPasswordForm, anmeldehindernis
 from .models import LoginAttempt
 from .oidc import audit as oidc_audit
 from .registration_notice import send_existing_account_notice
@@ -79,9 +97,6 @@ from .two_factor_policy import (
 
 logger = logging.getLogger(__name__)
 
-# Anmeldeseite auch für Angemeldete zeigen: erneute Anmeldung auf Wunsch einer Anwendung (OIDC, Issue #1206)
-REAUTH_PARAM = "erneut"
-
 # Zweiter Anmeldeschritt: Passwort ist geprüft, angemeldet wird erst nach gültigem Code (Zustand: anmeldeschritt)
 MAX_2FA_FAILURES = MAX_FAILURES
 # Pflicht-Einrichtung nach dem Passwort: etwas mehr Zeit für App-Installation und Scan
@@ -89,9 +104,9 @@ PENDING_ENROLL_MAX_AGE_SECONDS = 900
 ENROLL_SETUP_SESSION_KEY = "auth_2fa_enroll"
 
 
-def _pending_state(user, remember: bool, next_url: str, *, enroll: bool = False) -> dict:
-    """Zustand zwischen Passwort und zweitem Schritt (``anmeldeschritt.pending_state``)."""
-    return anmeldeschritt.pending_state(user, remember, next_url, enroll=enroll)
+def _pending_state(user, remember: bool, next_url: str, *, enroll: bool = False, passkey: bool = False) -> dict:
+    """Zustand zwischen erster Prüfung und zweitem Schritt (``anmeldeschritt.pending_state``)."""
+    return anmeldeschritt.pending_state(user, remember, next_url, enroll=enroll, passkey=passkey)
 
 
 def _pending_user(request, data: dict):
@@ -110,6 +125,12 @@ def _pending_user(request, data: dict):
 LOGIN_WINDOW_MINUTES = 15
 LOGIN_FAILURES_PER_IP = 5
 LOGIN_FAILURES_PER_ACCOUNT = 10
+#: Hinweise auf der Anmeldeseite nach einer Umleitung: fester Text je Kürzel (``?hinweis=``). Die Seiten der Anmeldung
+#: zeigen keine allgemeinen Meldungen (``base_auth.html``), und aus der Adresse selbst wird nichts angezeigt.
+LOGIN_HINT_LINK_ADDRESS = "link-adresse"
+LOGIN_HINTS = {
+    LOGIN_HINT_LINK_ADDRESS: "Gib zuerst deine E-Mail-Adresse ein. Dorthin schicken wir den Anmeldelink.",
+}
 # „Passwort vergessen“: Mails je Stunde
 PASSWORD_RESET_MAILS_PER_IP_PER_HOUR = 10
 PASSWORD_RESET_MAILS_PER_ADDRESS_PER_HOUR = 3
@@ -140,9 +161,13 @@ def complete_login(request, user, remember: bool, *, second_factor: bool = False
     Anmeldung abschließen: Session-Rotation, Laufzeit, Geräteliste. ``second_factor``: Die Anmeldung war mit zweitem
     Faktor (Code, Backup-Code oder Sicherheitsschlüssel); geschützte Scopes des OpenID-Connect-Anbieters verlangen das
     (#565). Das Einrichten eines Faktors bei der Anmeldung zählt nicht dazu.
+
+    Ist die Adresse des Kontos noch nicht bestätigt, weist die nächste Seite einmal darauf hin (#1923). Kennt das Konto
+    den Browser noch nicht, erfährt die Person es per E-Mail (``neues_geraet.py``, #1885).
     """
     from .oidc import reauth as oidc_reauth
 
+    erste_anmeldung = user.last_login is None
     auth_login(request, user)
     if second_factor:
         oidc_reauth.mark_second_factor(request)
@@ -150,6 +175,77 @@ def complete_login(request, user, remember: bool, *, second_factor: bool = False
     request.session.set_expiry(60 * 60 * 24 * 30 if remember else 0)
     if request.session.session_key:
         SessionService.create_session(user, request, request.session.session_key)
+    adressbestaetigung.hinweis_merken(request, user)
+    if not erste_anmeldung:
+        neues_geraet.melden(request, user)
+
+
+def zweiter_schritt(request, user, remember: bool, next_url: str, *, grund: str = "", passkey: bool = False) -> str:
+    """
+    Die erste Prüfung ist bestanden. Steht noch ein Schritt aus, merkt ihn die Sitzung, und der Name seiner Seite
+    kommt zurück (``accounts:login_2fa`` oder ``accounts:two_factor_enroll``); leer: Die Anmeldung kann abschließen.
+    ``grund`` steht bei der Anmeldung im Sicherheitsprotokoll (``anmeldeschritt.ANMELDEGRUND``).
+
+    ``passkey``: Die erste Prüfung war ein Passkey. Er ersetzt das Passwort, nicht den zweiten Faktor: Hat das Konto
+    eine Authenticator-App, folgt ihr Code (oder ein Backup-Code). Ein Schlüssel gilt im zweiten Schritt dann nicht
+    mehr, er war schon die erste Prüfung. Ohne App meldet der Passkey allein an, wie ein Passwort ohne zweiten Faktor.
+    """
+    if request.user.is_authenticated and request.user.pk != user.pk:
+        # Kontowechsel bei erneuter Anmeldung: Das bisherige Konto ist damit abgemeldet. Sonst bearbeitete die
+        # Pflicht-Einrichtung das noch angemeldete Konto statt dieses (``TwoFactorEnrollView._subject``). Anfragen von
+        # Anwendungen, die auf diese Anmeldung warten, bleiben vorgemerkt (``oidc_reauth.carry_over``).
+        from .oidc import reauth as oidc_reauth
+
+        waiting = oidc_reauth.carried_over(request)
+        auth_logout(request)
+        oidc_reauth.carry_over(request, waiting)
+    if grund:
+        request.anmeldegrund = grund
+        request.session[anmeldeschritt.ANMELDEGRUND] = grund
+    else:
+        # Ein abgebrochener Versuch auf anderem Weg benennt diese Anmeldung nicht
+        request.session.pop(anmeldeschritt.ANMELDEGRUND, None)
+
+    if TwoFactorService().is_2fa_enabled(user) or (not passkey and webauthn_service.has_credentials(user)):
+        # Noch NICHT anmelden: erst nach gültigem Code oder Schlüssel (LoginTwoFactorView). Das gilt auch für Konten,
+        # die nur Passkeys oder Sicherheitsschlüssel haben (#1923): Wer einen registriert hat, den schützt er auf jedem
+        # Weg, ein abgefischtes Passwort oder ein fremder Blick ins Postfach reichen dann nicht mehr.
+        request.session[PENDING_2FA_SESSION_KEY] = _pending_state(user, remember, next_url, passkey=passkey)
+        request.session.cycle_key()
+        return "accounts:login_2fa"
+
+    if two_factor_required(user):
+        # 2FA-Pflicht ohne eingerichteten Faktor: erst einrichten, dann anmelden
+        # ``passkey`` bleibt am Zustand: Wird die App inzwischen anderswo eingerichtet, geht es von der Einrichtung in
+        # den Code-Schritt (``TwoFactorEnrollView._to_code_step``), und dort gilt nach dem Passkey kein Schlüssel
+        request.session[PENDING_2FA_SESSION_KEY] = _pending_state(
+            user, remember, next_url, enroll=True, passkey=passkey
+        )
+        request.session.cycle_key()
+        return "accounts:two_factor_enroll"
+
+    # Ein angefangener zweiter Schritt auf anderem Weg ist mit dieser Anmeldung erledigt
+    request.session.pop(PENDING_2FA_SESSION_KEY, None)
+    return ""
+
+
+def weiter_nach_erster_pruefung(request, user, remember: bool, next_url: str, *, kennung: str = "", grund: str = ""):
+    """
+    Die erste Prüfung ist bestanden (Passwort oder Anmeldelink): weiter zum zweiten Schritt, zur Pflicht-Einrichtung
+    oder angemeldet. ``kennung`` ist die eingegebene Adresse fürs Versuchsprotokoll, ``grund`` steht bei der Anmeldung
+    im Sicherheitsprotokoll (``anmeldeschritt.ANMELDEGRUND``).
+    """
+    schritt = zweiter_schritt(request, user, remember, next_url, grund=grund)
+    if schritt:
+        return redirect(schritt)
+
+    anmeldung = LoginView()
+    anmeldung.log_attempt(request, kennung or user.email, success=True)
+    complete_login(request, user, remember)
+
+    messages.success(request, "Erfolgreich angemeldet.")
+
+    return known_device.remember(request, redirect(anmeldung.get_success_url(request, next_url)), user.email)
 
 
 class LoginView(View):
@@ -165,12 +261,11 @@ class LoginView(View):
         if request.user.is_authenticated and not request.GET.get(REAUTH_PARAM):
             return redirect(self.get_success_url(request))
 
-        form = LoginForm()
         next_url = safe_next_url(request, request.GET.get("next"))
+        return self._seite(request, LoginForm(), next_url, self._get_pending_invitation(request))
 
-        # Check for pending invitation
-        invitation = self._get_pending_invitation(request)
-
+    def _seite(self, request, form, next_url, invitation):
+        """Anmeldeseite; ``hinweis`` ist ein fester Text je Kürzel aus der Adresse (``LOGIN_HINTS``)."""
         return render(
             request,
             self.template_name,
@@ -178,6 +273,9 @@ class LoginView(View):
                 "form": form,
                 "next": next_url,
                 "invitation": invitation,
+                "anmeldelink": anmeldelink.aktiv(),
+                "hinweis": LOGIN_HINTS.get(request.GET.get("hinweis", ""), ""),
+                "abgemeldet": anmeldeschritt.hinweis_abholen(request),
             },
         )
 
@@ -210,54 +308,18 @@ class LoginView(View):
                 identifier=email,
             )
             messages.error(request, "Zu viele fehlgeschlagene Anmeldeversuche. Bitte warte 15 Minuten.")
-            return render(
-                request,
-                self.template_name,
-                {
-                    # Bei der Abweisung ein leeres Formular, nur mit der eingegebenen Adresse
-                    "form": LoginForm(initial={"email": email}, request=request),
-                    "next": next_url,
-                    "invitation": invitation,
-                },
-            )
+            # Bei der Abweisung ein leeres Formular, nur mit der eingegebenen Adresse
+            return self._seite(request, LoginForm(initial={"email": email}, request=request), next_url, invitation)
 
         if form.is_valid():
-            user = form.get_user()
-
             remember = bool(form.cleaned_data.get("remember_me"))
-
-            if TwoFactorService().is_2fa_enabled(user):
-                # Noch NICHT anmelden: erst nach gültigem Code (LoginTwoFactorView)
-                request.session[PENDING_2FA_SESSION_KEY] = _pending_state(user, remember, next_url)
-                request.session.cycle_key()
-                return redirect("accounts:login_2fa")
-
-            if two_factor_required(user):
-                # 2FA-Pflicht ohne eingerichteten Faktor: erst einrichten, dann anmelden
-                request.session[PENDING_2FA_SESSION_KEY] = _pending_state(user, remember, next_url, enroll=True)
-                request.session.cycle_key()
-                return redirect("accounts:two_factor_enroll")
-
-            self.log_attempt(request, email, success=True)
-            complete_login(request, user, remember)
-
-            messages.success(request, "Erfolgreich angemeldet.")
-
-            return known_device.remember(request, redirect(self.get_success_url(request, next_url)), user.email)
+            return weiter_nach_erster_pruefung(request, form.get_user(), remember, next_url, kennung=email)
         # Log failed attempt
         self.log_attempt(request, email, success=False)
         if device:
             known_device.count_failure(email, LOGIN_WINDOW_MINUTES * 60)
 
-        return render(
-            request,
-            self.template_name,
-            {
-                "form": form,
-                "next": next_url,
-                "invitation": invitation,
-            },
-        )
+        return self._seite(request, form, next_url, invitation)
 
     def get_success_url(self, request, next_url=None):
         """Determine where to redirect after login."""
@@ -300,6 +362,10 @@ class LoginView(View):
         )
         if leitstelle:
             return f"/session/leitstelle/{leitstelle.group.slug}/"
+
+        # Nur ein Mandat, ohne Fraktion in Work (Issue #152): zur eigenen Entschädigung
+        if request.user.session_persons.filter(tenant__is_active=True).exists():
+            return "/session/mandat/"
 
         # Fallback to home
         return "/"
@@ -408,13 +474,25 @@ class LoginTwoFactorView(View):
             user=user,
         )
 
+    def _seite(self, request, user, error: str | None = None):
+        """
+        Seite des zweiten Schritts; ohne Authenticator-App (Konto nur mit Schlüsseln, #1923) ohne Code-Feld. War die
+        erste Prüfung ein Passkey, bietet sie keinen Schlüssel an: Er ersetzt das Passwort, nicht den zweiten Faktor.
+        """
+        nach_passkey = bool((request.session.get(PENDING_2FA_SESSION_KEY) or {}).get("passkey"))
+        context = {
+            "error": error,
+            "nach_passkey": nach_passkey,
+            "has_security_key": not nach_passkey and webauthn_service.has_credentials(user),
+            "has_totp": TwoFactorService().is_2fa_enabled(user),
+        }
+        return render(request, self.template_name, context)
+
     def get(self, request):
         _data, user = self._pending(request)
         if user is None:
             return self._expired(request)
-        return render(
-            request, self.template_name, {"error": None, "has_security_key": webauthn_service.has_credentials(user)}
-        )
+        return self._seite(request, user)
 
     def post(self, request):
         data, user = self._pending(request)
@@ -431,17 +509,20 @@ class LoginTwoFactorView(View):
 
         # Einmal normalisieren: Sperre und Prüfung sehen denselben Wert
         code = normalize_code(request.POST.get("code", ""))
-        has_security_key = webauthn_service.has_credentials(user)
-        if security_key_required(user) and has_security_key and code.isdigit():
-            # Pflicht zum Sicherheitsschlüssel: App-Codes gelten nicht, Backup-Codes bleiben der Rückfall
-            return render(
+        nach_passkey = bool(data.get("passkey"))
+        if (
+            not nach_passkey
+            and security_key_required(user)
+            and webauthn_service.has_credentials(user)
+            and code.isdigit()
+        ):
+            # Pflicht zum Sicherheitsschlüssel: App-Codes gelten nicht, Backup-Codes bleiben der Rückfall. Nach der
+            # Anmeldung mit Passkey ist der Schlüssel schon vorgelegt, dort gilt der Code.
+            return self._seite(
                 request,
-                self.template_name,
-                {
-                    "error": "Für dieses Konto ist die Anmeldung mit Sicherheitsschlüssel vorgeschrieben. "
-                    "Ohne Schlüssel hilft ein Backup-Code.",
-                    "has_security_key": has_security_key,
-                },
+                user,
+                "Für dieses Konto ist die Anmeldung mit Sicherheitsschlüssel vorgeschrieben. "
+                "Ohne Schlüssel hilft ein Backup-Code.",
             )
 
         if TwoFactorService().verify_2fa(user, code):
@@ -454,11 +535,7 @@ class LoginTwoFactorView(View):
             )
 
         self._log(request, user, success=False)
-        return render(
-            request,
-            self.template_name,
-            {"error": "Der Code ist ungültig oder abgelaufen.", "has_security_key": has_security_key},
-        )
+        return self._seite(request, user, "Der Code ist ungültig oder abgelaufen.")
 
 
 class TwoFactorEnrollView(View):
@@ -474,19 +551,21 @@ class TwoFactorEnrollView(View):
     template_name = "accounts/two_factor_enroll.html"
 
     def _subject(self, request):
-        """Konto und ausstehende Anmeldung (``None``, wenn bereits angemeldet)."""
-        if request.user.is_authenticated:
-            return request.user, None
+        """
+        Konto und ausstehende Anmeldung (``None``, wenn bereits angemeldet). Wer sich in einer offenen Sitzung noch einmal
+        angemeldet hat, schließt diese Anmeldung ab: Sonst gälte weiter die alte, und die verlangt wieder eine Anmeldung.
+        """
+        angemeldet = (request.user, None) if request.user.is_authenticated else (None, None)
         data = request.session.get(PENDING_2FA_SESSION_KEY)
         if not isinstance(data, dict) or not data.get("enroll"):
-            return None, None
+            return angemeldet
         if int(time.time()) - int(data.get("started", 0)) > PENDING_ENROLL_MAX_AGE_SECONDS:
             request.session.pop(PENDING_2FA_SESSION_KEY, None)
-            return None, None
+            return angemeldet
+        if request.user.is_authenticated and str(data.get("user_id")) != str(request.user.pk):
+            return angemeldet
         user = _pending_user(request, data)
-        if user is None:
-            return None, None
-        return user, data
+        return angemeldet if user is None else (user, data)
 
     @staticmethod
     def _own_setup(request, user, service) -> dict | None:
@@ -514,8 +593,13 @@ class TwoFactorEnrollView(View):
         request.session[PENDING_2FA_SESSION_KEY] = pending
         return redirect("accounts:login_2fa")
 
-    def _setup(self, request, user) -> dict:
-        """Secret und Backup-Codes dieser Einrichtung (bleiben beim Neuladen erhalten)."""
+    def _setup(self, request, user, pending) -> dict:
+        """
+        Secret und Backup-Codes dieser Einrichtung (bleiben beim Neuladen erhalten). In einer offenen Sitzung erst nach
+        frischer Anmeldung oder Bestätigung (#1885); eine ausstehende Anmeldung ist frisch.
+        """
+        if pending is None:
+            bestaetigung.fuer_neuen_faktor(request)
         setup = request.session.get(ENROLL_SETUP_SESSION_KEY)
         if isinstance(setup, dict) and setup.get("user_id") == str(user.pk):
             return setup
@@ -573,7 +657,7 @@ class TwoFactorEnrollView(View):
                 # Inzwischen anderweitig eingerichtet: regulärer Code-Schritt
                 return self._to_code_step(request, pending)
             return redirect(LoginView().get_success_url(request, self._next(request, pending) or None))
-        return self._render_scan(request, user, pending, self._setup(request, user))
+        return self._render_scan(request, user, pending, self._setup(request, user, pending))
 
     def post(self, request):
         user, pending = self._subject(request)
@@ -605,7 +689,7 @@ class TwoFactorEnrollView(View):
             # Deaktivieren geht nur mit Passwort im Profil. Die Seite zeigt dann Codes oder leitet weiter.
             return self.get(request)
 
-        setup = self._setup(request, user)
+        setup = self._setup(request, user, pending)
         result = confirm_setup(request, user, request.POST.get("code", ""))
         if result == LOCKED:
             if pending is not None:
@@ -805,6 +889,153 @@ class PasswordResetCompleteView(DjangoPasswordResetCompleteView):
 
 
 # =============================================================================
+# Anmeldelink per E-Mail (Issue #1923, siehe anmeldelink.py)
+# =============================================================================
+
+LOGIN_LINK_ADDRESS_SESSION_KEY = "anmeldelink_adresse"
+#: Ziel nach der Anmeldung: bleibt im Browser, der den Link angefordert hat, und reist nicht in der Mail
+LOGIN_LINK_NEXT_SESSION_KEY = "anmeldelink_ziel"
+LOGIN_LINK_INVALID_MESSAGE = (
+    "Dieser Anmeldelink gilt nicht mehr. Er ist 15 Minuten gültig und lässt sich einmal verwenden. "
+    "Fordere einfach einen neuen an."
+)
+
+
+class LoginLinkRequestView(View):
+    """Anmeldelink anfordern. Antwort und Antwortzeit verraten nicht, ob es zu der Adresse ein Konto gibt."""
+
+    http_method_names = ["post"]
+
+    def post(self, request):
+        if not anmeldelink.aktiv():
+            raise Http404
+        next_url = safe_next_url(request, request.POST.get("next"))
+        email = (request.POST.get("email") or "").strip()
+        try:
+            validate_email(email)
+        except ValidationError:
+            angaben = {"hinweis": LOGIN_HINT_LINK_ADDRESS, **({"next": next_url} if next_url else {})}
+            return redirect(f"{reverse('accounts:login')}?{urlencode(angaben)}")
+
+        request.session[LOGIN_LINK_ADDRESS_SESSION_KEY] = email[:255]
+        request.session[LOGIN_LINK_NEXT_SESSION_KEY] = next_url
+        ziel = reverse("accounts:login_link_sent")
+        # Mails je Adresse und IP drosseln – bei Überschreitung dieselbe Antwort, nur ohne Versand
+        if not _mail_allowed(
+            request,
+            email,
+            scope="login-link",
+            per_ip=anmeldelink.MAILS_PER_IP_PER_HOUR,
+            per_address=anmeldelink.MAILS_PER_ADDRESS_PER_HOUR,
+        ):
+            return HttpResponseRedirect(ziel)
+        basis = mail_basis(request)
+        # Der Link gilt nur in diesem Browser: Seine Sitzung merkt sich die Kennung, die im Link steht
+        bindung = anmeldelink.browser_merken(request)
+        # Konto suchen und den Versand als Auftrag anlegen erst nach dem Senden der Antwort (wie „Passwort vergessen“)
+        return _UmleitungMitNacharbeit(ziel, [lambda: anmeldelink.anfordern(basis, email, bindung)])
+
+
+class LoginLinkSentView(View):
+    """„Schau in dein Postfach“: dieselbe Seite, ob es das Konto gibt oder nicht."""
+
+    template_name = "accounts/login_link_sent.html"
+
+    def get(self, request):
+        if not anmeldelink.aktiv():
+            raise Http404
+        return render(request, self.template_name, {"adresse": request.session.get(LOGIN_LINK_ADDRESS_SESSION_KEY, "")})
+
+
+@method_decorator(never_cache, name="dispatch")
+class LoginLinkConfirmView(View):
+    """
+    Seite hinter dem Anmeldelink. Der Aufruf (GET) zeigt nur „Als … anmelden“: Link-Prüfer in Mailprogrammen rufen
+    Links vorab auf und dürfen ihn nicht verbrauchen. Erst der Knopf (POST) löst ihn ein.
+
+    Der Link gilt nur in dem Browser, der ihn angefordert hat (``anmeldelink.browser_merken``). Ein anderer Browser
+    bekommt die Seite „in diesem Browser nicht gültig“ mit dem Angebot, einen neuen Link an dieselbe Adresse zu
+    schicken (``_neuer_link``); der Link bleibt dabei für den richtigen Browser bestehen.
+    """
+
+    template_name = "accounts/login_link_confirm.html"
+
+    def dispatch(self, request, *args, **kwargs):
+        if not anmeldelink.aktiv():
+            raise Http404
+        response = super().dispatch(request, *args, **kwargs)
+        # Der Link steht in der Adresse dieser Seite: Er wandert an keine fremde Seite. same-origin statt no-referrer,
+        # sonst senden Browser beim Absenden des Formulars „Origin: null“, und die CSRF-Prüfung lehnt es ab (#1765).
+        response["Referrer-Policy"] = "same-origin"
+        return response
+
+    def _abgewiesen(self, request, fehler: str = LOGIN_LINK_INVALID_MESSAGE):
+        return render(request, self.template_name, {"fehler": fehler}, status=410)
+
+    def _anderer_browser(self, request, user):
+        """Gültiger Link, aber nicht aus diesem Browser angefordert. Wer ihn hat, hat die Mail und kennt die Adresse."""
+        return render(request, self.template_name, {"konto": user, "anderer_browser": True}, status=403)
+
+    def _neuer_link(self, request, user, token):
+        """
+        „Neuen Link senden“ aus einem anderen Browser. Der vorgelegte Link belegt den Zugang zum Postfach: Die
+        Anforderung zählt einmal je vorgelegtem Link (``anmeldelink.ersatz_vormerken``) statt ins Kontingent je
+        Adresse, das ein Dritter mit Anforderungen für eine fremde Adresse aufbrauchen kann. Die Grenze je
+        IP-Adresse gilt weiter. Die Antwort ist dieselbe, ob eine Mail hinausgeht oder nicht.
+        """
+        from .two_factor_policy import client_ip
+
+        request.session[LOGIN_LINK_ADDRESS_SESSION_KEY] = user.email[:255]
+        request.session[LOGIN_LINK_NEXT_SESSION_KEY] = ""
+        ziel = reverse("accounts:login_link_sent")
+        if not _plaetze_belegen({f"login-link:ip:{client_ip(request)}": anmeldelink.MAILS_PER_IP_PER_HOUR}):
+            return HttpResponseRedirect(ziel)
+        # Erst vormerken, dann die neue Kennung: Ein wiederholter Klick bekäme sonst eine weitere Kennung ohne Mail und
+        # verdrängte die des schon verschickten Links aus der Sitzung (sie merkt sich nur die jüngsten)
+        if not anmeldelink.ersatz_vormerken(user, token):
+            return HttpResponseRedirect(ziel)
+        basis = mail_basis(request)
+        bindung = anmeldelink.browser_merken(request)
+        return _UmleitungMitNacharbeit(ziel, [lambda: anmeldelink.erneut_anfordern(user, token, basis, bindung)])
+
+    def get(self, request, uidb64, bindung, token):
+        user = anmeldelink.pruefen(uidb64, bindung, token)
+        if user is None:
+            return self._abgewiesen(request)
+        if not anmeldelink.vom_selben_browser(request, bindung):
+            return self._anderer_browser(request, user)
+        return render(request, self.template_name, {"konto": user})
+
+    def _ziel(self, request, user) -> str:
+        """Ziel aus der Sitzung des Browsers, der den Link für dieses Konto angefordert hat; sonst keins."""
+        adresse = str(request.session.pop(LOGIN_LINK_ADDRESS_SESSION_KEY, ""))
+        ziel = request.session.pop(LOGIN_LINK_NEXT_SESSION_KEY, "")
+        if adresse.strip().lower() != user.email.lower():
+            return ""
+        return safe_next_url(request, ziel)
+
+    def post(self, request, uidb64, bindung, token):
+        user = anmeldelink.pruefen(uidb64, bindung, token)
+        if user is None:
+            return self._abgewiesen(request)
+        if not anmeldelink.vom_selben_browser(request, bindung):
+            if request.POST.get("neu"):
+                return self._neuer_link(request, user, token)
+            return self._anderer_browser(request, user)
+        if not anmeldelink.einloesen(user, token):
+            return self._abgewiesen(request)
+        anmeldelink.browser_vergessen(request, bindung)
+        hindernis = anmeldehindernis(user, weg="mit Anmeldelink")
+        if hindernis is not None:
+            return self._abgewiesen(request, " ".join(hindernis.messages))
+        # Ein anderes, noch angemeldetes Konto meldet ``zweiter_schritt`` ab; das Ziel steht deshalb schon hier fest
+        next_url = self._ziel(request, user)
+        return weiter_nach_erster_pruefung(
+            request, user, bool(request.POST.get("remember_me")), next_url, grund=anmeldelink.GRUND
+        )
+
+
+# =============================================================================
 # Registration (for invited users)
 # =============================================================================
 
@@ -871,6 +1102,7 @@ class RegisterView(View):
         if form.is_valid():
             # Konto anlegen; die Adresse ist mit dem Einladungslink bestätigt
             user = create_invited_account(form)
+            nutzungsbedingungen.festhalten(user, request)
 
             # Log the user in
             auth_login(request, user)
@@ -881,7 +1113,8 @@ class RegisterView(View):
 
             # Redirect to accept invitation
             messages.success(request, f"Willkommen, {user.first_name}! Ihr Konto wurde erstellt.")
-            return redirect("work:accept_invitation", token=invitation_token)
+            antwort = redirect("work:accept_invitation", token=invitation_token)
+            return known_device.remember(request, antwort, user.email)
 
         return render(
             request,
@@ -914,22 +1147,69 @@ SELF_REGISTER_MAILS_PER_IP_PER_HOUR = 10
 SELF_REGISTER_MAILS_PER_ADDRESS_PER_HOUR = 3
 
 
+def _platz_belegen(key: str, dauer: int) -> int | None:
+    """
+    Einen Platz im Zähler ``key`` belegen und den neuen Stand liefern. Anlegen und Erhöhen sind je für sich atomar:
+    Läuft der Zähler zwischen beiden ab oder legt ihn eine andere Anfrage gerade neu an, beginnt der Versuch von vorn,
+    damit keine Anfrage ungezählt bleibt. ``None``: nicht gelungen, die Anfrage gilt dann als abgewiesen.
+    """
+    for _ in range(3):
+        if cache.add(key, 1, dauer):
+            return 1
+        try:
+            return int(cache.incr(key))
+        except ValueError:  # zwischen Anlegen und Erhöhen abgelaufen
+            continue
+    return None
+
+
+def mail_basis(request) -> str:
+    """
+    Adresse der Installation für Links in Mails (``https://…``, ohne Pfad).
+
+    Nie ungeprüft der Host der Anfrage: ``ALLOWED_HOSTS`` lässt jede Subdomain der Hauptdomain zu, und der Link in
+    einer echten Mail zeigte sonst auf einen Namen, den die anfragende Person gewählt hat. Der Host der Anfrage gilt
+    nur, wenn der Betrieb ihn eingetragen hat (eigener Host eines Bürgerportals, ``PORTAL_HOSTS``): Dort liegt die
+    Sitzung der Person. Sonst ``SITE_URL``.
+    """
+    host = request.get_host()
+    domain, _port = split_domain_port(host.lower())
+    if domain and domain in getattr(settings, "PORTAL_HOSTS", {}):
+        return f"{'https' if request.is_secure() else 'http'}://{host}"
+    return str(settings.SITE_URL).rstrip("/")
+
+
+def _plaetze_belegen(limits: dict[str, int], dauer: int = 60 * 60) -> bool:
+    """
+    Je einen Platz in mehreren Zählern belegen (Schlüssel → Grenze); ``False``: Eine Grenze ist überschritten.
+
+    Jeder Zähler wird erst erhöht und dann verglichen: Gleichzeitige Anfragen bestehen so nicht gemeinsam eine Prüfung,
+    die jede für sich noch unter der Grenze sieht. Ist eine Grenze überschritten, gibt die Anfrage ihre Plätze zurück.
+    """
+    reserviert: list[str] = []
+    for key, limit in limits.items():
+        stand = _platz_belegen(key, dauer)
+        if stand is not None:
+            reserviert.append(key)
+        if stand is None or stand > limit:
+            for belegt in reserviert:
+                with contextlib.suppress(ValueError):
+                    cache.decr(belegt)
+            return False
+    return True
+
+
 def _mail_allowed(request, email: str, *, scope: str, per_ip: int, per_address: int) -> bool:
     """Mails an eine Adresse je IP und Adresse und Stunde drosseln (``scope`` trennt die Zähler)."""
     from .two_factor_policy import client_ip
 
     address_key = hashlib.sha256(email.strip().lower().encode()).hexdigest()
-    limits = {
-        f"{scope}:ip:{client_ip(request)}": per_ip,
-        f"{scope}:address:{address_key}": per_address,
-    }
-    if any(cache.get(key, 0) >= limit for key, limit in limits.items()):
-        return False
-    for key in limits:
-        cache.add(key, 0, 60 * 60)
-        with contextlib.suppress(ValueError):  # zwischenzeitlich abgelaufen
-            cache.incr(key)
-    return True
+    return _plaetze_belegen(
+        {
+            f"{scope}:ip:{client_ip(request)}": per_ip,
+            f"{scope}:address:{address_key}": per_address,
+        }
+    )
 
 
 def _registration_mail_allowed(request, email: str) -> bool:
@@ -1040,7 +1320,9 @@ class SelfRegisterView(View):
                 password=form.cleaned_data["password1"],
                 first_name=form.cleaned_data["first_name"],
                 last_name=form.cleaned_data["last_name"],
+                **nutzungsbedingungen.angaben(),
             )
+            nutzungsbedingungen.festhalten(user, request)
             mail_sent = organization_services.start_self_registration(self.org, user)
         return render(
             request,

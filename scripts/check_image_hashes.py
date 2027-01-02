@@ -1,6 +1,14 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Prüft, dass die Images (mandari, Ingestor) kein Python-Paket ohne Hash-Prüfung installieren.
+Prüft, dass die Images kein Python-Paket ohne Hash-Prüfung installieren und auf festen Basis-Images stehen.
+
+**Basis-Images:** Jedes ``FROM`` und jedes ``COPY --from``/``RUN --mount=…,from=`` aus einem fremden Image nennt
+Tag und Digest (``image:tag@sha256:…``), in allen Dockerfiles des Repositorys, auch in ``docs/examples``. Ein Tag
+kann auf ein anderes Image zeigen, ein Digest nicht (#1948). Dependabot hebt Tag und Digest gemeinsam, aber nur in
+``FROM`` mit ausgeschriebenem Image: Ein austauschbares Basis-Image (``ARG``) hat deshalb eine eigene Stage als
+Vorgabe (``ARG POSTGRES_IMAGE=postgres-basis``, siehe ``deploy/postgres/Dockerfile``).
+
+**Python-Pakete** (Images mandari und Ingestor):
 
 Die Abhängigkeiten kommen aus ``uv.lock`` und werden mit ``--require-hashes`` installiert. Daneben bauen die
 Images die lokalen Pakete (``shared/`` und ``ingestor/``). Dafür braucht der Installer ihr Build-Backend
@@ -72,7 +80,7 @@ IMAGES = (
     ),
 )
 
-# Beispiele für Fremdprojekte, kein Image von mandari
+# Beispiele für Fremdprojekte, kein Image von mandari: ohne Prüfung der Python-Pakete, Basis-Images nur mit Digest
 AUSGENOMMEN = {"docs/examples"}
 # Ordner ohne eigene Dockerfiles (Versionsverwaltung, Umgebungen, Abhängigkeiten, Caches)
 UEBERSPRUNGEN = {
@@ -507,14 +515,70 @@ def ruft_installer_auf(text: str) -> bool:
     return False
 
 
-def dockerfiles(wurzel: Path) -> Iterator[Path]:
-    """Alle Dockerfiles im Repository (``Dockerfile*``, ``*.Dockerfile``) außer Beispielen und Abhängigkeiten."""
+# --- Basis-Images ------------------------------------------------------------------------------------------------
+
+MIT_DIGEST = re.compile(r"[^\s@]+:[^\s@/]+@sha256:[0-9a-f]{64}")
+VARIABLE = re.compile(r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)(?::?[-+][^}]*)?\}|([A-Za-z_][A-Za-z0-9_]*))")
+MOUNT_FROM = re.compile(r"--mount=\S*?\bfrom=([^,\s]+)")
+
+
+def _pruefe_quelle(quelle: str, stufen: set[str], vorgaben: dict[str, str], ort: str) -> list[str]:
+    """Ein Image oder eine Stage in ``FROM``, ``COPY --from`` oder ``RUN --mount``."""
+    if quelle.lower() in stufen or quelle.isdigit() or quelle == "scratch" or MIT_DIGEST.fullmatch(quelle):
+        return []
+    variable = VARIABLE.fullmatch(quelle)
+    if variable:
+        name = variable.group(1) or variable.group(2)
+        vorgabe = vorgaben.get(name, "")
+        if vorgabe.lower() in stufen:
+            return []
+        return [
+            f"{ort}: `{quelle}`: Die Vorgabe von {name} ({vorgabe or 'keine'}) ist keine Stage aus diesem Dockerfile. "
+            f"Das Image mit Digest als eigene Stage anlegen und `ARG {name}=<Stage>` setzen; ARG-Vorgaben hebt "
+            "Dependabot nicht."
+        ]
+    return [f"{ort}: `{quelle}` ohne Tag und Digest: `image:tag@sha256:…` angeben."]
+
+
+def pruefe_basis_images(text: str, name: str = "Dockerfile") -> list[str]:
+    """Fremde Images, die nicht mit Tag und Digest festgelegt sind."""
+    probleme: list[str] = []
+    stufen: set[str] = set()
+    vorgaben: dict[str, str] = {}  # ARG vor dem ersten FROM; nur sie gelten in FROM
+    vor_from = True
+    for anweisung in anweisungen(text):
+        ort = f"{name}:{anweisung.zeile}"
+        woerter = anweisung.text.split()
+        if anweisung.schluessel == "ARG" and vor_from:
+            vorgaben.update(_env(anweisung.text))
+        elif anweisung.schluessel == "FROM":
+            vor_from = False
+            teile = [wort for wort in woerter if not wort.startswith("--")]
+            probleme += _pruefe_quelle(teile[0] if teile else "", stufen, vorgaben, ort)
+            if len(teile) >= 3 and teile[1].lower() == "as":
+                stufen.add(teile[2].lower())
+        elif anweisung.schluessel in {"COPY", "ADD"}:
+            for wort in woerter:
+                if wort.startswith("--from="):
+                    probleme += _pruefe_quelle(wort.removeprefix("--from="), stufen, {}, ort)
+        elif anweisung.schluessel == "RUN":
+            for quelle in MOUNT_FROM.findall(anweisung.text):
+                probleme += _pruefe_quelle(quelle, stufen, {}, ort)
+    return probleme
+
+
+def dockerfiles(wurzel: Path, ausgenommen: set[str] | None = None) -> Iterator[Path]:
+    """
+    Alle Dockerfiles im Repository (``Dockerfile*``, ``*.Dockerfile``) außer Abhängigkeiten und den Ordnern in
+    ``ausgenommen`` (Vorgabe: ``AUSGENOMMEN``, die Beispiele).
+    """
+    ausgenommen = AUSGENOMMEN if ausgenommen is None else ausgenommen
     for ordner, unterordner, dateien in os.walk(wurzel):
         basis = Path(ordner)
         unterordner[:] = sorted(
             eintrag
             for eintrag in unterordner
-            if eintrag not in UEBERSPRUNGEN and (basis / eintrag).relative_to(wurzel).as_posix() not in AUSGENOMMEN
+            if eintrag not in UEBERSPRUNGEN and (basis / eintrag).relative_to(wurzel).as_posix() not in ausgenommen
         )
         for datei in sorted(dateien):
             klein = datei.lower()
@@ -607,13 +671,15 @@ def pruefe(images: tuple[Image, ...] = IMAGES, wurzel: Path = WURZEL) -> list[st
                 f"{pfad.relative_to(wurzel).as_posix()}: ruft pip, uv oder einen anderen Installer auf, steht aber "
                 "nicht in IMAGES von scripts/check_image_hashes.py und wird deshalb nicht geprüft"
             )
+    for pfad in dockerfiles(wurzel, ausgenommen=set()):
+        probleme += pruefe_basis_images(pfad.read_text(encoding="utf-8"), pfad.relative_to(wurzel).as_posix())
     return probleme
 
 
 def main() -> int:
     probleme = pruefe()
     if probleme:
-        print("Die Images würden Pakete ohne Hash-Prüfung installieren:\n")
+        print("Die Images stehen nicht auf festen Basis-Images oder installieren Pakete ohne Hash-Prüfung:\n")
         for problem in probleme:
             print(f"  - {problem}")
         print(
@@ -621,7 +687,9 @@ def main() -> int:
             "der lokalen Pakete steht in der Gruppe build-backend (siehe CONTRIBUTING.md)."
         )
         return 1
-    print(f"OK: {', '.join(image.name for image in IMAGES)} installieren nur hash-geprüfte Pakete.")
+    print(
+        f"OK: Basis-Images mit Digest; {', '.join(image.name for image in IMAGES)} installieren nur hash-geprüfte Pakete."
+    )
     return 0
 
 

@@ -26,3 +26,9 @@ class AccountsConfig(AppConfig):
         oidc_audit.connect()
         # Erneute Anmeldung auf Wunsch einer Anwendung: erst die Anmeldung erfüllt ihn
         oidc_reauth.connect()
+        # Rundmail an alle Konten (Issue #1935): vor jedem Versand prüfen, ob das Konto sie noch bekommt
+        from apps.common import mail
+
+        from . import rundmail
+
+        mail.vor_dem_versand(rundmail.MAILART, rundmail.noch_zustellen)

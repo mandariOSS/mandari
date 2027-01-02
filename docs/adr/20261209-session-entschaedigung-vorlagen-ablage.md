@@ -232,9 +232,9 @@ Gebaut wie oben beschrieben, mit diesen Abweichungen:
   Finanzverfahren (Paket 2). Bis dahin gilt der bisherige Ablauf: ausstehend, genehmigt (Vier-Augen-Prinzip),
   ausgezahlt; Posten mit verlangtem, aber fehlendem Nachweis werden nicht genehmigt.
 - **Körperschaft** an der Regel fehlt noch; eine Regel gilt für den Mandanten, eine Gremiumsart oder ein Gremium.
-- **Belege am Posten** fehlen noch. Paket 1 speichert je Posten nur den Stand des Nachweises (nicht nötig, fehlt,
-  liegt vor), keine Datei. Die Belegablage kommt mit der Dokumentenablage (#154) und der Selbstauskunft (Paket 3);
-  bis dahin liegen Belege außerhalb von mandari. Zu einer Bescheinigung oder Erklärung hält das Profil nur fest,
+- **Belege am Posten:** Der Posten speichert nur den Stand des Nachweises (nicht nötig, fehlt, liegt vor). Die Datei
+  liegt an der Angabe, mit der die Person sie eingereicht hat (Paket 3, unten); Belege auf Papier bleiben außerhalb von
+  mandari. Zu einer Bescheinigung oder Erklärung hält das Profil nur fest,
   bis wann sie gilt, nicht das Dokument selbst. Bis zu diesem Datum gilt der Nachweis für Verdienstausfall und
   Haushaltsführung als erbracht, im Lauf wie bei Posten von Hand. Einen Beleg, den eine Regel je Posten verlangt,
   ersetzt sie nicht. Ist das Profil gerade nicht lesbar (Tresor nicht erreichbar), legt der Lauf für die Person
@@ -300,6 +300,95 @@ Abweichungen und Grenzen:
   folgen in Paket 2c.
 - **Grenzen:** Die Pfade der Dienste sind die Vorgaben von SAP S/4HANA Cloud und lassen sich je Anbindung ändern.
   Getestet ist gegen eine Nachbildung der Dienste. Ein Test gegen ein echtes SAP-System einer Kommune steht noch aus.
+
+## Umsetzung Paket 2c, Kontoauszug (Stand 31.12.2026)
+
+Der Weg ohne Finanzverfahren schließt sich: SEPA-Datei erzeugen, Kontoauszug einlesen, Auszahlung und Rückläufer
+sehen (#593).
+
+- **„Ausgezahlt“ heißt ausgezahlt.** Bisher setzte schon der SEPA-Export die Posten auf `paid`, obwohl die Bank noch
+  nichts überwiesen hatte. Jetzt stehen sie danach auf `transferred` (übergeben), wie bei SAP; `paid` folgt erst aus
+  dem Kontoauszug oder einer Bestätigung von Hand. Der CSV-Export ändert weiter keinen Status. Posten aus Exporten
+  vor 0.16 bleiben ausgezahlt.
+- **Überweisung als eigener Datensatz:** `SessionUeberweisung` (Migrationen `session.0106` und `.0107`), eine je
+  Empfänger einer SEPA-Datei, für Sitzungsgeld und Monatspauschalen. Ihre Kennung (`SG-2026-0004-0001`) steht als
+  EndToEndId in der Datei und kommt im Kontoauszug zurück. Name und IBAN braucht der Abgleich nicht.
+- **Kontoauszug:** camt.053 und camt.054 in jeder Fassung, als XML oder ZIP. camt.052 ist abgelehnt, weil
+  vorgemerkte Umsätze keine Auszahlung belegen. Das Konto des Auszugs muss das Auftraggeberkonto sein. Die Datei wird
+  im Arbeitsspeicher gelesen; an den Befehl gehen nur Buchungen mit einer eigenen Kennung, alles andere wird weder
+  gespeichert noch protokolliert.
+- **Sammelbuchung:** Bucht die Bank eine Datei in einer Summe, gilt sie als ausgezahlt, wenn Referenz und Summe
+  stimmen. Weicht die Summe ab, ändert sich nichts und die Seite nennt die Abweichung.
+- **Rückläufer:** Eine Gutschrift mit Rückgabegrund setzt die Überweisung auf „zurückgekommen“ und die Posten auf
+  `returned`. Ein neues Konto der Person bringt sie zurück in die Genehmigung; „Noch einmal auszahlen“ tut das ohne
+  neues Konto. Den Rückgabegrund der Bank (ISO 20022) bildet mandari auf
+  fünf eigene Gründe ab; Text der Bank wird nicht übernommen.
+- **Mehrfach einlesen** ändert nichts: Eine Überweisung geht nur von übergeben auf ausgezahlt und von dort oder direkt
+  auf zurückgekommen, nie zurück.
+- **Ohne elektronischen Kontoauszug** bestätigt die Kasse eine Datei mit Datum und erfasst Rückläufer einzeln.
+- Befehle `session.payment.import_statement|confirm|report_return|reissue`, damit auch das Buchungsprogramm der Kommune
+  den Stand melden kann. Seite „Überweisungen“ unter Sitzungsgelder.
+- **Offen aus Paket 2c:** Monatspauschalen über SAP und SAP ECC (IDoc), wenn eine Kommune sie braucht.
+
+## Umsetzung Paket 3, Selbstauskunft (Stand 31.12.2026)
+
+„Meine Entschädigung“ (`/session/mandat/<mandant>/entschaedigung/`, #152): eigene Posten je Jahr, Abrechnungsmitteilung
+und Jahresbescheinigung als PDF.
+
+- **Zugang ist die Verknüpfung.** Es zählt allein `SessionPerson.account`, nie eine gleiche E-Mail-Adresse und nie eine
+  Rolle; auch die Verwaltung erhält dort 404 und nutzt ihre eigenen Seiten. Nach dem Mandatsende bleibt die Seite,
+  solange die Verknüpfung besteht: Die Bescheinigung für das letzte Jahr entsteht erst danach.
+- **Zwei Zählweisen, beide benannt.** Übersicht und Mitteilung zählen nach dem Tag des Anlasses wie die Jahresübersicht,
+  die Bescheinigung nach dem Tag der Auszahlung. Erstattungen an den Arbeitgeber stehen getrennt und nicht in der Summe.
+- **Keine steuerliche Bewertung.** Die Bescheinigung nennt die Einordnung, die die Verwaltung je Posten hinterlegt hat.
+- **Work fragt, Session antwortet:** Die Abfrage `session.mandate.own` nennt Verwaltung und Adresse der Seite, keine
+  Beträge.
+
+## Umsetzung Paket 3, Angaben selbst einreichen (Stand 31.12.2026)
+
+Unter „Meine Entschädigung“ reicht die Person Kilometer, Stunden oder einen Beleg ein (#152, Story 8). Die Verwaltung
+prüft sie unter Sitzungsgelder › Eingereichte Angaben.
+
+- **Angabe und Posten sind getrennt.** Eine Angabe (`SessionEntschaedigungsangabe`) ist, was die Person meldet; einen
+  Posten gibt es erst, wenn die Verwaltung sie übernimmt. So zählt nichts Ungeprüftes in Summen, Übergaben und
+  Bescheinigungen.
+- **Nur, wofür es eine Regel gibt:** Zur Wahl stehen die Arten, für die eine Entschädigungsregel gilt oder im letzten
+  Jahr galt; am Tag des Anlasses muss eine gelten. Ohne solche Regel fehlt der Weg ganz.
+- **Anlass** ist eine eigene anrechenbare Anwesenheit, die eigene Teilnahme an einer Fraktionssitzung oder ein anderer
+  Tag mit Beschreibung, höchstens ein Jahr zurück. Je Anlass und Art ist höchstens eine Angabe offen.
+- **Dieselbe Rechnung wie im Lauf:** Übernehmen legt den ausstehenden Posten über `session.allowance.add` an oder ändert
+  den offenen Posten desselben Anlasses über `session.allowance.update`. Regel, Höchstbetrag und Nachweis gelten
+  unverändert, bei einem vorhandenen Posten die Regel, die an ihm steht; wer übernimmt, setzt fest und genehmigt nicht
+  selbst. Genehmigte und übergebene Posten bleiben unberührt.
+- **Mehrere Belege zu einem Anlass:** Je Anlass und Art gibt es einen Posten. Ein weiterer Beleg kommt zu dessen Betrag
+  dazu, zusammen höchstens bis zum Höchstbetrag der Regel. Ist der Posten schon genehmigt, reicht die Person den Beleg
+  unter „Anderer Tag“ mit demselben Datum ein; das sagt ihr das Formular.
+- **Hinweise statt Sperren:** andere Entfernung im Profil, mehr Stunden als Anwesenheit und Regel ergeben, erreichte
+  Höchstzahl, Wegepauschale zum selben Anlass. Entscheiden soll die Verwaltung, nicht die Software.
+- **Ablehnen** braucht eine Begründung, die die Person liest. Auch einen Hinweis zur Übernahme liest sie. Offene Angaben
+  zieht sie selbst zurück; dabei verschwindet auch der Beleg.
+- **Datenschutz:** Beschreibung, Dateiname und Begründung tragen den Schlüssel der Person, der Beleg einen eigenen. Er
+  steht in der Auskunft und wird mit den übrigen Daten der Person gelöscht (`privacy_service`), spätestens mit ihr.
+- Befehle `session.allowance_claim.submit|withdraw|accept|reject`.
+
+## Umsetzung Paket 3, Fraktionssitzungen aus Work melden (Stand 31.12.2026)
+
+Hat der Vorstand die Teilnahme an einer Fraktionssitzung bestätigt, meldet er sie auf der Seite der Sitzung in einem
+Schritt an die verbundene Verwaltung (#152). Sie erscheint dort unter „Fraktionssitzungen“ zum Anerkennen oder Ablehnen.
+
+- **Weg:** Befehl `session.faction_meeting.submit` (Work → Session, wie beim Einreichen eines Antrags). Session liest
+  Tag und Anwesende selbst über die Abfrage `work.factionmeeting.confirmed_attendance` und verwirft jedes Konto, das
+  dort nicht als bestätigt anwesend steht. Work kann also niemanden melden, der nicht da war.
+- **Wer meldet:** wer in Work die Teilnahme bestätigen darf (Vorsitz und Vorstand), in einer Organisation mit gültiger
+  Verbindung zur Verwaltung. Work zeigt den Schritt nur, wenn die Verwaltung Fraktionssitzungen vergütet (Regel für den Anlass
+  „Fraktion“ oder Sitzungsgeld an der Fraktion).
+- **Zuordnung wie bei den Ladungen:** über das verknüpfte Mandatskonto, sonst über die bestätigte E-Mail-Adresse, wenn
+  sie bei der Verwaltung nur eine Person ohne eigenes Konto trägt. Nie über den Namen. Wen die Verwaltung nicht kennt,
+  nennt der Dialog; sie trägt die Person bei Bedarf selbst nach.
+- **Datensparsam:** Übertragen werden Tag, Uhrzeiten, Art und die Konten der Anwesenden. Titel, Tagesordnung, Gäste und
+  Abwesende bleiben in Work; eine Bezeichnung geht nur mit, wenn der Vorstand sie einträgt.
+- **Eine Meldung je Sitzung:** Ihre Kennung folgt aus Mandant und Sitzung. Erneutes Melden ändert die vorhandene, bis
+  die Verwaltung entschieden hat; danach steht sie fest. Eine Ablehnung liest der Vorstand mit Begründung in Work.
 
 ## Umsetzung Paket 5b (Stand 09.12.2026)
 

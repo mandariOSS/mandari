@@ -36,6 +36,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from apps.session import audit
 from apps.session.permissions import role_permissions
+from apps.session.rechte.pruefung import Zugriff, eigener_zugriff
 from apps.session.services import delegation_service
 
 if TYPE_CHECKING:
@@ -83,9 +84,9 @@ TENANT_FIELDS: dict[str, str] = {
 PERMISSIONS: dict[str, str] = {
     PROCESS_PAPER: "approve_papers",
     PROCESS_PROTOCOL: "approve_protocols",
-    PROCESS_ALLOWANCE: "manage_allowances",
-    PROCESS_FORWARDING: "edit_meetings",
-    PROCESS_CORRECTION: "approve_protocols",
+    PROCESS_ALLOWANCE: "sitzungsgeld.anordnen",
+    PROCESS_FORWARDING: "beschluss.auszug_uebergeben",
+    PROCESS_CORRECTION: "niederschrift.berichtigen",
 }
 
 _SUBJECT = {
@@ -220,30 +221,47 @@ def conflict(process: str, actor: SessionUser, principal: SessionUser | None, se
 
 def visible_to(process: str, obj: Any, person: SessionUser) -> bool:
     """Darf die vertretene Person den Vorgang überhaupt sehen? (nie mehr als sie selbst darf)"""
-    perms = role_permissions(person)
+    # Eigene Rollen und Zuweisungen, dazu Vertrauliches nur, wenn die Person selbst benannt ist (Issue #774)
+    zugriff = eigener_zugriff(person)
+    perms = zugriff.an(obj)
     if process == PROCESS_PAPER:
-        return "view_papers" in perms and (obj.is_public or "view_non_public_papers" in perms)
+        return "view_papers" in perms and zugriff.sieht_vorlage(obj)
     if process == PROCESS_PROTOCOL:
-        return "view_protocols" in perms and (obj.meeting.is_public or "view_non_public_meetings" in perms)
+        return "view_protocols" in perms and (obj.meeting.is_public or "niederschrift.noe_sehen" in perms)
     if process == PROCESS_CORRECTION:
+        item = obj.agenda_item
+        if item is not None and item.is_confidential:
+            return visible_to(PROCESS_PROTOCOL, obj.protocol, person) and zugriff.sieht_top(item)
         return visible_to(PROCESS_PROTOCOL, obj.protocol, person) and (
-            obj.is_public or "view_non_public_meetings" in perms
+            obj.is_public or "niederschrift.noe_sehen" in perms
         )
     return True
 
 
-def evaluate(process: str, obj: Any, actor: SessionUser, *, four_eyes: bool = True) -> Decision:
+def evaluate(
+    process: str,
+    obj: Any,
+    actor: SessionUser,
+    *,
+    four_eyes: bool = True,
+    recht: str | None = None,
+    eigene: Zugriff | None = None,
+) -> Decision:
     """
     Darf ``actor`` diesen Schritt ausführen – im eigenen Namen oder in Vertretung?
 
     Eigene Rechte gehen vor; sonst zählen aktive Vertretungen mit Umfang „Freigaben und
     Genehmigungen“, deren vertretene Person das Recht aus eigenen Rollen hat und den Vorgang
     sehen darf. Mit ``four_eyes=False`` (Zurückweisen, Veröffentlichen) entfällt nur die
-    Vier-Augen-Prüfung; Rechte und Vertretung werden trotzdem ermittelt.
+    Vier-Augen-Prüfung; Rechte und Vertretung werden trotzdem ermittelt. ``recht`` nennt das Recht des Schritts,
+    wenn es nicht das der Freigabe ist (Zurückweisen, Veröffentlichen). Eigene Rechte mit Geltungsbereich zählen an
+    Vorgängen darin (Issue #773); ``eigene`` ist der schon berechnete ``eigener_zugriff(actor)``, für Listen.
     """
-    permission = PERMISSIONS[process]
+    permission = recht or PERMISSIONS[process]
     candidates: list[SessionUser | None] = []
-    if permission in role_permissions(actor):
+    # ``is None``: Mit Rechten nur im Geltungsbereich ist die Menge leer, aber schon berechnet
+    zugriff = eigener_zugriff(actor) if eigene is None else eigene
+    if permission in role_permissions(actor) or permission in zugriff.an(obj):
         candidates.append(None)
     candidates.extend(
         principal
@@ -264,14 +282,16 @@ def evaluate(process: str, obj: Any, actor: SessionUser, *, four_eyes: bool = Tr
     return Decision(False, reason=first_reason)
 
 
-def authorize(process: str, obj: Any, actor: SessionUser, *, four_eyes: bool = True) -> SessionUser | None:
+def authorize(
+    process: str, obj: Any, actor: SessionUser, *, four_eyes: bool = True, recht: str | None = None
+) -> SessionUser | None:
     """
     Schritt freigeben oder mit :class:`ApprovalError` ablehnen.
 
     Returns:
         Die vertretene Person, wenn der Schritt aus einer Vertretung erfolgt, sonst None.
     """
-    decision = evaluate(process, obj, actor, four_eyes=four_eyes)
+    decision = evaluate(process, obj, actor, four_eyes=four_eyes, recht=recht)
     if not decision.allowed:
         raise ApprovalError(decision.reason)
     return decision.on_behalf_of

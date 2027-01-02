@@ -1,18 +1,16 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Eine Fassung einer Vorlage im neuen Rahmen (Issues #226, #944): Kopfband mit Nummer, Betreff und Anlass der Fassung,
-beschlossene und nichtöffentliche Fassung als Text; daneben „Mit Fassung n vergleichen“ und „Wiederherstellen“ (mit
-Rückfrage, die eine Hauptaktion der Seite) bzw. der Grund, warum Wiederherstellen gerade nicht geht. Darunter Sachverhalt
-und Beschlussvorschlag als ruhiges Dokument (15 px, Zeilenhöhe 1,5) und die Anlagen dieser Fassung als Liste (Name zum
+Eine Fassung einer Vorlage (Issues #226, #944): Kopfband mit Nummer, Betreff und Anlass der Fassung, beschlossene und
+nichtöffentliche Fassung als Text; daneben „Mit Fassung n vergleichen“ und „Wiederherstellen“ (mit Rückfrage, die eine
+Hauptaktion der Seite) bzw. der Grund, warum Wiederherstellen gerade nicht geht. Darunter Sachverhalt und
+Beschlussvorschlag als ruhiges Dokument (15 px, Zeilenhöhe 1,5) und die Anlagen dieser Fassung als Liste (Name zum
 Herunterladen, Datenschutz-Löschung über session/neu/_fassung_inhalt_loeschen.html); rechts die Angaben der Fassung.
-Formulare und Links wie session/papers/versions/detail.html; Rechte und Kontext wie PaperVersionDetailView. Die
-bisherige Seite bleibt session/papers/versions/detail.html.
+Rechte und Kontext wie PaperVersionDetailView.
 {% endcomment %}
 
 {% block page_title %}Fassung {{ version.number }} – {{ paper.name }}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
-{# Weg zurück zur Vorlage und zu ihren Fassungen (wie die bisherige Seite) #}
+{# Weg zurück zur Vorlage und zu ihren Fassungen #}
 {% block brotkrumen_aktuell %}<c-rahmen.brotkrume href="{% url 'session:paper_detail' tenant_slug=tenant_slug paper_id=paper.id %}">{{ paper.display_reference|default:paper.name|truncatechars:60 }}</c-rahmen.brotkrume><c-rahmen.brotkrume href="{% url 'session:paper_versions' tenant_slug=tenant_slug paper_id=paper.id %}">Fassungen</c-rahmen.brotkrume><c-rahmen.brotkrume>Fassung {{ version.number }}</c-rahmen.brotkrume>{% endblock %}
 
 {% block session_header %}
@@ -41,7 +39,7 @@ bisherige Seite bleibt session/papers/versions/detail.html.
     <p class="kopf-angaben">
         <span class="wrap-break-word">{{ version.get_trigger_display }}{% if version.note %}: {{ version.note }}{% endif %}</span>
         {% if version.is_resolved %}<span>{% include "session/neu/_status.html" with wert="approved" text="Beschlossene Fassung" %}</span>{% endif %}
-        {% if not version.is_public %}<span class="inline-flex items-center gap-1"><i data-lucide="lock" class="w-3.5 h-3.5" aria-hidden="true"></i>Nichtöffentlich</span>{% endif %}
+        {% if not version.is_public %}<span class="inline-flex items-center gap-1">{% include "session/neu/_stufe.html" with objekt=version only %}</span>{% endif %}
     </p>
     {% if version.is_resolved %}<p class="mt-1 max-w-3xl text-sm text-gray-700 dark:text-gray-300">Stand, den die entscheidende Beratung angenommen hat. Diese Fassung ist unveränderlich.</p>{% endif %}
     {% if can_edit and restore_blocker %}<p class="mt-1 max-w-3xl text-sm text-gray-600 dark:text-gray-400" data-testid="wiederherstellen-gesperrt">{{ restore_blocker }}</p>{% endif %}
@@ -49,8 +47,8 @@ bisherige Seite bleibt session/papers/versions/detail.html.
 {% endblock %}
 
 {% block page_content %}
-<div class="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_22rem] min-[1600px]:grid-cols-[minmax(0,1fr)_26rem]" data-testid="fassung">
-    <div class="min-w-0 space-y-10">
+<div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] min-[1600px]:grid-cols-[minmax(0,1fr)_26rem]" data-testid="fassung">
+    <div class="min-w-0 space-y-4">
         <c-rahmen.abschnitt titel="Sachverhalt" titel_id="sachverhalt-titel">
             {% if version.main_text %}
             <div class="mt-2 max-w-3xl text-[0.9375rem] leading-normal text-gray-800 dark:text-gray-200 whitespace-pre-wrap wrap-break-word">{{ version.main_text }}</div>
@@ -83,7 +81,7 @@ bisherige Seite bleibt session/papers/versions/detail.html.
                         <span class="whitespace-nowrap">{{ entry.size_human }}</span>
                         <span class="whitespace-nowrap">Version {{ entry.file_version_number }}</span>
                         {% if entry.sha256 %}<span class="font-mono" title="SHA-256 {{ entry.sha256 }}">{{ entry.sha256|slice:":12" }}</span>{% endif %}
-                        {% if not entry.is_public %}<span class="inline-flex items-center gap-1 text-gray-800 dark:text-gray-200"><i data-lucide="lock" class="w-3.5 h-3.5" aria-hidden="true"></i>Nichtöffentlich</span>{% endif %}
+                        {% if not entry.is_public %}<span class="inline-flex items-center gap-1 text-gray-800 dark:text-gray-200">{% include "session/neu/_stufe.html" with objekt=entry only %}</span>{% endif %}
                     </p>
                     {% if entry.blob.purged_at %}
                     <p class="mt-1 text-[0.8125rem] text-red-700 dark:text-red-400">Inhalt am {{ entry.blob.purged_at|date:"d.m.Y" }} aus Datenschutzgründen gelöscht.</p>

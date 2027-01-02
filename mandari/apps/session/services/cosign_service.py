@@ -11,6 +11,8 @@ werden. Eine Zurückweisung wirft die Vorlage zurück in den Entwurf.
 from django.db.models import Q
 
 from ..models import SessionCosignature, SessionCosignatureRule, SessionPaper, SessionUser
+from ..rechte.aemter import aemter_abfrage, ist_zustaendig
+from ..rechte.pruefung import MITZEICHNEN, als_zugriff, eigener_zugriff, zugriff_fuer
 from ..rechte.rollen import ist_administration
 from ..visibility import paper_q
 
@@ -26,21 +28,8 @@ def build_chain(paper: SessionPaper) -> int:
     """
     paper.cosignatures.all().delete()
 
-    rules = (
-        SessionCosignatureRule.objects.filter(tenant=paper.tenant)
-        .filter(Q(paper_type="") | Q(paper_type=paper.paper_type))
-        .filter(department__is_active=True)
-        .select_related("department")
-        .order_by("order", "created_at")
-    )
     created = 0
-    seen_departments = set()
-    for rule in rules:
-        if rule.only_financial and paper.has_financial_impact is not True:
-            continue
-        if rule.department_id in seen_departments:
-            continue
-        seen_departments.add(rule.department_id)
+    for rule in vorgesehen(paper):
         SessionCosignature.objects.create(
             paper=paper,
             department=rule.department,
@@ -48,6 +37,27 @@ def build_chain(paper: SessionPaper) -> int:
         )
         created += 1
     return created
+
+
+def vorgesehen(paper: SessionPaper) -> list[SessionCosignatureRule]:
+    """Regeln, nach denen beim Vorlegen mitgezeichnet wird: je Amt eine, in der Reihenfolge der Kette."""
+    rules = (
+        SessionCosignatureRule.objects.filter(tenant=paper.tenant)
+        .filter(Q(paper_type="") | Q(paper_type=paper.paper_type))
+        .filter(department__is_active=True)
+        .select_related("department")
+        .order_by("order", "created_at")
+    )
+    stationen = []
+    seen_departments = set()
+    for rule in rules:
+        if rule.only_financial and paper.has_financial_impact is not True:
+            continue
+        if rule.department_id in seen_departments:
+            continue
+        seen_departments.add(rule.department_id)
+        stationen.append(rule)
+    return stationen
 
 
 def pending_blockers(paper: SessionPaper):
@@ -66,15 +76,15 @@ def is_actionable(cosignature: SessionCosignature) -> bool:
 
 
 def _is_admin(session_user: SessionUser) -> bool:
-    """Admin-Rolle (nutzt vorgeladene Rollen)."""
-    return any(role.is_admin for role in session_user.roles.all())
+    """Aktive Admin-Rolle (nutzt vorgeladene Rollen)."""
+    return any(role.is_admin and role.is_active for role in session_user.roles.all())
 
 
 def _decides_own(session_user: SessionUser, department_id) -> bool:
     """Eigene Zuständigkeit (Amts-Zuordnung oder Admin) – ohne Vertretungen."""
     if _is_admin(session_user):
         return True
-    return session_user.departments.filter(pk=department_id).exists()
+    return ist_zustaendig(session_user, department_id)
 
 
 def acting_for(session_user: SessionUser, cosignature: SessionCosignature) -> SessionUser | None:
@@ -89,21 +99,25 @@ def acting_for(session_user: SessionUser, cosignature: SessionCosignature) -> Se
     from .delegation_service import SCOPE_WORKLIST, principals
 
     for principal in principals(session_user, SCOPE_WORKLIST):
-        if _decides_own(principal, cosignature.department_id) and _principal_sees(principal, cosignature.paper):
+        if _decides_own(principal, cosignature.department_id) and _principal_darf(principal, cosignature):
             return principal
     return None
 
 
-def _principal_sees(principal: SessionUser, paper: SessionPaper) -> bool:
+def _principal_darf(principal: SessionUser, cosignature: SessionCosignature) -> bool:
     """
-    Darf die vertretene Person die Vorlage selbst sehen?
+    Dürfte die vertretene Person hier selbst mitzeichnen?
 
-    Eine Vertretung entscheidet nie mehr als die vertretene Person: Eine Station, die diese mangels Sichtrecht
-    nicht selbst entscheiden könnte, entscheidet auch niemand in ihrem Namen (wie bei der Freigabe).
+    Eine Vertretung entscheidet nie mehr als die vertretene Person: Eine Station, die diese ohne „Vorlagen
+    mitzeichnen“ oder mangels Sichtrecht nicht selbst entscheiden könnte, entscheidet auch niemand in ihrem Namen
+    (wie bei der Freigabe).
     """
     from .four_eyes_service import PROCESS_PAPER, visible_to
 
-    return visible_to(PROCESS_PAPER, paper, principal)
+    # Mit Geltungsbereich (Issue #773) muss das Recht an dieser Station gelten
+    return eigener_zugriff(principal).gilt_fuer(MITZEICHNEN, cosignature) and visible_to(
+        PROCESS_PAPER, cosignature.paper, principal
+    )
 
 
 def can_decide(session_user: SessionUser, cosignature: SessionCosignature) -> bool:
@@ -119,9 +133,7 @@ def visible_cosignatures(session_user: SessionUser, permissions=None):
     Vorlagen nur mit dem NÖ-Sichtrecht, auch nicht über Amts-Zuordnung oder Vertretung.
     """
     if permissions is None:
-        from ..permissions import SessionPermissionChecker
-
-        permissions = SessionPermissionChecker(session_user).permissions
+        permissions = zugriff_fuer(session_user)
     return SessionCosignature.objects.filter(paper_q(permissions, "paper__"), paper__tenant=session_user.tenant)
 
 
@@ -132,7 +144,11 @@ def my_pending_cosignatures(session_user: SessionUser, permissions=None):
     der Personen, die sie im Umfang „Arbeitsvorrat“ vertritt (Issue #222).
     Nichtöffentliche Vorlagen nur mit dem eigenen NÖ-Sichtrecht.
     """
+    if permissions is None:
+        permissions = zugriff_fuer(session_user)
     qs = visible_cosignatures(session_user, permissions).filter(
+        # Mit Geltungsbereich (Issue #773) nur Stationen, an denen das Recht gilt
+        als_zugriff(permissions).mitzeichnen_q(),
         paper__status="review",
         status="pending",
     )
@@ -141,15 +157,14 @@ def my_pending_cosignatures(session_user: SessionUser, permissions=None):
 
         represented = principals(session_user, SCOPE_WORKLIST)
         if not any(_is_admin(principal) for principal in represented):
-            from ..permissions import role_permissions
-
-            departments = Q(department__in=session_user.departments.all())
+            departments = Q(department__in=aemter_abfrage(session_user))
             for principal in represented:
-                # Ämter der vertretenen Person nur mit deren eigener Sicht auf die Vorlage – sonst stünde die
-                # Station im Arbeitsvorrat, obwohl sie sich in Vertretung nicht entscheiden lässt
-                rechte = role_permissions(principal)
-                if "view_papers" not in rechte:
+                # Ämter der vertretenen Person nur, wenn sie selbst mitzeichnen darf und die Vorlage sieht – sonst
+                # stünde die Station im Arbeitsvorrat, obwohl sie sich in Vertretung nicht entscheiden lässt
+                zugriff = eigener_zugriff(principal)
+                if not (zugriff.irgendwo(MITZEICHNEN) and zugriff.irgendwo("vorlage.sehen")):
                     continue
-                departments |= Q(department__in=principal.departments.all()) & paper_q(rechte, "paper__")
+                sicht = paper_q(zugriff, "paper__") & zugriff.mitzeichnen_q()
+                departments |= Q(department__in=aemter_abfrage(principal)) & sicht
             qs = qs.filter(departments)
     return qs.select_related("paper__main_organization", "department").order_by("paper__created_at", "order")

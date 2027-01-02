@@ -47,7 +47,7 @@ Parameter wie bisher: q, type, status, thema, verantwortlich, mine, ordner.
         <c-form.checkbox name="mine" id="filter-meine" value="1" label="Nur meine" checked="{% if filter_mine %}1{% endif %}" dicht @change="$event.target.form.submit()" />
     </div>
 
-    <div class="ml-auto flex items-center gap-0.5 rounded-md bg-band-grau p-0.5" role="group" aria-label="Ansicht">
+    <div class="ml-auto flex items-center gap-0.5 rounded-md bg-muted p-0.5" role="group" aria-label="Ansicht">
         <button type="button" @click="setViewMode('list')" :aria-pressed="(viewMode === 'list').toString()" aria-label="Tabelle"
                 :class="viewMode === 'list' ? 'bg-white dark:bg-gray-800 text-primary-700 dark:text-primary-300' : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'"
                 class="inline-flex items-center justify-center w-8 h-8 rounded-sm">

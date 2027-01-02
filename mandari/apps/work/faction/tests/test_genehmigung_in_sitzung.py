@@ -232,13 +232,10 @@ def test_andere_tops_nehmen_vor_der_sitzung_weiter_abstimmungen_an(
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("neu", [False, True], ids=["bisher", "neu"])
 def test_panel_nennt_am_genehmigungs_top_vor_der_sitzung_den_grund(
-    org: Any, vorige: FactionMeeting, vorsitz: Any, make_member: Any, client_for: Any, neu: bool
+    org: Any, vorige: FactionMeeting, vorsitz: Any, make_member: Any, client_for: Any
 ) -> None:
     """Wer die Sitzung verwaltet, liest vor dem Beginn statt des Knopfs, ab wann sich die Abstimmung erfassen lässt."""
-    org.work_new_design = neu
-    org.save(update_fields=["work_new_design"])
     folge, top = _folge(org, vorige, vorsitz, "planned")
     haushalt = FactionAgendaItem.objects.create(meeting=folge, number="2", title="Haushalt", order=1)
     lesend = make_member(org, ["faction.view_public", "protocols.view_public"], email="lesend@example.org")

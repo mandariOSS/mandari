@@ -804,7 +804,7 @@ def angaben(share: OrganizationShare) -> dict[str, Any]:
         "empfaenger": share.recipient.name if share.recipient is not None else art,
         "stufe": share.level,
         "herunterladen": share.allow_download,
-        "gilt_bis": share.expires_at.date().isoformat() if share.expires_at else "",
+        "gilt_bis": timezone.localdate(share.expires_at).isoformat() if share.expires_at else "",
     }
     if share.person_id:
         ergebnis["person"] = str(share.person_id)

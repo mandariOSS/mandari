@@ -59,7 +59,7 @@ Adresse fort (FilterInAdresseMixin); „Zurück“ lädt die Seite der Adresse.
                     {% for wert, anzeige in zeitraeume.items %}<option value="{{ wert }}"{% if auswahl.zeitraum == wert %} selected{% endif %}>{{ anzeige }}</option>{% endfor %}
                 </c-form.select>
             </div>
-            <button type="submit" data-ohne-js="zeigen" class="hidden mt-3 min-h-11 px-5 rounded-lg bg-primary-700 font-medium text-white hover:bg-primary-800">Anzeigen</button>
+            <button type="submit" data-ohne-js="zeigen" class="hidden mt-3 min-h-11 px-5 rounded-lg bg-primary font-medium text-primary-foreground hover:bg-primary/90">Anzeigen</button>
         </div>
     </form>
     {% endif %}

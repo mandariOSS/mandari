@@ -1,0 +1,23 @@
+{% load webmcp %}
+{% comment %}
+„E-Mail bei Neuem“ zu einem Vorgang (Issue #2025, insight_core/services/vorgang_abo.py): Adresse und Zustimmung, Link
+zur Bestätigung per Mail. Nur mit INSIGHT_VORGANG_MAILS_ENABLED. Kontext: paper, abo_feed.
+{% endcomment %}
+<section id="mail-abo" aria-labelledby="mail-abo-titel" class="abschnitt scroll-mt-20">
+    <h2 id="mail-abo-titel" class="abschnitt-titel">E-Mail bei Neuem</h2>
+    <p class="mt-3 text-gray-700 dark:text-gray-300">Wir schreiben Ihnen, wenn eine Beratung angesetzt ist, ein Ergebnis vorliegt oder ein Dokument dazukommt, höchstens einmal am Tag.</p>
+    <form {% webmcp_werkzeug "vorgang_abonnieren" %} method="post" action="{% url 'insight_core:insight:vorgang_abo_eintragen' pk=paper.pk %}" class="mt-4 max-w-xl">
+        {% csrf_token %}
+        <c-form.beschriftung feld="mail-abo-adresse">E-Mail-Adresse</c-form.beschriftung>
+        <div class="flex flex-wrap gap-2">
+            <input type="email" id="mail-abo-adresse" name="email" required autocomplete="email"
+                   class="min-h-9 pointer-coarse:min-h-11 min-w-0 flex-1 basis-60 px-3 py-2 text-sm rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-white">
+            <c-ui.button type="submit">Eintragen</c-ui.button>
+        </div>
+        <label class="mt-3 flex items-start gap-2 text-sm text-gray-700 dark:text-gray-300">
+            <input type="checkbox" data-einwilligung name="privacy" class="mt-0.5 rounded-sm border-gray-300" required>
+            <span>Ich bin einverstanden, dass meine E-Mail-Adresse dafür gespeichert wird. Abmelden kann ich mich jederzeit über den Link in jeder E&#8209;Mail; dann wird sie gelöscht. <a href="{{ marketing_url }}/datenschutz/" class="underline underline-offset-4 hover:text-gray-900 dark:hover:text-white">Mehr zum Datenschutz</a></span>
+        </label>
+    </form>
+    {% if abo_feed %}<p class="mt-4 text-sm text-gray-700 dark:text-gray-300">Lieber im Feedreader? <c-ui.textlink href="{{ abo_feed.hilfe }}" rel="nofollow">Feed abonnieren</c-ui.textlink></p>{% endif %}
+</section>

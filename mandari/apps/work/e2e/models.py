@@ -153,7 +153,11 @@ class E2EAenderung(models.Model):
 
 
 class E2ESicherung(models.Model):
-    """Version der Schlüsselsicherung (``m.megolm_backup.v1.curve25519-aes-sha2``) einer Identität."""
+    """
+    Version der Schlüsselsicherung einer Identität. Verfahren ``de.mandari.megolm_backup.v1.a256gcm.curve25519-aes-sha2``
+    (Paket der Bibliothek in einer Hülle aus AES-256-GCM, Issue #1940); Sicherungen aus der Zeit davor tragen
+    ``m.megolm_backup.v1.curve25519-aes-sha2``, bis der Browser sie umstellt.
+    """
 
     organization = models.ForeignKey("tenants.Organization", on_delete=models.CASCADE, related_name="+")
     membership = models.ForeignKey("tenants.Membership", on_delete=models.CASCADE, related_name="e2e_sicherungen")
@@ -171,7 +175,10 @@ class E2ESicherung(models.Model):
 
 
 class E2ESicherungsSitzung(models.Model):
-    """Eine Megolm-Sitzung in der Sicherung, eingepackt mit dem öffentlichen Sicherungsschlüssel."""
+    """
+    Eine Megolm-Sitzung in der Sicherung, eingepackt mit dem öffentlichen Sicherungsschlüssel und zusätzlich mit der
+    Hülle aus der Wiederherstellungs-Passphrase (``daten["session_data"]["huelle"]``).
+    """
 
     sicherung = models.ForeignKey(E2ESicherung, on_delete=models.CASCADE, related_name="sitzungen")
     raum = models.CharField(max_length=255)

@@ -29,7 +29,7 @@ class KeyKind(StrEnum):
     TENANT_KEY = "mandantenschluessel"
     #: plattformweite Geheimnisse, direkt mit dem Hauptschlüssel verschlüsselt (AES-256-GCM)
     MASTER = "hauptschluessel"
-    #: zweiter Faktor, Fernet mit einem aus dem Hauptschlüssel abgeleiteten Schlüssel
+    #: zweiter Faktor, Schlüssel aus dem Hauptschlüssel abgeleitet: AES-256-GCM (``TWO_FACTOR_AES256``) oder Fernet
     TWO_FACTOR = "zweiter_faktor"
     #: Personenschlüssel aus dem Tresor (Issue #1696); wechselt nicht mit dem Mandantenschlüssel
     PERSON = "person"
@@ -155,6 +155,8 @@ ENCRYPTED_FIELDS: tuple[EncryptedField, ...] = (
         "remote_feedback_url_encrypted",
         paths=_ORG,
     ),
+    # Schnittstellenschlüssel der Website der Organisation (Issue #1961)
+    *_tenant("work.Website", "key_encrypted", paths=_ORG),
     # Einreichung bei einer Verwaltung in einer anderen Installation (Issue #542)
     *_tenant(
         "work.RemoteSubmission",
@@ -170,7 +172,6 @@ ENCRYPTED_FIELDS: tuple[EncryptedField, ...] = (
     *_tenant(
         "work.FactionAgendaItem",
         "description_encrypted",
-        "decision_encrypted",
         "notes_encrypted",
         paths=("meeting__organization",),
     ),
@@ -248,7 +249,6 @@ ENCRYPTED_FIELDS: tuple[EncryptedField, ...] = (
 ENCRYPTED_FIELDS += (
     # --- Work --------------------------------------------------------------------------------------------------
     *_text("work.Task", "description", paths=_ORG),
-    *_text("work.TaskComment", "content", paths=("task__organization",)),
     *_text("work.TaskActivity", "content", paths=("task__organization",)),
     *_text("work.Motion", "summary", paths=_ORG),
     *_text("work.MotionComment", "selected_text", "vorschlag", "content", paths=("motion__organization",)),
@@ -281,8 +281,13 @@ ENCRYPTED_FIELDS += (
         "co_signers",
         "processing_notes",
         "urgency_reason",
+        "answer_text",
         paths=_SESSION,
     ),
+    # Geschäftsgang von Anträgen (Issue #1769)
+    *_text("session.SessionResponsePeriod", "source", paths=_SESSION),
+    *_text("session.SessionApplicationStation", "question", "opinion", "result", paths=("application__tenant",)),
+    *_text("session.SessionApplicationProgress", "message", paths=("application__tenant",)),
     *_text("session.SessionAttendance", "notes", "excuse_reason", paths=("meeting__tenant",)),
     *_text("session.SessionAttendanceDisruption", "note", paths=("attendance__meeting__tenant",)),
     *_text("session.SessionAllowance", "notes", "beschreibung", paths=_SESSION),
@@ -325,9 +330,13 @@ ENCRYPTED_FIELDS += (
         "entfernung_km",
         "verkehrsmittel",
     ),
+    *_person("session.SessionEntschaedigungsangabe", "beschreibung", "beleg_name", "begruendung"),
     *_person("work.MemberAbsence", "reason"),
     *_person("work.MemberChangeRequest", "reason", "decision_comment"),
     *_person("work.MemberChangeRequest", "request_data", form=Speicherform.JSON),
+    # Abonnement eines Browsers für Push-Mitteilungen: Adresse beim Pushdienst und Schlüssel (Issue #1987)
+    *_person("work.PushGeraet", "abo", form=Speicherform.JSON),
+    *_person("work.PushGeraet", "name"),
     # Bürgerdaten in Insight mit einem Schlüssel je Anfrage bzw. Abo: Löschen vernichtet ihn (Issue #1696)
     *_person(
         "insight_core.ContactRequest",
@@ -340,6 +349,7 @@ ENCRYPTED_FIELDS += (
         "user_agent",
     ),
     *_person("insight_core.DecisionSubscription", "email"),
+    *_person("insight_core.VorgangAbo", "email"),
 )
 
 
@@ -364,9 +374,20 @@ ENCRYPTED_FIELDS += (
     # Dateien in Session (Entscheidung 4, 05.12.2026): verschlüsselt wird der Inhalt (je Mandant einmal abgelegt),
     # Anlagen und Fassungen lesen über ihn; dazu Sitzungsmappen und vorab hochgeladene Anlagen der Einreichung
     *_datei("session.SessionFileBlob", "file", paths=_SESSION),
+    *_datei("session.SessionFileBlob", "pdf", paths=_SESSION),
+    *_datei("session.SessionDocumentTemplate", "file", paths=_SESSION),
+    *_datei("session.SessionEntschaedigungsangabe", "beleg", paths=_SESSION),
     *_datei("session.SessionMeetingPackage", "pdf_file", paths=_SESSION),
     *_datei("session.SessionMeetingPackage", "zip_file", paths=_SESSION),
     *_datei("session.SessionSubmissionUpload", "file", paths=_SESSION),
+    # Pakete des Gesamtexports (Issue #1795), höchstens sieben Tage
+    *_datei("work.Gesamtexport", "file", paths=_ORG),
+    *_datei("session.SessionGesamtexport", "file", paths=_SESSION),
+)
+ENCRYPTED_FIELDS += tuple(
+    eintrag
+    for modell, weg in (("work.Gesamtexport", _ORG), ("session.SessionGesamtexport", _SESSION))
+    for eintrag in _text(modell, "requested_by_name", "sha256", "openpgp_key", "openpgp_fingerprint", paths=weg)
 )
 
 #: Dateifelder ohne eigenen Inhalt: Sie nennen nur den Speichernamen eines verschlüsselten Dateifelds (Ziel) und lesen
@@ -391,6 +412,9 @@ ENCRYPTED_FIELDS += (
     *_text("work.SupportTicket", "subject", paths=_ORG),
     *_text("work.Notification", "title", paths=("recipient__organization",)),
     *_text("work.AgendaSpeechNote", "title", paths=_ORG),
+    # Website der Organisation (Issue #1961): Adressen, Name und Angaben der Website
+    *_text("work.Website", "domain", "api_url", "mcp_url", "name", paths=_ORG),
+    *_text("work.Website", "angaben", paths=_ORG, form=Speicherform.JSON),
 )
 
 # --- Work: Namen, Prüfprotokolle, Namenskopien, Dateinamen, Schlagwörter (Issue #1695, Schritt 2c) -------------------
@@ -510,6 +534,9 @@ ENCRYPTED_FIELDS += (
 ENCRYPTED_FIELDS += (
     *_text("tenants.UserInvitation", "email", paths=_ORG),
     *_text("session.SessionInvitation", "email", paths=_SESSION),
+    *_text("session.SessionMandateInvitation", "email", paths=_SESSION),
+    # Nachweis der Verpflichtung zur Verschwiegenheit bei zugewiesener Einsicht (Issue #761)
+    *_text("session.SessionMandateAccess", "obligation_evidence", paths=_SESSION),
 )
 
 # --- Verwaltung: Organisationsdaten (Issue #1695, Schritt 2f); die Organisation mit ihrem eigenen Schlüssel ----------
@@ -621,6 +648,7 @@ ENCRYPTED_FIELDS += (
 ENCRYPTED_FIELDS += (
     *_text("session.SessionPaper", "content_html", paths=_SESSION, batch_size=_LARGE),
     *_text("session.SessionPaperVersion", "content_html", paths=_SESSION, batch_size=_LARGE),
+    *_text("session.SessionDocumentTemplate", "name", paths=_SESSION),
     *_text("session.SessionHouseTemplate", "name", "sender_line", "header_text", "footer_text", "font", paths=_SESSION),
     *_text("session.SessionHouseTemplate", "info_fields", "sections", paths=_SESSION, form=Speicherform.JSON),
     *_text("session.SessionPaperKind", "name", "short_name", paths=_SESSION),
@@ -633,6 +661,9 @@ UNENCRYPTED_BINARY_FIELDS: dict[str, str] = {
     "accounts.WebAuthnCredential.public_key": "öffentlicher Schlüssel eines Sicherheitsschlüssels, kein Geheimnis",
     "insight_search.Abschnitt.pruefsumme": (
         "Prüfsumme (16 Byte SHA-256) eines eingebetteten Abschnitts öffentlicher RIS-Daten, kein Inhalt (Issue #1694)"
+    ),
+    "insight_core.SitemapDatei.eintraege": (
+        "gepackte Adressen und Änderungsdaten der öffentlichen Sitemaps, dieselben wie unter /sitemap-….xml (Issue #1934)"
     ),
     "work.Motion.yjs_document_legacy": (
         "frühere Klartextspalte des Editor-Zustands; die Migration work/0057 verschlüsselt sie in "

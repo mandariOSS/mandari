@@ -289,9 +289,32 @@ def description() -> Description:
                 "Einreichung",
                 (
                     "Eine eigene Einreichung mit Eingangsbestätigung und Bearbeitungsstand; Einreichungen anderer "
-                    "Personen ergeben 404."
+                    "Personen ergeben 404. „mandari:processing“ nennt, soweit die Verwaltung es zeigt, federführendes "
+                    "Amt, beteiligte Ämter, Zwischenstand, Frist, voraussichtlichen Termin und die Antwort; Personen "
+                    "nennt es nie."
                 ),
                 {"200": {"description": "Einreichung", "headers": _GET_HEADERS, "content": _json("Submission")}},
+                parameters=[*tenant, submission_id],
+            )
+        },
+        _path("oparl_kommparl_submission_answer", pk=_MARKER): {
+            "get": _operation(
+                "einreichung_antwort",
+                "Dokument der Antwort",
+                (
+                    "Dokument, mit dem die Verwaltung auf eine eigene Einreichung geantwortet hat; ohne ein solches "
+                    "Dokument 404. Der Abruf steht im Prüfprotokoll der Verwaltung."
+                ),
+                {
+                    "200": {
+                        "description": "Dokument",
+                        "content": {
+                            "application/octet-stream": {
+                                "schema": {"type": "string", "contentMediaType": "application/octet-stream"}
+                            }
+                        },
+                    }
+                },
                 parameters=[*tenant, submission_id],
             )
         },

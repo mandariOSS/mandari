@@ -24,7 +24,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  ES_IMAGE: docker.elastic.co/elasticsearch/elasticsearch:8.19.26
+  ES_IMAGE: docker.elastic.co/elasticsearch/elasticsearch:8.19.27
 
 jobs:
   skalierung:

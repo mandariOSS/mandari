@@ -4,22 +4,22 @@
 Einstellungen › Vorlagen › Hausvorlagen (Issue #1774): die Hausvorlagen des Mandanten als Liste. Ohne eigene
 Standard-Hausvorlage gilt die eingebaute (Logo und Name des Mandanten, Arimo 11 pt, übliche Abschnitte); sie steht
 mit ihrer Vorschau in der ersten Zeile. Vorschau öffnet die Druckansicht einer Beispielvorlage in einem neuen Tab.
+Darunter die Word-Vorlagen für Einladung, Niederschrift und Beschlussauszug (Issue #1902), je Art eine eigene Seite.
 Kontext HouseTemplateListView (apps/session/views/vorlagen_einstellungen.py).
 {% endcomment %}
 
 {% block page_title %}Hausvorlagen{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
-<c-rahmen.kopfband titel="Hausvorlagen" text="Die Hausvorlage legt fest, wie Vorlagen aussehen: Briefkopf, Ränder, Schrift, Infoblock und die Abschnitte mit Überschrift und Mustertext." dicht />
+<c-rahmen.kopfband titel="Hausvorlagen" text="Hier legen Sie fest, wie Vorlagen, Einladungen, Niederschriften und Beschlussauszüge aussehen." dicht />
 {% include "session/neu/einstellungen/_reiter.html" %}
 {% endblock %}
 
 {% block page_content %}
-<div class="lg:flex lg:gap-10">
+<div class="lg:flex lg:gap-6">
     {% include "session/neu/einstellungen/_unterpunkte.html" %}
-    <div class="min-w-0 flex-1 max-w-4xl">
-        <c-rahmen.abschnitt titel="Hausvorlagen" titel_id="hausvorlagen-titel" zusatz="{{ hausvorlagen|length }}" data-testid="hausvorlagen">
+    <div class="min-w-0 flex-1 max-w-4xl space-y-4">
+        <c-rahmen.abschnitt titel="Vorlagen" titel_id="hausvorlagen-titel" zusatz="{{ hausvorlagen|length }}" text="Briefkopf, Ränder, Schrift, Infoblock und die Abschnitte mit Überschrift und Mustertext." data-testid="hausvorlagen">
             <c-rahmen.liste class="mt-3">
                 {% if eingebaut %}
                 <li class="flex flex-wrap items-start justify-between gap-x-6 gap-y-1 py-2.5">
@@ -60,6 +60,20 @@ Kontext HouseTemplateListView (apps/session/views/vorlagen_einstellungen.py).
                     <c-ui.button type="submit" variant="secondary" size="sm" icon="plus">Anlegen</c-ui.button>
                 </form>
             </div>
+        </c-rahmen.abschnitt>
+
+        <c-rahmen.abschnitt titel="Einladung, Niederschrift und Beschlussauszug" titel_id="dokumente-titel" text="Für diese Dokumente laden Sie ein eigenes Word-Dokument mit Platzhaltern hoch." data-testid="dokumentvorlagen">
+            <c-rahmen.liste class="mt-3">
+                {% for eintrag in dokumente %}
+                <li class="flex flex-wrap items-start justify-between gap-x-6 gap-y-1 py-2.5">
+                    <div class="min-w-0 flex-1 basis-64">
+                        <p class="text-sm font-medium text-foreground">{{ eintrag.art.titel }}</p>
+                        <p class="text-[0.8125rem] text-muted-foreground wrap-break-word">{% if not eintrag.eigene %}Layout von mandari{% elif eintrag.mehrere %}Eigene Word-Vorlage: {{ eintrag.eigene|join:", " }}{% else %}Eigene Word-Vorlage{% endif %}</p>
+                    </div>
+                    <span class="text-muted-foreground"><c-ui.symbolknopf href="{% url 'session:settings_document_template' tenant_slug=tenant_slug art=eintrag.art.adresse %}" icon="pencil" titel="Bearbeiten" label="Vorlage für {{ eintrag.art.titel }} bearbeiten" /></span>
+                </li>
+                {% endfor %}
+            </c-rahmen.liste>
         </c-rahmen.abschnitt>
     </div>
 </div>

@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.mandate_account.invite:v1",
+  "title": "Zum Mandatskonto einladen",
+  "description": "Die Verwaltung lädt eine oder mehrere Personen des Sitzungsdienstes per E-Mail ein, ihr Konto mit ihrer Person zu verknüpfen (Sammeleinladung). Wer schon eine offene Einladung hat, bekommt einen neuen Link mit neuer Frist. Personen mit verknüpftem Konto, ohne eigene E-Mail-Adresse oder inaktive werden übergangen; die Quittung nennt eingeladene Personen (invited), gescheiterten Versand (not_sent) und übergangene mit Grund (skipped). Lässt sich niemand einladen: 422. Recht im Mandanten: Benutzer verwalten und Nichtöffentliches selbst sehen (sonst 403). Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "persons"
+  ],
+  "properties": {
+    "persons": {
+      "title": "Personen",
+      "description": "Kennungen der Personen, die eingeladen werden.",
+      "type": "array",
+      "uniqueItems": true,
+      "minItems": 1,
+      "maxItems": 1000,
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
+    }
+  },
+  "examples": [
+    {
+      "persons": [
+        "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d"
+      ]
+    }
+  ]
+}

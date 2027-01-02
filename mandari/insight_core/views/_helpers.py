@@ -5,7 +5,12 @@ Views für Mandari Insight Core.
 Server-Side Rendering mit Django Templates + HTMX.
 """
 
-from django.http import HttpRequest
+from typing import Any
+
+from django.core.paginator import Paginator
+from django.db.models import QuerySet
+from django.http import HttpRequest, HttpResponse
+from django.utils.functional import cached_property
 
 from hub.ris import selectors as ris_selectors
 
@@ -58,7 +63,9 @@ def _resolve_active_body(request: HttpRequest) -> OParlBody | None:
     return None
 
 
-def link_confirmation(request: HttpRequest, *, title: str, message: str, button: str, icon: str = "mail-check"):
+def link_confirmation(
+    request: HttpRequest, *, title: str, message: str, button: str, icon: str = "mail-check"
+) -> HttpResponse:
     """
     Bestätigungsseite für Links aus E-Mails: Der Aufruf per GET ändert nichts.
 
@@ -91,14 +98,23 @@ def page_number(request: HttpRequest, maximum: int = 500) -> int:
 LISTEN_SEITEN_HOECHSTENS = 200
 
 
-class BegrenzteSeitenMixin:
-    """Liste mit höchstens ``LISTEN_SEITEN_HOECHSTENS`` Seiten; dahinter 404 wie hinter der letzten Seite.
-
-    Gezählt wird nur bis zur Grenze (``COUNT`` über die begrenzte Abfrage), nicht der ganze Bestand.
+class BegrenzterPaginator(Paginator):
+    """
+    Zählt nur bis zur Grenze (``COUNT`` über die begrenzte Abfrage), nicht den ganzen Bestand, und ohne Reihenfolge:
+    Sie ändert die Zahl nicht, zwänge die Datenbank aber, jede Zeile bis zur Grenze zu lesen (Issue #1934).
     """
 
-    def paginate_queryset(self, queryset, page_size):
-        return super().paginate_queryset(queryset[: LISTEN_SEITEN_HOECHSTENS * page_size], page_size)
+    object_list: QuerySet[Any]
+
+    @cached_property
+    def count(self) -> int:
+        return self.object_list.order_by()[: LISTEN_SEITEN_HOECHSTENS * self.per_page].count()
+
+
+class BegrenzteSeitenMixin:
+    """Liste mit höchstens ``LISTEN_SEITEN_HOECHSTENS`` Seiten; dahinter 404 wie hinter der letzten Seite."""
+
+    paginator_class = BegrenzterPaginator
 
 
 class FilterInAdresseMixin:

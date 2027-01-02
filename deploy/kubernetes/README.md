@@ -112,7 +112,7 @@ PR-Prüfung vergleicht sie mit dem Chart). Für Updates ist Helm deutlich bequem
 | `module.session`, `module.work`, `module.portal` | `true` | Installationsprofil: Module einzeln abschalten (`MODUL_SESSION`, `MODUL_WORK`, `MODUL_PORTAL`, [DEPLOYMENT.md](../../DEPLOYMENT.md#installationsprofile-module-abschalten)) |
 | `worker.enabled` | `true` | Worker für Ereignisse, Aufträge und Zeitpläne (`manage.py events_worker`), gleiches Image und dieselbe Umgebung wie die Anwendung |
 | `worker.replicas` | `1` | Mehrere Worker teilen sich die Arbeit (Leader-Leases, Aufträge per `SKIP LOCKED`) |
-| `worker.maxMemoryMb` | `400` | Speichergrenze des Runners (`TASKS_MAX_MEMORY_MB`), unter `worker.resources.limits.memory` (1Gi; den Rest brauchen die Verwaltungsbefehle der Zeitpläne als eigene Prozesse) halten |
+| `worker.maxMemoryMb` | `650` | Speichergrenze des Runners (`TASKS_MAX_MEMORY_MB`), unter `worker.resources.limits.memory` (1536Mi; den Rest brauchen die Verwaltungsbefehle der Zeitpläne als eigene Prozesse) halten |
 | `worker.queues` | `default,mail,index,adapter,text` | Warteschlangen des Hauptworkers, solange `worker.heavy.enabled`; sonst bedient er alle. `text` ist die erste Stufe der Texterkennung (nur Textebene, Issue #1107); fehlt sie, plant die Anwendung alles in `ocr` ein |
 | `worker.concurrency` | `text=3` | Plätze der ersten Stufe (je Auftrag ein eigener Prozess bis `TEXT_LAYER_MEMORY_LIMIT_MB`); nur, wenn der Hauptworker `text` bedient |
 | `worker.heavy.enabled` | `true` | Eigenes Deployment `mandari-worker-heavy` für Texterkennung und KI (`worker.heavy.queues`: `ocr,ai`, 3Gi, Runner-Neustart ab `worker.heavy.maxMemoryMb` 800). Ein Neustart des Runners wartet auf den längsten Auftrag (`ocr` bis 30 min); getrennt warten Mails und Suche nicht darauf. Mit `TEXT_EXTRACTION_RUNNER=worker` erkennt er den Text aus Ablage und Objektspeicher (`DEPLOYMENT.md`, „Dokumentkette einschalten“) |
@@ -128,9 +128,36 @@ PR-Prüfung vergleicht sie mit dem Chart). Für Updates ist Helm deutlich bequem
 | `logging.format` | `json` | `json` oder `text` |
 | `tracing.otlpEndpoint` | `""` | Gesetzt: OpenTelemetry aktiv |
 | `networkPolicy.enabled` | `true` | Datenbank, Cache und Suchindex nehmen nur Verbindungen aus dieser Installation an (braucht ein Netz-Plugin, das NetworkPolicy durchsetzt; weitere Richtlinien im Namespace wirken additiv und dürfen diese Pods nicht für fremde Pods öffnen) |
+| `networkPolicy.egress.enabled` | `true` | Ausgehende Verbindungen einschränken: nur diese Installation, DNS und öffentliche Adressen auf `networkPolicy.egress.ports`; Datenbank, Cache und Suchindex bauen gar keine auf (siehe „Ausgehende Verbindungen“) |
+| `networkPolicy.egress.ports` | `[80, 443, 25, 465, 587, 2525, 993]` | Ports für HTTP(S), Mailversand und Postfach (IMAPS) |
+| `networkPolicy.egress.extra` | `[]` | Weitere Ziele als Egress-Regeln, etwa ein Ratsinformationssystem, ein Mailserver oder ein Objektspeicher im eigenen Netz |
 
 Vollständige Liste: `deploy/kubernetes/helm/mandari/values.yaml`. Vorlagen für kleine und
 große Installationen: `values-minimal.yaml`, `values-production.yaml`.
+
+### Ausgehende Verbindungen
+
+Das Chart lässt ausgehend nur zu, was mandari braucht (ab Chart 1.3, Netz-Plugin mit NetworkPolicy vorausgesetzt).
+Private Netze, Link-Local und die Metadaten des Hosters (`169.254.169.254`) sind gesperrt, auch auf den erlaubten
+Ports. Ausgenommen sind die eigenen Pods, der Ingress-Controller (`networkPolicy.egress.ingressControllers`) und die
+Ports von `externalDatabase`, `externalRedis`, `externalElasticsearch` und `tracing`.
+
+**Beim Update auf dieses Chart** steht alles, was sonst im eigenen Netz liegt oder einen anderen Port hat, in
+`networkPolicy.egress.extra`, sonst erreicht mandari es nicht mehr:
+
+```yaml
+networkPolicy:
+  egress:
+    extra:
+      # Ratsinformationssystem im Verwaltungsnetz
+      - to: [{ipBlock: {cidr: 10.20.0.15/32}}]
+        ports: [{protocol: TCP, port: 443}]
+      # Objektspeicher MinIO im Namespace minio
+      - to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: minio}}}]
+        ports: [{protocol: TCP, port: 9000}]
+```
+
+`helm upgrade … --set networkPolicy.egress.enabled=false` nimmt nur diese Einschränkung zurück.
 
 ## Zugangsdaten sichern
 
@@ -175,7 +202,30 @@ helm upgrade --install mandari deploy/kubernetes/helm/mandari -n mandari \
   --set secrets.existingSecret=mandari-eigene-schluessel --set domain=…
 ```
 
+### Zugangsdaten verschlüsselt ablegen
+
+Kubernetes legt Secrets nur Base64-kodiert in etcd ab, das ist keine Verschlüsselung. Zwei Schritte gehören dazu:
+
+1. **etcd verschlüsseln.** Bei verwalteten Clustern meist eine Einstellung des Anbieters, bei k3s
+   `--secrets-encryption`, sonst eine `EncryptionConfiguration` des API-Servers
+   ([Kubernetes: Encrypting Confidential Data at Rest](https://kubernetes.io/docs/tasks/administer-cluster/encrypt-data/)).
+2. **Secret aus einem Secret-Store oder verschlüsselt aus Git.** `secrets.existingSecret` nimmt jedes Secret mit den
+   Einträgen oben, auch eines, das ein Operator pflegt: der
+   [External Secrets Operator](https://external-secrets.io/) aus OpenBao oder dem Dienst des Cloud-Anbieters,
+   [Sealed Secrets](https://github.com/bitnami-labs/sealed-secrets) oder Flux mit [SOPS](https://getsops.io/) aus dem
+   Git-Repository. So stehen die Werte weder in Git noch in den Werten des Helm-Releases.
+
+Ändert sich ein Wert, die Pods neu starten: `kubectl -n mandari rollout restart deployment`.
+
 ## Betrieb
+
+<a id="automatische-patch-updates"></a>
+**Automatische Patch-Updates.** In Kubernetes gehört das Release dem Betreiber, das Chart aktualisiert sich nicht
+selbst und braucht dafür auch keine Rechte im Cluster. Wer mit GitOps arbeitet, lässt Flux (Image Automation) oder
+Renovate `image.tag` innerhalb einer Linie anheben (Bereich `0.16.x`, nur Patch-Versionen) und behält die Freigabe
+für neue Versionen. Patch-Versionen enthalten nur Korrekturen
+([Release-Politik](../../docs/RELEASE_POLITIK.md)). Ein bewegliches Tag wie `v0.16` ersetzt das nicht: Kubernetes
+bemerkt ein neues Image hinter demselben Tag nicht, und die Hooks für Migrationen liefen nicht.
 
 **Aktualisieren.** Migrationen laufen automatisch vor und nach dem Ausrollen (siehe „Migrationen“).
 `image.tag` gilt für alle drei Images (mandari, ingestor, website): eine veröffentlichte Version

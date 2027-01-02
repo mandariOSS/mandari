@@ -146,8 +146,9 @@ Admin einen User-Agent je Quelle.
 
 ## CSP-Verstoßmeldungen
 
-Die Policy (#172, Report-Only bzw. mit `CSP_ERZWINGEN=1` erzwungen) meldet Verstöße an `/csp-report/`. Der Endpunkt gehört zur
-Anwendung, nicht zur Website: In der Caddy-Konfiguration muss der Pfad in der App-Pfadliste
+Die Anwendung erzwingt ihre Policy ab Werk (#172, #1948); der Browser blockiert Verstöße und meldet sie an
+`/csp-report/`. Stört das eine Seite, geht die Policy mit `CSP_ERZWINGEN=false` (`.env`, danach `docker compose up -d`)
+nur noch als Report-Only hinaus, bis die Ursache behoben ist. Der Endpunkt gehört zur Anwendung, nicht zur Website: In der Caddy-Konfiguration muss der Pfad in der App-Pfadliste
 stehen (`Caddyfile`, Matcher `@mandari`), sonst landen die Meldungen auf der Marketing-
 Website (403). Auswertung: `journalctl CONTAINER_NAME=mandari | grep CSP-Verstoß` und die
 Metrik `mandari_csp_violations_total{directive}`; Limit 60 Meldungen je Adresse und Minute.
@@ -184,7 +185,7 @@ Datenlücken (siehe [Alarmierung](#alarmierung)), „auffällig“ ist eine Warn
 | TOPs mit Beratungsverweis (`raw_json.consultation`), deren Beratung fehlt **oder** für die Work keine Vorlage findet (Work sucht über `OParlConsultation.agenda_item_external_id` mit Vorlage) | ab 3 und 3 % | ab 10 und 10 % |
 | Beratungen der TOPs im Fenster ohne Vorlage | ab 5 und 3 % | – |
 | Vorlagen dieser Beratungen ohne Dateien, obwohl die Rohdaten `mainFile`/`auxiliaryFile` nennen | ab 3 und 3 % | ab 10 und 10 % |
-| Datenstand der Kommune: späterer Zeitpunkt aus Beginn des Änderungsfensters (`sync_config.body_sync_started`, rückt nur nach einem lückenlosen Abgleich vor) und letztem lückenlosen Vollabgleich der Quelle | älter als 3 Tage | älter als 7 Tage: Weiter fragt der Änderungsabgleich nicht zurück, ältere Änderungen holt nur ein Vollabgleich |
+| Datenstand der Kommune: späterer Zeitpunkt aus Beginn des Änderungsfensters (`sync_config.body_sync_started`, rückt nur nach einem lückenlosen Abgleich vor) und letztem lückenlosen Vollabgleich der Quelle, bei Quellen ohne OParl auch der letzte vollständige Lauf | älter als 3 Tage | älter als 7 Tage: Weiter fragt der Änderungsabgleich nicht zurück, ältere Änderungen holt nur ein Vollabgleich |
 
 Als Hinweis ohne Einfluss auf die Ampel: Werte unter der Schwelle und lückenhaft vermerkte Listen (ausgesetzte langsame
 Listen, offene Fortsetzung eines Vollabgleichs, offene Zeitscheiben, nicht freigegebene Listen).
@@ -261,7 +262,7 @@ geschieht. Wann ein Teil ein eigener Dienst wird, regelt die
 | Datenbank | `postgres` / StatefulSet `mandari-postgres` | `pg_isready` | `pg_stat_statements` (DEPLOYMENT.md, „Teuerste Abfragen“) | keiner: Ausfall der Installation |
 | Cache | `redis` / StatefulSet `mandari-redis` | `ping` | – | `/health/ready/` rot; Sitzungen bleiben in der Datenbank (`cached_db`) |
 | Suchindex | `elasticsearch` / StatefulSet `mandari-elasticsearch` | `/_cluster/health`; `manage.py doctor --nur suchindex` | – | Suche über die Datenbank (langsamer); Helm `elasticsearch.enabled=false` setzt `HEALTH_READY_OPTIONAL=elasticsearch` |
-| PDF (optional) | `gotenberg`, Profil `pdf` / `mandari-gotenberg` (`gotenberg.enabled`) | `/health` | – | PDF über xhtml2pdf wie vor #1584 (ohne `GOTENBERG_URL` oder bei Fehler von selbst) |
+| PDF (optional) | `gotenberg`, Profil `pdf` / `mandari-gotenberg` (`gotenberg.enabled`) | `/health` | – | PDF über xhtml2pdf wie vor #1584 (ohne `GOTENBERG_URL` oder bei Fehler von selbst); Word-Hausvorlagen gelten dann nur für die Ausgabe in Word |
 | Website (optional) | `website` / `mandari-website` | `/health/` an Port 8001 | – | Marketing-Seiten fehlen, die Anwendung läuft |
 | Sicherung | Host-Cron mit `backup.sh` / Deployment `mandari-backup` | Compose: `backup.sh --verify`; Helm: Bereitschaft des Pods (nicht bereit, wenn die letzte gelungene Sicherung älter als 26 Stunden ist), Protokoll mit `kubectl logs deploy/mandari-backup` | – | keine neue Sicherung; die Anwendung läuft weiter |
 
@@ -461,7 +462,7 @@ einbinden, Empfänger über Alertmanager). Schwellen und Begründung:
 
 | Alarm | Ausdruck (gekürzt) | Dauer | Bedeutung, erster Schritt |
 |---|---|---|---|
-| Rückstand eines Abonnements | `mandari_events_lag_seconds > 300 unless on (subscription) mandari_events_subscription_paused == 1` | 5 min | Die Zustellung läuft nicht oder kommt nicht nach. Admin-Seite „Abonnements“, Protokoll von `events_dispatch` |
+| Rückstand eines Abonnements | `mandari_events_lag_seconds > 300 unless on (subscription) mandari_events_subscription_paused == 1`, für `vektorindex` `> 7200` | 5 min | Die Zustellung läuft nicht oder kommt nicht nach. Admin-Seite „Abonnements“, Protokoll von `events_dispatch` |
 | Tote Ereignisse | `mandari_events_parked{state="tot"} > 0` | sofort | Ein Ereignis wurde nach acht Versuchen aufgegeben; seine Folgeereignisse warten. Admin-Seite „Geparkte Ereignisse“: Ursache beheben, dann erneut versuchen oder verwerfen. Die Mail über `check_service_levels` geht zusätzlich |
 | Viele blockierte Ereignisse | `mandari_events_parked{state="blockiert"} > 1000` | 15 min | Hinter einem geparkten Ereignis eines häufig geänderten Objekts stauen sich Folgeereignisse (ohne Obergrenze, die Reihenfolge je Objekt bleibt erhalten). Hinweis, kein Notfall |
 | Sequenzierer aufgehalten | `mandari_events_sequencer_blocked_seconds > 300` | 5 min | Eine lange offene Transaktion (auch einer anderen Datenbank im Cluster) hält die Vergabe auf. `pg_stat_activity` nach der ältesten Transaktion durchsehen |
@@ -484,7 +485,7 @@ Nur für Administratoren (Superuser); Eingriffe stehen im Sicherheitsprotokoll (
 den Betrieb“, mit Konto, Adresse, Aktion und Kennungen, ohne Inhalte):
 
 - **Abonnements:** Zustand, Warteschlange, Cursor, Rückstand (wie `mandari_events_lag_seconds`, rot ab
-  300 s) und geparkte Ereignisse je Zustand. Aktionen: Pausieren (nichts mehr zustellen, der Cursor
+  300 s, `vektorindex` ab 2 h) und geparkte Ereignisse je Zustand. Aktionen: Pausieren (nichts mehr zustellen, der Cursor
   bleibt stehen), Fortsetzen (aktiv) und Fortsetzen im Schattenbetrieb – beide nur für pausierte –
   sowie Nachspielen ab Folgenummer oder Zeitpunkt (Zwischenseite; setzt den Cursor nur zurück und hebt
   geparkte Ereignisse ab dieser Folgenummer auf, der laufende Worker stellt erneut zu; der Handler muss
@@ -575,7 +576,7 @@ spätestens 15 s später.
 | Prüfung | besteht, wenn |
 |---|---|
 | `lebenszeichen` | lebende Worker alle Rollen und Warteschlangen bedienen, die die Installation braucht (wie `/health/` Feld `worker`) |
-| `rueckstau` | Sequenzierer (auch aufgehalten) und Zustellung je nicht pausiertem Abonnement höchstens 5 min, ältester fälliger Auftrag höchstens 15 min. `ocr` und `text` zählen gesondert (Issues #953, #1107): In `ocr` wartet jeder Auftrag hinter den vorigen (Parallelität 1, bis zu `TEXT_EXTRACTION_QUEUE_DEPTH` Aufträge, bis 30 min je Scan), `text` wird bewusst mit `TEXT_LAYER_QUEUE_DEPTH` Aufträgen im Voraus gefüllt. Beide scheitern deshalb nur, wenn der älteste fällige Auftrag länger als 15 min wartet und keiner läuft (Status „läuft“ mit gültiger Sperre; der Auftrag eines abgestürzten Runners zählt nicht), wie der Beispielalarm „Texterkennung steht“. Der Text nennt „Aufträge“ für die übrigen Warteschlangen und, solange in `text` bzw. `ocr` Aufträge fällig sind, deren Wartezeit und die Zahl der laufenden |
+| `rueckstau` | Sequenzierer (auch aufgehalten) und Zustellung je nicht pausiertem Abonnement höchstens 5 min (`vektorindex` 2 h: Er läuft beim nächtlichen Abgleich der Quellen planmäßig nach), ältester fälliger Auftrag höchstens 15 min. `ocr` und `text` zählen gesondert (Issues #953, #1107): In `ocr` wartet jeder Auftrag hinter den vorigen (Parallelität 1, bis zu `TEXT_EXTRACTION_QUEUE_DEPTH` Aufträge, bis 30 min je Scan), `text` wird bewusst mit `TEXT_LAYER_QUEUE_DEPTH` Aufträgen im Voraus gefüllt. Beide scheitern deshalb nur, wenn der älteste fällige Auftrag länger als 15 min wartet und keiner läuft (Status „läuft“ mit gültiger Sperre; der Auftrag eines abgestürzten Runners zählt nicht), wie der Beispielalarm „Texterkennung steht“. Der Text nennt „Aufträge“ für die übrigen Warteschlangen und, solange in `text` bzw. `ocr` Aufträge fällig sind, deren Wartezeit und die Zahl der laufenden |
 | `fehlerquote` | höchstens 20 % der in der letzten Stunde beendeten Aufträge gescheitert (erst ab 5 beendeten) |
 | `gescheitert` | kein Auftrag in den letzten 24 h endgültig gescheitert und kein totes Ereignis |
 | `dokumentabruf` | Abruf der RIS-Dateien (Issue #919): keine fällige Wiederholung (`local_status = retry`) liegt länger als `DOCUMENT_FETCH_RETRY_ALERT_HOURS` (Standard 6) unbearbeitet; Quellen in Schonung, nicht abzulegende und von der Obergrenze verdrängte Dateien (`evicted`, Issue #961) zählen nicht. Mit abgeschaltetem Zeitplan `befehl:cache_files` immer in Ordnung |
@@ -731,6 +732,7 @@ Metriken der Anwendung über `METRICS_URL` (Compose: `http://mandari:8000/metric
 |---|---|---|
 | Speicherplatz Medienverzeichnis und Wurzeldateisystem | frei ≥ 10 % **und** ≥ 2 GB (`SERVICE_LEVEL_DISK_MIN_FREE_PERCENT`, `…_GB`) | `shutil.disk_usage` |
 | TLS-Zertifikate der eigenen Domains | Restlaufzeit ≥ 14 Tage (`SERVICE_LEVEL_TLS_MIN_DAYS`); auch „nicht prüfbar“ ist ein Alarm | TLS-Handschlag mit dem Host aus `SITE_URL` und `MONITOR_TLS_HOSTS` |
+| Hybrider Schlüsselaustausch der eigenen Domains | X25519MLKEM768 wird angeboten (`SERVICE_LEVEL_TLS_HYBRID`, Vorgabe an). Ein nicht erreichbarer Host zählt hier nicht, den meldet die Zeile darüber | ein einzelnes ClientHello je Host aus `SITE_URL` und `MONITOR_TLS_HOSTS`, ohne Verbindungsaufbau (`apps/common/tls_hybrid.py`); von Hand `manage.py tls_hybrid_pruefen`. Hintergrund: `docs/KRYPTOKONZEPT.md`, Abschnitt 9 |
 | Fehlerquote 5xx | ≤ 1 % bei mindestens 100 Anfragen (`SERVICE_LEVEL_ERROR_RATE_MAX_PERCENT`, `…_MIN_REQUESTS`) | `/metrics/` der laufenden Instanz (`METRICS_URL`, Vorgabe `http://127.0.0.1:8000/metrics/`) |
 | Tote Ereignisse | keine; ein Alarm je Abonnement mit Fehlerklassen. Die Zustellung löst dieselbe Prüfung sofort aus, wenn ein Ereignis tot wird (gemeinsame 24-h-Sperre) | `events_parked` (`manage.py events_dispatch --list`, danach `--retry-parked` bzw. `--discard-parked`) |
 

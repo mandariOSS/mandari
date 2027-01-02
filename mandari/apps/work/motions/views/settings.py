@@ -23,7 +23,6 @@ from apps.common.uploads import MB
 from apps.work.befehle import ausfuehren
 from apps.work.befehle import dokument_einstellungen as einstellungen
 from apps.work.files import attachment_response
-from apps.work.rahmen import NeueVorlageMixin, neues_design
 from apps.work.sanitize import safe_editor_html
 
 from ..forms import (
@@ -118,50 +117,23 @@ def _ohne_objekt(ergebnis) -> None:
 # =============================================================================
 
 
-class MotionSettingsView(WorkViewMixin, TemplateView):
-    """
-    Dokumenteinstellungen im bisherigen Erscheinungsbild. Im neuen gibt es seit Issue #1230 nur noch eine Übersicht
-    (Einstellungen › Dokumente › Übersicht, ``organization_documents``); diese Adresse leitet dorthin weiter.
-    """
+class MotionSettingsView(WorkViewMixin, View):
+    """Frühere Übersicht der Dokumenteinstellungen: leitet auf Einstellungen › Dokumente weiter (Issue #1230)."""
 
-    template_name = "work/motions/settings/index.html"
     permission_required = "organization.edit"
 
     def get(self, request, *args, **kwargs):
-        if neues_design(self.organization) and request.GET.get("ansicht") != "bisher":
-            return redirect("work:organization_documents", org_slug=self.organization.slug)
-        return super().get(request, *args, **kwargs)
-
-    def get_context_data(self, **kwargs):
-        from apps.work.organization.selectors import letterhead_overview
-
-        context = super().get_context_data(**kwargs)
-        context["active_nav"] = "organization"
-        context["settings_tab"] = "documents"
-
-        # Get counts
-        from apps.tenants.models import Topic
-
-        context["type_count"] = MotionType.objects.filter(organization=self.organization).count()
-        context["template_count"] = MotionTemplate.objects.filter(organization=self.organization).count()
-        context["letterhead_count"] = OrganizationLetterhead.objects.filter(organization=self.organization).count()
-        context["topic_count"] = Topic.objects.filter(organization=self.organization).count()
-
-        # Branding-Kachel: Logo/Farben aus tenants + Briefkopf-Status
-        context.update(letterhead_overview(self.organization))
-        return context
+        return redirect("work:organization_documents", org_slug=self.organization.slug)
 
 
-class MotionTypeListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class MotionTypeListView(WorkViewMixin, TemplateView):
     """List and manage document types."""
 
-    template_name = "work/motions/settings/types.html"
-    neue_vorlage = "work/motions/settings/neu/typen.html"
+    template_name = "work/motions/settings/neu/typen.html"
     permission_required = "organization.edit"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "organization"
         context["settings_tab"] = "types"
 
         context["types"] = MotionType.objects.filter(organization=self.organization).order_by(
@@ -171,16 +143,14 @@ class MotionTypeListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         return context
 
 
-class MotionTypeCreateView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class MotionTypeCreateView(WorkViewMixin, TemplateView):
     """Create a new document type."""
 
-    template_name = "work/motions/settings/type_form.html"
-    neue_vorlage = "work/motions/settings/neu/typ.html"
+    template_name = "work/motions/settings/neu/typ.html"
     permission_required = "organization.edit"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "organization"
         context["settings_tab"] = "types"
         context["is_new"] = True
         return context
@@ -195,16 +165,14 @@ class MotionTypeCreateView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         return redirect("work:document_type_list", org_slug=self.organization.slug)
 
 
-class MotionTypeEditView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class MotionTypeEditView(WorkViewMixin, TemplateView):
     """Edit a document type."""
 
-    template_name = "work/motions/settings/type_form.html"
-    neue_vorlage = "work/motions/settings/neu/typ.html"
+    template_name = "work/motions/settings/neu/typ.html"
     permission_required = "organization.edit"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "organization"
         context["settings_tab"] = "types"
         context["is_new"] = False
 
@@ -242,16 +210,15 @@ class MotionTypeDeleteView(WorkViewMixin, View):
         return redirect("work:document_type_list", org_slug=self.organization.slug)
 
 
-class TopicListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class TopicListView(WorkViewMixin, TemplateView):
     """
     Einstellungen › Organisation › Themen und Labels (Issue #1230): der Themenkatalog (``organization.edit``), der
-    Dokumente ordnet und die Fachgebiete der Mitglieder stellt, und im neuen Erscheinungsbild die Aufgaben-Labels
+    Dokumente ordnet und die Fachgebiete der Mitglieder stellt, und die Aufgaben-Labels
     (``tasks.manage``, Befehle ``work.task_label.create`` und ``.delete`` wie im Aufgaben-Panel). Die bisherige
     Vorlage zeigt nur die Themen und bleibt ``organization.edit`` vorbehalten. Jede Aktion prüft ihr eigenes Recht.
     """
 
-    template_name = "work/motions/settings/topics.html"
-    neue_vorlage = "work/motions/settings/neu/themen.html"
+    template_name = "work/motions/settings/neu/themen.html"
     permission_required = ["organization.edit", "tasks.manage"]
     permission_require_all = False
 
@@ -264,10 +231,7 @@ class TopicListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         from apps.work.tasks.selectors import labels_nach_name
 
         darf_themen = self._darf("organization.edit")
-        if not darf_themen and not self.neue_ansicht():
-            raise PermissionDenied("Fehlende Berechtigung")
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "organization"
         context["settings_tab"] = "topics"
         context["darf_themen"] = darf_themen
         context["darf_labels"] = self._darf("tasks.manage")
@@ -384,16 +348,14 @@ class TopicDeleteView(WorkViewMixin, View):
         return redirect("work:document_topic_list", org_slug=self.organization.slug)
 
 
-class MotionTemplateListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class MotionTemplateListView(WorkViewMixin, TemplateView):
     """List and manage document templates."""
 
-    template_name = "work/motions/settings/templates.html"
-    neue_vorlage = "work/motions/settings/neu/vorlagen.html"
+    template_name = "work/motions/settings/neu/vorlagen.html"
     permission_required = "organization.edit"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "organization"
         context["settings_tab"] = "templates"
 
         context["templates"] = (
@@ -405,16 +367,14 @@ class MotionTemplateListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         return context
 
 
-class MotionTemplateCreateView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class MotionTemplateCreateView(WorkViewMixin, TemplateView):
     """Create a new document template."""
 
-    template_name = "work/motions/settings/template_form.html"
-    neue_vorlage = "work/motions/settings/neu/vorlage.html"
+    template_name = "work/motions/settings/neu/vorlage.html"
     permission_required = "organization.edit"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "organization"
         context["settings_tab"] = "templates"
         context["is_new"] = True
         context["form"] = MotionTemplateForm(organization=self.organization)
@@ -439,16 +399,14 @@ class MotionTemplateCreateView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         return self.render_to_response(context)
 
 
-class MotionTemplateEditView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class MotionTemplateEditView(WorkViewMixin, TemplateView):
     """Edit a document template."""
 
-    template_name = "work/motions/settings/template_form.html"
-    neue_vorlage = "work/motions/settings/neu/vorlage.html"
+    template_name = "work/motions/settings/neu/vorlage.html"
     permission_required = "organization.edit"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "organization"
         context["settings_tab"] = "templates"
         context["is_new"] = False
 
@@ -495,16 +453,14 @@ class MotionTemplateDeleteView(WorkViewMixin, View):
         return redirect("work:document_template_list", org_slug=self.organization.slug)
 
 
-class LetterheadListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class LetterheadListView(WorkViewMixin, TemplateView):
     """List and manage letterheads."""
 
-    template_name = "work/motions/settings/letterheads.html"
-    neue_vorlage = "work/motions/settings/neu/briefkoepfe.html"
+    template_name = "work/motions/settings/neu/briefkoepfe.html"
     permission_required = "organization.edit"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "organization"
         context["settings_tab"] = "letterheads"
 
         context["letterheads"] = OrganizationLetterhead.objects.filter(organization=self.organization).order_by(
@@ -565,16 +521,14 @@ def _letterhead_form_state(letterhead, organization) -> dict:
     }
 
 
-class LetterheadCreateView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class LetterheadCreateView(WorkViewMixin, TemplateView):
     """Create a new letterhead."""
 
-    template_name = "work/motions/settings/letterhead_form.html"
-    neue_vorlage = "work/motions/settings/neu/briefkopf.html"
+    template_name = "work/motions/settings/neu/briefkopf.html"
     permission_required = "organization.edit"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "organization"
         context["settings_tab"] = "letterheads"
         context["is_new"] = True
         context["letterhead_form"] = _letterhead_form_state(None, self.organization)
@@ -599,16 +553,14 @@ class LetterheadCreateView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         return redirect("work:document_letterhead_list", org_slug=self.organization.slug)
 
 
-class LetterheadEditView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class LetterheadEditView(WorkViewMixin, TemplateView):
     """Edit a letterhead."""
 
-    template_name = "work/motions/settings/letterhead_form.html"
-    neue_vorlage = "work/motions/settings/neu/briefkopf.html"
+    template_name = "work/motions/settings/neu/briefkopf.html"
     permission_required = "organization.edit"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "organization"
         context["settings_tab"] = "letterheads"
         context["is_new"] = False
 
@@ -692,36 +644,12 @@ class LetterheadPreviewView(WorkViewMixin, View):
         return render(request, "work/motions/_generated_letterhead.html", context)
 
 
-class LetterheadEditorPreviewView(WorkViewMixin, View):
-    """
-    HTML-Briefkopf-Vorschau für den Dokument-Editor (kind=generated).
-
-    Der Editor rendert dieses Partial über dem Inhalt statt des
-    pdfjs-Overlays.
-    """
-
-    permission_required = "motions.view"
-
-    def get(self, request, *args, **kwargs):
-        from ..export_service import generated_letterhead_context
-
-        letterhead = get_object_or_404(
-            OrganizationLetterhead,
-            id=kwargs.get("letterhead_id"),
-            organization=self.organization,
-            kind="generated",
-        )
-        context = generated_letterhead_context(letterhead)
-        context.update({"show_sample": False, "show_footer": False})
-        return render(request, "work/motions/_generated_letterhead.html", context)
-
-
 class LetterheadFileView(WorkViewMixin, View):
     """
-    PDF eines Briefkopfs (Hintergrund im Editor, „Anzeigen“ in den Einstellungen).
+    PDF eines Briefkopfs (Seitenansicht im Editor, „Anzeigen“ in den Einstellungen).
 
     Briefköpfe gehen nicht über ``/media/`` hinaus (apps/work/files.py), sondern nur hier:
-    für Mitglieder der eigenen Organisation mit Dokumentrecht (wie die Editor-Vorschau).
+    für Mitglieder der eigenen Organisation mit Dokumentrecht.
     """
 
     permission_required = "motions.view"

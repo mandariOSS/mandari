@@ -38,11 +38,6 @@ OHNE_NR: Final = "[Hausnummer ausgelassen]"
 
 # --- Vorgangsarten ---------------------------------------------------------------------------------------------------
 
-#: Vorgangsarten und Titel mit Privatanschrift: gemeinsam mit dem Ingestor (``mandari_dokumente.personenbezug``)
-_EINWOHNER_ART: Final = _regeln.EINWOHNER_ART
-_EINWOHNER_TITEL: Final = _regeln.EINWOHNER_TITEL
-_BAU_ART: Final = _regeln.BAU_ART
-_BAU_TITEL: Final = _regeln.BAU_TITEL
 #: Federführendes Amt mit privaten Grundstücken (Bauordnung, Bauaufsicht, Untere Naturschutzbehörde)
 _AMT_PRIVAT: Final = re.compile(r"bauordnung|bauaufsicht|naturschutzbehörde", re.IGNORECASE)
 

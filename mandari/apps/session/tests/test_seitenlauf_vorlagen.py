@@ -32,6 +32,8 @@ from apps.session import urls as session_urls
 from apps.session.models import (
     SessionAgendaItem,
     SessionApplication,
+    SessionApplicationProgress,
+    SessionApplicationStation,
     SessionConsultation,
     SessionCosignature,
     SessionCosignatureRule,
@@ -42,6 +44,7 @@ from apps.session.models import (
     SessionPaper,
     SessionPaperVersion,
     SessionPerson,
+    SessionResponsePeriod,
     SessionRole,
     SessionTenant,
     SessionUser,
@@ -61,6 +64,7 @@ BEREICH = (
     "settings_cosign",
     "department_assignment",
     "settings_numbering",
+    "settings_response_periods",
     "resolution",
     "file_",
 )
@@ -162,12 +166,25 @@ FUZZ_POST = {
     "preset": "kaputt",
     "pattern": "{kaputt",
     "reset": "kaputt",
+    # Geschäftsgang und Antwortfristen (Issue #1769)
+    "departments": "kaputt",
+    "station": "kaputt",
+    "progress": "kaputt",
+    "waiting_reason": "kaputt",
+    "due_on": "kaputt",
+    "expected_on": "kaputt",
+    "response_due": "kaputt",
+    "origin_organization": "kaputt",
+    "answered_on": "kaputt",
+    "amount": "x",
+    "unit": "kaputt",
 }
 #: Zusätzliche POST-Varianten je Route (mit FUZZ_POST zusammengeführt)
 POST_VARIANTEN: dict[str, list[dict[str, str]]] = {
     "settings_numbering_save": [{"action": aktion} for aktion in ("label", "range", "preset", "next")],
     "cosign_rule_manage": [{"action": "delete"}],
     "department_assignment": [{"action": "remove"}],
+    "settings_response_periods": [{"period": "kaputt"}, {"scope": "kaputt"}],
 }
 #: Routen, deren POST für jeden Objektzustand geprüft wird (Freigabelauf und Statuswechsel)
 POST_ALLE_ZUSTAENDE = {
@@ -176,6 +193,7 @@ POST_ALLE_ZUSTAENDE = {
     "cosignature_action",
     "application_convert",
     "application_process",
+    "application_workflow",
 }
 
 
@@ -326,11 +344,29 @@ def _bauen() -> Welt:
         submitter_email="fraktion@example.org",
         status="rejected",
     )
+    SessionResponsePeriod.objects.create(tenant=tenant, amount=6, unit="weeks", source="§ 14 Geschäftsordnung")
+    laufend = SessionApplication.objects.create(
+        tenant=tenant,
+        title="Anfrage in Bearbeitung",
+        application_type="inquiry",
+        submitter_name="Ortsrat",
+        submitter_email="ortsrat@example.org",
+        status="in_review",
+        origin_organization=bau,
+        lead_department=amt,
+        lead_assigned_at=jetzt,
+        expected_on=timezone.localdate() + timedelta(days=10),
+    )
+    bauamt = SessionOrganization.objects.create(tenant=tenant, name="Bauamt", organization_type="department")
+    SessionApplicationStation.objects.create(application=laufend, department=bauamt, started_at=jetzt, question="Frage")
+    SessionApplicationProgress.objects.create(
+        application=laufend, department=amt, message="Wird geprüft", waiting_reason="department"
+    )
 
     welt.werte = {
         "tenant_slug": [tenant.slug],
         "paper_id": [entwurf.id, pruefung.id, frei.id, zurueckgezogen.id, noe.id, aus_antrag.id],
-        "application_id": [eingereicht.id, umgewandelt.id, abgelehnt.id],
+        "application_id": [eingereicht.id, umgewandelt.id, abgelehnt.id, laufend.id],
         "consultation_id": [station.id, ohne_sitzung.id],
         "cosign_id": [offen.id],
         "meeting_id": [vergangen.id, kommend.id],
@@ -343,6 +379,7 @@ def _bauen() -> Welt:
         "format_schluessel": ["druck", "docx", "unbekannt"],
         "action:paper_workflow": ["submit", "approve", "reject", "unbekannt"],
         "action:cosignature_action": ["sign", "reject", "unbekannt"],
+        "action:application_workflow": ["request", "complete", "cancel", "report", "retract", "answer", "unbekannt"],
     }
     return welt
 

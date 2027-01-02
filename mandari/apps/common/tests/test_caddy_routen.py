@@ -92,3 +92,11 @@ def test_rueckmeldelink_zur_ladung_geht_an_django() -> None:
 def test_pruefung_erkennt_fehlende_pfade() -> None:
     """Gegenprobe: Ein Pfad außerhalb der Matcher gilt als fehlend."""
     assert not _geht_an_django("/gibt-es-nicht/x/", _caddy_pfade())
+
+
+def test_frage_vor_dem_zertifikat_bleibt_intern() -> None:
+    """Auf den eigenen Domains der Kommunenportale beantwortet Caddy ``/_intern/`` selbst (Epic #2040)."""
+    caddyfile = (Path(settings.BASE_DIR).parent / "Caddyfile").read_text(encoding="utf-8")
+    block = caddyfile.split("{$PORTAL_DOMAINS:", 1)[1]
+    assert re.search(r"handle /_intern/\* \{\s*respond 404\s*\}", block)
+    assert not any(muster.startswith("/_intern") for muster in _caddy_pfade())

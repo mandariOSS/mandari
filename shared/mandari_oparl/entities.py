@@ -9,7 +9,7 @@ to match the OParl spec and Django DateField columns.
 from __future__ import annotations
 
 import datetime as dt
-from typing import Any
+from typing import Annotated, Any
 
 from pydantic import Field
 
@@ -19,7 +19,9 @@ from .base import ProcessedEntity
 class ProcessedBody(ProcessedEntity):
     """Processed OParl Body."""
 
-    name: str
+    LAENGEN = {"name": 255, "short_name": 100, "website": 1000, "classification": 100}
+
+    name: str = "Unknown"
     short_name: str | None = None
     website: str | None = None
     license: str | None = None
@@ -41,6 +43,8 @@ class ProcessedBody(ProcessedEntity):
 class ProcessedMeeting(ProcessedEntity):
     """Processed OParl Meeting."""
 
+    LAENGEN = {"name": 500, "meeting_state": 100, "location_name": 500}
+
     name: str | None = None
     meeting_state: str | None = None
     cancelled: bool = False
@@ -57,6 +61,8 @@ class ProcessedMeeting(ProcessedEntity):
 class ProcessedPaper(ProcessedEntity):
     """Processed OParl Paper."""
 
+    LAENGEN = {"name": 500, "reference": 100, "paper_type": 100}
+
     name: str | None = None
     reference: str | None = None
     paper_type: str | None = None
@@ -70,6 +76,16 @@ class ProcessedPaper(ProcessedEntity):
 class ProcessedPerson(ProcessedEntity):
     """Processed OParl Person."""
 
+    LAENGEN = {
+        "name": 255,
+        "family_name": 255,
+        "given_name": 255,
+        "title": 100,
+        "gender": 50,
+        "email": 254,
+        "phone": 100,
+    }
+
     name: str | None = None
     family_name: str | None = None
     given_name: str | None = None
@@ -81,6 +97,8 @@ class ProcessedPerson(ProcessedEntity):
 
 class ProcessedOrganization(ProcessedEntity):
     """Processed OParl Organization."""
+
+    LAENGEN = {"name": 500, "short_name": 100, "organization_type": 100, "classification": 100, "website": 1000}
 
     name: str | None = None
     short_name: str | None = None
@@ -94,11 +112,17 @@ class ProcessedOrganization(ProcessedEntity):
 class ProcessedAgendaItem(ProcessedEntity):
     """Processed OParl AgendaItem."""
 
+    LAENGEN = {"number": 50}
+    # Unlesbar heißt nicht öffentlich: Im Zweifel erscheint ein Punkt nicht
+    BEI_UNLESBAR = {"public": False}
+
     number: str | None = None
-    order: int | None = None
+    order: Annotated[int, Field(ge=-(2**31), lt=2**31)] | None = None
     name: str | None = None
     public: bool = True
     result: str | None = None
+    # ``result`` stammt aus dem Text des Beschlusses, nicht aus der Angabe der Quelle (``beschlussdatei``)
+    result_from_file: bool = False
     resolution_text: str | None = None
     meeting_external_id: str | None = None
     # Beschlussfassung (Erweiterungen ``mandari:vote``, ``mandari:rollCall``, ``mandari:resolutionNumber``,
@@ -108,6 +132,8 @@ class ProcessedAgendaItem(ProcessedEntity):
 
 class ProcessedFile(ProcessedEntity):
     """Processed OParl File."""
+
+    LAENGEN = {"name": 500, "file_name": 255, "mime_type": 100, "access_url": 1000, "download_url": 1000}
 
     name: str | None = None
     file_name: str | None = None
@@ -129,6 +155,8 @@ class ProcessedFile(ProcessedEntity):
 class ProcessedLocation(ProcessedEntity):
     """Processed OParl Location."""
 
+    LAENGEN = {"street_address": 500, "room": 255, "postal_code": 20, "locality": 255}
+
     description: str | None = None
     street_address: str | None = None
     room: str | None = None
@@ -140,6 +168,8 @@ class ProcessedLocation(ProcessedEntity):
 class ProcessedConsultation(ProcessedEntity):
     """Processed OParl Consultation."""
 
+    LAENGEN = {"role": 255}
+
     paper_external_id: str | None = None
     meeting_external_id: str | None = None
     agenda_item_external_id: str | None = None
@@ -149,6 +179,8 @@ class ProcessedConsultation(ProcessedEntity):
 
 class ProcessedMembership(ProcessedEntity):
     """Processed OParl Membership."""
+
+    LAENGEN = {"role": 255}
 
     person_external_id: str | None = None
     organization_external_id: str | None = None
@@ -160,6 +192,8 @@ class ProcessedMembership(ProcessedEntity):
 
 class ProcessedLegislativeTerm(ProcessedEntity):
     """Processed OParl LegislativeTerm."""
+
+    LAENGEN = {"name": 255}
 
     name: str | None = None
     start_date: dt.date | None = None

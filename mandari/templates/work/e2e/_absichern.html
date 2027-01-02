@@ -1,0 +1,18 @@
+{% comment %}
+Zusätzliche Hülle um die Schlüsselsicherung (Issue #1940; work/e2e/seite.html, Alpine e2eEinrichtung): Ein Gerät, das
+vor der Hülle eingerichtet wurde, braucht einmal die Wiederherstellungs-Passphrase, um deren Schlüssel abzuleiten.
+{% endcomment %}
+<template x-if="absichern">
+    <c-rahmen.abschnitt titel="Schlüsselsicherung zusätzlich absichern" titel_id="e2e-absichern-h" class="space-y-2">
+        <p class="max-w-prose">Ihre gesicherten Schlüssel bekommen eine zweite Verschlüsselung mit AES-256. Sie hält auch dann, wenn das bisherige Verfahren eines Tages mit Quantenrechnern gebrochen wird. Dafür braucht dieses Gerät einmal Ihre Wiederherstellungs-Passphrase.</p>
+        <p class="max-w-prose" x-show="sicherungUmgestellt">Ein anderes Ihrer Geräte hat die Sicherung schon umgestellt. Bis Sie die Passphrase hier eingeben, sichert dieses Gerät keine neuen Schlüssel.</p>
+        <form class="flex flex-wrap items-end gap-x-3 gap-y-2" @submit.prevent="sicherungAbsichern()">
+            <div>
+                <label for="e2e-absichern-passphrase" class="block font-medium">Wiederherstellungs-Passphrase</label>
+                <input id="e2e-absichern-passphrase" type="text" x-model="absichernPassphrase" autocomplete="off" spellcheck="false" required
+                       class="w-full max-w-md px-3 py-1.5 font-mono border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-900" placeholder="ABCD EFGH …">
+            </div>
+            <c-ui.button type="submit" size="sm" ::disabled="arbeitet">Absichern</c-ui.button>
+        </form>
+    </c-rahmen.abschnitt>
+</template>

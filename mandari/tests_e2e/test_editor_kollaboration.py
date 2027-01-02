@@ -27,7 +27,7 @@ import pytest
 
 from apps.work.motions.models import Motion
 from tests_e2e.conftest import login_via_form, wait_for_bundle
-from tests_e2e.test_editor import ALPINE_EDITOR, PASSWORD, PERMISSIONS, PROSEMIRROR, SAVE_BUTTON, SAVED_PATTERN
+from tests_e2e.test_editor import ALPINE_EDITOR, GESPEICHERT, PASSWORD, PERMISSIONS, PROSEMIRROR, SPEICHERANZEIGE
 
 playwright_sync = pytest.importorskip("playwright.sync_api")
 expect = playwright_sync.expect
@@ -37,8 +37,10 @@ pytestmark = pytest.mark.django_db(transaction=True)
 WS_DOCUMENTS = re.compile(r"/ws/documents/")
 CONNECTED = f"() => {ALPINE_EDITOR}.collabEnabled === true && {ALPINE_EDITOR}.collabStatus === 'connected'"
 NICHT_VERBUNDEN = f"() => {ALPINE_EDITOR}.collabEnabled === true && {ALPINE_EDITOR}.collabStatus !== 'connected'"
-#: Nach der Trennung „Offline“, sobald der Provider neu verbindet „Verbindung wird hergestellt...“
-OFFLINE_ANZEIGE = re.compile(r"Offline|Verbindung wird hergestellt")
+#: Nach der Trennung „Offline“, sobald der Provider neu verbindet „Verbindung …“
+OFFLINE_ANZEIGE = re.compile(r"Offline|Verbindung …")
+#: Kürzel der Personen im Dokument, rechts in der Kopfzeile
+PERSONEN = ".ke-personen .ke-av"
 KONFLIKT_BANNER = "div[role=alert]:has-text('Das Dokument wurde inzwischen an anderer Stelle geändert')"
 #: Verbindungsaufbau wartet auf den Backoff des Providers (1 s, 2 s, 4 s, 8 s, …)
 RECONNECT_TIMEOUT = 40000
@@ -170,9 +172,28 @@ def editor_oeffnen(page: Any, url: str, erwarteter_text: str) -> None:
 
 
 def tippen(page: Any, text: str) -> None:
-    page.locator(PROSEMIRROR).click()
-    page.keyboard.press("End")
-    page.keyboard.type(text)
+    """
+    Text am Ende der Zeile eingeben, erst wenn der Editor den Cursor dort führt.
+
+    Den Cursor im Browser übernimmt der Editor erst mit dem nächsten ``selectionchange``. Trifft davor eine Meldung der
+    anderen Person ein (Cursor, Text), zeichnet er neu und setzt den Cursor auf seinen alten Stand zurück; der Text
+    landete dann am Anfang („BetaAlt Alpha“). Darum prüfen und notfalls noch einmal klicken.
+    """
+    for _ in range(50):
+        page.locator(PROSEMIRROR).click()
+        page.keyboard.press("End")
+        am_ende = page.evaluate(
+            """(selektor) => {
+                const { empty, $head } = document.querySelector(selektor).editor.state.selection;
+                return empty && $head.parent.isTextblock && $head.parentOffset === $head.parent.content.size;
+            }""",
+            PROSEMIRROR,
+        )
+        if am_ende:
+            page.keyboard.type(text)
+            return
+        page.wait_for_timeout(100)
+    raise AssertionError("Der Cursor kam nicht ans Ende der Zeile")
 
 
 def kollab_stand_sichern(page: Any) -> None:
@@ -269,11 +290,11 @@ class TestKollaboration:
         login_via_form(page_b, asgi_server.url, bernd.user.email, PASSWORD)
         editor_oeffnen(page_b, url, "Alpha")
         warte_auf_editor_text(page_b, "Alt Alpha", timeout=15000)
-        expect(page_a.get_by_text("2 online")).to_be_visible(timeout=15000)
+        expect(page_a.locator(PERSONEN)).to_have_count(2, timeout=15000)
         # B kennt A erst nach einer Awareness-Meldung von A (Cursor); ohne Aktion erneuert
         # y-protocols den Zustand nur alle 15 s – darum A einmal in den Editor klicken lassen.
         page_a.locator(PROSEMIRROR).click()
-        expect(page_b.get_by_text("2 online")).to_be_visible(timeout=30000)
+        expect(page_b.locator(PERSONEN)).to_have_count(2, timeout=30000)
 
         # Und zurück: B tippt, A sieht es
         tippen(page_b, " Beta")
@@ -304,10 +325,10 @@ class TestKollaboration:
 
         # A verliert die Verbindung, tippt weiter und speichert per POST
         verbindung_a.trennen()
-        expect(page_a.locator("header")).to_contain_text(OFFLINE_ANZEIGE)
+        expect(page_a.locator(".ke-offline")).to_have_text(OFFLINE_ANZEIGE)
         tippen(page_a, " Offline")
-        page_a.click(SAVE_BUTTON)
-        expect(page_a.locator("header")).to_contain_text(SAVED_PATTERN, use_inner_text=True)
+        page_a.click(SPEICHERANZEIGE)
+        expect(page_a.locator(SPEICHERANZEIGE)).to_have_text(GESPEICHERT, use_inner_text=True)
         assert not unsaved_changes(page_a)
         assert "Alt Alpha Offline" in decrypted_content(motion)
         assert motion.get_yjs_state() is None, "POST-Speichern muss den veralteten Yjs-Zustand verwerfen (#184)"
@@ -342,13 +363,13 @@ class TestKollaboration:
         tippen(page_a, " von A")
         tippen(page_b, " von B")
         # B ist verbunden: keine Konfliktprüfung, danach lädt B selbst neu (Reload-Broadcast)
-        page_b.click(SAVE_BUTTON)
+        page_b.click(SPEICHERANZEIGE)
         warten_bis_gespeichert(page_b, motion, "Alt von B")
 
         # A speichert von einem veralteten Stand aus → Hinweis statt stiller Überschreibung
-        page_a.click(SAVE_BUTTON)
+        page_a.click(SPEICHERANZEIGE)
         expect(page_a.locator(KONFLIKT_BANNER)).to_be_visible()
-        expect(page_a.locator("header")).to_contain_text("Fehler beim Speichern", use_inner_text=True)
+        expect(page_a.locator(SPEICHERANZEIGE)).to_have_text("Nicht gespeichert", use_inner_text=True)
         assert unsaved_changes(page_a)
         assert "Alt von B" in decrypted_content(motion)
         assert "von A" not in decrypted_content(motion)
@@ -356,7 +377,7 @@ class TestKollaboration:
         # „Trotzdem speichern“ übernimmt den Stand von A
         page_a.locator(KONFLIKT_BANNER).get_by_role("button", name="Trotzdem speichern").click()
         expect(page_a.locator(KONFLIKT_BANNER)).to_be_hidden()
-        expect(page_a.locator("header")).to_contain_text(SAVED_PATTERN, use_inner_text=True)
+        expect(page_a.locator(SPEICHERANZEIGE)).to_have_text(GESPEICHERT, use_inner_text=True)
         assert not unsaved_changes(page_a)
         inhalt = decrypted_content(motion)
         assert "Alt von A" in inhalt

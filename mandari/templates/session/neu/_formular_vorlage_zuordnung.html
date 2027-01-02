@@ -1,8 +1,8 @@
 {% comment %}
-Abschnitt „Zuordnung“ des Vorlagenformulars im neuen Rahmen (Issues #81, #756, #944): Körperschaft (ab der zweiten,
-nach der Nummernvergabe als Text), federführendes Gremium (nach Körperschaft gruppiert), federführendes Amt, finanzielle
-Auswirkungen (Alpine: Erläuterung nur bei „Ja“) und Urheber. Felder, Optionen und Bedingungen wie im Abschnitt
-„Zuordnung“ von session/papers/form.html. Eingebunden aus session/neu/vorlage_formular.html.
+Abschnitt „Zuordnung“ des Vorlagenformulars (Issues #81, #756, #944): Körperschaft (ab der zweiten, nach der
+Nummernvergabe als Text), federführendes Gremium (nach Körperschaft gruppiert), betroffene Ortschaften (Issue #761),
+federführendes Amt, finanzielle
+Auswirkungen (Alpine: Erläuterung nur bei „Ja“) und Urheber. Eingebunden aus session/neu/vorlage_formular.html.
 {% endcomment %}
 {% load verschluesselung %}
 <c-rahmen.abschnitt titel="Zuordnung" titel_id="zuordnung-titel">
@@ -24,6 +24,20 @@ Auswirkungen (Alpine: Erläuterung nur bei „Ja“) und Urheber. Felder, Option
             </select>
             {% include "session/neu/_formular_feldfehler.html" with feld=form.main_organization %}
         </div>
+
+        {# „Betrifft Ortschaft“ (Issue #761): nur, wenn der Mandant Ortsräte führt #}
+        {% if "local_councils" in form.fields %}
+        <fieldset data-testid="betrifft-ortschaft">
+            <c-form.beschriftung als="legend">Betrifft Ortschaft</c-form.beschriftung>
+            <div class="mt-1 grid gap-2 sm:grid-cols-2">
+                {% for wahl in form.local_councils %}
+                <c-form.checkbox name="local_councils" id="{{ wahl.id_for_label }}" value="{{ wahl.data.value }}" label="{{ wahl.choice_label }}" checked="{% if wahl.data.selected %}1{% endif %}" dicht />
+                {% endfor %}
+            </div>
+            {% include "session/neu/_formular_feldfehler.html" with feld=form.local_councils %}
+            <c-form.hinweis id="local_councils-help">Der Ortsrat sieht die Vorlage dann auch, wenn ein anderes Gremium sie nichtöffentlich berät.</c-form.hinweis>
+        </fieldset>
+        {% endif %}
 
         {# Federführendes Amt (Issue #81) #}
         {% if form.lead_department.field.queryset %}

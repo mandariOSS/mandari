@@ -25,6 +25,7 @@ from django.utils.text import slugify
 
 from hub.ris.vorlagennummer import RANG_GENAU, nummer_in_text, sieht_wie_nummer_aus
 
+from . import search_frage
 from .search_absicht import hat_artwort
 from .search_arten import klasse_der_art, klassen
 from .search_filters import PERIOD_CUSTOM, PERIODS, SORTS, STAENDE, SearchQuery
@@ -134,6 +135,7 @@ def build_context(
     custom_period: bool = False,
     absicht: bool = False,
     absicht_body: OParlBody | None = None,
+    hybrid: bool | None = None,
 ) -> dict[str, Any]:
     """
     Alles, was Seite und Austausch per HTMX brauchen: Liste, Zahl, Reiter, Filter, Ortsband.
@@ -147,6 +149,7 @@ def build_context(
             ``search_absicht``); sichtbar über der Liste, jede Erkennung einzeln abwählbar
         absicht_body: Kommune nur für die Erkennung, wenn ``body`` fehlt (Work sucht über ``body_ids``, Issue #1823);
             Bereich der Suche und Ortsband bleiben bei ``body``
+        hybrid: Vorgabe für die Treffer nach Bedeutung (Vorschau eines Kommunenportals); ``None`` folgt den Schaltern
     """
     from .search_places import area_band, areas_enabled, detect_area, detect_place, place_band
 
@@ -212,6 +215,7 @@ def build_context(
         if by_type
         else None,
         file_arten=file_arten if by_type else None,
+        hybrid=hybrid,
         **scope,
         **filters,
     )
@@ -254,14 +258,17 @@ def build_context(
 
     band = None
     ort_name = ""
+    # Von einer Frage nur die Suchwörter (Issue #2022): Mit ihnen sucht der Suchdienst, sie nennen auch den Ort
+    frage = search_frage.zerlegen(suche.query)
+    ortstext = frage.kern if frage else params.query
     if params.page == 1 and params.ort and body is not None and params.query and not params.has_filters:
-        place = detect_place(body, params.query)
+        place = detect_place(body, ortstext)
         if place is not None:
             band = place_band(body, place, params.query)
             ort_name = place.name
         elif areas_enabled() and abbildung_neu(service):
             # Ortsband über Flächen (Issue #940): nur mit dem Feld ``orte`` der Abbildung 3
-            gebiet = detect_area(body, params.query)
+            gebiet = detect_area(body, ortstext)
             if gebiet is not None:
                 band = area_band(body, gebiet, service)
                 ort_name = gebiet.name if band is not None else ""
@@ -269,6 +276,7 @@ def build_context(
     context: dict[str, Any] = {
         "params": params,
         "query": params.query,
+        "gesucht_nach": frage.kern if frage else "",
         # Leerzustand: „Die Vorlage … liegt uns noch nicht vor.“ (Issue #1102)
         "nummer_gesucht": nummer_im_leerzustand(params),
         "groups": groups,
@@ -280,7 +288,9 @@ def build_context(
         "tabs": tabs,
         "art_options": art_options(params, arten),
         "period_options": period_options(
-            params, zeitraum_zaehler(facets, suche, slug, file_arten), custom=custom_period
+            params,
+            ohne_leere_zaehler(zeitraum_zaehler(facets, suche, slug, file_arten), tab_counts[""]),
+            custom=custom_period,
         ),
         "sort_options": [{"value": v, "label": label, "checked": v == params.sort} for v, label in SORTS],
         "active_filters": active_filters(params, ohne_art=erkennen is not None and hat_artwort(params.query)),
@@ -311,7 +321,9 @@ def build_context(
     if not groups and (gewaehlte_filter or erkannte_filter):
         # „Ohne Filter“: ohne Filter des Inhalts, im selben Bereich (gewählte Kommune bleibt); erkannte Filter auch
         # ab, ihre Wörter suchen wieder mit
-        ohne = service.search_grouped(params.query, page=1, page_size=1, weights=tab[2], kinds=tab[3], **scope)
+        ohne = service.search_grouped(
+            params.query, page=1, page_size=1, weights=tab[2], kinds=tab[3], hybrid=hybrid, **scope
+        )
         context["without_filters_count"] = count_sentence(ohne["counts"])
         zeitraum = ["zeitraum"] if anwendung is not None and anwendung.zeitraum else []
         abgewaehlt = [*params.ohne, "gremium", "art", *zeitraum] if erkannte_filter else params.ohne
@@ -523,6 +535,15 @@ def zeitraum_zaehler(facets: Mapping[str, Any], params: SearchQuery, slug: str, 
     for zeitraum, arten in (facets.get("perioden_ohne_vorgang") or {}).items():
         zaehler[zeitraum] = zaehler.get(zeitraum, 0) + sum(n for art, n in arten.items() if art in file_arten)
     return zaehler
+
+
+def ohne_leere_zaehler(zaehler: dict[str, int], treffer: int) -> dict[str, int]:
+    """Keine Zahlen, wenn alle 0 wären, obwohl die Liste Vorgänge, Unterlagen oder Sitzungen zeigt (Issue #2022).
+
+    Gezählt werden Treffer im Vorgang selbst. Steht der Begriff nur in den Dokumenten, wären alle Zeiträume 0; der
+    Filter fände aber etwas.
+    """
+    return {} if treffer and not any(zaehler.values()) else zaehler
 
 
 def _mit_gewichtung(boost: Any, gewichtung: Any) -> Any:

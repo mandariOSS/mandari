@@ -108,7 +108,7 @@ to_oeffentlich, to_intern, to_gesperrt, to_eltern, to_eltern_intern, can_view_in
 
 {% include "work/faction/neu/_vb_vorschlaege.html" %}
 
-{# Nach Aktionen im Panel (agenda-refresh) lädt sich die Tagesordnung neu, wie die bisherige Seite #}
+{# Nach Aktionen im Panel (agenda-refresh) lädt sich die Tagesordnung neu #}
 <div id="fs-to-lesen-bereich" hx-get="{% url 'work:faction_detail' org_slug=org_slug meeting_id=meeting.id %}" hx-trigger="agenda-refresh from:body" hx-select="#fs-to-lesen-bereich" hx-target="this" hx-swap="outerHTML">
 <h2 class="fs-h2" id="to-h">Tagesordnung</h2>
 <ol class="fs-to-lesen" data-testid="fs-to-lesen">

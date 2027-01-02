@@ -1,0 +1,23 @@
+{% extends "accounts/base_auth.html" %}
+
+{% block title %}Anmeldelink gesendet{% endblock %}
+
+{% block header_title %}Schau in dein Postfach{% endblock %}
+{% block header_subtitle %}Der Anmeldelink ist unterwegs{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    <p class="text-gray-700 dark:text-gray-300">
+        {% if adresse %}Gibt es ein Konto mit der Adresse <strong class="font-medium wrap-break-word">{{ adresse }}</strong>, liegt dort gleich eine E-Mail mit deinem Anmeldelink.{% else %}Gibt es ein Konto mit dieser Adresse, liegt dort gleich eine E-Mail mit deinem Anmeldelink.{% endif %}
+        Er gilt 15 Minuten und lässt sich einmal verwenden.
+    </p>
+    <p class="text-sm text-gray-600 dark:text-gray-400">
+        Nichts angekommen? Sieh im Spam-Ordner nach und prüfe die Adresse. Danach kannst du einen neuen Link anfordern.
+        Den Link gibt es nur für Konten mit bestätigter Adresse: Nach einer neuen Registrierung öffne zuerst den Link
+        aus der E-Mail dazu.
+    </p>
+    <c-ui.button href="{% url 'accounts:login' %}" variant="secondary" full icon="arrow-left">Zurück zur Anmeldung</c-ui.button>
+</div>
+{% endblock %}
+
+{% block footer %}{% endblock %}

@@ -1,11 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Nach PaperComment überführte TOP-Notizen tauchen nach dem Löschen nicht wieder auf (Issue #452).
+Nach PaperComment überführte TOP-Notizen verschwinden aus dem Bestand (Issue #452).
 
 Migration 0037 hat Notizen an TOPs mit Vorlage als PaperComment kopiert und die Originale markiert
-behalten. Löschte die Autorin den Kommentar, setzte ``SET_NULL`` die Markierung zurück und das
-Original stand wieder im Diskussions-Thread – der Löschwunsch wirkte nicht. Jetzt entfällt das
-Original mit dem Kommentar, und Migration 0061 entfernt die markierten Originale im Bestand.
+behalten, Migration 0061 entfernt sie. Seitdem steht jeder Beitrag nur einmal da, ein Löschwunsch
+wirkt vollständig. Die Markierung selbst kennt das Modell nicht mehr (Issue #481).
 """
 
 from __future__ import annotations
@@ -19,7 +18,6 @@ from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.utils import timezone
 
-from apps.work.meetings import selectors, services
 from apps.work.meetings.models import AgendaItemNote, PaperComment
 from insight_core.models import (
     OParlAgendaItem,
@@ -66,29 +64,14 @@ def autorin(org: Any, make_member: Any) -> Any:
 
 
 def _ueberfuehrt(org: Any, item: OParlAgendaItem, paper: OParlPaper, autorin: Any) -> tuple[AgendaItemNote, Any]:
-    """Zustand nach Migration 0037: Kommentar an der Vorlage, markiertes Original am TOP."""
+    """Kommentar an der Vorlage und das Original am TOP, wie Migration 0037 sie hinterlässt (noch ohne Markierung)."""
     comment = PaperComment(paper=paper, organization=org, author=autorin, visibility="organization")
     comment.set_content_encrypted("Mein Diskussionsbeitrag")  # type: ignore[attr-defined]
     comment.save()
-    note = AgendaItemNote(organization=org, agenda_item=item, author=autorin, migrated_to_paper_comment=comment)
+    note = AgendaItemNote(organization=org, agenda_item=item, author=autorin)
     note.set_content_encrypted("Mein Diskussionsbeitrag")  # type: ignore[attr-defined]
     note.save()
     return note, comment
-
-
-@pytest.mark.django_db
-def test_geloeschter_kommentar_taucht_nicht_als_original_wieder_auf(
-    org: Any, top_mit_vorlage: tuple[OParlAgendaItem, OParlPaper], autorin: Any
-) -> None:
-    item, paper = top_mit_vorlage
-    note, comment = _ueberfuehrt(org, item, paper, autorin)
-    assert selectors.thread_notes(org, item.id) == []
-
-    assert services.delete_thread_note(autorin, comment.id) is True
-
-    assert selectors.thread_notes(org, item.id) == [], "Das Original darf nach dem Löschen nicht wieder erscheinen"
-    assert not AgendaItemNote.objects.filter(pk=note.pk).exists(), "Der Inhalt darf nicht doppelt zurückbleiben"
-    assert not PaperComment.objects.filter(pk=comment.pk).exists()
 
 
 @pytest.mark.django_db(transaction=True)
@@ -105,6 +88,8 @@ def test_migration_entfernt_markierte_originale(
     executor.migrate([VORHER])
     try:
         executor = MigrationExecutor(connection)
+        vorher = executor.loader.project_state([VORHER]).apps.get_model("work", "AgendaItemNote")
+        vorher.objects.filter(pk=markiert.pk).update(migrated_to_paper_comment_id=comment.pk)
         executor.migrate([NACHHER])
 
         assert not AgendaItemNote.objects.filter(pk=markiert.pk).exists()

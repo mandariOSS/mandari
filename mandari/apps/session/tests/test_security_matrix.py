@@ -136,6 +136,7 @@ GET_MATRIX: list[tuple[str, frozenset[str]]] = [
     ("/papers/{paper_pub}/edit/", frozenset({"edit_papers"})),
     ("/papers/review/", frozenset({"approve_papers"})),
     ("/applications/", frozenset({"view_applications"})),
+    ("/applications/mine/", frozenset({"view_applications"})),
     ("/applications/{app_a}/", frozenset({"view_applications"})),
     ("/applications/{app_a}/process/", frozenset({"process_applications"})),
     ("/applications/{app_a}/convert/", frozenset({"process_applications", "create_papers"})),
@@ -170,12 +171,15 @@ GET_MATRIX: list[tuple[str, frozenset[str]]] = [
     ("/meetings/{meeting_pub}/invitation/rueckmeldungen/", frozenset({"edit_meetings"})),
     ("/circulars/", frozenset({"view_meetings"})),
     ("/reports/", frozenset({"view_meetings"})),
+    ("/reports/applications/", frozenset({"view_applications"})),
+    ("/reports/applications/export.csv", frozenset({"view_applications"})),
     ("/archive/", frozenset({"view_meetings"})),
     ("/settings/roles/", frozenset({"manage_users"})),
     ("/settings/api-tokens/", frozenset({"manage_settings"})),
     ("/settings/numbering/", frozenset({"manage_settings"})),
     ("/settings/textblocks/", frozenset({"manage_settings"})),
     ("/settings/cosign/", frozenset({"manage_settings"})),
+    ("/settings/antwortfristen/", frozenset({"manage_settings"})),
     ("/settings/privacy/", frozenset({"manage_settings"})),
     ("/settings/terms/", frozenset({"manage_settings"})),
     # Körperschaften im Mandanten (Issue #756)
@@ -220,6 +224,11 @@ MUTATIONS: list[tuple[str, dict[str, str]]] = [
     ("/persons/{person_a}/deactivate/", {}),
     ("/settings/users/invite/", {"email": "x@example.org"}),
     ("/applications/{app_a}/process/", {"status": "received"}),
+    # Geschäftsgang (Issue #1769)
+    ("/applications/{app_a}/workflow/report/", {"message": "x"}),
+    ("/applications/{app_a}/workflow/answer/", {"text": "x"}),
+    ("/settings/antwortfristen/", {"amount": "6", "unit": "weeks"}),
+    ("/settings/antwortfristen/", {"scope": "status"}),
     # Beratungsfolge (Issue #34)
     ("/papers/{paper_pub}/consultations/add/", {"organization": "{org_a}"}),
     ("/consultations/{consultation_a}/update/", {"role": "hearing"}),
@@ -246,7 +255,7 @@ MUTATIONS: list[tuple[str, dict[str, str]]] = [
     ("/cosignatures/{cosign_np}/sign/", {}),
     ("/circulars/create/", {"title": "U", "question": "Q"}),
     # Rollen, Rechte, Konten und Zugänge
-    ("/settings/roles/save/", {"name": "Hintertuer", "is_admin": "1", "can_view_audit_log": "1"}),
+    ("/settings/roles/save/", {"matrix": "1", "name": "Hintertuer", "is_admin": "1", "rechte": "pruefprotokoll.sehen"}),
     ("/settings/users/{person_user_a}/roles/", {"roles": "{role_admin_a}"}),
     ("/settings/users/{person_user_a}/deactivate/", {}),
     ("/settings/api-tokens/create/", {"name": "T", "can_read_meetings": "on"}),
@@ -258,6 +267,7 @@ LIST_PATHS = [
     "/meetings/",
     "/papers/",
     "/applications/",
+    "/applications/mine/",
     "/organizations/",
     "/persons/",
     "/settings/users/",
@@ -871,8 +881,10 @@ def test_detail_pages_hide_non_public_titles(world: World, role: str, path: str,
 def test_role_escalation_without_admin_is_refused(world: World) -> None:
     """Benutzerverwaltung ohne Admin-Recht vergibt keine Administrator-Rolle und keine Kontrollrechte."""
     client = world.clients["manage_users"]
-    client.post(world.url("/settings/roles/save/"), {"name": "Hintertuer", "is_admin": "1"})
-    client.post(world.url("/settings/roles/save/"), {"name": "Revision", "can_view_audit_log": "1"})
+    client.post(world.url("/settings/roles/save/"), {"matrix": "1", "name": "Hintertuer", "is_admin": "1"})
+    client.post(
+        world.url("/settings/roles/save/"), {"matrix": "1", "name": "Revision", "rechte": "pruefprotokoll.sehen"}
+    )
     assert not SessionRole.objects.filter(
         pk__in=pks_wo(
             SessionRole.objects.filter(tenant=world.tenant_a), "name", lambda w: w in (["Hintertuer", "Revision"])

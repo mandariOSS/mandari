@@ -35,6 +35,7 @@ DOKU: Final = "https://docs.mandari.de/betrieb/"
 #: Weiterführende Seite je Prüfung (docs.mandari.de)
 VERWEISE: Final = {
     "umgebung": "konfiguration/",
+    "aktualisierung": "konfiguration/",
     "datenbank": "konfiguration/",
     "cache": "konfiguration/",
     "smtp": "konfiguration/",

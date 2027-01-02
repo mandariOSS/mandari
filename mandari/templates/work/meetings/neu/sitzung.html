@@ -1,14 +1,12 @@
 {% extends "work/base_work.html" %}
 {% comment %}
-Sitzungsdetail der Vorbereitung im neuen Erscheinungsbild (Issue #951, Teilpaket 2): Kopfband mit Termin, Ort und der
+Sitzungsdetail der Vorbereitung (Issue #951, Teilpaket 2): Kopfband mit Termin, Ort und der
 einen Hauptaktion „Vorbereiten“ (vorher doppelt), daneben der Weg zurück; Tagesordnung als Liste mit Linien und allen
 Vorlagen je Punkt (Kontext apps/work/meetings/neu.sitzung), rechts Vorbereitungsstand, Angaben (c-ui.angaben) und die
-der Weg in die Recherche als Textlink. Keine Karten, keine grüne Statuskachel. Die bisherige Seite bleibt
-work/meetings/detail.html; ihre Felder „invitation“ und „location_street“ gibt es an der Sitzung nicht (toter Code).
+der Weg in die Recherche als Textlink. Keine Karten, keine grüne Statuskachel.
 {% endcomment %}
 
 {% block page_title %}{% if meeting %}{{ meeting.committee_name|default:meeting.get_display_name|default:"Sitzung" }}{% else %}Sitzung{% endif %}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 {% block brotkrumen_aktuell %}{% if meeting %}<c-rahmen.brotkrume>{{ meeting.committee_name|default:meeting.get_display_name|truncatechars:60 }}{% if meeting.start %}, {{ meeting.start|date:"d.m.Y" }}{% endif %}</c-rahmen.brotkrume>{% endif %}{% endblock %}
 
 {% block work_header %}
@@ -27,13 +25,13 @@ work/meetings/detail.html; ihre Felder „invitation“ und „location_street�
 
 {% block work_content %}
 {% if no_body_linked %}
-{% include "work/ris/partials/_no_body_notice_neu.html" %}
+{% include "work/ris/partials/_no_body_notice.html" %}
 {% elif meeting %}
 {% include "work/meetings/partials/_withdrawn_notice.html" %}
-<div class="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_20rem] min-[1600px]:grid-cols-[minmax(0,1fr)_24rem]">
+<div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] min-[1600px]:grid-cols-[minmax(0,1fr)_24rem]">
     <c-rahmen.abschnitt titel="Tagesordnung" titel_id="tagesordnung-titel" zusatz="{% if tagesordnung %}{{ tagesordnung|length }} Punkt{{ tagesordnung|length|pluralize:'e' }}{% endif %}" class="min-w-0">
         {% if tagesordnung %}
-        <ol class="mt-2 divide-y divide-gray-200 dark:divide-gray-800" data-testid="tagesordnung">
+        <ol class="liste mt-2" data-testid="tagesordnung">
             {% for e in tagesordnung %}
             <li class="py-3 grid grid-cols-[3rem_minmax(0,1fr)] gap-x-3">
                 <span class="tabular-nums font-semibold text-gray-700 dark:text-gray-300">{{ e.item.number|default:forloop.counter }}</span>
@@ -41,7 +39,7 @@ work/meetings/detail.html; ihre Felder „invitation“ und „location_street�
                     <p class="font-medium text-gray-900 dark:text-white wrap-break-word">{{ e.item.name|default:"Ohne Titel" }}</p>
                     {% if e.item.public == False %}<p class="text-sm text-gray-600 dark:text-gray-400">Nichtöffentlich</p>{% endif %}
                     {% for paper in e.papers %}
-                    <p class="mt-1 text-sm"><c-ui.textlink href="{% url 'work:ris_paper_detail' org_slug=organization.slug paper_id=paper.id %}" class="wrap-break-word">{{ paper.name|default:"Vorgang" }}</c-ui.textlink>{% if paper.reference %}<span class="text-gray-600 dark:text-gray-400"> · {{ paper.reference }}</span>{% endif %}</p>
+                    <p class="mt-1 text-sm"><c-ui.textlink href="{% url 'work:ris_paper_detail' org_slug=organization.slug paper_id=paper.id %}" class="wrap-break-word">{% if paper.reference and paper.name in e.item.name %}{{ paper.paper_type|default:"Vorlage" }} {{ paper.reference }}{% else %}{{ paper.name|default:"Vorgang" }}{% endif %}</c-ui.textlink>{% if paper.reference and paper.name not in e.item.name %}<span class="text-gray-600 dark:text-gray-400"> · {{ paper.reference }}</span>{% endif %}</p>
                     {% endfor %}
                     {% include "partials/top_dateien.html" with dateien=e.dateien %}
                     {% if e.item.result %}<p class="mt-0.5 text-sm text-gray-700 dark:text-gray-300">Ergebnis: {{ e.item.result }}</p>{% endif %}
@@ -54,7 +52,7 @@ work/meetings/detail.html; ihre Felder „invitation“ und „location_street�
         {% endif %}
     </c-rahmen.abschnitt>
 
-    <aside class="min-w-0 space-y-8" aria-label="Vorbereitung und Angaben">
+    <aside class="min-w-0 space-y-4" aria-label="Vorbereitung und Angaben">
         <c-rahmen.band ton="grau" dicht titel="Vorbereitung" titel_id="vorbereitung-titel" data-testid="vorbereitungsstand">
             <p class="mt-2 text-sm text-gray-800 dark:text-gray-200">
                 {% if preparation.is_prepared %}Abgeschlossen{% if preparation.prepared_at %} am {{ preparation.prepared_at|date:"d.m.Y, H:i" }} Uhr{% endif %}.

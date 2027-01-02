@@ -82,8 +82,9 @@ class TestSchnittstelle:
         mitglied.user.refresh_from_db()
         assert neuigkeiten.ungesehen(mitglied.user)
 
-        heute = {"until": timezone.localdate().isoformat()}
-        gesehen, _anwendung = mit_token(mitglied.user, org, persoenlich.NEUIGKEITEN_GESEHEN, heute)
+        # Zwischen Deploy und Release-Tag liegt der jüngste Eintrag in der Zukunft
+        bis = {"until": max(timezone.localdate(), juengster).isoformat()}
+        gesehen, _anwendung = mit_token(mitglied.user, org, persoenlich.NEUIGKEITEN_GESEHEN, bis)
         assert gesehen.status_code == 201, gesehen.content
         assert gesehen.json()["data"] == {"seen": True}
         mitglied.user.refresh_from_db()

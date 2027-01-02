@@ -124,10 +124,10 @@ def test_offener_vorschlag_steht_nicht_auf_der_tagesordnung(
     vorsitz = client_for(rollen["faction_chair"].user).get(url).content.decode()
     sachkundig = client_for(rollen["expert_citizen"].user).get(url).content.decode()
 
-    assert [i.title for i in mitglied.context["public_agenda_items"]] == ["Tagesordnung", "Haushalt"]
+    assert [z.item.title for z in mitglied.context["to_oeffentlich"]] == ["Tagesordnung", "Haushalt"]
     assert "Radweg Südring" not in mitglied.content.decode()
-    assert "Offene Vorschläge (1)" in vorsitz
-    assert "Wartet auf Genehmigung" in sachkundig
+    assert "einer wartet" in vorsitz
+    assert "wartet auf Genehmigung." in sachkundig
 
 
 @pytest.mark.django_db
@@ -158,7 +158,7 @@ def test_ratsmitglieder_tragen_direkt_ein(rollen: dict[str, Any], sitzung: Facti
     antwort = _aktion(client_for, mitglied, sitzung, action="add_item", title="Schulbau", visibility="public")
 
     assert seite.context["can_add_items"]
-    assert "Öffentlicher TOP" in seite.content.decode()
+    assert "TOP eintragen" in seite.content.decode()
     assert antwort.status_code == 302
     eintrag = filtern(sitzung.agenda_items, title="Schulbau").get()
     assert eintrag.proposal_status == "active"
@@ -322,7 +322,7 @@ def test_noe_entscheidung_erreicht_vertretung_ohne_titel_und_begruendung(
         assert geheim not in texte
     # Die Begründung sieht die (vereidigte) vorschlagende Person in der Sitzung bei ihren Vorschlägen
     url = reverse("work:faction_detail", kwargs={"org_slug": sitzung.organization.slug, "meeting_id": sitzung.id})
-    assert "Begründung: GEHEIMGRUND" in client_for(sachkundig.user).get(url).content.decode()
+    assert "wurde abgelehnt: GEHEIMGRUND" in client_for(sachkundig.user).get(url).content.decode()
 
 
 @pytest.mark.django_db

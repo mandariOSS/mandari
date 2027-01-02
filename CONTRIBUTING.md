@@ -15,7 +15,7 @@ Mit der Teilnahme gilt der [Verhaltenskodex](CODE_OF_CONDUCT.md).
 | Frage | [Diskussionen](https://github.com/mandariOSS/mandari/discussions) |
 | Erster Beitrag | Issues mit der Markierung [`good first issue`](https://github.com/mandariOSS/mandari/labels/good%20first%20issue) |
 
-Wie wir planen, priorisieren und ausliefern (Release alle zwei Wochen, Meilensteine, Prioritäten, Rückportierung in
+Wie wir planen, priorisieren und ausliefern (Release etwa alle zwei Wochen, Meilensteine, Prioritäten, Rückportierung in
 die Übergangslinien 0.11 und 0.12 bis 31.01.2027), steht verbindlich in [docs/WEITERENTWICKLUNG.md](docs/WEITERENTWICKLUNG.md).
 
 Jede Arbeit beginnt mit einem Issue (Ausnahmen: Sicherheitslücken, siehe [SECURITY.md](SECURITY.md),
@@ -304,8 +304,8 @@ allem davor geprüft ist. Nach dem Merge holt sich die Staging-Umgebung den neue
 (siehe [DEPLOYMENT.md](DEPLOYMENT.md#staging-als-prüfstand)). An der Queue vorbei mergen
 nur Administratoren im Notfall.
 
-Entwicklung findet auf `dev` statt; `main` ist der Produktionsstand. Alle zwei Wochen erscheint aus
-`main` eine Version. Unterstützt wird nur die jüngste; ältere Versionen erhalten keine Korrekturen, die
+Entwicklung findet auf `dev` statt; `main` ist der Produktionsstand. Ist ein Meilenstein fertig, erscheint
+aus `main` eine Version, etwa alle zwei Wochen. Unterstützt wird nur die jüngste; ältere Versionen erhalten keine Korrekturen, die
 Übergangslinien 0.11 und 0.12 noch bis 31.01.2027. Deren Korrekturen entstehen nie direkt auf ihrem Zweig,
 sondern zuerst in `dev` und werden dann zurückportiert ([Weiterentwicklung, Abschnitt 9](docs/WEITERENTWICKLUNG.md#9-rückportierung-in-pflegelinien)).
 

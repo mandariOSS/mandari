@@ -86,8 +86,9 @@ def test_code_gehoert_zu_seinem_modul() -> None:
 
 
 def test_stelle_eines_moduls_die_ein_anderes_voraussetzt() -> None:
-    # Öffentliche Protokolle von Fraktionssitzungen: im Bürgerportal, lesen Work
-    assert module.module_fuer("insight_core.views.protocols.PublicProtocolListView") == {module.WORK, module.PORTAL}
+    # Öffentliche Protokolle von Fraktionssitzungen: Seiten von Work in der Hülle des Bürgerportals
+    ansicht = "apps.work.faction.views.oeffentlich.PublicProtocolListView"
+    assert module.module_fuer(ansicht) == {module.WORK, module.PORTAL}
 
 
 def test_gemeinsamer_code_bleibt_ohne_das_modul() -> None:

@@ -36,7 +36,8 @@ def test_anhang_hinzufuegen_umbenennen_entfernen(
     login(autorin.user.email, PASSWORD)
     page.goto(f"{live_server.url}/work/{org.slug}/documents/{motion.id}/")
     wait_for_bundle(page)
-    page.get_by_role("button", name="Details").click()
+    page.get_by_role("menubar", name="Menü").get_by_role("menuitem", name="Einfügen").click()
+    page.get_by_role("menu", name="Einfügen").get_by_role("menuitem", name="Anlage …").click()
     bereich = page.locator("#motion-attachments")
     expect(bereich).to_contain_text("Keine Anhänge.")
 

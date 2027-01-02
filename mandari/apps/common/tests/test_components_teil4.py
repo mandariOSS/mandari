@@ -14,16 +14,16 @@ import re
 from django.template import engines
 from django_cotton.compiler_regex import CottonCompiler
 
-#: Klassen des bisherigen Passwortfelds (vor #951) – ohne neue Angaben müssen sie unverändert bleiben
+#: Passwortfeld wie Input in shadcn/ui (Issue #1967), ohne ``dicht`` 44 px hoch
 BISHER_PASSWORT = (
-    "w-full min-w-0 px-4 py-3 rounded-l-lg border border-r-0 bg-white dark:bg-gray-700 text-gray-900 dark:text-white "
-    "placeholder-gray-400 transition-colors focus:ring-2 focus:ring-primary-500 focus:border-primary-500 focus:z-10 "
-    "border-gray-300 dark:border-gray-600"
+    "w-full min-w-0 rounded-l-md border border-r-0 px-3 h-11 text-base focus:z-10 bg-background dark:bg-white/5 "
+    "text-foreground shadow-xs placeholder:text-muted-foreground focus:outline-hidden focus:border-ring "
+    "focus:ring-[3px] focus:ring-ring/50 border-input"
 )
 BISHER_KNOPF = (
-    "flex-none w-12 flex items-center justify-center rounded-r-lg border bg-gray-50 dark:bg-gray-700 text-gray-500 "
-    "hover:text-gray-700 dark:text-gray-300 dark:hover:text-white focus:outline-hidden focus-visible:ring-2 "
-    "focus-visible:ring-primary-500 focus:z-10 border-gray-300 dark:border-gray-600"
+    "flex flex-none items-center justify-center rounded-r-md border h-11 w-11 text-muted-foreground shadow-xs "
+    "hover:bg-accent hover:text-foreground focus:z-10 focus:outline-hidden focus-visible:ring-2 "
+    "focus-visible:ring-ring border-input"
 )
 
 
@@ -48,9 +48,9 @@ def test_passwort_dicht_mit_eigener_kennung() -> None:
     html = render('<c-form.password name="password" id="dialog-passwort" label="Passwort" help="Hinweis" dicht />')
     klasse = _klasse(html, "input")
     assert "h-9" in klasse and "text-sm" in klasse and "py-3" not in klasse
-    assert "w-9 h-9" in _klasse(html, "button")
+    assert "h-9 w-9" in _klasse(html, "button")
     assert 'id="dialog-passwort"' in html and 'for="dialog-passwort"' in html
-    assert 'aria-describedby="dialog-passwort-help"' in html and "text-[0.8125rem]" in html
+    assert 'aria-describedby="dialog-passwort-help"' in html and "text-muted-foreground" in html
 
 
 def test_suchfeld() -> None:
@@ -104,3 +104,23 @@ def test_liste() -> None:
     assert liste.strip().startswith("<ul class=") and 'data-testid="x"' in liste and liste.strip().endswith("</ul>")
     geordnet = render("<c-rahmen.liste geordnet><li>A</li></c-rahmen.liste>")
     assert geordnet.strip().startswith("<ol") and geordnet.strip().endswith("</ol>")
+
+
+def test_eintrag_mit_kopf_titel_zeile_und_aktion() -> None:
+    """Eintrag einer Karte (Issue #1967): Reihenfolge Kopf, Titel, Zeile, Aktion; der Titel ist der eine Link."""
+    html = render(
+        '<c-rahmen.eintrag kopf="Mo 28.12." kopf_titel="Mo 28.12." titel="Hauptausschuss" href="/s/1/" '
+        'zeile="2 von 9 Vorlagen" data-testid="zeile"><c-slot name="aktion"><a href="/v/1/">Vorbereiten</a></c-slot>'
+        "</c-rahmen.eintrag>"
+    )
+    assert re.search(r'<li class="eintrag [^"]*" data-testid="zeile"', html)
+    assert '<p class="eintrag-kopf" title="Mo 28.12.">Mo 28.12.</p>' in html
+    assert '<a href="/s/1/" class="eintrag-titel">Hauptausschuss</a>' in html
+    stellen = [html.index(text) for text in ("eintrag-kopf", "eintrag-titel", "2 von 9 Vorlagen", "Vorbereiten")]
+    assert stellen == sorted(stellen)
+
+
+def test_eintrag_nur_mit_titel_und_maskiert() -> None:
+    html = render('<c-rahmen.eintrag :titel="name" href="/s/1/" />', name="<b>Rat</b>")
+    assert "&lt;b&gt;Rat&lt;/b&gt;" in html
+    assert "eintrag-kopf" not in html and "eintrag-fuss" not in html

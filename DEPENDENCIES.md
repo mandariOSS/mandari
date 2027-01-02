@@ -45,7 +45,8 @@ transitiver Pakete hängt als Stückliste an jedem Release (Abschnitt
 | **av** | Einzelbilder aus HLS-Übertragungen für die Live-Übertragung; bringt FFmpeg (LGPL) im Wheel mit | BSD-3-Clause |
 | **cryptography** | Feldverschlüsselung (AES-256-GCM) | Apache-2.0 / BSD-3-Clause |
 | **webauthn** | Sicherheitsschlüssel und Passkeys (WebAuthn/FIDO2) | BSD-3-Clause |
-| **joserfc** | Single Sign-on je Session-Mandant: Prüfung der ID-Tokens (OpenID Connect) | BSD-3-Clause |
+| **joserfc** | Single Sign-on je Session-Mandant: Prüfung der ID-Tokens (OpenID Connect); Ausweis gegenüber den Pushdiensten (VAPID) | BSD-3-Clause |
+| **http-ece** | Push-Mitteilungen im Browser: Verschlüsselung der Nutzlast (RFC 8188, RFC 8291) | MIT |
 | **pysaml2** | Single Sign-on je Session-Mandant über SAML 2.0; bringt xmlschema und elementpath (MIT) mit, prüft Signaturen mit dem Systemprogramm xmlsec1 | Apache-2.0 |
 | **css-inline**, **html2text** | E-Mails: CSS-Inliner und Textfassung | MIT, GPL-3.0-or-later |
 | **pypdf** | PDF-Textebene | BSD-3-Clause |
@@ -123,6 +124,9 @@ allen transitiven Paketen. Der Job „SBOM (CycloneDX)“ in `.github/workflows/
 | `sbom-mandari-python.cdx.json` | Django-Anwendung aus `mandari/uv.lock` |
 | `sbom-ingestor-python.cdx.json` | Ingestor aus `ingestor/uv.lock` |
 | `sbom-mandari-npm.cdx.json` | Frontend aus `mandari/package-lock.json` (ohne Entwicklungspakete) |
+
+Ab 0.16 trägt jedes Release-Image außerdem seine eigene Stückliste, einschließlich der Debian-Pakete aus dem
+Basis-Image, als signierte Attestierung ([sicherheit/README.md](sicherheit/README.md#images)).
 
 Lokal: `sh scripts/build_sbom.sh [ausgabeverzeichnis]` (braucht `cyclonedx-bom`, `uv` und `npm`).
 Entwicklungsabhängigkeiten (pytest, ruff, mypy u. a.) sind nicht Teil der Auslieferung und fehlen in der

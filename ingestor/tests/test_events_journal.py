@@ -285,9 +285,11 @@ async def test_ausgenommene_quelle_schreibt_keine_ereignisse(bestand: Bestand, m
     gelesen: list[str] = []
     original = speicher._prior
 
-    async def prior(session: AsyncSession, model: type, external_id: str) -> ris_events.Prior | None:
+    async def prior(
+        session: AsyncSession, model: type, external_id: str, *, lock: bool = True
+    ) -> ris_events.Prior | None:
         gelesen.append(external_id)
-        return await original(session, model, external_id)
+        return await original(session, model, external_id, lock=lock)
 
     monkeypatch.setattr(speicher, "_prior", prior)
     umbenannt = bestand.processor.process_body(
@@ -462,12 +464,12 @@ async def test_gremien_der_sitzung_in_der_transaktion_des_ereignisses(bestand: B
     sitzung = await bestand.wert("SELECT xmin::text FROM oparl_meetings WHERE id = :id", id=meeting_id)
     assert sitzung == ereignis["xid_text"]
 
-    # Geänderte Sitzung: Auch die neu geschriebene Zuordnung trägt die Transaktion des Ereignisses.
+    # Geänderte Sitzung mit denselben Gremien: Die Zuordnung bleibt stehen, sie wird nicht neu geschrieben.
     await bestand.meeting(organization=[ORG], name="Rat (Sondersitzung)")
     geaendert = (await bestand.ereignisse())[-1]
     assert (geaendert["type"], geaendert["payload"]["changed"]) == ("ris.meeting.changed", ["name"])
     assert await bestand.wert(GREMIEN_DER_SITZUNG.format("count(*)"), id=meeting_id) == 1
-    assert await bestand.wert(GREMIEN_DER_SITZUNG.format("xmin::text"), id=meeting_id) == geaendert["xid_text"]
+    assert await bestand.wert(GREMIEN_DER_SITZUNG.format("xmin::text"), id=meeting_id) == ereignis["xid_text"]
 
     # Vollabgleich ohne Änderung: gleiche Zuordnung, kein Ereignis
     await bestand.meeting(organization=[ORG], name="Rat (Sondersitzung)")
@@ -487,6 +489,164 @@ async def test_scheitert_das_ereignis_bleibt_auch_die_zuordnung_der_gremien_aus(
         await bestand.meeting(organization=[ORG])
     assert await bestand.wert("SELECT count(*) FROM oparl_meetings") == 0
     assert await bestand.wert("SELECT count(*) FROM oparl_meetings_organizations") == 0
+
+
+# --- Nur Änderungen schreiben ------------------------------------------------------------------------
+
+TABELLEN = (
+    "oparl_bodies",
+    "oparl_legislative_terms",
+    "oparl_organizations",
+    "oparl_persons",
+    "oparl_memberships",
+    "oparl_locations",
+    "oparl_meetings",
+    "oparl_meetings_organizations",
+    "oparl_agenda_items",
+    "oparl_papers",
+    "oparl_papers_locations",
+    "oparl_consultations",
+    "oparl_files",
+)
+
+
+async def _zeilen(bestand: Bestand) -> dict[str, list[tuple[Any, ...]]]:
+    """
+    Physischer Stand jeder Zeile: Ein Schreibvorgang gibt ihr einen neuen Platz (``ctid``) und eine neue Transaktion
+    (``xmin``), eine Sperre setzt ``xmax``. Beides landet im Schreibprotokoll der Datenbank.
+    """
+    async with bestand.storage.get_session() as session:
+        return {
+            tabelle: [
+                tuple(row)
+                for row in await session.execute(
+                    text(f"SELECT id::text, ctid::text, xmin::text, xmax::text FROM {tabelle} ORDER BY id")
+                )
+            ]
+            for tabelle in TABELLEN
+        }
+
+
+async def _alles_abgleichen(bestand: Bestand, **datei_felder: Any) -> None:
+    """Ein Objekt jeder Art, wie ein Vollabgleich sie schreibt, mit allen Verknüpfungen."""
+    typ = "https://schema.oparl.org/1.1/"
+    speicher, prozessor = bestand.storage, bestand.processor
+    body = prozessor.process_body(
+        {
+            "id": BODY,
+            "type": f"{typ}Body",
+            "name": "Musterstadt",
+            "legislativeTerm": [
+                {
+                    "id": f"{BASE}/term/1",
+                    "type": f"{typ}LegislativeTerm",
+                    "name": "2025–2030",
+                    "startDate": "2025-11-01",
+                }
+            ],
+        },
+        BODY,
+    )
+    await speicher.upsert_body(body, bestand.source_id)
+    await bestand.gremium()
+    person = {"id": f"{BASE}/person/1", "type": f"{typ}Person", "name": "Erika Muster", "email": ["e@example.org"]}
+    await speicher.upsert_person(prozessor.process_person(person, BODY), bestand.body_id)
+    mitgliedschaft = {
+        "id": f"{BASE}/membership/1",
+        "type": f"{typ}Membership",
+        "person": f"{BASE}/person/1",
+        "organization": ORG,
+        "role": "Vorsitz",
+        "startDate": "2025-11-01",
+    }
+    await speicher.upsert_membership(prozessor.process_membership(mitgliedschaft, BODY), bestand.body_id)
+    geo = {"type": "Feature", "geometry": {"type": "Point", "coordinates": [7.62, 51.96]}, "properties": {}}
+    await speicher.upsert_location(prozessor.process_location(ort(geojson=geo), BODY), bestand.body_id)
+    beratung = {
+        "id": CONSULTATION,
+        "type": f"{typ}Consultation",
+        "paper": PAPER,
+        "meeting": MEETING,
+        "agendaItem": ITEM,
+        "authoritative": True,
+        "role": "Entscheidung",
+    }
+    await bestand.meeting(
+        organization=[ORG],
+        end="2026-10-01T19:00:00+02:00",
+        agendaItem=[top(consultation=CONSULTATION, result="beschlossen")],
+        invitation=datei(id=f"{BASE}/file/2", name="Einladung"),
+    )
+    await bestand.paper(
+        location=[ort(geojson=geo)],
+        mainFile=datei(size=1234, date="2026-08-30", **datei_felder),
+        consultation=[beratung],
+    )
+
+
+async def test_abgleich_ohne_aenderung_schreibt_und_sperrt_keine_zeile(bestand: Bestand) -> None:
+    await _alles_abgleichen(bestand)
+    await _alles_abgleichen(bestand)  # Verweise, die beim ersten Mal noch nicht auflösten
+    vorher = await _zeilen(bestand)
+    assert all(vorher.values()), "jede Tabelle hat eine Zeile"
+    gemeldet = len(await bestand.ereignisse())
+
+    bestand.storage.clear_uuid_caches()
+    await _alles_abgleichen(bestand)
+    assert await _zeilen(bestand) == vorher
+    assert len(await bestand.ereignisse()) == gemeldet
+
+    # Eine echte Änderung schreibt genau ihre Zeile (und die Vorlage, die sie einbettet)
+    await _alles_abgleichen(bestand, name="Anlage 1 (neu)")
+    nachher = await _zeilen(bestand)
+    assert {tabelle for tabelle in TABELLEN if nachher[tabelle] != vorher[tabelle]} == {"oparl_files", "oparl_papers"}
+    geaendert = [neu for alt, neu in zip(vorher["oparl_files"], nachher["oparl_files"], strict=True) if alt != neu]
+    assert len(geaendert) == 1
+    assert await bestand.wert("SELECT name FROM oparl_files WHERE external_id = :id", id=FILE) == "Anlage 1 (neu)"
+
+
+async def test_abgleich_ohne_ereignisse_schreibt_unveraendertes_auch_nicht(bestand: Bestand) -> None:
+    """Eine Quelle ohne Ereignisse schrieb jede Zeile mit neuem ``updated_at``, auch ohne Änderung."""
+    await bestand.storage.update_source_sync_config(bestand.source_id, {database.SYNC_CONFIG_EVENTS_KEY: False})
+    bestand.storage.clear_uuid_caches()
+    await _alles_abgleichen(bestand)
+    await _alles_abgleichen(bestand)
+    vorher = await _zeilen(bestand)
+    await _alles_abgleichen(bestand)
+    assert await _zeilen(bestand) == vorher
+
+
+async def test_von_der_anwendung_ergaenzte_groesse_loest_kein_schreiben_aus(bestand: Bestand) -> None:
+    await bestand.paper(mainFile=datei())
+    async with bestand.storage._engine.begin() as conn:
+        await conn.execute(text("UPDATE oparl_files SET size = 4711, mime_type = 'application/pdf'"))
+    vorher = (await _zeilen(bestand))["oparl_files"]
+    await bestand.paper(mainFile=datei())
+    assert (await _zeilen(bestand))["oparl_files"] == vorher
+    assert await bestand.wert("SELECT size FROM oparl_files") == 4711
+
+
+async def test_geloescht_markierte_zeile_wird_beim_naechsten_abgleich_wieder_geschrieben(bestand: Bestand) -> None:
+    """Gleicher Inhalt, aber markiert: Die Quelle liefert das Objekt wieder, also ist es eine Änderung."""
+    await bestand.paper(mainFile=datei())
+    assert await bestand.storage.mark_entity_deleted("file", FILE, body_id=bestand.body_id) is not None
+    await bestand.paper(mainFile=datei())
+    assert await bestand.wert("SELECT deleted FROM oparl_files") is False
+
+
+async def test_zurueckgenommene_zeile_wird_nicht_mehr_angefasst(bestand: Bestand) -> None:
+    await bestand.paper(mainFile=datei())
+    async with bestand.storage._engine.begin() as conn:
+        await conn.execute(
+            text("UPDATE oparl_files SET deleted = true, deleted_at = now(), deletion_reason = :grund"),
+            {"grund": ris_events.REASON_PRIVACY},
+        )
+    vorher = (await _zeilen(bestand))["oparl_files"]
+    gemeldet = len(await bestand.ereignisse())
+    await bestand.paper(mainFile=datei())
+    assert (await _zeilen(bestand))["oparl_files"] == vorher
+    assert await bestand.wert("SELECT deleted FROM oparl_files") is True
+    assert len(await bestand.ereignisse()) == gemeldet
 
 
 async def test_gremium_erst_spaeter_im_bestand_meldet_die_sitzung(bestand: Bestand) -> None:

@@ -91,7 +91,7 @@ def api_aendern(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(zugang, is_enabled=aktiv)
 
 
-@befehl(API_TOKEN, recht=FRAKTION, nur_person=True)
+@befehl(API_TOKEN, recht=FRAKTION, nur_person=True, bestaetigung=True)
 def api_token(kontext: Kontext) -> HandlerResult:
     """Neues Token der öffentlichen API; bisherige Adressen gelten sofort nicht mehr."""
     from apps.work.faction.models import FactionPublicApiAccess
@@ -181,7 +181,7 @@ def _protokoll(kontext: Kontext, anwendung: Any, vorgang: str) -> None:
     )
 
 
-@befehl(ANWENDUNG_ANLEGEN, recht=ORGANISATION, nur_person=NUR_PERSON)
+@befehl(ANWENDUNG_ANLEGEN, recht=ORGANISATION, nur_person=NUR_PERSON, bestaetigung=True)
 def anwendung_anlegen(kontext: Kontext) -> HandlerResult:
     """Anwendung registrieren; die Quittung nennt Kennung und ``client_id``, nie das Secret."""
     from apps.accounts.oidc import registration
@@ -234,13 +234,13 @@ def anwendung_sperren(kontext: Kontext) -> HandlerResult:
     return _sperren_oder_entsperren(kontext, aktiv=False)
 
 
-@befehl(ANWENDUNG_ENTSPERREN, recht=ORGANISATION, nur_person=NUR_PERSON)
+@befehl(ANWENDUNG_ENTSPERREN, recht=ORGANISATION, nur_person=NUR_PERSON, bestaetigung=True)
 def anwendung_entsperren(kontext: Kontext) -> HandlerResult:
     """Gesperrte Anwendung wieder einschalten; Personen stimmen erneut zu."""
     return _sperren_oder_entsperren(kontext, aktiv=True)
 
 
-@befehl(ANWENDUNG_SECRET, recht=ORGANISATION, nur_person=NUR_PERSON)
+@befehl(ANWENDUNG_SECRET, recht=ORGANISATION, nur_person=NUR_PERSON, bestaetigung=True)
 def anwendung_secret(kontext: Kontext) -> HandlerResult:
     """Neues Client-Secret einer vertraulichen Anwendung; das bisherige gilt sofort nicht mehr."""
     from apps.accounts.oidc import registration

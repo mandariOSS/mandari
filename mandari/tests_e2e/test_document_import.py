@@ -44,7 +44,7 @@ def test_nicht_unterstuetzte_datei_wird_mit_grund_gezeigt_word_antrag_landet_im_
     odt = tmp_path / "antrag.odt"
     odt.write_bytes(b"PK\x03\x04odt")
     page.set_input_files("#import_files", str(odt))
-    hinweis = page.get_by_role("alert").filter(has_text="Nicht übernommen")
+    hinweis = page.get_by_role("status").filter(has_text="Nicht übernommen")
     expect(hinweis).to_be_visible()
     expect(hinweis).to_contain_text("antrag.odt")
     expect(hinweis).to_contain_text("als DOCX oder PDF speichern")

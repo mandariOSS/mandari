@@ -133,8 +133,8 @@ def test_viewport_fit_cover_fuer_die_safe_area(besucher: Client) -> None:
 def test_safe_area_seitlich_und_oben(besucher: Client) -> None:
     html = _seite(besucher, "paper_list")
     seitlich = "pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
-    # lg:pl-68 = 17rem, die Breite der Leiste (Tailwind 4, vorher lg:pl-[17rem])
-    rahmen = re.search(r'<div class="([^"]*lg:pl-68[^"]*)">', html)
+    # lg:pl-64 = 16rem, die Breite der Leiste
+    rahmen = re.search(r'<div class="([^"]*lg:pl-64[^"]*)">', html)
     assert rahmen and seitlich in rahmen.group(1), "Kopfzeile, Inhalt und Fuß im Querformat neben der Aussparung"
     assert seitlich in _leiste(html)
     assert seitlich in _blatt(html)
@@ -174,18 +174,24 @@ def test_mehr_hervorgehoben_bei_eingeschalteten_ratsfragen(besucher: Client) -> 
 
 
 def test_bedingte_bereiche_im_blatt() -> None:
-    from insight_core.navigation import more_area_listed
+    from insight_core.navigation import menue
 
-    aus = {"questions": False, "subscriptions": False}
-    assert more_area_listed("gremien", **aus) and more_area_listed("gespeichert", **aus)
-    assert more_area_listed("beschluesse", **aus), "Beschlüsse stehen immer im Blatt (#1270)"
-    assert not more_area_listed("vorgaenge", questions=True, subscriptions=True), "Leiste, nicht Blatt"
-    for bereich, schalter in (
-        ("ratsfragen", "questions"),
-        ("benachrichtigungen", "subscriptions"),
-    ):
-        assert not more_area_listed(bereich, **aus)
-        assert more_area_listed(bereich, **{**aus, schalter: True})
+    alle, ohne_ratsfragen = menue(None), menue(None, ausgeblendet={"ratsfragen"})
+    for bereich in ("gremien", "gespeichert", "beschluesse"):
+        assert ohne_ratsfragen.im_blatt(bereich, benachrichtigungen=False), bereich
+    assert not alle.im_blatt("vorgaenge", benachrichtigungen=True), "Leiste, nicht Blatt"
+    assert alle.im_blatt("ratsfragen", benachrichtigungen=False)
+    assert not ohne_ratsfragen.im_blatt("ratsfragen", benachrichtigungen=True)
+    assert alle.im_blatt("benachrichtigungen", benachrichtigungen=True)
+    assert not alle.im_blatt("benachrichtigungen", benachrichtigungen=False)
+
+
+def test_leiste_behaelt_fuenf_ziele_wenn_ein_bereich_fehlt() -> None:
+    from insight_core.navigation import menue
+
+    ohne_karte = menue(None, ausgeblendet={"karte"})
+    assert [ziel.name for ziel in ohne_karte.leiste] == ["Start", "Sitzungen", "Vorgänge", "Beschlüsse"]
+    assert not ohne_karte.im_blatt("beschluesse", benachrichtigungen=False), "steht jetzt in der Leiste"
 
 
 def test_kopfzeile_nennt_die_kommune_der_seite(besucher: Client, kommune: OParlBody) -> None:

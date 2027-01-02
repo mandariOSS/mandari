@@ -36,9 +36,9 @@ from __future__ import annotations
 
 import functools
 import uuid
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Final
+from typing import Any, Final, NamedTuple
 
 from django.core.exceptions import ImproperlyConfigured
 from django.db import models
@@ -72,20 +72,120 @@ SYSTEM_PREFIX: Final = "system:"
 MANDANT_UNBEKANNT: Final = "Der Mandant ist nicht bekannt oder deaktiviert."
 KEIN_ZUGANG: Final = "Diese Anmeldung hat keinen Zugang zu diesem Mandanten."
 KEIN_RECHT: Final = "Für diese Aktion fehlt das Recht in diesem Mandanten."
+AUSSERHALB: Final = "Ihr Recht gilt nur in Ihrem Geltungsbereich; dieser Vorgang liegt außerhalb."
+HINAUS: Final = (
+    "Damit läge der Vorgang außerhalb Ihres Geltungsbereichs. Das macht, wer das Recht auch dort oder im ganzen "
+    "Mandanten hat."
+)
+NUR_GANZER_MANDANT: Final = "Für diese Aktion braucht es das Recht im ganzen Mandanten."
 KEIN_API_ZUGANG: Final = "Für Änderungen über Anwendungen fehlt das Recht „API-Zugang“ in diesem Mandanten."
 NUR_LEERZEICHEN: Final = "darf nicht nur aus Leerzeichen bestehen"
 LEERE_ANGABE: Final = "Bitte die Angaben prüfen."
 
 
-@dataclass(frozen=True)
+@dataclass
 class Kontext:
-    """Was eine Fachfunktion über ihren Befehl weiß: geprüfter Mandant, Person und ihre Rechte."""
+    """
+    Was eine Fachfunktion über ihren Befehl weiß: geprüfter Mandant, Person und ihre Rechte.
+
+    Hat die Person ein nötiges Recht nur mit Geltungsbereich (``befehl(im_bereich=True)``, Issue #773), gilt es erst an
+    einem Objekt: :meth:`hole` und :meth:`quittung` prüfen jedes Objekt (:meth:`bezug`), und am Ende des Befehls prüft
+    :meth:`abschliessen` alle noch einmal nach ihrem gespeicherten Stand. So verlässt kein Objekt den Geltungsbereich,
+    und ein Befehl, der gar kein Objekt geprüft hat, wird abgelehnt.
+    """
 
     command: Command
     tenant: Any
     session_user: Any
-    #: Zugriff der Person (``apps.session.rechte.pruefung``): bisherige Rechtenamen und Geltungsbereiche
+    #: Zugriff der Person (``apps.session.rechte.pruefung``): Katalogrechte, bisherige Namen und Geltungsbereiche
+    #: samt der Rechte, die an den schon geholten Objekten über einen Geltungsbereich gelten
     rechte: frozenset[str] = field(default_factory=frozenset)
+    #: Nötige Rechte, die die Person nur mit Geltungsbereich hat (alle nötig bzw. eines von ihnen)
+    nur_im_bereich: frozenset[str] = frozenset()
+    eines_im_bereich: frozenset[str] = frozenset()
+    _beruehrt: list[Any] = field(default_factory=list, repr=False)
+
+    def irgendwo(self, recht: str) -> bool:
+        """Gilt das Recht mandantenweit oder in einem Geltungsbereich? Vor dem Laden eines Objekts; nie als Freigabe."""
+        from apps.session.rechte.pruefung import Zugriff
+
+        return recht in (self.rechte.irgendwo_menge if isinstance(self.rechte, Zugriff) else self.rechte)
+
+    def nur_eigene(self, recht: str, art: str, kennungen: Iterable[Any], satz: str) -> None:
+        """
+        403, wenn ein Recht mit Geltungsbereich für eine dieser Kennungen (Gremien, Ämter) nicht gilt: für neue
+        Verweise, über die ein Vorgang sonst in einen fremden Bereich hineinwirkte.
+        """
+        from apps.session.rechte import katalog
+        from apps.session.rechte.bereiche import bereich
+        from apps.session.rechte.pruefung import Zugriff
+
+        kennung = katalog.LEITRECHTE.get(recht, recht)
+        if not isinstance(self.rechte, Zugriff) or self.rechte.mandantenweit(kennung):
+            return
+        if not all(self.rechte.kontext.gilt_in(kennung, [bereich(art, eine)]) for eine in kennungen):
+            raise CommandError.of(403, "keine-berechtigung", satz)
+
+    def bezug(self, objekt: Any) -> None:
+        """
+        Rechte am Objekt gelten lassen; 403, wenn ein nur mit Geltungsbereich vorhandenes nötiges Recht hier nicht gilt.
+
+        ``hole`` und ``quittung`` rufen das selbst auf. Fachfunktionen brauchen es nur für Objekte, die sie anders laden
+        und ändern.
+        """
+        from apps.session.rechte.pruefung import BEZUGSARTEN, Zugriff, bezugsobjekt
+
+        if not isinstance(self.rechte, Zugriff) or not self.rechte.kontext.bereiche:
+            return
+        ziel = bezugsobjekt(objekt)
+        if ziel is None:
+            return
+        self.rechte = self.rechte.an(ziel)
+        geprueft = any(type(bisher) is type(ziel) and bisher.pk == ziel.pk for bisher in self._beruehrt)
+        self._beruehrt.append(ziel)
+        arten = BEZUGSARTEN[type(ziel).__name__]
+        if any(recht not in self.rechte for recht in self.nur_im_bereich if recht.split(".", 1)[0] in arten):
+            # Beim Laden lag das Objekt noch im Bereich: Die Änderung hat es hinausgeführt
+            raise CommandError.of(403, "keine-berechtigung", HINAUS if geprueft else AUSSERHALB)
+
+    def abschliessen(self) -> None:
+        """Nach der Fachfunktion: Jedes nur mit Geltungsbereich vorhandene Recht galt an einem Objekt und gilt dort noch."""
+        if not self.nur_im_bereich and not self.eines_im_bereich:
+            return
+        from apps.session.rechte.pruefung import BEZUGSARTEN, Zugriff
+
+        assert isinstance(self.rechte, Zugriff)
+        zugriff = self.rechte
+        staende = [
+            stand
+            for ziel in {(type(ziel), ziel.pk): ziel for ziel in self._beruehrt}.values()
+            if (stand := type(ziel)._base_manager.filter(pk=ziel.pk).first()) is not None
+        ]
+
+        def geprueft(recht: str) -> bool:
+            art = recht.split(".", 1)[0]
+            if not any(art in BEZUGSARTEN[type(ziel).__name__] for ziel in self._beruehrt):
+                raise CommandError.of(403, "keine-berechtigung", NUR_GANZER_MANDANT)
+            return all(zugriff.gilt_fuer(recht, stand) for stand in staende if art in BEZUGSARTEN[type(stand).__name__])
+
+        if not all(geprueft(recht) for recht in self.nur_im_bereich):
+            raise CommandError.of(403, "keine-berechtigung", HINAUS)
+        if self.eines_im_bereich and not self._eines_gilt(zugriff, staende):
+            raise CommandError.of(403, "keine-berechtigung", AUSSERHALB)
+
+    def _eines_gilt(self, zugriff: Any, staende: Sequence[Any]) -> bool:
+        """Gilt an jedem berührten Objekt mindestens eines der Rechte aus ``eines_von``?"""
+        from apps.session.rechte.pruefung import BEZUGSARTEN
+
+        if not self._beruehrt:
+            raise CommandError.of(403, "keine-berechtigung", NUR_GANZER_MANDANT)
+        return all(
+            any(
+                recht.split(".", 1)[0] in BEZUGSARTEN[type(stand).__name__] and zugriff.gilt_fuer(recht, stand)
+                for recht in self.eines_im_bereich
+            )
+            for stand in staende
+        )
 
     @property
     def inhalt(self) -> Mapping[str, Any]:
@@ -120,7 +220,23 @@ class Kontext:
         objekt = queryset.filter(pk=kennung, **bezug).first()
         if objekt is None:
             raise CommandError.of(404, "nicht-gefunden", meldung)
+        self.bezug(objekt)
         return objekt
+
+    def verlange(self, recht: str, meldung: str) -> None:
+        """403 mit ``meldung``, wenn der Person das Recht fehlt (für Schritte, die erst der Inhalt zeigt)."""
+        if recht not in self.rechte:
+            raise CommandError.of(403, "keine-berechtigung", meldung)
+
+    def verlange_danach(self, recht: str, objekt: Any) -> None:
+        """
+        403, wenn ein Recht am geänderten Objekt nicht gilt: für Rechte, die erst der Inhalt verlangt (:meth:`verlange`)
+        und deren Änderung den Geltungsbereich verschiebt. Nötige Rechte prüft :meth:`abschliessen` von selbst.
+        """
+        from apps.session.rechte.pruefung import Zugriff
+
+        if isinstance(self.rechte, Zugriff) and not self.rechte.gilt_fuer(recht, objekt):
+            raise CommandError.of(403, "keine-berechtigung", HINAUS)
 
     def texte(self, *felder: str) -> dict[str, str]:
         """
@@ -148,6 +264,7 @@ class Kontext:
 
     def quittung(self, objekt: Any, **daten: Any) -> HandlerResult:
         """Quittung mit der Kennung des Objekts; ``daten`` nur Kennungen und Codes, nie Inhalte."""
+        self.bezug(objekt)
         kennung = objekt.pk
         return HandlerResult(
             reference=str(kennung),
@@ -159,25 +276,46 @@ class Kontext:
 Fachfunktion = Callable[[Kontext], HandlerResult]
 
 
+class Befehlsrechte(NamedTuple):
+    """Rechte eines Befehls und ob ein Geltungsbereich genügt (``befehl(im_bereich=True)``)."""
+
+    rechte: tuple[str, ...]
+    im_bereich: bool
+
+
+#: Alle Befehle von Session mit ihren Rechten, für die Prüfung auf Vollständigkeit (Issue #773)
+BEFEHLSRECHTE: dict[str, Befehlsrechte] = {}
+
+
 def befehl(
     name: str,
     *,
     recht: str | Sequence[str] = (),
     eines_von: Sequence[str] = (),
     version: int = 1,
+    im_bereich: bool = False,
     nur_person: bool | str = False,
+    bestaetigung: channel.Bestaetigungsregel = False,
     systemauftrag: str | Sequence[str] = "",
 ) -> Callable[[Fachfunktion], Fachfunktion]:
     """
     Registriert eine Fachfunktion als Befehl von Session und gibt ihn für die Schnittstelle frei.
 
-    ``recht``: ein Recht oder mehrere (alle nötig) aus dem Rechtemodell von Session. ``eines_von``: Rechte, von denen
+    ``recht``: ein Recht oder mehrere (alle nötig) aus dem Rechtekatalog von Session (``tagesordnung.bearbeiten``; ein
+    bisheriger Name wie ``edit_papers`` steht für sein Leitrecht). ``eines_von``: Rechte, von denen
     mindestens eines nötig ist, wenn das genaue Recht vom Objekt abhängt (eine Anlage an einer Vorlage braucht
     „Vorlagen bearbeiten“, an einer Sitzung „Sitzungen bearbeiten“); die Fachfunktion prüft dann das genaue. Ohne
     Recht gibt es keinen Befehl; was darüber hinaus objektbezogen gilt, prüft die Fachfunktion.
 
+    ``im_bereich``: Ein Recht mit Geltungsbereich (Zuweisung für eine Körperschaft, ein Gremium oder ein Amt, Issue #773)
+    genügt, wenn es an allen Objekten gilt, die der Befehl ändert. Nur setzen, wenn die Fachfunktion jedes davon über
+    ``kontext.hole`` lädt, mit ``kontext.quittung`` meldet oder mit ``kontext.bezug`` prüft (siehe :class:`Kontext`).
+
     ``nur_person``: Nur die Person selbst sendet den Befehl, nie eine Anwendung mit Access-Token in ihrem Namen
     (eigene Meldung als Text statt ``True``; Zugänge, Rollen, Sicherheit, Löschläufe; ``hub.commands.channel.NUR_PERSON``).
+
+    ``bestaetigung``: Heikler Schritt, der mit Browser-Sitzung eine frische Anmeldung oder Bestätigung der Person
+    braucht (``apps.accounts.bestaetigung``, Issue #1885); eine Funktion statt ``True`` entscheidet am Inhalt.
 
     ``systemauftrag``: Auch dieser technische Auslöser sendet den Befehl (genau ``system:<systemauftrag>``, nur im
     Prozess, nie über die Schnittstelle), etwa ein Ausgangsadapter der Drehscheibe mit seiner Rückmeldung
@@ -193,8 +331,12 @@ def befehl(
     eines = tuple(eines_von)
     _pruefe_rechte(name, noetig + eines)
 
+    BEFEHLSRECHTE[name] = Befehlsrechte(noetig + eines, im_bereich)
+
     if nur_person:
         channel.nur_person(name)
+    if bestaetigung:
+        channel.bestaetigung(name, bestaetigung)
 
     def decorate(fachfunktion: Fachfunktion) -> Fachfunktion:
         @functools.wraps(fachfunktion)
@@ -204,12 +346,14 @@ def befehl(
             if nur_person and channel.von_anwendung():
                 meldung = nur_person if isinstance(nur_person, str) else channel.NUR_PERSON_MELDUNG
                 raise CommandError.of(403, "keine-berechtigung", meldung)
-            kontext = _systemkontext(command, noetig, auftraege) or kontext_fuer(command, noetig)
-            if eines and not set(eines) & kontext.rechte:
-                raise CommandError.of(403, "keine-berechtigung", KEIN_RECHT)
+            kontext = _systemkontext(command, noetig + eines, auftraege) or kontext_fuer(
+                command, noetig, eines, im_bereich=im_bereich
+            )
             # Auch Einträge aus Model-Signalen nennen die Person, die den Befehl gesendet hat
             with audit.im_befehl(kontext.session_user):
-                return fachfunktion(kontext)
+                ergebnis = fachfunktion(kontext)
+                kontext.abschliessen()
+                return ergebnis
 
         command_handler(name, version, exposure=FREIGABE)(handler)
         return fachfunktion
@@ -218,9 +362,10 @@ def befehl(
 
 
 def _pruefe_rechte(name: str, noetig: tuple[str, ...]) -> None:
-    from apps.session.permissions import ALL_PERMISSIONS, AUDIT_PERMISSIONS
+    from apps.session.rechte import katalog
 
-    unbekannt = sorted(set(noetig) - ALL_PERMISSIONS - AUDIT_PERMISSIONS)
+    # Kennungen des Katalogs; ein bisheriger Rechtename steht für sein Leitrecht
+    unbekannt = sorted(name for name in noetig if name not in katalog.KATALOG and name not in katalog.LEITRECHTE)
     if not noetig or unbekannt:
         raise ImproperlyConfigured(f"Befehl {name}: Recht fehlt oder ist unbekannt ({', '.join(unbekannt) or '–'})")
 
@@ -244,9 +389,12 @@ def _systemkontext(command: Command, noetig: Sequence[str], auftraege: frozenset
     return Kontext(command=command, tenant=_mandant_des_befehls(command), session_user=None, rechte=frozenset(noetig))
 
 
-def kontext_fuer(command: Command, noetig: Sequence[str] = ()) -> Kontext:
+def kontext_fuer(
+    command: Command, noetig: Sequence[str] = (), eines: Sequence[str] = (), *, im_bereich: bool = False
+) -> Kontext:
     """Mandant, Person und Rechte des Befehls prüfen (siehe Moduldokumentation)."""
     from apps.session.models import SessionUser
+    from apps.session.rechte import katalog
     from apps.session.rechte.pruefung import zugriff_fuer
     from apps.session.services.delegation_service import annotate_active
 
@@ -262,11 +410,28 @@ def kontext_fuer(command: Command, noetig: Sequence[str] = ()) -> Kontext:
     if session_user is None:
         raise CommandError.of(403, "keine-berechtigung", KEIN_ZUGANG)
     rechte = zugriff_fuer(session_user)
-    if not set(noetig) <= rechte:
+    # Was mandantenweit fehlt, genügt mit Geltungsbereich, wenn der Befehl dafür vorbereitet ist
+    offen = frozenset(katalog.LEITRECHTE.get(recht, recht) for recht in noetig if recht not in rechte)
+    offen_eines = frozenset(katalog.LEITRECHTE.get(recht, recht) for recht in eines if not set(eines) & rechte)
+    if im_bereich:
+        offen_eines = frozenset(recht for recht in offen_eines if rechte.irgendwo(recht))
+        erlaubt = all(rechte.irgendwo(recht) for recht in offen) and (
+            bool(offen_eines) or not eines or bool(set(eines) & rechte)
+        )
+    else:
+        erlaubt = not offen and not offen_eines
+    if not erlaubt:
         raise CommandError.of(403, "keine-berechtigung", KEIN_RECHT)
     if current_channel().kind == SCHNITTSTELLE and API_ZUGANG not in rechte:
         raise CommandError.of(403, "keine-berechtigung", KEIN_API_ZUGANG)
-    return Kontext(command=command, tenant=tenant, session_user=session_user, rechte=rechte)
+    return Kontext(
+        command=command,
+        tenant=tenant,
+        session_user=session_user,
+        rechte=rechte,
+        nur_im_bereich=offen,
+        eines_im_bereich=offen_eines,
+    )
 
 
 def _user_id(actor_ref: str | None) -> uuid.UUID | None:
@@ -319,21 +484,28 @@ def register() -> None:
         ablage,
         abrechnung,
         abstimmungen,
+        angaben,
         anlagen,
         anmeldedienst,
         antraege,
+        auszahlung,
         benutzer,
         beratungsfolge,
         beschluesse,
         cockpit,
         dms,
+        dokumentvorlagen,
         einstellungen,
         entschaedigung,
         finanzverfahren,
         freigaben,
+        gesamtexport,
+        geschaeftsgang,
         gremien,
         koerperschaften,
         ladung,
+        mandatskonten,
+        mandatsrechte,
         mitzeichnung,
         niederschriften,
         nummernkreise,
@@ -345,6 +517,7 @@ def register() -> None:
         sitzungsmappe,
         tagesordnung,
         textbausteine,
+        vertraulichkeit,
         vorlagen,
         vorlagenarten,
         zuweisungen,

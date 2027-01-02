@@ -3,6 +3,7 @@ Kachelansicht der Dokumente (Issue #951, documentManager.viewMode === 'grid'): d
 Spalten nebeneinander, ruhig ohne Kasten und Schatten – eine Linie über jedem Eintrag. Menü, Ziehen und Auswahl wie
 in der Tabelle (Issue #1820). Kontext wie _liste_tabelle.
 {% endcomment %}
+{% load work_ablage %}
 <label x-show="viewMode === 'grid'" x-cloak for="auswahl-alle-k" class="mt-4 inline-flex items-center gap-2 min-h-6 cursor-pointer text-sm text-gray-700 dark:text-gray-300">
     <input type="checkbox" id="auswahl-alle-k" :checked="alleAusgewaehlt" x-effect="teilweiseZeigen($el)" @change="alleUmschalten($event.target.checked)"
            class="w-4 h-4 rounded-sm border-gray-300 dark:border-gray-600 text-primary-600 focus:ring-primary-500 dark:bg-gray-700">
@@ -33,7 +34,7 @@ in der Tabelle (Issue #1820). Kontext wie _liste_tabelle.
                 </p>
                 {% endif %}
             </div>
-            {% include "work/motions/neu/_dokument_menue.html" %}
+            {% dokument_menue motion %}
         </div>
     </li>
     {% endwith %}

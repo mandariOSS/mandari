@@ -58,6 +58,8 @@ from prometheus_client.core import GaugeMetricFamily, Metric
 
 from apps.common.metrics import MisstErstBeimAbruf
 
+from .registry import DEFAULT_MAX_LAG
+
 if TYPE_CHECKING:
     from .registry import Subscriber
 
@@ -214,6 +216,8 @@ class SubscriptionLag(NamedTuple):
     #: Alter des ältesten nummerierten, noch nicht zugestellten Ereignisses (0 = aktuell); ``None``,
     #: wenn das Abonnement nicht registriert ist (dann weiß niemand, welche Typen es bekommt)
     lag_seconds: float | None
+    #: Rückstand, ab dem das Abonnement als gestört gilt (``Subscriber.max_lag``)
+    max_lag: float = DEFAULT_MAX_LAG
 
 
 def lag_seconds(spec: Subscriber, cursor: int, now: datetime) -> float:
@@ -247,7 +251,8 @@ def subscription_lags() -> list[SubscriptionLag]:
     ):
         spec = registriert.get(name)
         rueckstand = lag_seconds(spec, cursor, jetzt) if spec is not None else None
-        ergebnis.append(SubscriptionLag(name, zustand, cursor, rueckstand))
+        grenze = spec.max_lag if spec is not None else DEFAULT_MAX_LAG
+        ergebnis.append(SubscriptionLag(name, zustand, cursor, rueckstand, grenze))
     return ergebnis
 
 

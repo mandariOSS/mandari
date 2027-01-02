@@ -21,14 +21,6 @@ from tests_e2e.conftest import ADMIN_PASSWORD as PASSWORD
 from tests_e2e.conftest import AxeResult, BrowserProblems, axe_einspielen
 
 
-@pytest.fixture
-def neu(admin: Any) -> Any:
-    organisation = admin.organization
-    organisation.work_new_design = True
-    organisation.save(update_fields=["work_new_design"])
-    return admin
-
-
 def _axe_rahmen(page: Any) -> AxeResult:
     """axe-core nur auf dem Rahmen (der Inhalt der Seiten gehört zu ihren eigenen Issues)."""
     axe_einspielen(page)
@@ -41,10 +33,10 @@ def _axe_rahmen(page: Any) -> AxeResult:
 
 class TestNavigation:
     def test_fraktionssitzungen_und_recherche_mit_reitern(
-        self, page: Any, goto: Any, login: Any, neu: Any, screenshot: Any, problems: BrowserProblems
+        self, page: Any, goto: Any, login: Any, admin: Any, screenshot: Any, problems: BrowserProblems
     ) -> None:
-        login(neu.user.email, PASSWORD)
-        slug = neu.organization.slug
+        login(admin.user.email, PASSWORD)
+        slug = admin.organization.slug
         goto(f"/work/{slug}/documents/")
         leiste = page.locator("#work-navigation")
         expect(leiste.get_by_role("link", name="Interne Sitzungen", exact=True)).to_be_visible()
@@ -73,12 +65,12 @@ class TestNavigation:
 
     @pytest.mark.parametrize("breite", [1280, 1920, 2560])
     def test_brotkrumen_nennen_die_seite_und_fuehren_zurueck(
-        self, page: Any, goto: Any, login: Any, neu: Any, screenshot: Any, problems: BrowserProblems, breite: int
+        self, page: Any, goto: Any, login: Any, admin: Any, screenshot: Any, problems: BrowserProblems, breite: int
     ) -> None:
         """Formularseiten nennen ihren Titel als letzte Krume; der Bereich davor führt zurück (Issue #951)."""
         page.set_viewport_size({"width": breite, "height": 900})
-        login(neu.user.email, PASSWORD)
-        slug = neu.organization.slug
+        login(admin.user.email, PASSWORD)
+        slug = admin.organization.slug
         goto(f"/work/{slug}/organization/members/")
         krumen = page.locator("nav[aria-label=Brotkrumen]")
         expect(krumen.locator("[aria-current=page]")).to_have_text("Mitglieder")
@@ -90,12 +82,12 @@ class TestNavigation:
         problems.assert_clean("Brotkrumen")
 
     def test_sitzungen_der_gremien_nur_unter_sitzungen(
-        self, page: Any, goto: Any, login: Any, neu: Any, screenshot: Any
+        self, page: Any, goto: Any, login: Any, admin: Any, screenshot: Any
     ) -> None:
         """Die Recherche verweist nicht ein zweites Mal auf die Sitzungen der Gremien (Issue #951)."""
         page.set_viewport_size({"width": 390, "height": 844})
-        login(neu.user.email, PASSWORD)
-        slug = neu.organization.slug
+        login(admin.user.email, PASSWORD)
+        slug = admin.organization.slug
         goto(f"/work/{slug}/meetings/")
         reiter = page.locator("nav[aria-label=Sitzungen]")
         expect(reiter.get_by_role("link", name="Alle Gremien", exact=True)).to_be_visible()
@@ -108,10 +100,10 @@ class TestNavigation:
         expect(page.locator("#work-navigation").locator(f"a[href='/work/{slug}/ris/meetings/']")).to_have_count(0)
 
     @pytest.mark.parametrize("breite", [1280, 390])
-    def test_druck_ohne_rahmen(self, page: Any, goto: Any, login: Any, neu: Any, breite: int) -> None:
+    def test_druck_ohne_rahmen(self, page: Any, goto: Any, login: Any, admin: Any, breite: int) -> None:
         page.set_viewport_size({"width": breite, "height": 900})
-        login(neu.user.email, PASSWORD)
-        goto(f"/work/{neu.organization.slug}/meetings/")
+        login(admin.user.email, PASSWORD)
+        goto(f"/work/{admin.organization.slug}/meetings/")
         expect(page.locator("nav[aria-label=Sitzungen]")).to_be_visible()
         page.emulate_media(media="print")
         for auswahl in (

@@ -40,6 +40,7 @@ from typing import TYPE_CHECKING, Any, Final
 
 from insight_search.komposita import falte
 
+from . import search_frage
 from .search_filters import ERKENNUNGEN
 
 if TYPE_CHECKING:
@@ -266,7 +267,13 @@ def _wie_gremium(name: str) -> bool:
 
 def _hat_suchwort(absicht: Absicht, gefaltet: list[str]) -> bool:
     belegt = {stelle for e in absicht.filter for stelle in e.stellen}
-    return any(w and w not in FUELLWOERTER for s, w in enumerate(gefaltet) if s not in belegt)
+    # In einer Frage tragen auch „was“, „macht“ und „beschlossen“ keine Suche („Was macht der Bauausschuss?“)
+    frage = search_frage.zerlegen(" ".join(absicht.woerter)) is not None
+    return any(
+        w and w not in FUELLWOERTER and not (frage and search_frage.ist_nebenwort(w))
+        for s, w in enumerate(gefaltet)
+        if s not in belegt
+    )
 
 
 # --- Zeitraum ---------------------------------------------------------------------------------------------
@@ -675,7 +682,7 @@ def anwenden(params: SearchQuery, body: OParlBody, heute: date, *, ausser: Colle
     )
     if not absicht.erkannt:
         return None
-    wirksam = replace(params, query=absicht.text())
+    wirksam = replace(params, query=search_frage.rest_wie_eingabe(absicht.text(), params.query))
     hinweise: list[dict[str, str]] = []
     gremium, art = absicht.get("gremium"), absicht.get("art")
     jahr, ort = absicht.get("jahr"), absicht.get("stadtteil")

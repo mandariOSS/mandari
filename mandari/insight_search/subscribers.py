@@ -52,6 +52,9 @@ def register_vektorindex() -> bool:
         queue=vektor.QUEUE,
         # Schreibt Abschnitte und ruft den Einbettungsdienst: keine Transaktion um den ganzen Batch
         transactional=False,
+        # Läuft beim nächtlichen Abgleich der Quellen planmäßig nach (Einbettung je Abschnitt); bis dahin findet die
+        # Wortsuche neue Dokumente schon. Eine stehende Zustellung fällt trotzdem auf.
+        max_lag=2 * 60 * 60,
     )(vektor.vektorindex)
     return True
 

@@ -32,7 +32,14 @@ MAX_PDF_BYTES = 100 * 1024 * 1024
 
 
 class ChromiumNichtVerfuegbarError(RuntimeError):
-    """Kein Dienst eingerichtet oder die Umwandlung ist gescheitert; der Aufrufer nimmt den bisherigen Weg."""
+    """
+    Kein Dienst eingerichtet oder die Umwandlung ist gescheitert; der Aufrufer nimmt den bisherigen Weg. ``status`` ist
+    die Antwort des Dienstes, sofern er geantwortet hat: 400 heißt, dass er die Datei nicht lesen kann.
+    """
+
+    def __init__(self, grund: str, status: int | None = None) -> None:
+        super().__init__(grund)
+        self.status = status
 
 
 def verfuegbar() -> bool:
@@ -56,7 +63,6 @@ def html_zu_pdf(dateien: dict[str, bytes], *, warten_auf: str = "window.satzFert
         raise ChromiumNichtVerfuegbarError("GOTENBERG_URL ist nicht gesetzt")
     if "index.html" not in dateien:
         raise ValueError("index.html fehlt")
-    start = time.perf_counter()
     felder = {
         "paperWidth": f"{A4_BREITE_ZOLL:.4f}",
         "paperHeight": f"{A4_HOEHE_ZOLL:.4f}",
@@ -70,8 +76,17 @@ def html_zu_pdf(dateien: dict[str, bytes], *, warten_auf: str = "window.satzFert
         "failOnConsoleExceptions": "true",
         "skipNetworkIdleEvent": "true",
     }
-    teile = [("files", (name, inhalt, _art(name))) for name, inhalt in dateien.items()]
-    url = f"{settings.GOTENBERG_URL}/forms/chromium/convert/html"
+    return senden("chromium/convert/html", felder, [(name, inhalt, _art(name)) for name, inhalt in dateien.items()])
+
+
+def senden(weg: str, felder: dict[str, str], dateien: list[tuple[str, bytes, str]]) -> bytes:
+    """
+    Dateien (Name, Inhalt, Medientyp) an einen Weg von Gotenberg schicken und das PDF lesen: hier Chromium, in
+    ``pdf_word.py`` LibreOffice. ``ChromiumNichtVerfuegbarError`` bei jedem Fehler.
+    """
+    start = time.perf_counter()
+    teile = [("files", datei) for datei in dateien]
+    url = f"{settings.GOTENBERG_URL}/forms/{weg}"
     try:
         with (
             httpx.Client(timeout=settings.GOTENBERG_TIMEOUT) as client,
@@ -88,14 +103,14 @@ def html_zu_pdf(dateien: dict[str, bytes], *, warten_auf: str = "window.satzFert
                 teile_pdf.append(stueck)
     except httpx.HTTPError as fehler:
         PDF_DOCUMENTS.labels(result="failed").inc()
-        logger.warning("PDF über Chromium nicht möglich: %s", type(fehler).__name__)
+        logger.warning("PDF über %s nicht möglich: %s", weg, type(fehler).__name__)
         raise ChromiumNichtVerfuegbarError(type(fehler).__name__) from fehler
     pdf = b"".join(teile_pdf)
     if status != 200 or not pdf.startswith(b"%PDF") or gelesen > MAX_PDF_BYTES:
         PDF_DOCUMENTS.labels(result="failed").inc()
         # Nur der Status: Der Text der Antwort kann Inhalt des Dokuments wiedergeben
-        logger.warning("PDF über Chromium abgelehnt: HTTP %s", status)
-        raise ChromiumNichtVerfuegbarError(f"HTTP {status}")
+        logger.warning("PDF über %s abgelehnt: HTTP %s", weg, status)
+        raise ChromiumNichtVerfuegbarError(f"HTTP {status}", status)
     PDF_DURATION.observe(time.perf_counter() - start)
     PDF_DOCUMENTS.labels(result="ok").inc()
     return pdf

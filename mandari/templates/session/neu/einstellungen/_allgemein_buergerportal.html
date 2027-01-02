@@ -1,15 +1,15 @@
 {% load befehle %}
 {% comment %}
-Einstellungen › Allgemein: Bürgerportal und OParl-Schnittstelle (Issues #36, #48, #104, #319, #618, #944) als Liste mit
-Linien statt zweier Karten. Je Zeile der Stand als Punkt mit Text, ein Satz und die Aktion ohne Füllfarbe:
+Einstellungen › Allgemein: Bürgerportal und OParl-Schnittstelle (Issues #36, #48, #104, #319, #618, #944) als Liste
+mit Linien statt zweier Karten. Je Zeile der Stand als Punkt mit Text, ein Satz und die Aktion ohne Füllfarbe:
 OParl-Schnittstelle mit Freischaltung (oparl_access) und Lizenz (oparl_license), Bürgerportal mit Veröffentlichen
-(insight_publish) und dem Weg zum Beenden (portal_publication_end), Beschluss-Tracking (implementation_publish) nur bei
-laufender Veröffentlichung. Formulare, Bedingungen und data-testid wie session/settings/_buergerportal.html und
-_oparl_schnittstelle.html; nur mit „Einstellungen verwalten“ eingebunden.
+(insight_publish) und dem Weg zum Beenden (portal_publication_end), Beschluss-Tracking (implementation_publish) nur
+bei laufender Veröffentlichung. Formulare nur mit dem Recht dazu: OParl mit „Schnittstellen“,
+Bürgerportal und Beschluss-Tracking mit „Veröffentlichung“.
 {% endcomment %}
 <c-rahmen.abschnitt titel="Bürgerportal und OParl-Schnittstelle" titel_id="veroeffentlichung-titel" data-testid="veroeffentlichung">
     <c-rahmen.satz eng>Offene Ratsdaten für Bürgerportal, Presse und Forschung. Das Bürgerportal liest die OParl-Schnittstelle und veröffentlicht erst, wenn sie freigeschaltet ist.</c-rahmen.satz>
-    <c-rahmen.liste class="mt-3 max-w-3xl">
+    <c-rahmen.liste class="mt-3 [&>li>*]:max-w-3xl">
         <li class="py-4" data-testid="karte-oparl">
             <h3 class="text-sm font-semibold text-gray-900 dark:text-white">OParl-Schnittstelle</h3>
             {% if session_tenant.oparl_public %}
@@ -31,6 +31,7 @@ _oparl_schnittstelle.html; nur mit „Einstellungen verwalten“ eingebunden.
             {% if session_tenant.insight_publish %}
             <c-form.hinweis>Solange das Bürgerportal veröffentlicht, bleibt die Schnittstelle freigeschaltet.</c-form.hinweis>
             {% else %}
+            {% if darf_oparl %}
             <form method="post" action="{% url 'session:oparl_access' tenant_slug=tenant_slug %}" class="mt-3">
                 {% csrf_token %}
                 {% idempotenzschluessel %}
@@ -38,13 +39,15 @@ _oparl_schnittstelle.html; nur mit „Einstellungen verwalten“ eingebunden.
                 <c-ui.button type="submit" variant="secondary" size="sm" icon="lock">Freischaltung zurücknehmen</c-ui.button>
             </form>
             {% endif %}
+            {% endif %}
             {% else %}
-            <p class="mt-1 text-sm" data-testid="oparl-gesperrt">{% include "session/neu/_status.html" with wert="pending" text="Nicht freigeschaltet." %} <span class="text-gray-700 dark:text-gray-300">Die Schnittstelle antwortet mit „nicht gefunden“.</span></p>
+            <p class="mt-1 text-sm" data-testid="oparl-gesperrt">{% include "session/neu/_status.html" with wert="pending" text="Nicht freigeschaltet" %} <span class="text-gray-700 dark:text-gray-300">Die Schnittstelle antwortet mit „nicht gefunden“.</span></p>
             <c-form.hinweis>
                 Schalten Sie frei, sobald Test- und Schulungsdaten bereinigt sind. Danach sind alle als öffentlich markierten
                 Sitzungen, Vorlagen und Anlagen sowie Gremien und Personen abrufbar; E-Mail-Adressen nur von Personen mit
                 Einwilligung. Erst danach lässt sich im Bürgerportal veröffentlichen.
             </c-form.hinweis>
+            {% if darf_oparl %}
             <form method="post" action="{% url 'session:oparl_access' tenant_slug=tenant_slug %}" class="mt-3">
                 {% csrf_token %}
                 {% idempotenzschluessel %}
@@ -52,6 +55,8 @@ _oparl_schnittstelle.html; nur mit „Einstellungen verwalten“ eingebunden.
                 <c-ui.button type="submit" variant="secondary" size="sm" icon="radio-tower">OParl-Schnittstelle freischalten</c-ui.button>
             </form>
             {% endif %}
+            {% endif %}
+            {% if darf_oparl %}
             <form method="post" action="{% url 'session:oparl_license' tenant_slug=tenant_slug %}" class="mt-4 space-y-2" data-testid="oparl-lizenz">
                 {% csrf_token %}
                 {% idempotenzschluessel %}
@@ -64,17 +69,18 @@ _oparl_schnittstelle.html; nur mit „Einstellungen verwalten“ eingebunden.
                 </c-form.select>
                 <c-ui.button type="submit" variant="secondary" size="sm">Lizenz speichern</c-ui.button>
             </form>
+            {% endif %}
         </li>
 
         <li class="py-4" data-testid="karte-buergerportal">
             <h3 class="text-sm font-semibold text-gray-900 dark:text-white">Bürgerportal</h3>
             <p class="mt-1 text-sm">
                 {% if session_tenant.insight_publish %}
-                {% include "session/neu/_status.html" with wert="approved" text="Veröffentlichung aktiv." %} <span class="text-gray-700 dark:text-gray-300">Öffentliche Daten fließen ins Bürgerportal.</span>
+                {% include "session/neu/_status.html" with wert="approved" text="Veröffentlichung aktiv" %} <span class="text-gray-700 dark:text-gray-300">Öffentliche Daten fließen ins Bürgerportal.</span>
                 {% elif session_tenant.insight_end_mode %}
-                {% include "session/neu/_status.html" with wert="pending" text="Veröffentlichung beendet:" %} <span class="text-gray-700 dark:text-gray-300">{{ session_tenant.get_insight_end_mode_display }}.</span>
+                {% include "session/neu/_status.html" with wert="pending" text="Veröffentlichung beendet" %} <span class="text-gray-700 dark:text-gray-300">{{ session_tenant.get_insight_end_mode_display }}.</span>
                 {% else %}
-                {% include "session/neu/_status.html" with wert="" text="Veröffentlichung inaktiv." %} <span class="text-gray-700 dark:text-gray-300">Es fließen keine Daten ins Bürgerportal.</span>
+                {% include "session/neu/_status.html" with wert="" text="Veröffentlichung inaktiv" %} <span class="text-gray-700 dark:text-gray-300">Es fließen keine Daten ins Bürgerportal.</span>
                 {% endif %}
             </p>
             {% if not session_tenant.insight_publish and not session_tenant.insight_end_mode and portal_legacy_stock %}
@@ -91,6 +97,7 @@ _oparl_schnittstelle.html; nur mit „Einstellungen verwalten“ eingebunden.
                 {% if not session_tenant.insight_publish and not session_tenant.oparl_public %}
                 <p class="text-sm text-amber-800 dark:text-amber-300" data-testid="buergerportal-voraussetzung">Voraussetzung: die freigeschaltete OParl-Schnittstelle.</p>
                 {% elif not session_tenant.insight_publish %}
+                {% if darf_veroeffentlichen %}
                 <form method="post" action="{% url 'session:insight_publish' tenant_slug=tenant_slug %}">
                     {% csrf_token %}
                     {% idempotenzschluessel %}
@@ -98,7 +105,8 @@ _oparl_schnittstelle.html; nur mit „Einstellungen verwalten“ eingebunden.
                     <c-ui.button type="submit" variant="secondary" size="sm" icon="megaphone">{% if session_tenant.insight_end_mode %}Wieder veröffentlichen{% else %}Im Bürgerportal veröffentlichen{% endif %}</c-ui.button>
                 </form>
                 {% endif %}
-                {% if session_tenant.insight_publish or session_tenant.insight_end_mode or portal_legacy_stock %}
+                {% endif %}
+                {% if darf_veroeffentlichen and session_tenant.insight_publish or darf_veroeffentlichen and session_tenant.insight_end_mode or darf_veroeffentlichen and portal_legacy_stock %}
                 <c-ui.textlink href="{% url 'session:portal_publication_end' tenant_slug=tenant_slug %}" class="text-sm">{% if session_tenant.insight_publish %}Veröffentlichung beenden …{% elif session_tenant.insight_end_mode %}Möglichkeit ändern …{% else %}Umgang mit dem bisherigen Bestand festlegen …{% endif %}</c-ui.textlink>
                 {% endif %}
             </div>
@@ -108,10 +116,11 @@ _oparl_schnittstelle.html; nur mit „Einstellungen verwalten“ eingebunden.
         <li class="py-4" data-testid="beschluss-tracking">
             <h3 class="text-sm font-semibold text-gray-900 dark:text-white">Beschluss-Tracking „Was wurde aus …?“</h3>
             {% if session_tenant.implementation_publish %}
-            <p class="mt-1 text-sm">{% include "session/neu/_status.html" with wert="approved" text="Veröffentlicht." %} <span class="text-gray-700 dark:text-gray-300">Der Umsetzungsstand angenommener öffentlicher Beschlüsse ist im Bürgerportal sichtbar.</span></p>
+            <p class="mt-1 text-sm">{% include "session/neu/_status.html" with wert="approved" text="Veröffentlicht" %} <span class="text-gray-700 dark:text-gray-300">Der Umsetzungsstand angenommener öffentlicher Beschlüsse ist im Bürgerportal sichtbar.</span></p>
             {% else %}
             <c-form.hinweis>Zeigt Bürgerinnen und Bürgern, was aus einem Beschluss geworden ist, mit Status-Zeitleiste und Ihrer öffentlichen Statusmeldung. Interne Erledigungsvermerke bleiben intern.</c-form.hinweis>
             {% endif %}
+            {% if darf_veroeffentlichen %}
             <form method="post" action="{% url 'session:implementation_publish' tenant_slug=tenant_slug %}" class="mt-3">
                 {% csrf_token %}
                 {% idempotenzschluessel %}
@@ -123,6 +132,7 @@ _oparl_schnittstelle.html; nur mit „Einstellungen verwalten“ eingebunden.
                 <c-ui.button type="submit" variant="secondary" size="sm">Umsetzungsstand veröffentlichen</c-ui.button>
                 {% endif %}
             </form>
+            {% endif %}
         </li>
         {% endif %}
     </c-rahmen.liste>

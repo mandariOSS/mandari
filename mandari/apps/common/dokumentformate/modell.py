@@ -33,6 +33,8 @@ _DATA_BILD_RE = re.compile(r"^data:image/(png|jpeg|jpg|gif|webp);base64,([A-Za-z
 _PT_RE = re.compile(r"^(\d{1,2}(?:\.\d{1,2})?)pt$")
 _LAENGE_RE = re.compile(r"^(\d{1,5}(?:\.\d{1,3})?)(px|pt|em|rem|mm|cm)?$")
 _FARBE_RE = re.compile(r"^#(?:[0-9a-fA-F]{3}){1,2}$")
+#: Zeichen, die XML nicht kennt (Steuerzeichen aus kopiertem Text): Word und OpenDocument sind XML und brächen ab
+_KEIN_XML = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
 
 
 @dataclass(frozen=True)
@@ -195,6 +197,21 @@ def webp_als_png(daten: bytes) -> bytes | None:
             bild.save(puffer, format="PNG")
             return puffer.getvalue()
     except (OSError, ValueError, Image.DecompressionBombError):
+        return None
+
+
+def bild_neu_schreiben(daten: bytes) -> bytes | None:
+    """Beschädigtes, aber noch lesbares Bild als frisches PNG; ``None``, wenn es sich nicht lesen lässt."""
+    from PIL import Image
+
+    try:
+        with Image.open(io.BytesIO(daten)) as bild:
+            if bild.width * bild.height > MAX_WEBP_PIXEL:
+                return None
+            puffer = io.BytesIO()
+            bild.save(puffer, format="PNG")
+            return puffer.getvalue()
+    except Exception:  # noqa: BLE001 – Pillow wirft bei beschädigten Bildern je nach Format fast jede Ausnahme
         return None
 
 
@@ -381,7 +398,7 @@ class _Leser(HTMLParser):
     # --- Parser ---------------------------------------------------------------------------------------------------
 
     def handle_starttag(self, tag: str, attrs_liste: list[tuple[str, str | None]]) -> None:
-        attrs = dict(attrs_liste)
+        attrs = {name: _KEIN_XML.sub("", wert) if wert else wert for name, wert in attrs_liste}
         if tag in ("p", "h1", "h2", "h3", "h4", "h5", "h6"):
             art: AbsatzArt = "p" if tag == "p" else ("h3" if tag in ("h4", "h5", "h6") else tag)  # type: ignore[assignment]
             self._absatz_beginnen(art, attrs)
@@ -522,6 +539,7 @@ class _Leser(HTMLParser):
         self.handle_starttag(tag, attrs)
 
     def handle_data(self, data: str) -> None:
+        data = _KEIN_XML.sub("", data)
         if self.tabellen and self.zelle is None:
             return  # Leerraum zwischen Zeilen und Zellen
         if self.listen and self.absatz is None and not data.strip():

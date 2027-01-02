@@ -26,8 +26,8 @@ from ..models import (
     SessionPaper,
     SessionUser,
 )
-from ..permissions import SessionViewMixin
-from ..rahmen import neues_design
+from ..permissions import AM_OBJEKT, LISTE, SessionViewMixin
+from ..rechte.aemter import aemter_mit_namen, zustaendig_je_konto
 from ..services import cosign_service, delegation_service
 from .bodies import BodyFilterMixin
 from .nexturl import safe_next_url
@@ -36,8 +36,9 @@ from .nexturl import safe_next_url
 class CosignatureActionView(SessionViewMixin, View):
     """Eine Mitzeichnungsstation mitzeichnen oder zurückweisen."""
 
-    permission_required = "view_papers"
+    permission_required = "vorlage.mitzeichnen"
     http_method_names = ["post"]
+    im_bereich = AM_OBJEKT
 
     def post(self, request, tenant_slug, cosign_id, action):
         if action not in ("sign", "reject"):
@@ -51,6 +52,7 @@ class CosignatureActionView(SessionViewMixin, View):
             ),
             pk=cosign_id,
         )
+        self.bezug(cosignature)
         paper = cosignature.paper
         name = befehle.MITZEICHNEN if action == "sign" else befehle.ZURUECKWEISEN
         inhalt = {"cosignature": str(cosignature.pk), "comment": request.POST.get("comment", "").strip()}
@@ -85,12 +87,9 @@ class CosignatureActionView(SessionViewMixin, View):
 class MyCosignaturesView(BodyFilterMixin, SessionViewMixin, TemplateView):
     """Arbeitsvorrat: offene Mitzeichnungen der eigenen Ämter; ab der zweiten Körperschaft mit Filter (#756)."""
 
-    template_name = "session/papers/cosign_list.html"
-    permission_required = "view_papers"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944, Teil 3); die bisherige Seite bleibt unverändert
-        return ["session/neu/mitzeichnungen.html"] if neues_design(self.session_tenant) else [self.template_name]
+    template_name = "session/neu/mitzeichnungen.html"
+    permission_required = "vorlage.mitzeichnen"
+    im_bereich = LISTE
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -105,7 +104,7 @@ class MyCosignaturesView(BodyFilterMixin, SessionViewMixin, TemplateView):
         context.update(
             {
                 "cosignatures": cosignatures,
-                "my_departments": list(self.session_user.departments.all()),
+                "my_departments": list(aemter_mit_namen(self.session_user)),
                 "my_delegations": delegation_service.incoming(self.session_user),
             }
         )
@@ -115,16 +114,8 @@ class MyCosignaturesView(BodyFilterMixin, SessionViewMixin, TemplateView):
 class CosignSettingsView(SessionViewMixin, TemplateView):
     """Einstellungen: Mitzeichnungsregeln und Amts-Zuordnungen."""
 
-    template_name = "session/settings/cosign.html"
-    permission_required = "manage_settings"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944, Teil 2b); die bisherige Seite bleibt unverändert
-        return (
-            ["session/neu/einstellungen/mitzeichnung.html"]
-            if neues_design(self.session_tenant)
-            else [self.template_name]
-        )
+    template_name = "session/neu/einstellungen/mitzeichnung.html"
+    permission_required = "ablauf.verwalten"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -134,20 +125,24 @@ class CosignSettingsView(SessionViewMixin, TemplateView):
             ),
             "name",
         )
+        session_users = sortiert(
+            SessionUser.objects.filter(tenant=self.session_tenant, is_active=True)
+            .select_related("user")
+            .prefetch_related("departments"),
+            "user__email",
+        )
+        je_konto = zustaendig_je_konto(self.session_tenant, session_users)
+        for person in session_users:
+            person.zustaendig = je_konto.get(person.pk, [])
         context.update(
             {
                 "rules": SessionCosignatureRule.objects.filter(tenant=self.session_tenant).select_related("department"),
                 "departments": departments,
                 "paper_type_choices": SessionPaper._meta.get_field("paper_type").choices,
-                "session_users": sortiert(
-                    SessionUser.objects.filter(tenant=self.session_tenant, is_active=True)
-                    .select_related("user")
-                    .prefetch_related("departments"),
-                    "user__email",
-                ),
+                "session_users": session_users,
                 # Amts-Zuordnungen ändert die Benutzerverwaltung (DepartmentAssignmentView) – ohne das Recht
                 # nur lesend, statt Knöpfe anzubieten, die mit 403 enden
-                "can_assign_departments": self.has_permission("manage_users"),
+                "can_assign_departments": self.has_permission("konto.rollen_verwalten"),
             }
         )
         return context
@@ -156,7 +151,7 @@ class CosignSettingsView(SessionViewMixin, TemplateView):
 class CosignRuleManageView(SessionViewMixin, View):
     """Mitzeichnungsregel anlegen oder löschen."""
 
-    permission_required = "manage_settings"
+    permission_required = "ablauf.verwalten"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug):
@@ -198,11 +193,13 @@ class CosignRuleManageView(SessionViewMixin, View):
 class DepartmentAssignmentView(SessionViewMixin, View):
     """Benutzer einem Amt zuordnen bzw. Zuordnung entfernen."""
 
-    permission_required = "manage_users"
+    permission_required = "konto.rollen_verwalten"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug):
         entfernen = request.POST.get("action") == "remove"
+        # Zuordnen geht auf „Benutzer“ und auf „Mitzeichnung“; zurück zur Seite, von der es kam
+        ziel = "session:users" if request.POST.get("seite") == "benutzer" else "session:settings_cosign"
         inhalt = {
             "session_user": request.POST.get("session_user", ""),
             "department": request.POST.get("department", ""),
@@ -212,11 +209,11 @@ class DepartmentAssignmentView(SessionViewMixin, View):
             # Ungültige Kennungen wie fehlende Auswahl
             fremd = bool({"session_user", "department"} & set(ergebnis.feldfehler))
             messages.error(request, befehle.AUSWAHL_FEHLT if fremd else ergebnis.meldung)
-            return redirect("session:settings_cosign", tenant_slug=tenant_slug)
+            return redirect(ziel, tenant_slug=tenant_slug)
         session_user = SessionUser.objects.select_related("user").get(pk=ergebnis.quittung.reference)
         department = SessionOrganization.objects.get(pk=ergebnis.quittung.data["department"])
         messages.success(
             request,
-            f"{session_user.user.email} wurde dem Amt „{department.name}“ {'entfernt' if entfernen else 'zugeordnet'}.",
+            f"{session_user.user.email} ist dem Amt „{department.name}“ {'nicht mehr zugeordnet' if entfernen else 'zugeordnet'}.",
         )
-        return redirect("session:settings_cosign", tenant_slug=tenant_slug)
+        return redirect(ziel, tenant_slug=tenant_slug)

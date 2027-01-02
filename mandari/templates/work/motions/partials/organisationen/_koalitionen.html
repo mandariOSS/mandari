@@ -26,7 +26,7 @@ die Befehle work.coalition.* (MitUnsGeteiltView.post). Kontext: koalitionen, ein
     </c-rahmen.abschnitt>
     {% endif %}
 
-    <c-rahmen.abschnitt titel="Koalitionen von {{ organization.name }}" titel_id="koalitionen-titel" class="{% if einladungen %}mt-8{% endif %}">
+    <c-rahmen.abschnitt titel="Koalitionen von {{ organization.name }}" titel_id="koalitionen-titel" class="{% if einladungen %}mt-4{% endif %}">
         <c-rahmen.satz eng>Eine Koalition ist eine Gruppe von Organisationen, die gemeinsam Freigaben empfangen. Jede Organisation darin lädt weitere ein, benennt um und kann austreten. Wer austritt, verliert sofort den Zugriff auf das, was mit der Koalition geteilt ist; die eigenen Freigaben an die Koalition enden.</c-rahmen.satz>
         {% if koalitionen %}
         <ul class="mt-4 space-y-6" data-testid="koalitionen">
@@ -68,7 +68,7 @@ die Befehle work.coalition.* (MitUnsGeteiltView.post). Kontext: koalitionen, ein
         {% endif %}
     </c-rahmen.abschnitt>
 
-    <c-rahmen.abschnitt titel="Koalition gründen" titel_id="gruenden-titel" class="mt-8">
+    <c-rahmen.abschnitt titel="Koalition gründen" titel_id="gruenden-titel" class="mt-4">
         <c-form.reihe method="post" data-testid="koalition-gruenden">
             {% csrf_token %}
             <input type="hidden" name="aktion" value="koalition_gruenden">

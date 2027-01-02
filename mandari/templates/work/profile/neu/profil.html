@@ -1,14 +1,14 @@
 {% extends "work/base_work.html" %}
 {% load befehle %}
 {% comment %}
-Mein Profil › Angaben im neuen Erscheinungsbild (Issue #951, Teilpaket 4): sechs Reiter statt neun, Abschnitte statt
+Mein Profil › Angaben (Issue #951, Teilpaket 4): sechs Reiter statt neun, Abschnitte statt
 Kästen. Profilbild (profilBild: Vorschau, dann absenden; Felder wie bisher im Formular #avatar-form), persönliche Daten,
-Mitgliedschaft und Konto als Begriff und Wert, der Sicherheitsstand als Punkt mit Text und der Kalender-Feed. Rollen
-als Text statt farbiger Pillen. Kontext: ProfileView; die bisherige Seite bleibt work/profile/index.html.
+Mitgliedschaft und Konto als Begriff und Wert, der Sicherheitsstand als Punkt mit Text, bei verknüpften Mandaten der
+Weg zur eigenen Entschädigung (Issue #152) und der Kalender-Feed. Rollen
+als Text statt farbiger Pillen. Kontext: ProfileView.
 {% endcomment %}
 
 {% block page_title %}Profil{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Mein Profil" dicht data-testid="profil-kopf" />
@@ -17,14 +17,14 @@ als Text statt farbiger Pillen. Kontext: ProfileView; die bisherige Seite bleibt
 
 {% block work_content %}
 {% include "work/profile/neu/_unterseiten.html" with reiter="profil" seite="profil" %}
-<div class="grid gap-x-16 gap-y-10 xl:grid-cols-2">
-    <div class="space-y-10 min-w-0">
+<div class="grid gap-4 xl:grid-cols-2">
+    <div class="space-y-4 min-w-0">
         <c-rahmen.abschnitt titel="Profilbild" titel_id="profil-bild" x-data="profilBild">
             <div class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-3">
                 {% if request.user.avatar %}
                 <img src="{{ request.user.avatar.url }}" alt="Profilbild" class="w-16 h-16 rounded-full object-cover" x-show="!vorschau">
                 {% else %}
-                <span class="w-16 h-16 rounded-full bg-band-grau inline-flex items-center justify-center text-xl font-semibold text-gray-700 dark:text-gray-300" x-show="!vorschau" aria-hidden="true">{% if request.user.get_initials %}{{ request.user.get_initials }}{% else %}{{ request.user.email|slice:":2"|upper }}{% endif %}</span>
+                <span class="w-16 h-16 rounded-full bg-muted inline-flex items-center justify-center text-xl font-semibold text-gray-700 dark:text-gray-300" x-show="!vorschau" aria-hidden="true">{% if request.user.get_initials %}{{ request.user.get_initials }}{% else %}{{ request.user.email|slice:":2"|upper }}{% endif %}</span>
                 {% endif %}
                 <img :src="vorschau" alt="Vorschau des neuen Profilbilds" class="w-16 h-16 rounded-full object-cover" x-show="vorschau" x-cloak>
                 <div>
@@ -60,7 +60,7 @@ als Text statt farbiger Pillen. Kontext: ProfileView; die bisherige Seite bleibt
                 <input type="hidden" name="action" value="update_profile">
                 <c-ui.angaben>
                     <dt>E-Mail-Adresse</dt>
-                    <dd>{{ request.user.email }}{% if request.user.email_verified %}<span class="text-gray-600 dark:text-gray-400"> · bestätigt</span>{% endif %}</dd>
+                    <dd>{{ request.user.email }}{% if request.user.email_verified %}<span class="text-gray-600 dark:text-gray-400"> · bestätigt</span>{% else %}<span class="text-gray-600 dark:text-gray-400"> · nicht bestätigt, </span><c-ui.textlink href="{% url 'accounts:adresse_bestaetigen' %}?next={{ request.get_full_path|urlencode }}">jetzt bestätigen</c-ui.textlink>{% endif %}</dd>
                 </c-ui.angaben>
                 <div class="grid gap-4 sm:grid-cols-2">
                     <c-form.field name="first_name" id="profil-vorname" label="Vorname" value="{{ request.user.first_name }}" placeholder="Vorname" autocomplete="given-name" dicht />
@@ -73,7 +73,7 @@ als Text statt farbiger Pillen. Kontext: ProfileView; die bisherige Seite bleibt
         </c-rahmen.abschnitt>
     </div>
 
-    <div class="space-y-10 min-w-0">
+    <div class="space-y-4 min-w-0">
         <c-rahmen.abschnitt titel="Mitgliedschaft" titel_id="profil-mitgliedschaft">
             <c-ui.angaben class="mt-3">
                 <dt>Organisation</dt>
@@ -99,6 +99,16 @@ als Text statt farbiger Pillen. Kontext: ProfileView; die bisherige Seite bleibt
                 <li class="flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-gray-400" aria-hidden="true"></span>{{ sessions_count }} aktive Sitzung{{ sessions_count|pluralize:"en" }}</li>
             </ul>
         </c-rahmen.abschnitt>
+
+        {% if eigene_mandate %}
+        <c-rahmen.abschnitt titel="Mandat" titel_id="profil-mandat" text="Sitzungsgeld und Pauschalen, Abrechnungen und Bescheinigungen zum Herunterladen." data-testid="profil-mandat">
+            <c-rahmen.liste class="mt-2">
+                {% for mandat in eigene_mandate %}
+                <c-rahmen.eintrag titel="Meine Entschädigung" :href="mandat.compensation_url" :zeile="mandat.name" />
+                {% endfor %}
+            </c-rahmen.liste>
+        </c-rahmen.abschnitt>
+        {% endif %}
 
         {% include "work/profile/neu/_kalender_feed.html" %}
     </div>

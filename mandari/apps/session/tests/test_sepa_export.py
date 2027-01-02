@@ -141,7 +141,7 @@ class TestDoppelteAusloesung:
 
         for position in (a, b):
             position.refresh_from_db()
-            assert (position.status, position.export_reference) == ("paid", _ref(1))
+            assert (position.status, position.export_reference) == ("transferred", _ref(1))
         assert SessionExportCounter.objects.get(tenant=k.tenant).value == 1
 
     def test_pauschalen_zweimal_hintereinander(self) -> None:
@@ -152,7 +152,7 @@ class TestDoppelteAusloesung:
         assert zweite.status_code == 302
         assert "nichts zu exportieren" in _meldungen(zweite)
         posten.refresh_from_db()
-        assert (posten.status, posten.export_reference) == ("paid", _ref(1))
+        assert (posten.status, posten.export_reference) == ("transferred", _ref(1))
 
     def test_vorab_geladene_auswahl_wird_unter_sperre_neu_geprueft(self) -> None:
         """Zwei Auslösungen mit derselben, vorab gebildeten Auswahl: die zweite findet nichts mehr."""
@@ -177,7 +177,7 @@ class TestDoppelteAusloesung:
         alt.refresh_from_db()
         neu.refresh_from_db()
         assert (alt.status, alt.export_reference) == ("approved", "SG-2020-0001")
-        assert (neu.status, neu.export_reference) == ("paid", _ref(1))
+        assert (neu.status, neu.export_reference) == ("transferred", _ref(1))
 
 
 # =============================================================================
@@ -278,4 +278,4 @@ class TestInhalt:
         assert "Ohne IBAN übersprungen: P Buche" in _meldungen(antwort)
         mit.refresh_from_db()
         leer.refresh_from_db()
-        assert (mit.status, leer.status, leer.export_reference) == ("paid", "approved", "")
+        assert (mit.status, leer.status, leer.export_reference) == ("transferred", "approved", "")

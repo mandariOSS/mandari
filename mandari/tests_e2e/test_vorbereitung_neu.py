@@ -14,6 +14,7 @@ from __future__ import annotations
 import mimetypes
 import re
 import time
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -42,13 +43,6 @@ RIS = "https://ris.example.org"
 
 # Lokal unter Windows liefert die Registry für .mjs „text/plain“; der Worker von pdf.js braucht JavaScript
 mimetypes.add_type("text/javascript", ".mjs")
-
-
-@pytest.fixture
-def schalter_an(admin: Any) -> None:
-    """Neues Erscheinungsbild für die Organisation einschalten (Schalter aus #852)."""
-    admin.organization.work_new_design = True
-    admin.organization.save(update_fields=["work_new_design"])
 
 
 def _sitzung(admin: Any, tmp_path: Path, anzahl: int = 3) -> OParlMeeting:
@@ -117,7 +111,6 @@ class TestVorbereitungNeu:
         axe: Any,
         screenshot: Any,
         dark_mode: Any,
-        schalter_an: None,
         tmp_path: Path,
     ) -> None:
         meeting = _sitzung(admin, tmp_path)
@@ -237,7 +230,7 @@ class TestVorbereitungNeu:
         dark_mode(False)
 
     def test_echo_leert_noch_nicht_gesendeten_text_nicht(
-        self, page: Any, asgi_server: Any, admin: Any, schalter_an: None, tmp_path: Path
+        self, page: Any, asgi_server: Any, admin: Any, tmp_path: Path
     ) -> None:
         """
         Der Server meldet jede Speicherung auch dem eigenen Browser (WebSocket). Das Echo von „endgültig“ trägt den
@@ -278,7 +271,7 @@ class TestVorbereitungNeu:
         assert position.get_reasoning_decrypted() == "Nur mit Deckungsvorschlag."
 
     def test_lange_tagesordnung_81_tops(
-        self, page: Any, goto: Any, login: Any, admin: Any, problems: BrowserProblems, schalter_an: None, tmp_path: Path
+        self, page: Any, goto: Any, login: Any, admin: Any, problems: BrowserProblems, tmp_path: Path
     ) -> None:
         meeting = _sitzung(admin, tmp_path, anzahl=81)
         letzter = OParlAgendaItem.objects.get(meeting=meeting, number="81")
@@ -307,9 +300,36 @@ class TestVorbereitungNeu:
         expect(page.locator(f"#nav-item-{letzter.id}")).to_be_in_viewport()
         problems.assert_clean("Vorbereitung mit 81 TOPs")
 
+    @pytest.mark.parametrize("breite", [1366, 1440, 1920])
+    def test_drei_bereiche_nebeneinander(
+        self, page: Any, goto: Any, login: Any, admin: Any, tmp_path: Path, breite: int
+    ) -> None:
+        """Issue #1967: Tagesordnung mit Titeln, Unterlagen und Arbeit stehen am Notebook und am großen Bildschirm
+        nebeneinander, auch bei einem TOP ohne Unterlagen; nichts läuft aus seinem Bereich."""
+        meeting = _sitzung(admin, tmp_path)
+        tops = list(OParlAgendaItem.objects.filter(meeting=meeting).order_by("order"))
+        page.set_viewport_size({"width": breite, "height": 900})
+        login(admin.user.email, PASSWORD)
+        for nummer, top in enumerate(tops[:2]):
+            goto(f"/work/{admin.organization.slug}/meetings/{meeting.id}/prepare/#top-{top.id}")
+            page.reload()
+            wait_for_component(page, "vorbereitung")
+            _warte_auf_top(page, str(top.id))
+            expect(page.locator(f"#nav-item-{top.id} .titel")).to_be_visible()
+            kaesten = [page.locator(w).bounding_box() for w in (".vb-liste", ".vb-unterlagen", ".vb-feld")]
+            assert all(k and k["width"] >= 220 for k in kaesten), (top.number, kaesten)
+            for links, rechts in pairwise(kaesten):
+                assert links["x"] + links["width"] <= rechts["x"] + 1, (top.number, kaesten)
+            leer = page.get_by_text("Zu diesem TOP gibt es keine Unterlagen.")
+            expect(leer).to_be_visible() if nummer == 0 else expect(leer).to_be_hidden()
+            reiter = page.evaluate(
+                "() => { const l = document.querySelector('.vb-reiter'); return [l.scrollWidth, l.clientWidth] }"
+            )
+            assert reiter[0] <= reiter[1], reiter
+
     @pytest.mark.parametrize("breite", [1440, 390])
     def test_meldung_liegt_ueber_der_leiste(
-        self, page: Any, goto: Any, login: Any, admin: Any, schalter_an: None, tmp_path: Path, breite: int
+        self, page: Any, goto: Any, login: Any, admin: Any, tmp_path: Path, breite: int
     ) -> None:
         """Issue #1018: Unten rechts lag sie sonst auf dem TOP-Wechsel und nahm ihm die Klicks."""
         meeting = _sitzung(admin, tmp_path)
@@ -334,7 +354,6 @@ class TestVorbereitungNeu:
         admin: Any,
         problems: BrowserProblems,
         screenshot: Any,
-        schalter_an: None,
         tmp_path: Path,
     ) -> None:
         meeting = _sitzung(admin, tmp_path)
@@ -379,7 +398,6 @@ class TestVorbereitungNeu:
         problems: BrowserProblems,
         axe: Any,
         screenshot: Any,
-        schalter_an: None,
         tmp_path: Path,
     ) -> None:
         meeting = _sitzung(admin, tmp_path)
@@ -463,7 +481,7 @@ class TestVorbereitungNeu:
         screenshot("vorbereitung_neu_390_aufgaben")
 
     def test_speichern_ueberbrueckt_neustart(
-        self, page: Any, goto: Any, login: Any, admin: Any, schalter_an: None, tmp_path: Path
+        self, page: Any, goto: Any, login: Any, admin: Any, tmp_path: Path
     ) -> None:
         """Vorfall 07.10.2026 (#854): Position während eines Neustarts gesetzt (502) – wird automatisch nachgeholt."""
         meeting = _sitzung(admin, tmp_path)
@@ -502,7 +520,6 @@ class TestVorbereitungNeu:
         login: Any,
         admin: Any,
         problems: BrowserProblems,
-        schalter_an: None,
         tmp_path: Path,
     ) -> None:
         """Safari vor 26.2 kennt Map-Upsert und Math.sumPrecise nicht: Die Vorbereitung lädt den Legacy-Build."""
@@ -533,7 +550,6 @@ class TestVorbereitungNeu:
         login: Any,
         admin: Any,
         problems: BrowserProblems,
-        schalter_an: None,
         tmp_path: Path,
     ) -> None:
         """Lässt sich pdf.js nicht laden, zeigt der PDF-Betrachter des Browsers die Unterlage im selben Bereich."""
@@ -563,7 +579,6 @@ class TestVorbereitungNeu:
         problems: BrowserProblems,
         axe: Any,
         screenshot: Any,
-        schalter_an: None,
         tmp_path: Path,
     ) -> None:
         """
@@ -593,7 +608,9 @@ class TestVorbereitungNeu:
         page.get_by_role("tab", name="Rede").click()
         text = page.locator("#feld-rede .vb-rede-text")
         letzter = text.locator("p", has_text="Absatz 30:")
-        expect(letzter).to_be_attached(timeout=10000)
+        # Sichtbar, nicht nur vorhanden: Der Editor ist schon vor dem Klick gefüllt, der Reiter erscheint erst kurz danach.
+        # Bis dahin misst das Feld 0 Pixel
+        expect(letzter).to_be_visible(timeout=10000)
         # Keine Seitenlücken des Dokumenteditors und keine Mindesthöhe am Feld: Es ist kleiner als sein Inhalt und scrollt
         assert text.evaluate("(el) => el.style.minHeight") == ""
         expect(text.locator(".page-gap")).to_have_count(0)

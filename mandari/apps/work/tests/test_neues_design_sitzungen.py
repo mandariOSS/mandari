@@ -1,30 +1,22 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Sitzungen, Fraktionssitzungen und Recherche-Reste im neuen Erscheinungsbild (Issue #951, Teilpaket 2).
+Sitzungen, Fraktionssitzungen und Recherche-Reste (Issue #951, Teilpaket 2): Meine Sitzungen, Kalender, Ladungen der
+Verwaltung, Sitzungsdetail, Fraktionssitzungen, Änderungshistorie, Nichtöffentliche Unterlage einlesen und übernehmen,
+Beschlüsse (mit Detailseite) und Dokumente der Recherche. Geprüft wird:
 
-Zehn Seiten bekommen hinter dem Schalter ``Organization.work_new_design`` eine eigene Vorlage: Meine Sitzungen,
-Kalender, Ladungen der Verwaltung, Sitzungsdetail, Fraktionssitzungen, Änderungshistorie, Nichtöffentliche Unterlage
-einlesen und übernehmen, Beschlüsse (mit neuer Detailseite) und Dokumente der Recherche. Geprüft wird:
-
-- Gleichstand: Beide Vorlagen werden mit denselben Daten gerendert; jede Aktion der bisherigen Seite (Links,
-  Formulare mit Methode, Ziel und Feldern, htmx, Adressen für Skripte) steht auch auf der neuen – für jede Rolle.
-  Ausnahmen stehen mit Begründung bei der Seite.
-- Rechte: Jede Rolle bekommt mit und ohne Schalter dieselbe Antwort (Status), die Views bleiben unverändert.
-- Schalter: aus → bisherige Vorlage, an → neue, ``?ansicht=bisher`` → bisherige.
+- Rechte: welche Rolle welche Seite sieht.
 - Bausteine statt Handarbeit: Kopfband, keine Kästen, keine Farbchips; der Kalender ohne Inline-Skript und -CSS.
 """
 
 from __future__ import annotations
 
 import io
-import re
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from html.parser import HTMLParser
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
-from urllib.parse import parse_qsl, urlencode
+from urllib.parse import urlencode
 
 import pytest
 from django.conf import settings
@@ -48,7 +40,6 @@ from apps.work.faction.models import FactionAuditLog, FactionMeeting
 from apps.work.meetings.models import MeetingPreparation
 from apps.work.motions.models import Motion
 from apps.work.motions.ris_submission import connect_with_token
-from apps.work.wege import ziel_erlaubt
 from insight_core.models import (
     OParlAgendaItem,
     OParlBody,
@@ -70,95 +61,11 @@ VORLAGEN = Path(settings.BASE_DIR) / "templates"
 # Was eine Seite anbietet
 # ---------------------------------------------------------------------------
 
-#: Eine Aktion: Methode (GET, POST, … oder SKRIPT), Adresse und Felder
-Aktion = tuple[str, str, tuple[str, ...]]
-_HX = ("get", "post", "put", "patch", "delete")
-#: Felder mit festem Wert: der Wert gehört zur Aktion („action=confirm“ ist etwas anderes als „action=decline“)
-_FESTE_WERTE = {"hidden", "submit", "button"}
-#: Felder, deren Wert jede Seite neu setzt: zählt nur, dass es sie gibt (Idempotenzschlüssel der Befehle, #1588)
-_WECHSELNDE_WERTE = {"idempotency_key"}
-_SKRIPT_ADRESSE = re.compile(r"""["'](/work/[^"'\s]+)["']""")
-
-
-def _intern(adresse: str) -> bool:
-    """Adresse dieser Anwendung (auch nur Anfrageparameter wie ``?page=2``), keine Dateien aus static/media."""
-    return adresse.startswith("?") or (
-        adresse.startswith("/") and not adresse.startswith(("//", "/static/", "/media/"))
-    )
-
-
-def _norm(adresse: str) -> str:
-    """Anfrageparameter sortiert und ohne leere Schlüssel: ``?view=all&time=x`` = ``?time=x&view=all``."""
-    pfad, _, anfrage = adresse.partition("?")
-    if not anfrage:
-        return adresse
-    teile = sorted((k, v) for k, v in parse_qsl(anfrage, keep_blank_values=True) if k)
-    return f"{pfad}?{urlencode(teile)}"
-
-
-class _Aktionen(HTMLParser):
-    """
-    Aktionen im Inhalt einer Seite (``<main>``; Kopf und Seitenleiste des Rahmens zählen nicht): Links (GET),
-    Formulare mit Methode, Ziel und Feldern (feste Werte mit Wert, Eingaben nur mit Namen), htmx-Aufrufe und Adressen
-    für Skripte (``data-*``, Adressen in Skripten).
-    """
-
-    def __init__(self) -> None:
-        super().__init__(convert_charrefs=True)
-        self.links: set[Aktion] = set()
-        self.formulare: list[tuple[str, str, frozenset[str]]] = []
-        self._formular: tuple[str, str] | None = None
-        self._felder: set[str] = set()
-        self._im_skript = False
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        a = {name: wert or "" for name, wert in attrs}
-        if tag == "a" and _intern(a.get("href", "")):
-            self.links.add(("GET", _norm(a["href"]), ()))
-        for verb in _HX:
-            if a.get(f"hx-{verb}") and tag != "form" and _intern(a[f"hx-{verb}"]):
-                self.links.add((verb.upper(), _norm(a[f"hx-{verb}"]), ()))
-        for name, wert in a.items():
-            if name.startswith("data-") and wert.startswith("/") and _intern(wert):
-                self.links.add(("SKRIPT", wert, ()))
-        if tag == "form":
-            self._formular = (a.get("method", "get").upper(), _norm(a.get("action", "")))
-            self._felder = set()
-        elif self._formular and tag in ("input", "select", "textarea", "button") and a.get("name"):
-            typ = a.get("type", "submit" if tag == "button" else "text").lower()
-            if a["name"] != "csrfmiddlewaretoken":
-                fest = tag in ("input", "button") and typ in _FESTE_WERTE and a["name"] not in _WECHSELNDE_WERTE
-                self._felder.add(f"{a['name']}={a.get('value', '')}" if fest else a["name"])
-        self._im_skript = tag == "script"
-
-    def handle_endtag(self, tag: str) -> None:
-        if tag == "form" and self._formular:
-            self.formulare.append((*self._formular, frozenset(self._felder)))
-            self._formular = None
-        if tag == "script":
-            self._im_skript = False
-
-    def handle_data(self, data: str) -> None:
-        if self._im_skript:
-            self.links.update(("SKRIPT", adresse, ()) for adresse in _SKRIPT_ADRESSE.findall(data))
-
 
 def _inhalt(html: str) -> str:
-    """
-    Nur der Inhalt der Seite: ``<main …>…</main>`` in beiden Rahmen, im bisherigen ohne seine Kopfzeile
-    (work/base_work_alt_kopf.html mit Glocke und Personenmenü steht dort im ``<main>``, ab „Page Header“ die Seite).
-    """
+    """Nur der Inhalt der Seite: ``<main …>…</main>``."""
     anfang = html.index("<main")
-    ende = html.index("</main>", anfang)
-    seite = html.find("<!-- Page Header -->", anfang, ende)
-    return html[seite if seite >= 0 else anfang : ende]
-
-
-def _aktionen(html: str) -> _Aktionen:
-    leser = _Aktionen()
-    leser.feed(_inhalt(html))
-    leser.close()
-    return leser
+    return html[anfang : html.index("</main>", anfang)]
 
 
 class _Skripte(HTMLParser):
@@ -178,44 +85,6 @@ def _inline_skripte(vorlage: str) -> int:
     leser.feed(vorlage)
     leser.close()
     return leser.inline
-
-
-def _fehlt(alt: str, neu: str, ausnahmen: set[Aktion], mitglied: Any = None) -> list[str]:
-    """
-    Was die bisherige Seite anbietet und die neue nicht: Links und Formulare (die neue darf Felder ergänzen). Wege,
-    deren Ziel-View ``mitglied`` abweist, zeigt die neue Seite nicht mehr (Knöpfe ohne Recht ausblenden, #951).
-    """
-    anfrage = SimpleNamespace(membership=mitglied, organization=getattr(mitglied, "organization", None))
-    bisher, jetzt = _aktionen(alt), _aktionen(neu)
-    fehlt = [f"Link {a}" for a in sorted(bisher.links - jetzt.links - ausnahmen) if ziel_erlaubt(anfrage, a[1])]
-    for methode, ziel, felder in bisher.formulare:
-        if (methode, ziel, ()) in ausnahmen or not ziel_erlaubt(anfrage, ziel):
-            continue
-        if not any(m == methode and z == ziel and felder <= f for m, z, f in jetzt.formulare):
-            fehlt.append(f"Formular {methode} {ziel!r} {sorted(felder)}")
-    return fehlt
-
-
-def test_vergleich_erkennt_formulare_felder_und_links() -> None:
-    """Der Vergleich unterscheidet feste Werte, normalisiert Anfragen und erlaubt zusätzliche Felder."""
-    alt = (
-        '<main><a href="?view=all&time=upcoming"></a><a href="/static/x.css"></a>'
-        '<form method="post" action="/work/x/r/"><button type="submit" name="action" value="confirm"></button></form>'
-        '<form method="get"><input name="q"><input type="hidden" name="view" value="my"></form>'
-        "<script>fetch('/work/x/events/')</script></main>"
-    )
-    leser = _aktionen(alt)
-    assert leser.links == {("GET", "?time=upcoming&view=all", ()), ("SKRIPT", "/work/x/events/", ())}
-    assert ("POST", "/work/x/r/", frozenset({"action=confirm"})) in leser.formulare
-    neu = (
-        '<main><a href="?time=upcoming&view=all"></a><div data-ereignisse="/work/x/events/"></div>'
-        '<form method="post" action="/work/x/r/"><button name="action" value="confirm"></button></form>'
-        '<form method="get"><input name="q"><input type="hidden" name="view" value="my">'
-        '<input type="hidden" name="time" value="x"></form></main>'
-    )
-    assert _fehlt(alt, neu, set()) == []
-    anders = neu.replace('value="confirm"', 'value="decline"')
-    assert _fehlt(alt, anders, set()) == ["Formular POST '/work/x/r/' ['action=confirm']"]
 
 
 # ---------------------------------------------------------------------------
@@ -238,10 +107,6 @@ class Welt:
     beschluss: SessionAgendaItem
     nicht_oeffentlich: SessionAgendaItem
     extra: dict[str, Any] = field(default_factory=dict)
-
-
-def _schalter(org: Organization, an: bool) -> None:
-    Organization.objects.filter(pk=org.pk).update(work_new_design=an)
 
 
 def _ris(org: Organization) -> tuple[OParlBody, dict[str, OParlOrganization], OParlMeeting]:
@@ -470,8 +335,7 @@ def _unterlage(welt: Welt, client_for: Any) -> Motion:
 @dataclass(frozen=True)
 class Seite:
     name: str
-    neu: str
-    alt: str
+    vorlage: str
     kwargs: tuple[tuple[str, str], ...] = ()
     anfrage: tuple[tuple[str, str], ...] = ()
 
@@ -481,50 +345,44 @@ class Seite:
 
 
 SEITEN = [
-    Seite("work:meetings", "work/meetings/neu/sitzungen.html", "work/meetings/list.html"),
+    Seite("work:meetings", "work/meetings/neu/sitzungen.html"),
     Seite(
         "work:meetings",
         "work/meetings/neu/sitzungen.html",
-        "work/meetings/list.html",
         anfrage=(("view", "all"), ("time", "all")),
     ),
-    Seite("work:meetings_calendar", "work/meetings/neu/kalender.html", "work/meetings/calendar.html"),
+    Seite("work:meetings_calendar", "work/meetings/neu/kalender.html"),
     Seite(
         "work:meeting_detail",
         "work/meetings/neu/sitzung.html",
-        "work/meetings/detail.html",
         kwargs=(("meeting_id", "sitzung"),),
     ),
-    Seite("work:session_invitations", "work/meetings/neu/ladungen.html", "work/meetings/session_invitations.html"),
-    Seite("work:faction", "work/faction/neu/sitzungen.html", "work/faction/list.html", anfrage=(("time", "upcoming"),)),
-    Seite("work:faction_audit", "work/faction/neu/historie.html", "work/faction/audit_list.html"),
+    Seite("work:session_invitations", "work/meetings/neu/ladungen.html"),
+    Seite("work:faction", "work/faction/neu/sitzungen.html", anfrage=(("time", "upcoming"),)),
+    Seite("work:faction_audit", "work/faction/neu/historie.html"),
     Seite(
         "work:faction_internal_import",
         "work/faction/neu/unterlage_einlesen.html",
-        "work/faction/internal_import.html",
         kwargs=(("meeting_id", "fraktionssitzung"),),
     ),
     Seite(
         "work:faction_internal_import_confirm",
         "work/faction/neu/unterlage_uebernehmen.html",
-        "work/faction/internal_import_confirm.html",
         kwargs=(("meeting_id", "fraktionssitzung"), ("motion_id", "unterlage")),
     ),
-    Seite("work:ris_decisions", "work/ris/neu/beschluesse.html", "work/ris/decisions.html"),
-    Seite("work:ris_files", "work/ris/neu/dokumente.html", "work/ris/files.html"),
+    Seite("work:ris_decisions", "work/ris/neu/beschluesse.html"),
+    Seite("work:ris_files", "work/ris/neu/dokumente.html"),
 ]
 
-#: Aktionen der bisherigen Seiten, die die neue bewusst anders anbietet (je Seite, mit Begründung)
-AUSNAHMEN: dict[str, set[Aktion]] = {
-    # Die eigenen Reiter „Meine Gremien · Alle Sitzungen“ entfallen (doppelte Reiter, die Reiter trägt der Rahmen);
-    # der Wechsel bleibt als Textlink. Nur der Reiter der gerade gezeigten Ansicht zeigte auf die Seite selbst.
-    "work:meetings": {("GET", "?time=upcoming&view=my", ())},
-    "work:meetings?view=all&time=all": {("GET", "?time=all&view=all", ())},
-    # Zeitraum als Textlinks: der gewählte ist Text mit aria-current statt eines Links auf die Seite selbst
-    "work:faction?time=upcoming": {("GET", "?time=upcoming", ())},
-    # „Zurück zur Übersicht“ entfällt: Die Übersicht ist der Leerzustand der Suche (#1823), Seitenleiste und Reiter
-    # „Suche“ führen direkt dorthin (Organisation ``fraktion-test`` aus conftest.py)
-    "work:ris_files": {("GET", "/work/fraktion-test/ris/", ())},
+
+#: Rollen, die eine Seite sehen; ohne Eintrag: Vorsitz, Leserecht und Ratsmitglied
+ROLLEN_JE_SEITE: dict[str, set[str]] = {
+    "work:faction": {"vorsitz", "leser"},
+    "work:faction_audit": {"vorsitz"},
+    "work:faction_internal_import": {"vorsitz"},
+    "work:faction_internal_import_confirm": {"vorsitz"},
+    "work:ris_decisions": {"vorsitz", "leser"},
+    "work:ris_files": {"vorsitz", "leser"},
 }
 
 
@@ -533,81 +391,24 @@ def _adresse(welt: Welt, seite: Seite) -> str:
     return reverse(seite.name, kwargs={"org_slug": welt.org.slug, **{k: v.pk for k, v in werte.items()}})
 
 
-def _abrufen(client: Any, adresse: str, anfrage: dict[str, str], org: Organization, an: bool) -> Any:
-    _schalter(org, an)
-    return client.get(adresse, anfrage)
-
-
 @pytest.mark.parametrize("seite", SEITEN, ids=[s.schluessel for s in SEITEN])
-def test_keine_funktion_der_bisherigen_seite_entfaellt(welt: Welt, client_for: Any, seite: Seite) -> None:
-    """
-    Gleichstand je Rolle (Vorsitz mit allen Rechten, Leserecht, ohne Rechte, Gast, Ratsmitglied mit Ladung): gleicher
-    Status mit und ohne Schalter, und jede Aktion der bisherigen Seite steht auch auf der neuen.
-    """
+def test_seite_je_rolle(welt: Welt, client_for: Any, seite: Seite) -> None:
+    """Wer die Seite sehen darf (Vorsitz mit allen Rechten, Leserecht, ohne Rechte, Gast, Ratsmitglied mit Ladung)."""
     if ("motion_id", "unterlage") in seite.kwargs:
         welt.extra["unterlage"] = _unterlage(welt, client_for)
     adresse = _adresse(welt, seite)
-    anfrage = dict(seite.anfrage)
-    fehlt: list[str] = []
-    gesehen = 0
+    offen = set()
     for rolle, mitglied in welt.rollen.items():
-        client = client_for(mitglied.user)
-        alt = _abrufen(client, adresse, anfrage, welt.org, an=False)
-        neu = _abrufen(client, adresse, anfrage, welt.org, an=True)
-        assert alt.status_code == neu.status_code, f"{rolle}: {alt.status_code} ≠ {neu.status_code}"
-        if alt.status_code != 200:
-            continue
-        gesehen += 1
-        assert seite.alt in [t.name for t in alt.templates], rolle
-        assert seite.neu in [t.name for t in neu.templates], rolle
-        alt_html, neu_html = alt.content.decode(), neu.content.decode()
-        assert 'data-gestaltung="neu"' in neu_html, rolle
-        ausnahmen = AUSNAHMEN.get(seite.schluessel, set())
-        fehlt.extend(f"{rolle}: {f}" for f in _fehlt(alt_html, neu_html, ausnahmen, mitglied))
-    assert gesehen, "keine Rolle sieht die Seite – der Vergleich wäre leer"
-    assert not fehlt, "\n".join(fehlt)
-
-
-def test_bestand_zeigt_was_der_vergleich_pruefen_soll(welt: Welt, client_for: Any) -> None:
-    """Die bisherigen Seiten bieten im Bestand wirklich Seitenwahl, Ampel-Filter, Rückmeldung und Vorbereiten an."""
-    _schalter(welt.org, False)
-    slug = welt.org.slug
-    vorsitz = client_for(welt.rollen["vorsitz"].user)
-
-    def aktionen(name: str, anfrage: dict[str, str] | None = None, client: Any = vorsitz, **kw: Any) -> _Aktionen:
-        antwort = client.get(reverse(name, kwargs={"org_slug": slug, **kw}), anfrage or {})
-        assert antwort.status_code == 200, name
-        return _aktionen(antwort.content.decode())
-
-    assert ("GET", "?page=2&time=upcoming", ()) in aktionen("work:faction", {"time": "upcoming"}).links
-    assert ("GET", "?page=2", ()) in aktionen("work:faction_audit").links
-    beschluesse = aktionen("work:ris_decisions").links
-    assert {("GET", "?status=open", ()), ("GET", "?overdue=1", ()), ("GET", "?page=2", ())} <= beschluesse
-    assert ("GET", "?page=2", ()) in aktionen("work:ris_files").links
-    ladung = aktionen("work:session_invitations", client=client_for(welt.rollen["rat"].user))
-    assert any("action=decline" in felder for _m, _z, felder in ladung.formulare)
-    sitzung = aktionen("work:meeting_detail", meeting_id=welt.sitzung.pk).links
-    prepare = reverse("work:meeting_prepare", kwargs={"org_slug": slug, "meeting_id": welt.sitzung.pk})
-    assert ("GET", prepare, ()) in sitzung
+        antwort = client_for(mitglied.user).get(adresse, dict(seite.anfrage))
+        if antwort.status_code == 200:
+            offen.add(rolle)
+            assert seite.vorlage in [t.name for t in antwort.templates], rolle
+    assert offen == ROLLEN_JE_SEITE.get(seite.name, {"vorsitz", "leser", "rat"}), seite.schluessel
 
 
 # ---------------------------------------------------------------------------
 # Schalter und Rückweg
 # ---------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize("seite", SEITEN, ids=[s.schluessel for s in SEITEN])
-def test_rueckweg_ansicht_bisher(welt: Welt, client_for: Any, seite: Seite) -> None:
-    """Mit eingeschaltetem Schalter öffnet ``?ansicht=bisher`` die bisherige Vorlage (Rückweg, falls etwas fehlt)."""
-    if ("motion_id", "unterlage") in seite.kwargs:
-        welt.extra["unterlage"] = _unterlage(welt, client_for)
-    _schalter(welt.org, True)
-    antwort = client_for(welt.rollen["vorsitz"].user).get(
-        _adresse(welt, seite), {**dict(seite.anfrage), "ansicht": "bisher"}
-    )
-    assert antwort.status_code == 200
-    namen = [t.name for t in antwort.templates]
-    assert seite.alt in namen and seite.neu not in namen
 
 
 # ---------------------------------------------------------------------------
@@ -616,7 +417,6 @@ def test_rueckweg_ansicht_bisher(welt: Welt, client_for: Any, seite: Seite) -> N
 
 
 def _neu(welt: Welt, client_for: Any, rolle: str, name: str, anfrage: dict[str, str] | None = None, **kw: Any) -> str:
-    _schalter(welt.org, True)
     antwort = client_for(welt.rollen[rolle].user).get(
         reverse(name, kwargs={"org_slug": welt.org.slug, **kw}), anfrage or {}
     )
@@ -837,7 +637,6 @@ def test_beschluesse_ampel_als_filter_im_satz_und_detailseite(welt: Welt, client
 
 def test_beschluss_detailseite_nur_oeffentlich_und_mit_leserecht(welt: Welt, client_for: Any) -> None:
     slug = welt.org.slug
-    _schalter(welt.org, True)
 
     def status(rolle: str, item: SessionAgendaItem) -> int:
         adresse = reverse("work:ris_decision_detail", kwargs={"org_slug": slug, "item_id": item.pk})
@@ -895,14 +694,13 @@ def test_unterlage_einlesen_mit_dateifeld_und_uebernehmen(welt: Welt, client_for
     assert reverse("work:document_editor", kwargs={"org_slug": slug, "motion_id": unterlage.pk}) in seite
 
 
-NEUE_VORLAGEN = sorted({s.neu for s in SEITEN} | {"work/ris/neu/beschluss.html"})
+NEUE_VORLAGEN = sorted({s.vorlage for s in SEITEN} | {"work/ris/neu/beschluss.html"})
 
 
 @pytest.mark.parametrize("name", NEUE_VORLAGEN)
 def test_neue_vorlagen_mit_bausteinen_statt_handarbeit(name: str) -> None:
-    """Kopfband und Gestaltung „neu“; keine Kartenkästen, keine Farbchips, keine Inline-Skripte oder -Stile."""
+    """Kopfband; keine Kartenkästen, keine Farbchips, keine Inline-Skripte oder -Stile."""
     text = (VORLAGEN / name).read_text(encoding="utf-8")
-    assert "{% block gestaltung %}neu{% endblock %}" in text
     assert "<c-rahmen.kopfband" in text
     for handarbeit in ("rounded-xl border", "rounded-full text-[10px]", "<style", "c-ui.card", "c-ui.badge"):
         assert handarbeit not in text, f"{name}: {handarbeit}"
@@ -917,20 +715,3 @@ def test_gremienfilter_nennt_gremien_ungekuerzt(welt: Welt, client_for: Any) -> 
     )
     html = _neu(welt, client_for, "vorsitz", "work:meetings", {"view": "all", "time": "all"})
     assert f"{lang}</option>" in html
-
-
-def test_bisheriger_kalender_mit_derselben_komponente(welt: Welt, client_for: Any) -> None:
-    """Schalter aus: dieselbe Kalender-Komponente wie im neuen Rahmen, ohne Inline-Skript und -Stil (#172)."""
-    _schalter(welt.org, False)
-    slug = welt.org.slug
-    antwort = client_for(welt.rollen["leser"].user).get(reverse("work:meetings_calendar", kwargs={"org_slug": slug}))
-    ereignisse = reverse("work:meetings_calendar_events", kwargs={"org_slug": slug})
-
-    assert antwort.status_code == 200
-    assert "work/meetings/calendar.html" in [t.name for t in antwort.templates]
-    html = antwort.content.decode()
-    # In der Karte: Fläche und Knöpfe im Dunkelmodus in der Kartenfarbe (static/css/sitzungs-kalender.css)
-    assert f'x-data="sitzungsKalender" data-ereignisse="{ereignisse}" class="wf sitzungs-kalender auf-karte"' in html
-    vorlage = (VORLAGEN / "work/meetings/calendar.html").read_text(encoding="utf-8")
-    assert "<style" not in vorlage and "#6366f1" not in vorlage
-    assert _inline_skripte(vorlage) == 0

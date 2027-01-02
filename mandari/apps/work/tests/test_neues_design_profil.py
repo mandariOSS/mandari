@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Mein Profil im neuen Erscheinungsbild (Issue #951, Teilpaket 4): neun Seiten unter sechs Reitern.
+Mein Profil (Issue #951, Teilpaket 4): neun Seiten unter sechs Reitern.
 
 Reiter: Profil (mit Sichtbarkeit und Kontakt) · Gremien · Benachrichtigungen (mit Abwesenheit) · Sicherheit · Anträge ·
 Daten und Aktivität. Alle Adressen bleiben; die zweite Seite eines Reiters erreicht man über die Textlinks unter den
-Reitern. Geprüft werden Gleichstand je Seite (apps.work.tests.gleichstand), die Erreichbarkeit aller neun Seiten, Schalter
-und Rückweg, Rechte (auch Gäste, die Profil und Sicherheit sehen dürfen) und die Bausteine.
+Reitern. Geprüft werden Vorlage und Reiter je Seite, die Erreichbarkeit aller neun Seiten, Rechte (auch Gäste, die
+Profil und Sicherheit sehen dürfen) und die Bausteine.
 """
 
 from __future__ import annotations
@@ -24,7 +24,6 @@ from apps.accounts.models import UserSession
 from apps.common.tests.factories import MembershipFactory, UserFactory
 from apps.tenants.models import Topic
 from apps.work.organization.models import DataExport, MemberAbsence, MemberChangeRequest
-from apps.work.tests.gleichstand import funktionen, vergleiche
 
 pytestmark = pytest.mark.django_db
 
@@ -46,13 +45,6 @@ UNTERSEITEN = {
     "profile_absence": "profile_notifications",
     "profile_activity": "profile_data",
 }
-
-
-@pytest.fixture
-def org(org: Any) -> Any:
-    org.work_new_design = True
-    org.save(update_fields=["work_new_design"])
-    return org
 
 
 @pytest.fixture
@@ -127,34 +119,26 @@ def _url(name: str, org: Any) -> str:
     return reverse(f"work:{name}", kwargs={"org_slug": org.slug})
 
 
-def _ausnahmen(org: Any, name: str) -> set[str]:
-    """
-    Die neun Reiter verlinkten jede Seite direkt; die sechs Reiter führen zur ersten Seite ihres Reiters, die zweite
-    erreicht man dort über die Textlinks (test_alle_neun_seiten_erreichbar), auf ihr selbst steht sie als Text. Die zwei Passwortfelder der Dialoge trugen
-    beide die Kennung id_password (doppelt); die neuen tragen eigene.
-    """
-    ausnahmen = {f"Link {_url(seite, org)}" for seite in UNTERSEITEN}
-    if name == "security":
-        ausnahmen.add("Kennung id_password")
-    return ausnahmen
-
-
 @pytest.mark.parametrize("name", list(SEITEN))
-def test_gleichstand(name: str, org: Any, person: Any, bestand: dict[str, Any], client_for: Any) -> None:
-    neu, antwort = vergleiche(client_for(person.user), _url(name, org), _ausnahmen(org, name))
+def test_seite_mit_reitern(name: str, org: Any, person: Any, bestand: dict[str, Any], client_for: Any) -> None:
+    antwort = client_for(person.user).get(_url(name, org))
     html = antwort.content.decode()
     assert html.count('<a href="/work/fraktion-test/profile/') >= 6  # sechs Reiter
     assert f"work/profile/neu/{SEITEN[name]}" in {t.name for t in antwort.templates}
+
+
+def _links(antwort: Any) -> set[str]:
+    return set(re.findall(r'<a [^>]*href="([^"?#]+)', antwort.content.decode()))
 
 
 def test_alle_neun_seiten_erreichbar(org: Any, person: Any, bestand: dict[str, Any], client_for: Any) -> None:
     client = client_for(person.user)
     erreichbar: set[str] = set()
     for name in SEITEN:
-        erreichbar |= funktionen(client.get(_url(name, org)).content.decode(), _url(name, org)).links
+        erreichbar |= _links(client.get(_url(name, org)))
     assert {_url(name, org) for name in SEITEN} <= erreichbar
     for unterseite, seite in UNTERSEITEN.items():
-        assert _url(unterseite, org) in funktionen(client.get(_url(seite, org)).content.decode(), "").links
+        assert _url(unterseite, org) in _links(client.get(_url(seite, org)))
 
 
 def test_inhalte(org: Any, person: Any, bestand: dict[str, Any], client_for: Any) -> None:
@@ -185,22 +169,18 @@ def test_formulare_wirken_wie_bisher(org: Any, person: Any, bestand: dict[str, A
     assert eigener.status != "pending"
 
 
-def test_schalter_rueckweg_und_rechte(
-    org: Any, person: Any, bestand: dict[str, Any], make_member: Any, client_for: Any
-) -> None:
+def test_rechte_je_rolle(org: Any, person: Any, bestand: dict[str, Any], make_member: Any, client_for: Any) -> None:
     konto = UserFactory(email="gast@example.org")  # type: ignore[no-untyped-call]
     gast: Any = MembershipFactory(user=konto, organization=org, is_guest=True)  # type: ignore[no-untyped-call]
     ohne = make_member(org, [], email="ohne@example.org")
-    for mitglied in (person, gast, ohne):
+    for mitglied, zu in (
+        (person, set()),
+        (gast, set(SEITEN) - {"profile", "security"}),
+        (ohne, set(SEITEN)),
+    ):
         client = client_for(mitglied.user)
-        for name in SEITEN:
-            neu, bisher = client.get(_url(name, org)), client.get(_url(name, org), {"ansicht": "bisher"})
-            assert neu.status_code == bisher.status_code, (name, mitglied.user.email, neu.status_code)
-    org.work_new_design = False
-    org.save(update_fields=["work_new_design"])
-    client = client_for(person.user)
-    for name in SEITEN:
-        assert 'data-gestaltung="neu"' not in client.get(_url(name, org)).content.decode(), name
+        gesperrt = {name for name in SEITEN if client.get(_url(name, org)).status_code != 200}
+        assert gesperrt == zu, mitglied.user.email
 
 
 def test_vorlagen_ohne_kaesten_pillen_und_overlays() -> None:
@@ -214,7 +194,6 @@ def test_vorlagen_ohne_kaesten_pillen_und_overlays() -> None:
     for seite in SEITEN.values():
         text = (VORLAGEN / seite).read_text(encoding="utf-8")
         assert "<c-rahmen.kopfband" in text and '{% include "work/profile/neu/_reiter.html"' in text, seite
-        assert "{% block gestaltung %}neu{% endblock %}" in text, seite
     reiter = (VORLAGEN / "_reiter.html").read_text(encoding="utf-8")
     assert reiter.count("<c-rahmen.reiter-link") == 6
     assert (VORLAGEN / "_sicherheit_dialoge.html").read_text(encoding="utf-8").count("<c-ui.alpine-modal") == 3

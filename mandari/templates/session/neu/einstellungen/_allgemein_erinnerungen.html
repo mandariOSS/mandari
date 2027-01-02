@@ -1,9 +1,9 @@
 {% load befehle %}
 {% comment %}
-Einstellungen › Allgemein: Fristen-Erinnerungen (Issues #83, #619, #944). Die drei Fristen als Liste mit Linien
+Einstellungen › Allgemein: Fristen-Erinnerungen (Issues #83, #619, #944). Die vier Fristen als Liste mit Linien
 (Ankreuzfeld und Tage vorher je Zeile), darunter die Erinnerung zur Ladung mit Anlass, Empfängerkreis und Zeitpunkten.
-Ein Formular wie bisher (session/settings/_erinnerungen.html, settings_reminders), „Speichern“ ohne Füllfarbe. Nur mit
-„Einstellungen verwalten“ eingebunden; Kontext reminder_config, rsvp_reason_choices, rsvp_audience_choices.
+Ein Formular wie bisher, „Speichern“ ohne Füllfarbe. Nur mit „Einstellungen verwalten“ eingebunden; Kontext
+reminder_config, rsvp_reason_choices, rsvp_audience_choices.
 {% endcomment %}
 <c-rahmen.abschnitt titel="Fristen-Erinnerungen" titel_id="erinnerungen-titel" data-testid="karte-erinnerungen">
     <c-rahmen.satz eng>Automatische E-Mails vor Fristablauf, verschickt vom täglichen Lauf.</c-rahmen.satz>
@@ -15,6 +15,7 @@ Ein Formular wie bisher (session/settings/_erinnerungen.html, settings_reminders
             {% include "session/neu/einstellungen/_allgemein_frist.html" with name="invitation_enabled" an=cfg.invitation_enabled tage_name="invitation_days_before" tage=cfg.invitation_days_before id="frist-ladung" label="Ladungsfrist (an Sitzungsdienst)" %}
             {% include "session/neu/einstellungen/_allgemein_frist.html" with name="paper_enabled" an=cfg.paper_enabled tage_name="paper_days_before" tage=cfg.paper_days_before id="frist-vorlage" label="Vorlagenfrist (an Sachbearbeitung)" %}
             {% include "session/neu/einstellungen/_allgemein_frist.html" with name="resolution_enabled" an=cfg.resolution_enabled tage_name="resolution_days_before" tage=cfg.resolution_days_before id="frist-beschluss" label="Wiedervorlage Beschlusskontrolle" %}
+            {% include "session/neu/einstellungen/_allgemein_frist.html" with name="application_enabled" an=cfg.application_enabled tage_name="application_days_before" tage=cfg.application_days_before id="frist-antrag" label="Antwortfrist von Anträgen und Stellungnahmen (an die Ämter)" %}
         </c-rahmen.liste>
 
         <fieldset class="mt-6" data-testid="erinnerung-ladung">
@@ -31,7 +32,7 @@ Ein Formular wie bisher (session/settings/_erinnerungen.html, settings_reminders
                 <div>
                     <c-form.beschriftung feld="erinnerung-tage">Tage vor der Sitzung</c-form.beschriftung>
                     <input type="text" name="rsvp_days" id="erinnerung-tage" value="{{ cfg.rsvp_days|join:', ' }}" inputmode="numeric" placeholder="z. B. 7, 2" aria-describedby="erinnerung-tage-hilfe"
-                           class="w-full h-9 px-3 rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell text-sm text-gray-900 dark:text-white placeholder-gray-500 focus:outline-hidden focus:ring-1 focus:ring-primary-600 focus:border-primary-600">
+                           class="w-full h-9 px-3 rounded-md border border-input bg-band-hell text-sm text-gray-900 dark:text-white placeholder-gray-500 focus:outline-hidden focus:ring-1 focus:ring-primary-600 focus:border-primary-600">
                     <c-form.hinweis id="erinnerung-tage-hilfe">Bis zu drei Zeitpunkte, durch Komma getrennt</c-form.hinweis>
                 </div>
             </div>

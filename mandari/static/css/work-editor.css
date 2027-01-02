@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
-/* Antragseditor in Work (bisheriger und neuer Editor, #856). Aus templates/work/motions/partials/_editor_styles.html
-   ausgelagert; dort stehen nur noch Ränder und Schrift des gewählten Briefkopfs. Nur auf den Editorseiten geladen:
-   Die Regeln für .work-main und .work-page-content gelten sonst für jede Seite. */
+/* Antragseditor in Work (templates/work/motions/editor_neu.html). Nur auf den Editorseiten geladen: Die Regeln für
+   .work-main und .work-page-content gelten sonst für jede Seite. Ränder und Schrift des gewählten Briefkopfs setzt
+   die Seitenansicht (frontend/satz/steuerung.ts, static/css/dokument-satz.css). */
 
 /* Constrain entire layout to viewport height so sidebar stays fixed */
 .work-main {
@@ -31,35 +31,6 @@
     overflow: hidden;
 }
 
-.editor-layout {
-    display: grid;
-    grid-template-columns: 1fr 380px;
-    grid-template-rows: minmax(0, 1fr);
-    gap: 0;
-    flex: 1;
-    min-height: 0;
-    overflow: hidden;
-}
-
-@media (max-width: 1280px) {
-    .editor-layout {
-        grid-template-columns: 1fr;
-    }
-    .editor-sidebar {
-        display: none;
-    }
-    .editor-sidebar.mobile-open {
-        display: flex;
-        position: fixed;
-        top: 0;
-        right: 0;
-        bottom: 0;
-        width: 100%;
-        max-width: 400px;
-        z-index: 50;
-    }
-}
-
 /* Touch: größere Toolbar-Tap-Targets (Buttons sonst nur ~32px) */
 @media (max-width: 767px) {
     #editor-toolbar button {
@@ -68,27 +39,7 @@
     }
 }
 
-/* Editor Panel */
-.editor-panel {
-    display: flex;
-    flex-direction: column;
-    background: white;
-    overflow: hidden;
-    min-height: 0;
-}
-
-.dark .editor-panel {
-    background: #111827;
-}
-
 /* Editor Content - TinyMCE */
-.editor-container {
-    flex: 1;
-    overflow-y: auto;
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-}
 
 #editor-container {
     flex: 1;
@@ -99,12 +50,11 @@
 }
 
 .dark #editor-container {
-    background: #111827;
+    background: var(--card);
 }
 
 /* TipTap ProseMirror editor styles — matches PDF export margins for WYSIWYG.
-   Ränder und Schrift kommen aus dem gewählten Briefkopf (Fallback: Standardwerte) und stehen deshalb in
-   templates/work/motions/partials/_editor_styles.html, damit Editor-Ansicht und PDF-Export deckungsgleich sind. */
+   Ränder und Schrift der Lesespalte setzt input.css (.ke-editor), die der Seitenansicht der gewählte Briefkopf. */
 #editor-container .tiptap {
     flex: 1;
     max-width: 210mm;
@@ -186,7 +136,7 @@
 }
 
 .dark #editor-container .tiptap hr {
-    border-top-color: #374151;
+    border-top-color: var(--border);
 }
 
 #editor-container .tiptap a {
@@ -214,18 +164,6 @@
 }
 
 /* A4 Paper styling — always active for document feel */
-.editor-paper {
-    background: #f0efed;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    padding: 32px 24px;
-    min-height: 100%;
-}
-
-.dark .editor-paper {
-    background: #0f172a;
-}
 
 .editor-page {
     background: #faf9f7;
@@ -240,7 +178,7 @@
 }
 
 .dark .editor-page {
-    background: #111827;
+    background: var(--card);
     box-shadow: 0 1px 3px rgba(0,0,0,0.4);
 }
 
@@ -284,7 +222,7 @@
     letter-spacing: 0.08em;
 }
 .dark #editor-container .tiptap div.page-break::after {
-    background: #111827;
+    background: var(--card);
     color: #94a3b8;
 }
 #editor-container .tiptap div.page-break.ProseMirror-selectednode::before {
@@ -305,23 +243,6 @@
 }
 .dark #editor-container .tiptap .search-match--active {
     background-color: rgba(234, 88, 12, 0.7);
-}
-
-/* Page gap widgets — rendered by PageBreaks TipTap extension (widget decorations) */
-#editor-container .tiptap .page-gap {
-    background: #f0efed;
-}
-
-.dark #editor-container .tiptap .page-gap {
-    background: #1e293b;
-}
-
-.dark #editor-container .tiptap .page-gap .page-gap-line {
-    border-top-color: rgba(255,255,255,0.1) !important;
-}
-
-.dark #editor-container .tiptap .page-gap .page-gap-label {
-    color: #475569 !important;
 }
 
 /* Inline Comment Marks — highlight text that has comments */
@@ -392,7 +313,7 @@
 
 .dark #editor-container .tiptap table.editor-table td,
 .dark #editor-container .tiptap table.editor-table th {
-    border-color: #4b5563;
+    border-color: var(--border-strong);
 }
 
 #editor-container .tiptap table.editor-table th {
@@ -402,7 +323,7 @@
 }
 
 .dark #editor-container .tiptap table.editor-table th {
-    background: #1f2937;
+    background: var(--popover);
 }
 
 #editor-container .tiptap table.editor-table td p,
@@ -504,8 +425,8 @@
 }
 
 .dark .slash-cmd-popup {
-    background: #1f2937;
-    border-color: #374151;
+    background: var(--popover);
+    border-color: var(--border);
     box-shadow: 0 8px 24px rgba(0,0,0,0.4);
 }
 
@@ -535,7 +456,7 @@
 
 .dark .slash-cmd-item:hover,
 .dark .slash-cmd-item--active {
-    background: #374151;
+    background: var(--accent);
 }
 
 .slash-cmd-icon {
@@ -551,8 +472,8 @@
 }
 
 .dark .slash-cmd-icon {
-    background: #111827;
-    border-color: #374151;
+    background: var(--card);
+    border-color: var(--border);
 }
 
 .slash-cmd-icon svg,
@@ -581,94 +502,6 @@
     color: #6b7280;
 }
 
-/* === Table Context Menu (toolbar section) === */
-.table-actions-dropdown {
-    position: absolute;
-    top: 100%;
-    left: 0;
-    margin-top: 4px;
-    background: white;
-    border: 1px solid #e5e7eb;
-    border-radius: 8px;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.1);
-    padding: 4px;
-    min-width: 200px;
-    z-index: 50;
-}
-
-.dark .table-actions-dropdown {
-    background: #1f2937;
-    border-color: #374151;
-}
-
-.table-actions-dropdown button {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    width: 100%;
-    padding: 6px 10px;
-    font-size: 12px;
-    border-radius: 4px;
-    color: #374151;
-    text-align: left;
-}
-
-.dark .table-actions-dropdown button {
-    color: #d1d5db;
-}
-
-.table-actions-dropdown button:hover {
-    background: #f3f4f6;
-}
-
-.dark .table-actions-dropdown button:hover {
-    background: #374151;
-}
-
-.table-actions-dropdown button.text-red-600:hover {
-    background: #fef2f2;
-}
-
-.dark .table-actions-dropdown button.text-red-600:hover {
-    background: #450a0a;
-}
-
-/* === Color Picker Dropdown === */
-.color-picker-dropdown {
-    position: absolute;
-    top: 100%;
-    left: 0;
-    margin-top: 4px;
-    background: white;
-    border: 1px solid #e5e7eb;
-    border-radius: 8px;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.1);
-    padding: 8px;
-    z-index: 50;
-}
-
-.dark .color-picker-dropdown {
-    background: #1f2937;
-    border-color: #374151;
-}
-
-.color-swatch {
-    width: 24px;
-    height: 24px;
-    border-radius: 4px;
-    border: 2px solid transparent;
-    cursor: pointer;
-    transition: transform 0.1s;
-}
-
-.color-swatch:hover {
-    transform: scale(1.15);
-}
-
-.color-swatch.active {
-    border-color: #4f46e5;
-}
-
 /* === Image Insert Modal === */
 .image-modal-backdrop {
     position: fixed;
@@ -690,7 +523,7 @@
 }
 
 .dark .image-modal {
-    background: #1f2937;
+    background: var(--popover);
 }
 
 /* Collaboration cursors */
@@ -719,22 +552,6 @@
     color: white;
 }
 
-/* Connection status indicator */
-.collab-status {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    font-size: 11px;
-}
-.collab-status-dot {
-    width: 6px; height: 6px;
-    border-radius: 50%;
-    display: inline-block;
-}
-.collab-status-dot.connected { background-color: #22c55e; }
-.collab-status-dot.connecting { background-color: #f59e0b; animation: pulse 1.5s infinite; }
-.collab-status-dot.disconnected { background-color: #ef4444; }
-@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
 
 /* Inline Comment Popup */
 .comment-popup {
@@ -765,14 +582,14 @@
 }
 
 .dark .comment-popup-btn {
-    background: #1f2937;
-    border-color: #374151;
+    background: var(--popover);
+    border-color: var(--border);
     color: #d1d5db;
     box-shadow: 0 4px 12px rgba(0,0,0,0.3);
 }
 
 .dark .comment-popup-btn:hover {
-    background: #374151;
+    background: var(--accent);
 }
 
 .comment-popup-card {
@@ -785,8 +602,8 @@
 }
 
 .dark .comment-popup-card {
-    background: #1f2937;
-    border-color: #374151;
+    background: var(--popover);
+    border-color: var(--border);
     box-shadow: 0 8px 24px rgba(0,0,0,0.4);
 }
 
@@ -812,22 +629,6 @@
 .content-readonly blockquote { border-left: 4px solid #6366f1; padding-left: 1em; margin: 1em 0; color: #4b5563; }
 .content-readonly ul, .content-readonly ol { padding-left: 1.5em; margin: 0.75em 0; }
 .content-readonly li { margin: 0.25em 0; }
-
-/* Sidebar */
-.editor-sidebar {
-    display: flex;
-    flex-direction: column;
-    background: #f9fafb;
-    border-left: 1px solid #e5e7eb;
-    overflow: hidden;
-    min-height: 0;
-    min-width: 0;
-}
-
-.editor-sidebar * {
-    overflow-wrap: break-word;
-    word-break: break-word;
-}
 
 /* History diff displayed in main editor area (Google Docs style) */
 .history-diff-viewer {
@@ -873,11 +674,6 @@
 }
 .dark .history-diff-viewer blockquote { color: #9ca3af; }
 
-.dark .editor-sidebar {
-    background: #0f172a;
-    border-color: #1e293b;
-}
-
 /* Chat Messages */
 .chat-messages {
     flex: 1;
@@ -911,8 +707,8 @@
 }
 
 .chat-message.ai .chat-avatar {
-    background: rgb(var(--primary-600)); /* Kennfarbe statt Lila-Verlauf (Issue #851) */
-    color: white;
+    background: var(--primary);
+    color: var(--primary-foreground);
 }
 
 .chat-message.user .chat-avatar {
@@ -935,8 +731,8 @@
 }
 
 .dark .chat-message.ai .chat-bubble {
-    background: #1e293b;
-    border-color: #334155;
+    background: var(--popover);
+    border-color: var(--border-strong);
 }
 
 .chat-message.user .chat-bubble {
@@ -956,8 +752,8 @@
 }
 
 .dark .quick-actions {
-    background: #111827;
-    border-color: #1e293b;
+    background: var(--card);
+    border-color: var(--border);
 }
 
 .quick-action-btn {
@@ -977,12 +773,12 @@
 }
 
 .dark .quick-action-btn {
-    background: #1e293b;
+    background: var(--popover);
     color: #d1d5db;
 }
 
 .dark .quick-action-btn:hover {
-    background: #334155;
+    background: var(--accent);
 }
 
 /* Chat Input */
@@ -993,37 +789,8 @@
 }
 
 .dark .chat-input-wrapper {
-    background: #111827;
-    border-color: #1e293b;
+    background: var(--card);
+    border-color: var(--border);
 }
 
-/* Sidebar tabs */
-.sidebar-tab {
-    flex: 1 1 auto;
-    text-align: center;
-    padding: 10px 8px;
-    font-size: 13px;
-    font-weight: 500;
-    color: #6b7280;
-    border-bottom: 2px solid transparent;
-    cursor: pointer;
-    white-space: nowrap;
-}
 
-.sidebar-tab:hover {
-    color: #374151;
-}
-
-.sidebar-tab.active {
-    color: #4f46e5;
-    border-bottom-color: #4f46e5;
-}
-
-.dark .sidebar-tab:hover {
-    color: #d1d5db;
-}
-
-.dark .sidebar-tab.active {
-    color: #818cf8;
-    border-bottom-color: #818cf8;
-}

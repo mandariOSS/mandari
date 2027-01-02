@@ -11,7 +11,7 @@ Feld), required, disabled, class (am Rahmen). Weitere Attribute (data-*, aria-*)
 {% with auto_id="id_"|add:name|add:"_"|add:value %}{% firstof id auto_id as fid %}
 <label for="{{ fid }}" class="flex items-start gap-2 text-sm cursor-pointer min-h-[24px] {{ class }}" {{ attrs }}>
     <input type="radio" name="{{ name }}" id="{{ fid }}" value="{{ value }}"{% if modell %} x-model="{{ modell }}"{% endif %}{% if checked %} checked{% endif %}{% if required %} required{% endif %}{% if disabled %} disabled{% endif %}
-        class="mt-0.5 shrink-0 w-4 h-4 border-gray-300 dark:border-gray-600 text-primary-600 focus:ring-primary-500 dark:bg-gray-700">
-    <span><span class="{% if hinweis %}font-medium text-gray-900 dark:text-white{% else %}text-gray-800 dark:text-gray-200{% endif %}">{{ label }}{{ slot }}</span>{% if hinweis %}<span class="block text-[0.8125rem] leading-snug text-gray-600 dark:text-gray-400">{{ hinweis }}</span>{% endif %}</span>
+        class="mt-0.5 shrink-0 shadow-xs focus:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+    <span><span class="text-foreground{% if hinweis %} font-medium{% endif %}">{{ label }}{{ slot }}</span>{% if hinweis %}<span class="block text-sm text-muted-foreground">{{ hinweis }}</span>{% endif %}</span>
 </label>
 {% endwith %}

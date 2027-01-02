@@ -7,11 +7,10 @@ Hauptspalte: Suche q, Status (data-autosubmit) und Zeitraum time=… wie bisher,
 Punkt und Erläuterung (apps/work/faction/liste.py), ab 1600 px TOPs und Teilnahme; ohne Filter unter den kommenden die
 letzten drei vergangenen mit „Ältere Sitzungen anzeigen“. Seitenwahl c-liste.seiten. Nebenspalte (_neben.html):
 Sitzungsreihe mit Pausen und Ausfallregeln, was Work automatisch tut, Weiteres. Dialog „Neue Fraktionssitzung“ wie
-bisher (Ereignis open-create-modal). Die bisherige Seite bleibt work/faction/list.html.
+bisher (Ereignis open-create-modal).
 {% endcomment %}
 
 {% block page_title %}Interne Sitzungen{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Interne Sitzungen" dicht text="{{ kopf_satz }}" data-testid="fraktion-stand" id="fs-liste-kopf" data-echtzeit="fraktionssitzungen.{{ organization.pk }}" data-echtzeit-seite="1">
@@ -34,12 +33,12 @@ bisher (Ereignis open-create-modal). Die bisherige Seite bleibt work/faction/lis
                     <option value="">Alle</option>
                     {% for value, label in status_choices %}<option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
                 </c-form.select>
-                <noscript><c-ui.button type="submit" size="sm" variant="secondary">Anwenden</c-ui.button></noscript>
+                <noscript><c-ui.button type="submit" variant="secondary">Anwenden</c-ui.button></noscript>
             </form>
-            <nav aria-label="Zeitraum">
+            <nav aria-label="Zeitraum" class="umschalter">
                 {% for wert, name in zeitraeume %}
                 {% if selected_time == wert %}<span aria-current="page">{{ name }}</span>
-                {% else %}<a href="{% querystring time=wert page=None %}" class="wf-textlink">{{ name }}</a>{% endif %}
+                {% else %}<a href="{% querystring time=wert page=None %}">{{ name }}</a>{% endif %}
                 {% endfor %}
             </nav>
         </div>

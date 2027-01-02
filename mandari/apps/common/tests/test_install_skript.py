@@ -99,6 +99,7 @@ INSTALLER_UMGEBUNG = {
     "EMAIL_USE_TLS",
     "EMAIL_USE_SSL",
     "DEFAULT_FROM_EMAIL",
+    "AUTO_UPDATE",
 }
 
 
@@ -499,3 +500,27 @@ def test_sicherung_in_der_crontab_auch_ohne_vorhandene_crontab(tmp_path: Path) -
     assert "Tägliches Backup eingerichtet" in lauf.ausgabe
     crontab = (tmp_path / "crontab").read_text(encoding="utf-8")
     assert "./backup.sh --quiet" in crontab
+
+
+@pytest.mark.parametrize(("wahl", "eingerichtet"), [("", True), ("alle", True), ("aus", False)])
+def test_automatische_updates_ab_werk(tmp_path: Path, wahl: str, eingerichtet: bool) -> None:
+    """Issue #1949: Ohne Angabe kommen Patch-Versionen von selbst; der Eintrag in die Crontab gehört update.sh."""
+    lauf = _lauf(
+        tmp_path,
+        "--unattended",
+        umgebung={"DOMAIN": "localhost", "AUTO_UPDATE": wahl, **ADMIN},
+        dateien={"update.sh": '#!/usr/bin/env bash\necho "update.sh $*" >> "$DOCKER_LOG"\n'},
+    )
+
+    assert lauf.rc == 0, lauf.ausgabe
+    assert f"\nAUTO_UPDATE={wahl or 'patch'}\n" in (lauf.arbeit / ".env").read_text(encoding="utf-8")
+    assert ("update.sh --auto-einrichten" in lauf.aufrufe) is eingerichtet
+    assert ("Automatische Updates abgeschaltet" in lauf.ausgabe) is not eingerichtet
+
+
+def test_unbekannter_wert_fuer_automatische_updates_bricht_vorher_ab(tmp_path: Path) -> None:
+    lauf = _lauf(tmp_path, "--unattended", umgebung={"DOMAIN": "localhost", "AUTO_UPDATE": "ja", **ADMIN})
+
+    assert lauf.rc == 1
+    assert "AUTO_UPDATE=ja ist unbekannt" in lauf.ausgabe
+    assert not (lauf.arbeit / ".env").exists() and lauf.aufrufe == []

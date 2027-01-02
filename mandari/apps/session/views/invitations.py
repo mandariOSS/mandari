@@ -21,9 +21,9 @@ from django.views.generic import TemplateView
 
 from ..befehle import ausfuehren, ladung
 from ..models import SessionInvitationDispatch, SessionMeeting
-from ..permissions import SessionViewMixin
-from ..rahmen import neues_design
+from ..permissions import AM_OBJEKT, SessionViewMixin
 from ..services import invitation_service
+from .dokumentvorlagen import dokument, will_word
 
 #: Versandarten des Formulars mit ihrem Namen in den Meldungen (wie ``get_dispatch_type_display``)
 VERSANDARTEN = {
@@ -38,7 +38,7 @@ def _get_meeting(view: Any, meeting_id: Any, require_non_public_permission: bool
     qs = SessionMeeting.objects.filter(tenant=view.session_tenant).select_related("organization", "tenant")
     if require_non_public_permission:
         qs = qs.visible_to(view.session_permissions)
-    return get_object_or_404(qs, pk=meeting_id)
+    return cast(SessionMeeting, view.bezug(get_object_or_404(qs, pk=meeting_id)))
 
 
 class MeetingInvitationView(SessionViewMixin, TemplateView):
@@ -49,19 +49,16 @@ class MeetingInvitationView(SessionViewMixin, TemplateView):
     Nachtrags-Tagesordnung (dispatch_type=supplementary).
     """
 
-    template_name = "session/meetings/invitation.html"
-    permission_required = "edit_meetings"
-
-    def get_template_names(self) -> list[str]:
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
-        return ["session/neu/ladung.html"] if neues_design(self.session_tenant) else [self.template_name]
+    template_name = "session/neu/ladung.html"
+    permission_required = "sitzung.laden"
+    im_bereich = AM_OBJEKT
 
     def get_meeting(self) -> SessionMeeting:
         return _get_meeting(self, self.kwargs["meeting_id"])
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
-        context: dict[str, Any] = cast(Any, super()).get_context_data(**kwargs)
         meeting = self.get_meeting()
+        context: dict[str, Any] = cast(Any, super()).get_context_data(**kwargs)
         recipients = invitation_service.get_recipients(meeting)
 
         supplementary_count = meeting.agenda_items.filter(is_supplementary=True).count()
@@ -137,7 +134,7 @@ class MeetingInvitationView(SessionViewMixin, TemplateView):
 
 class MeetingAgendaPdfView(SessionViewMixin, TemplateView):
     """
-    Einladungs-PDF mit Tagesordnung herunterladen.
+    Einladung mit Tagesordnung herunterladen: PDF, mit ``?format=word`` als Word-Datei (Issue #1902).
 
     Ö/NÖ: Die vollständige Variante (inkl. NÖ-Teil) erhalten nur Nutzer
     mit view_non_public_meetings; alle anderen die Ö-Fassung.
@@ -147,6 +144,7 @@ class MeetingAgendaPdfView(SessionViewMixin, TemplateView):
     """
 
     permission_required = "view_meetings"
+    im_bereich = AM_OBJEKT
 
     def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
         meeting = _get_meeting(self, self.kwargs["meeting_id"])
@@ -155,17 +153,18 @@ class MeetingAgendaPdfView(SessionViewMixin, TemplateView):
             include_np
             and meeting.format != SessionMeeting.FORMAT_PRESENCE
             and bool(meeting.remote_access_encrypted)
-            and self.has_permission("edit_meetings")
+            and self.has_permission("sitzung.laden")
         )
         supplementary = request.GET.get("variante") == "nachtrag"
-        pdf_bytes = invitation_service.build_agenda_pdf(
+        word = will_word(request)
+        erzeugen = invitation_service.build_agenda_docx if word else invitation_service.build_agenda_pdf
+        daten = erzeugen(
             meeting,
             include_non_public=include_np,
             supplementary_only=supplementary,
             permissions=self.session_permissions,
             include_remote_access=include_remote_access,
         )
-        filename = "nachtrags-tagesordnung.pdf" if supplementary else "einladung-tagesordnung.pdf"
         # Vollständige Fassung mit nichtöffentlichem Teil (Issue #221) bzw. mit Zugangsweg: Abruf protokollieren
         with_np = include_np and (not meeting.is_public or meeting.agenda_items.filter(is_public=False).exists())
         if with_np or include_remote_access:
@@ -185,17 +184,16 @@ class MeetingAgendaPdfView(SessionViewMixin, TemplateView):
                 tenant=self.session_tenant,
                 user=self.session_user,
                 action="download",
-                changes={"dokument": f"Tagesordnung mit {' und '.join(parts)} (PDF)"},
+                changes={"dokument": f"Tagesordnung mit {' und '.join(parts)} ({'Word' if word else 'PDF'})"},
             )
-        response = HttpResponse(pdf_bytes, content_type="application/pdf")
-        response["Content-Disposition"] = f'attachment; filename="{filename}"'
-        return response
+        return dokument(daten, "nachtrags-tagesordnung" if supplementary else "einladung-tagesordnung", word=word)
 
 
 class MeetingIcsView(SessionViewMixin, TemplateView):
     """ICS-Kalenderdatei einer Sitzung herunterladen."""
 
     permission_required = "view_meetings"
+    im_bereich = AM_OBJEKT
 
     def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
         meeting = _get_meeting(self, self.kwargs["meeting_id"])

@@ -2,12 +2,13 @@
 {% comment %}
 Einstellungen › Allgemein: Anmeldesicherheit (Issue #944, Teil 2b). Stand der Zwei-Faktor-Pflicht als Punkt mit Text,
 darunter das Umschalten (settings_two_factor mit require_2fa=0 bzw. 1) als Knopf ohne Füllfarbe. Formular und Texte wie
-bisher (session/settings/index.html, Karte Anmeldesicherheit); nur mit „Einstellungen verwalten“ eingebunden.
+bisher; nur mit „Einstellungen verwalten“ eingebunden. Darunter die Leerlauf-Grenze für die Verwaltung (Issue #1885,
+apps/accounts/leerlauf.py) über denselben Weg.
 {% endcomment %}
 <c-rahmen.abschnitt titel="Anmeldesicherheit" titel_id="anmeldesicherheit-titel" data-testid="anmeldesicherheit">
     <c-rahmen.satz eng>Administratoren sowie Nutzer mit Rechten für Benutzer- oder Einstellungsverwaltung verwenden immer einen zweiten Faktor.</c-rahmen.satz>
     <p class="mt-3 text-sm text-gray-900 dark:text-white">
-        {% if session_tenant.require_2fa %}{% include "session/neu/_status.html" with wert="approved" text="Pflicht für alle Nutzer aktiv." %}{% else %}{% include "session/neu/_status.html" with wert="" text="Für die übrigen Nutzer freiwillig." %}{% endif %}
+        {% if session_tenant.require_2fa %}{% include "session/neu/_status.html" with wert="approved" text="Pflicht für alle Nutzer aktiv" %}{% else %}{% include "session/neu/_status.html" with wert="" text="Für die übrigen Nutzer freiwillig" %}{% endif %}
     </p>
     <c-rahmen.satz eng>Wer noch keinen zweiten Faktor hat, richtet ihn bei der nächsten Anmeldung ein.</c-rahmen.satz>
     <form method="post" action="{% url 'session:settings_two_factor' tenant_slug=tenant_slug %}" class="mt-3">
@@ -21,4 +22,14 @@ bisher (session/settings/index.html, Karte Anmeldesicherheit); nur mit „Einste
         <c-ui.button type="submit" variant="secondary" size="sm" icon="shield-check">Für alle Nutzer verpflichtend machen</c-ui.button>
         {% endif %}
     </form>
+    <form method="post" action="{% url 'session:settings_two_factor' tenant_slug=tenant_slug %}" class="mt-4 flex flex-wrap items-end gap-2" data-testid="leerlauf-verwaltung">
+        {% csrf_token %}
+        {% idempotenzschluessel %}
+        <c-form.select name="admin_idle_minutes" id="leerlauf-verwaltung" label="Verwaltung ohne Eingabe abmelden nach" dicht class="w-64">
+            {% for minuten, text in leerlauf_auswahl %}<option value="{{ minuten }}"{% if minuten == session_tenant.admin_idle_minutes %} selected{% endif %}>{{ text }}</option>
+            {% endfor %}
+        </c-form.select>
+        <c-ui.button type="submit" variant="secondary" size="sm" icon="save">Speichern</c-ui.button>
+    </form>
+    <c-rahmen.satz eng>Gilt für Administratoren und Nutzer mit Rechten für Benutzer- oder Einstellungsverwaltung. Alle anderen bleiben 30 Tage angemeldet.</c-rahmen.satz>
 </c-rahmen.abschnitt>

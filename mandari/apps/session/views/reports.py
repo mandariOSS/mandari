@@ -4,7 +4,7 @@ Statistiken und Berichte (Issue #84).
 """
 
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.http import HttpResponse
+from django.http import HttpRequest, HttpResponse
 from django.utils import timezone
 from django.views import View
 from django.views.generic import TemplateView
@@ -15,11 +15,10 @@ from apps.common.feldverschluesselung import sortiert
 from .. import audit
 from ..models import SessionOrganization
 from ..permissions import SessionViewMixin
-from ..rahmen import neues_design
 from ..services import allowance_service, report_service
 
 
-def _parse_year(request):
+def _parse_year(request: HttpRequest) -> int:
     today = timezone.localdate()
     try:
         year = int(request.GET.get("year", today.year))
@@ -42,19 +41,14 @@ def _parse_organization(view, request):
 class ReportsView(SessionViewMixin, TemplateView):
     """Berichtsseite: Anwesenheit, Sitzungen, Sitzungsgeld, Durchlaufzeiten."""
 
-    template_name = "session/reports/index.html"
+    template_name = "session/neu/berichte.html"
     permission_required = "view_meetings"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
-        return ["session/neu/berichte.html"] if neues_design(self.session_tenant) else [self.template_name]
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         tenant = self.session_tenant
         year = _parse_year(self.request)
         organization = _parse_organization(self, self.request)
-        include_np = self.has_permission("view_non_public_meetings")
 
         context.update(
             {
@@ -63,9 +57,9 @@ class ReportsView(SessionViewMixin, TemplateView):
                 "organization": organization,
                 "organizations": sortiert(SessionOrganization.objects.filter(tenant=tenant, is_active=True), "name"),
                 "attendance": report_service.attendance_stats(
-                    tenant, year, organization, include_non_public=include_np
+                    tenant, year, organization, permissions=self.session_permissions
                 ),
-                "meeting_stats": report_service.meeting_stats(tenant, year, include_non_public=include_np),
+                "meeting_stats": report_service.meeting_stats(tenant, year, permissions=self.session_permissions),
                 "paper_throughput": report_service.paper_throughput(tenant, year),
                 "can_view_allowances": self.has_permission("manage_allowances"),
             }
@@ -87,7 +81,6 @@ class ReportCsvExportView(SessionViewMixin, View):
         tenant = self.session_tenant
         year = _parse_year(request)
         export_type = request.GET.get("type", "attendance")
-        include_np = self.has_permission("view_non_public_meetings")
 
         response = HttpResponse(content_type="text/csv; charset=utf-8")
         response.write("﻿")  # BOM für Excel
@@ -111,7 +104,9 @@ class ReportCsvExportView(SessionViewMixin, View):
             organization = _parse_organization(self, request)
             response["Content-Disposition"] = f'attachment; filename="anwesenheit-{year}.csv"'
             writer.writerow(["Person", "Eingeladen", "Anwesend", "Entschuldigt", "Abwesend", "Quote %"])
-            for row in report_service.attendance_stats(tenant, year, organization, include_non_public=include_np):
+            for row in report_service.attendance_stats(
+                tenant, year, organization, permissions=self.session_permissions
+            ):
                 writer.writerow(
                     [row["name"], row["invited"], row["present"], row["excused"], row["absent"], row["rate"]]
                 )

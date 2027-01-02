@@ -1,16 +1,17 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Reiter der Einstellungen des Sitzungsdienstes im neuen Erscheinungsbild (Issue #944, Teil 2b).
+Reiter der Einstellungen des Sitzungsdienstes (Issue #944).
 
-Bisher führte die Übersicht ``session/settings/index.html`` über elf Kacheln zu den Einstellungsseiten, jede Seite mit
-eigenen Brotkrumen zurück. Im neuen Rahmen stehen die Seiten unter sechs Reitern (wie Work, Issue #951: höchstens
-sechs); ein Reiter mit mehreren Seiten zeigt sie als Unterpunkte:
+Die Einstellungsseiten stehen unter sechs Reitern (wie Work, Issue #951: höchstens sechs); ein Reiter mit mehreren
+Seiten zeigt sie als Unterpunkte:
 
 - **Allgemein**: Übersicht mit Mandant und Kontakt, Anmeldesicherheit, Erinnerungen, Bürgerportal und OParl-Schnittstelle
-- **Benutzer und Rechte**: Benutzer (mit Einladen), Rollen und Rechte, Vertretungen, Vier-Augen-Prinzip
+- **Benutzer und Rechte**: Benutzer (mit Einladen), Mandatskonten (Issue #1899), Mandatsrechte (Issue #761), Rollen und
+  Rechte, Vertretungen, Vier-Augen-Prinzip
 - **Sitzungen**: Sitzungsformate und Landesprofil (mit Ortsrecht je Körperschaft), Körperschaften, Wahlperioden,
   Textbausteine und Standard-TOPs
-- **Vorlagen**: Vorlagenarten, Hausvorlagen (Issue #150), Nummernkreise, Mitzeichnung und Ämter
+- **Vorlagen**: Vorlagenarten, Hausvorlagen (Issue #150), Nummernkreise, Mitzeichnung und Ämter,
+  Antwortfristen für Anträge (Issue #1769)
 - **Datenschutz und Zugänge**: Datenschutz, Einreichungs-Zugänge für Fraktionen, Anbindung an einen Protokolldienst,
   Anwendungen (nur mit eingeschalteter Anmeldung über mandari, Issue #1591)
 - **Ablage und DMS**: Aktenplan mit Zuordnungsregeln, DMS-Anbindung (Zielsystem, Zeitpunkte der Übergabe, Löschfrist
@@ -32,8 +33,22 @@ from typing import Any
 
 from django.urls import NoReverseMatch, reverse
 
-SETTINGS = ("manage_settings",)
-USERS = ("manage_users",)
+SETTINGS = ("einstellung.verwalten",)
+USERS = ("konto.verwalten",)
+ROLLEN = ("konto.rollen_verwalten",)
+ABLAUF = ("ablauf.verwalten",)
+SCHNITTSTELLEN = ("einstellung.schnittstellen_verwalten",)
+#: Rechte mit einer Seite oder einem Abschnitt in den Einstellungen: eines davon öffnet die Übersicht
+ALLE: tuple[str, ...] = (
+    *SETTINGS,
+    *USERS,
+    *ROLLEN,
+    *ABLAUF,
+    *SCHNITTSTELLEN,
+    "konto.vertretungen_verwalten",
+    "koerperschaft.verwalten",
+    "einstellung.veroeffentlichung_verwalten",
+)
 
 
 @dataclass(frozen=True)
@@ -54,15 +69,17 @@ class Reiter:
 
 
 REITER: tuple[Reiter, ...] = (
-    Reiter("allgemein", "Allgemein", (Seite("uebersicht", "Übersicht", "settings", SETTINGS + USERS),)),
+    Reiter("allgemein", "Allgemein", (Seite("uebersicht", "Übersicht", "settings", ALLE),)),
     Reiter(
         "benutzer",
         "Benutzer und Rechte",
         (
-            Seite("benutzer", "Benutzer", "users", USERS),
-            Seite("rollen", "Rollen und Rechte", "settings_roles", USERS),
-            Seite("vertretungen", "Vertretungen", "settings_delegations", USERS),
-            Seite("vier_augen", "Vier-Augen-Prinzip", "settings_four_eyes", SETTINGS),
+            Seite("benutzer", "Benutzer", "users", (*USERS, *ROLLEN)),
+            Seite("mandatskonten", "Mandatskonten", "settings_mandate_accounts", USERS),
+            Seite("mandatsrechte", "Mandatsrechte", "settings_mandate_rules", SETTINGS),
+            Seite("rollen", "Rollen und Rechte", "settings_roles", ROLLEN),
+            Seite("vertretungen", "Vertretungen", "settings_delegations", ("konto.vertretungen_verwalten",)),
+            Seite("vier_augen", "Vier-Augen-Prinzip", "settings_four_eyes", ABLAUF),
         ),
     ),
     Reiter(
@@ -70,7 +87,7 @@ REITER: tuple[Reiter, ...] = (
         "Sitzungen",
         (
             Seite("formate", "Sitzungsformate", "settings_meeting_formats", SETTINGS),
-            Seite("koerperschaften", "Körperschaften", "settings_bodies", SETTINGS),
+            Seite("koerperschaften", "Körperschaften", "settings_bodies", ("koerperschaft.verwalten",)),
             Seite("wahlperioden", "Wahlperioden", "terms", SETTINGS),
             Seite("textbausteine", "Textbausteine und Standard-TOPs", "settings_textblocks", SETTINGS),
         ),
@@ -82,7 +99,13 @@ REITER: tuple[Reiter, ...] = (
             Seite("vorlagenarten", "Vorlagenarten", "settings_paper_kinds", SETTINGS),
             Seite("hausvorlagen", "Hausvorlagen", "settings_house_templates", SETTINGS),
             Seite("nummernkreise", "Nummernkreise", "settings_numbering", SETTINGS),
-            Seite("mitzeichnung", "Mitzeichnung und Ämter", "settings_cosign", SETTINGS),
+            Seite("mitzeichnung", "Mitzeichnung und Ämter", "settings_cosign", ABLAUF),
+            Seite(
+                "antwortfristen",
+                "Anträge und Anfragen",
+                "settings_response_periods",
+                (*SETTINGS, "einstellung.veroeffentlichung_verwalten"),
+            ),
         ),
     ),
     Reiter(
@@ -90,14 +113,17 @@ REITER: tuple[Reiter, ...] = (
         "Datenschutz und Zugänge",
         (
             Seite("datenschutz", "Datenschutz", "privacy_settings", SETTINGS),
-            Seite("zugaenge", "Einreichungs-Zugänge", "settings_api_tokens", SETTINGS),
-            Seite("protokolldienst", "Protokolldienst", "settings_protokolldienst", SETTINGS),
+            Seite("vertrauliches", "Vertrauliches", "privacy_confidential", SETTINGS),
+            # Alle Daten des Mandanten in einem Paket (Issue #1795)
+            Seite("gesamtexport", "Gesamtexport", "full_export", SETTINGS),
+            Seite("zugaenge", "Einreichungs-Zugänge", "settings_api_tokens", SCHNITTSTELLEN),
+            Seite("protokolldienst", "Protokolldienst", "settings_protokolldienst", SCHNITTSTELLEN),
             # Anbindung an das Finanzverfahren für Entschädigungen (Issue #593)
-            Seite("finanzverfahren", "Finanzverfahren", "settings_finanzverfahren", SETTINGS),
+            Seite("finanzverfahren", "Finanzverfahren", "settings_finanzverfahren", SCHNITTSTELLEN),
             # Single Sign-on über den Identitätsdienst der Verwaltung (Issue #95)
             Seite("anmeldedienst", "Anmeldedienst (SSO)", "settings_sso", SETTINGS),
             # Eigene Anwendungen über die Anmeldung von mandari (Issue #1591), nur bei eingeschaltetem Anbieter
-            Seite("anwendungen", "Anwendungen", "settings_applications", SETTINGS),
+            Seite("anwendungen", "Anwendungen", "settings_applications", SCHNITTSTELLEN),
         ),
     ),
     # Aktenplan mit Zuordnungsregeln und Übergabe an das DMS (Issue #154)
@@ -106,7 +132,7 @@ REITER: tuple[Reiter, ...] = (
         "Ablage und DMS",
         (
             Seite("aktenplan", "Aktenplan", "settings_aktenplan", SETTINGS),
-            Seite("dms", "DMS-Anbindung", "settings_dms", SETTINGS),
+            Seite("dms", "DMS-Anbindung", "settings_dms", SCHNITTSTELLEN),
         ),
     ),
 )
@@ -120,6 +146,7 @@ UNTERSEITEN: dict[str, str] = {
     "portal_publication_end": "uebersicht",
     "settings_paper_kind": "vorlagenarten",
     "settings_house_template": "hausvorlagen",
+    "settings_document_template": "hausvorlagen",
 }
 
 _SEITEN: dict[str, tuple[Reiter, Seite]] = {s.key: (r, s) for r in REITER for s in r.seiten}

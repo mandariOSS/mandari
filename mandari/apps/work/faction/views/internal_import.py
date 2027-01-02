@@ -10,9 +10,6 @@ Nichtöffentliche Unterlage einlesen und TOPs übernehmen (Issue #873).
 Nur vereidigte Mitglieder mit Genehmigungsrecht (``internal_documents.can_import``); alle anderen erhalten 403,
 fremde oder nicht nichtöffentliche Unterlagen 404. Einlesen und Übernehmen sind Befehle
 (:mod:`apps.work.befehle.nichtoeffentliche_unterlagen`, Issue #1590); die Views lesen nur das Formular.
-
-Im neuen Erscheinungsbild (Schalter je Organisation, Issue #951) zeigen beide Schritte eine Vorlage aus
-``work/faction/neu/``; ``?ansicht=bisher`` öffnet die bisherige (wie ``apps.work.rahmen.NeueVorlageMixin``).
 """
 
 from __future__ import annotations
@@ -34,7 +31,6 @@ from apps.tenants.models import Membership, Organization
 from apps.work.befehle import ausfuehren, formulare, nichtoeffentliche_unterlagen
 from apps.work.motions import non_public
 from apps.work.motions.models import Motion
-from apps.work.rahmen import neues_design
 
 from .. import internal_documents
 from ..models import FactionMeeting
@@ -45,13 +41,8 @@ logger = logging.getLogger(__name__)
 #: Größte Unterlage (gescannte Sitzungsunterlagen sind selten größer), wie im Befehl
 MAX_BYTES = nichtoeffentliche_unterlagen.MAX_BYTES
 
-UPLOAD_TEMPLATE = "work/faction/internal_import.html"
-CONFIRM_TEMPLATE = "work/faction/internal_import_confirm.html"
-#: Dieselben Schritte im neuen Erscheinungsbild (Issue #951)
-NEUE_VORLAGEN = {
-    UPLOAD_TEMPLATE: "work/faction/neu/unterlage_einlesen.html",
-    CONFIRM_TEMPLATE: "work/faction/neu/unterlage_uebernehmen.html",
-}
+UPLOAD_TEMPLATE = "work/faction/neu/unterlage_einlesen.html"
+CONFIRM_TEMPLATE = "work/faction/neu/unterlage_uebernehmen.html"
 
 
 class _InternalImportMixin(WorkViewMixin):
@@ -87,10 +78,8 @@ class _InternalImportMixin(WorkViewMixin):
         return None
 
     def _render(self, request: HttpRequest, template: str, context: dict[str, Any], status: int = 200) -> HttpResponse:
-        if neues_design(self._org) and request.GET.get("ansicht") != "bisher":
-            template = NEUE_VORLAGEN.get(template, template)
         base = cast(dict[str, Any], cast(Any, self).get_context_data())
-        return TemplateResponse(request, template, {**base, "active_nav": "faction", **context}, status=status)
+        return TemplateResponse(request, template, {**base, **context}, status=status)
 
     def _confirm(
         self,

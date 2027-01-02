@@ -349,8 +349,7 @@ def test_stornierung_und_genehmigung_aus_ueberholtem_stand_lassen_eine_auszahlun
     gelesen = modell.objects.get(pk=position.pk)  # genehmigt, noch nicht exportiert
     gelesen_ausstehend = modell.objects.get(pk=position.pk)
     gelesen_ausstehend.status = "pending"  # Stand einer Genehmigung, die noch „ausstehend“ gelesen hat
-    markieren = allowance_service.mark_exported if art == "sitzungsgeld" else allowance_service.mark_monthly_exported
-    markieren([modell.objects.get(pk=position.pk)], "SG-2026-0007")
+    allowance_service.mark_exported([modell.objects.get(pk=position.pk)], "SG-2026-0007")
 
     assert allowance_service.cancel_allowances([gelesen], note=allowance_service.MANUAL_CANCEL_NOTE) == 0
     genehmigen = (
@@ -359,7 +358,7 @@ def test_stornierung_und_genehmigung_aus_ueberholtem_stand_lassen_eine_auszahlun
     assert genehmigen([gelesen_ausstehend], kasse.pruefung)["approved"] == 0
 
     aktuell = modell.objects.get(pk=position.pk)
-    assert aktuell.status == "paid" and aktuell.export_reference == "SG-2026-0007"
+    assert aktuell.status == "transferred" and aktuell.export_reference == "SG-2026-0007"
 
 
 def _zweite_anfrage(monkeypatch: pytest.MonkeyPatch, **felder: Any) -> None:
@@ -555,9 +554,8 @@ def test_vorlegen_schreibt_status_und_mitzeichnungskette_zusammen_fest(monkeypat
 # =============================================================================
 
 
-@pytest.mark.parametrize("neues_design", [False, True])
-def test_beratungsfolge_nennt_nichtoeffentliche_beratung_nur_mit_sichtrecht(neues_design: bool) -> None:
-    tenant = _tenant("nord", session_new_design=neues_design)
+def test_beratungsfolge_nennt_nichtoeffentliche_beratung_nur_mit_sichtrecht() -> None:
+    tenant = _tenant("nord")
     rat = SessionOrganization.objects.create(tenant=tenant, name="Rat")
     ausschuss = SessionOrganization.objects.create(tenant=tenant, name="MARKERAUSSCHUSS", short_name="MARKERKURZ")
     vorlage = SessionPaper.objects.create(tenant=tenant, name="Spielplatz", status="approved", is_public=True)
@@ -589,7 +587,6 @@ def test_beratungsfolge_nennt_nichtoeffentliche_beratung_nur_mit_sichtrecht(neue
         reverse("session:meeting_detail", kwargs={"tenant_slug": tenant.slug, "meeting_id": ratssitzung.pk}),
     ]
 
-    farben = []
     for seite in seiten:
         ohne = client(leser).get(seite)
         mit = client(leser_noe).get(seite)
@@ -600,10 +597,6 @@ def test_beratungsfolge_nennt_nichtoeffentliche_beratung_nur_mit_sichtrecht(neue
         assert "Anhörung" not in text_ohne and "Abgelehnt" not in text_ohne
         assert "ichtöffentliche Beratung" in text_ohne
         assert "MARKER" in text_mit and "Anhörung" in text_mit and "Abgelehnt" in text_mit
-        # Bisheriger Rahmen: Die Stationsnummer trägt eine Farbe je Stand (grün, blau, grau)
-        farben += re.findall(r'font-bold\s+bg-(\w+)-100[^"]*">\s*1\s*</span>', text_ohne)
-    # Auch die Farbe verrät von der verborgenen Station nichts: weder das Ergebnis noch den angelegten TOP
-    assert farben == ([] if neues_design else ["gray"])
 
 
 def test_suche_findet_protokolltext_nur_mit_recht_fuer_niederschriften() -> None:

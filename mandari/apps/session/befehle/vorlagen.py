@@ -50,6 +50,7 @@ from ..services import (
     hausvorlage_service,
     paper_mail,
     paper_version_service,
+    vertraulichkeit,
     vorlage_ausgabe,
     vorlagen_inhalt,
     vorlagenart_service,
@@ -92,6 +93,7 @@ STATUS_NICHT_WAEHLBAR: Final = (
     "Der Status wechselt über den Freigabelauf; hier sind nur Abschluss und Rücknahme einer freigegebenen Vorlage "
     "und die Rückkehr einer zurückgezogenen in den Entwurf möglich."
 )
+RUECKNAHME_OHNE_RECHT: Final = "Eine Vorlage zurückziehen oder die Rücknahme aufheben darf nur, wer das Recht dazu hat."
 
 #: Status, die beim Bearbeiten nach der Freigabe zusätzlich zum aktuellen wählbar sind
 MANUELLE_STATUS: Final = ("withdrawn", "completed")
@@ -132,7 +134,7 @@ def erlaubte_status(paper: SessionPaper) -> set[str]:
 # =============================================================================
 
 
-@befehl(ANLEGEN, recht="create_papers")
+@befehl(ANLEGEN, recht="create_papers", im_bereich=True)
 def anlegen(kontext: Kontext) -> HandlerResult:
     """Vorlage anlegen; die Nummer vergibt der Nummernkreis (beim Speichern oder bei der Freigabe)."""
     paper = SessionPaper(tenant=kontext.tenant, created_by=kontext.session_user)
@@ -164,7 +166,7 @@ def _beratungsfolge_anlegen(kontext: Kontext, paper: SessionPaper) -> None:
             )
 
 
-@befehl(AENDERN, recht="edit_papers")
+@befehl(AENDERN, recht="edit_papers", im_bereich=True)
 def aendern(kontext: Kontext) -> HandlerResult:
     """Vorlage ändern; nur die genannten Felder ändern sich."""
     paper = _vorlage(kontext, kontext.inhalt["paper"], sperren=True)
@@ -175,7 +177,7 @@ def aendern(kontext: Kontext) -> HandlerResult:
 def _speichern(kontext: Kontext, paper: SessionPaper) -> None:
     neu = paper._state.adding
     inhalt = kontext.inhalt
-    vorher = {feld: _wert(paper, feld) for feld in (*INHALT, "status", "is_public")}
+    vorher = {feld: _wert(paper, feld) for feld in (*INHALT, "status", "is_public", "is_confidential")}
     gesperrt = not neu and paper_version_service.content_locked(paper)
     erlaubt = erlaubte_status(paper)
     hatte_nummer = bool(paper.reference)
@@ -194,6 +196,11 @@ def _speichern(kontext: Kontext, paper: SessionPaper) -> None:
     for feld in ("paper_type", "is_public", "has_financial_impact"):
         if feld in inhalt:
             setattr(paper, feld, inhalt[feld])
+    regel = vertraulichkeit.stufe_uebernehmen(paper, inhalt)
+    if regel:
+        raise CommandError.rule(regel, "is_public")
+    if paper.is_confidential and not vorher["is_confidential"] and not neu and paper.circular_resolutions.exists():
+        raise CommandError.rule(vertraulichkeit.UMLAUF, "is_confidential")
     if "paper_type" in inhalt and paper.kind is not None and paper.kind.paper_type != paper.paper_type:
         paper.kind = None  # Andere Grundart: erste aktive Art zur neuen Grundart
     for feld in ("date", "deadline"):
@@ -204,6 +211,9 @@ def _speichern(kontext: Kontext, paper: SessionPaper) -> None:
         fehler["kind"] = NICHT_GEFUNDEN
     if "body" in inhalt and not _koerperschaft(kontext, paper, hatte_nummer):
         fehler["body"] = NICHT_GEFUNDEN
+    ortschaften = _ortschaften(kontext, paper, neu)
+    if ortschaften is None:
+        fehler["local_councils"] = NICHT_GEFUNDEN
     if fehler:
         raise CommandError.invalid(ANGABEN_PRUEFEN, fehler)
 
@@ -235,6 +245,8 @@ def _speichern(kontext: Kontext, paper: SessionPaper) -> None:
     if "status" in inhalt and not neu:
         if inhalt["status"] not in erlaubt:
             raise CommandError.rule(STATUS_NICHT_WAEHLBAR, "status")
+        if paper.status != inhalt["status"] and "withdrawn" in (paper.status, inhalt["status"]):
+            kontext.verlange("vorlage.zurueckziehen", RUECKNAHME_OHNE_RECHT)
         paper.status = inhalt["status"]
         # Zurück in den Entwurf (nach der Rücknahme): Der Freigabevermerk gehört zum alten Stand – wie bei der
         # Zurückweisung im Freigabelauf; eine erneute Freigabe setzt ihn wieder
@@ -252,6 +264,10 @@ def _speichern(kontext: Kontext, paper: SessionPaper) -> None:
         with hub_events.track(kontext.tenant) as tracked:
             tracked.paper(paper)
             paper.save()
+            if ortschaften is not None and "local_councils" in inhalt:
+                paper.local_councils.set(ortschaften)
+            # Stufe „vertraulich“ (Issue #774): erster Kreis, TOPs der Vorlage ziehen mit
+            vertraulichkeit.gespeichert(paper, vorher=vorher["is_confidential"], von=kontext.session_user)
     except NumberingError as exc:
         raise CommandError.of(409, "nummernkreis", str(exc)) from None
 
@@ -305,6 +321,22 @@ def _verweis(kontext: Kontext, paper: SessionPaper, feld: str) -> bool:
     return True
 
 
+def _ortschaften(kontext: Kontext, paper: SessionPaper, neu: bool) -> list[SessionOrganization] | None:
+    """Ortsräte aus „Betrifft Ortschaft“ (Issue #761), aktiv oder unverändert; ``None``, wenn einer unbekannt ist."""
+    kennungen = {str(kennung) for kennung in kontext.inhalt.get("local_councils", ())}
+    if not kennungen:
+        return []
+    waehlbar = models.Q(is_active=True)
+    if not neu:
+        waehlbar |= models.Q(pk__in=paper.local_councils.values("pk"))
+    treffer = list(
+        SessionOrganization.objects.filter(
+            waehlbar, tenant=kontext.tenant, organization_type="local_council", pk__in=kennungen
+        )
+    )
+    return treffer if len(treffer) == len(kennungen) else None
+
+
 def _koerperschaft(kontext: Kontext, paper: SessionPaper, hatte_nummer: bool) -> bool:
     """Körperschaft aus dem Inhalt; fest ab der Nummer (409), False, wenn unbekannt."""
     kennung = kontext.inhalt["body"]
@@ -336,7 +368,7 @@ def _nummer(kontext: Kontext, paper: SessionPaper, hatte_nummer: bool) -> None:
     paper.reference = ref
 
 
-@befehl(UNTERNUMMER, recht="create_papers")
+@befehl(UNTERNUMMER, recht="create_papers", im_bereich=True)
 def unternummer(kontext: Kontext) -> HandlerResult:
     """
     Unternummer anlegen (Issue #150): Ergänzung, Neufassung, Änderungsantrag, Antwort oder Beschlussempfehlung. Die neue
@@ -361,6 +393,7 @@ def unternummer(kontext: Kontext) -> HandlerResult:
                 name=f"{labels[relation]} zu {parent.reference}: {parent.name}"[:500],
                 paper_type=ART_JE_BEZUG.get(relation, parent.paper_type),
                 is_public=parent.is_public,
+                is_confidential=parent.is_confidential,
                 main_organization=parent.main_organization,
                 # Körperschaft der Bezugsvorlage (Issue #756), auch wenn sie dort ausdrücklich gewählt ist
                 body_id=parent.body_id,
@@ -369,6 +402,9 @@ def unternummer(kontext: Kontext) -> HandlerResult:
                 created_by=kontext.session_user,
             )
             tracked.paper(child, created=True)
+            if child.is_confidential:
+                # Titel und Bezug stammen aus der vertraulichen Vorlage: derselbe Kreis (Issue #774)
+                vertraulichkeit.uebernehmen(parent, child, von=kontext.session_user)
     except NumberingError as exc:
         raise CommandError.of(409, "nummernkreis", str(exc)) from None
     return kontext.quittung(child, parent=str(parent.pk), relation_type=relation)
@@ -379,7 +415,7 @@ def unternummer(kontext: Kontext) -> HandlerResult:
 # =============================================================================
 
 
-@befehl(VORLEGEN, recht="edit_papers")
+@befehl(VORLEGEN, recht="vorlage.einreichen", im_bereich=True)
 def vorlegen(kontext: Kontext) -> HandlerResult:
     """
     Entwurf zur Freigabe vorlegen: Status „In Prüfung“ zusammen mit der Mitzeichnungskette (Issue #81), unter der
@@ -405,7 +441,7 @@ def vorlegen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(paper, status=paper.status, mitzeichnungen=stationen)
 
 
-@befehl(FREIGEBEN, recht="approve_papers")
+@befehl(FREIGEBEN, recht="approve_papers", im_bereich=True)
 def freigeben(kontext: Kontext) -> HandlerResult:
     """
     Vorlage freigeben: erst nach vollständiger Mitzeichnung (Issue #81), mit Vier-Augen-Prinzip und Vertretung
@@ -434,12 +470,12 @@ def freigeben(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(paper, status=paper.status, **_vertretung(vertreten))
 
 
-@befehl(ZURUECKWEISEN, recht="approve_papers")
+@befehl(ZURUECKWEISEN, recht="vorlage.zurueckweisen", im_bereich=True)
 def zurueckweisen(kontext: Kontext) -> HandlerResult:
     """Vorlage mit Anmerkungen zurück in den Entwurf; die erstellende Person erfährt es per E-Mail."""
     paper = _vorlage(kontext, kontext.inhalt["paper"], sperren=True)
     _status(paper, "review")
-    vertreten = _berechtigt(kontext, paper, vier_augen=False)
+    vertreten = _berechtigt(kontext, paper, vier_augen=False, recht="vorlage.zurueckweisen")
     kommentar = str(kontext.inhalt.get("comment", "")).strip()
     paper.status = "draft"
     paper.approved_by = None
@@ -469,11 +505,11 @@ def _status(paper: SessionPaper, erwartet: str) -> None:
         )
 
 
-def _berechtigt(kontext: Kontext, paper: SessionPaper, *, vier_augen: bool) -> Any:
+def _berechtigt(kontext: Kontext, paper: SessionPaper, *, vier_augen: bool, recht: str | None = None) -> Any:
     """Vier-Augen-Prinzip und Vertretung (Issue #222): vertretene Person oder ``None``; sonst 403."""
     try:
         return four_eyes_service.authorize(
-            four_eyes_service.PROCESS_PAPER, paper, kontext.session_user, four_eyes=vier_augen
+            four_eyes_service.PROCESS_PAPER, paper, kontext.session_user, four_eyes=vier_augen, recht=recht
         )
     except four_eyes_service.ApprovalError as exc:
         raise CommandError.of(403, "vier-augen-prinzip", exc.user_message) from None
@@ -488,7 +524,7 @@ def _vertretung(vertreten: Any) -> dict[str, str]:
 # =============================================================================
 
 
-@befehl(FASSUNG_SICHERN, recht="edit_papers")
+@befehl(FASSUNG_SICHERN, recht="edit_papers", im_bereich=True)
 def fassung_sichern(kontext: Kontext) -> HandlerResult:
     """„Fassung sichern“: aktuellen Stand von Hand festhalten."""
     paper = _vorlage(kontext, kontext.inhalt["paper"])
@@ -498,10 +534,11 @@ def fassung_sichern(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(version, number=version.number)
 
 
-@befehl(FASSUNG_WIEDERHERSTELLEN, recht="edit_papers")
+@befehl(FASSUNG_WIEDERHERSTELLEN, recht="edit_papers", im_bereich=True)
 def fassung_wiederherstellen(kontext: Kontext) -> HandlerResult:
     """Fassung als neue Fassung wiederherstellen (nur im Entwurf); Hinweise in der Quittung nur mit Kennungen."""
-    paper = _vorlage(kontext, kontext.inhalt["paper"])
+    # Gesperrt wie beim Ändern: Die Fassung setzt auch Amt und Gremium, geprüft wird deshalb am geltenden Stand
+    paper = _vorlage(kontext, kontext.inhalt["paper"], sperren=True)
     version = (
         SessionPaperVersion.objects.filter(paper=paper, tenant=kontext.tenant, number=kontext.inhalt["number"])
         .select_related("restored_from")
@@ -534,7 +571,7 @@ def pflicht_luecken(paper: SessionPaper) -> list[str]:
     return fehlt
 
 
-@befehl(DOKUMENT_SPEICHERN, recht="edit_papers")
+@befehl(DOKUMENT_SPEICHERN, recht="edit_papers", im_bereich=True)
 def dokument_speichern(kontext: Kontext) -> HandlerResult:
     """
     Dokument aus dem Vorlageneditor speichern: bereinigt, in der Gliederung der Art, mit abgeleiteten Textfeldern.
@@ -587,5 +624,7 @@ def inhalt_aus_formular(form: Any, felder: Iterable[str] | None = None) -> dict[
             wert = str(wert.pk)
         elif isinstance(wert, datetime.date):
             wert = wert.isoformat()
+        elif isinstance(wert, models.QuerySet):
+            wert = [str(objekt.pk) for objekt in wert]
         inhalt[name] = wert
     return inhalt

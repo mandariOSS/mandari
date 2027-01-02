@@ -45,7 +45,7 @@ from apps.work.notifications.models import Notification, NotificationPreference
 from apps.work.organization import services
 from apps.work.organization.models import MemberAbsence
 from apps.work.support.models import SupportTicket, SupportTicketMessage
-from apps.work.tasks.models import Task, TaskActivity, TaskComment, TaskShare
+from apps.work.tasks.models import Task, TaskActivity, TaskShare
 from insight_core.models import OParlAgendaItem, OParlBody, OParlMeeting, OParlPaper, OParlSource
 
 #: Verweise auf die Mitgliedschaft, die bewusst per Kaskade mit ihr entfallen (rein persönliche Daten).
@@ -194,8 +194,8 @@ def bestand(org: Any, admin: Any, mitglied: Any, kollegin: Any, ris: dict[str, A
     b["persoenliche_aufgabe"] = Task.objects.create(
         organization=org, title="Zahnarzt", created_by=mitglied, assigned_to=mitglied, visibility="private"
     )
-    b["aufgabenkommentar"] = TaskComment.objects.create(
-        task=b["zugewiesene_aufgabe"], content="Entwurf liegt vor", author=mitglied
+    b["aufgabenkommentar"] = TaskActivity.objects.create(
+        task=b["zugewiesene_aufgabe"], activity_type="comment", content="Entwurf liegt vor", actor=mitglied
     )
     b["aufgabenverlauf"] = TaskActivity.objects.create(
         task=b["zugewiesene_aufgabe"], actor=mitglied, activity_type="completed"
@@ -303,7 +303,7 @@ def test_inhalte_der_organisation_bleiben_erhalten(
         ("angelegte_aufgabe", "created_by"),
         ("geteilte_aufgabe", "created_by"),
         ("freigabe", "shared_by"),
-        ("aufgabenkommentar", "author"),
+        ("aufgabenkommentar", "actor"),
         ("aufgabenverlauf", "actor"),
         # Fraktionssitzungen
         ("sitzung", "created_by"),
@@ -405,7 +405,7 @@ def test_darstellungen_ohne_mitglied(org: Any, admin: Any, mitglied: Any, bestan
     assert _neu(b["teilnahme_vergangen"]).get_display_name() == "geht"
     assert "geht" in str(_neu(b["teilnahme_vergangen"]))
     assert FORMER_MEMBER in str(_neu(b["kommentar"]))
-    assert FORMER_MEMBER in str(_neu(b["aufgabenkommentar"]))
+    assert _neu(b["aufgabenkommentar"]).content == "Entwurf liegt vor"
     assert _neu(b["aufgabenverlauf"]).description.startswith(FORMER_MEMBER)
     assert meeting_serializers.serialize_paper_comment(_neu(b["kommentar_org"]), admin)["author"] == FORMER_MEMBER
     assert meeting_serializers.serialize_agenda_note(_neu(b["diskussion"]), admin)["author"] == FORMER_MEMBER

@@ -39,11 +39,16 @@ DOPPELZUSTELLUNG = {
     "insight.indexnow": "insight_core/tests/test_indexnow.py::test_doppelte_zustellung_meldet_dieselben_adressen",
     "insight.verortung": "insight_core/tests/test_verortung_abonnement.py::test_doppelte_zustellung_reiht_einmal_ein",
     "insight.urheber": "insight_core/tests/test_vorgang_urheber.py::test_doppelte_zustellung_ermittelt_einmal",
+    "insight.bearbeitungsstand": "insight_core/tests/test_bearbeitungsstand.py::test_doppelte_zustellung_liest_einmal_ein",
     "insight.zusammenfassung": "insight_ai/tests/test_zusammenfassung_abonnement.py::test_doppelte_zustellung_verwirft_einmal",
     "ris.session_projektor": (
         "apps/session/tests/test_ris_projektor.py::test_doppelte_zustellung_aendert_die_schatten_quelle_nicht"
     ),
     "suchindex": "insight_search/tests/test_suchindex_abonnement.py::test_wiederholung_und_veralteter_stand_schaden_nicht",
+    "work.durchlauf": "apps/work/durchlauf/tests/test_durchlauf.py::test_doppelte_zustellung_meldet_einmal",
+    "work.vorschlaege": (
+        "apps/work/faction/tests/test_ris_vorschlaege.py::test_doppelte_zustellung_schlaegt_einmal_vor"
+    ),
     "work.suche": "apps/work/tests/test_suche_eigene_inhalte.py::test_doppelte_zustellung_schreibt_einen_eintrag",
     "work.echtzeit": "apps/work/tests/test_echtzeit_luecken.py::test_doppelte_zustellung_meldet_dieselben_kommunen",
 }

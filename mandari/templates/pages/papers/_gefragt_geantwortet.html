@@ -5,7 +5,7 @@ Ab sm zwei Spalten, darunter je Paar „Gefragt“ über „Antwort der Verwaltu
 bilden oder fehlt ein Text, nur ein schlichter Hinweis auf die Dokumente. Kontext: weg (WegDesVorgangs, beantwortet).
 {% endcomment %}
 {% load insight_listen %}
-<section aria-labelledby="gefragt-titel" class="mb-12" data-testid="gefragt-geantwortet">
+<section aria-labelledby="gefragt-titel" class="abschnitt" data-testid="gefragt-geantwortet">
     <h2 id="gefragt-titel" class="abschnitt-titel">Gefragt und geantwortet</h2>
     {% with vorlage=weg.anfrage.antwort_vorlage datei=weg.anfrage.antwort_datei %}
     {% if weg.fragen %}

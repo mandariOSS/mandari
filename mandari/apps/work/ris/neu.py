@@ -1,10 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-RIS-Seiten von Work im neuen Erscheinungsbild (Issues #852, #853): zusätzlicher Kontext je Seite.
+RIS-Seiten von Work (Issues #852, #853): zusätzlicher Kontext je Seite.
 
-Die Views bleiben dieselben (Filter, Seiten, Rechte); im neuen Erscheinungsbild (Schalter je Organisation,
-``apps.work.rahmen.neues_design``) wählen sie eine Vorlage aus ``work/ris/neu/`` und ergänzen hier, was die
-Bausteine von Insight brauchen – Stand-Satz und Zeitstrahl aus dem Beratungsverlauf
+Die Views (Filter, Seiten, Rechte) ergänzen hier, was die Vorlagen unter ``work/ris/neu/`` für die Bausteine von
+Insight brauchen – Stand-Satz und Zeitstrahl aus dem Beratungsverlauf
 (``insight_core.services.paper_status``), Dokumentzeilen – und die Spalte bzw. Zeile „Für die Fraktion“
 (``apps.work.ris.fraktion``). RIS-Daten nur über die Lese-Fassade ``hub.ris.selectors``; nichts hier schreibt.
 """
@@ -38,11 +37,6 @@ def _vorbereitungsstand(organization: Any, sitzungen: Sequence[Any]) -> dict[uui
     from apps.work.dashboard.selectors import vorbereitungsstand
 
     return vorbereitungsstand(organization, _ids(sitzungen))
-
-
-def bisher_angefragt(request: Any) -> bool:
-    """``?ansicht=bisher``: die bisherige Vorlage trotz Schalter (Rückweg wie ``apps.work.rahmen.NeueVorlageMixin``)."""
-    return request is not None and request.GET.get("ansicht") == "bisher"
 
 
 def rechte(membership: Any) -> dict[str, bool]:
@@ -245,44 +239,34 @@ def _quelle(paper: Any) -> str:
 
 def vorgang(organization: Any, membership: Any, paper: Any) -> dict[str, Any]:
     """
-    Vorgang: Stand-Satz und Beratungsverlauf als Zeitstrahl (wie Insight), Dokumentzeilen, Angaben – und für die
+    Vorgang: Stand-Satz und Weg der Vorlage als Zeitstrahl (``weg``), Dokumentzeilen, Angaben – und für die
     Fraktion die Positionen je Beratung mit Begründung und Ergebnis (Übergabe-Infos), Notizen, Kommentare,
     Dokumente und der Weg in die Vorbereitung der nächsten bzw. letzten Beratung.
     """
-    from insight_core.services.paper_status import paper_status, timeline
+    from . import weg as wege
 
     erlaubt = basis(organization, membership)
-    jetzt = timezone.now()
-    verlauf = ris.consultation_history(paper)
-    status = paper_status(verlauf, jetzt)
-    zeitstrahl = timeline(verlauf, status, jetzt)
-    item_ids = [eintrag["agenda_item"].pk for eintrag in verlauf if eintrag["agenda_item"] is not None]
-    positionen: dict[uuid.UUID, fraktion.Position] = {}
+    weg = wege.weg_der_vorlage(organization, paper, membership=membership)
     notizen = kommentare = 0
     if erlaubt["darf_vorbereiten"]:
-        positionen = fraktion.positionen(organization, item_ids)
-        notizen = sum(fraktion.notizen_je_punkt(organization, item_ids).values())
+        notizen = sum(fraktion.notizen_je_punkt(organization, weg.punkte).values())
         kommentare = fraktion.kommentare_zur_vorlage(paper, membership)
-    for eintrag in zeitstrahl:
-        punkt = eintrag["agenda_item"]
-        eintrag["position"] = positionen.get(punkt.pk) if punkt is not None else None
-    bezug = status.upcoming or status.last
+    bezug = weg.status.upcoming or weg.status.last
     vorbereitung_url = ""
     if erlaubt["darf_vorbereiten"] and bezug is not None and bezug.get("meeting") is not None:
         vorbereitung_url = reverse(
             "work:meeting_prepare", kwargs={"org_slug": organization.slug, "meeting_id": bezug["meeting"].pk}
         )
-    federfuehrend = next((e for e in verlauf if e["authoritative"] and e["organization_name"]), None)
+    federfuehrend = next((e for e in weg.verlauf if e["authoritative"] and e["organization_name"]), None)
     dateien, gesperrt, rohdateien = _dateien(paper)
     orte = [o for o in (paper.locations or []) if isinstance(o, dict) and (o.get("name") or o.get("lat"))]
     return {
         **erlaubt,
-        "paper_status": status,
-        "zeitstrahl": zeitstrahl,
-        "uebergaben": [e for e in zeitstrahl if e["position"] is not None],
+        "weg": weg,
+        "stationen": [(station, wege.seite(organization, station)) for station in weg.stationen],
         "notizen": notizen,
         "kommentare": kommentare,
-        "dokumente": fraktion.dokumente_zu_vorlagen(organization, membership, [paper.pk]).get(paper.pk, []),
+        "dokumente": weg.dokumente,
         "vorbereitung_url": vorbereitung_url,
         "vorbereitung_datum": bezug["date"] if vorbereitung_url and bezug is not None else None,
         "federfuehrend": federfuehrend["organization_name"] if federfuehrend else "",
@@ -395,7 +379,7 @@ _BESCHLUSS_STAND = (
 
 def beschluesse(context: dict[str, Any]) -> dict[str, Any]:
     """
-    Beschlüsse: die vier Zählerkacheln der bisherigen Seite (offen, in Umsetzung, überfällig, erledigt) als Filter im
+    Beschlüsse: die vier Zustände (offen, in Umsetzung, überfällig, erledigt) als Filter im
     Satz des Kopfbands, mit denselben Zielen (``?status=…``, ``?overdue=1``); der gewählte trägt ``aktiv``.
     """
     stats = context.get("tracking_stats") or {}

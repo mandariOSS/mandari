@@ -3,7 +3,7 @@
 Verweise auf „Verbundene Anwendungen“ (Issue #1215).
 
 Konto- und Profilseiten in Work (Personenmenü, Seite Sicherheit), Session (Personenmenü, Blatt „Mehr“) und Insight
-(„Für Sie“, Blatt „Mehr“) verweisen nur bei eingeschaltetem Anbieter auf die Seite, in beiden Erscheinungsbildern.
+(„Für Sie“, Blatt „Mehr“) verweisen nur bei eingeschaltetem Anbieter auf die Seite.
 Die Seite selbst führt über ``next`` zurück, aber nur auf die eigene Herkunft.
 """
 
@@ -47,12 +47,9 @@ def work(org: Organization, make_member: Any, client_for: Any) -> tuple[Client, 
 
 
 class TestWork:
-    @pytest.mark.parametrize("neues_design", [False, True])
     def test_eingeschaltet_im_menue_und_auf_der_seite_sicherheit(
-        self, org: Organization, work: tuple[Client, str], neues_design: bool
+        self, org: Organization, work: tuple[Client, str]
     ) -> None:
-        org.work_new_design = neues_design
-        org.save(update_fields=["work_new_design"])
         client, url = work
         with h.eingeschaltet():
             html = _seite(client, url)
@@ -61,18 +58,15 @@ class TestWork:
         assert _verweise(html) == 2
         assert f'href="{_ziel()}?next={url}"' in html
 
-    @pytest.mark.parametrize("neues_design", [False, True])
-    def test_ausgeschaltet_kein_verweis(self, org: Organization, work: tuple[Client, str], neues_design: bool) -> None:
-        org.work_new_design = neues_design
-        org.save(update_fields=["work_new_design"])
+    def test_ausgeschaltet_kein_verweis(self, org: Organization, work: tuple[Client, str]) -> None:
         client, url = work
         html = _seite(client, url)
         assert _ziel() not in html
         assert 'data-testid="sicherheit-anwendungen"' not in html
 
 
-def _session(neues_design: bool) -> tuple[Client, str]:
-    tenant = SessionTenant.objects.create(name="Stadt Verweis", slug="verweis", session_new_design=neues_design)
+def _session() -> tuple[Client, str]:
+    tenant = SessionTenant.objects.create(name="Stadt Verweis", slug="verweis")
     SessionRole.create_default_roles(tenant)
     user = cast(Any, UserFactory)()
     session_user = SessionUser.objects.create(user=user, tenant=tenant)
@@ -87,17 +81,16 @@ def _session(neues_design: bool) -> tuple[Client, str]:
 
 
 class TestSession:
-    @pytest.mark.parametrize(("neues_design", "anzahl"), [(False, 1), (True, 2)])
-    def test_eingeschaltet_im_personenmenue(self, neues_design: bool, anzahl: int) -> None:
-        client, url = _session(neues_design)
+    @pytest.mark.parametrize(("anzahl"), [(2)])
+    def test_eingeschaltet_im_personenmenue(self, anzahl: int) -> None:
+        client, url = _session()
         with h.eingeschaltet():
             html = _seite(client, url)
         # Bisher: Benutzermenü im Kopf; neu: Personenmenü der Leiste und Blatt „Mehr“
         assert _verweise(html) == anzahl
 
-    @pytest.mark.parametrize("neues_design", [False, True])
-    def test_ausgeschaltet_kein_verweis(self, neues_design: bool) -> None:
-        client, url = _session(neues_design)
+    def test_ausgeschaltet_kein_verweis(self) -> None:
+        client, url = _session()
         assert _ziel() not in _seite(client, url)
 
 

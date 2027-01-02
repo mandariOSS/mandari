@@ -23,7 +23,6 @@ from django.views.generic import TemplateView
 
 from apps.common.mixins import WorkViewMixin
 from apps.work.motions.verwaltung_lokal import Verwaltung, verbundene_verwaltung
-from apps.work.rahmen import NeueVorlageMixin
 from hub.commands import CommandError, ausfuehren
 
 from .. import ladungen
@@ -53,18 +52,16 @@ def _or_404[T](abfrage: Callable[[], T]) -> T:
         raise
 
 
-class SessionInvitationListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class SessionInvitationListView(WorkViewMixin, TemplateView):
     """Anstehende Ladungen der Verwaltung mit Empfangsbestätigung und Rückmeldung (neues Erscheinungsbild: #951)."""
 
-    template_name = "work/meetings/session_invitations.html"
-    neue_vorlage = "work/meetings/neu/ladungen.html"
+    template_name = "work/meetings/neu/ladungen.html"
     permission_required = "meetings.view"
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         context: dict[str, Any] = cast(Any, super()).get_context_data(**kwargs)
         verwaltung = verbundene_verwaltung(cast(Any, self).organization)
         person, invitations = ladungen.portal(verwaltung, self.request.user) if verwaltung else (None, [])
-        context["active_nav"] = "meetings"
         context["person"] = person
         context["connected_tenant"] = verwaltung
         context["invitations"] = invitations

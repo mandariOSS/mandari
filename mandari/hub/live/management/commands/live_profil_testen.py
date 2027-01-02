@@ -35,7 +35,7 @@ def _bild_aus_video(pfad: Path, sekunde: float) -> Image.Image:
             if spur.time_base is not None:
                 container.seek(int(sekunde / spur.time_base), stream=spur)
             for bild in container.decode(spur):
-                ergebnis: Image.Image = bild.to_image()  # type: ignore[no-untyped-call]
+                ergebnis: Image.Image = bild.to_image()
                 return ergebnis
     except (av.FFmpegError, IndexError) as fehler:
         raise CommandError("Weder Bild noch lesbares Video") from fehler

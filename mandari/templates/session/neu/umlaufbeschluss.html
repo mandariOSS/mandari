@@ -1,16 +1,14 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Umlaufbeschluss im neuen Rahmen (Issues #41, #944): Kopfband mit Nummer, Gremium, Betreff, Stand als Punkt mit Text,
-Rückmeldefrist und Bezugsvorlage, die Auszählung als ein Satz statt fünf Zählerkacheln. Links der Beschlussvorschlag
-und die stimmberechtigte Besetzung als Liste je Person mit ihrer Stimme; im offenen Umlauf mit dem Recht zum
-Bearbeiten von Sitzungen je Zeile „Erfassen“ (Ziel circular_vote, Knopf ohne Füllfarbe). Rechts „Ergebnis feststellen“
-(Ziel circular_close; angenommen, abgelehnt, abbrechen mit Rückfrage wie bisher). Kontext wie CircularDetailView; die
-bisherige Seite bleibt session/voting/circular_detail.html.
+Umlaufbeschluss (Issues #41, #944): Kopfband mit Nummer, Gremium, Betreff, Stand als Punkt mit Text, Rückmeldefrist
+und Bezugsvorlage, die Auszählung als ein Satz statt fünf Zählerkacheln. Links der Beschlussvorschlag und die
+stimmberechtigte Besetzung als Liste je Person mit ihrer Stimme; im offenen Umlauf mit dem Recht zum Bearbeiten von
+Sitzungen je Zeile „Erfassen“ (Ziel circular_vote, Knopf ohne Füllfarbe). Rechts „Ergebnis feststellen“ (Ziel
+circular_close; angenommen, abgelehnt, abbrechen mit Rückfrage wie bisher). Kontext wie CircularDetailView.
 {% endcomment %}
 
 {% block page_title %}{{ circular.reference|default:"Umlaufbeschluss" }}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
 <c-rahmen.kopfband titel="{{ circular.title }}" dicht>
@@ -32,8 +30,8 @@ bisherige Seite bleibt session/voting/circular_detail.html.
 {% endblock %}
 
 {% block page_content %}
-<div class="grid gap-x-12 gap-y-10 {% if can_manage and circular.status == 'open' %}lg:grid-cols-[minmax(0,1fr)_22rem] min-[1600px]:grid-cols-[minmax(0,1fr)_26rem]{% endif %}">
-    <div class="min-w-0 space-y-10">
+<div class="grid gap-4 {% if can_close and circular.status == 'open' %}lg:grid-cols-[minmax(0,1fr)_22rem] min-[1600px]:grid-cols-[minmax(0,1fr)_26rem]{% endif %}">
+    <div class="min-w-0 space-y-4">
         <c-rahmen.abschnitt titel="Beschlussvorschlag" titel_id="vorschlag-titel">
             <p class="mt-2 max-w-3xl text-[0.9375rem] leading-relaxed text-gray-800 dark:text-gray-200 whitespace-pre-wrap wrap-break-word">{{ circular.resolution_text }}</p>
             {% if circular.result_note %}<p class="mt-3 max-w-3xl text-sm text-gray-700 dark:text-gray-300 wrap-break-word"><span class="font-medium">Ergebnisvermerk:</span> {{ circular.result_note }}</p>{% endif %}
@@ -51,19 +49,19 @@ bisherige Seite bleibt session/voting/circular_detail.html.
                             {% else %}ausstehend{% endif %}
                         </p>
                     </div>
-                    {% if can_manage and circular.status == 'open' %}
+                    {% if can_record and circular.status == 'open' %}
                     <form method="post" action="{% url 'session:circular_vote' tenant_slug=tenant_slug circular_id=circular.id %}" class="flex flex-wrap items-center gap-2">
                         {% csrf_token %}
                         {% idempotenzschluessel %}
                         <input type="hidden" name="person" value="{{ membership.person_id }}">
                         <label for="stimme-{{ membership.person_id }}" class="sr-only">Stimme von {{ membership.person.display_name }}</label>
                         <select id="stimme-{{ membership.person_id }}" name="vote"
-                                class="h-9 min-w-0 rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell pl-3 pr-8 text-sm text-gray-900 dark:text-white focus:border-primary-600 focus:ring-1 focus:ring-primary-600 focus:outline-hidden">
+                                class="h-9 min-w-0 rounded-md border border-input bg-band-hell pl-3 pr-8 text-sm text-gray-900 dark:text-white focus:border-primary-600 focus:ring-1 focus:ring-primary-600 focus:outline-hidden">
                             {% for value, label in vote_choices %}<option value="{{ value }}"{% if membership.vote.vote == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
                         </select>
                         <label for="eingang-{{ membership.person_id }}" class="sr-only">Eingegangen am</label>
                         <input type="date" id="eingang-{{ membership.person_id }}" name="received_at" value="{{ today|date:'Y-m-d' }}"
-                               class="h-9 w-40 rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell px-3 text-sm text-gray-900 dark:text-white focus:border-primary-600 focus:ring-1 focus:ring-primary-600 focus:outline-hidden">
+                               class="h-9 w-40 rounded-md border border-input bg-band-hell px-3 text-sm text-gray-900 dark:text-white focus:border-primary-600 focus:ring-1 focus:ring-primary-600 focus:outline-hidden">
                         <c-ui.button type="submit" variant="secondary" size="sm">Erfassen</c-ui.button>
                     </form>
                     {% endif %}
@@ -76,7 +74,7 @@ bisherige Seite bleibt session/voting/circular_detail.html.
         </c-rahmen.abschnitt>
     </div>
 
-    {% if can_manage and circular.status == 'open' %}
+    {% if can_close and circular.status == 'open' %}
     <c-rahmen.abschnitt titel="Ergebnis feststellen" titel_id="ergebnis-titel" data-testid="umlauf-ergebnis">
         <c-rahmen.satz eng>Vorschlag nach der Auszählung: {% if tally.suggestion == 'adopted' %}angenommen{% else %}abgelehnt{% endif %}.{% if not tally.quorum_met %} <span class="text-amber-800 dark:text-amber-300">Achtung: Weniger als die Hälfte der Stimmberechtigten hat geantwortet.</span>{% endif %}</c-rahmen.satz>
         <form method="post" action="{% url 'session:circular_close' tenant_slug=tenant_slug circular_id=circular.id %}" class="mt-3 space-y-3">

@@ -78,6 +78,7 @@ def _lauf(
     bewertungen: Path | None = None,
     version: str = "main",
     jetzt: dt.datetime = JETZT,
+    ausnahmen: Path | None = None,
 ) -> dict[str, Any]:
     m = _skript()
     ausgabe = tmp_path / f"{version}.cdx.json"
@@ -92,7 +93,7 @@ def _lauf(
         "--bewertungen",
         str(bewertungen or tmp_path / "fehlt.toml"),
         "--pip-audit-ausnahmen",
-        str(tmp_path / "fehlt.json"),
+        str(ausnahmen or tmp_path / "fehlt.json"),
         "--jetzt",
         jetzt.isoformat(),
     ]
@@ -147,6 +148,26 @@ bewertet_am = 2026-12-15
     assert andere["analysis"]["state"] == "in_triage"
 
 
+def test_ausnahme_von_pip_audit_mit_version_im_paketnamen_zaehlt_als_bewertung(tmp_path: Path) -> None:
+    """In pip-audit-ausnahmen.json steht „pillow 13.0.0“, im Befund ``pkg:pypi/pillow@13.0.0``."""
+    ausnahmen = tmp_path / "ausnahmen.json"
+    ausnahme = {
+        "kennung": "GHSA-dddd-eeee-ffff",
+        "aliase": ["CVE-2026-0001"],
+        "paket": "Django 6.1.0",
+        "grund": "Die betroffene Funktion rufen wir nicht auf.",
+        "bis": (JETZT.date() + dt.timedelta(days=30)).isoformat(),
+    }
+    ausnahmen.write_text(json.dumps({"ausnahmen": [ausnahme]}), encoding="utf-8")
+    vex = _lauf(
+        tmp_path,
+        [_bericht(tmp_path, _befund(), _befund(purl="pkg:pypi/andere@1.0"))],
+        ausnahmen=ausnahmen,
+    )
+    zustaende = {e["affects"][0]["ref"].split("@")[0]: e["analysis"]["state"] for e in vex["vulnerabilities"]}
+    assert zustaende == {"pkg:pypi/django": "not_affected", "pkg:pypi/andere": "in_triage"}
+
+
 def test_abgelaufene_bewertung_macht_den_befund_wieder_offen(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -185,6 +206,42 @@ def test_ohne_cvss_gilt_die_untergrenze_der_stufe_mit_begruendung(tmp_path: Path
 def test_ohne_befunde_steht_eine_leere_liste_da(tmp_path: Path) -> None:
     vex = _lauf(tmp_path, [_bericht(tmp_path)])
     assert vex["vulnerabilities"] == []
+
+
+def test_paket_der_distribution_ohne_korrektur_traegt_deren_einschaetzung_und_bleibt_offen(tmp_path: Path) -> None:
+    """Images bringen Debian-Pakete mit; ohne korrigierte Version sagt das VEX, woran es liegt."""
+    debian = "pkg:deb/debian/libtiff6@4.7.0-3?arch=amd64&distro=debian-13.8"
+    ohne = _befund("CVE-2026-0002", debian, FixedVersion="", Status="will_not_fix")
+    mit = _befund("CVE-2026-0003", debian, FixedVersion="4.7.0-4", Status="fixed")
+    dokument = _lauf(tmp_path, [_bericht(tmp_path, ohne, mit)])
+
+    analyse = {e["id"]: e["analysis"] for e in dokument["vulnerabilities"]}
+    assert analyse["CVE-2026-0002"]["state"] == "in_triage"
+    assert analyse["CVE-2026-0002"]["response"] == ["can_not_fix"]
+    assert "plant für diese Fassung keine Korrektur" in analyse["CVE-2026-0002"]["detail"]
+    assert "response" not in analyse["CVE-2026-0003"]
+
+
+def test_eigene_bewertung_geht_der_distribution_vor(tmp_path: Path) -> None:
+    debian = "pkg:deb/debian/libtiff6@4.7.0-3?arch=amd64&distro=debian-13.8"
+    bewertungen = _bewertungen(
+        tmp_path,
+        """
+[[bewertung]]
+kennung = "CVE-2026-0002"
+zustand = "not_affected"
+begruendung = "code_not_reachable"
+bewertet_am = 2026-12-01
+detail = "Das Werkzeug wird nicht aufgerufen."
+""",
+    )
+    befund = _befund("CVE-2026-0002", debian, FixedVersion="", Status="affected")
+    dokument = _lauf(tmp_path, [_bericht(tmp_path, befund)], bewertungen)
+
+    analyse = dokument["vulnerabilities"][0]["analysis"]
+    assert analyse["state"] == "not_affected"
+    assert analyse["detail"] == "Das Werkzeug wird nicht aufgerufen."
+    assert "response" not in analyse
 
 
 def test_derselbe_befund_aus_zwei_berichten_einmal(tmp_path: Path) -> None:

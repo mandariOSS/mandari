@@ -26,6 +26,10 @@ VOLATILE_HASH_FIELDS = ("modified", "created", "mandari:contentHash")
 
 CONTENT_HASH_FIELD = "mandari:contentHash"
 
+#: So viele Tage voraus liest der Kalender: 14 Monate. Kommunen legen im Herbst den ganzen Sitzungskalender des
+#: Folgejahrs an (Issue #2000); mit 210 Tagen fehlte im Dezember das zweite Halbjahr.
+DAYS_AHEAD = 430
+
 
 @dataclass
 class CrawlWindow:
@@ -116,10 +120,10 @@ class ScraperConfig:
     # Abstand je Host in Sekunden; nie unter einer Sekunde (mandari_oparl.pacing.MIN_REQUEST_INTERVAL, Issue #1025)
     rate_limit_seconds: float = 2.0
     max_concurrent: int = 1
-    # Kalender-Fenster inkrementeller Läufe: [heute-60d, heute+210d]
-    calendar_window_days: tuple[int, int] = (-60, 210)
+    # Kalender-Fenster inkrementeller Läufe: [heute-60d, heute+430d]
+    calendar_window_days: tuple[int, int] = (-60, DAYS_AHEAD)
     # Fenster für Full-Crawls (Historie)
-    full_window_days: tuple[int, int] = (-365, 210)
+    full_window_days: tuple[int, int] = (-365, DAYS_AHEAD)
     # Obergrenze für Detailseiten-Fetches je Lauf (Politeness/Pilot);
     # None = unbegrenzt
     max_detail_pages: int | None = None
@@ -138,8 +142,8 @@ class ScraperConfig:
         base_url = raw.get("base_url") or ""
         if not base_url:
             raise ValueError("sync_config['scraper']['base_url'] fehlt — ohne Basis-URL kein Crawl.")
-        window = raw.get("calendar_window_days") or (-60, 210)
-        full_window = raw.get("full_window_days") or (-365, 210)
+        window = raw.get("calendar_window_days") or (-60, DAYS_AHEAD)
+        full_window = raw.get("full_window_days") or (-365, DAYS_AHEAD)
         known = {
             "base_url",
             "body_name",

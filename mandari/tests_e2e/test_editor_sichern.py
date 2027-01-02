@@ -68,7 +68,7 @@ AUTOMATISCH_SPEICHERN_RASCH = """
     window.setInterval = (fn, ms, ...rest) => original(fn, ms === 60000 ? 500 : ms, ...rest)
 })()
 """
-GESPEICHERT_ANZEIGE = ".ke-gespeichert"
+GESPEICHERT_ANZEIGE = ".ke-titelzeile .ke-gespeichert"
 #: Schreibt alle 10 ms mit, ob der Editor ungesicherte Änderungen meldet (Millisekunden seit dem Laden). Daran hängt die
 #: Rückfrage „Website verlassen?“; ein echtes beforeunload ließe den Provider sichern und verdeckte den Befund.
 UNGESICHERT_MITSCHREIBEN = """
@@ -120,12 +120,6 @@ WEBSOCKET_OHNE_VERBINDUNG = """
     window.WebSocket = Haengend
 })()
 """
-
-
-@pytest.fixture(autouse=True)
-def neues_design(db: Any, org: Any) -> None:
-    org.work_new_design = True
-    org.save(update_fields=["work_new_design"])
 
 
 def _mitglied(make_member: Any, org: Any, email: str, permissions: list[str]) -> Any:

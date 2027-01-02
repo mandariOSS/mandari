@@ -16,21 +16,40 @@ from .api import views as api_views
 from .sso import views as sso_views
 from .views import ablage as ablage_views
 from .views import anmeldedienst as anmeldedienst_views
+from .views import antwortfristen as antwortfristen_views
 from .views import approvals as approval_views
+from .views import auszahlung as auszahlung_views
 from .views import bodies as body_views
 from .views import cockpit as cockpit_views
+from .views import dokumentvorlagen as dokumentvorlagen_views
 from .views import entschaedigung as entschaedigung_views
+from .views import entschaedigungsangaben as angaben_views
 from .views import finanzverfahren as finanzverfahren_views
+from .views import gesamtexport as gesamtexport_views
 from .views import invitation_responses as invitation_response_views
 from .views import leitstelle as leitstelle_views
+from .views import mandatskonten as mandatskonten_views
+from .views import mandatsrechte as mandatsrechte_views
+from .views import meine_entschaedigung as meine_entschaedigung_views
 from .views import protokolldienst as protokolldienst_views
+from .views import vertraulichkeit as vertraulichkeit_views
 from .views import vorlagen_einstellungen as vorlagen_einstellungen_views
 from .views import vorlageneditor as vorlageneditor_views
 
 app_name = "session"
 
 urlpatterns = [
-    # Einladung annehmen (tenant-unabhängig, token-basiert)
+    # Einladung annehmen (tenant-unabhängig, token-basiert); zum Mandatskonto (Issue #1899) mit Einrichtungshilfe
+    path(
+        "invite/mandat/hilfe/",
+        mandatskonten_views.MandateHelpView.as_view(),
+        name="mandate_help",
+    ),
+    path(
+        "invite/mandat/<str:token>/",
+        mandatskonten_views.MandateAcceptView.as_view(),
+        name="mandate_accept",
+    ),
     path(
         "invite/<str:token>/",
         views.InvitationAcceptView.as_view(),
@@ -47,6 +66,43 @@ urlpatterns = [
         "leitstelle/<slug:group_slug>/suche/",
         leitstelle_views.LeitstelleSearchView.as_view(),
         name="leitstelle_search",
+    ),
+    # Bereich der Mandatstragenden (Issue #152): eigene Entschädigung, ohne Zugang zum Sitzungsdienst. Auch „mandat“ ist
+    # als Mandanten-Slug reserviert; der Mandant heißt hier „mandant“, weil kein Zugang zu ihm nötig ist
+    path(
+        "mandat/",
+        meine_entschaedigung_views.MandateStartView.as_view(),
+        name="mandate_start",
+    ),
+    path(
+        "mandat/<slug:mandant>/entschaedigung/",
+        meine_entschaedigung_views.MandateCompensationView.as_view(),
+        name="mandate_compensation",
+    ),
+    path(
+        "mandat/<slug:mandant>/entschaedigung/mitteilung.pdf",
+        meine_entschaedigung_views.MandateStatementView.as_view(),
+        name="mandate_statement",
+    ),
+    path(
+        "mandat/<slug:mandant>/entschaedigung/bescheinigung.pdf",
+        meine_entschaedigung_views.MandateCertificateView.as_view(),
+        name="mandate_certificate",
+    ),
+    path(
+        "mandat/<slug:mandant>/entschaedigung/einreichen/",
+        angaben_views.MandateClaimView.as_view(),
+        name="mandate_claim",
+    ),
+    path(
+        "mandat/<slug:mandant>/entschaedigung/angaben/<uuid:claim_id>/zurueckziehen/",
+        angaben_views.MandateClaimWithdrawView.as_view(),
+        name="mandate_claim_withdraw",
+    ),
+    path(
+        "mandat/<slug:mandant>/entschaedigung/angaben/<uuid:claim_id>/beleg/",
+        angaben_views.MandateClaimReceiptView.as_view(),
+        name="mandate_claim_receipt",
     ),
     # Dashboard
     path(
@@ -207,6 +263,17 @@ urlpatterns = [
         "<slug:tenant_slug>/reports/export.csv",
         views.ReportCsvExportView.as_view(),
         name="reports_export_csv",
+    ),
+    # Kennzahlen zu Anträgen und Anfragen (Issue #1769)
+    path(
+        "<slug:tenant_slug>/reports/applications/",
+        views.ApplicationReportView.as_view(),
+        name="report_applications",
+    ),
+    path(
+        "<slug:tenant_slug>/reports/applications/export.csv",
+        views.ApplicationReportCsvView.as_view(),
+        name="report_applications_csv",
     ),
     # Beschlussregister und Beschlussauszüge (Issue #32)
     path(
@@ -400,10 +467,21 @@ urlpatterns = [
         views.ApplicationListView.as_view(),
         name="applications",
     ),
+    # Anträge der eigenen Ämter und Schritte im Geschäftsgang (Issue #1769)
+    path(
+        "<slug:tenant_slug>/applications/mine/",
+        views.MyApplicationsView.as_view(),
+        name="applications_mine",
+    ),
     path(
         "<slug:tenant_slug>/applications/<uuid:application_id>/",
         views.ApplicationDetailView.as_view(),
         name="application_detail",
+    ),
+    path(
+        "<slug:tenant_slug>/applications/<uuid:application_id>/workflow/<slug:action>/",
+        views.ApplicationWorkflowView.as_view(),
+        name="application_workflow",
     ),
     path(
         "<slug:tenant_slug>/applications/<uuid:application_id>/process/",
@@ -478,6 +556,12 @@ urlpatterns = [
         views.PersonDetailView.as_view(),
         name="person_detail",
     ),
+    # Zugewiesene Einsicht für Personen ohne Mandat (Issue #761)
+    path(
+        "<slug:tenant_slug>/persons/<uuid:person_id>/einsicht/",
+        mandatsrechte_views.PersonAccessView.as_view(),
+        name="person_access",
+    ),
     path(
         "<slug:tenant_slug>/persons/<uuid:person_id>/edit/",
         views.PersonUpdateView.as_view(),
@@ -516,6 +600,27 @@ urlpatterns = [
         "<slug:tenant_slug>/settings/meeting-formats/ortsrecht/<uuid:body_id>/",
         views.BodyLocalRulesView.as_view(),
         name="settings_local_rules",
+    ),
+    # Vertrauliches (Issue #774): Übersicht ohne Titel und „Wer darf das sehen?“ je Unterlage
+    path(
+        "<slug:tenant_slug>/settings/privacy/vertrauliches/",
+        vertraulichkeit_views.ConfidentialOverviewView.as_view(),
+        name="privacy_confidential",
+    ),
+    path(
+        "<slug:tenant_slug>/papers/<uuid:paper_id>/kreis/",
+        vertraulichkeit_views.ConfidentialAccessView.as_view(art="paper"),
+        name="paper_confidential",
+    ),
+    path(
+        "<slug:tenant_slug>/agenda/<uuid:item_id>/kreis/",
+        vertraulichkeit_views.ConfidentialAccessView.as_view(art="agenda_item"),
+        name="agenda_item_confidential",
+    ),
+    path(
+        "<slug:tenant_slug>/files/<uuid:file_id>/kreis/",
+        vertraulichkeit_views.ConfidentialAccessView.as_view(art="file"),
+        name="file_confidential",
     ),
     path(
         "<slug:tenant_slug>/settings/privacy/purge/",
@@ -579,6 +684,32 @@ urlpatterns = [
         finanzverfahren_views.UebergabeView.as_view(),
         name="allowance_transfer",
     ),
+    # Überweisungen der SEPA-Dateien: Kontoauszug, Bestätigung, Rückläufer (Issue #593)
+    path(
+        "<slug:tenant_slug>/allowances/transfers/",
+        auszahlung_views.UeberweisungenView.as_view(),
+        name="allowance_transfers",
+    ),
+    path(
+        "<slug:tenant_slug>/allowances/transfers/statement/",
+        auszahlung_views.KontoauszugView.as_view(),
+        name="allowance_statement",
+    ),
+    path(
+        "<slug:tenant_slug>/allowances/transfers/confirm/",
+        auszahlung_views.DateiBestaetigenView.as_view(),
+        name="allowance_transfers_confirm",
+    ),
+    path(
+        "<slug:tenant_slug>/allowances/transfers/<uuid:transfer_id>/return/",
+        auszahlung_views.RuecklaeuferView.as_view(),
+        name="allowance_transfer_return",
+    ),
+    path(
+        "<slug:tenant_slug>/allowances/transfers/<uuid:transfer_id>/reissue/",
+        auszahlung_views.ErneutAuszahlenView.as_view(),
+        name="allowance_transfer_reissue",
+    ),
     path(
         "<slug:tenant_slug>/allowances/notice/<uuid:person_id>.pdf",
         views.AllowanceNoticePdfView.as_view(),
@@ -588,6 +719,11 @@ urlpatterns = [
         "<slug:tenant_slug>/allowances/year/",
         views.AllowanceYearView.as_view(),
         name="allowance_year",
+    ),
+    path(
+        "<slug:tenant_slug>/allowances/year/<uuid:person_id>.pdf",
+        views.AllowanceCertificateView.as_view(),
+        name="allowance_certificate",
     ),
     # Entschädigung 2.0 (Issue #152): Regeln, Profil, Fraktionssitzungen, Posten von Hand
     path(
@@ -634,6 +770,27 @@ urlpatterns = [
         "<slug:tenant_slug>/allowances/faction-meetings/<uuid:faction_meeting_id>/delete/",
         entschaedigung_views.FraktionssitzungLoeschenView.as_view(),
         name="allowance_faction_meeting_delete",
+    ),
+    # Angaben der Mandatstragenden: Kilometer, Stunden und Belege (Issue #152)
+    path(
+        "<slug:tenant_slug>/allowances/claims/",
+        angaben_views.ClaimListView.as_view(),
+        name="allowance_claims",
+    ),
+    path(
+        "<slug:tenant_slug>/allowances/claims/<uuid:claim_id>/accept/",
+        angaben_views.ClaimAcceptView.as_view(),
+        name="allowance_claim_accept",
+    ),
+    path(
+        "<slug:tenant_slug>/allowances/claims/<uuid:claim_id>/reject/",
+        angaben_views.ClaimRejectView.as_view(),
+        name="allowance_claim_reject",
+    ),
+    path(
+        "<slug:tenant_slug>/allowances/claims/<uuid:claim_id>/receipt/",
+        angaben_views.ClaimReceiptView.as_view(),
+        name="allowance_claim_receipt",
     ),
     path(
         "<slug:tenant_slug>/allowances/items/add/",
@@ -774,6 +931,13 @@ urlpatterns = [
         name="settings_dms",
     ),
     # Anbindung an einen Protokolldienst (docs/PROTOKOLLDIENST.md)
+    # Gesamtexport: alle Daten des Mandanten in einem Paket (Issue #1795)
+    path("<slug:tenant_slug>/settings/gesamtexport/", gesamtexport_views.FullExportView.as_view(), name="full_export"),
+    path(
+        "<slug:tenant_slug>/settings/gesamtexport/<uuid:export_id>/",
+        gesamtexport_views.FullExportDownloadView.as_view(),
+        name="full_export_download",
+    ),
     path(
         "<slug:tenant_slug>/settings/protokolldienst/",
         protokolldienst_views.ProtokolldienstEinstellungenView.as_view(),
@@ -996,6 +1160,12 @@ urlpatterns = [
         vorlagen_einstellungen_views.PaperKindEditView.as_view(),
         name="settings_paper_kind",
     ),
+    # Antwortfristen für Anträge und Anfragen (Issue #1769)
+    path(
+        "<slug:tenant_slug>/settings/antwortfristen/",
+        antwortfristen_views.ResponsePeriodSettingsView.as_view(),
+        name="settings_response_periods",
+    ),
     path(
         "<slug:tenant_slug>/settings/hausvorlagen/",
         vorlagen_einstellungen_views.HouseTemplateListView.as_view(),
@@ -1020,6 +1190,27 @@ urlpatterns = [
         "<slug:tenant_slug>/settings/hausvorlagen/<str:template_id>/vorschau/",
         vorlagen_einstellungen_views.HouseTemplatePreviewView.as_view(),
         name="settings_house_template_preview",
+    ),
+    # Word-Vorlagen für Einladung, Niederschrift und Beschlussauszug (Issue #1902)
+    path(
+        "<slug:tenant_slug>/settings/hausvorlagen/dokumente/<slug:art>/",
+        dokumentvorlagen_views.DocumentTemplateView.as_view(),
+        name="settings_document_template",
+    ),
+    path(
+        "<slug:tenant_slug>/settings/hausvorlagen/dokumente/<slug:art>/datei/",
+        dokumentvorlagen_views.DocumentTemplateFileView.as_view(),
+        name="settings_document_template_file",
+    ),
+    path(
+        "<slug:tenant_slug>/settings/hausvorlagen/dokumente/<slug:art>/vorschau/",
+        dokumentvorlagen_views.DocumentTemplatePreviewView.as_view(),
+        name="settings_document_template_preview",
+    ),
+    path(
+        "<slug:tenant_slug>/settings/hausvorlagen/dokumente/<slug:art>/entfernen/",
+        dokumentvorlagen_views.DocumentTemplateDeleteView.as_view(),
+        name="settings_document_template_delete",
     ),
     # Textbausteine und Standard-TOPs (Issue #85)
     path(
@@ -1081,6 +1272,32 @@ urlpatterns = [
         "<slug:tenant_slug>/settings/invitations/<uuid:invitation_id>/resend/",
         views.InvitationResendView.as_view(),
         name="invitation_resend",
+    ),
+    # Mandatskonten (Issue #1899)
+    path(
+        "<slug:tenant_slug>/settings/mandatskonten/",
+        mandatskonten_views.MandateAccountsView.as_view(),
+        name="settings_mandate_accounts",
+    ),
+    path(
+        "<slug:tenant_slug>/settings/mandatskonten/<uuid:person_id>/zurueckziehen/",
+        mandatskonten_views.MandateAccountActionView.as_view(
+            befehl="session.mandate_account.withdraw", erfolg="Die Einladung ist zurückgezogen."
+        ),
+        name="settings_mandate_withdraw",
+    ),
+    path(
+        "<slug:tenant_slug>/settings/mandatskonten/<uuid:person_id>/loesen/",
+        mandatskonten_views.MandateAccountActionView.as_view(
+            befehl="session.mandate_account.unlink", erfolg="Die Verknüpfung mit dem Konto ist gelöst."
+        ),
+        name="settings_mandate_unlink",
+    ),
+    # Rechte aus dem Mandat (Issue #761)
+    path(
+        "<slug:tenant_slug>/settings/mandatsrechte/",
+        mandatsrechte_views.MandateRulesView.as_view(),
+        name="settings_mandate_rules",
     ),
     # Vier-Augen-Prinzip und Vertretungen (Issue #222)
     path(
@@ -1170,6 +1387,11 @@ urlpatterns = [
     ),
     # Anwesenheit (Issue #30)
     path(
+        "<slug:tenant_slug>/meetings/<uuid:meeting_id>/anwesenheitsliste.pdf",
+        views.AttendanceListPdfView.as_view(),
+        name="attendance_list_pdf",
+    ),
+    path(
         "<slug:tenant_slug>/meetings/<uuid:meeting_id>/attendance/generate/",
         views.AttendanceGenerateView.as_view(),
         name="attendance_generate",
@@ -1258,6 +1480,11 @@ urlpatterns = [
         "<slug:tenant_slug>/api/oparl/body/kommparl/submissions/<uuid:pk>/withdraw/",
         einreichung_views.withdraw_view,
         name="oparl_kommparl_submission_withdraw",
+    ),
+    path(
+        "<slug:tenant_slug>/api/oparl/body/kommparl/submissions/<uuid:pk>/answer/",
+        einreichung_views.answer_view,
+        name="oparl_kommparl_submission_answer",
     ),
     path(
         "<slug:tenant_slug>/api/oparl/body/kommparl/uploads/",

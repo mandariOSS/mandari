@@ -190,8 +190,8 @@ Auftragsverarbeitungsvertrag.
 
 - Der Auftraggeber (Kommune) steuert Rollen, Fristen und Veröffentlichungen selbst in der
   Anwendung.
-- Export aller Daten über dokumentierte Schnittstellen (OParl, CSV/JSON); keine
-  Anbieterbindung.
+- Gesamtexport aller Daten in einem dokumentierten Paket ([EXPORTFORMAT.md](EXPORTFORMAT.md)), jederzeit und
+  kostenlos selbst angestoßen, dazu Schnittstellen (OParl, Session-API); keine Anbieterbindung.
 
 ## 3. Löschkonzept
 
@@ -205,8 +205,15 @@ die Löschung bzw. Anonymisierung technisch und nachweisbar erfolgt.
 | Stammdaten Mandatsträger (Name, Funktion) | `SessionPerson` | Zugriff nur mit Rollenberechtigung |
 | Kontaktdaten (Telefon, Adresse) | `SessionPerson.*_encrypted` | AES-256-GCM, Mandantenschlüssel |
 | Einwilligung zur Veröffentlichung der E-Mail-Adresse (Kennzeichen, Datum, Nachweis) | `SessionPerson.contact_publish`, `contact_consent_date`, `contact_consent_evidence` | Zugriff nur mit Rollenberechtigung; Datum und Nachweis nie in OParl oder im Bürgerportal, die E-Mail-Adresse dort nur mit Kennzeichen ([SESSION_OPARL_API.md](SESSION_OPARL_API.md)) |
-| Bankdaten (Kontoinhaber, IBAN, BIC) | `SessionPerson.bank_*_encrypted` | AES-256-GCM, Zugriff nur mit `manage_allowances` |
-| Sitzungsgeld-Positionen | `SessionAllowance` | Beträge/Status, keine Bankdaten |
+| Mandatskonto: verknüpftes Konto und Einladungen dazu (Adresse, Versand, Frist, Annahme) | `SessionPerson.account`, `SessionMandateInvitation` | Zugriff nur mit `manage_users`; Adresse verschlüsselt, vom Link nur ein Prüfwert; Anonymisieren löst die Verknüpfung und löscht die Einladungen |
+| Benannter Kreis einer vertraulichen Vorlage, eines TOP oder einer Anlage (Person, Rolle, Amt oder Gremium, benannt von, Datum) | `SessionConfidentialAccess` | sichtbar für den Kreis selbst und, ohne Titel der Unterlage, mit `manage_settings`; Änderungen im Prüfprotokoll; endet mit Konto oder Unterlage ([vertraulich.md](session/vertraulich.md)) |
+| Geschäftsgang eines Antrags: beteiligte Ämter, Fragen, Stellungnahmen, Zwischenstände, Antwort; wer angefordert, abgegeben oder gemeldet hat | `SessionApplicationStation`, `SessionApplicationProgress`, `SessionApplication.answer_text` | Texte verschlüsselt mit dem Mandantenschlüssel; Einreichende sehen Ämter, Ergebnis, Zwischenstand und Antwort, nie Personen und nie Internes; Umfang je Mandant einstellbar ([geschaeftsgang.md](session/geschaeftsgang.md)) |
+| Zeiträume der Rechte aus dem Mandat (Person, Konto, Gremium, Funktion, Beginn, Ende) | `SessionMandateGrant` | Zugriff nur mit `manage_users`; Beginn und Ende im Prüfprotokoll; Anonymisieren löst das Konto ([mandatsrechte.md](session/mandatsrechte.md)) |
+| Zugewiesene Einsicht ohne Mandat (Gremien, Zeitraum, Verpflichtung zur Verschwiegenheit mit Nachweis) | `SessionMandateAccess` | Zugriff nur mit `manage_users`; Nachweis verschlüsselt; höchstens fünf Jahre, Anonymisieren löscht sie |
+| Bankdaten (Kontoinhaber, IBAN, BIC) | `SessionPerson.bank_*_encrypted` | AES-256-GCM, Zugriff nur mit `manage_allowances`; die Person selbst sieht mit ihrem Mandatskonto die letzten vier Zeichen der IBAN |
+| Sitzungsgeld-Positionen | `SessionAllowance` | Beträge/Status, keine Bankdaten; die Person selbst sieht die eigenen und lädt sie herunter ([mandatskonten.md](session/mandatskonten.md)) |
+| Eingereichte Angaben zur Entschädigung (Kilometer, Stunden, Betrag, Beschreibung, Beleg, Entscheidung mit Begründung) | `SessionEntschaedigungsangabe` | Zugriff nur für die Person selbst und mit `manage_allowances`; Texte und Beleg verschlüsselt, Abruf eines Belegs durch die Verwaltung im Prüfprotokoll; Anonymisieren löscht Angaben und Belege |
+| Überweisungen einer SEPA-Datei (Person, Summe, Stand, Tag der Auszahlung oder des Rücklaufs, Grund als fester Code) | `SessionUeberweisung` | Zugriff nur mit `manage_allowances`; keine Bankdaten. Ein eingelesener Kontoauszug wird nur im Arbeitsspeicher gelesen und nicht gespeichert; Buchungen ohne Kennung einer eigenen SEPA-Datei bleiben unbeachtet |
 | Ladungsprotokoll (Empfänger, Zustellweg, Versand, Empfangsbestätigung) | `SessionInvitationRecipient` | Zugriff nur mit `edit_meetings` |
 | Rückmeldung zur Sitzung (Zu-/Absage, Zeitpunkt, Herkunft, Vertretungswunsch) | `SessionAttendance` | Zugriff nur mit Rollenberechtigung |
 | Teilnahmeart und Störungen Zugeschalteter (Zeiten, Ursache, interner Vermerk) | `SessionAttendance.participation_mode`, `SessionAttendanceDisruption` | Zugriff nur mit Rollenberechtigung; Niederschrift nennt Zeiten und Ursache, nie den Vermerk; Anonymisierung leert den Vermerk |
@@ -215,7 +222,8 @@ die Löschung bzw. Anonymisierung technisch und nachweisbar erfolgt.
 | Interne Sitzungsnotizen | `SessionMeeting.internal_notes_encrypted` | AES-256-GCM |
 | Zugangsweg für zugeschaltete Mitglieder (hybride und digitale Sitzungen) | `SessionMeeting.remote_access_encrypted` | AES-256-GCM, nur in der Ladung an Gremienmitglieder, nie in öffentlichen Dokumenten oder der OParl-API |
 | Audit-Log (Änderungen, Lesezugriffe auf Nichtöffentliches, Anmeldungen) | `SessionAuditLog` | unveränderbar, Hash-Kette je Mandant, keine Inhalte und keine Klartext-Werte verschlüsselter Felder; Einsicht nur mit Kontrollrechten ([Protokollierungskonzept](PROTOKOLLIERUNG.md)) |
-| Sicherheitsprotokoll (Anmeldungen von Konten ohne Session-Mandant, Fehlversuche mit unbekannter Kennung) | `SecurityAuditLog` | unveränderbar, eigene Hash-Kette, Kennungen nur als HMAC, kein Passwort; nur für den Plattformbetrieb |
+| Zustimmung zu den Nutzungsbedingungen (Fassung, Zeitpunkt) | `User.terms_version`, `User.terms_accepted_at` | Nachweis des Vertrags über das Konto, keine Einwilligung in die Verarbeitung; endet mit dem Konto, im Datenexport der Person enthalten ([ACCOUNT_SECURITY.md](ACCOUNT_SECURITY.md)) |
+| Sicherheitsprotokoll (Anmeldungen von Konten ohne Session-Mandant, Fehlversuche mit unbekannter Kennung, Zustimmungen zu den Nutzungsbedingungen) | `SecurityAuditLog` | unveränderbar, eigene Hash-Kette, Kennungen nur als HMAC, kein Passwort; nur für den Plattformbetrieb |
 | Anmeldeversuche für die Drosselung (E-Mail-Adresse, IP-Adresse, Browserkennung, Ergebnis) | `LoginAttempt` | nur im Admin lesbar; gelöscht nach `LOGIN_ATTEMPT_RETENTION_DAYS` (Vorgabe 30 Tage); der Datenexport der Person enthält damit die Versuche der letzten 30 Tage |
 | Anlagen und ihre früheren Fassungen | `SessionFile`, `SessionFileVersion`, Inhalte in `SessionFileBlob` | nur über zugriffsgeprüfte Downloads, Sichtbarkeit wie die Anlage (Ö/NÖ) |
 | Fassungen von Vorlagen (Texte, Angaben, Anlagen-Stand) | `SessionPaperVersion`, `SessionPaperVersionFile` | unveränderbar; Sichtbarkeit wie die Vorlage heute und zum Zeitpunkt der Fassung |
@@ -308,9 +316,16 @@ Damit kann die Verwaltung die Durchführung gegenüber der Aufsichtsbehörde bel
 gespeicherten Daten als JSON-Datei (Stammdaten einschließlich der Einwilligung zur
 Veröffentlichung der E-Mail-Adresse mit Datum und Nachweis, Gremienmitgliedschaften,
 Anwesenheiten mit Rückmeldungen und Absagegründen, Ladungen mit Zustellweg und
-Empfangsbestätigung, Sitzungsgelder, Vorlagen als Verfasser/in). Bankdaten werden nur
+Empfangsbestätigung, Sitzungsgelder, eingereichte Angaben zur Entschädigung, Vorlagen als Verfasser/in). Bankdaten werden nur
 entschlüsselt, wenn die abrufende Person zusätzlich `manage_allowances` besitzt. Jeder Export
 wird auditiert.
+
+Der Gesamtexport (*Einstellungen → Gesamtexport*, Issue #1795) ist keine Auskunft, sondern die Mitnahme des ganzen
+Bestands durch die Verantwortliche: Er enthält die Daten aller Personen, auch Nichtöffentliches und Bankdaten, im Klartext.
+Deshalb darf ihn in Session nur die Administration anstoßen, in Work die Administration mit Verpflichtungserklärung, jeweils
+nach frischer Bestätigung; die übrige Administration bekommt einen Hinweis. Das Paket liegt verschlüsselt auf dem Server und
+wird nach sieben Tagen gelöscht, mit der Organisation oder dem Mandanten sofort. Wer es herunterlädt, ist für die Datei
+verantwortlich. Private Notizen und Dokumente einzelner Personen in Work stehen nur mit Kennung und Inhaber darin.
 
 ### 3.5 Anlagen und Fassungen (Issue #226)
 
@@ -358,3 +373,39 @@ Kommunen abrufen, folgen dem Löschabgleich ([FILE_CACHE.md, „Löschabgleich�
 | 30 Tage gesperrt (`FILE_PURGE_AFTER_DAYS`) | lokale Kopie und extrahierter Text gelöscht; der Datensatz bleibt als Tombstone (Name, Adresse, Fingerabdruck). Lässt sich die Quelle vor dem Löschen nicht befragen, spätestens sieben Tage später (`FILE_PURGE_CONFIRM_GRACE_DAYS`) |
 | Inhalt wird von keiner Datei mehr gebraucht (Ablage nach SHA-256: ersetzte Fassung, Löschen nach Frist) | Inhalt verwaist; der nächste Lauf von `loeschabgleich` bzw. `dokumentablage --aufraeumen` löscht ihn nach zehn Minuten lokal und im Objektspeicher. Ist der Objektspeicher ausgeschaltet (`OBJ_ENABLED=false`), bleibt eine dort schon liegende Kopie bis zum ersten Aufräumen nach dem Wiedereinschalten |
 | Sicherungen | restic hält Stände nach `BACKUP_KEEP_WITHIN_DAILY` (Standard 30 Tage ab der jüngsten Sicherung); danach ist auch dort nichts mehr. Mit der Wiederherstellung auf einen Zeitpunkt (`BACKUP_PITR=1`) halten WAL-Archiv und Basissicherungen die Datenbank zusätzlich `BACKUP_PITR_KEEP_DAYS` (Standard 7) plus höchstens zwei Tage, in den restic-Repositorys oder verschlüsselt in einem eigenen S3-Bucket ([BACKUP.md](BACKUP.md#zurück-auf-einen-zeitpunkt-point-in-time-recovery)). Sicherungen von Hand außerhalb dieser Ablagen nach 30 Tagen von Hand löschen |
+
+### 3.8 Push-Mitteilungen auf Geräten (Work)
+
+Ab Werk bietet mandari keine Push-Mitteilungen an (`WEB_PUSH=false`). Schaltet der Betreiber das Angebot ein, bleiben sie
+aus, bis eine Person sie auf einem Gerät einschaltet (Issue #1987). Zustellen kann sie nur der
+Dienst, den der Hersteller des Browsers vorgibt: Google (Chrome, Edge auf Android), Mozilla (Firefox), Apple (Safari) oder
+Microsoft (Edge). Diese Unternehmen haben ihren Sitz in den USA.
+
+| Was der Dienst erfährt | Was er nicht erfährt |
+|---|---|
+| Adresse des Geräts bei ihm, Zeitpunkt und Größe der Mitteilung, Dringlichkeit, Adresse der Installation | Inhalt, Art, Organisation und Empfängerin: Ende-zu-Ende für das Gerät verschlüsselt (RFC 8291) |
+
+- **Gespeichert** werden je Gerät dessen Adresse beim Dienst, zwei Schlüssel, der Gerätename, die Wahl zum
+  Sperrbildschirm und zwei Zeitpunkte, Adresse, Schlüssel und Name verschlüsselt mit dem Personenschlüssel.
+- **Gelöscht** wird der Eintrag beim Ausschalten, beim Abmelden, mit dem Konto und wenn der Dienst das Gerät als
+  abgemeldet meldet. Läuft die Anmeldung ab, geht nichts mehr hinaus; den Eintrag löscht spätestens am nächsten Tag
+  `push_geraete_aufraeumen` (ohne Worker `python manage.py benachrichtigungen_versenden`).
+- **Schon Übergebenes** lässt sich nicht zurückholen: War das Gerät beim Abmelden offline, kann eine vorher verschickte
+  Mitteilung noch bis zu zwölf Stunden nach ihrem Versand erscheinen. Ohne ausdrückliche Wahl nennt sie nur Art und
+  Organisation.
+- **Auskunft:** Der Datenexport nennt Gerätename, Dienst, Wahl und Zeitpunkte.
+- **Vor dem Einschalten** prüft der Betreiber die Grundlage der Übermittlung in die USA und seine Verträge zur
+  Auftragsverarbeitung, und die Datenschutzerklärung der Installation nennt die Dienste. Ohne Push bleiben die
+  Benachrichtigungen in Work und per E-Mail; sie brauchen keinen Dienst eines Browserherstellers.
+
+### 3.9 E-Mail bei Neuem zu einem Vorgang (Insight)
+
+Aus, bis der Betreiber `INSIGHT_VORGANG_MAILS_ENABLED` setzt (Issue #2025, [INSIGHT.md](INSIGHT.md), Abschnitt 7). Vor dem
+Einschalten nennt die Datenschutzerklärung Zweck, Speicherdauer und Abmeldung.
+
+- **Gespeichert** werden E-Mail-Adresse, Vorgang, Zeitpunkt der Anmeldung und der Bestätigung, der Tag der letzten Mail
+  und Kennungen der schon gemeldeten Ereignisse. Kein Name, keine IP-Adresse, kein Konto.
+- **Grundlage** ist die Einwilligung im Formular, bestätigt über einen Link aus dem Postfach.
+- **Verschlüsselung:** die Adresse mit einem eigenen Schlüssel je Anmeldung im Schlüsseltresor; gefunden wird sie über
+  einen Prüfwert (HMAC).
+- **Löschung:** mit dem Abmelden sofort, samt Schlüssel; ohne Bestätigung nach 14 Tagen.

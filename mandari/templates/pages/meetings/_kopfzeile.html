@@ -1,9 +1,11 @@
 {% comment %}Kopfzeile der Sitzungsseite: Beginn, Ort, Status der Sitzung und, während der Übertragung, der Punkt, der gerade
-beraten wird (Sprungmarke in der Tagesordnung). Bereich sitzung-kopfzeile des Live-Stands (Issue #1821,
-pages/meetings/_stand_teile.html). Erwartet: meeting, jetzt_beraten (öffentlicher Tagesordnungspunkt oder leer).{% endcomment %}
+beraten wird (Sprungmarke in der Tagesordnung), bei kommenden Sitzungen die Einwohnerfragestunde (Issue #2034). Bereich sitzung-kopfzeile des Live-Stands (Issue #1821,
+pages/meetings/_stand_teile.html). Erwartet: meeting, jetzt_beraten (öffentlicher Tagesordnungspunkt oder leer),
+fragestunde (services.mitreden.Fragestunde oder leer), mitreden_adresse.{% endcomment %}
 <p id="sitzung-kopfzeile" class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-[0.95rem] text-gray-700 dark:text-gray-300">
     {% if meeting.start %}<span>{{ meeting.start|date:"l, d. F Y" }} um {{ meeting.start|date:"H:i" }} Uhr</span>{% endif %}
     {% if meeting.location_name %}<span>{{ meeting.location_name }}</span>{% endif %}
     {% if meeting.cancelled %}<span class="font-semibold text-red-700 dark:text-red-400">Abgesagt</span>{% elif meeting.meeting_state %}<span>{{ meeting.meeting_state|capfirst }}</span>{% endif %}
+    {% if fragestunde.fest %}<a href="#top-{{ fragestunde.punkt_id }}" class="text-primary-700 dark:text-primary-300 hover:underline underline-offset-4" data-testid="fragestunde">Einwohnerfragestunde{% if fragestunde.nummer %}: TOP {{ fragestunde.nummer }}{% endif %}</a>{% elif fragestunde and mitreden_adresse %}<a href="{{ mitreden_adresse }}" class="text-primary-700 dark:text-primary-300 hover:underline underline-offset-4" data-testid="fragestunde">In der Regel mit Einwohnerfragestunde</a>{% endif %}
     {% if jetzt_beraten %}<a id="jetzt-beraten" href="#top-{{ jetzt_beraten.pk }}" class="font-medium text-primary-700 dark:text-primary-300 underline underline-offset-4" data-testid="jetzt-beraten">Gerade beraten: TOP {{ jetzt_beraten.number|default:"" }}</a>{% endif %}
 </p>

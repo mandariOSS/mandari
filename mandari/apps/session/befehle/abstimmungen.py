@@ -54,6 +54,10 @@ UMLAUF_UNBEKANNT: Final = "Der Umlaufbeschluss ist nicht bekannt."
 UMLAUF_ANGABEN: Final = "Bitte Gremium, Betreff, Beschlussvorschlag und Rückmeldefrist angeben."
 VORLAGE_UNBEKANNT: Final = "Die gewählte Vorlage wurde nicht gefunden."
 VORLAGE_NICHTOEFFENTLICH: Final = "Ein Umlauf zu einer nichtöffentlichen Vorlage muss selbst nichtöffentlich sein."
+VORLAGE_VERTRAULICH: Final = (
+    "Zu einer vertraulichen Vorlage gibt es kein Umlaufverfahren: Dessen Beschlusstext sehen alle mit Recht auf "
+    "nichtöffentliche Sitzungen."
+)
 RUECKLAUF_ANGABEN: Final = "Bitte Person und Stimme angeben."
 ABGESCHLOSSEN: Final = "Der Umlauf ist bereits abgeschlossen."
 GESPERRT: Final = "niederschrift-genehmigt"
@@ -69,7 +73,7 @@ SCHON_VERTAGT: Final = "schon_vertagt"
 # =============================================================================
 
 
-@befehl(ABSTIMMEN, recht=NIEDERSCHRIFT)
+@befehl(ABSTIMMEN, recht=NIEDERSCHRIFT, im_bereich=True)
 def abstimmen(kontext: Kontext) -> HandlerResult:
     """
     Abstimmung zu einem TOP erfassen; alles oder nichts.
@@ -243,7 +247,7 @@ def _umlauf(kontext: Kontext) -> SessionCircularResolution:
     return umlauf
 
 
-@befehl(UMLAUF_STARTEN, recht=SITZUNGEN)
+@befehl(UMLAUF_STARTEN, recht="umlauf.anlegen", im_bereich=True)
 def umlauf_starten(kontext: Kontext) -> HandlerResult:
     """Umlaufbeschluss anlegen und mit Umlauf-Nummer starten."""
     inhalt = kontext.inhalt
@@ -271,6 +275,9 @@ def umlauf_starten(kontext: Kontext) -> HandlerResult:
     # Die Nummer der Vorlage stünde sonst für alle mit Sitzungsrecht am öffentlichen Umlauf
     if is_public and paper is not None and not paper.is_public:
         raise CommandError.rule(VORLAGE_NICHTOEFFENTLICH, "is_public")
+    # Den Beschlusstext des Umlaufs sehen alle mit Recht auf nichtöffentliche Sitzungen (Issue #774)
+    if paper is not None and paper.is_confidential:
+        raise CommandError.rule(VORLAGE_VERTRAULICH, "paper")
 
     umlauf = SessionCircularResolution.objects.create(
         tenant=kontext.tenant,
@@ -287,7 +294,7 @@ def umlauf_starten(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(umlauf, umlauf_nummer=umlauf.reference)
 
 
-@befehl(RUECKLAUF, recht=SITZUNGEN)
+@befehl(RUECKLAUF, recht="umlauf.stimmen_erfassen", im_bereich=True)
 def ruecklauf_erfassen(kontext: Kontext) -> HandlerResult:
     """Rücklauf eines stimmberechtigten Mitglieds erfassen oder korrigieren; nur bei einem offenen Umlauf."""
     inhalt = kontext.inhalt
@@ -327,7 +334,7 @@ def ruecklauf_erfassen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(ruecklauf, umlauf=str(umlauf.pk), person=str(besetzung.person_id))
 
 
-@befehl(UMLAUF_ABSCHLIESSEN, recht=SITZUNGEN)
+@befehl(UMLAUF_ABSCHLIESSEN, recht="umlauf.feststellen", im_bereich=True)
 def umlauf_abschliessen(kontext: Kontext) -> HandlerResult:
     """Ergebnis eines offenen Umlaufs feststellen oder den Umlauf abbrechen."""
     umlauf = _umlauf(kontext)

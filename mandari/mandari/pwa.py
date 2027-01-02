@@ -83,6 +83,9 @@ def service_worker_source() -> str:
         "cacheVersion": _cache_version(),
         "offlineUrl": reverse("pwa_offline"),
         "precache": [static(pfad) for pfad in SW_PRECACHE],
+        # Push-Mitteilungen (Issue #1987): farbiges Symbol und einfarbiges Zeichen für die Statusleiste (Android)
+        "symbol": static("brand/icon-192.png"),
+        "zeichen": static("brand/mitteilung-96.png"),
     }
     zeile = f"const SW_CONFIG = {json.dumps(konfiguration)};"
     quelle, anzahl = _SW_CONFIG_LINE.subn(lambda _m: zeile, render_to_string("pwa/sw.js"))

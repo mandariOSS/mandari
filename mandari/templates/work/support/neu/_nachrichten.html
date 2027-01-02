@@ -1,8 +1,8 @@
 {% load member_tags %}
 {% comment %}
-Nachrichten eines Tickets im neuen Erscheinungsbild (Issue #951): Liste mit Linien statt einer Karte je Nachricht,
-Antworten des Support-Teams mit dem Zusatz „Support“. Seite und Nachladen (SupportTicketMessagesPartialView mit der
-Kopfzeile X-Work-Gestaltung) zeichnen dasselbe Fragment. Kontext: ticket_messages, ticket, organization.
+Nachrichten eines Tickets (Issue #951): Liste mit Linien statt einer Karte je Nachricht,
+Antworten des Support-Teams mit dem Zusatz „Support“. Seite und Nachladen (SupportTicketMessagesPartialView)
+zeichnen dasselbe Fragment. Kontext: ticket_messages, ticket, organization.
 {% endcomment %}
 {% if ticket_messages %}
 <c-rahmen.liste geordnet data-testid="ticket-nachrichten">

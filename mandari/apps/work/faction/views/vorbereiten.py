@@ -2,9 +2,8 @@
 """
 Seite einer Fraktionssitzung vor der Sitzung nach dem Muster (Issue #1071, Schritt 2): Planung, Einladung, Rückmeldungen.
 
-Über :class:`FactionMeetingDetailView`, wenn der Schalter der Organisation an ist und die Sitzung im Entwurf, geplant
-oder eingeladen ist. Geschrieben wird über die bisherigen Aktionen (``FactionActionView``); deren Antworten für die
-Tagesordnung rendert :func:`tagesordnung_html`, wenn die Anfrage von dieser Seite kommt (``X-Work-Gestaltung: neu``).
+Über :class:`FactionMeetingDetailView`, wenn die Sitzung im Entwurf, geplant oder eingeladen ist. Geschrieben wird über
+die Aktionen der Sitzung (``FactionActionView``); deren Antworten für die Tagesordnung rendert :func:`tagesordnung_html`.
 Fachlogik in :mod:`apps.work.faction.vorbereiten`.
 """
 
@@ -20,12 +19,12 @@ from .. import agenda, liste, ratssitzung, vorbereiten
 from ..models import FactionMeeting
 from . import _helpers
 
-#: Platzhalter in der Panel-URL (wie PANEL_ITEM_PLACEHOLDER in meetings.py und frontend/alpine/faction-detail.ts)
+#: Platzhalter in der Panel-URL (wie PANEL_ITEM_PLACEHOLDER in frontend/alpine/faction-detail.ts)
 _PLATZHALTER = "00000000-0000-0000-0000-000000000000"
 
 
 def _detail_config(meeting: FactionMeeting) -> dict[str, str]:
-    """Konfiguration der Alpine-Komponente ``factionDetail`` (Panel, Löschdialoge), wie auf der bisherigen Seite."""
+    """Konfiguration der Alpine-Komponente ``factionDetail`` (Panel, Löschdialoge)."""
     slug = meeting.organization.slug
     return {
         "actionUrl": reverse("work:faction_action", kwargs={"org_slug": slug, "meeting_id": meeting.id}),
@@ -141,14 +140,18 @@ def seiten_kontext(view: Any, meeting: FactionMeeting, request: HttpRequest) -> 
 
 def _teilnehmende(meeting: FactionMeeting, alle: list[Any], gaeste: list[Any]) -> dict[str, Any] | None:
     """
-    Teilnehmende wie die Teilnehmerliste der bisherigen Seite (für alle sichtbar): nach Rückmeldung gruppiert, wenn
-    Zu- und Absagen an sind, sonst alle Eingeladenen; Gäste als eigene Gruppe.
+    Teilnehmende (für alle sichtbar): nach Rückmeldung gruppiert, wenn Zu- und Absagen an sind, sonst alle
+    Eingeladenen; Gäste als eigene Gruppe. Wer schon geantwortet hat, bleibt auch nach dem Ausschalten unter seiner
+    Antwort stehen (Entscheidung vom 05.10.2026), nur der Satz mit den Zahlen entfällt.
     """
     gruppen: list[dict[str, Any]]
     rm = None
-    if meeting.rsvp_enabled:
-        rm = vorbereiten.rueckmeldungen(alle)
-        gruppen = list(rm["gruppen"])
+    if meeting.rsvp_enabled or any(p.status != "invited" for p in alle):
+        rueckmeldungen = vorbereiten.rueckmeldungen(alle)
+        rm = rueckmeldungen if meeting.rsvp_enabled else None
+        gruppen = list(rueckmeldungen["gruppen"])
+        if rm is None:  # ohne Abfrage ist niemand mehr „offen“
+            gruppen = [{**g, "name": "Eingeladen"} if g["name"] == "Noch offen" else g for g in gruppen]
     else:
         gruppen = [{"name": "Eingeladen", "personen": alle}] if alle else []
     if gaeste:

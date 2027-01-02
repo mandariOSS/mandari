@@ -210,13 +210,11 @@ class TestParteienUndSicherheit:
         assert set(org.parties.all()) == {gruen}
         assert not [eintrag for eintrag in _eintraege(org) if eintrag.changes.get("bereich") == "parteien"]
 
-    @pytest.mark.parametrize("neu", [True, False])
-    def test_seite_zeigt_nur_die_eigenen_parteien(self, org: Any, verwaltung: Any, neu: bool) -> None:
+    def test_seite_zeigt_nur_die_eigenen_parteien(self, org: Any, verwaltung: Any) -> None:
         """Keine Auswahl, kein Namensfeld, keine anderen Parteien der Plattform; die eigenen nur lesend."""
         gruen = PartyGroup.objects.create(name="Grüne Vernetzung", slug="gruene-vernetzung")
         PartyGroup.objects.create(name="Fremde Partei", slug="fremde-partei", abbreviation="FREMD")
         org.parties.set([gruen])
-        Organization.objects.filter(pk=org.pk).update(work_new_design=neu)
 
         adresse = reverse("work:organization", kwargs={"org_slug": org.slug})
         inhalt = angemeldet(verwaltung.user).get(adresse).content.decode()
@@ -235,9 +233,8 @@ class TestParteienUndSicherheit:
         assert antwort.json()["data"] == {"require_2fa": False}
         assert _org(org).require_2fa is False
         # Die Schnittstelle mit der Browser-Sitzung gilt als Oberfläche (hub.api.befehle)
-        assert {"bereich": "sicherheit", "zwei_faktor_pflicht": False, "weg": "oberflaeche"} in [
-            eintrag.changes for eintrag in _eintraege(org)
-        ]
+        erwartet = {"zwei_faktor_pflicht": False, "verwaltung_abmelden_minuten": 10080, "weg": "oberflaeche"}
+        assert {"bereich": "sicherheit", **erwartet} in [eintrag.changes for eintrag in _eintraege(org)]
 
     def test_zwei_faktor_pflicht_ohne_angabe_422(self, org: Any, verwaltung: Any) -> None:
         assert api(verwaltung.user, org, stammdaten.SICHERHEIT, {}).status_code == 422

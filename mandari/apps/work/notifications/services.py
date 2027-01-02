@@ -29,7 +29,7 @@ import logging
 import uuid
 from collections.abc import Collection, Iterable
 from datetime import datetime, timedelta
-from typing import Any, cast
+from typing import Any
 
 from django.core.cache import cache
 from django.db import transaction
@@ -66,6 +66,7 @@ class NotificationHub:
     Handles:
     - Creating in-app notifications
     - Sending email notifications (based on user preferences)
+    - Push notifications on the person's devices (Issue #1987, ``push.py``)
     - Respecting quiet hours
     - Rate limiting (optional)
     """
@@ -183,6 +184,7 @@ class NotificationHub:
         # Handle email notification asynchronously
         if send_email:
             cls._queue_email(notification)
+        cls._queue_push(notification)
 
         # Erst nach dem Commit und ohne Adresse: Eine im Schattenbetrieb zurückgerollte Benachrichtigung
         # erscheint nicht im Protokoll (Rückrufe eines zurückgerollten Sicherungspunkts verfallen)
@@ -369,7 +371,7 @@ class NotificationHub:
         try:
             from apps.work.organization.models import MemberAbsence
 
-            today = timezone.now().date()
+            today = timezone.localdate()
             active_absence = (
                 MemberAbsence.objects.filter(
                     membership=recipient,
@@ -415,7 +417,8 @@ class NotificationHub:
 
         Nachrichten zu einem Dokument erhält nur, wer es öffnen darf (``can_access``, Issue #529; bisher nur für
         Unterlagen aus „Nichtöffentliche Vorgänge“). Aufgaben zu einer solchen Unterlage oder aus einem
-        nichtöffentlichen TOP einer Fraktionssitzung erhält nur, wer den Bezug öffnen darf.
+        nichtöffentlichen TOP einer Fraktionssitzung erhält nur, wer den Bezug öffnen darf. Ein Protokolleintrag ohne
+        TOP gilt wie überall als intern (``tasks.selectors._visible_protocol_entries``).
         Einladungen zu eigenen Terminen erhält nur, wer den Termin sehen darf (``termine.sichtbare``). Mitteilungen über
         Freigaben anderer Organisationen erhält nur, wer Dokument bzw. Ordner selbst öffnet (Issue #582; eine
         persönliche Freigabe gilt nur für die Person). Mitteilungen über eine Koalition erhält nur, wer wie im Reiter
@@ -425,7 +428,7 @@ class NotificationHub:
         """
         from django.core.exceptions import ValidationError
 
-        from apps.work.faction.visibility import can_view_item_with_parents
+        from apps.work.faction.visibility import can_view_item_with_parents, is_sworn_member
         from apps.work.motions.models import Motion
         from apps.work.tasks.models import Task
 
@@ -439,13 +442,16 @@ class NotificationHub:
             if metadata.get("task_id"):
                 task = (
                     Task.objects.filter(pk=metadata["task_id"], organization_id=org_id)
-                    .select_related("related_faction_agenda_item__parent", "related_motion")
+                    .select_related("related_faction_agenda_item__parent", "related_motion", "related_protocol_entry")
                     .first()
                 )
                 if task is None:
                     return False
                 item = task.related_faction_agenda_item
                 if item is not None and not can_view_item_with_parents(item, deputy):
+                    return False
+                eintrag = task.related_protocol_entry
+                if eintrag is not None and eintrag.agenda_item_id is None and not is_sworn_member(deputy):
                     return False
                 return task.related_motion is None or not cls._hidden_from(task.related_motion, deputy)
             if metadata.get("termin_id"):
@@ -581,58 +587,27 @@ class NotificationHub:
         )
 
     @classmethod
-    def _queue_email(cls, notification: Notification):
+    def _queue_email(cls, notification: Notification) -> None:
         """
-        Queue email for a notification to be sent asynchronously.
+        Mail zu einer Benachrichtigung einreihen oder für die nächste Sammelmail vormerken (``zustellung.planen``,
+        Issue #1987). Ein Fehler dabei hält die Benachrichtigung in mandari nicht auf.
+        """
+        from . import zustellung
 
-        Uses Django 6.0's background tasks for async processing.
-        """
         try:
-            # Quick check if email is enabled before queueing
-            prefs, _ = NotificationPreference.objects.get_or_create(membership=notification.recipient)
-
-            # Skip if email is disabled for this type
-            if not prefs.is_type_enabled(notification.notification_type, "email"):
-                return
-
-            # Skip if in quiet hours
-            if cls._is_quiet_hours(prefs):
-                return
-
-            # Skip if not instant digest
-            if prefs.email_digest != "instant":
-                return
-
-            # Mail-Auftrag (Warteschlange "mail"): mit TASKS_BACKEND=journal im Runner, sonst sofort.
-            # Aus einem Ereignis mit Idempotenzschlüssel je Ereignis und Empfänger (Issue #529).
-            from apps.events.tasks_backend import enqueue_once
-            from apps.work.background_tasks import send_notification_email_task
-
-            if notification.event_key:
-                enqueue_once(cast(Any, send_notification_email_task), notification.event_key, str(notification.id))
-            else:
-                cast(Any, send_notification_email_task).enqueue(str(notification.id))
-
-        except Exception as e:
-            logger.error(f"Failed to queue notification email: {e}")
+            zustellung.planen(notification)
+        except Exception:
+            logger.exception("Mail zur Benachrichtigung %s nicht eingeplant", notification.pk)
 
     @classmethod
-    def _is_quiet_hours(cls, prefs: NotificationPreference) -> bool:
-        """Check if we're currently in quiet hours."""
-        if not prefs.quiet_hours_enabled:
-            return False
+    def _queue_push(cls, notification: Notification) -> None:
+        """Push-Mitteilung an die Geräte der Person einreihen (``push.planen``, Issue #1987); Fehler wie bei der Mail."""
+        from . import push
 
-        if not prefs.quiet_hours_start or not prefs.quiet_hours_end:
-            return False
-
-        now = timezone.localtime().time()
-        start = prefs.quiet_hours_start
-        end = prefs.quiet_hours_end
-
-        # Handle overnight quiet hours (e.g., 22:00 - 07:00)
-        if start > end:
-            return now >= start or now <= end
-        return start <= now <= end
+        try:
+            push.planen(notification)
+        except Exception:
+            logger.exception("Push zur Benachrichtigung %s nicht eingeplant", notification.pk)
 
     # =========================================================================
     # Convenience methods for common notification types

@@ -1,0 +1,5 @@
+{# Zellen Abgeschlossen, Median, 90. Perzentil und fristgerecht (Issue #1769); „–“ heißt zu wenige Vorgänge. Kontext: dauer #}
+<td>{{ dauer.anzahl }}</td>
+<td>{% if dauer.median is None %}–{% else %}{{ dauer.median }}{% endif %}</td>
+<td>{% if dauer.p90 is None %}–{% else %}{{ dauer.p90 }}{% endif %}</td>
+<td>{% if dauer.fristgerecht is None %}–{% else %}{{ dauer.fristgerecht }} %{% endif %}</td>

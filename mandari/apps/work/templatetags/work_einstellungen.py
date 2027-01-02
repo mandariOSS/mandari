@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Template-Tag der Einstellungen im neuen Erscheinungsbild (Issue #951): Reiter und Unterpunkte der geöffneten Seite.
+Template-Tag der Einstellungen (Issue #951): Reiter und Unterpunkte der geöffneten Seite.
 
     {% load work_einstellungen %}{% einstellungen_navigation "email" as navi %}
 

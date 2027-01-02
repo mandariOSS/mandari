@@ -1,0 +1,125 @@
+/* Bewegung nach shadcn/ui: kurz, ruhig und nur dort, wo sie zeigt, was sich geändert hat (Issue #1967). Menüs, Dialoge und
+   Blätter gehen auf und zu, Aufgeklapptes und Nachgeladenes blendet ein, Seiten gehen weich ineinander über, Knöpfe
+   geben beim Drücken nach (c-ui.button). Nichts bewegt sich beim bloßen Überfahren, nichts von selbst.
+
+   Alles steht hinter prefers-reduced-motion: Wer Bewegung im System abschaltet, bekommt jede Änderung sofort. Neue Menüs
+   und Dialoge brauchen nichts weiter als ihre Rolle (menu, listbox, dialog); eigene x-transition-Angaben gehen vor. */
+:root {
+  --dauer-kurz: 120ms;
+  --dauer: 180ms;
+  --kurve: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes einblenden {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes menue-auf {
+  from {
+    opacity: 0;
+    transform: translateY(var(--menue-weg, -6px)) scale(0.97);
+  }
+}
+@keyframes dialog-auf {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* ---------- Seitenwechsel: alte und neue Seite blenden ineinander, Leiste und Kopf stehen dabei still ---------- */
+  @view-transition {
+    navigation: auto;
+  }
+  ::view-transition {
+    pointer-events: none;
+  }
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: var(--dauer);
+  }
+
+  /* ---------- Leiste ein- und ausklappen (work-rahmen.ts setzt das Merkmal nur beim Klick) ---------- */
+  html[data-leiste-gleitet] :is(.rahmen-leiste, .eingelassen),
+  html[data-leiste-gleitet] .eingelassen::after {
+    transition:
+      width var(--dauer) var(--kurve),
+      padding-left var(--dauer) var(--kurve),
+      left var(--dauer) var(--kurve);
+  }
+
+  /* ---------- Menüs und Auswahllisten ---------- */
+  :is([role="menu"], [role="listbox"], .aufklapper):not([x-transition], [x-transition\:enter]) {
+    transform-origin: top;
+    animation: menue-auf var(--dauer) var(--kurve);
+    transition:
+      opacity var(--dauer-kurz) ease-in,
+      display var(--dauer-kurz) allow-discrete;
+  }
+  .person-menue {
+    --menue-weg: 6px;
+    transform-origin: bottom left;
+  }
+  /* Beim Schließen setzt x-show „display: none“: allow-discrete hält das Menü so lange im Bild, bis es ausgeblendet ist */
+  :is([role="menu"], [role="listbox"], .aufklapper)[style*="display: none"] {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  /* ---------- Dialoge und Blätter ---------- */
+  :is([role="dialog"], [role="alertdialog"]):not([x-transition], [x-transition\:enter]) {
+    animation: dialog-auf var(--dauer) var(--kurve);
+  }
+  dialog[open] {
+    animation: dialog-auf var(--dauer) var(--kurve);
+  }
+  dialog[open]::backdrop {
+    animation: einblenden var(--dauer) ease-out;
+  }
+
+  /* ---------- Aufgeklapptes und Nachgeladenes ---------- */
+  details[open]::details-content {
+    animation: einblenden var(--dauer) ease-out;
+  }
+  summary svg {
+    transition: rotate var(--dauer) var(--kurve);
+  }
+  [hx-trigger="load"] > *,
+  .nachgeladen > * {
+    animation: einblenden var(--dauer) ease-out;
+  }
+  .htmx-swapping {
+    opacity: 0;
+    transition: opacity var(--dauer-kurz) ease-in;
+  }
+
+  /* ---------- Bedienelemente: Farbe wechselt weich, Knöpfe geben beim Drücken nach ---------- */
+  :where(
+    .umschalter :is(a, button),
+    .rahmen-eintrag,
+    .rahmen-unterpunkte a,
+    .karte-aktion,
+    .eintrag,
+    input,
+    select,
+    textarea
+  ) {
+    transition:
+      color var(--dauer-kurz) ease-out,
+      background-color var(--dauer-kurz) ease-out,
+      border-color var(--dauer-kurz) ease-out,
+      box-shadow var(--dauer-kurz) ease-out;
+  }
+  /* Der Haken wächst beim Anklicken, nicht beim Laden der Seite */
+  input[type="checkbox"]:not(.sr-only) {
+    transition:
+      background-color var(--dauer-kurz) ease-out,
+      border-color var(--dauer-kurz) ease-out,
+      background-size var(--dauer) var(--kurve);
+  }
+  input[type="checkbox"]:not(:checked, :indeterminate, .sr-only) {
+    background-size: 0.25rem;
+  }
+}

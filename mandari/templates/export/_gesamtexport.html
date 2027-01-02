@@ -1,0 +1,82 @@
+{% load befehle %}
+{% comment %}
+Inhalt der Seite „Gesamtexport“ in Work und Session (Issue #1795): Export anstoßen und die bisherigen Exporte. Läuft einer,
+lädt der ganze Teil nach jedem Echtzeit-Hinweis neu; ein Formular steht dann nicht darin, also geht keine Eingabe verloren.
+Kontext: hub/export/seite.py::GesamtexportSeite, dazu ``admins_hinweis`` (wer den Hinweis bekommt).
+{% endcomment %}
+<div id="gesamtexport" class="space-y-4"{% if export_laeuft %} data-echtzeit="{{ echtzeit_thema }}" hx-get="{{ request.path }}?teil=stand" hx-trigger="echtzeit" hx-swap="outerHTML"{% endif %}>
+    <c-rahmen.abschnitt titel="Neuer Export" titel_id="export-neu-titel" text="Jeder Datensatz als JSON, dazu alle Dateien, Dokumente und Protokolle, auch Nichtöffentliches und die Daten aller Personen. Das Paket liegt {{ aufbewahrung_tage }} Tage zum Herunterladen bereit und wird dann gelöscht. {{ admins_hinweis }}">
+        {% if export_laeuft %}
+        <div class="mt-4" data-testid="export-laeuft">
+            <p id="export-stand" class="text-sm text-foreground" role="status">{% if export_laeuft.started_at %}Der Export wird erstellt, {{ export_laeuft.progress }} Prozent sind fertig.{% else %}Der Export beginnt gleich.{% endif %}</p>
+            <div class="mt-2 h-1.5 max-w-md overflow-hidden rounded-full bg-gray-200 dark:bg-gray-800" role="progressbar" aria-labelledby="export-stand" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ export_laeuft.progress }}">
+                <svg class="block h-full w-full" viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true" focusable="false"><rect width="{{ export_laeuft.progress }}" height="1" class="fill-primary-600"/></svg>
+            </div>
+            <p class="mt-2 text-sm text-muted-foreground">Sie können die Seite verlassen, der Export läuft weiter.</p>
+        </div>
+        {% elif not darf_exportieren %}
+        <c-rahmen.satz data-testid="export-nicht-erlaubt">{{ nicht_erlaubt }}</c-rahmen.satz>
+        {% else %}
+        <form method="post" class="mt-4 space-y-4">
+            {% csrf_token %}
+            {% idempotenzschluessel %}
+            {% if ohne_pruefprotokoll %}
+            <p class="max-w-prose text-sm text-foreground" data-testid="export-ohne-pruefprotokoll">Das Prüfprotokoll ist nicht enthalten, weil Ihre Rolle es nicht exportieren darf.</p>
+            {% endif %}
+            {% if openpgp_moeglich %}
+            <details class="max-w-2xl text-sm">
+                <summary class="cursor-pointer text-foreground">Zusätzlich mit OpenPGP verschlüsseln</summary>
+                <c-form.textarea name="openpgp_key" id="openpgp-key" label="Öffentlicher Schlüssel" rows="5" placeholder="-----BEGIN PGP PUBLIC KEY BLOCK-----" maxlength="65536" dicht class="mt-3"
+                    help="Das Paket öffnet dann nur, wer den privaten Schlüssel dazu hat. Ohne ihn hilft auch mandari nicht weiter." />
+            </details>
+            {% endif %}
+            <c-ui.button type="submit" size="sm" icon="package">Export erstellen</c-ui.button>
+        </form>
+        {% endif %}
+    </c-rahmen.abschnitt>
+
+    {% if exporte %}
+    <c-rahmen.abschnitt titel="Bisherige Exporte" titel_id="export-liste-titel">
+        <c-rahmen.liste class="mt-3" data-testid="exporte">
+            {% for zeile in exporte %}{% with export=zeile.export %}
+            <li class="py-3">
+                <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+                    <div class="min-w-56 flex-1 text-sm">
+                        <p class="text-foreground"><span class="font-medium">{{ export.created_at|date:"d.m.Y, H:i" }} Uhr</span> · {{ zeile.von }}</p>
+                        <p class="liste-angaben">
+                            {% if export.abrufbar %}{{ export.size|filesizeformat }}, abrufbar bis {{ export.expires_at|date:"d.m.Y, H:i" }} Uhr{% elif export.laeuft %}Wird erstellt{% elif export.status == "failed" %}<span class="text-red-700 dark:text-red-400">Fehlgeschlagen.</span> Bitte neu erstellen.{% else %}Paket gelöscht{% endif %}{% if export.downloads %} · {{ export.downloads }}-mal heruntergeladen{% endif %}{% if export.openpgp_fingerprint %} · mit OpenPGP verschlüsselt{% endif %}{% if not export.includes_audit_log %} · ohne Prüfprotokoll{% endif %}
+                        </p>
+                    </div>
+                    {% if export.abrufbar and darf_exportieren %}
+                    <div class="flex items-center gap-2">
+                        {% if zeile.url %}<c-ui.button href="{{ zeile.url }}" variant="secondary" size="sm" icon="download">Herunterladen</c-ui.button>{% endif %}
+                        <form method="post">
+                            {% csrf_token %}
+                            {% idempotenzschluessel %}
+                            <input type="hidden" name="aktion" value="loeschen">
+                            <input type="hidden" name="export" value="{{ export.pk }}">
+                            <c-ui.symbolknopf type="submit" icon="trash-2" titel="Löschen" ton="gefahr" label="Paket vom {{ export.created_at|date:'d.m.Y, H:i' }} Uhr löschen" />
+                        </form>
+                    </div>
+                    {% endif %}
+                </div>
+                {% if export.abrufbar %}
+                {% if export.errors %}
+                <p class="mt-1 text-sm text-amber-800 dark:text-amber-300">Nicht alles war lesbar ({{ export.errors }}). Was fehlt, nennt die Datei mandari-export.json im Paket.</p>
+                {% endif %}
+                <details class="mt-1 text-sm text-muted-foreground">
+                    <summary class="cursor-pointer">Inhalt und Prüfsumme</summary>
+                    <c-ui.angaben class="mt-2">
+                        <dt>Datensätze</dt><dd>{{ export.records|floatformat:"0g" }}</dd>
+                        <dt>Dateien</dt><dd>{{ export.files|floatformat:"0g" }}</dd>
+                        <dt>SHA-256</dt><dd class="wrap-anywhere font-mono text-xs">{{ export.sha256 }}</dd>
+                        {% if export.openpgp_fingerprint %}<dt>OpenPGP-Schlüssel</dt><dd class="wrap-anywhere font-mono text-xs">{{ export.openpgp_fingerprint }}</dd>{% endif %}
+                    </c-ui.angaben>
+                </details>
+                {% endif %}
+            </li>
+            {% endwith %}{% endfor %}
+        </c-rahmen.liste>
+    </c-rahmen.abschnitt>
+    {% endif %}
+</div>

@@ -1,0 +1,15 @@
+{% extends "emails/base_email.html" %}
+{% block subject %}Bitte bestätigen: E-Mail bei Neuem zu einem Vorgang{% endblock %}
+{% block preheader %}Erst nach Ihrer Bestätigung schicken wir E-Mails zu diesem Vorgang.{% endblock %}
+{% block content %}
+<h1 class="h1">Bitte bestätigen</h1>
+<p>Sie möchten eine E-Mail bekommen, wenn es Neues zu diesem Vorgang gibt:</p>
+<p><strong>{{ betreff }}</strong><br><span class="muted">{{ kommune }}</span></p>
+<div class="btn-wrap">
+    <a class="btn" href="{{ confirm_url }}">Ja, E-Mails schicken</a>
+</div>
+<p class="muted small">Sie haben das nicht angefordert? Dann müssen Sie nichts tun: Ohne Bestätigung löschen wir Ihre Adresse nach {{ tage }} Tagen.</p>
+{% endblock %}
+{% block footer %}
+<p><a href="{{ vorgang_url }}">Vorgang ansehen</a></p>
+{% endblock %}

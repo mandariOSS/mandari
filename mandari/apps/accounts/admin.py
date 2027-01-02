@@ -20,9 +20,15 @@ from typing import Any
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth.forms import UserChangeForm, UserCreationForm
+from django.utils import timezone
 from unfold.admin import ModelAdmin
 
-from apps.common.admin_mixins import GeheimtextNichtSortierbarMixin, ImmutableAdminMixin, ReadOnlyAdminMixin
+from apps.common.admin_mixins import (
+    BestaetigungAdminMixin,
+    GeheimtextNichtSortierbarMixin,
+    ImmutableAdminMixin,
+    ReadOnlyAdminMixin,
+)
 
 from .models import LoginAttempt, OAuthTokenUse, SecurityAuditLog, User
 
@@ -50,7 +56,7 @@ class GDPRUserChangeForm(UserChangeForm):
 
 
 @admin.register(User)
-class UserAdmin(GeheimtextNichtSortierbarMixin, BaseUserAdmin, ModelAdmin):
+class UserAdmin(BestaetigungAdminMixin, GeheimtextNichtSortierbarMixin, BaseUserAdmin, ModelAdmin):
     """
     DSGVO-konformer User-Admin.
 
@@ -69,6 +75,11 @@ class UserAdmin(GeheimtextNichtSortierbarMixin, BaseUserAdmin, ModelAdmin):
 
     form = GDPRUserChangeForm
     add_form = GDPRUserCreationForm
+
+    def user_change_password(self, request, id, form_url=""):
+        """Passwort eines Kontos setzen: wie Speichern nur nach frischer Anmeldung oder Bestätigung (#1885)."""
+        self.bestaetigen(request)
+        return super().user_change_password(request, id, form_url)
 
     # Liste zeigt nur minimale Infos
     list_display = (
@@ -105,7 +116,7 @@ class UserAdmin(GeheimtextNichtSortierbarMixin, BaseUserAdmin, ModelAdmin):
             SessionService.end_sessions_after_security_event(obj, by=oidc_audit.BY_ADMINISTRATION, request=request)
 
     # Kein Zugriff auf sensible Felder
-    readonly_fields = ("date_joined", "last_login_info", "membership_info")
+    readonly_fields = ("date_joined", "last_login_info", "terms_version", "terms_accepted_at", "membership_info")
 
     # Feldsets für Bearbeitung - nur minimale Daten
     fieldsets = (
@@ -142,7 +153,7 @@ class UserAdmin(GeheimtextNichtSortierbarMixin, BaseUserAdmin, ModelAdmin):
         (
             "Info (nur lesen)",
             {
-                "fields": ("date_joined", "last_login_info", "membership_info"),
+                "fields": ("date_joined", "last_login_info", "terms_version", "terms_accepted_at", "membership_info"),
                 "classes": ("collapse",),
             },
         ),
@@ -204,7 +215,7 @@ class UserAdmin(GeheimtextNichtSortierbarMixin, BaseUserAdmin, ModelAdmin):
     def last_login_info(self, obj):
         """Zeigt nur ob und wann letzter Login war (nicht wo/wie)."""
         if obj.last_login:
-            return obj.last_login.strftime("%d.%m.%Y %H:%M")
+            return timezone.localtime(obj.last_login).strftime("%d.%m.%Y %H:%M")
         return "Noch nie eingeloggt"
 
     last_login_info.short_description = "Letzter Login"

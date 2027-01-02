@@ -1,15 +1,13 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Einstellungen › Sitzungen › Körperschaften im neuen Rahmen (Issues #756, #944): Kopfband mit der Regel in einem Satz
-und „Körperschaft anlegen“ als einziger Hauptaktion. Die Körperschaften als Liste mit Linien statt Tabelle: Name und
-Kurzname, darunter Stand als Punkt mit Text (Standard, aktiv, inaktiv), Art, Zugehörigkeit und AGS; je Zeile
-„Bearbeiten“ und, außer bei der Standardkörperschaft, „Als Standard festlegen“. Ersetzt
-session/settings/bodies.html; Kontext BodyListView.
+Einstellungen › Sitzungen › Körperschaften (Issues #756, #944): Kopfband mit der Regel in einem Satz und „Körperschaft
+anlegen“ als einziger Hauptaktion. Die Körperschaften als Liste mit Linien statt Tabelle: Name und Kurzname, darunter
+Stand als Punkt mit Text (Standard, aktiv, inaktiv), Art, Zugehörigkeit und AGS; je Zeile „Bearbeiten“ und, außer bei
+der Standardkörperschaft, „Als Standard festlegen“. Kontext BodyListView.
 {% endcomment %}
 
 {% block page_title %}Körperschaften{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
 <c-rahmen.kopfband titel="Körperschaften" text="Die Verwaltung führt den Sitzungsdienst für jede dieser Körperschaften. Gremien, Vorlagen und Nummernkreise gehören zu einer Körperschaft, Personen, Benutzer und Rollen gelten in allen; die Standardkörperschaft ist die Vorgabe beim Anlegen." dicht>
@@ -21,9 +19,9 @@ session/settings/bodies.html; Kontext BodyListView.
 {% endblock %}
 
 {% block page_content %}
-<div class="lg:flex lg:gap-10">
+<div class="lg:flex lg:gap-6">
     {% include "session/neu/einstellungen/_unterpunkte.html" %}
-    <div class="min-w-0 flex-1 max-w-4xl space-y-10">
+    <div class="min-w-0 flex-1 max-w-4xl space-y-4">
         <c-rahmen.abschnitt titel="Körperschaften des Mandanten" titel_id="koerperschaften-titel" zusatz="{{ bodies|length }}">
             {% if bodies %}
             <c-rahmen.liste class="mt-2" data-testid="koerperschaften">

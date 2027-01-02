@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Rückmeldestand eines eingereichten Antrags: Vertrag zwischen Session und Work (Issues #316, #542, #1590).
+Rückmeldestand eines eingereichten Antrags: Vertrag zwischen Session und Work (Issues #316, #542, #1590, #1769).
 
 Session baut den Stand nach den Ö/NÖ-Regeln (``apps.session.services.application_feedback.build``) und gibt ihn in
 der Form der Session-API v1 heraus (``Feedback.as_dict``): über die Schnittstelle an eine andere Installation und über
@@ -106,8 +106,118 @@ class Decision:
 
 
 @dataclass(frozen=True)
+class DepartmentStation:
+    """Beteiligtes Amt im Geschäftsgang (Issue #1769): Stand und der für die Einreichenden bestimmte Satz."""
+
+    key: str
+    department: str
+    #: ``active`` (an der Reihe), ``waiting`` (kommt nach den Stationen davor) oder ``given``
+    status: str
+    status_label: str
+    since: date | None = None
+    completed_on: date | None = None
+    result: str = ""
+
+    @property
+    def active(self) -> bool:
+        return self.status == "active"
+
+    @property
+    def given(self) -> bool:
+        return self.status == "given"
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "key": self.key,
+            "department": self.department,
+            "status": self.status,
+            "status_label": self.status_label,
+            "since": self.since,
+            "completed_on": self.completed_on,
+            "result": self.result or None,
+        }
+
+
+@dataclass(frozen=True)
+class Progress:
+    """Geltender Zwischenstand: Meldung und Wartegrund, wahlweise mit dem Amt, das ihn gemeldet hat."""
+
+    key: str
+    message: str
+    waiting_reason: str
+    waiting_reason_label: str
+    department: str
+    reported_on: date | None
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "key": self.key,
+            "message": self.message or None,
+            "waiting_reason": self.waiting_reason or None,
+            "waiting_reason_label": self.waiting_reason_label or None,
+            "department": self.department or None,
+            "reported_on": self.reported_on,
+        }
+
+
+@dataclass(frozen=True)
+class Answer:
+    """Antwort der Verwaltung als Text, als Dokument oder beides."""
+
+    answered_on: date | None
+    text: str
+    #: Dateiname des Dokuments; leer ohne Dokument
+    document: str
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "answered_on": self.answered_on,
+            "text": self.text or None,
+            "document": self.document or None,
+        }
+
+
+@dataclass(frozen=True)
+class Processing:
+    """
+    Bearbeitung in der Verwaltung (Issue #1769). Nennt nur Organisationseinheiten, nie Personen, und nichts Internes.
+    Wie viel davon hinausgeht, legt die Verwaltung fest; was sie nicht zeigt, ist leer.
+    """
+
+    lead_department: str = ""
+    assigned_on: date | None = None
+    stations: tuple[DepartmentStation, ...] = ()
+    progress: Progress | None = None
+    response_due: date | None = None
+    expected_on: date | None = None
+    overdue: bool = False
+    answer: Answer | None = None
+
+    @property
+    def current(self) -> tuple[str, ...]:
+        """Wo der Antrag gerade liegt: die Ämter an der Reihe, sonst das federführende; mit der Antwort nirgends."""
+        if self.answer is not None:
+            return ()
+        aktiv = tuple(station.department for station in self.stations if station.active)
+        return aktiv or ((self.lead_department,) if self.lead_department else ())
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "lead_department": self.lead_department or None,
+            "assigned_on": self.assigned_on,
+            "current": list(self.current),
+            "stations": [station.as_dict() for station in self.stations],
+            "progress": self.progress.as_dict() if self.progress else None,
+            "response_due": self.response_due,
+            "expected_on": self.expected_on,
+            "overdue": self.overdue,
+            "answer": self.answer.as_dict() if self.answer else None,
+        }
+
+
+@dataclass(frozen=True)
 class Feedback:
-    """Rückmeldestand eines Antrags: Eingang, Vorlage, Beratungsfolge, Beschluss."""
+    """Rückmeldestand eines Antrags: Eingang, Bearbeitung, Vorlage, Beratungsfolge, Beschluss."""
 
     application_id: str
     application_reference: str
@@ -122,6 +232,8 @@ class Feedback:
     paper_reference: str
     stations: tuple[Station, ...]
     decision: Decision | None
+    #: Bearbeitung in der Verwaltung; ``None``, solange es dazu nichts zu zeigen gibt
+    processing: Processing | None = None
 
     @property
     def public_stations(self) -> tuple[Station, ...]:
@@ -149,4 +261,5 @@ class Feedback:
             },
             "stations": [station.as_dict() for station in self.stations],
             "decision": self.decision.as_dict() if self.decision else None,
+            "processing": self.processing.as_dict() if self.processing else None,
         }

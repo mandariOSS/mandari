@@ -29,6 +29,12 @@ MUSTER_PRUEFUNG = re.compile(r"from apps\.common\.uploads import [^\n]*validate_
 
 #: Module, die die Datei ungeprüft an eine prüfende Stelle weiterreichen.
 DELEGIERT: dict[str, str] = {
+    "accounts/views_bestaetigung.py": (
+        "nimmt keine Datei an: erkennt nur, ob eine dabei ist, und verlangt dann die Bestätigung vor dem Hochladen"
+    ),
+    "session/views/applications.py": (
+        "reicht das Dokument der Antwort als Anlage an den Befehl session.application.answer weiter (anlagen._pruefen)"
+    ),
     "work/faction/views/internal_import.py": (
         "reicht als Anlage an den Befehl work.factionmeeting.upload_internal_document weiter (validate_upload)"
     ),
@@ -42,8 +48,13 @@ DELEGIERT: dict[str, str] = {
     "work/organization/views/team.py": "reicht an organization/services.update_general_settings weiter (_pruefe_bild)",
     "work/support/views.py": "reicht an den Befehl work.support_ticket.* weiter (befehle/support.py, validate_upload)",
     "work/tasks/views/panel.py": "reicht an den Befehl work.task_attachment.create weiter (TaskAttachmentForm.clean_file)",
+    "work/website/views.py": "reicht an website/formulare.WebsiteFormular weiter (datei_pruefen, validate_upload)",
     "session/views/files.py": "nutzt session/services/file_service.validate_upload",
+    "session/views/entschaedigungsangaben.py": (
+        "reicht den Beleg als Anlage an den Befehl session.allowance_claim.submit weiter (validate_upload)"
+    ),
     "session/views/ablage.py": "reicht als Anlage an den Befehl session.record.upload weiter (anlagen._pruefen)",
+    "session/views/dokumentvorlagen.py": "reicht als Anlage an den Befehl session.documenttemplate.save weiter (validate_upload)",
     "session/views/vorlageneditor.py": "reicht Word-Dateien an session/services/vorlage_ausgabe.word_import weiter (validate_upload)",
 }
 

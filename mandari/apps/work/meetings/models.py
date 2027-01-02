@@ -157,6 +157,23 @@ class AgendaItemPosition(EncryptionMixin, models.Model):
         ("referred", "Verwiesen"),
         ("deferred", "Vertagt"),
         ("noted", "Kenntnisnahme"),
+        ("withdrawn", "Abgesetzt oder zurückgezogen"),
+    ]
+    #: Ergebnis aus dem Ratsinformationssystem übernommen (``outcome_source``, Issue #1839); leer von einem Mitglied
+    OUTCOME_SOURCE_RIS = "ris"
+
+    #: Mitwandernde Position (Issue #1839): Vorschlag aus der Beratung davor (``carried_from``)
+    CARRY_CHOICES = [
+        ("", "Kein Vorschlag"),
+        ("open", "Vorgeschlagen"),
+        ("adopted", "Übernommen"),
+        ("dismissed", "Verworfen"),
+    ]
+    #: Hinweis, dass das Ergebnis aus dem RIS von der eigenen Position abweicht (Issue #1839)
+    DEVIATION_CHOICES = [
+        ("", "Keine"),
+        ("open", "Hinweis offen"),
+        ("acknowledged", "Zur Kenntnis genommen"),
     ]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -210,6 +227,47 @@ class AgendaItemPosition(EncryptionMixin, models.Model):
         default="",
         blank=True,
         verbose_name="Ergebnis der Beratung",
+    )
+    # Abläufe einer Vorlage durch die Gremien (Issue #1839, ``apps.work.durchlauf``)
+    outcome_source = models.CharField(
+        max_length=10,
+        blank=True,
+        default="",
+        db_default="",
+        choices=[("", "Mitglied"), (OUTCOME_SOURCE_RIS, "Ratsinformationssystem")],
+        verbose_name="Herkunft des Ergebnisses",
+    )
+    deviation = models.CharField(
+        max_length=20,
+        blank=True,
+        default="",
+        db_default="",
+        choices=DEVIATION_CHOICES,
+        verbose_name="Ergebnis weicht von der Position ab",
+    )
+    speaker = models.ForeignKey(
+        "tenants.Membership",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="planned_speeches",
+        verbose_name="Es redet",
+    )
+    carried_from = models.ForeignKey(
+        "self",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="carried_to",
+        verbose_name="Position aus einer früheren Beratung",
+    )
+    carry_state = models.CharField(
+        max_length=20,
+        blank=True,
+        default="",
+        db_default="",
+        choices=CARRY_CHOICES,
+        verbose_name="Stand der mitgewanderten Position",
     )
     set_by = models.ForeignKey(
         "tenants.Membership",
@@ -491,9 +549,8 @@ class AgendaItemNote(EncryptionMixin, models.Model):
     Beratungsverlauf (allen Gremien) der Organisation sichtbar.
     AgendaItemNote bleibt NUR für TOPs ohne Vorlage (org-lokal) bestehen.
     Bestehende Notizen an TOPs mit Vorlage wurden per Datenmigration (0037) nach
-    PaperComment überführt. Die dabei markierten Originale (``migrated_to_paper_comment``)
-    hat Migration 0061 entfernt – der Inhalt liegt nur noch im PaperComment, ein
-    Löschwunsch wirkt damit vollständig.
+    PaperComment überführt. Die Originale hat Migration 0061 entfernt – der Inhalt liegt
+    nur noch im PaperComment, ein Löschwunsch wirkt damit vollständig.
 
     Alle Mitglieder der Organisation sehen und können beitragen.
     Kann als Beschluss oder wichtig markiert werden.
@@ -558,20 +615,6 @@ class AgendaItemNote(EncryptionMixin, models.Model):
         help_text="Markiert diese Notiz als offiziellen Fraktionsbeschluss",
     )
     is_pinned = models.BooleanField(default=False, verbose_name="Angeheftet")
-
-    # Altfeld der Datenmigration 0037 (Notizen an TOPs mit Vorlage → PaperComment).
-    # Markierte Originale hat Migration 0061 gelöscht; das Feld bleibt nur, damit ein
-    # Rückfall auf ein älteres Image ohne Migrationsrückbau lauffähig bleibt. Kaskade statt
-    # SET_NULL: Mit dem Kommentar entfällt auch ein etwaiges Original – es darf nicht wieder
-    # im Thread auftauchen.
-    migrated_to_paper_comment = models.ForeignKey(
-        "work.PaperComment",
-        on_delete=models.CASCADE,
-        null=True,
-        blank=True,
-        related_name="migrated_from_notes",
-        verbose_name="Migriert nach Vorgang-Kommentar",
-    )
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -640,7 +683,6 @@ class AgendaItemNote(EncryptionMixin, models.Model):
             organization=organization,  # Organisation bleibt immer Grenze
             visibility="consulting",
             agenda_item__external_id__in=sibling_papers.keys(),
-            migrated_to_paper_comment__isnull=True,  # migrierte laufen über PaperComment
         ).select_related("author", "author__user", "agenda_item", "agenda_item__meeting")
 
         for note in notes:

@@ -52,9 +52,8 @@ def stadt(org: Any, monkeypatch: pytest.MonkeyPatch) -> Musterstadt:
     monkeypatch.setattr("insight_core.services.search_service.get_search_service", lambda: FakeSuche())
     stadt = baue_musterstadt()
     org.body = stadt.body
-    org.work_new_design = True
     org.ai_enabled = True
-    org.save(update_fields=["body", "work_new_design", "ai_enabled"])
+    org.save(update_fields=["body", "ai_enabled"])
     return stadt
 
 
@@ -388,7 +387,7 @@ def test_seite_formular_reiter_und_ohne_javascript(
     adresse = reverse("work:ris_anfrage", kwargs={"org_slug": org.slug})
 
     seite = client.get(adresse).content.decode()
-    assert 'id="anfrage-form"' in seite and "Entwurf erstellen" in seite and 'data-gestaltung="neu"' in seite
+    assert 'id="anfrage-form"' in seite and "Entwurf erstellen" in seite
     assert 'id="anfrage-kommune"' not in seite  # eine Kommune: keine Auswahl
     # Eine Aktion, kein Navigationsziel (KERN, #1823): erreichbar über das Menü „Neu“, Titel im Bereich Recherche
     assert f'href="{adresse}"' in seite and "Antwort auf eine Anfrage" in seite and "Anfrage beantworten" in seite
@@ -402,12 +401,6 @@ def test_seite_formular_reiter_und_ohne_javascript(
     org.save(update_fields=["ai_enabled"])
     aus = client.get(adresse).content.decode()
     assert 'data-testid="anfrage-aus"' in aus and 'id="anfrage-form"' not in aus
-
-    # Im bisherigen Rahmen gibt es die Seite nicht
-    org.work_new_design = False
-    org.save(update_fields=["work_new_design"])
-    assert client.get(adresse).url == reverse("work:ris_search", kwargs={"org_slug": org.slug})
-    assert client.post(adresse, {"anfrage": ANFRAGE}).status_code == 302
 
 
 # --- Schritt 2: Entwurf als Dokument übernehmen --------------------------------------------------------

@@ -142,7 +142,7 @@
                                 Abbrechen
                             </button>
                             <button type="submit"
-                                    class="px-3 py-1.5 text-xs font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700">
+                                    class="px-3 py-1.5 text-xs font-medium text-primary-foreground bg-primary rounded-lg hover:bg-primary/90">
                                 Antworten
                             </button>
                         </div>
@@ -156,7 +156,7 @@
                 <i data-lucide="message-square" class="w-6 h-6 text-gray-400"></i>
             </div>
             <p class="text-sm text-gray-500 dark:text-gray-400">Noch keine Kommentare</p>
-            <p class="text-xs text-gray-400 dark:text-gray-500 mt-1">
+            <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
                 Markieren Sie Text, um einen Kommentar hinzuzufügen
             </p>
         </div>
@@ -194,7 +194,7 @@
                 </button>
                 <button type="submit"
                         :disabled="!newCommentContent.trim() || commentSubmitting"
-                        class="ml-auto inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed">
+                        class="ml-auto inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-primary-foreground bg-primary rounded-lg hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed">
                     <i data-lucide="send" class="w-4 h-4" x-show="!commentSubmitting"></i>
                     <svg x-show="commentSubmitting" class="animate-spin w-4 h-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                         <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>

@@ -50,7 +50,7 @@ def test_prepare_page_provides_json_config_and_no_inline_script(
     html = response.content.decode()
 
     assert response.status_code == 200
-    assert 'x-data="preparationApp"' in html
+    assert 'x-data="vorbereitung"' in html
 
     match = CONFIG_RE.search(html)
     assert match, "json_script #prepare-config fehlt"
@@ -64,6 +64,4 @@ def test_prepare_page_provides_json_config_and_no_inline_script(
     assert [item["name"] for item in config["items"]] == ["Haushalt"]
     assert config["items"][0]["position"] == "open"
 
-    used_templates = {t.name for t in response.templates if t.name}
-    assert "work/meetings/partials/_prepare_js.html" not in used_templates
     assert "function preparationApp" not in html

@@ -1,17 +1,15 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Einstellungen › Vorlagen › Nummernkreise im neuen Rahmen (Issues #150, #756, #944): Kopfband mit der Regel in einem
-Satz. Links die Kreise als Liste mit Linien statt Karten: Bezeichnung, Vorlagenarten, Körperschaft, Zählerbereich und
-Vergabe, rechts die nächste Nummer (gleich breite Ziffern). Der Stift klappt unter der Zeile das Formular des Kreises
-und das Setzen der nächsten laufenden Nummer auf; „Weiteren Nummernkreis anlegen“ klappt am Ende der Liste auf.
-Rechts die Bezeichnung der Nummer und die Vorlagen für verbreitete Praxis mit Rückfrage wie bisher. Formulare
-(settings_numbering_save mit action=label, range, next, preset) und Felder wie session/settings/numbering.html mit
-_numbering_fields.html (hier _nummernkreise_felder.html); Kontext NumberingSettingsView.
+Einstellungen › Vorlagen › Nummernkreise (Issues #150, #756, #944): Kopfband mit der Regel in einem Satz. Links die
+Kreise als Liste mit Linien statt Karten: Bezeichnung, Vorlagenarten, Körperschaft, Zählerbereich und Vergabe, rechts
+die nächste Nummer (gleich breite Ziffern). Der Stift klappt unter der Zeile das Formular des Kreises und das Setzen
+der nächsten laufenden Nummer auf; „Weiteren Nummernkreis anlegen“ klappt am Ende der Liste auf. Rechts die
+Bezeichnung der Nummer und die Vorlagen für verbreitete Praxis mit Rückfrage wie bisher. Kontext
+NumberingSettingsView.
 {% endcomment %}
 
 {% block page_title %}Nummernkreise{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
 <c-rahmen.kopfband titel="Nummernkreise" text="Jede Vorlage erhält ihre {{ session_tenant.reference_label }} automatisch aus einem Nummernkreis. Eine vergebene Nummer bleibt unverändert und wird nie ein zweites Mal vergeben." dicht />
@@ -20,17 +18,17 @@ _numbering_fields.html (hier _nummernkreise_felder.html); Kontext NumberingSetti
 
 {% block page_content %}
 {% url 'session:settings_numbering_save' tenant_slug=tenant_slug as save_url %}
-<div class="lg:flex lg:gap-10">
+<div class="lg:flex lg:gap-6">
     {% include "session/neu/einstellungen/_unterpunkte.html" %}
-    <div class="min-w-0 flex-1 grid gap-x-12 gap-y-10 2xl:grid-cols-[minmax(0,1fr)_26rem]">
+    <div class="min-w-0 flex-1 grid gap-4 2xl:grid-cols-[minmax(0,1fr)_26rem]">
         <c-rahmen.abschnitt titel="Kreise" titel_id="kreise-titel" zusatz="{{ ranges|length }}" class="min-w-0 max-w-5xl" data-testid="nummernkreise">
-            <c-rahmen.satz eng>Platzhalter: <code class="font-mono text-[0.8125rem]">{lfd}</code> oder <code class="font-mono text-[0.8125rem]">{lfd:4}</code> laufende Nummer, <code class="font-mono text-[0.8125rem]">{jahr}</code>, <code class="font-mono text-[0.8125rem]">{jj}</code>, <code class="font-mono text-[0.8125rem]">{wp}</code> (Wahlperiode), <code class="font-mono text-[0.8125rem]">{prefix}</code>, <code class="font-mono text-[0.8125rem]">{gremium}</code>; Unternummern mit <code class="font-mono text-[0.8125rem]">{parent}</code> und <code class="font-mono text-[0.8125rem]">{sub}</code>.</c-rahmen.satz>
+            <c-rahmen.satz eng>Platzhalter: <code class="font-mono text-[0.8125rem]">{lfd}</code> oder <code class="font-mono text-[0.8125rem]">{lfd:4}</code> laufende Nummer, <code class="font-mono text-[0.8125rem]">{jahr}</code>, <code class="font-mono text-[0.8125rem]">{jj}</code>, <code class="font-mono text-[0.8125rem]">{wp}</code> (Wahlperiode), <code class="font-mono text-[0.8125rem]">{prefix}</code>, <code class="font-mono text-[0.8125rem]">{gremium}</code>, <code class="font-mono text-[0.8125rem]">{amt}</code> (federführendes Amt){% if body_choice.active %}, <code class="font-mono text-[0.8125rem]">{koerperschaft}</code>{% endif %}; Unternummern mit <code class="font-mono text-[0.8125rem]">{parent}</code> und <code class="font-mono text-[0.8125rem]">{sub}</code>.</c-rahmen.satz>
             {% if ranges %}
             <c-rahmen.liste class="mt-3">
                 {% for rng in ranges %}
                 <li class="py-2.5" x-data="{ offen: false }">
                     <div class="flex flex-wrap items-start justify-between gap-x-6 gap-y-1">
-                        <div class="min-w-0 flex-1 basis-64 {% if not rng.is_active %}text-gray-500 dark:text-gray-500{% endif %}">
+                        <div class="min-w-0 flex-1 basis-64 {% if not rng.is_active %}text-gray-500 dark:text-gray-400{% endif %}">
                             <p class="text-sm font-medium {% if rng.is_active %}text-gray-900 dark:text-white{% endif %} wrap-break-word">{{ rng.name }}{% if not rng.is_active %} <span class="font-normal">(inaktiv)</span>{% endif %}</p>
                             <p class="text-[0.8125rem] {% if rng.is_active %}text-gray-600 dark:text-gray-400{% endif %} wrap-break-word">
                                 {% if rng.typ_namen %}{{ rng.typ_namen|join:", " }}{% else %}alle Vorlagenarten ohne eigenen Kreis{% endif %}{% if body_choice.active %} · {% if rng.body %}{{ rng.body.name }}{% else %}alle Körperschaften{% endif %}{% endif %}
@@ -84,7 +82,7 @@ _numbering_fields.html (hier _nummernkreise_felder.html); Kontext NumberingSetti
             </div>
         </c-rahmen.abschnitt>
 
-        <div class="min-w-0 space-y-10">
+        <div class="min-w-0 space-y-4">
             <c-rahmen.abschnitt titel="Bezeichnung der Nummer" titel_id="bezeichnung-titel">
                 <form method="post" action="{{ save_url }}" class="mt-3 flex flex-wrap items-start gap-2">
                     {% csrf_token %}

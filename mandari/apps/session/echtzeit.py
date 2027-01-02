@@ -20,7 +20,9 @@ Themen
     öffentliche Sitzungen bzw. Vorlagen (für alle mit dem Sichtrecht im Mandanten). ``gremiensitzungen_noe.<mandant>``
     und ``vorlagen_noe.<mandant>``: dieselben Listen für nichtöffentliche, nur für Personen, die alles Nichtöffentliche
     der Sitzungen bzw. Vorlagen sehen (mandantenweites NÖ-Recht). Wer Nichtöffentliches nur in einzelnen Gremien sieht,
-    bekommt keinen Hinweis dazu: Er verriete, wann sich in anderen Gremien etwas Nichtöffentliches ändert.
+    bekommt keinen Hinweis dazu: Er verriete, wann sich in anderen Gremien etwas Nichtöffentliches ändert. Wer schon das
+    Sichtrecht nur für ein Gremium oder Amt hat (#773), bekommt für die Listen keine Hinweise, wohl aber für jede Sitzung
+    und Vorlage, die er öffnen darf.
 
 Quellen
     Die Signale der Sitzung (``signals.cockpit_post_save``/``cockpit_post_delete``) bündeln Änderungen je Sitzung und
@@ -56,6 +58,7 @@ GREMIENSITZUNGEN: Final = "gremiensitzungen"
 GREMIENSITZUNGEN_NOE: Final = "gremiensitzungen_noe"
 VORLAGEN: Final = "vorlagen"
 VORLAGEN_NOE: Final = "vorlagen_noe"
+GESAMTEXPORT: Final = "gesamtexport_session"
 #: Felder, deren alleinige Änderung keine Vorlagenseite ändert (Zeitstempel, OParl-Verknüpfung, erkannter Text)
 TECHNISCH: Final = ("updated_at", "public_modified_at", "nonpublic_updated_at", "oparl_paper", "oparl_file")
 ANLAGE_TECHNISCH: Final = (*TECHNISCH, "text_content")
@@ -108,6 +111,11 @@ def sitzungsmappe(meeting_id: Any) -> str:
     return echtzeit.thema(SITZUNGSMAPPE, meeting_id)
 
 
+def gesamtexport(tenant_id: Any) -> str:
+    """Thema der Gesamtexporte eines Mandanten (Seite der Administration)."""
+    return echtzeit.thema(GESAMTEXPORT, tenant_id)
+
+
 def sitzungsliste(tenant_id: Any, *, oeffentlich: bool = True) -> str:
     """Thema der Liste der Sitzungen eines Mandanten (öffentliche bzw. nichtöffentliche)."""
     return echtzeit.thema(GREMIENSITZUNGEN if oeffentlich else GREMIENSITZUNGEN_NOE, tenant_id)
@@ -135,6 +143,12 @@ def mappe_melden(meeting_id: Any) -> None:
     """Fassung der Sitzungsmappe ohne Signal geändert (Statuswechsel per ``QuerySet.update``): die Mappe nachladen."""
     if _angemeldet and meeting_id is not None:
         echtzeit.melden(sitzungsmappe(meeting_id))
+
+
+def gesamtexport_melden(tenant_id: Any) -> None:
+    """Gesamtexport des Mandanten hat seinen Stand geändert (Fortschritt per ``QuerySet.update``)."""
+    if _angemeldet:
+        echtzeit.melden(gesamtexport(tenant_id))
 
 
 def sitzung_melden(meeting_id: Any) -> None:
@@ -211,7 +225,8 @@ def _pruefung(modell_name: str, recht: str) -> Callable[[Any, list[uuid.UUID]], 
     """
     Prüfung für Sitzungen oder Vorlagen: Welche ``kennungen`` sieht das Konto? Je Mandant, in dem es aktiv ist, eine
     Abfrage über dieselbe Auswahl wie die Seiten (``visible_to`` mit dem Zugriff der Person,
-    ``rechte.pruefung.zugriff_fuer``); ohne ``recht`` keine.
+    ``rechte.pruefung.zugriff_fuer``); ohne ``recht`` keine. Gilt es nur in einem Geltungsbereich (#773), genügt das: Die
+    Auswahl nennt dann nur, was dort liegt.
     """
 
     def pruefen(konto: Any, kennungen: list[uuid.UUID]) -> Iterable[uuid.UUID]:
@@ -235,7 +250,7 @@ def _pruefung(modell_name: str, recht: str) -> Callable[[Any, list[uuid.UUID]], 
             .prefetch_related("roles")
         ):
             zugriff = zugriff_fuer(konto_im_mandanten)
-            if recht not in zugriff:
+            if recht not in zugriff.irgendwo_menge:
                 continue
             erlaubt += (
                 modell.objects.visible_to(zugriff)
@@ -359,6 +374,7 @@ def register() -> None:
     echtzeit.registrieren(GREMIENSITZUNGEN, _mandanten_mit(VIEW_PERMISSION))
     echtzeit.registrieren(GREMIENSITZUNGEN_NOE, _mandanten_mit(VIEW_PERMISSION, "alle_noe_sitzungen"))
     echtzeit.registrieren(VORLAGEN, _mandanten_mit("view_papers"))
+    echtzeit.registrieren(GESAMTEXPORT, _mandanten_mit("manage_settings"))
     echtzeit.registrieren(VORLAGEN_NOE, _mandanten_mit("view_papers", "alle_noe_vorlagen"))
 
     # Anwesenheit (Stufe 4): Sitzung und Vorlage, nur innerhalb des Mandanten

@@ -1,71 +1,38 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Rahmen des Sitzungsdienstes: Schalter für das neue Erscheinungsbild und die Navigation des neuen Rahmens (Issue #944).
-
-Schalter: ``neues_design(tenant)`` sagt, ob ein Mandant den neuen Rahmen nutzt (Feld
-``SessionTenant.session_new_design``, Standard aus, auch in der Demo). ``SessionMixin.get_context_data`` gibt den Wert
-als ``session_neues_design`` an alle Seiten des Mandanten; ``session/base_session.html`` erweitert damit entweder den
-neuen (``session/base_session_neu.html``) oder den bisherigen Rahmen (``session/base_session_alt.html``). Seiten mit
-eigener neuer Ansicht wählen damit ihre Vorlage. Der bisherige Rahmen bleibt unverändert, bis Sven den neuen freigibt.
-Gesetzt wird der Schalter im Betrieb nur über :func:`setzen` (Verwaltungsbefehl ``session_neues_design``, Admin).
+Navigation des Sitzungsdienstes (Issue #944): Bereiche, Reiter und Brotkrumen für ``session/base_session.html``.
 
 Navigation: derselbe Rahmen wie Work (Seitenleiste auf grauer Fläche, Kopfzeile mit Brotkrumen und Suche, Leiste
 unten am Handy) mit den Bereichen des Sitzungsdienstes: Start, Sitzungen, Vorlagen, Anträge, Beschlüsse, Gremien und
 Personen, darunter Leitstellen, Verwaltung (aufklappbar: Sitzungsgelder, Endgeräte, Berichte, Audit-Log) und
-Einstellungen. Jeder Eintrag erscheint nur mit dem Recht, das auch die Seite verlangt (wie die bisherige Seitenleiste
-``session/partials/nav_items.html``); alle bisherigen Ziele bleiben erreichbar, einige als Reiter über ihrer Liste
-(Sitzungen: Liste, Kalender, Jahresplanung, Archiv; Vorlagen: Alle, Zu prüfen, Meine Mitzeichnungen; Beschlüsse:
+Einstellungen. Jeder Eintrag erscheint nur mit dem Recht, das auch die Seite verlangt; einige Ziele stehen als Reiter
+über ihrer Liste
+(Sitzungen: Liste, Kalender, Jahresplanung, Archiv; Vorlagen: Alle, Zu prüfen, Meine Mitzeichnungen; Anträge: Alle, Meine Ämter; Beschlüsse:
 Beschlussregister, Umlaufbeschlüsse). Welcher Bereich aktiv ist, folgt aus dem Namen der aufgerufenen Adresse.
 
 Brotkrumen: Mandant › Bereich › Reiter › Seite. Kennt der Rahmen die Seite nicht selbst (Detail- und Formularseiten),
-ergänzt ``session/base_session_neu.html`` ihren Titel als letzte Krume. Unterseiten mit einer Elternseite dazwischen
+ergänzt ``session/base_session.html`` ihren Titel als letzte Krume. Unterseiten mit einer Elternseite dazwischen
 (Ladung, Niederschrift oder Abstimmung einer Sitzung, Fassungen einer Vorlage, Verlauf einer Anlage) setzen den Weg
 zurück selbst im Block ``brotkrumen_aktuell`` (z. B. ``session/rahmen/_krume_sitzung.html``).
 """
 
 from __future__ import annotations
 
-import logging
 import re
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from typing import Any
 
-from django.db import transaction
 from django.urls import NoReverseMatch, reverse
 
-logger = logging.getLogger(__name__)
+from .einstellungen import ALLE as EINSTELLUNGSRECHTE
+from .rechte.katalog import LEITRECHTE, SITZUNGSGELD
+from .rechte.pruefung import Zugriff
 
-#: Feld des Schalters am Mandanten (Issue #944)
-FELD = "session_new_design"
 #: Farbe des Raumzeichens, wenn der Mandant keine gültige Farbe hat (Indigo 600 wie Work)
 STANDARD_FARBE = "#4f46e5"
 _HEX_FARBE = re.compile(r"^#[0-9a-fA-F]{6}$")
 _WORT = re.compile(r"[^\W\d_]+")
-
-
-def neues_design(tenant: Any) -> bool:
-    """True, wenn der Mandant das neue Erscheinungsbild des Sitzungsdienstes eingeschaltet hat (Issue #944)."""
-    return bool(tenant is not None and getattr(tenant, FELD, False))
-
-
-def setzen(tenant: Any, an: bool) -> bool:
-    """
-    Schalter setzen; liefert, ob sich etwas geändert hat.
-
-    Liest den Stand unter Sperre neu und schreibt nur die eine Spalte (ohne ``save()``: keine Signale, kein neues
-    ``updated_at``, keine veralteten Werte anderer Felder aus der übergebenen Instanz).
-    """
-    from apps.session.models import SessionTenant
-
-    with transaction.atomic():
-        bisher = SessionTenant.objects.select_for_update().filter(pk=tenant.pk).values_list(FELD, flat=True).get()
-        setattr(tenant, FELD, an)
-        if bool(bisher) == an:
-            return False
-        SessionTenant.objects.filter(pk=tenant.pk).update(**{FELD: an})
-    logger.info("Session-Design umgeschaltet (mandant=%s, neues_design=%s)", tenant.pk, an)
-    return True
 
 
 @dataclass(frozen=True)
@@ -80,6 +47,8 @@ class Ziel:
     rechte: tuple[str, ...] = ()
     #: Beschriftung in der Leiste unten am Handy, wenn die volle zu lang ist
     kurz: str = ""
+    #: Auswertungen über alle Gremien oder Ämter: Ein Recht mit Geltungsbereich (Issue #773) genügt nicht
+    ganzer_mandant: bool = False
 
 
 MEETINGS = ("view_meetings",)
@@ -87,29 +56,35 @@ MEETINGS = ("view_meetings",)
 BEREICHE: tuple[Ziel, ...] = (
     Ziel("start", "Start", "session:dashboard", "house"),
     Ziel("sitzungen", "Sitzungen", "session:meetings", "calendar-days", MEETINGS),
-    # Ohne „Vorlagen ansehen“, aber mit dem Prüfrecht führt der Bereich auf „Zu prüfen“ (wie bisher sichtbar)
+    # Ohne „Vorlagen sehen“ führt der Bereich auf „Zu prüfen“ oder „Meine Mitzeichnungen“, je nach Recht
     Ziel("vorlagen", "Vorlagen", "session:papers", "file-text", ("view_papers",)),
     Ziel("antraege", "Anträge", "session:applications", "inbox", ("view_applications",)),
-    Ziel("beschluesse", "Beschlüsse", "session:resolutions", "gavel", MEETINGS),
-    Ziel("gremien", "Gremien", "session:organizations", "landmark", MEETINGS),
-    Ziel("personen", "Personen", "session:persons", "contact", MEETINGS),
+    Ziel("beschluesse", "Beschlüsse", "session:resolutions", "gavel", ("beschluss.sehen",)),
+    Ziel("gremien", "Gremien", "session:organizations", "landmark", ("gremium.sehen",)),
+    Ziel("personen", "Personen", "session:persons", "contact", ("person.sehen",)),
 )
+#: Ohne „Beschlüsse sehen“ führt der Bereich auf die Umlaufbeschlüsse
+UMLAUF = Ziel("beschluesse", "Beschlüsse", "session:circulars", "gavel", ("umlauf.sehen",))
 VORLAGEN_PRUEFEN = Ziel("vorlagen", "Vorlagen", "session:papers_review", "file-text", ("approve_papers",))
+VORLAGEN_MITZEICHNEN = Ziel("vorlagen", "Vorlagen", "session:my_cosignatures", "file-text", ("vorlage.mitzeichnen",))
+#: Weitere Ziele eines Bereichs, wenn das Recht für das erste fehlt: das erste erlaubte gilt
+AUSWEICHZIELE: dict[str, tuple[Ziel, ...]] = {
+    "vorlagen": (VORLAGEN_PRUEFEN, VORLAGEN_MITZEICHNEN),
+    "beschluesse": (UMLAUF,),
+}
 #: Leiste unten am Handy (danach „Mehr“): die Kernabläufe Sitzung, Vorlage und Beschluss
 LEISTE_UNTEN: tuple[str, ...] = ("start", "sitzungen", "vorlagen", "beschluesse")
 
 VERWALTUNG = Ziel("verwaltung", "Verwaltung", "", "briefcase")
 VERWALTUNG_SEITEN: tuple[Ziel, ...] = (
-    Ziel("sitzungsgelder", "Sitzungsgelder", "session:allowances", "banknote", ("manage_allowances",)),
+    Ziel("sitzungsgelder", "Sitzungsgelder", "session:allowances", "banknote", SITZUNGSGELD),
     Ziel("endgeraete", "Endgeräte", "session:devices", "tablet", ("manage_devices",)),
-    Ziel("berichte", "Berichte", "session:reports", "chart-column", MEETINGS),
+    Ziel("berichte", "Berichte", "session:reports", "chart-column", MEETINGS, ganzer_mandant=True),
     # Akten, Aktenplan und Übergabe an das DMS (Issue #154)
     Ziel("ablage", "Ablage", "session:ablage", "archive", ("view_papers", "view_meetings")),
     Ziel("audit", "Audit-Log", "session:audit_log", "shield-check", ("view_audit_log",)),
 )
-EINSTELLUNGEN = Ziel(
-    "einstellungen", "Einstellungen", "session:settings", "settings", ("manage_settings", "manage_users")
-)
+EINSTELLUNGEN = Ziel("einstellungen", "Einstellungen", "session:settings", "settings", EINSTELLUNGSRECHTE)
 SUCHE = Ziel("suche", "Suche", "session:search", "search")
 
 #: Reiter über den vorhandenen Listen; der erste ist die Startseite des Bereichs
@@ -118,17 +93,33 @@ REITER: dict[str, tuple[Ziel, ...]] = {
         Ziel("liste", "Alle Sitzungen", "session:meetings", rechte=MEETINGS),
         Ziel("kalender", "Kalender", "session:meeting_calendar", rechte=MEETINGS),
         # Die Jahresplanung (MeetingPlanView) verlangt das Recht, Sitzungen zu bearbeiten – nur dann der Reiter
-        Ziel("jahresplanung", "Jahresplanung", "session:meeting_plan", rechte=("edit_meetings",)),
+        Ziel("jahresplanung", "Jahresplanung", "session:meeting_plan", rechte=("sitzung.planen",)),
         Ziel("archiv", "Archiv", "session:archive", rechte=MEETINGS),
     ),
     "vorlagen": (
         Ziel("alle", "Alle Vorlagen", "session:papers", rechte=("view_papers",)),
         Ziel("pruefen", "Zu prüfen", "session:papers_review", rechte=("approve_papers",)),
-        Ziel("mitzeichnungen", "Meine Mitzeichnungen", "session:my_cosignatures", rechte=("view_papers",)),
+        Ziel("mitzeichnungen", "Meine Mitzeichnungen", "session:my_cosignatures", rechte=("vorlage.mitzeichnen",)),
+    ),
+    # Anträge aller Ämter und die der eigenen (Issue #1769)
+    "antraege": (
+        Ziel("antraege_alle", "Alle Anträge", "session:applications", rechte=("view_applications",)),
+        Ziel("antraege_meine", "Meine Ämter", "session:applications_mine", rechte=("view_applications",)),
+    ),
+    # Berichte zu Sitzungen und Vorlagen und die Kennzahlen zu Anträgen (Issue #1769)
+    "berichte": (
+        Ziel("berichte_sitzungen", "Sitzungen und Vorlagen", "session:reports", rechte=MEETINGS, ganzer_mandant=True),
+        Ziel(
+            "berichte_antraege",
+            "Anträge und Anfragen",
+            "session:report_applications",
+            rechte=("view_applications",),
+            ganzer_mandant=True,
+        ),
     ),
     "beschluesse": (
-        Ziel("register", "Beschlussregister", "session:resolutions", rechte=MEETINGS),
-        Ziel("umlauf", "Umlaufbeschlüsse", "session:circulars", rechte=MEETINGS),
+        Ziel("register", "Beschlussregister", "session:resolutions", rechte=("beschluss.sehen",)),
+        Ziel("umlauf", "Umlaufbeschlüsse", "session:circulars", rechte=("umlauf.sehen",)),
     ),
 }
 #: Zahl am Reiter bzw. am Bereich: Name der Kontextvariable aus ``SessionMixin.get_context_data``
@@ -152,6 +143,8 @@ SEITEN: dict[str, tuple[str, str | None, str | None]] = {
     "papers": ("vorlagen", "alle", None),
     "papers_review": ("vorlagen", "pruefen", None),
     "my_cosignatures": ("vorlagen", "mitzeichnungen", None),
+    "applications": ("antraege", "antraege_alle", None),
+    "applications_mine": ("antraege", "antraege_meine", None),
     "resolutions": ("beschluesse", "register", None),
     "circulars": ("beschluesse", "umlauf", None),
     # Ein Umlaufbeschluss steht unter seinem Reiter: Beschlüsse › Umlaufbeschlüsse › Seite
@@ -162,11 +155,13 @@ SEITEN: dict[str, tuple[str, str | None, str | None]] = {
     "allowances_monthly": ("sitzungsgelder", None, None),
     "allowance_year": ("sitzungsgelder", None, None),
     "devices": ("endgeraete", None, None),
-    "reports": ("berichte", None, None),
+    "reports": ("berichte", "berichte_sitzungen", None),
+    "report_applications": ("berichte", "berichte_antraege", None),
     "audit_log": ("audit", None, None),
     "users": ("einstellungen", None, None),
     "terms": ("einstellungen", None, None),
     "privacy_notice": ("einstellungen", None, None),
+    "full_export": ("einstellungen", None, None),
     # Veröffentlichung im Bürgerportal beenden: Unterseite der Einstellungen (Teil 2b)
     "portal_publication_end": ("einstellungen", None, None),
 }
@@ -226,7 +221,17 @@ def raum_farbe(tenant: Any) -> str:
 
 
 def _erlaubt(ziel: Ziel, rechte: Collection[str]) -> bool:
-    return not ziel.rechte or any(recht in rechte for recht in ziel.rechte)
+    """
+    Steht der Eintrag in der Navigation? Mit dem Zugriff der Anfrage auch für ein Recht im Geltungsbereich (Issue #773),
+    auf der Seite eines Objekts genauso wie auf jeder anderen; Auswertungen nur für ein Recht im ganzen Mandanten.
+    """
+    if not ziel.rechte:
+        return True
+    if not isinstance(rechte, Zugriff):
+        return any(recht in rechte for recht in ziel.rechte)
+    if ziel.ganzer_mandant:
+        return any(rechte.mandantenweit(LEITRECHTE.get(recht, recht)) for recht in ziel.rechte)
+    return not rechte.irgendwo_menge.isdisjoint(ziel.rechte)
 
 
 def _url(ziel: Ziel, slug: str) -> str:
@@ -274,9 +279,8 @@ def navigation(
     zaehler: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """
-    Alles, was der neue Rahmen zum Zeichnen braucht: Bereiche der Seitenleiste und der Leiste unten, Reiter,
-    Brotkrumen, Raumzeichen und Mandanten. Rechte wie in der bisherigen Seitenleiste: Jeder Eintrag nur mit dem Recht
-    seiner Seite. ``raeume`` und ``leitstellen`` kommen aus dem Zwischenspeicher der Anmeldung (keine Abfrage).
+    Alles, was der Rahmen zum Zeichnen braucht: Bereiche der Seitenleiste und der Leiste unten, Reiter,
+    Brotkrumen, Raumzeichen und Mandanten. Jeder Eintrag steht nur mit dem Recht seiner Seite da. ``raeume`` und ``leitstellen`` kommen aus dem Zwischenspeicher der Anmeldung (keine Abfrage).
     """
     slug = tenant.slug
     bereich, reiter_key, seite = einordnen(url_name)
@@ -286,11 +290,10 @@ def navigation(
 
     bereiche: list[dict[str, Any]] = []
     for ziel in BEREICHE:
-        if ziel.key == "vorlagen" and not _erlaubt(ziel, rechte) and _erlaubt(VORLAGEN_PRUEFEN, rechte):
-            ziel = VORLAGEN_PRUEFEN
-        if not _erlaubt(ziel, rechte):
+        erlaubt = next((z for z in (ziel, *AUSWEICHZIELE.get(ziel.key, ())) if _erlaubt(z, rechte)), None)
+        if erlaubt is None:
             continue
-        bereiche.append(_eintrag(ziel, slug, ziel.key == bereich, url_name, am_bereich.get(ziel.key, 0)))
+        bereiche.append(_eintrag(erlaubt, slug, ziel.key == bereich, url_name, am_bereich.get(ziel.key, 0)))
 
     # Verwaltung: aufklappbar, offen auf ihren Seiten; nur, wenn mindestens eine Seite erlaubt ist
     unten: list[dict[str, Any]] = []
@@ -362,18 +365,6 @@ def navigation(
     }
 
 
-def neues_design_gruppe(group: Any) -> bool:
-    """
-    True, wenn die Leitstelle einer Mandantengruppe im neuen Rahmen steht (Teil 2b): Sie hat keinen eigenen Schalter
-    und folgt ihren Mandanten – erst wenn alle aktiven Mandanten der Gruppe das neue Erscheinungsbild eingeschaltet
-    haben (mindestens einer), sonst bleibt sie im bisherigen Rahmen.
-    """
-    if group is None:
-        return False
-    schalter = list(group.tenants.filter(is_active=True).values_list(FELD, flat=True))
-    return bool(schalter) and all(schalter)
-
-
 def leitstelle_navigation(
     group: Any,
     sieht_vorraete: bool,
@@ -383,7 +374,7 @@ def leitstelle_navigation(
     leitstellen: Iterable[dict[str, str]] = (),
 ) -> dict[str, Any]:
     """
-    Navigation des neuen Rahmens für die Leitstelle einer Mandantengruppe (Issue #317, Teil 2b): Bereiche „Übersicht“
+    Navigation des Rahmens für die Leitstelle einer Mandantengruppe (Issue #317, Teil 2b): Bereiche „Übersicht“
     und – nur für die Gruppenrolle „Leitstelle“ (``sieht_vorraete``) – „Suche“, unten die übrigen Leitstellen. Die
     Kopfsuche sucht in allen Mandanten der Gruppe (nur mit Suchrecht), der Raum-Dialog wechselt in einen Mandanten des
     Kontos. Gleiche Form wie :func:`navigation`, damit derselbe Rahmen sie zeichnet; ``raum_name`` und ``raum_art``
@@ -469,7 +460,7 @@ def brotkrumen(
 ) -> list[dict[str, Any]]:
     """
     Mandant › Bereich › Reiter › Seite; der letzte Eintrag ist die aktuelle Seite, sofern der Rahmen sie kennt. Sonst
-    (Detail- und Formularseiten) ergänzt ``session/base_session_neu.html`` den Seitentitel als letzte Krume. Die Seiten
+    (Detail- und Formularseiten) ergänzt ``session/base_session.html`` den Seitentitel als letzte Krume. Die Seiten
     der Verwaltung stehen unter „Verwaltung“ (ohne eigene Seite, nur Text).
     """
     krumen: list[dict[str, Any]] = [{"label": tenant.name, "url": _url(BEREICHE[0], tenant.slug), "aktuell": False}]
@@ -507,19 +498,17 @@ def brotkrumen(
 def rahmen_kontext(view: Any, kontext: dict[str, Any]) -> dict[str, Any]:
     """
     Kontext des Rahmens für eine Seite des Sitzungsdienstes (aufgerufen aus ``SessionMixin.get_context_data``):
-    ``session_neues_design`` immer, ``session_rahmen`` mit der Navigation nur, wenn der Schalter an ist. Rechte,
-    Mandanten, Leitstellen und Zahlen stammen aus dem schon berechneten Seitenkontext – keine weitere Abfrage.
+    ``session_rahmen`` mit der Navigation. Rechte, Mandanten, Leitstellen und Zahlen stammen aus dem schon berechneten
+    Seitenkontext – keine weitere Abfrage.
     """
     tenant = kontext.get("session_tenant")
-    aktiv = neues_design(tenant)
-    ergebnis: dict[str, Any] = {"session_neues_design": aktiv}
-    if not aktiv:
-        return ergebnis
+    if tenant is None:
+        return {}
     match = getattr(getattr(view, "request", None), "resolver_match", None)
     url_name = match.url_name if match is not None and match.namespace == "session" else ""
     checker = kontext.get("permission_checker")
     rechte: Collection[str] = checker.permissions if checker is not None else set()
-    ergebnis["session_rahmen"] = navigation(
+    rahmen = navigation(
         tenant,
         rechte,
         url_name or "",
@@ -527,9 +516,9 @@ def rahmen_kontext(view: Any, kontext: dict[str, Any]) -> dict[str, Any]:
         leitstellen=kontext.get("user_leitstellen") or (),
         zaehler=kontext,
     )
-    if ergebnis["session_rahmen"]["bereich"] == "einstellungen":
+    if rahmen["bereich"] == "einstellungen":
         # Reiter und Unterpunkte der Einstellungen (Teil 2b): session/neu/einstellungen/_reiter.html
         from .einstellungen import navigation as einstellungen_navigation
 
-        ergebnis["session_rahmen"]["einstellungen"] = einstellungen_navigation(tenant, rechte, url_name or "")
-    return ergebnis
+        rahmen["einstellungen"] = einstellungen_navigation(tenant, rechte, url_name or "")
+    return {"session_rahmen": rahmen}

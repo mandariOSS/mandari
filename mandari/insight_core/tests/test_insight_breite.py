@@ -5,7 +5,7 @@ Insight auf breiten Bildschirmen (Issue #841): fließende Breite, Zusatzspalten,
 - Die Spalte „Funktion“ der Personenliste kommt aus den laufenden Mitgliedschaften – auch wenn das Hauptorgan nicht
   „Rat“ heißt und das RIS andere Rollennamen führt (vorher stand bei allen Personen nur „—“).
 - Spalten, für die keine Zeile einen Wert hat, entfallen (Personen, Gremien, Sitzungen, Vorgänge, Mitgliedschaften).
-- Die Übersicht trägt eine dritte Liste „Zuletzt beschlossen“, nur mit Ergebnissen.
+- Die Übersicht trägt eine dritte Liste „Zuletzt entschieden“, nur mit Ergebnissen.
 - Bänder, Kopfbänder, Inhaltsrahmen und Fuß nutzen die fließende Obergrenze statt fester 72rem.
 """
 
@@ -289,16 +289,20 @@ class TestUebersicht:
             agenda_item_external_id=top.external_id,
         )
         html = _client(rat["body"]).get("/insight/").content.decode()
-        assert "Zuletzt beschlossen" in html
+        assert "Zuletzt entschieden" in html
         assert "Spielplatz am Park" in html and "einstimmig beschlossen" in html
         assert "Ohne Ergebnis" not in html
         assert f"/insight/vorgaenge/{paper.pk}/" in html
-        assert "min-[1600px]:grid-cols-3" in html
+        # Drei gleich breite und gleich hohe Karten, die Einträge gleich aufgebaut (Issue #1967)
+        karten = html[html.index('class="karten-gleich"') : html.index('id="in-ihrer-naehe"')]
+        assert karten.count('class="abschnitt"') == 3
+        assert karten.count("<li ") == karten.count('class="eintrag ')
 
     def test_ohne_ergebnisse_keine_dritte_spalte(self, rat: dict[str, Any]) -> None:
         html = _client(rat["body"]).get("/insight/").content.decode()
-        assert "Zuletzt beschlossen" not in html
-        assert "min-[1600px]:grid-cols-3" not in html
+        assert "Zuletzt entschieden" not in html
+        karten = html[html.index('class="karten-gleich"') : html.index('id="in-ihrer-naehe"')]
+        assert karten.count('class="abschnitt"') == 2
 
 
 class TestDetailseiten:
@@ -349,7 +353,7 @@ class TestBreite:
 
 
 def _randspalte(html: str) -> str:
-    return _ausschnitt(r'<aside class="min-w-0 space-y-10".*?</aside>', html)
+    return _ausschnitt(r'<aside class="min-w-0 space-y-4".*?</aside>', html)
 
 
 def _ohne_kopf(html: str) -> str:
@@ -398,7 +402,7 @@ class TestFraktionNurSichtbar:
     def test_personenseite_nennt_die_fraktion_nur_im_kopf(self, rat: dict[str, Any]) -> None:
         self._alte_fraktionen(rat)
         html = _client(rat["body"]).get(f"/insight/personen/{rat['mitglied'].pk}/").content.decode()
-        kopf = _ausschnitt(r'<header class="rounded-2xl.*?</header>', html)
+        kopf = _ausschnitt(r"<header>.*?</header>", html)
         assert kopf.count(">Mitte</a>") == 1
         assert "Zurueckgenommen" not in kopf and "Geloescht" not in kopf
         # Außerhalb des Kopfs nur als Zeile der Mitgliedschaften („Fraktion Mitte“), nicht noch einmal als Angabe
@@ -422,7 +426,7 @@ class TestKeineDoppelungen:
 
     def test_person_ohne_inhalte_ohne_randspalte(self, rat: dict[str, Any]) -> None:
         html = _client(rat["body"]).get(f"/insight/personen/{rat['ehemalig'].pk}/").content.decode()
-        assert '<aside class="min-w-0 space-y-10"' not in html
+        assert '<aside class="min-w-0 space-y-4"' not in html
         assert "min-[1440px]:grid-cols" not in html
 
     def test_gremium_randspalte_wiederholt_den_kopf_nicht(self, rat: dict[str, Any]) -> None:
@@ -608,6 +612,32 @@ class TestZuletztBeschlossenGegenpruefung:
         assert ist_beschluss("Einstimmig angenommen, im Übrigen zur Kenntnis genommen")
         assert not ist_beschluss("zur Kenntnis genommen")
         assert not ist_beschluss("vertagt")
+
+    @pytest.mark.parametrize(
+        ("ergebnis", "erwartet"),
+        [
+            ("ohne Beschlussfassung geschoben", False),
+            ("bei Anerkennung der Tagesordnung nicht aufgenommen oder vertagt", False),
+            ("eingebracht", False),
+            ("Sache ist erledigt", False),
+            ("ohne Votum in nachfolgende Gremien", False),
+            ("zur weiteren Bearbeitung in die Verwaltung überwiesen", False),
+            ("keine Beschlussfassung wegen Sitzungsabsage", False),
+            ("Absetzung beschlossen", False),
+            ("Abstimmungsergebnis:", False),
+            ("Abstimmungsergebnis:Einstimmig", True),
+            ("ungeändert empfohlen", True),
+            ("geänderte Empfehlung", True),
+            ("ohne Empfehlung", False),
+            ("Änderungsantrag abgelehnt, Vorlage beschlossen", True),
+            ("Der Rat beauftragt die Verwaltung, eine Planung für den Radweg vorzulegen.", True),
+        ],
+    )
+    def test_nur_entscheidungen_sind_beschluesse(self, ergebnis: str, erwartet: bool) -> None:
+        """Vermerke ohne Entscheidung standen unter „Zuletzt beschlossen“ (#2000)."""
+        from insight_core.services.paper_status import ist_beschluss
+
+        assert ist_beschluss(ergebnis) is erwartet
 
     def test_viele_kenntnisnahmen_verdraengen_die_beschluesse_nicht(self, rat: dict[str, Any]) -> None:
         from django.db import connection

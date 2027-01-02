@@ -194,6 +194,39 @@ def insight_confirm(org: Any, make_member: Any) -> dict[str, Any]:
     }
 
 
+def vorgang_bestaetigen(org: Any, make_member: Any) -> dict[str, Any]:
+    return {
+        "betreff": "Radweg an der Uferstraße",
+        "kommune": "Stadt Musterstadt",
+        "confirm_url": f"{SITE_URL}/insight/vorgaenge/abo/bestaetigen/{_uuid(0x331)}/",
+        "vorgang_url": f"{SITE_URL}/insight/vorgaenge/{_uuid(0x332)}/",
+        "tage": 14,
+    }
+
+
+def vorgang_neues(org: Any, make_member: Any) -> dict[str, Any]:
+    """Sammelmail zu zwei Vorgängen, einer davon mit mehr Neuem, als in die Mail passt."""
+
+    def block(n: int, betreff: str, weitere: int, *ereignisse: str) -> dict[str, Any]:
+        return {
+            "betreff": betreff,
+            "kommune": "Stadt Musterstadt",
+            "adresse": f"{SITE_URL}/insight/vorgaenge/{_uuid(0x340 + n)}/",
+            "ereignisse": [{"titel": text, "zusammenfassung": text} for text in ereignisse],
+            "weitere": weitere,
+            "abmelden": f"{SITE_URL}/insight/vorgaenge/abo/abmelden/{_uuid(0x350 + n)}/",
+        }
+
+    return {
+        "betreff": "Neues zu 2 Vorgängen",
+        "bloecke": [
+            block(1, "Radweg an der Uferstraße", 0, "Der Rat hat am 11.03.2027 einstimmig beschlossen."),
+            block(2, "Mehr Trinkbrunnen", 3, "Neues Dokument zum Vorgang: Stellungnahme der Verwaltung"),
+        ],
+        "alle_abmelden": f"{SITE_URL}/insight/vorgaenge/abo/abmelden/alle/kennung/",
+    }
+
+
 def insight_digest(org: Any, make_member: Any) -> dict[str, Any]:
     from insight_core.models import SubscriptionAlert
 
@@ -341,6 +374,17 @@ def accounts_password_reset(org: Any, make_member: Any) -> dict[str, Any]:
     return {"protocol": "https", "domain": "mandari.example", "uid": "MTIz", "token": "cabc12-0123456789abcdef"}
 
 
+def accounts_login_link(org: Any, make_member: Any) -> dict[str, Any]:
+    return {"link": f"{SITE_URL}/accounts/login/link/MTIz/cabc12-0123456789abcdef/", "minuten": 15}
+
+
+def accounts_adresse_bestaetigen(org: Any, make_member: Any) -> dict[str, Any]:
+    return {
+        "link": f"{SITE_URL}/accounts/adresse-bestaetigen/0123456789abcdefghijklmnopqrstuvwxyzABCDEFG/",
+        "stunden": 48,
+    }
+
+
 def accounts_registration_existing_account(org: Any, make_member: Any) -> dict[str, Any]:
     return {
         "organization": org,
@@ -361,6 +405,19 @@ def accounts_security_notification(org: Any, make_member: Any) -> dict[str, Any]
         "name": "Pat Beispiel",
         "occurred_at": WHEN,
         "reset_url": f"{SITE_URL}/accounts/password-reset/",
+    }
+
+
+def accounts_security_notification_neues_geraet(org: Any, make_member: Any) -> dict[str, Any]:
+    kontext = accounts_security_notification(org, make_member)
+    kontext["notification"].title = "Anmeldung an einem neuen Gerät"
+    kontext[
+        "notification"
+    ].message = "Mit deinem Konto hat sich jemand in einem Browser angemeldet, den wir noch nicht kennen."
+    return {
+        **kontext,
+        "nicht_ich_url": f"{SITE_URL}/accounts/nicht-ich/beispiel/",
+        "einstellung_url": f"{SITE_URL}/accounts/sicherheitsschluessel/#mail-neues-geraet",
     }
 
 
@@ -441,6 +498,7 @@ def work_faction_protocol(org: Any, make_member: Any) -> dict[str, Any]:
 
 def work_notification(org: Any, make_member: Any) -> dict[str, Any]:
     from apps.work.notifications.models import Notification
+    from apps.work.notifications.zustellung import link_mit_kennung
 
     recipient = _member(org, make_member, "anna@example.org", "Anna", "Beispiel")
     actor = _member(org, make_member, "bernd@example.org", "Bernd", "Muster")
@@ -455,10 +513,37 @@ def work_notification(org: Any, make_member: Any) -> dict[str, Any]:
     )
     return {
         "notification": notification,
-        "recipient": recipient,
+        "ziel": link_mit_kennung(notification),
+        "betreff": f"{notification.title} ({org.name})",
+        "organisation": org,
         "actor": actor,
-        "site_name": "Mandari Work",
         "base_url": SITE_URL,
+        "einstellungen_url": f"{SITE_URL}/work/{org.slug}/notifications/preferences/",
+        "abbestellen_url": f"{SITE_URL}/work/benachrichtigungen/abbestellen/token/",
+    }
+
+
+def work_notification_sammlung(org: Any, make_member: Any) -> dict[str, Any]:
+    """Zusammenfassung mehrerer Benachrichtigungen (Issue #1987)."""
+    kontext = work_notification(org, make_member)
+    erste = kontext["notification"]
+    erste.created_at = WHEN
+    zweite = _ns(
+        title="Sitzung verschoben",
+        message="Der Ausschuss für Planung tagt am 01.10.2026 um 18:00 Uhr statt um 17:00 Uhr.",
+        actor=None,
+        created_at=WHEN,
+    )
+    return {
+        **kontext,
+        "betreff": f"Tageszusammenfassung: 27 Benachrichtigungen ({org.name})",
+        "zusammenfassung": "daily",
+        "gruppen": [
+            {"titel": "Sitzungen und Termine", "eintraege": [{"benachrichtigung": zweite, "ziel": ""}]},
+            {"titel": "Aufgaben", "eintraege": [{"benachrichtigung": erste, "ziel": kontext["ziel"]}]},
+        ],
+        "weitere": 25,
+        "uebersicht_url": f"{SITE_URL}/work/{org.slug}/notifications/",
     }
 
 
@@ -680,6 +765,27 @@ def session_invitation_reminder(org: Any, make_member: Any) -> dict[str, Any]:
     return _session_ladung(missing_acknowledgement=True, missing_response=True)
 
 
+def session_mandate_invitation(org: Any, make_member: Any) -> dict[str, Any]:
+    """Einladung zum Mandatskonto (Issue #1899)."""
+    return {
+        "tenant": _ns(name="Stadt Musterstadt"),
+        "person": _ns(display_name="Dr. Ada Lovelace"),
+        "invitation": _ns(expires_at=WHEN),
+        "accept_url": f"{SITE_URL}/session/invite/mandat/{'m' * 40}/",
+        "help_url": f"{SITE_URL}/session/invite/mandat/hilfe/",
+    }
+
+
+def session_full_export(org: Any, make_member: Any) -> dict[str, Any]:
+    """Hinweis an die übrige Administration: Jemand nimmt alle Daten des Mandanten mit (Issue #1795)."""
+    return {
+        "tenant": _ns(name="Stadt Musterstadt"),
+        "von": "KD-1001 (Kundenkonto)",
+        "zeitpunkt": WHEN,
+        "url": f"{SITE_URL}/session/musterstadt/settings/gesamtexport/",
+    }
+
+
 def session_substitute_request(org: Any, make_member: Any) -> dict[str, Any]:
     return _session_ladung(
         recipient=_ns(name="Vera Vertretung"), absent=_ns(display_name="Max Mitglied"), has_attachments=True
@@ -732,6 +838,8 @@ CASES = [
     MailCase("contact_notification", "emails/contact/notification.html", contact_notification),
     MailCase("decisions_confirm", "emails/decisions/confirm.html", decisions_confirm),
     MailCase("decisions_status", "emails/decisions/status.html", decisions_status),
+    MailCase("vorgang_bestaetigen", "emails/vorgang/bestaetigen.html", vorgang_bestaetigen),
+    MailCase("vorgang_neues", "emails/vorgang/neues.html", vorgang_neues),
     MailCase("insight_confirm", "emails/insight_confirm.html", insight_confirm),
     MailCase("insight_digest", "emails/insight_digest.html", insight_digest),
     MailCase("monitoring_source_health", "emails/monitoring/source_health.html", monitoring_source_health),
@@ -741,6 +849,8 @@ CASES = [
     MailCase("questions_verification", "emails/questions/verification.html", questions_verification),
     MailCase("session_user_invitation", "emails/session/user_invitation.html", session_user_invitation),
     MailCase("session_invitation", "emails/session/invitation.html", session_invitation),
+    MailCase("session_mandate_invitation", "emails/session/mandate_invitation.html", session_mandate_invitation),
+    MailCase("session_full_export", "emails/session/full_export.html", session_full_export),
     MailCase("session_invitation_portal", "emails/session/invitation.html", session_invitation_portal),
     MailCase("session_invitation_reminder", "emails/session/invitation_reminder.html", session_invitation_reminder),
     MailCase("session_substitute_request", "emails/session/substitute_request.html", session_substitute_request),
@@ -758,6 +868,8 @@ CASES = [
     MailCase("questions_answer_reminder", "emails/questions/answer_reminder.html", questions_answer_reminder),
     MailCase("questions_moderation", "emails/questions/moderation.html", questions_moderation),
     MailCase("accounts_password_reset", "accounts/emails/password_reset.html", accounts_password_reset),
+    MailCase("accounts_login_link", "accounts/emails/login_link.html", accounts_login_link),
+    MailCase("accounts_adresse_bestaetigen", "accounts/emails/adresse_bestaetigen.html", accounts_adresse_bestaetigen),
     MailCase(
         "accounts_registration_existing_account",
         "accounts/emails/registration_existing_account.html",
@@ -768,11 +880,17 @@ CASES = [
         "accounts/emails/security_notification.html",
         accounts_security_notification,
     ),
+    MailCase(
+        "accounts_security_notification_neues_geraet",
+        "accounts/emails/security_notification.html",
+        accounts_security_notification_neues_geraet,
+    ),
     MailCase("work_faction_invitation", "work/faction/email/invitation.html", work_faction_invitation),
     MailCase("work_faction_reminder", "work/faction/email/reminder.html", work_faction_reminder),
     MailCase("work_faction_agenda_reminder", "work/faction/email/agenda_reminder.html", work_faction_agenda_reminder),
     MailCase("work_faction_protocol", "work/faction/email/protocol.html", work_faction_protocol),
     MailCase("work_notification", "work/notifications/email/notification.html", work_notification),
+    MailCase("work_notification_sammlung", "work/notifications/email/sammlung.html", work_notification_sammlung),
     MailCase("work_org_invitation", "work/organization/email/invitation.html", work_org_invitation),
     MailCase("work_org_guest_access", "work/organization/email/guest_access.html", work_org_guest_access),
     MailCase(

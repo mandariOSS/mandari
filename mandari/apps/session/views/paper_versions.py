@@ -28,9 +28,8 @@ from django.views.generic.base import ContextMixin
 from .. import audit
 from ..befehle import ausfuehren, vorlagen
 from ..models import SessionPaper, SessionPaperVersion, SessionPaperVersionFile, SessionTenant, SessionUser
-from ..permissions import SessionViewMixin
-from ..rahmen import neues_design
-from ..rechte.pruefung import Zugriff, als_zugriff
+from ..permissions import AM_OBJEKT, SessionViewMixin
+from ..rechte.pruefung import Zugriff
 from ..services import file_service, file_version_service, paper_version_diff, paper_version_service
 
 _log_event = cast(Any, audit).log_event
@@ -40,6 +39,7 @@ class _PaperVersionView(SessionViewMixin, ContextMixin, View):
     """Gemeinsame Grundlage: Vorlage laden (Mandant, Ö/NÖ) und Fassungen prüfen."""
 
     permission_required = "view_papers"
+    im_bereich = AM_OBJEKT
 
     @property
     def tenant(self) -> SessionTenant:
@@ -55,7 +55,7 @@ class _PaperVersionView(SessionViewMixin, ContextMixin, View):
 
     def get_paper(self) -> SessionPaper:
         qs = SessionPaper.objects.filter(tenant=self.tenant).visible_to(self.permissions())
-        return get_object_or_404(qs, pk=self.kwargs["paper_id"])
+        return cast(SessionPaper, self.bezug(get_object_or_404(qs, pk=self.kwargs["paper_id"])))
 
     def get_version(self, paper: SessionPaper, number: Any) -> SessionPaperVersion:
         version = (
@@ -66,10 +66,6 @@ class _PaperVersionView(SessionViewMixin, ContextMixin, View):
         if version is None or not paper_version_service.version_visible(self.permissions(), paper, version):
             raise Http404("Fassung nicht gefunden")
         return version
-
-    def vorlage(self, bisher: str, neu: str) -> str:
-        """Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert."""
-        return neu if neues_design(self.tenant) else bisher
 
     def base_context(self, paper: SessionPaper, **extra: Any) -> dict[str, Any]:
         """Seitenkontext inkl. Navigation (SessionMixin) plus die Rechte für die Aktionen."""
@@ -109,7 +105,7 @@ class PaperVersionListView(_PaperVersionView):
             default_a=versions[1].number if len(versions) > 1 else None,
             default_b=versions[0].number if versions else None,
         )
-        return render(request, self.vorlage("session/papers/versions/list.html", "session/neu/fassungen.html"), context)
+        return render(request, "session/neu/fassungen.html", context)
 
 
 class PaperVersionDetailView(_PaperVersionView):
@@ -122,9 +118,7 @@ class PaperVersionDetailView(_PaperVersionView):
         version = self.get_version(paper, number)
         permissions = self.permissions()
         visible = paper_version_service.visible_entries(permissions, paper, version)
-        older = SessionPaperVersion.objects.filter(paper=paper, number__lt=version.number)
-        if not als_zugriff(permissions).sieht_noe_vorlage(paper):
-            older = older.filter(is_public=True)
+        older = paper_version_service.versions_for(permissions, paper).filter(number__lt=version.number)
         if not paper.is_public or not version.is_public:
             # Lesezugriff auf eine nichtöffentliche Fassung (Issue #221): nur Objekt, nie Inhalt
             cast(Any, audit).log_read(
@@ -146,7 +140,7 @@ class PaperVersionDetailView(_PaperVersionView):
             ),
             previous_number=older.order_by("-number").values_list("number", flat=True).first(),
         )
-        return render(request, self.vorlage("session/papers/versions/detail.html", "session/neu/fassung.html"), context)
+        return render(request, "session/neu/fassung.html", context)
 
 
 class PaperVersionCompareView(_PaperVersionView):
@@ -186,7 +180,7 @@ class PaperVersionCompareView(_PaperVersionView):
                 },
                 dedup_suffix=f"vergleich-{older.number}-{newer.number}",
             )
-        template = self.vorlage("session/papers/versions/compare.html", "session/neu/fassungen_vergleich.html")
+        template = "session/neu/fassungen_vergleich.html"
         return render(request, template, self.base_context(paper, comparison=comparison))
 
 
@@ -259,11 +253,11 @@ class PaperVersionFileDownloadView(_PaperVersionView):
         return protected_download(handle, file_service.blob_download_name(entry.name, entry.blob))
 
 
-def protected_download(handle: Any, filename: str) -> FileResponse:
+def protected_download(handle: Any, filename: str, *, inline: bool = False) -> FileResponse:
     """
-    Download mit den Schutz-Headern der Anlagen: immer als Download, Typ aus der Endung,
+    Download mit den Schutz-Headern der Anlagen: als Download (mit ``inline`` ein PDF zur Ansicht), Typ aus der Endung,
     kein MIME-Sniffing, Sandbox-CSP, kein Caching (``file_service.file_response``).
     """
-    response = file_service.file_response(handle, filename)
+    response = file_service.file_response(handle, filename, inline=inline)
     response["Cache-Control"] = "private, no-store"
     return response

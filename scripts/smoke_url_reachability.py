@@ -69,6 +69,7 @@ from apps.accounts.models import User  # noqa: E402
 from apps.common.encryption import TenantEncryption  # noqa: E402
 from apps.common.permissions import PERMISSIONS  # noqa: E402
 from apps.session.models import SessionRole, SessionTenant, SessionUser  # noqa: E402
+from apps.session.rechte import katalog as session_katalog  # noqa: E402
 from apps.tenants.models import Membership, Organization, Role  # noqa: E402
 from django.urls import get_resolver  # noqa: E402
 from django.utils import timezone  # noqa: E402
@@ -299,8 +300,8 @@ print("=== 3. permission_required-Codenames ===")
 from apps.common.mixins import PermissionRequiredMixin as WorkPermissionMixin  # noqa: E402
 from apps.session.permissions import SessionPermissionMixin  # noqa: E402
 
-# Session hat ein eigenes Rechtesystem: SessionRole.can_<codename>-Felder
-SESSION_PERMISSIONS = {f.name[len("can_") :] for f in SessionRole._meta.get_fields() if f.name.startswith("can_")}
+# Session hat ein eigenes Rechtesystem: Kennungen des Rechtekatalogs, dazu die bisherigen Rechtenamen (Issue #775)
+SESSION_PERMISSIONS = set(session_katalog.KATALOG) | set(session_katalog.LEITRECHTE)
 
 checked_perms = 0
 seen = set()
@@ -313,7 +314,7 @@ for _url_name, _route, pattern in walk(resolver.url_patterns):
     if not required:
         continue
     if issubclass(view_class, SessionPermissionMixin):
-        catalog, catalog_name = SESSION_PERMISSIONS, "SessionRole.can_*"
+        catalog, catalog_name = SESSION_PERMISSIONS, "Rechtekatalog von Session"
     elif issubclass(view_class, WorkPermissionMixin):
         catalog, catalog_name = PERMISSIONS, "PERMISSIONS"
     else:

@@ -7,7 +7,9 @@ erzeugt von marketing-website/scripts/generate_logo.py).
 Erzeugt vollflaechige Icons (weisses "m." auf Indigo #4F46E5), die sowohl
 als purpose "any" wie auch "maskable" taugen: Der Schriftzug ist so
 skaliert, dass er komplett in der Maskable-Safe-Zone (Kreis mit 80 %
-Durchmesser) liegt.
+Durchmesser) liegt. Dazu das Zeichen der Push-Mitteilungen
+(mitteilung-96.png, weiss auf transparent): Android faerbt in der
+Statusleiste nur die Deckkraft ein.
 
     python scripts/generate_pwa_icons.py
 """
@@ -42,12 +44,26 @@ def build_icon(size: int) -> Image.Image:
     return icon
 
 
+def build_badge(size: int = 96) -> Image.Image:
+    alpha = Image.open(BRAND_DIR / "favicon-512.png").convert("RGBA").split()[3]
+    glyph_alpha = alpha.crop(alpha.getbbox())
+    scale = 0.9 * size / max(glyph_alpha.size)
+    glyph_alpha = glyph_alpha.resize([max(1, round(kante * scale)) for kante in glyph_alpha.size], Image.LANCZOS)
+    badge = Image.new("LA", (size, size), (255, 0))
+    glyph = Image.new("LA", glyph_alpha.size, (255, 255))
+    glyph.putalpha(glyph_alpha)
+    badge.paste(glyph, ((size - glyph.width) // 2, (size - glyph.height) // 2))
+    return badge
+
+
 def main() -> None:
     for size in (192, 512):
         icon = build_icon(size)
         for name in (f"icon-{size}.png", f"icon-maskable-{size}.png"):
             icon.save(BRAND_DIR / name, optimize=True)
             print("geschrieben:", BRAND_DIR / name)
+    build_badge().save(BRAND_DIR / "mitteilung-96.png", optimize=True)
+    print("geschrieben:", BRAND_DIR / "mitteilung-96.png")
 
 
 if __name__ == "__main__":

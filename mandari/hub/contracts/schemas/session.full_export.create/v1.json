@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.full_export.create:v1",
+  "title": "Gesamtexport anstoßen",
+  "description": "Exportiert alle Daten des Mandanten: jeden Datensatz als JSON, alle Dateien, Niederschriften und Beschlüsse. Das Paket (ZIP nach BagIt, Format mandari-export) entsteht im Hintergrund und liegt danach sieben Tage zum Herunterladen bereit. Die Quittung nennt die Kennung des Exports und ob das Prüfprotokoll enthalten ist (includes_audit_log); das ist es nur mit dem Recht, es zu exportieren. Läuft schon einer: 409 export-laeuft. Recht im Mandanten: Administration mit Zugang zu allem Nichtöffentlichen (sonst 403). Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [],
+  "properties": {
+    "openpgp_key": {
+      "title": "Öffentlicher OpenPGP-Schlüssel",
+      "description": "Schlüsselblock (BEGIN PGP PUBLIC KEY BLOCK), für den das Paket zusätzlich verschlüsselt wird. Ohne Angabe ist das Paket ein gewöhnliches ZIP.",
+      "type": "string",
+      "maxLength": 65536,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {}
+  ]
+}

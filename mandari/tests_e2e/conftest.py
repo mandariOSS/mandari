@@ -72,7 +72,14 @@ def _e2e_environment() -> None:
 
 @pytest.fixture(scope="session")
 def browser_context_args(browser_context_args: dict[str, Any]) -> dict[str, Any]:
-    return {**browser_context_args, "viewport": {"width": 1280, "height": 900}, "locale": "de-DE"}
+    # Ohne Bewegung (static/css/bewegung.css): axe und Bilder träfen sonst Menüs mitten im Einblenden. Die Übergänge
+    # selbst prüft test_bewegung.py in einem eigenen Kontext.
+    return {
+        **browser_context_args,
+        "viewport": {"width": 1280, "height": 900},
+        "locale": "de-DE",
+        "reduced_motion": "reduce",
+    }
 
 
 @dataclass
@@ -310,23 +317,18 @@ def session_user(db: Any) -> Iterator[tuple[Any, str]]:
 # ---- Browserfehler und Alpine-Komponenten (gemeinsam für die Seitenkomponenten-Tests) ----
 
 ALPINE_ERROR_MARKERS = ("Alpine Expression Error", "is not defined")
-#: Verstöße gegen die Content-Security-Policy (auch Report-Only) schreibt ein Init-Skript als Konsolenmeldung (#172)
+#: Verstöße gegen die erzwungene Content-Security-Policy schreibt ein Init-Skript als Konsolenmeldung (#172)
 CSP_MARKER = "CSP-Verstoß:"
-#: Skripte, die der Test selbst einspielt (axe-core per add_script_tag), sind Inline-Skripte ohne Nonce: Ihr Verstoß
-#: zählt nicht (window.__testSkripte, siehe axe_einspielen).
 _CSP_MELDEN = (
     "document.addEventListener('securitypolicyviolation', (e) => {"
-    " if (e.effectiveDirective === 'script-src-elem' && e.blockedURI === 'inline' && window.__testSkripte > 0) {"
-    " window.__testSkripte -= 1; return }"
     f" console.error('{CSP_MARKER} ' + e.effectiveDirective + ' ' + e.blockedURI + ' ' + (e.sourceFile || '') + ':'"
     " + e.lineNumber) })"
 )
 
 
 def axe_einspielen(page: Any) -> None:
-    """axe-core in die Seite laden; den Verstoß des eingespielten Inline-Skripts meldet die Fixture problems nicht."""
-    page.evaluate("() => { window.__testSkripte = (window.__testSkripte || 0) + 1 }")
-    page.add_script_tag(content=AXE_PATH.read_text(encoding="utf-8"))
+    """axe-core in die Seite laden: über die Entwicklerschnittstelle, ein Skript-Tag blockierte die erzwungene Policy."""
+    page.evaluate(AXE_PATH.read_text(encoding="utf-8"))
 
 
 ADMIN_PASSWORD = "E2e-Admin-Passwort-123456"

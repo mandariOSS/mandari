@@ -135,10 +135,10 @@ resp = c_guest.get(f"{BASE}/documents/{doc.id}/")
 page = html(resp)
 check("Gast öffnet Editor -> 200", resp.status_code == 200, f"got {resp.status_code}")
 check("Speichern-Button vorhanden (Bearbeiten erlaubt)", '@click="save()"' in page)
-check("Kein Status-Dropdown", 'title="Status ändern"' not in page)
+check("Kein Statuswechsel", "Status ändern" not in page and "ablaufStatus" not in page)
 check("Kein Papierkorb", "In den Papierkorb" not in page)
-check("Kein Dokumenttyp-Dropdown", 'x-text="documentTypeName"' not in page)
-check("Kein KI-Tab", "sidebarTab = 'ai'" not in page)
+check("Keine Dokumenttyp-Auswahl", "Dokumenttyp" not in page)
+check("Kein KI-Assistent", "panelOeffnen('ki')" not in page)
 check(
     "Keine Zuständigkeits-/Frist-/Themen-Formulare",
     'name="responsible"' not in page and 'name="due_date"' not in page and 'name="topics"' not in page,
@@ -156,9 +156,9 @@ resp = c_admin.get(f"{BASE}/documents/{doc.id}/")
 page = html(resp)
 check(
     "Autorin sieht Status, Papierkorb, KI, Freigabe anfordern",
-    'title="Status ändern"' in page
+    "Status ändern (aktuell: Interne Absprache)" in page
     and "In den Papierkorb" in page
-    and "sidebarTab = 'ai'" in page
+    and "panelOeffnen('ki')" in page
     and 'name="approver"' in page,
 )
 
@@ -176,11 +176,11 @@ page = html(resp)
 check("Detailseite -> 200 mit Übersicht", resp.status_code == 200 and "Was sieht dieser Gast?" in page)
 check(
     "Dokument-Freigabe mit Stufe",
-    "Haushaltsentwurf" in page and "Dokument-Freigabe" in page and "Stufe Bearbeiten" in page,
+    "Haushaltsentwurf" in page and "Dokument, Stufe Bearbeiten" in page,
 )
 check(
     "Ordner-Freigabe rekursiv mit Zählern",
-    "Projekte" in page and "inkl. 1 Unterordner" in page and "aktuell 2 Dokumente" in page,
+    "Projekte" in page and "mit 1 Unterordner und derzeit 2 Dokumenten" in page,
 )
 check("Zähler im Kopf", "1 Dokument" in page and "1 Ordner" in page)
 check("Entziehen-Buttons für Admin", page.count("Entziehen") >= 2)
@@ -287,9 +287,12 @@ check(
 )
 check(
     "Neu-Badge für frische Freigabe",
-    page.index("Zebrastreifen-Antrag") < page.index("Neu</span>") and page.count("Neu</span>") == 1,
+    page.count("· neu</span>") == 1 and "Zebrastreifen-Antrag" in page[: page.index("· neu</span>")][-200:],
 )
-check("Geändert-Badge für aktualisiertes Dokument", "Geändert</span>" in page and page.count("Geändert</span>") == 1)
+check(
+    "Geändert-Badge für aktualisiertes Dokument",
+    page.count("· geändert</span>") == 1 and "Bebauungsplan" in page[: page.index("· geändert</span>")][-200:],
+)
 check("Zähler seit letztem Login", "1 neu" in page and "1 geändert" in page)
 check(
     "Standard-Sortierung: neueste Freigabe zuerst", page.index("Zebrastreifen-Antrag") < page.index("Altes Protokoll")
@@ -305,7 +308,7 @@ check("Ordneransicht ohne private Dokumente (#582)", "Privatnotiz" not in page_f
 user_guest.last_login = None
 user_guest.save(update_fields=["last_login"])
 page_first = html(c_guest.get(f"{BASE}/freigaben/"))
-check("Ohne vorherigen Login keine Badges", "Neu</span>" not in page_first and "Geändert</span>" not in page_first)
+check("Ohne vorherigen Login keine Badges", "· neu" not in page_first and "· geändert" not in page_first)
 
 print()
 print(f"=== Ergebnis: {PASS} OK, {FAIL} FAIL ===")

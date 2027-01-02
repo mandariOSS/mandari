@@ -38,7 +38,7 @@ from apps.common.key_rotation import KeyRotation, Status
 from apps.common.tests import factories
 from apps.tenants.models import CouncilParty, Role, Topic
 from apps.work.organization.models import MemberChangeRequest
-from apps.work.tasks.models import Task, TaskComment
+from apps.work.tasks.models import Task, TaskActivity
 
 pytestmark = pytest.mark.django_db
 
@@ -153,12 +153,12 @@ def test_bulk_update_nach_fuer_massenschreiben(aufgabe: Task) -> None:
 
 
 def test_geheimtext_ist_an_feld_und_mandant_gebunden(org: Any, aufgabe: Task) -> None:
-    kommentar = TaskComment.objects.create(task=aufgabe, content="Kommentar")
+    kommentar = TaskActivity.objects.create(task=aufgabe, activity_type="comment", content="Kommentar")
     roh = _roh(Task, aufgabe.pk, "description")
     # In ein anderes Feld kopiert: nicht lesbar
-    TaskComment.objects.filter(pk=kommentar.pk).update(content=roh)
+    TaskActivity.objects.filter(pk=kommentar.pk).update(content=roh)
     with pytest.raises(DecryptionError):
-        TaskComment.objects.get(pk=kommentar.pk)
+        TaskActivity.objects.get(pk=kommentar.pk)
     # Zu einem anderen Mandanten umgeschrieben: nicht lesbar
     andere = fabrik.OrganizationFactory()
     fremd = verschluesseln(andere, "work.Task.description", "x")

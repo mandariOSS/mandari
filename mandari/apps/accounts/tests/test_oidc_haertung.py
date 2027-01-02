@@ -222,7 +222,10 @@ class TestAnmeldezeitJeSitzung:
         assert _claims(noch["id_token"])["auth_time"] == zeitpunkt
 
     def test_sitzung_ohne_gemerkten_zeitpunkt(self, anbieter: None, person: User) -> None:
-        """Angemeldet vor dieser Regel: für max_age zu alt, im ID-Token kein auth_time statt eines falschen."""
+        """
+        Angemeldet vor dieser Regel: erst neu anmelden, auch ohne max_age. Die Kette hätte sonst kein auth_time und
+        ließe sich nie erneuern; die App war deshalb nach 15 Minuten abgemeldet (#1957).
+        """
         app, secret = h.anwendung(vertrauenswuerdig=True)
         client = _angemeldet(person)
         session = client.session
@@ -230,12 +233,20 @@ class TestAnmeldezeitJeSitzung:
         session.save()
         verifier, challenge = h.pkce()
 
-        antwort = client.get("/oauth/authorize/", h.autorisierung(app, challenge, max_age="86400"))
-        assert antwort["Location"].startswith(reverse("accounts:login") + "?erneut=1")
+        for state, extra in (("mit-max-age", {"max_age": "86400"}), ("ohne-max-age", {})):
+            antwort = client.get("/oauth/authorize/", h.autorisierung(app, challenge, state=state, **extra))
+            assert antwort["Location"].startswith(reverse("accounts:login") + "?erneut=1")
+        still = client.get("/oauth/authorize/", h.autorisierung(app, challenge, prompt="none", state="still"))
+        assert h.rueckweg(still["Location"])["error"] == "login_required"
+        assert not OAuthGrant.objects.exists()
 
-        code = h.code_holen(client, app, challenge, state="ohne-max-age")
-        tokens = h.tokens_holen(Client(), app, secret, code, verifier)
-        assert "auth_time" not in _claims(tokens["id_token"])
+        # Nach der Anmeldung: Kette mit auth_time, die sich erneuern lässt
+        client.force_login(person)
+        tokens = h.tokens_holen(Client(), app, secret, h.code_holen(client, app, challenge, state="danach"), verifier)
+        assert "auth_time" in _claims(tokens["id_token"])
+        neu = _refresh(app, secret, tokens["refresh_token"])
+        assert neu.status_code == 200, neu.content
+        assert _refresh(app, secret, neu.json()["refresh_token"]).status_code == 200
 
 
 # ---------------------------------------------------------------------------

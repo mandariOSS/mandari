@@ -22,6 +22,7 @@ from typing import Any, cast
 import pytest
 from django.contrib.messages import get_messages
 from django.core.cache import cache
+from django.db.models import QuerySet
 from django.test import Client
 from django.utils import timezone
 
@@ -43,7 +44,7 @@ from apps.session.models import (
     SessionTenant,
     SessionUser,
 )
-from apps.session.services import meeting_format_service, protocol_lock
+from apps.session.services import invitation_response_service, meeting_format_service, protocol_lock
 from hub.commands import get_dispatcher
 
 pytestmark = pytest.mark.django_db
@@ -400,6 +401,34 @@ class TestAnwesenheit:
         zeile.refresh_from_db()
         assert (zeile.status, zeile.response_source, zeile.substitute_requested) == ("confirmed", "staff", False)
         assert zeile.responded_at is not None
+
+    def test_entwarnung_erst_wenn_die_sitzung_gesperrt_ist(
+        self, welt: Welt, zeile: SessionAttendance, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """
+        Die Entwarnung an die Stellvertretung geht sofort hinaus. Bis dahin muss die Sitzung gesperrt sein: Verschöbe sie
+        ein anderer Befehl in ein Gremium außerhalb des Geltungsbereichs, rollte die Zusage zurück, die Mail nicht (#773).
+        SQLite kennt keine Zeilensperren, geprüft wird deshalb die Reihenfolge.
+        """
+        SessionAttendance.objects.filter(pk=zeile.pk).update(substitutes_notified_at=timezone.now())
+        folge: list[str] = []
+        original = QuerySet.select_for_update
+
+        def aufzeichnen(self: QuerySet[Any], *args: Any, **kwargs: Any) -> QuerySet[Any]:
+            folge.append(self.model.__name__)
+            return original(self, *args, **kwargs)
+
+        def entwarnen(anwesenheit: SessionAttendance) -> int:
+            folge.append("Entwarnung")
+            return 0
+
+        monkeypatch.setattr(QuerySet, "select_for_update", aufzeichnen)
+        monkeypatch.setattr(invitation_response_service, "withdraw_substitution", entwarnen)
+        antwort = api(welt.verwaltung, welt.tenant, t.ANWESENHEIT, {"attendance": str(zeile.pk), "status": "confirmed"})
+
+        assert antwort.status_code == 201, antwort.content
+        schritte = [name for name in folge if name in ("SessionMeeting", "SessionAttendance", "Entwarnung")]
+        assert schritte[:3] == ["SessionMeeting", "SessionAttendance", "Entwarnung"]
 
     def test_zugeschaltet_nur_hybrid_oder_digital(self, welt: Welt, zeile: SessionAttendance) -> None:
         antwort = api(

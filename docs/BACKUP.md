@@ -32,6 +32,17 @@ Zeitpläne und Aufbewahrung sind über die `.env` des Stacks einstellbar.
   zurück, wird der damalige als `ENCRYPTION_MASTER_KEY_PREVIOUS` gesetzt und
   `rotate_encryption --master-only` ausgeführt (siehe `docs/KRYPTOKONZEPT.md`,
   Abschnitt 5).
+- **Verschlüsselt abgelegte Geheimnisse** (`deploy/geheimnisse`, [DEPLOYMENT.md](../DEPLOYMENT.md), „Geheimnisse
+  verschlüsselt ablegen“): Die `.env` enthält sie dann nicht mehr, und die verschlüsselte Datei lässt sich nur auf
+  dem alten Server öffnen. Damit der Schlüssel in der Sicherung bleibt, das entschlüsselte Verzeichnis in
+  `deploy/backup/docker-compose.override.yml` beim Dienst `backup` einbinden; die Ablagen sind selbst verschlüsselt:
+
+  ```yaml
+  services:
+    backup:
+      volumes:
+        - /run/mandari/mandari/geheimnisse:/source/geheimnisse:ro   # GEHEIMNISSE_DIR aus der .env
+  ```
 - **Protokolle:** das systemd-Journal des Hosts (`/var/log/journal`, Container- und
   Anwendungslogs, 90 Tage) und das Zugriffslog im Caddy-Volume; Fristen und
   Zugriffsschutz in `docs/PROTOKOLLIERUNG.md` (Übersicht und Abschnitt 12).
@@ -233,7 +244,9 @@ deshalb bewusst vom Host aus.
    `mandari-backup init` ist nicht nötig.
 3. Konfiguration zurückholen: `/source/config` (enthält `.env` mit
    `ENCRYPTION_MASTER_KEY`) nach `/work/restore` wiederherstellen und in das
-   Installationsverzeichnis kopieren.
+   Installationsverzeichnis kopieren. Lagen die Geheimnisse verschlüsselt, stehen ihre Werte unter
+   `/source/geheimnisse/anwendung/<NAME>`: in die `.env` eintragen und dort `GEHEIMNISSE_DIR`, `COMPOSE_FILE`
+   und die Zeilen `…_FILE` entfernen, danach neu einrichten.
 4. Nur PostgreSQL starten (`docker compose up -d postgres`), Rollen aus
    `globals.sql` einspielen, danach jede Datenbank mit `pg_restore` (siehe oben).
 5. Dateien (`/source/files`, `/source/media`) und Caddy-Daten zurückkopieren.

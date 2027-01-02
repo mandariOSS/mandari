@@ -45,6 +45,10 @@ ABGESCHALTET_BEI_AKTIV = {
         "insight_core/tests/test_benachrichtigung_portal.py"
         "::test_abo_bestaetigung_wird_ereignis_und_erst_das_abonnement_versendet"
     ),
+    "insight_core/services/vorgang_abo.py::bestaetigung_anfordern": (
+        "insight_core/tests/test_benachrichtigung_portal.py"
+        "::test_vorgangs_abo_bestaetigung_wird_ereignis_und_erst_das_abonnement_versendet"
+    ),
     "insight_core/services/decision_tracking.py::send_confirmation": (
         "insight_core/tests/test_benachrichtigung_portal.py"
         "::test_beschluss_abo_bestaetigung_wird_ereignis_und_erst_das_abonnement_versendet"

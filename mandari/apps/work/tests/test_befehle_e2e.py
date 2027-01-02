@@ -25,6 +25,8 @@ from apps.work.e2e.models import (
     E2EGeraet,
     E2EGeraeteNachricht,
     E2ESicherung,
+    E2ESicherungsSitzung,
+    E2ESignierschluessel,
     E2ETresor,
     matrix_kennung,
     raum_kennung,
@@ -407,6 +409,30 @@ def test_nachrichten_an_geraete_zustellen_abholen_bestaetigen(aktiv: Any, anna: 
     assert angemeldet(anna.user).get(f"/work/{aktiv.slug}/e2e/sync/", {"device": "GERAETBBBB"}).status_code == 404
 
 
+def test_zeitplan_loescht_nachrichten_die_niemand_abholt(aktiv: Any, anna: Any, ben: Any) -> None:
+    """Auch an ein Gerät, das nie wieder abruft: Nach 30 Tagen sind wartende Nachrichten weg."""
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from apps.work.schedules import e2e_fruehere_sicherungen_loeschen
+
+    einrichten(anna, aktiv)
+    einrichten(ben, aktiv, device_id="GERAETBBBB")
+    inhalt = {"algorithm": "m.olm.v1.curve25519-aes-sha2", "ciphertext": {"x": {"type": 0, "body": "Olm"}}}
+    for _ in range(2):
+        api(
+            anna.user,
+            aktiv,
+            "work.e2e_to_device.send",
+            {"event_type": "m.room.encrypted", "messages": json.dumps({matrix_kennung(ben.pk): {"*": inhalt}})},
+        )
+    alt, frisch = E2EGeraeteNachricht.objects.order_by("id")
+    E2EGeraeteNachricht.objects.filter(pk=alt.pk).update(angelegt_am=timezone.now() - timedelta(days=31))
+    assert e2e_fruehere_sicherungen_loeschen.call() == {"personen": 0, "nachrichten": 1}
+    assert list(E2EGeraeteNachricht.objects.all()) == [frisch]
+
+
 def test_nur_erlaubte_nachrichtenarten(aktiv: Any, anna: Any) -> None:
     einrichten(anna, aktiv)
     antwort = api(
@@ -435,13 +461,13 @@ def test_sicherung_und_tresor(aktiv: Any, anna: Any) -> None:
         anna.user,
         aktiv,
         "work.e2e_backup.create",
-        {"algorithm": dienste.SICHERUNG_VERFAHREN, "auth_data": json.dumps(auth)},
+        {"algorithm": dienste.SICHERUNG_HUELLE, "auth_data": json.dumps(auth)},
     ).json()["data"]["version"]
     sitzung = {
         "first_message_index": 0,
         "forwarded_count": 0,
         "is_verified": True,
-        "session_data": {"ephemeral": "e", "ciphertext": "c", "mac": "m"},
+        "session_data": HUELLE,
     }
     raeume = {raum_kennung(aktiv.pk): {"sessions": {"SITZUNG": sitzung}}}
     gespeichert = api(
@@ -456,14 +482,14 @@ def test_sicherung_und_tresor(aktiv: Any, anna: Any) -> None:
         anna.user,
         aktiv,
         "work.e2e_backup.create",
-        {"algorithm": dienste.SICHERUNG_VERFAHREN, "auth_data": json.dumps(auth)},
+        {"algorithm": dienste.SICHERUNG_HUELLE, "auth_data": json.dumps(auth)},
     )
     assert ohne.status_code == 403
     api(
         anna.user,
         aktiv,
         "work.e2e_backup.create",
-        {"algorithm": dienste.SICHERUNG_VERFAHREN, "auth_data": json.dumps(auth), "password": PASSWORT},
+        {"algorithm": dienste.SICHERUNG_HUELLE, "auth_data": json.dumps(auth), "password": PASSWORT},
     )
     veraltet = api(anna.user, aktiv, "work.e2e_backup.store_keys", {"version": int(erste), "rooms": json.dumps(raeume)})
     assert veraltet.status_code == 409
@@ -485,6 +511,184 @@ def test_sicherung_und_tresor(aktiv: Any, anna: Any) -> None:
     assert kaputt.status_code == 422
     eintraege = json.dumps(list(FactionAuditLog.objects.filter(organization=aktiv).values_list("changes", flat=True)))
     assert "Y2hpZmZyYXQ=" not in eintraege and auth["public_key"] not in eintraege
+
+
+#: Paket der Bibliothek (Curve25519) und dasselbe mit der zusätzlichen Hülle (AES-256-GCM); der Server prüft nur die Form
+PAKET: dict[str, Any] = {"ephemeral": "e", "ciphertext": "c", "mac": "m"}
+HUELLE: dict[str, Any] = {"huelle": "A256GCM", "v": 1, "iv": "aXZpdml2aXZpdml2", "ciphertext": "c2l0enVuZw=="}
+
+
+def gesichert(paket: dict[str, Any], index: int = 0) -> dict[str, Any]:
+    return {"first_message_index": index, "forwarded_count": 0, "is_verified": True, "session_data": paket}
+
+
+def sichern(mitglied: Any, org: Any, version: int, sitzungen: dict[str, Any], **weitere: Any) -> Any:
+    raeume = {raum_kennung(org.pk): {"sessions": sitzungen}}
+    return api(
+        mitglied.user, org, "work.e2e_backup.store_keys", {"version": version, "rooms": json.dumps(raeume), **weitere}
+    )
+
+
+def fruehere_sicherung(mitglied: Any, org: Any) -> E2ESicherung:
+    """Sicherung aus der Zeit vor der Hülle."""
+    return E2ESicherung.objects.create(
+        organization=org,
+        membership=mitglied,
+        version=1,
+        algorithmus=dienste.SICHERUNG_VERFAHREN,
+        auth_data={"public_key": "hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo", "signatures": {}},
+    )
+
+
+def pakete(sicherung: E2ESicherung) -> dict[str, Any]:
+    return {eintrag.sitzung: eintrag.daten for eintrag in sicherung.sitzungen.all()}
+
+
+AUTH = json.dumps({"public_key": "hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo", "signatures": {}})
+
+
+def test_sicherung_mit_huelle_nimmt_nur_eingehuellte_sitzungen(aktiv: Any, anna: Any) -> None:
+    mit = api(anna.user, aktiv, "work.e2e_backup.create", {"algorithm": dienste.SICHERUNG_HUELLE, "auth_data": AUTH})
+    assert mit.status_code == 201
+    # Ohne Hülle nimmt sie nichts an, auch nicht neben einer eingehüllten Sitzung im selben Aufruf
+    abgelehnt = sichern(anna, aktiv, 1, {"A": gesichert(HUELLE), "B": gesichert(PAKET)})
+    assert abgelehnt.status_code == 409 and abgelehnt.json()["type"].endswith("huelle-noetig")
+    assert not E2ESicherungsSitzung.objects.exists()
+    assert sichern(anna, aktiv, 1, {"A": gesichert(HUELLE)}).json()["data"]["algorithm"] == dienste.SICHERUNG_HUELLE
+    status = angemeldet(anna.user).get(f"/work/{aktiv.slug}/e2e/status/").json()
+    assert status["sicherung_huelle"] is True and status["sicherung_ungehuellt"] is False
+
+
+def test_seite_mit_aelterem_stand_legt_noch_ohne_huelle_an(aktiv: Any, anna: Any) -> None:
+    """
+    Eine Seite, die über das Update hinweg offen war, hat die Identität schon hochgeladen, wenn sie die Sicherung
+    anlegt: Eine Ablehnung ließe die Einrichtung halb fertig zurück. Die Sicherung gilt als eine aus der Zeit davor.
+    """
+    antwort = api(
+        anna.user, aktiv, "work.e2e_backup.create", {"algorithm": dienste.SICHERUNG_VERFAHREN, "auth_data": AUTH}
+    )
+    assert antwort.status_code == 201
+    assert sichern(anna, aktiv, 1, {"A": gesichert(PAKET)}).status_code == 201
+    status = angemeldet(anna.user).get(f"/work/{aktiv.slug}/e2e/status/").json()
+    assert status["sicherung_huelle"] is False and status["sicherung_ungehuellt"] is True
+    unbekannt = api(anna.user, aktiv, "work.e2e_backup.create", {"algorithm": "m.anderes", "auth_data": AUTH})
+    assert unbekannt.status_code == 422
+
+
+def test_rueckschritt_laesst_sitzungen_ohne_huelle_zurueck(aktiv: Any, anna: Any) -> None:
+    """
+    Ein älterer Stand der Anwendung kennt die Regel nicht und schreibt ohne Hülle in eine umgestellte Sicherung. Die
+    Statusabfrage nennt das, und das nächste Gerät mit dem Schlüssel der Hülle hüllt die Sitzung ein.
+    """
+    api(anna.user, aktiv, "work.e2e_backup.create", {"algorithm": dienste.SICHERUNG_HUELLE, "auth_data": AUTH})
+    sichern(anna, aktiv, 1, {"A": gesichert(HUELLE)})
+    sicherung = E2ESicherung.objects.get(membership=anna)
+    E2ESicherungsSitzung.objects.create(
+        sicherung=sicherung, raum=raum_kennung(aktiv.pk), sitzung="B", daten=gesichert(PAKET, 3)
+    )
+    client = angemeldet(anna.user)
+    status = client.get(f"/work/{aktiv.slug}/e2e/status/").json()
+    assert status["sicherung_huelle"] is True and status["sicherung_ungehuellt"] is True
+    assert sichern(anna, aktiv, 1, {"B": gesichert(HUELLE, 3)}).status_code == 201
+    assert pakete(sicherung)["B"] == gesichert(HUELLE, 3)
+    assert client.get(f"/work/{aktiv.slug}/e2e/status/").json()["sicherung_ungehuellt"] is False
+
+
+@pytest.mark.parametrize("index", ["4", -1, True, 1.5, None], ids=["text", "negativ", "wahr", "bruch", "leer"])
+def test_erster_index_nur_als_zahl(aktiv: Any, anna: Any, index: Any) -> None:
+    fruehere_sicherung(anna, aktiv)
+    assert sichern(anna, aktiv, 1, {"A": {**gesichert(PAKET), "first_message_index": index}}).status_code == 422
+    assert not E2ESicherungsSitzung.objects.exists()
+
+
+@pytest.mark.parametrize(
+    "kaputt",
+    [
+        {**HUELLE, "huelle": "A128GCM"},
+        {**HUELLE, "v": 2},
+        {**HUELLE, "v": True},
+        {**HUELLE, "iv": 7},
+        {**HUELLE, "ephemeral": "e"},
+        {"huelle": "A256GCM", "v": 1, "iv": "aXY="},
+    ],
+    ids=["verfahren", "format", "format-wahr", "iv", "zusatzfeld", "ohne-chiffrat"],
+)
+def test_huelle_nur_in_der_erwarteten_form(aktiv: Any, anna: Any, kaputt: dict[str, Any]) -> None:
+    fruehere_sicherung(anna, aktiv)
+    assert sichern(anna, aktiv, 1, {"A": gesichert(kaputt)}).status_code == 422
+    assert not E2ESicherungsSitzung.objects.exists()
+
+
+def test_fruehere_sicherung_auf_die_huelle_umstellen(aktiv: Any, anna: Any) -> None:
+    sicherung = fruehere_sicherung(anna, aktiv)
+    # Bis zur Umstellung nimmt sie Sitzungen ohne Hülle an (Geräte, die den Schlüssel der Hülle noch nicht haben)
+    assert sichern(anna, aktiv, 1, {"A": gesichert(PAKET), "B": gesichert(PAKET, 4)}).status_code == 201
+    client = angemeldet(anna.user)
+    status = client.get(f"/work/{aktiv.slug}/e2e/status/").json()
+    assert status["sicherung_huelle"] is False and status["sicherung_ungehuellt"] is True
+    # Umstellen geht erst, wenn keine Sitzung ohne Hülle mehr vorliegt; aus dem abgelehnten Aufruf bleibt nichts
+    zu_frueh = sichern(anna, aktiv, 1, {"A": gesichert(HUELLE)}, require_envelope=True)
+    assert zu_frueh.status_code == 409 and zu_frueh.json()["type"].endswith("huelle-offen")
+    sicherung.refresh_from_db()
+    assert sicherung.algorithmus == dienste.SICHERUNG_VERFAHREN
+    assert pakete(sicherung)["A"]["session_data"] == PAKET
+    # Die eingehüllte Sitzung ersetzt die gleiche ohne Hülle (gleicher erster Index)
+    umgestellt = sichern(anna, aktiv, 1, {"A": gesichert(HUELLE), "B": gesichert(HUELLE, 4)}, require_envelope=True)
+    assert umgestellt.status_code == 201
+    assert umgestellt.json()["data"] == {"etag": "2", "count": 2, "algorithm": dienste.SICHERUNG_HUELLE}
+    sicherung.refresh_from_db()
+    assert sicherung.algorithmus == dienste.SICHERUNG_HUELLE
+    assert {eintrag["session_data"]["huelle"] for eintrag in pakete(sicherung).values()} == {"A256GCM"}
+    status = client.get(f"/work/{aktiv.slug}/e2e/status/").json()
+    assert status["sicherung_huelle"] is True and status["sicherung_ungehuellt"] is False
+    assert client.get(f"/work/{aktiv.slug}/e2e/sicherung/").json()["algorithm"] == dienste.SICHERUNG_HUELLE
+    # Danach nimmt sie nichts mehr ohne Hülle an
+    assert sichern(anna, aktiv, 1, {"C": gesichert(PAKET)}).status_code == 409
+    # Das Prüfprotokoll nennt die Umstellung, aber kein Chiffrat
+    eintraege = json.dumps(list(FactionAuditLog.objects.filter(organization=aktiv).values_list("changes", flat=True)))
+    assert '"huelle": true' in eintraege and HUELLE["ciphertext"] not in eintraege
+
+
+def test_leere_fruehere_sicherung_umstellen(aktiv: Any, anna: Any) -> None:
+    sicherung = fruehere_sicherung(anna, aktiv)
+    assert sichern(anna, aktiv, 1, {}, require_envelope=True).status_code == 201
+    sicherung.refresh_from_db()
+    assert sicherung.algorithmus == dienste.SICHERUNG_HUELLE
+
+
+def test_eingehuellte_sitzung_darf_groesser_sein(aktiv: Any, anna: Any) -> None:
+    """Was ohne Hülle gerade noch angenommen wird, passt auch eingehüllt (Base64: ein Drittel größer) hinein."""
+    sicherung = fruehere_sicherung(anna, aktiv)
+    assert sichern(anna, aktiv, 1, {"A": gesichert({**PAKET, "ciphertext": "c" * 16_000})}).status_code == 201
+    assert sichern(anna, aktiv, 1, {"B": gesichert({**PAKET, "ciphertext": "c" * 17_000})}).status_code == 422
+    eingehuellt = gesichert({**HUELLE, "ciphertext": "c" * 22_000})
+    assert sichern(anna, aktiv, 1, {"A": eingehuellt}, require_envelope=True).status_code == 201
+    assert sichern(anna, aktiv, 1, {"C": gesichert({**HUELLE, "ciphertext": "c" * 25_000})}).status_code == 422
+    assert pakete(sicherung) == {"A": eingehuellt}
+
+
+def test_welche_sitzung_in_einer_gemischten_sicherung_bleibt(aktiv: Any, anna: Any) -> None:
+    sicherung = fruehere_sicherung(anna, aktiv)
+    sichern(anna, aktiv, 1, {"A": gesichert(HUELLE, 4), "B": gesichert(PAKET, 4)})
+    # Gleicher Index: Ein Gerät ohne Schlüssel der Hülle lädt dieselbe Sitzung erneut hoch, die Hülle bleibt
+    sichern(anna, aktiv, 1, {"A": gesichert(PAKET, 4)})
+    assert pakete(sicherung)["A"] == gesichert(HUELLE, 4)
+    # Eine eingehüllte Sitzung mit späterem Index ersetzt die ohne Hülle nicht (sie könnte weniger lesen) …
+    sichern(anna, aktiv, 1, {"B": gesichert(HUELLE, 6)})
+    assert pakete(sicherung)["B"] == gesichert(PAKET, 4)
+    # … mit gleichem Index schon, und danach gewinnt wie in der Matrix-Schnittstelle der frühere erste Index
+    sichern(anna, aktiv, 1, {"B": gesichert(HUELLE, 4)})
+    assert pakete(sicherung)["B"] == gesichert(HUELLE, 4)
+    sichern(anna, aktiv, 1, {"B": gesichert({**HUELLE, "iv": "endlaXRlcml2"}, 2)})
+    sichern(anna, aktiv, 1, {"B": gesichert(HUELLE, 3)})
+    assert pakete(sicherung)["B"] == gesichert({**HUELLE, "iv": "endlaXRlcml2"}, 2)
+    # Der frühere Index gewinnt auch ohne Hülle: Sonst fehlte der Sicherung der Anfang der Sitzung. Umstellen lässt
+    # sie sich dann erst, wenn ein Gerät mit dem Schlüssel auch diese Sitzung eingehüllt hat.
+    sichern(anna, aktiv, 1, {"A": gesichert(PAKET, 0)})
+    assert pakete(sicherung)["A"] == gesichert(PAKET, 0)
+    assert sichern(anna, aktiv, 1, {}, require_envelope=True).status_code == 409
+    assert sichern(anna, aktiv, 1, {"A": gesichert(HUELLE, 0)}, require_envelope=True).status_code == 201
+    assert {eintrag["session_data"]["huelle"] for eintrag in pakete(sicherung).values()} == {"A256GCM"}
 
 
 def test_status_und_mitglieder(aktiv: Any, anna: Any, ben: Any, make_member: Any) -> None:
@@ -514,7 +718,7 @@ def test_identitaet_ersetzen_nur_mit_passwort_und_hinweis(aktiv: Any, anna: Any)
     assert _identitaet(anna, aktiv, "NEU").status_code == 403
     anna.user.set_password(PASSWORT)
     anna.user.save(update_fields=["password"])
-    assert _identitaet(anna, aktiv, "NEU", password=PASSWORT).status_code == 201
+    assert _identitaet_ganz(anna, aktiv, "NEU", password=PASSWORT).status_code == 201
     assert SecurityNotification.objects.filter(user=anna.user, title__contains="Neue Identität").exists()
 
 
@@ -622,3 +826,260 @@ def test_cross_signing_behaelt_die_selbstsignatur_des_geraets(aktiv: Any, anna: 
     assert antwort.status_code == 201, antwort.content
     signaturen = E2EGeraet.objects.get(membership=anna).schluessel["signatures"][kennung]
     assert set(signaturen) == {"ed25519:GERAETAAAA", "ed25519:SELBST"}
+
+
+# =============================================================================
+# Abgebrochene Einrichtung fortsetzen, frühere Sicherung behalten (Issue #1943)
+# =============================================================================
+
+TRESOR: dict[str, Any] = {"v": 1, "kdf": "HKDF-SHA-256", "salt": "c2FsdA==", "iv": "aXY=", "ciphertext": "YWx0"}
+
+
+@pytest.fixture
+def anna_mit_passwort(anna: Any) -> Any:
+    anna.user.set_password(PASSWORT)
+    anna.user.save(update_fields=["password"])
+    return anna
+
+
+def _sicherung_anlegen(mitglied: Any, org: Any, **kopf: Any) -> Any:
+    inhalt = {"algorithm": dienste.SICHERUNG_HUELLE, "auth_data": AUTH, **kopf}
+    return api(mitglied.user, org, "work.e2e_backup.create", inhalt)
+
+
+def _tresor_speichern(mitglied: Any, org: Any, chiffrat: str, **kopf: Any) -> Any:
+    tresor = json.dumps({**TRESOR, "ciphertext": chiffrat})
+    return api(mitglied.user, org, "work.e2e_vault.store", {"vault": tresor, **kopf})
+
+
+def _status(mitglied: Any, org: Any) -> dict[str, Any]:
+    return cast(dict[str, Any], angemeldet(mitglied.user).get(f"/work/{org.slug}/e2e/status/").json())
+
+
+def _frueher(mitglied: Any, org: Any) -> dict[str, Any] | None:
+    """Früherer Tresor samt Version der früheren Sicherung, wie der Browser sie zum Einlesen abfragt."""
+    antwort = angemeldet(mitglied.user).get(f"/work/{org.slug}/e2e/tresor/").json()
+    return cast("dict[str, Any] | None", antwort["vorher"])
+
+
+def _versionen(mitglied: Any) -> list[int]:
+    return sorted(E2ESicherung.objects.filter(membership=mitglied).values_list("version", flat=True))
+
+
+@pytest.mark.parametrize("abbruch", ["geraet", "identitaet", "sicherung"])
+def test_abgebrochene_ersteinrichtung_laesst_sich_zu_ende_fuehren(
+    aktiv: Any, anna_mit_passwort: Any, abbruch: str
+) -> None:
+    """
+    Die erste Einrichtung bricht nach dem Gerät, nach der Identität oder nach der Sicherung ab. Der Status nennt den
+    halben Stand (Identität ohne Tresor), und ein neuer Versuch läuft mit dem Passwort bis zum Tresor durch.
+    """
+    anna = anna_mit_passwort
+    einrichten(anna, aktiv, "HALBAAAAAA")
+    if abbruch != "geraet":
+        assert _identitaet(anna, aktiv).status_code == 201
+    if abbruch == "sicherung":
+        assert _sicherung_anlegen(anna, aktiv).status_code == 201
+    status = _status(anna, aktiv)
+    assert status["tresor"] is False and status["identitaet"] is (abbruch != "geraet")
+    # Der neue Versuch räumt das halbe Gerät weg und beginnt von vorn
+    assert api(anna.user, aktiv, "work.e2e_device.delete", {"device_id": "HALBAAAAAA"}).status_code == 201
+    einrichten(anna, aktiv, "NEUAAAAAAA")
+    if abbruch != "geraet":
+        assert _identitaet(anna, aktiv, "NEU").status_code == 403
+    assert _identitaet_ganz(anna, aktiv, "NEU", password=PASSWORT).status_code == 201
+    if abbruch == "sicherung":
+        assert _sicherung_anlegen(anna, aktiv).status_code == 403
+    assert _sicherung_anlegen(anna, aktiv, password=PASSWORT).status_code == 201
+    assert _tresor_speichern(anna, aktiv, "bmV1", password=PASSWORT).status_code == 201
+    status = _status(anna, aktiv)
+    assert status["tresor"] is True and status["identitaet"] is True
+    assert [g["device_id"] for g in status["geraete"]] == ["NEUAAAAAAA"]
+    # Vom abgebrochenen Versuch bleibt nichts: keine leere Sicherung, kein früherer Tresor
+    assert len(_versionen(anna)) == 1
+    assert status["vorherige"] is None and _frueher(anna, aktiv) is None
+
+
+def test_zweiter_versuch_behaelt_die_sicherung_mit_den_sitzungen(aktiv: Any, anna_mit_passwort: Any) -> None:
+    """
+    Neueinrichten bricht nach dem Anlegen der Sicherung ab. Der zweite Versuch behält die Sicherung mit den Sitzungen
+    (nicht die leere aus dem ersten) und macht den Tresor, der sie öffnet, zum früheren.
+    """
+    anna = anna_mit_passwort
+    _sicherung_anlegen(anna, aktiv)
+    sichern(anna, aktiv, 1, {"A": gesichert(HUELLE)})
+    _tresor_speichern(anna, aktiv, "YWx0")
+    # Erster Versuch: Die neue Sicherung liegt an, der Tresor wurde nicht mehr gespeichert
+    assert _sicherung_anlegen(anna, aktiv, password=PASSWORT).json()["data"]["version"] == "2"
+    assert _versionen(anna) == [1, 2] and _frueher(anna, aktiv) is None
+    # Zweiter Versuch
+    assert _sicherung_anlegen(anna, aktiv, password=PASSWORT).json()["data"]["version"] == "3"
+    assert _versionen(anna) == [1, 3]
+    assert _tresor_speichern(anna, aktiv, "bmV1", password=PASSWORT).status_code == 201
+    frueher = _frueher(anna, aktiv)
+    assert frueher is not None and frueher["version"] == "1" and frueher["vault"]["ciphertext"] == "YWx0"
+    assert pakete(E2ESicherung.objects.get(membership=anna, version=1)) == {"A": gesichert(HUELLE)}
+    assert _status(anna, aktiv)["vorherige"]
+
+
+def test_frueherer_tresor_gehoert_zur_frueheren_sicherung(aktiv: Any, anna_mit_passwort: Any) -> None:
+    """
+    Über mehrere Neueinrichtungen: Der frühere Tresor ist immer der, dessen Passphrase die behaltene frühere Sicherung
+    öffnet. Eine Einrichtung, die nichts gesichert hat, verdrängt weder die Sicherung davor noch deren Tresor.
+    """
+    anna = anna_mit_passwort
+    _sicherung_anlegen(anna, aktiv)
+    sichern(anna, aktiv, 1, {"A": gesichert(HUELLE)})
+    _tresor_speichern(anna, aktiv, "ZWlucw==")
+    # Zweite Einrichtung sichert nichts
+    _sicherung_anlegen(anna, aktiv, password=PASSWORT)
+    _tresor_speichern(anna, aktiv, "endlaQ==", password=PASSWORT)
+    frist = E2ETresor.objects.get(membership=anna).vorher_bis
+    assert frist is not None
+    # Dritte Einrichtung: Die leere zweite Sicherung entfällt, die erste und ihr Tresor bleiben, die Frist läuft weiter
+    _sicherung_anlegen(anna, aktiv, password=PASSWORT)
+    _tresor_speichern(anna, aktiv, "ZHJlaQ==", password=PASSWORT)
+    assert _versionen(anna) == [1, 3]
+    frueher = _frueher(anna, aktiv)
+    assert frueher is not None and frueher["version"] == "1" and frueher["vault"]["ciphertext"] == "ZWlucw=="
+    assert E2ETresor.objects.get(membership=anna).vorher_bis == frist
+    # Die dritte sichert; die vierte Einrichtung macht sie zur früheren, mit ihrem Tresor und neuer Frist
+    sichern(anna, aktiv, 3, {"B": gesichert(HUELLE)})
+    _sicherung_anlegen(anna, aktiv, password=PASSWORT)
+    assert _versionen(anna) == [3, 4] and _frueher(anna, aktiv) is None
+    _tresor_speichern(anna, aktiv, "dmllcg==", password=PASSWORT)
+    frueher = _frueher(anna, aktiv)
+    assert frueher is not None and frueher["version"] == "3" and frueher["vault"]["ciphertext"] == "ZHJlaQ=="
+    neue_frist = E2ETresor.objects.get(membership=anna).vorher_bis
+    assert neue_frist is not None and neue_frist > frist
+
+
+def test_ohne_gesicherte_sitzungen_bleibt_nichts_als_fruehere(aktiv: Any, anna_mit_passwort: Any) -> None:
+    anna = anna_mit_passwort
+    _sicherung_anlegen(anna, aktiv)
+    _tresor_speichern(anna, aktiv, "YWx0")
+    _sicherung_anlegen(anna, aktiv, password=PASSWORT)
+    _tresor_speichern(anna, aktiv, "bmV1", password=PASSWORT)
+    assert _versionen(anna) == [2]
+    assert _frueher(anna, aktiv) is None and _status(anna, aktiv)["vorherige"] is None
+
+
+def test_zeitplan_laesst_die_sicherung_nach_einem_abbruch_stehen(aktiv: Any, anna_mit_passwort: Any) -> None:
+    """
+    Nach einem abgebrochenen Neueinrichten liegt die Sicherung mit den Sitzungen ohne früheren Tresor da. Der Zeitplan
+    löscht sie erst, wenn seit dem Abbruch die Frist um ist, nicht schon, weil sie selbst älter als die Frist ist.
+    """
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    anna = anna_mit_passwort
+    _sicherung_anlegen(anna, aktiv)
+    sichern(anna, aktiv, 1, {"A": gesichert(HUELLE)})
+    _tresor_speichern(anna, aktiv, "YWx0")
+    _sicherung_anlegen(anna, aktiv, password=PASSWORT)
+    jetzt = timezone.now()
+    E2ESicherung.objects.filter(membership=anna, version=1).update(angelegt_am=jetzt - timedelta(days=90))
+    E2ESicherung.objects.filter(membership=anna, version=2).update(angelegt_am=jetzt - timedelta(days=2))
+    assert dienste.abgelaufene_vorherige_loeschen() == 0
+    assert _versionen(anna) == [1, 2]
+    E2ESicherung.objects.filter(membership=anna, version=2).update(
+        angelegt_am=jetzt - timedelta(days=dienste.AUFBEWAHRUNG_VORHER_TAGE + 1)
+    )
+    assert dienste.abgelaufene_vorherige_loeschen() == 1
+    assert _versionen(anna) == [2]
+
+
+def test_zeitplan_haelt_die_frist_des_frueheren_tresors(aktiv: Any, anna_mit_passwort: Any) -> None:
+    """
+    Ist ein früherer Tresor gemerkt, gilt seine Frist auch über ein abgebrochenes Neueinrichten hinweg: Der Zeitplan
+    löscht die frühere Sicherung weder vorher (weil die aktuelle alt ist) noch später als zugesagt.
+    """
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    anna = anna_mit_passwort
+    _sicherung_anlegen(anna, aktiv)
+    sichern(anna, aktiv, 1, {"A": gesichert(HUELLE)})
+    _tresor_speichern(anna, aktiv, "ZWlucw==")
+    # Zweite Einrichtung sichert nichts; die dritte bricht nach dem Anlegen der Sicherung ab
+    _sicherung_anlegen(anna, aktiv, password=PASSWORT)
+    _tresor_speichern(anna, aktiv, "endlaQ==", password=PASSWORT)
+    _sicherung_anlegen(anna, aktiv, password=PASSWORT)
+    assert _versionen(anna) == [1, 3]
+    jetzt = timezone.now()
+    alt = jetzt - timedelta(days=dienste.AUFBEWAHRUNG_VORHER_TAGE + 10)
+    E2ESicherung.objects.filter(membership=anna, version=3).update(angelegt_am=alt)
+    E2ETresor.objects.filter(membership=anna).update(vorher_bis=jetzt + timedelta(days=5))
+    assert dienste.abgelaufene_vorherige_loeschen() == 0
+    assert _versionen(anna) == [1, 3]
+    E2ETresor.objects.filter(membership=anna).update(vorher_bis=jetzt - timedelta(days=1))
+    assert dienste.abgelaufene_vorherige_loeschen() == 1
+    assert _versionen(anna) == [3] and E2ETresor.objects.get(membership=anna).vorher is None
+
+
+def _identitaet_ganz(mitglied: Any, org: Any, kuerzel: str = "EINS", **kopf: Any) -> Any:
+    """Alle drei Signierschlüssel, wie der Browser sie beim Einrichten hochlädt."""
+    kennung = matrix_kennung(mitglied.pk)
+    signier = {
+        f"{art}_key": {"user_id": kennung, "usage": [art], "keys": {f"ed25519:{kuerzel}{k}": f"{kuerzel}{k}"}}
+        for art, k in (("master", "H"), ("self_signing", "S"), ("user_signing", "N"))
+    }
+    return api(mitglied.user, org, "work.e2e_identity.upload", {"signing_keys": json.dumps(signier), **kopf})
+
+
+def test_neuer_hauptschluessel_nur_mit_den_abgeleiteten_schluesseln(aktiv: Any, anna_mit_passwort: Any) -> None:
+    """
+    Ein anderer Hauptschlüssel allein wird abgelehnt: Sonst blieben die Zeilen der beiden abgeleiteten Schlüssel
+    älter als der Tresor, und der Status nennte das abgebrochene Neueinrichten nicht. Derselbe Hauptschlüssel darf
+    allein noch einmal kommen.
+    """
+    anna = anna_mit_passwort
+    assert _identitaet_ganz(anna, aktiv).status_code == 201
+    _sicherung_anlegen(anna, aktiv)
+    _tresor_speichern(anna, aktiv, "YWx0")
+
+    abgelehnt = _identitaet(anna, aktiv, "ANDERER", password=PASSWORT)
+    assert abgelehnt.status_code == 422
+    haupt = E2ESignierschluessel.objects.get(membership=anna, art="master")
+    assert haupt.schluessel["keys"] == {"ed25519:EINSH": "EINSH"}
+    assert _status(anna, aktiv)["tresor_veraltet"] is False
+
+    assert _identitaet(anna, aktiv, "EINSH", password=PASSWORT).status_code == 201
+    assert _status(anna, aktiv)["tresor_veraltet"] is False
+
+
+@pytest.mark.parametrize("abbruch", ["identitaet", "sicherung"])
+def test_abgebrochenes_neueinrichten_nennt_der_status(aktiv: Any, anna_mit_passwort: Any, abbruch: str) -> None:
+    """
+    Neueinrichten bricht nach der Identität oder nach der Sicherung ab; der bisherige Tresor liegt weiter da. Der
+    Status nennt das (``tresor_veraltet``), bis ein neuer Versuch den Tresor gespeichert hat. Eine Signatur am eigenen
+    Hauptschlüssel zählt nicht als neue Identität.
+    """
+    anna = anna_mit_passwort
+    kennung = matrix_kennung(anna.pk)
+    assert _identitaet_ganz(anna, aktiv).status_code == 201
+    _sicherung_anlegen(anna, aktiv)
+    sichern(anna, aktiv, 1, {"A": gesichert(HUELLE)})
+    _tresor_speichern(anna, aktiv, "YWx0")
+    haupt = {"user_id": kennung, "usage": ["master"], "keys": {"ed25519:EINSH": "EINSH"}}
+    signiert = {**haupt, "signatures": {kennung: {"ed25519:GERAETAAAA": "c2ln"}}}
+    signaturen = {"signatures": json.dumps({kennung: {"EINSH": signiert}})}
+    assert api(anna.user, aktiv, "work.e2e_identity.upload", signaturen).status_code == 201
+    assert _status(anna, aktiv)["tresor_veraltet"] is False
+
+    assert _identitaet_ganz(anna, aktiv, "ZWEI", password=PASSWORT).status_code == 201
+    if abbruch == "sicherung":
+        assert _sicherung_anlegen(anna, aktiv, password=PASSWORT).status_code == 201
+    status = _status(anna, aktiv)
+    assert status["tresor"] is True and status["tresor_veraltet"] is True
+
+    # Der nächste Versuch läuft durch; die bisherige Sicherung und ihr Tresor bleiben als frühere
+    assert _identitaet_ganz(anna, aktiv, "DREI", password=PASSWORT).status_code == 201
+    assert _sicherung_anlegen(anna, aktiv, password=PASSWORT).status_code == 201
+    assert _tresor_speichern(anna, aktiv, "bmV1", password=PASSWORT).status_code == 201
+    status = _status(anna, aktiv)
+    assert status["tresor_veraltet"] is False and status["vorherige"]
+    frueher = _frueher(anna, aktiv)
+    assert frueher is not None and frueher["version"] == "1" and frueher["vault"]["ciphertext"] == "YWx0"

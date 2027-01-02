@@ -32,7 +32,7 @@ NIEDERSCHRIFT: Final = "edit_protocols"
 SITZUNG_UNBEKANNT: Final = "Die Sitzung ist nicht bekannt."
 
 
-@befehl(EINRICHTEN, recht=EINSTELLUNGEN, nur_person=True)
+@befehl(EINRICHTEN, recht="einstellung.schnittstellen_verwalten", nur_person=True)
 def einrichten(kontext: Kontext) -> HandlerResult:
     """Anbindung anlegen oder ändern; ohne ``api_key`` bleibt der gespeicherte Schlüssel."""
     inhalt = kontext.inhalt
@@ -52,7 +52,7 @@ def einrichten(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(konfiguration, geaendert=sorted(aenderungen))
 
 
-@befehl(UEBERNEHMEN, recht=NIEDERSCHRIFT)
+@befehl(UEBERNEHMEN, recht=NIEDERSCHRIFT, im_bereich=True)
 def uebernehmen(kontext: Kontext) -> HandlerResult:
     """Vorschlag in den TOP übernehmen; die Quittung nennt Hinweise (etwa: Ergebnis nicht übernommen)."""
     meeting, vorschlag = _sitzung(kontext), kontext.inhalt["proposal"]
@@ -69,7 +69,7 @@ def uebernehmen(kontext: Kontext) -> HandlerResult:
     return HandlerResult(reference=str(vorschlag), data={"hinweise": hinweise})
 
 
-@befehl(VERWERFEN, recht=NIEDERSCHRIFT)
+@befehl(VERWERFEN, recht=NIEDERSCHRIFT, im_bereich=True)
 def verwerfen(kontext: Kontext) -> HandlerResult:
     """Vorschlag verwerfen; die Niederschrift bleibt unverändert."""
     meeting, vorschlag = _sitzung(kontext), kontext.inhalt["proposal"]

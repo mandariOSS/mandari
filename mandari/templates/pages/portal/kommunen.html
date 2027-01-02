@@ -13,7 +13,7 @@ Land → Kreis → (Gemeindeverband →) Kommune über Links. Mit JavaScript üb
         <label for="kommunen-suche" class="sr-only">Kommune oder Postleitzahl</label>
         <input id="kommunen-suche" type="search" name="q" {% webmcp_feld "kommune_finden" "q" %} value="{{ eingabe }}" placeholder="Kommune oder Postleitzahl" autocomplete="off"
             class="h-12 w-full sm:w-auto sm:flex-1 min-w-0 px-4 rounded-lg bg-band-hell border border-gray-300 dark:border-gray-700 text-base text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-400 focus:border-primary-600 focus:ring-1 focus:ring-primary-600 focus:outline-hidden">
-        <button type="submit" class="h-12 px-5 rounded-lg bg-primary-600 hover:bg-primary-700 text-white font-semibold">Suchen</button>
+        <button type="submit" class="h-12 px-5 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground font-semibold">Suchen</button>
     </form>
 </c-insight.kopfband>
 
@@ -48,7 +48,7 @@ Land → Kreis → (Gemeindeverband →) Kommune über Links. Mit JavaScript üb
                 {% if e.art == "kommune" %}
                 {% include "partials/kommune_eintrag.html" with eintrag=e %}
                 {% else %}
-                <a href="?land={{ e.land }}{% if e.kreis %}&amp;kreis={{ e.kreis }}{% endif %}{% if e.verband %}&amp;verband={{ e.verband }}{% endif %}" class="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-band-grau">
+                <a href="?land={{ e.land }}{% if e.kreis %}&amp;kreis={{ e.kreis }}{% endif %}{% if e.verband %}&amp;verband={{ e.verband }}{% endif %}" class="flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-accent">
                     <span class="flex-1 min-w-0">
                         <span class="block font-medium text-gray-900 dark:text-white truncate">{{ e.name }}</span>
                         <span class="block text-[0.8125rem] text-gray-600 dark:text-gray-400">{% if e.ort %}{{ e.ort }}, {% endif %}{{ e.anzahl }} {% if e.anzahl == 1 %}Kommune{% else %}Kommunen{% endif %}{% if e.mit_daten %}, {{ e.mit_daten }} mit Daten{% endif %}</span>

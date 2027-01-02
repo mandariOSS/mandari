@@ -2,11 +2,11 @@
 """
 Sitzungsansicht der laufenden Fraktionssitzung (Issue #874).
 
-Fachlogik der neuen Ansicht: Schalter je Organisation, Rechte (Schriftführung), Tagesordnung mit Nachbarn,
+Fachlogik der Ansicht: Rechte (Schriftführung), Tagesordnung mit Nachbarn,
 Unterlagen eines TOPs, „Im Beratungsverlauf“ aus der Sitzungsvorbereitung, Notizen je TOP und Aufgaben für
 Personen und Personengruppen. Views und Templates rufen nur hier hinein.
 
-Grenzen wie in der bisherigen Ansicht:
+Grenzen:
 
 - Nichtöffentliche TOPs (auch als Unterpunkt) sehen nur Vereidigte (:mod:`apps.work.faction.visibility`).
   Für alle anderen enthält die Tagesordnung keine nichtöffentlichen Objekte, nur deren Anzahl.
@@ -30,7 +30,6 @@ from django.db.models import Count
 from django.utils import timezone
 
 from apps.common.feldverschluesselung import sortiert, treffer_im_speicher
-from apps.work.rahmen import neues_design
 from apps.work.sanitize import sanitize_editor_html
 
 from .visibility import can_view_internal, can_view_item_with_parents, is_item_internal, is_sworn_member
@@ -60,16 +59,12 @@ POSITION_PUNKT = {
 
 
 # =============================================================================
-# Schalter und Rechte
+# Zustand und Rechte
 # =============================================================================
 
 
-def zeigt_sitzungsansicht(meeting: FactionMeeting, ansicht: str | None) -> bool:
-    """
-    Neue Sitzungsansicht statt der bisherigen? Nur für laufende Sitzungen und nur, wenn die Organisation das neue
-    Erscheinungsbild eingeschaltet hat (Schalter der Spur „Rahmen“, Issue #852); ``?ansicht=bisher`` führt zurück.
-    """
-    return meeting.status == "ongoing" and ansicht != "bisher" and neues_design(meeting.organization)
+def laeuft(meeting: FactionMeeting) -> bool:
+    return meeting.status == "ongoing"
 
 
 def ist_schriftfuehrung(membership: Membership, meeting: FactionMeeting) -> bool:
@@ -77,7 +72,7 @@ def ist_schriftfuehrung(membership: Membership, meeting: FactionMeeting) -> bool
 
 
 def darf_verwalten(membership: Membership, meeting: FactionMeeting) -> bool:
-    """Ersteller der Sitzung oder ``faction.manage`` (wie ``can_edit`` der bisherigen Ansicht, ohne Status)."""
+    """Ersteller der Sitzung oder ``faction.manage`` (wie ``can_edit``, ohne Status)."""
     return meeting.created_by_id == membership.pk or membership.has_permission("faction.manage")
 
 
@@ -107,7 +102,7 @@ def darf_anwesenheit_pflegen(membership: Membership, meeting: FactionMeeting) ->
 def darf_teilnahme_nachtragen(membership: Membership, meeting: FactionMeeting) -> bool:
     """
     Mitglieder ohne Einladung in die Anwesenheit aufnehmen (Issue #1436): solange die Anwesenheit gepflegt wird, mit
-    ``faction.manage`` wie in der bisherigen Ansicht. Eine Teilnahme macht die Sitzung für das Mitglied sichtbar
+    ``faction.manage``. Eine Teilnahme macht die Sitzung für das Mitglied sichtbar
     (:func:`apps.work.faction.sitzungsarten.darf_sehen`); die Schriftführung allein vergibt das nicht.
     """
     return darf_anwesenheit_pflegen(membership, meeting) and membership.has_permission("faction.manage")
@@ -474,7 +469,7 @@ def herkunft(item: FactionAgendaItem, membership: Membership | None = None) -> s
     text = ", ".join(teile)
     # Das Datum endet schon mit einem Punkt („am 19.10.“): kein zweiter Punkt am Satzende
     text = text if not text or text.endswith(".") else f"{text}."
-    # Genehmigungs-TOP: welches Protokoll vorliegt (wie „Genehmigt: …“ in der bisherigen Ansicht)
+    # Genehmigungs-TOP: welches Protokoll vorliegt
     vorige = vorige_mit_protokoll(item)
     if vorige is not None:
         if membership is not None and vorige_mit_protokoll(item, membership) is None:
@@ -501,6 +496,19 @@ def _ziel_tagesordnungspunkt(item: FactionAgendaItem) -> Any:
         if treffer is not None:
             return treffer
     return None
+
+
+def stand_der_vorlage(item: FactionAgendaItem) -> str:
+    """
+    Stand der Vorlage zum TOP in einem Satz, derselbe wie in Recherche und Vorbereitung (``apps.work.ris.weg``); leer
+    ohne Vorlage.
+    """
+    from apps.work.meetings.selectors import get_primary_paper_for_item
+    from apps.work.ris import weg
+
+    paper = get_primary_paper_for_item(item.related_agenda_item) if item.related_agenda_item_id else None
+    paper = paper or item.related_papers.order_by("-date").first()
+    return weg.stand_der_vorlage(paper) if paper is not None else ""
 
 
 def beratungsverlauf(item: FactionAgendaItem, organization: Organization) -> list[VerlaufEintrag]:
@@ -1400,6 +1408,10 @@ def dokumente_suchen(item: FactionAgendaItem, membership: Membership, text: str)
         # Der Titel ist verschlüsselt (#1695): im Speicher suchen, nur bis zur Zahl der angezeigten Treffer
         qs = qs.filter(pk__in=treffer_im_speicher(qs, text, "title", grenze=SUCHE_TREFFER))
     return [
-        {"id": str(m.pk), "titel": m.title or "Dokument", "datum": m.updated_at.strftime("%d.%m.%Y")}
+        {
+            "id": str(m.pk),
+            "titel": m.title or "Dokument",
+            "datum": timezone.localtime(m.updated_at).strftime("%d.%m.%Y"),
+        }
         for m in qs[:SUCHE_TREFFER]
     ]

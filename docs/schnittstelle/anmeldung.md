@@ -60,7 +60,10 @@ Partner und Dienste trägt die Plattform-Administration im Admin unter „OIDC-A
   `http` gilt nur für `localhost` und nur in einer Entwicklungsinstallation (`DEBUG`). Öffentliche Anwendungen, also
   native Apps, dürfen nach RFC 8252 auch auf ein eigenes Schema mit umgekehrtem Domainnamen zurückleiten, etwa
   `de.mandari.app:/oauth/callback` (ohne Host, ein Schrägstrich). Schemas ohne Punkt wie `meineapp:` gehen nicht,
-  weil jede andere App auf dem Gerät sie ebenfalls beanspruchen kann.
+  weil jede andere App auf dem Gerät sie ebenfalls beanspruchen kann. Öffentliche Anwendungen bekommen einen Code
+  nur nach einer Anmeldung für genau diese Anfrage (Passwort oder Passkey, dazu der zweite Faktor, falls
+  eingerichtet), auch wenn die Person im Browser schon angemeldet ist. Diese Anmeldung gilt für einen Code und
+  höchstens zehn Minuten.
 - **Erlaubte Scopes**: mehr kann die Anwendung nicht anfordern
 
 Die Anwendung erhält Client-ID und gegebenenfalls Client-Secret. Das Secret steht nur beim Anlegen im Klartext
@@ -134,7 +137,8 @@ Die Anwendung prüft `state` und `iss`. Lehnt die Person ab, kommt `error=access
 Weitere Parameter:
 
 - `prompt=none`: ohne jede Anzeige. Gelingt nur, wenn die Person angemeldet ist und die Anwendung
-  vertrauenswürdig ist; sonst `error=login_required` bzw. `error=consent_required`.
+  vertrauenswürdig ist; sonst `error=login_required` bzw. `error=consent_required`. Öffentliche Anwendungen
+  bekommen so nie einen Code.
 - `prompt=login` oder `max_age=<sekunden>`: Die Person meldet sich erneut an (auch mit zweitem Faktor). Bis
   dahin gibt mandari für diese Anfrage (gleiche `client_id` und gleicher `state`) keinen Code aus. Der Zeitpunkt
   der Anmeldung steht im ID-Token als `auth_time`; wer eine frische Anmeldung braucht, prüft ihn. Gemeint ist die
@@ -273,7 +277,10 @@ nicht sehen darf, fehlt in Listen und Einbettungen und ergibt am Objekt 404.
 
 - Die Person braucht einen zweiten Faktor; ohne ihn führt die Autorisierung zur Einrichtung, und ein Token verliert
   den Scope, sobald der zweite Faktor entfernt ist. Maßgeblich ist die Anmeldung selbst: War sie ohne zweiten Faktor
-  (etwa weil er erst danach eingerichtet wurde), meldet sich die Person erneut an, diesmal mit Faktor.
+  (etwa weil er erst danach eingerichtet wurde), meldet sich die Person erneut an, diesmal mit Faktor. Die
+  Anmeldung mit Passkey allein zählt nicht als Anmeldung mit zweitem Faktor: Er ersetzt das Passwort. Dazu
+  gehört der Code der Authenticator-App nach dem Passkey, oder Passwort und Sicherheitsschlüssel. Hat das Konto
+  keine App, führt die Autorisierung nach der Anmeldung mit Passkey zu deren Einrichtung.
 - Liegt die Anmeldung in der Sitzung mehr als sieben Tage zurück, meldet sich die Person erneut an. Tokens mit diesem
   Scope gibt es höchstens sieben Tage nach der Anmeldung; danach endet der Refresh mit `invalid_grant`, und das letzte
   Access-Token läuft spätestens dann ab.
@@ -358,6 +365,9 @@ curl -X POST -H 'Authorization: Bearer mandari_at_…' -H 'Idempotency-Key: 5b0f
   Sitzungen, zu denen sie geladen ist (wie im Portal). Sie sieht und nimmt nur ihre eigenen Einreichungen zurück,
   nicht die anderer Mitglieder derselben Organisation. Anlagen hochladen kann nur, wer bei der Verwaltung einreichen
   darf.
+- Der Einzelabruf einer Einreichung nennt unter `mandari:processing`, wo der Antrag in der Verwaltung liegt, den
+  Zwischenstand, die Frist und die Antwort, so weit die Verwaltung es zeigt
+  ([Geschäftsgang](../session/geschaeftsgang.md)). Ein Dokument der Antwort liegt unter `…/submissions/<id>/answer/`.
 - Jede Handlung steht im Prüfprotokoll des Mandanten mit Person und Client-ID der Anwendung.
 - Eine Anwendung, die eine andere Kommune registriert hat, bekommt 403.
 

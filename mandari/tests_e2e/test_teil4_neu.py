@@ -33,9 +33,6 @@ pytestmark = pytest.mark.django_db(transaction=True)
 
 @pytest.fixture
 def vorsitz(admin: Any) -> Any:
-    org = admin.organization
-    org.work_new_design = True
-    org.save(update_fields=["work_new_design"])
     admin.user.first_name, admin.user.last_name = "Vera", "Beispiel"
     admin.user.save(update_fields=["first_name", "last_name"])
     return admin
@@ -54,7 +51,7 @@ def _anmelden(page: Any, live_server: Any, membership: Any) -> str:
 def _oeffnen(page: Any, url: str) -> None:
     page.goto(url)
     wait_for_bundle(page)
-    expect(page.locator('main[data-gestaltung="neu"]')).to_have_count(1)
+    expect(page.locator('html[data-rahmen="neu"]')).to_have_count(1)
 
 
 def _ohne_ueberlauf(page: Any, wo: str) -> None:
@@ -226,7 +223,7 @@ def test_aufgaben_board(page: Any, live_server: Any, vorsitz: Any, axe: Any, pro
     expect(blatt.locator("#panel-labels li:visible", has_text="Presse").locator("span.rounded-full")).to_have_count(1)
     assert not axe().failing, axe().describe()
 
-    # Speichern im Panel tauscht die Karte in der neuen Fassung (OOB über X-Work-Gestaltung)
+    # Speichern im Panel tauscht die Karte (OOB)
     titel.fill("Rede für den Rat vorbereiten")
     with page.expect_response(lambda r: "/panel/action/" in r.url and r.request.method == "POST") as antwort:
         titel.press("Tab")
@@ -308,14 +305,7 @@ def test_neue_aufgabe_zuweisen(
         == kollegin.id
     )
 
-    # Sichtbarkeit: Vorauswahl vom Server, in der bisherigen Seite färbt Alpine die Wahl und zeigt den Hinweis
+    # Sichtbarkeit: Vorauswahl vom Server
     _oeffnen(page, f"{basis}/tasks/create/")
     expect(page.locator('input[name="visibility"][value="private"]')).to_be_checked()
-    page.goto(f"{basis}/tasks/create/?ansicht=bisher")
-    wait_for_bundle(page)
-    expect(page.locator('input[name="visibility"][value="private"]')).to_be_checked()
-    hinweis = page.get_by_text("Nach dem Erstellen können Sie Personen zum Teilen hinzufügen.")
-    expect(hinweis).to_be_hidden()
-    page.locator('input[name="visibility"][value="shared"]').check()
-    expect(hinweis).to_be_visible()
     problems.assert_clean("Neue Aufgabe")

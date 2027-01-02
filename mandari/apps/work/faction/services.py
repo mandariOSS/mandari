@@ -9,6 +9,7 @@ Includes:
 """
 
 import logging
+from collections.abc import Callable
 from datetime import timedelta
 
 from django.conf import settings
@@ -929,11 +930,10 @@ def record_decision(
     notes: str | None = None,
 ):
     """
-    Abstimmungsergebnis eines TOPs erfassen oder ändern (bisherige Ansicht, TOP-Panel, Sitzungsansicht #874).
+    Abstimmungsergebnis eines TOPs erfassen oder ändern (TOP-Panel, Protokoll, Sitzungsansicht #874).
 
-    Hält die Kopie am TOP (``has_decision``/``votes_*``) aktuell und genehmigt über den Genehmigungs-TOP das
-    Vorprotokoll. ``notes=None`` lässt vorhandene Anmerkungen unverändert (die Sitzungsansicht hat kein Feld dafür).
-    In einer Sitzungsart ohne Abstimmungen meldet sie ``regeln.AbstimmungenAusError`` (Issue #1240); die Wege der
+    Genehmigt über den Genehmigungs-TOP das Vorprotokoll. ``notes=None`` lässt vorhandene Anmerkungen unverändert
+    (die Sitzungsansicht hat kein Feld dafür). In einer Sitzungsart ohne Abstimmungen meldet sie ``regeln.AbstimmungenAusError`` (Issue #1240); die Wege der
     Oberfläche prüfen das vorher selbst. Auf dem Genehmigungs-TOP einer Sitzung, die nicht begonnen hat, meldet sie
     ``regeln.GenehmigungNurInSitzungError``.
     """
@@ -968,14 +968,6 @@ def clear_decision(item) -> None:
     with transaction.atomic():
         pruefe_protokoll_offen(item.meeting)
         FactionDecision.objects.filter(agenda_item=item).delete()
-        item.has_decision = False
-        item.votes_for = 0
-        item.votes_against = 0
-        item.votes_abstain = 0
-        # Wie beim Erfassen nur die Felder des Beschlusses schreiben: Notizen, die die Schriftführung gleichzeitig
-        # speichert, bleiben erhalten. Ihren Stand vorher nachladen, damit die Änderungshistorie nichts erfindet.
-        item.refresh_from_db(fields=["notes_encrypted", "notes_updated_at"])
-        item.save(update_fields=["has_decision", "votes_for", "votes_against", "votes_abstain", "updated_at"])
 
 
 def _record_decision(
@@ -1002,16 +994,6 @@ def _record_decision(
     if notes is not None:
         defaults["notes"] = notes
     decision, _created = FactionDecision.objects.update_or_create(agenda_item=item, defaults=defaults)
-
-    item.has_decision = True
-    item.votes_for = votes_yes
-    item.votes_against = votes_no
-    item.votes_abstain = votes_abstain
-    # Nur die Felder des Beschlusses schreiben: Notizen, die die Schriftführung gleichzeitig speichert
-    # (``sitzung.notizen_speichern``), bleiben erhalten statt mit dem Stand vom Beginn der Anfrage überschrieben.
-    # Den Stand der Notizen vorher nachladen, damit auch die Änderungshistorie keine Notizänderung erfindet.
-    item.refresh_from_db(fields=["notes_encrypted", "notes_updated_at"])
-    item.save(update_fields=["has_decision", "votes_for", "votes_against", "votes_abstain", "updated_at"])
 
     apply_approval_item_decision(item, decision, item.meeting, membership)
     return decision
@@ -1094,7 +1076,7 @@ def _decorate_protocol_items(items, entries_by_item, *, include_internal: bool):
     return decorated
 
 
-def build_faction_protocol_pdf(meeting, *, internal: bool) -> bytes:
+def build_faction_protocol_pdf(meeting, *, internal: bool, umwandler: Callable[[str], bytes] | None = None) -> bytes:
     """
     Niederschrift-PDF für eine Fraktionssitzung erzeugen (Issue #60).
 
@@ -1104,6 +1086,7 @@ def build_faction_protocol_pdf(meeting, *, internal: bool) -> bytes:
                   Einträge), False = öffentliche Fassung (ausschließlich
                   Ö-TOPs und deren Einträge — NÖ- und TOP-lose Inhalte
                   erscheinen niemals)
+        umwandler: setzt das HTML statt ``html_to_pdf``, etwa als PDF/A für das Archiv
 
     Returns:
         bytes: PDF-Inhalt
@@ -1164,7 +1147,7 @@ def build_faction_protocol_pdf(meeting, *, internal: bool) -> bytes:
         "generated_at": timezone.localtime(),
     }
     html = render_to_string("work/faction/pdf/protocol.html", context)
-    return html_to_pdf(inline_remote_images(html))
+    return (umwandler or html_to_pdf)(inline_remote_images(html))
 
 
 class AgendaProposalService:
@@ -1447,11 +1430,15 @@ class AgendaProposalService:
         """
         from django.db import transaction
 
+        from apps.work.durchlauf import zustaendigkeit
+
         from . import agenda, ereignisse
         from .models import FactionAgendaItem
         from .regeln import pruefe_protokoll_offen
 
         im_abonnement = ereignisse.aktiv()
+        # Aus dem RIS (Issue #1826): Niemand wartet auf die Entscheidung, und es sind viele auf einmal
+        aus_dem_ris = item.proposal_source == FactionAgendaItem.PROPOSAL_SOURCE_RIS
         with transaction.atomic():
             # Sitzung und Vorschlag sperren: gleichzeitige Annahmen erhalten verschiedene Nummern, ein doppelter
             # Klick entscheidet (und benachrichtigt) nur einmal (Issue #872). Dieselbe Sperre wie die Genehmigung
@@ -1485,13 +1472,15 @@ class AgendaProposalService:
                 # Gleicht Altbestand aus, in dem offene oder abgelehnte Vorschläge noch mitgezählt wurden
                 agenda.renumber(item.meeting, current.visibility)
             # Mit WORK_NOTIFICATION_SUBSCRIPTION=aktiv benachrichtigt das Abonnement (Issue #529)
-            if im_abonnement:
+            if im_abonnement and not aus_dem_ris:
                 ereignisse.vorschlag_entschieden(current, reviewed_by, accepted=True)
+            # Aufgabe „Position vorschlagen“ an die Zuständigen (Issue #1839)
+            zustaendigkeit.angenommen([current])
 
         item.refresh_from_db()
         logger.info(f"Agenda proposal accepted: '{item.title}' by {reviewed_by.user.email}")
         cls._proposal_notices_read(item)
-        if not im_abonnement:
+        if not im_abonnement and not aus_dem_ris:
             vorher = timezone.now()
             cls.notify_proposal_decided(item, reviewed_by, accepted=True)
             # Nur im Schatten geschrieben: nach dem bisherigen Weg, mit dem Zeitpunkt davor
@@ -1517,6 +1506,7 @@ class AgendaProposalService:
         from .models import FactionAgendaItem
 
         im_abonnement = ereignisse.aktiv()
+        aus_dem_ris = item.proposal_source == FactionAgendaItem.PROPOSAL_SOURCE_RIS
         with transaction.atomic():
             # Doppelter Klick oder zwei Genehmigende gleichzeitig: nur eine Entscheidung und eine Benachrichtigung
             current = (
@@ -1525,18 +1515,65 @@ class AgendaProposalService:
             if current is None or not current.reject_proposal(reviewed_by, reason):
                 return False
             # Mit WORK_NOTIFICATION_SUBSCRIPTION=aktiv benachrichtigt das Abonnement (Issue #529)
-            if im_abonnement:
+            if im_abonnement and not aus_dem_ris:
                 ereignisse.vorschlag_entschieden(current, reviewed_by, accepted=False)
 
         item.refresh_from_db()
         logger.info(f"Agenda proposal rejected: '{item.title}' by {reviewed_by.user.email}")
         cls._proposal_notices_read(item)
-        if not im_abonnement:
+        if not im_abonnement and not aus_dem_ris:
             vorher = timezone.now()
             cls.notify_proposal_decided(item, reviewed_by, accepted=False, reason=reason)
             # Nur im Schatten geschrieben: nach dem bisherigen Weg, mit dem Zeitpunkt davor
             ereignisse.vorschlag_entschieden(item, reviewed_by, accepted=False, occurred_at=vorher)
         return True
+
+    @classmethod
+    def decide_many(cls, meeting, items, reviewed_by, *, accepted: bool) -> int:
+        """
+        Mehrere Vorschläge einer Sitzung auf einmal aufnehmen oder ablehnen (Issue #1826), in der Reihenfolge von
+        ``items``. Vorschläge von Mitgliedern gehen den Weg der Einzelentscheidung (die vorschlagende Person bekommt
+        Bescheid); die aus dem RIS bekommen Platz und Nummer in einem Zug. Schon entschiedene zählen nicht mit.
+        """
+        from django.db import transaction
+
+        from apps.work.durchlauf import zustaendigkeit
+
+        from . import agenda
+        from .models import FactionAgendaItem
+        from .regeln import pruefe_protokoll_offen
+
+        entscheiden = cls.accept_proposal if accepted else cls.reject_proposal
+        zahl = 0
+        with transaction.atomic():
+            agenda.lock_meeting(meeting)
+            if accepted:
+                pruefe_protokoll_offen(meeting)
+            offen = FactionAgendaItem.objects.select_for_update().filter(meeting=meeting, proposal_status="proposed")
+            je_id = offen.in_bulk([item.pk for item in items])
+            platz = agenda.next_order(meeting)
+            teile = set()
+            aufgenommen = []
+            for item in (je_id[item.pk] for item in items if item.pk in je_id):
+                item.meeting = meeting
+                if item.proposal_source != FactionAgendaItem.PROPOSAL_SOURCE_RIS:
+                    zahl += bool(entscheiden(item, reviewed_by))
+                    platz = max(platz, agenda.next_order(meeting))
+                    continue
+                if not accepted:
+                    zahl += bool(item.reject_proposal(reviewed_by))
+                    continue
+                item.accept_proposal(reviewed_by)
+                item.order = platz
+                item.save(update_fields=["order"])
+                platz += 1
+                zahl += 1
+                teile.add(item.visibility)
+                aufgenommen.append(item)
+            for teil in teile:
+                agenda.renumber(meeting, teil)
+            zustaendigkeit.angenommen(aufgenommen)
+        return zahl
 
     @classmethod
     def get_pending_proposals(cls, meeting):

@@ -1,17 +1,15 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Niederschrift bearbeiten im neuen Rahmen (Issues #31, #85, #140, #944): Kopfband mit der Sitzung und dem Stand, darunter
-ein Formular in einer Spalte: allgemeiner Teil (öffentlich mit Textbausteinen, nichtöffentlich nur mit dem NÖ-Recht),
+Niederschrift bearbeiten (Issues #31, #85, #140, #944): Kopfband mit der Sitzung und dem Stand, darunter ein Formular
+in einer Spalte: allgemeiner Teil (öffentlich mit Textbausteinen, nichtöffentlich nur mit dem NÖ-Recht),
 Unterschriften und je Tagesordnungspunkt Ergebnis, Stimmen und Texte (session/neu/_niederschrift_top_formular.html).
-Speichern steht in einer Leiste am unteren Rand, die beim Scrollen sichtbar bleibt. Felder und Knöpfe wie
-session/protocols/form.html; Rechte und Kontext wie ProtocolEditView. Die bisherige Seite bleibt
-session/protocols/form.html.
+Speichern steht in einer Leiste am unteren Rand, die beim Scrollen sichtbar bleibt. Rechte und Kontext wie
+ProtocolEditView.
 {% endcomment %}
 
 {% block page_title %}Protokoll bearbeiten: {{ meeting.name }}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
-{# Weg zurück zur Sitzung und zur Niederschrift (wie die bisherige Seite) #}
+{# Weg zurück zur Sitzung und zur Niederschrift #}
 {% block brotkrumen_aktuell %}{% include "session/rahmen/_krume_sitzung.html" %}<c-rahmen.brotkrume href="{% url 'session:meeting_protocol' tenant_slug=tenant_slug meeting_id=meeting.id %}">Niederschrift</c-rahmen.brotkrume><c-rahmen.brotkrume>Bearbeiten</c-rahmen.brotkrume>{% endblock %}
 
 {% block session_header %}
@@ -25,7 +23,7 @@ session/protocols/form.html.
 {% endblock %}
 
 {% block page_content %}
-<form method="post" class="max-w-3xl space-y-10" data-testid="niederschrift-formular">
+<form method="post" class="max-w-3xl space-y-4" data-testid="niederschrift-formular">
 
     <c-rahmen.abschnitt titel="Allgemeiner Teil" titel_id="allgemein-titel">
         <div class="mt-3 space-y-4">
@@ -69,10 +67,10 @@ session/protocols/form.html.
     </c-rahmen.abschnitt>
 
     {# Speichern bleibt beim Scrollen sichtbar, am Handy über der festen Leiste unten (#1018); „weiter bearbeiten“ zuerst (Eingabetaste) #}
-    <div data-meldungen-darueber class="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] lg:bottom-0 z-10 -mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-gray-200 dark:border-gray-800 bg-band-hell py-3">
+    <div data-meldungen-darueber class="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] lg:bottom-0 z-10 -mt-4 flex flex-wrap items-center gap-2 border-t border-gray-200 dark:border-gray-800 bg-band-hell py-3">
         <c-ui.button type="submit" name="continue" value="1" variant="secondary" size="sm" icon="save">Speichern und weiter bearbeiten</c-ui.button>
         <c-ui.button type="submit" size="sm" icon="check">Speichern</c-ui.button>
-        <c-ui.textlink href="{% url 'session:meeting_protocol' tenant_slug=tenant_slug meeting_id=meeting.id %}" class="text-sm">Abbrechen</c-ui.textlink>
+        <c-ui.button variant="secondary" size="sm" href="{% url 'session:meeting_protocol' tenant_slug=tenant_slug meeting_id=meeting.id %}" immer="1">Abbrechen</c-ui.button>
     </div>
     {# Am Ende: als erstes Kind gäbe das versteckte Feld dem ersten Abschnitt den Abstand von space-y #}
     {% csrf_token %}

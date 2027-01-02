@@ -47,6 +47,9 @@ insight_patterns = [
     path("kommunen/stoebern/", ohne_index(views.kommunen_stoebern), name="kommunen_stoebern"),
     # Bürgerportal je Körperschaft (Issue #317): eigener Einstieg, optional mit Zielseite
     path("k/<slug:slug>/", views.portal_entry, name="portal_entry"),
+    # Vorschau eines gebuchten, noch nicht freigeschalteten Kommunenportals (Epic #2040)
+    path("k/<slug:slug>/vorschau/<str:zeichen>/", ohne_index(views.portal_preview), name="portal_preview"),
+    path("vorschau/beenden/", ohne_index(views.portal_preview_end), name="portal_preview_end"),
     # Listen je Kommune mit eigener Adresse, ohne Sitzung (Issue #939, navigation.KOMMUNEN_LISTEN); vor dem
     # Einstieg mit Pfad, der sonst auf die Liste im gemeinsamen Portal weiterleitet
     path(
@@ -74,6 +77,29 @@ insight_patterns = [
         {"liste": "decision_list"},
         name="portal_decision_list",
     ),
+    # Suche je Kommune (Issue #2022): Adresse mit Kommune und Suchbegriff zum Weitergeben, nie im Index
+    path("k/<slug:slug>/suche/", suchseite(views.portal_list), {"liste": "search"}, name="portal_search"),
+    # Ersatzsuche ohne Elasticsearch: dieselbe Kommune wie die Seite, die sie nachlädt
+    path(
+        "k/<slug:slug>/suche/partials/results/",
+        ohne_index(views.portal_list),
+        {"liste": "search_results"},
+        name="portal_search_results",
+    ),
+    # Seiten je Stadtteil (Issue #2030), nur für Kommunen mit Flächen und genug zugeordneten Vorgängen
+    path("k/<slug:slug>/stadtteile/", views.portal_district_list, name="portal_district_list"),
+    path("k/<slug:slug>/stadtteile/<slug:stadtteil>/", views.portal_district, name="portal_district"),
+    path(
+        "k/<slug:slug>/stadtteile/<slug:stadtteil>/feed.atom",
+        ohne_index(views.portal_district_feed),
+        name="portal_district_feed",
+    ),
+    # Seiten je Thema (Issue #2032), nur für Kommunen mit genug zugeordneten Vorgängen
+    path("k/<slug:slug>/mitreden/", views.portal_participation, name="portal_participation"),
+    path("k/<slug:slug>/anfragen/", views.portal_inquiries, name="portal_inquiries"),
+    path("k/<slug:slug>/themen/", views.portal_topic_list, name="portal_topic_list"),
+    path("k/<slug:slug>/themen/<slug:thema>/", views.portal_topic, name="portal_topic"),
+    path("k/<slug:slug>/themen/<slug:thema>/feed.atom", ohne_index(views.portal_topic_feed), name="portal_topic_feed"),
     path("k/<slug:slug>/<path:rest>", views.portal_entry, name="portal_entry_path"),
     # Gremien (Organizations)
     path("gremien/", listenseite(views.OrganizationListView.as_view()), name="organization_list"),
@@ -103,6 +129,13 @@ insight_patterns = [
     path("vorgaenge/feed.atom", ohne_index(views.paper_list_feed), name="paper_list_feed"),
     path("vorgaenge/<uuid:pk>/", views.PaperDetailView.as_view(), name="paper_detail"),
     path("vorgaenge/<uuid:pk>/feed.atom", ohne_index(views.paper_feed), name="paper_feed"),
+    # E-Mail bei Neuem zu einem Vorgang (Issue #2025)
+    path("vorgaenge/<uuid:pk>/abo/", ohne_index(views.vorgang_abo_eintragen), name="vorgang_abo_eintragen"),
+    path("vorgaenge/abo/bestaetigen/<uuid:token>/", views.vorgang_abo_bestaetigen, name="vorgang_abo_bestaetigen"),
+    path("vorgaenge/abo/abmelden/<uuid:token>/", views.vorgang_abo_abmelden, name="vorgang_abo_abmelden"),
+    path(
+        "vorgaenge/abo/abmelden/alle/<str:kennung>/", views.vorgang_abo_alle_abmelden, name="vorgang_abo_alle_abmelden"
+    ),
     path("vorgaenge/<uuid:pk>/zusammenfassung/", ohne_index(views.paper_summary), name="paper_summary"),
     path(
         "vorgaenge/<uuid:pk>/zusammenfassung/bewertung/",
@@ -171,7 +204,7 @@ insight_patterns = [
 
 
 def portal_patterns() -> list[URLPattern | URLResolver]:
-    """Adressen des Bürgerportals (Sitemaps, /insight/, öffentliche Protokolle mit Work)."""
+    """Adressen des Bürgerportals (Sitemaps, /insight/)."""
     return [
         # SEO: Sitemap-Index + Body-Sitemaps (bleiben in Mandari, da OParl-Daten hier liegen)
         # Wichtig: Index VOR dem Slug-Pattern registrieren ("index" wäre ein gültiger Slug). Alle Pfade beginnen
@@ -188,23 +221,6 @@ def portal_patterns() -> list[URLPattern | URLResolver]:
         path("sitemap-insight-<slug:body_slug>.xml", views.body_sitemap, name="body_sitemap"),
         # Insight Portal (RIS) - alle unter /insight/
         path("insight/", include((insight_patterns, "insight"))),
-        *module.nur_mit(module.WORK, oeffentliche_protokolle),
-    ]
-
-
-def oeffentliche_protokolle() -> list[URLPattern | URLResolver]:
-    """Öffentliche Fraktionsprotokolle (ohne Login); sie lesen Work."""
-    return [
-        path(
-            "public/<slug:body_slug>/protokolle/",
-            views.PublicProtocolListView.as_view(),
-            name="public_protocols",
-        ),
-        path(
-            "public/<slug:body_slug>/protokolle/<uuid:meeting_id>/",
-            views.PublicProtocolDetailView.as_view(),
-            name="public_protocol_detail",
-        ),
     ]
 
 

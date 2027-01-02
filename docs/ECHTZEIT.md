@@ -45,6 +45,14 @@ Einladungen filtert. Der Consumer prüft beim Abonnieren und erneut beim ersten 
 die Sitzung der Verbindung noch gilt und kein zweiter Faktor offen ist (wie die übrigen Consumer,
 `apps/accounts/websocket.py`). Endet die Sitzung, schließt er, und der Hinweis geht nicht mehr hinaus.
 
+**Entzug wirkt sofort:** Wird jemand aus einer Organisation entfernt, verliert eine Rolle oder wird die Organisation
+gesperrt, meldet das Modul die betroffenen Konten mit `echtzeit.rechte_geaendert(konto_ids)`. Jede ihrer Verbindungen
+prüft dann nach dem Commit Themen und Anwesenheit neu, ohne auf die 60 Sekunden zu warten; Themen anderer
+Organisationen laufen weiter. Work meldet über die Signale in `apps/work/motions/freigaben.py` (sie erreichen auch
+gemeinsam geöffnete Dokumente, die Sitzungsvorbereitung und die Notizen der laufenden Sitzung), Session über
+`apps/session/rechte/entzug.py`. Wer Rechte mit `queryset.update()` nimmt, löst kein Signal aus und ruft
+`rechte_geaendert` selbst auf.
+
 ```python
 # apps/<modul>/echtzeit.py, aufgerufen aus AppConfig.ready (nur mit eingeschaltetem Modul)
 from apps.common import echtzeit
@@ -176,7 +184,7 @@ Ein Bereich trägt seine Themen und sagt, wie er sich auffrischt:
 - Wiederverbinden nach 1, 2, 5, 10, 30 und 60 Sekunden, jeweils ±50 % gestreut. Ohne Anmeldung (4401) und bei zu
   vielen Nachrichten (4429, mehr als 30 je Minute) kein neuer Versuch; nach dem Ende der Sitzung (4440) einer.
 - Die Glocke fragt ihren Zähler nur noch alle 30 Sekunden ab, solange keine Echtzeit-Verbindung besteht, der Stand des
-  Datenexports ebenso alle 3 Sekunden und der Support-Verlauf alle 5 Sekunden (die bisherige Seite des Supports immer).
+  Datenexports ebenso alle 3 Sekunden und der Support-Verlauf alle 5 Sekunden.
 - Der Zugriff auf nichtöffentliche Dokumente wird beim Nachladen höchstens alle 10 Minuten je Person und Dokument
   protokolliert (wie die Live-Kollaboration), sonst bei jedem Abruf.
 - Die Rolle `web-public` (Bürgerportal) hat keine WebSocket-Routen. Dort fragt die Sitzungsseite eine
@@ -187,8 +195,8 @@ Ein Bereich trägt seine Themen und sagt, wie er sich auffrischt:
 Unter dem Titel einer Seite steht „Gerade hier: Anna Muster und Bert Beispiel“, solange andere aus derselben
 Organisation bzw. demselben Mandanten die Seite offen haben. Hat jemand dort ungespeicherte Eingaben in einem Formular,
 das man selbst auch gerade offen hat, steht über dem Formular „Anna Muster bearbeitet das gerade auch.“ Die Zeile
-gibt es auf der Fraktionssitzung (vor, während und nach der Sitzung, beide Erscheinungsbilder), dem Termin und in
-Session auf Sitzung und Vorlage (beide Erscheinungsbilder). Listen haben keine Anwesenheit; der Dokument-Editor zeigt
+gibt es auf der Fraktionssitzung (vor, während und nach der Sitzung), dem Termin und in
+Session auf Sitzung und Vorlage. Listen haben keine Anwesenheit; der Dokument-Editor zeigt
 seine eigene aus der Live-Kollaboration.
 
 - **Seite:** `{% include "partials/echtzeit_da.html" with art="gremiensitzung" schluessel=meeting.id %}` setzt eine
@@ -201,7 +209,7 @@ seine eigene aus der Live-Kollaboration.
   den verborgenen Feldern ohne CSRF, Idempotenzschlüssel und `geladen_*`), 16 Zeichen. Formulare mit demselben Ziel
   (die Fraktionssitzung schickt fast alles an `faction_action`) unterscheiden sich so über ihre verborgenen Felder;
   wo das nicht reicht, bekommen sie einen festen `data-echtzeit-formular` (TOP hinzufügen öffentlich/nichtöffentlich,
-  im bisherigen Erscheinungsbild mit demselben Schlüssel am Dialog „TOP hinzufügen“, erneut terminieren in der
+  erneut terminieren in der
   Beratungsfolge, Termin bearbeiten). Die Zeile zeigt eine Liste nur für den Raum, in dem die Seite gerade ist (`raum`
   der Nachricht): Nach einem Wechsel erscheinen die Namen des alten Raums nicht mehr.
 - **Server:** Der Consumer prüft, ob das Thema abonniert ist (dieselben Rechte wie für Hinweise, nach 60 Sekunden neu,
@@ -255,15 +263,16 @@ seine eigene aus der Live-Kollaboration.
 | Dokument-Editor | Kommentare; Freigaben, Status und Zugriff zeigen „Neu laden“ | `dokument.<uuid>` |
 | Support-Ticket | Verlauf und Status | `support.<uuid>` |
 | Datenschutz und Auslauf | Stand des Datenexports | `ich.datenexport` |
+| Gesamtexport (Work, Session) | Stand des laufenden Exports | `gesamtexport.<organisation>`, `gesamtexport_session.<mandant>` |
 | Dokumentenliste und Papierkorb | Kopfband, Ablage (Auswahl, offene Dialoge und Ziehen halten an) | `dokumente.<organisation>`, `ich.dokumente` |
 | Mitglieder, Seite eines Mitglieds, Rollen | Kopfband, Inhalt | `mitglieder.<organisation>` |
-| „Mit uns geteilt“ | ganze Seite (beide Erscheinungsbilder; keine Themen für Gäste) | `geteilt.<organisation>`, `geteilt_partei.<partei>` (nur bestätigte Partei), `ich.geteilt` |
-| Start (neues Erscheinungsbild) | Kopf und „Nächste Sitzungen“ (mit Sitzungen aus dem RIS und Vorbereitungsstand); „Neu in Ihren Gremien“; „Für Sie“ | `fraktionssitzungen.<organisation>`, `vorbereitung.<organisation>`, `ris_sitzungen.<kommune>`; `ich.start`, `ich.aufgaben`, `ich.dokumente` |
-| Start (bisheriges Erscheinungsbild) | Sitzungen, Aufgaben und Dokumente | `fraktionssitzungen`, `aufgaben`, `dokumente` der Organisation, `ris_sitzungen.<kommune>`, `ich.aufgaben`, `ich.dokumente` |
+| „Mit uns geteilt“ | ganze Seite (keine Themen für Gäste) | `geteilt.<organisation>`, `geteilt_partei.<partei>` (nur bestätigte Partei), `ich.geteilt` |
+| Start | Kopf und „Nächste Sitzungen“ (mit Sitzungen aus dem RIS und Vorbereitungsstand); „Neu in Ihren Gremien“; „Für Sie“ | `fraktionssitzungen.<organisation>`, `vorbereitung.<organisation>`, `ris_sitzungen.<kommune>`; `ich.start`, `ich.aufgaben`, `ich.dokumente` |
+| Sitzungsvorbereitung | geöffneter Reiter „Beratungsverlauf“ (Alpine hört auf das Ereignis und holt den Weg der Vorlage) | `ris_sitzungen.<kommune>` |
 | Alle Work-Seiten | Glocke und Zähler | `ich.benachrichtigungen` |
 | Session: Sitzungscockpit | ganzes Cockpit (Alpine hört auf das Ereignis und holt seinen Stand) | `gremiensitzung.<uuid>` |
 | Session: Sitzung | Kopfband, Tagesordnung, Anwesenheit, Angaben, Niederschrift | `gremiensitzung.<uuid>` |
-| Session: Sitzungsmappe (in der Sitzung, beide Erscheinungsbilder) | die Mappe mit ihren Fassungen (eigene URL) | `sitzungsmappe.<uuid>` |
+| Session: Sitzungsmappe (in der Sitzung) | die Mappe mit ihren Fassungen (eigene URL) | `sitzungsmappe.<uuid>` |
 | Session: Sitzungen | Kopfband und Liste (neu), Liste mit Seitenzahlen (bisher); die Filter bleiben | `gremiensitzungen.<mandant>`, mit mandantenweitem NÖ-Recht auch `gremiensitzungen_noe.<mandant>` |
 | Session: Vorlagen | wie Sitzungen | `vorlagen.<mandant>`, mit mandantenweitem NÖ-Recht auch `vorlagen_noe.<mandant>` |
 | Session: Ladung und Rückmeldungen | Kopfband, Versand, Versandprotokoll; Kopfband und Rückmeldungen | `gremiensitzung.<uuid>` |

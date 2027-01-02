@@ -29,7 +29,7 @@ task_label_ids, can_edit, can_manage_labels, organization.
                         hx-post="{% url 'work:task_panel_action' org_slug=organization.slug task_id=task.id %}"
                         hx-vals='{"action": "toggle_label", "label_id": "{{ label.id }}"}'
                         hx-target="#panel-labels" hx-swap="innerHTML"
-                        class="flex-1 min-w-0 flex items-center gap-2 h-8 px-2 rounded-md text-left text-sm text-gray-800 dark:text-gray-200 hover:bg-band-grau focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-600">
+                        class="flex-1 min-w-0 flex items-center gap-2 h-8 px-2 rounded-md text-left text-sm text-gray-800 dark:text-gray-200 hover:bg-accent focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-600">
                     <span class="w-2 h-2 shrink-0 rounded-full bg-{{ label.color }}-500" aria-hidden="true"></span>
                     <span class="flex-1 truncate">{{ label.name }}</span>
                     {% if label.id in task_label_ids %}<i data-lucide="check" class="w-4 h-4 text-primary-700 dark:text-primary-300" aria-hidden="true"></i>{% endif %}

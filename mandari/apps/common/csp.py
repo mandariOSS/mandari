@@ -6,8 +6,8 @@ Der Browser schickt Verstöße gegen die Content-Security-Policy an ``report-uri
 (Legacy-Format ``application/csp-report``) bzw. ``report-to`` (Reporting API,
 ``application/reports+json``). Beide Formate landen hier, werden auf die
 aussagekräftigen Felder reduziert, als Warnung protokolliert (journald) und als
-Prometheus-Zähler je Direktive gezählt. Damit lässt sich die Report-Only-Phase
-auswerten, bevor die Policy erzwungen wird.
+Prometheus-Zähler je Direktive gezählt. Damit fällt auf, wenn die erzwungene
+Policy eine Seite stört.
 
 Schutz: Nur POST, kein CSRF (der Browser sendet ohne Token), Körper höchstens
 ``MAX_BODY`` Bytes, je Absenderadresse höchstens ``RATE_LIMIT`` Meldungen pro
@@ -37,8 +37,14 @@ logger = logging.getLogger("mandari.csp")
 MAX_BODY = 16 * 1024
 RATE_LIMIT = 60  # Meldungen je Adresse und Minute
 FIELDS = ("effective-directive", "blocked-uri", "document-uri", "source-file", "line-number", "disposition")
-# Browser-Erweiterungen schleusen eigene Skripte und Schriften ein; ihre Meldungen sagen nichts über mandari aus
-EXTENSION_SCHEMES = ("moz-extension:", "chrome-extension:", "safari-extension:", "safari-web-extension:")
+# Browser-Erweiterungen, Benutzerskripte und fernsteuernde Programme schleusen eigene Skripte und Schriften ein; ihre
+# Meldungen sagen nichts über mandari aus. Als Quelle nennen Browser je nach Fassung die ganze Adresse
+# („moz-extension://…/content.js“) oder nur das Schema („moz-extension“).
+EXTENSION_SCHEMES = frozenset(
+    {"moz-extension", "chrome-extension", "safari-extension", "safari-web-extension", "user-script", "pptr"}
+)
+#: Quelle, die Firefox bei Skripten aus dem abgeschotteten Bereich einer Erweiterung nennt
+SANDBOX_SOURCE = "sandbox eval code"
 
 VIOLATIONS = Counter("mandari_csp_violations_total", "Gemeldete CSP-Verstöße je Direktive", ["directive"])
 
@@ -102,7 +108,7 @@ def parse_reports(raw: bytes, content_type: str) -> list[dict[str, str]]:
     """Meldungen aus dem Anfragekörper lesen; ungültige Körper ergeben eine leere Liste."""
     try:
         data = json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, ValueError):
+    except (UnicodeDecodeError, ValueError, RecursionError):  # auch zu tief verschachteltes JSON
         return []
     reports: list[dict[str, Any]] = []
     if "reports+json" in content_type and isinstance(data, list):
@@ -118,8 +124,10 @@ def parse_reports(raw: bytes, content_type: str) -> list[dict[str, str]]:
 
 
 def from_extension(report: dict[str, str]) -> bool:
-    """Stammt der Verstoß aus einer Browser-Erweiterung statt aus mandari?"""
-    return any(report[feld].startswith(EXTENSION_SCHEMES) for feld in ("source-file", "blocked-uri"))
+    """Stammt der Verstoß aus einer Browser-Erweiterung oder einem eingeschleusten Skript statt aus mandari?"""
+    if report["source-file"].startswith(SANDBOX_SOURCE):
+        return True
+    return any(report[feld].partition(":")[0].lower() in EXTENSION_SCHEMES for feld in ("source-file", "blocked-uri"))
 
 
 def _rate_limited(request: HttpRequest, anzahl: int = 1) -> bool:

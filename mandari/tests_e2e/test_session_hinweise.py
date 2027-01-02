@@ -48,13 +48,9 @@ def demo(settings: Any, tmp_path: Path) -> None:
     nutzer.save(update_fields=["password"])
 
 
-@pytest.mark.parametrize(("rahmen", "neu"), [("alt", False), ("neu", True)])
 def test_demo_ohne_betriebshinweise(
-    page: Any, live_server: Any, demo: None, problems: BrowserProblems, screenshot: Any, rahmen: str, neu: bool
+    page: Any, live_server: Any, demo: None, problems: BrowserProblems, screenshot: Any
 ) -> None:
-    from apps.session.models import SessionTenant
-
-    SessionTenant.objects.filter(slug=MANDANT).update(session_new_design=neu)
     login_via_form(page, live_server.url, DEMO_USERS["verwaltung"]["email"], PASSWORT)
     page.set_viewport_size({"width": 1280, "height": 900})
     texte = {}
@@ -62,13 +58,13 @@ def test_demo_ohne_betriebshinweise(
         antwort = page.goto(f"{live_server.url}{reverse(f'session:{url_name}', kwargs={'tenant_slug': MANDANT})}")
         assert antwort is not None and antwort.ok, f"{name}: {antwort.status if antwort else 'keine Antwort'}"
         wait_for_bundle(page)
-        screenshot(f"session-hinweise-{rahmen}-{name}")
+        screenshot(f"session-hinweise-{name}")
         texte[name] = page.locator("body").inner_text()
         # Der Hinweis der Demo bleibt: Er sagt, dass alles erfunden ist (Issue #99)
         expect(page.locator("#demo-hinweis")).to_be_visible()
     for name, text in texte.items():
         for hinweis in BETRIEBSHINWEISE:
-            assert hinweis not in text, f"{name} im Rahmen {rahmen} zeigt {hinweis}"
+            assert hinweis not in text, f"{name} zeigt {hinweis}"
 
     # Die Fristen bleiben auf dem Start, auch am Handy, ohne dass die Seite seitlich überläuft
     start = reverse("session:dashboard", kwargs={"tenant_slug": MANDANT})
@@ -80,6 +76,6 @@ def test_demo_ohne_betriebshinweise(
     wait_for_bundle(page)
     expect(page.locator("[data-testid='start-fristen']")).to_be_visible()
     masse = page.evaluate("() => ({scroll: document.documentElement.scrollWidth, breite: window.innerWidth})")
-    assert masse["scroll"] <= masse["breite"] + 1, f"Start im Rahmen {rahmen} läuft seitlich über: {masse}"
-    screenshot(f"session-hinweise-{rahmen}-start-390")
-    problems.assert_clean(f"Hinweise im Rahmen {rahmen}")
+    assert masse["scroll"] <= masse["breite"] + 1, f"Start läuft seitlich über: {masse}"
+    screenshot("session-hinweise-start-390")
+    problems.assert_clean("Hinweise")

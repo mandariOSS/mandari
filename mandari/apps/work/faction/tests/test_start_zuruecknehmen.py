@@ -40,7 +40,6 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture
 def welt(org: Organization, make_member: Any) -> dict[str, Any]:
-    Organization.objects.filter(pk=org.pk).update(work_new_design=True)
     org.refresh_from_db()
     vorsitz = make_member(org, [], email="vera@example.org", is_admin=True)
     mitglied = make_member(org, ["faction.view_public"], email="max@example.org")

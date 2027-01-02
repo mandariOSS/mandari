@@ -49,13 +49,10 @@ def test_security_page_provides_json_requirements_and_no_inline_script(
 
     used_templates = {t.name for t in response.templates if t.name}
     for partial in (
-        "_security_overview",
-        "_security_password_card",
-        "_security_two_factor_card",
-        "_security_sessions_card",
-        "_security_setup_modal",
-        "_security_code_modals",
+        "_sicherheit_passwort",
+        "_sicherheit_zwei_faktor",
+        "_sicherheit_sitzungen",
+        "_sicherheit_dialoge",
     ):
-        assert f"work/profile/partials/{partial}.html" in used_templates, partial
-    assert "cotton/ui/card.html" in used_templates
+        assert f"work/profile/neu/{partial}.html" in used_templates, partial
     assert "cotton/form/password.html" in used_templates

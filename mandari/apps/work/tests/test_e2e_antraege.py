@@ -20,7 +20,7 @@ from django.core.cache import cache
 from django.urls import reverse
 
 from apps.work.e2e import dienste
-from apps.work.e2e.models import E2ESicherung, E2ETresor, matrix_kennung
+from apps.work.e2e.models import E2ESicherung, E2ETresor, matrix_kennung, raum_kennung
 from apps.work.faction.models import FactionAuditLog
 from apps.work.motions.models import Motion, MotionComment, MotionShare
 from apps.work.notifications.models import Notification
@@ -205,19 +205,29 @@ def test_datenexport_nennt_keinen_text(aktiv: Any, anna: Any, motion: Motion) ->
 # =============================================================================
 
 
+def _sitzung_sichern(mitglied: Any, org: Any, version: int) -> None:
+    """Eine eingehüllte Sitzung in die Sicherung legen: Nur eine Sicherung mit Sitzungen bleibt als frühere (#1943)."""
+    paket = {"huelle": "A256GCM", "v": 1, "iv": "aXZpdml2aXZpdml2", "ciphertext": "c2l0enVuZw=="}
+    sitzung = {"first_message_index": 0, "forwarded_count": 0, "is_verified": True, "session_data": paket}
+    raeume = {raum_kennung(org.pk): {"sessions": {"SITZUNG": sitzung}}}
+    antwort = api(mitglied.user, org, "work.e2e_backup.store_keys", {"version": version, "rooms": json.dumps(raeume)})
+    assert antwort.status_code == 201, antwort.content
+
+
 def test_fruehere_sicherung_bleibt_bis_zum_verwerfen(aktiv: Any, anna: Any) -> None:
     anna.user.set_password(PASSWORT)
     anna.user.save(update_fields=["password"])
     auth = json.dumps({"public_key": "hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo", "signatures": {}})
     tresor = {"v": 1, "kdf": "HKDF-SHA-256", "salt": "c2FsdA==", "iv": "aXY=", "ciphertext": "YWx0"}
-    api(anna.user, aktiv, "work.e2e_backup.create", {"algorithm": dienste.SICHERUNG_VERFAHREN, "auth_data": auth})
+    api(anna.user, aktiv, "work.e2e_backup.create", {"algorithm": dienste.SICHERUNG_HUELLE, "auth_data": auth})
     api(anna.user, aktiv, "work.e2e_vault.store", {"vault": json.dumps(tresor)})
+    _sitzung_sichern(anna, aktiv, 1)
     # Neu einrichten: neue Sicherung und neuer Tresor, die bisherigen bleiben als frühere
     api(
         anna.user,
         aktiv,
         "work.e2e_backup.create",
-        {"algorithm": dienste.SICHERUNG_VERFAHREN, "auth_data": auth, "password": PASSWORT},
+        {"algorithm": dienste.SICHERUNG_HUELLE, "auth_data": auth, "password": PASSWORT},
     )
     neu = {**tresor, "ciphertext": "bmV1"}
     api(anna.user, aktiv, "work.e2e_vault.store", {"vault": json.dumps(neu), "password": PASSWORT})
@@ -228,12 +238,13 @@ def test_fruehere_sicherung_bleibt_bis_zum_verwerfen(aktiv: Any, anna: Any) -> N
     assert gelesen["vorher"]["vault"] == tresor and gelesen["vorher"]["version"] == "1"
     assert client.get(f"/work/{aktiv.slug}/e2e/status/").json()["vorherige"]
     assert client.get(f"/work/{aktiv.slug}/e2e/sicherung/sitzungen/", {"version": "1"}).status_code == 200
-    # Eine dritte Version verdrängt die erste
+    # Eine dritte Version verdrängt die erste, sobald die zweite Sitzungen enthält
+    _sitzung_sichern(anna, aktiv, 2)
     api(
         anna.user,
         aktiv,
         "work.e2e_backup.create",
-        {"algorithm": dienste.SICHERUNG_VERFAHREN, "auth_data": auth, "password": PASSWORT},
+        {"algorithm": dienste.SICHERUNG_HUELLE, "auth_data": auth, "password": PASSWORT},
     )
     assert sorted(E2ESicherung.objects.filter(membership=anna).values_list("version", flat=True)) == [2, 3]
     # Verwerfen
@@ -315,7 +326,7 @@ def test_zeitplan_loescht_abgelaufene_fruehere_sicherung(aktiv: Any, anna: Any, 
         organization=aktiv, membership=dora, inhalt=tresor, vorher=tresor, vorher_bis=timezone.now() - timedelta(days=1)
     )
 
-    assert e2e_fruehere_sicherungen_loeschen.call() == {"personen": 2}
+    assert e2e_fruehere_sicherungen_loeschen.call() == {"personen": 2, "nachrichten": 0}
     assert E2ETresor.objects.get(membership=dora).vorher == tresor
     assert E2ESicherung.objects.filter(membership=dora).count() == 2
     assert E2ETresor.objects.get(membership=anna).vorher is None

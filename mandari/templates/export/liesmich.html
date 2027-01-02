@@ -1,0 +1,102 @@
+{% load humanize %}{# djlint:off D018 – relative Verweise auf Dateien im Paket, das offline geöffnet wird #}<!DOCTYPE html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Gesamtexport {{ lauf.name }}</title>
+    <style>
+      body { font: 16px/1.5 system-ui, sans-serif; color: #1a1a1a; max-width: 960px; margin: 32px auto; padding: 0 16px; }
+      h1 { font-size: 26px; line-height: 1.25; margin: 0 0 8px; }
+      h2 { font-size: 19px; margin: 32px 0 8px; }
+      h3 { font-size: 16px; margin: 20px 0 4px; }
+      table { border-collapse: collapse; width: 100%; font-size: 14px; }
+      th, td { text-align: left; vertical-align: top; padding: 6px 12px 6px 0; border-bottom: 1px solid #ddd; }
+      td.zahl, th.zahl { text-align: right; white-space: nowrap; }
+      code { font-size: 13px; overflow-wrap: anywhere; }
+      a { color: #1d4ed8; }
+    </style>
+  </head>
+  <body>
+    <h1>Gesamtexport: {{ lauf.name }}</h1>
+    <p>
+      Stand {{ lauf.zeitpunkt|date:"j. F Y, H:i" }} Uhr, erzeugt mit {{ erzeugt_mit }}, Format mandari-export {{ version }}.
+      Das Paket enthält {{ lauf.datensaetze|intcomma }} Datensätze und {{ lauf.paket.dateien|intcomma }} Dateien, alles
+      entschlüsselt. Bitte entsprechend sicher aufbewahren.
+    </p>
+
+    <h2>So lesen Sie die Daten</h2>
+    <p>
+      Jede Art von Datensatz steht in einer JSON-Datei, mit einem Datensatz je Zeile. Was die Felder bedeuten, beschreibt das
+      Schema daneben. Verweise zwischen Datensätzen sind Kennungen (<code>id</code>); die Namen der Konten stehen in
+      <a href="data/konten.json"><code>data/konten.json</code></a>. Hochgeladene Dateien liegen im Original in den Ordnern
+      <code>dateien</code>, der Datensatz nennt den Pfad. Nennt ein Datensatz eine Datei nur mit ihrer Kennung (etwa in den
+      Ratsdaten), steht der Pfad beim Datensatz mit derselben <code>id</code>. Die ausführliche Beschreibung des Formats steht unter
+      <a href="https://docs.mandari.de/exportformat/">docs.mandari.de/exportformat</a>.
+    </p>
+    <p>
+      Ob das Paket vollständig und unverändert ist, prüft jedes Programm für BagIt (RFC 8493), zum Beispiel
+      <code>bagit.py --validate</code>. Die Prüfsummen stehen in <code>manifest-sha256.txt</code>.
+    </p>
+
+    {% if lauf.beigetragen %}
+      <h2>Zum direkten Öffnen</h2>
+      <table>
+        <tr><th>Inhalt</th><th>Ordner</th><th class="zahl">Dateien</th></tr>
+        {% for beitrag, anzahl in lauf.beigetragen %}
+          <tr>
+            <td><strong>{{ beitrag.titel }}</strong><br>{{ beitrag.beschreibung }}</td>
+            <td><a href="data/{{ beitrag.ordner }}/"><code>data/{{ beitrag.ordner }}</code></a></td>
+            <td class="zahl">{{ anzahl|intcomma }}</td>
+          </tr>
+        {% endfor %}
+      </table>
+      <p>
+        Diese Dateien entstehen nach den Datensätzen. Was während des Exports geändert wurde, kann hier schon in der neuen
+        Fassung stehen.
+      </p>
+    {% endif %}
+
+    <h2>Alle Datensätze</h2>
+    {% for titel, zeilen in bereiche %}
+      <h3>{{ titel }}</h3>
+      <table>
+        <tr><th>Art</th><th>Datei</th><th class="zahl">Datensätze</th><th class="zahl">Dateien</th></tr>
+        {% for zeile in zeilen %}
+          <tr>
+            <td>
+              {{ zeile.modell.titel }}
+              {% if zeile.persoenliche %}<br>davon {{ zeile.persoenliche|intcomma }} persönlich, ohne Inhalt{% endif %}
+            </td>
+            <td><a href="data/{{ zeile.datei }}"><code>{{ zeile.datei }}</code></a> (<a href="{{ zeile.schema }}">Schema</a>)</td>
+            <td class="zahl">{{ zeile.datensaetze|intcomma }}</td>
+            <td class="zahl">{{ zeile.dateien|intcomma }}</td>
+          </tr>
+        {% endfor %}
+      </table>
+    {% endfor %}
+    <p>Arten ohne Datensätze stehen hier nicht; ihre leeren Dateien liegen trotzdem im Paket.</p>
+
+    <h2>Was nicht enthalten ist</h2>
+    <p>
+      Private Notizen, private Dokumente und private Termine gehören der Person, die sie angelegt hat. Der Export nennt sie
+      ohne Inhalt; jede Person bekommt ihren Teil in mandari unter „Daten &amp; Datenschutz“.
+      Ende-zu-Ende verschlüsselte Nachrichten kann mandari nicht lesen; sie stehen verschlüsselt im Paket.
+    </p>
+    <table>
+      <tr><th>Ausgelassen</th><th>Grund</th></tr>
+      {% for name, grund in ohne_modelle.items %}<tr><td><code>{{ name }}</code></td><td>{{ grund }}</td></tr>{% endfor %}
+      {% for name, grund in ohne_felder.items %}<tr><td><code>{{ name }}</code></td><td>{{ grund }}</td></tr>{% endfor %}
+    </table>
+
+    {% if lauf.fehler %}
+      <h2>Beim Export aufgefallen</h2>
+      <p>Diese Werte oder Dateien waren nicht lesbar und fehlen. Alles andere ist vollständig.</p>
+      <table>
+        <tr><th>Datensatz</th><th>Was fehlt</th></tr>
+        {% for eintrag in lauf.fehler %}
+          <tr><td>{{ eintrag.object }}<br><code>{{ eintrag.id }}</code></td><td>{{ eintrag.reason }}</td></tr>
+        {% endfor %}
+      </table>
+    {% endif %}
+  </body>
+</html>

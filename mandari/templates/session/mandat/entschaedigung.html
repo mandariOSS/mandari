@@ -1,0 +1,83 @@
+{% extends "session/mandat/basis.html" %}
+{% comment %}
+„Meine Entschädigung“ (Issue #152): links die eigenen Angaben und die Posten eines Jahres nach Monaten, rechts (am Handy
+zuerst) die Summen, der Weg zu „Angaben einreichen“, die beiden PDFs und das hinterlegte Konto. Ein Rückläufer steht mit dem nächsten Schritt ganz oben. Kontext:
+views/meine_entschaedigung.MandateCompensationView.
+{% endcomment %}
+
+{% block page_title %}Meine Entschädigung {{ jahr }}{% endblock %}
+
+{% block session_header %}
+<c-rahmen.kopfband titel="Meine Entschädigung" text="{{ person.display_name }}, {{ mandant.name }}" dicht>
+    {% if mandate_anzahl > 1 %}<c-slot name="oben"><c-insight.zurueck href="{% url 'session:mandate_start' %}">Meine Mandate</c-insight.zurueck></c-slot>{% endif %}
+    {% if jahre|length > 1 %}
+    <nav aria-label="Jahr" class="mt-3 flex flex-wrap gap-1.5" data-testid="jahre">
+        {% for j in jahre %}<a href="?jahr={{ j|stringformat:'d' }}"{% if j == jahr %} aria-current="page"{% endif %} class="inline-flex min-h-8 items-center rounded-md px-3 text-sm font-medium tabular-nums pointer-coarse:min-h-10 {% if j == jahr %}bg-primary text-primary-foreground{% else %}border border-gray-300 bg-background text-foreground hover:bg-accent dark:bg-white/5{% endif %}">{{ j|stringformat:'d' }}</a>{% endfor %}
+    </nav>
+    {% endif %}
+</c-rahmen.kopfband>
+{% endblock %}
+
+{% block page_content %}
+{% if uebersicht.zurueck %}
+<c-ui.alert variant="warning" class="mb-4" data-testid="ruecklaeufer">{{ uebersicht.zurueck|floatformat:"2g" }} € kamen von der Bank zurück. Nennen Sie Ihrem Sitzungsdienst eine aktuelle Bankverbindung, dann zahlt er den Betrag noch einmal aus.</c-ui.alert>
+{% endif %}
+<div class="grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+    <div class="space-y-4 lg:order-2">
+        <c-rahmen.abschnitt titel="Summen {{ jahr|stringformat:'d' }}" titel_id="summen-titel" data-testid="summen">
+            <dl class="mt-2 space-y-2 text-sm">
+                <div class="flex items-baseline justify-between gap-4"><dt class="text-foreground">Ausgezahlt</dt><dd class="text-xl font-semibold tabular-nums text-foreground">{{ uebersicht.ausgezahlt|floatformat:"2g" }} €</dd></div>
+                {% if uebersicht.unterwegs %}<div class="flex items-baseline justify-between gap-4"><dt class="text-muted-foreground">Genehmigt, noch nicht ausgezahlt</dt><dd class="font-medium tabular-nums text-foreground whitespace-nowrap">{{ uebersicht.unterwegs|floatformat:"2g" }} €</dd></div>{% endif %}
+                {% if uebersicht.in_pruefung %}<div class="flex items-baseline justify-between gap-4"><dt class="text-muted-foreground">Noch in Prüfung</dt><dd class="font-medium tabular-nums text-foreground whitespace-nowrap">{{ uebersicht.in_pruefung|floatformat:"2g" }} €</dd></div>{% endif %}
+                {% if uebersicht.arbeitgeber %}<div class="flex items-baseline justify-between gap-4"><dt class="text-muted-foreground">An den Arbeitgeber erstattet</dt><dd class="font-medium tabular-nums text-foreground whitespace-nowrap">{{ uebersicht.arbeitgeber|floatformat:"2g" }} €</dd></div>{% endif %}
+            </dl>
+        </c-rahmen.abschnitt>
+        {% if angaben_moeglich %}
+        <c-rahmen.abschnitt titel="Fahrt, Stunden oder Beleg fehlt?" titel_id="einreichen-titel" text="Reichen Sie gefahrene Kilometer, ausgefallene Arbeitszeit oder einen Beleg selbst ein." data-testid="einreichen">
+            <div class="mt-3"><c-ui.button href="{% url 'session:mandate_claim' mandant=mandant.slug %}" icon="plus" full>Angaben einreichen</c-ui.button></div>
+        </c-rahmen.abschnitt>
+        {% endif %}
+        {% if uebersicht.monate or bescheinigung.arten or bescheinigung.arbeitgeber %}
+        <c-rahmen.abschnitt titel="Zum Herunterladen" titel_id="pdf-titel" data-testid="herunterladen">
+            {% if bescheinigung.arten or bescheinigung.arbeitgeber %}
+            <p class="mt-2 text-sm text-muted-foreground">Die Bescheinigung zählt, was {{ jahr|stringformat:'d' }} ausgezahlt wurde, etwa für die Steuererklärung.{% if bescheinigung.vorlaeufig %} Bis zum Jahresende ist sie ein Zwischenstand.{% endif %}</p>
+            {% endif %}
+            <div class="mt-3 flex flex-col gap-2">
+                {% if bescheinigung.arten or bescheinigung.arbeitgeber %}<c-ui.button href="{% url 'session:mandate_certificate' mandant=mandant.slug %}?jahr={{ jahr|stringformat:'d' }}" variant="secondary" icon="download" full>Bescheinigung {{ jahr|stringformat:'d' }}</c-ui.button>{% endif %}
+                {% if uebersicht.monate %}<c-ui.button href="{% url 'session:mandate_statement' mandant=mandant.slug %}?jahr={{ jahr|stringformat:'d' }}" variant="secondary" icon="download" full>Alle Posten {{ jahr|stringformat:'d' }}</c-ui.button>{% endif %}
+            </div>
+        </c-rahmen.abschnitt>
+        {% endif %}
+        <c-rahmen.abschnitt titel="Konto für die Auszahlung" titel_id="konto-titel" data-testid="konto">
+            <p class="mt-2 text-sm text-foreground">{% if konto_ende %}IBAN endet auf <span class="font-medium tabular-nums">{{ konto_ende }}</span>.{% else %}Es ist keine Bankverbindung hinterlegt.{% endif %} <span class="text-muted-foreground">Änderungen nimmt Ihr Sitzungsdienst entgegen.</span></p>
+        </c-rahmen.abschnitt>
+    </div>
+    <div class="min-w-0 space-y-4 lg:order-1" data-testid="posten">
+        {% if angaben %}{% include "session/mandat/_angaben.html" %}{% endif %}
+        {% for monat in uebersicht.monate %}
+        <c-rahmen.abschnitt titel="{{ monat.erster|date:'F' }}" titel_id="monat-{{ monat.erster|date:'m' }}">
+            <c-slot name="link"><c-ui.button href="{% url 'session:mandate_statement' mandant=mandant.slug %}?monat={{ monat.erster|date:'Y-m' }}" variant="secondary" size="sm" icon="download">PDF<span class="sr-only"> für {{ monat.erster|date:'F Y' }}</span></c-ui.button></c-slot>
+            <c-rahmen.liste class="mt-2">
+                {% for p in monat.posten %}
+                <li class="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-0.5 py-2.5" data-testid="posten-eintrag">
+                    <p class="min-w-0 text-sm font-medium text-foreground wrap-break-word">{{ p.anlass }}</p>
+                    <p class="text-right text-sm font-medium tabular-nums text-foreground">{{ p.betrag|floatformat:"2g" }} €</p>
+                    <p class="col-span-2 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[0.8125rem] text-muted-foreground">
+                        <span class="tabular-nums">{% if p.monatlich %}{{ p.tag|date:"F Y" }}{% else %}{{ p.tag|date:"D, d.m.Y" }}{% endif %}</span>
+                        {% if p.art %}<span>{{ p.art }}</span>{% endif %}
+                        {% if p.an_arbeitgeber %}<span>geht an den Arbeitgeber</span>{% endif %}
+                        <span>{% include "session/neu/_status.html" with wert=p.status text=p.status_text %}{% if p.ausgezahlt_am %} <span class="tabular-nums">am {{ p.ausgezahlt_am|date:"d.m.Y" }}</span>{% endif %}</span>
+                    </p>
+                </li>
+                {% endfor %}
+            </c-rahmen.liste>
+        </c-rahmen.abschnitt>
+        {% empty %}
+        <c-rahmen.abschnitt titel="Posten {{ jahr|stringformat:'d' }}" titel_id="leer-titel">
+            <c-rahmen.satz>Für {{ jahr|stringformat:'d' }} gibt es noch keine Posten. Sie erscheinen hier, sobald der Sitzungsdienst die Anwesenheit einer Sitzung abrechnet.</c-rahmen.satz>
+        </c-rahmen.abschnitt>
+        {% endfor %}
+        {% if uebersicht.monate %}<c-rahmen.satz>Stimmt etwas nicht? Wenden Sie sich an Ihren Sitzungsdienst, am besten mit Datum und Sitzung.</c-rahmen.satz>{% endif %}
+    </div>
+</div>
+{% endblock %}

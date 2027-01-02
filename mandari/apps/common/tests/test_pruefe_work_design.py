@@ -1,16 +1,15 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Regeln des Prüfskripts für das neue Work-Design (``scripts/pruefe_work_design.py``, Issue #884) ohne Browser.
+Regeln des Prüfskripts für Work (``scripts/pruefe_work_design.py``, Issue #884) ohne Browser.
 
 Der Lauf im Browser steht in ``tests_e2e/test_work_design_pruefung.py``. Hier: welche Links als Seite gelten,
-wie Messungen bewertet werden, woher die Zugänge kommen und dass das Skript gegen entfernte Instanzen nie von
-sich aus umschaltet.
+wie Messungen bewertet werden, woher die Zugänge kommen und dass das Skript gegen entfernte Instanzen nur Seiten der
+Erlaubnisliste aufruft.
 """
 
 from __future__ import annotations
 
 import importlib.util
-import json
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -154,8 +153,8 @@ class TestErlaubnisliste:
 
 
 class TestBewertung:
-    def bewerten(self, messung: dict[str, Any], schalter: str = "an", breite: int = 1440) -> list[tuple[str, str]]:
-        befunde = skript.bewerten(messung, rolle="vorsitz", schalter=schalter, pfad="/work/x/", breite=breite)
+    def bewerten(self, messung: dict[str, Any], breite: int = 1440) -> list[tuple[str, str]]:
+        befunde = skript.bewerten(messung, rolle="vorsitz", pfad="/work/x/", breite=breite)
         return [(b.art, b.schwere) for b in befunde]
 
     def test_ohne_befund(self) -> None:
@@ -164,97 +163,35 @@ class TestBewertung:
     def test_ueberlauf(self) -> None:
         assert self.bewerten(_messung(breite=390, scroll=520, rechts=380), breite=390) == [("Überlauf", "Fehler")]
 
-    def test_leerflaeche_fehler_nur_mit_neuem_design(self) -> None:
+    def test_leerflaeche_ist_ein_fehler_nur_im_rahmen_von_work(self) -> None:
         leer = _messung(breite=1920, scroll=1920, rechts=1200)
-        assert self.bewerten(leer, "an", 1920) == [("Leerfläche", "Fehler")]
-        leer_alt = _messung(breite=1920, scroll=1920, rechts=1200, rahmen=None)
-        assert self.bewerten(leer_alt, "aus", 1920) == [("Leerfläche", "Hinweis")]
-        assert self.bewerten(leer_alt, "aktuell", 1920) == [("Leerfläche", "Hinweis")]
-
-    def test_leerflaeche_ohne_umschalten_nach_dem_rahmen_der_seite(self) -> None:
-        """Gegen die Demo läuft das Skript ohne Umschalten: Dort entscheidet der Rahmen der Seite."""
-        leer = _messung(breite=1920, scroll=1920, rechts=1200, rahmen="neu")
-        assert self.bewerten(leer, "aktuell", 1920) == [("Leerfläche", "Fehler")]
+        assert self.bewerten(leer, 1920) == [("Leerfläche", "Fehler")]
+        ohne_rahmen = _messung(breite=1920, scroll=1920, rechts=1200, rahmen=None)
+        assert ("Leerfläche", "Hinweis") in self.bewerten(ohne_rahmen, 1920)
 
     def test_leerflaeche_ab_1280(self) -> None:
         """Für Work gilt die Regel von 1.280 bis 2.560 px, darunter (Tablet, Handy) nicht."""
-        assert self.bewerten(_messung(breite=1024, scroll=1024, rechts=500), "an", 1024) == []
-        assert self.bewerten(_messung(breite=1280, scroll=1280, rechts=900), "an", 1280) == [("Leerfläche", "Fehler")]
+        assert self.bewerten(_messung(breite=1024, scroll=1024, rechts=500), 1024) == []
+        assert self.bewerten(_messung(breite=1280, scroll=1280, rechts=900), 1280) == [("Leerfläche", "Fehler")]
         # genau ein Viertel frei ist erlaubt
-        assert self.bewerten(_messung(breite=1280, scroll=1280, rechts=960), "an", 1280) == []
-        assert self.bewerten(_messung(breite=2560, scroll=2560, rechts=1920), "an", 2560) == []
+        assert self.bewerten(_messung(breite=1280, scroll=1280, rechts=960), 1280) == []
+        assert self.bewerten(_messung(breite=2560, scroll=2560, rechts=1920), 2560) == []
 
     def test_fehlerseite(self) -> None:
         assert ("Serverfehler", "Fehler") in self.bewerten(_messung(titel="Server Error (500)"))
 
-    def test_rahmen_passt_nicht_zum_schalter(self) -> None:
-        assert self.bewerten(_messung(rahmen="neu"), "aus") == [("Design passt nicht zum Schalter", "Fehler")]
-        assert self.bewerten(_messung(rahmen="alt"), "an") == [("Design passt nicht zum Schalter", "Fehler")]
-        assert self.bewerten(_messung(rahmen="neu"), "an") == []
-        assert self.bewerten(_messung(rahmen=None), "aus") == []
-        assert self.bewerten(_messung(rahmen="neu"), "aktuell") == []
-        assert self.bewerten(_messung(rahmen=None), "aktuell") == []
-
-    def test_seite_ohne_rahmen_bei_eingeschaltetem_schalter_ist_hinweis(self) -> None:
-        assert self.bewerten(_messung(rahmen=None), "an") == [("Ohne neuen Rahmen", "Hinweis")]
+    def test_seite_ohne_rahmen_ist_ein_hinweis(self) -> None:
+        assert self.bewerten(_messung(rahmen=None)) == [("Ohne Rahmen", "Hinweis")]
 
     def test_zusammenfassung_zaehlt_nur_fehler(self) -> None:
-        lauf = skript.Lauf("vorsitz", "aus", erreichbar=["/work/x/"])
+        lauf = skript.Lauf("vorsitz", erreichbar=["/work/x/"])
         lauf.befunde = [
-            skript.Befund("vorsitz", "aus", "/work/x/", "Leerfläche", "rechts 40% frei", 1920, "Hinweis"),
-            skript.Befund("vorsitz", "aus", "/work/x/", "Konsole", "Alpine Expression Error", 1280),
+            skript.Befund("vorsitz", "/work/x/", "Leerfläche", "rechts 40% frei", 1920, "Hinweis"),
+            skript.Befund("vorsitz", "/work/x/", "Konsole", "Alpine Expression Error", 1280),
         ]
         text, fehler = skript.zusammenfassen([lauf])
         assert fehler == 1
         assert "[Fehler] Konsole" in text and "[Hinweis] Leerfläche" in text
-
-
-class TestGestaltung:
-    """Seiten ohne neue Gestaltung zählen (Issue #884, Ziel aus #951: 0)."""
-
-    @pytest.mark.parametrize(
-        ("rahmen", "gestaltung", "erwartet"),
-        [
-            ("neu", "neu", "neu"),
-            ("neu", "bisher", "bisher"),
-            ("neu", None, "bisher"),
-            (None, None, None),
-            (None, "neu", None),
-        ],
-    )
-    def test_einordnung(self, rahmen: str | None, gestaltung: str | None, erwartet: str | None) -> None:
-        assert skript.gestaltung(_messung(rahmen=rahmen, gestaltung=gestaltung)) == erwartet
-
-    def _laeufe(self) -> list[Any]:
-        vorsitz = skript.Lauf("vorsitz", "an", erreichbar=["/work/x/", "/work/x/team/", f"/work/x/faction/{KENNUNG}/"])
-        vorsitz.neu_gestaltet = ["/work/x/"]
-        vorsitz.ohne_neue_gestaltung = ["/work/x/team/", f"/work/x/faction/{KENNUNG}/"]
-        mitglied = skript.Lauf("mitglied", "an", erreichbar=["/work/x/", "/work/x/team/"])
-        mitglied.neu_gestaltet = ["/work/x/"]
-        mitglied.ohne_neue_gestaltung = ["/work/x/team/", "/work/x/faction/0f8b6a0e-0000-4c4e-9a37-3f1b2c4d5e6f/"]
-        aus = skript.Lauf("vorsitz", "aus", erreichbar=["/work/x/"])
-        return [vorsitz, mitglied, aus]
-
-    def test_zaehlt_adressmuster_ueber_alle_rollen(self) -> None:
-        assert skript.ohne_neue_gestaltung(self._laeufe()) == ["/work/x/faction/{id}/", "/work/x/team/"]
-
-    def test_zusammenfassung_nennt_die_zahl_als_hinweis(self) -> None:
-        text, fehler = skript.zusammenfassen(self._laeufe())
-        assert fehler == 0
-        assert "Seiten ohne neue Gestaltung (Adressmuster, alle Rollen): 2 – neu gestaltet: 1" in text
-        assert "[Hinweis] /work/x/team/" in text
-        assert "2 von 3 im neuen Rahmen ohne neue Gestaltung" in text
-
-    def test_mit_pflicht_zaehlt_jede_seite_als_fehler(self) -> None:
-        text, fehler = skript.zusammenfassen(self._laeufe(), gestaltung_pflicht=True)
-        assert fehler == 2
-        assert "[Fehler] /work/x/faction/{id}/" in text
-
-    def test_ohne_neuen_rahmen_keine_zaehlung(self) -> None:
-        text, fehler = skript.zusammenfassen(
-            [skript.Lauf("vorsitz", "aus", erreichbar=["/work/x/"])], gestaltung_pflicht=True
-        )
-        assert fehler == 0 and "ohne neue Gestaltung" not in text
 
 
 class TestZugaenge:
@@ -280,55 +217,6 @@ class TestZugaenge:
         """Das Skript läuft ohne Django; seine Demo-Konten müssen zu setup_demo_environment passen."""
         assert {rolle: DEMO_USERS[rolle]["email"] for rolle in skript.ROLLEN} == skript.DEMO_EMAILS
         assert skript.DEMO_ORG == DEMO_ORG_SLUG
-
-
-class TestSchalter:
-    def test_entfernte_instanz_wird_nicht_ohne_befehl_umgeschaltet(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("MANDARI_PRUEF_PASSWORT", "x")
-        monkeypatch.setattr(skript, "pruefen", lambda *a, **k: pytest.fail("darf nicht starten"))
-        with pytest.raises(SystemExit) as abbruch:
-            skript.main(["--basis", "https://demo.mandari.de", "--schalter", "beide"])
-        assert abbruch.value.code == 2
-
-    def test_lokal_und_mit_befehl_erlaubt(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("MANDARI_PRUEF_PASSWORT", "x")
-        aufrufe: list[dict[str, Any]] = []
-
-        def pruefen(*_: Any, **optionen: Any) -> list[Any]:
-            aufrufe.append(optionen)
-            return []
-
-        monkeypatch.setattr(skript, "pruefen", pruefen)
-        assert skript.main(["--basis", "http://localhost:8000", "--schalter", "beide", "--rollen", "vorsitz"]) == 0
-        assert (
-            skript.main(["--basis", "https://staging.example", "--schalter", "an", "--schalt-befehl", "x {aktion}"])
-            == 0
-        )
-        assert [k["schalter"] for k in aufrufe] == ["beide", "an"]
-        assert all(callable(k["schalten"]) for k in aufrufe)
-
-    def test_stellt_den_schalter_danach_wieder_her(self) -> None:
-        befehle: list[str] = []
-
-        def schalten(aktion: str, org: str) -> str:
-            befehle.append(aktion)
-            return json.dumps({org: True}) if aktion == "status" else ""
-
-        skript.pruefen(BASIS, ORG, [], schalter="beide", schalten=schalten, browser=object(), protokoll=lambda _: None)
-        assert befehle == ["status", "an", "aus", "an"]
-
-    def test_stellt_auch_nach_einem_abbruch_wieder_her(self) -> None:
-        befehle: list[str] = []
-
-        def schalten(aktion: str, org: str) -> str:
-            befehle.append(aktion)
-            if aktion == "aus":
-                raise RuntimeError("Abbruch")
-            return json.dumps({org: False}) if aktion == "status" else ""
-
-        with pytest.raises(RuntimeError):
-            skript.pruefen(BASIS, ORG, [], schalter="beide", schalten=schalten, browser=object(), protokoll=print)
-        assert befehle == ["status", "an", "aus", "aus"]
 
 
 class _Antwort:
@@ -379,7 +267,7 @@ class TestAnmeldung:
         """Etwa ein nicht zugelassener Host (HTTP 400) oder eine Sperre davor: Befund, der Lauf geht weiter."""
         pruefer = skript.Pruefer(object(), BASIS, ORG, protokoll=lambda _: None)
         seite = _Seite(status, felder, f"{BASIS}/work/{ORG}/")
-        lauf = skript.Lauf("vorsitz", "an")
+        lauf = skript.Lauf("vorsitz")
 
         assert pruefer._anmelden(seite, self.ZUGANG, lauf) is False
         assert seite.eingaben == []
@@ -389,7 +277,7 @@ class TestAnmeldung:
     def test_anmeldung_mit_formular(self) -> None:
         pruefer = skript.Pruefer(object(), BASIS, ORG, protokoll=lambda _: None)
         seite = _Seite(200, 1, f"{BASIS}/work/{ORG}/")
-        lauf = skript.Lauf("vorsitz", "an")
+        lauf = skript.Lauf("vorsitz")
 
         assert pruefer._anmelden(seite, self.ZUGANG, lauf) is True
         assert seite.eingaben == ["input[name=email]", "input[name=password]"]
@@ -428,7 +316,7 @@ class TestErkunden:
         pruefer = skript.Pruefer(object(), BASIS, ORG, nur_erlaubte=nur_erlaubte, protokoll=lambda _: None)
         pruefer._messen = lambda *_, **__: None
         netz = _Netz(self.LINKS)
-        lauf = skript.Lauf("vorsitz", "aktuell")
+        lauf = skript.Lauf("vorsitz")
         pruefer._erkunden(netz, lauf, [])
         return netz, lauf
 
@@ -508,11 +396,9 @@ class TestKonsole:
         assert skript.konsole_einordnen(text, quelle, BASIS) == erwartet
 
     def test_fremde_ressource_zaehlt_nicht_als_fehler(self) -> None:
-        lauf = skript.Lauf("vorsitz", "an")
+        lauf = skript.Lauf("vorsitz")
         lauf.befunde.append(
-            skript.Befund(
-                "vorsitz", "an", "/work/x/ris/map/", "Fremde Ressource", "kacheln.example: …", 1280, "Hinweis"
-            )
+            skript.Befund("vorsitz", "/work/x/ris/map/", "Fremde Ressource", "kacheln.example: …", 1280, "Hinweis")
         )
         _, fehler = skript.zusammenfassen([lauf])
         assert fehler == 0

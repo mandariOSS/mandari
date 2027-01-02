@@ -292,7 +292,7 @@ jobs:
               - 'mandari/vite.config.ts'
               - 'mandari/tsconfig.json'
               - 'mandari/tests_e2e/**'
-              # Prüfskript für das neue Work-Design: läuft verkleinert als E2E-Test (test_work_design_pruefung.py)
+              # Prüfskript für die Oberfläche von Work: läuft verkleinert als E2E-Test (test_work_design_pruefung.py)
               - 'scripts/pruefe_work_design.py'
               - 'mandari/conftest.py'
               - 'mandari/apps/common/tests/factories.py'
@@ -308,10 +308,9 @@ jobs:
               - 'mandari/apps/work/motions/**'
               - 'mandari/apps/common/demo.py'
               - 'mandari/apps/common/management/commands/setup_demo_*.py'
-              # Demo-Kennungen, Work-Teil der Demo und Schalter des neuen Designs (Issue #884)
+              # Demo-Kennungen und Work-Teil der Demo (Issue #884)
               - 'mandari/apps/common/demo_daten.py'
               - 'mandari/apps/work/management/commands/setup_demo_work.py'
-              - 'mandari/apps/work/design_schalter.py'
               # Views und Kontext der Seiten, die die E2E-Tests aufrufen (Alpine-Fehler in der Konsole,
               # Drehbuch): Eine fehlende Kontextvariable für x-data fällt nur im Browser auf. Ruft ein
               # E2E-Test eine neue Seite auf, gehört deren View hierher.
@@ -347,6 +346,7 @@ jobs:
               - 'ingestor/Dockerfile'
               - '.dockerignore'
               - 'mandari/docker-entrypoint.sh'
+              - 'deploy/scripts/images_pruefen.sh'
               - 'ingestor/README.md'
               - 'shared/**'
               - 'mandari/frontend/**'
@@ -374,6 +374,9 @@ jobs:
               - '.env.example'
               - 'scripts/init-website-db.sh'
               - 'deploy/scripts/installation_rauchtest.sh'
+              - 'deploy/scripts/firewall.sh'
+              - 'deploy/geheimnisse/**'
+              - 'shared/mandari_oparl/geheimnisse.py'
             # Backup-Stack mit der Wiederherstellung auf einen Zeitpunkt (Issue #1303) und Schlüsseltresor (#1696)
             sicherung:
               - 'deploy/backup/**'
@@ -891,6 +894,11 @@ jobs:
         if: ${{ !cancelled() && steps.npm.outcome == 'success' }}
         run: cd mandari && npm run test:echtzeit
 
+      # Zusätzliche Hülle um die Ende-zu-Ende-Schlüsselsicherung: Ableitung und AES-256-GCM, unabhängig nachgerechnet (#1940)
+      - name: Frontend-Unit-Tests (Hülle der Schlüsselsicherung)
+        if: ${{ !cancelled() && steps.npm.outcome == 'success' }}
+        run: cd mandari && npm run test:e2e-huelle
+
       # WebMCP: Agenten-Aufrufe der Formular-Werkzeuge schicken gewöhnlich ab (#1309)
       - name: Frontend-Unit-Tests (WebMCP an den Formularen)
         if: ${{ !cancelled() && steps.npm.outcome == 'success' }}
@@ -920,7 +928,8 @@ jobs:
   # Läuft bei Änderungen an Markdown-Dateien, die sonst keinen Job auslösen. Einstellungen in
   # lychee.toml: Die Prüfung scheitert nur an Verweisen, die nachweislich ins Leere führen (404, 410,
   # unbekannter Host); Zeitüberschreitungen, Drosselung und Serverfehler fremder Seiten gelten nach
-  # mehreren Versuchen als bestanden. So wird aus einem langsamen fremden Server kein roter Lauf.
+  # mehreren Versuchen als bestanden, ein ausgefallener Server gibt eine Warnung
+  # (scripts/verweise_pruefen.py). So macht eine Störung bei anderen keinen Lauf rot.
   verweise:
     name: Verweise (Link-Prüfung)
     needs: changes
@@ -952,6 +961,10 @@ jobs:
         uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
         with:
           lycheeVersion: v0.24.2
+          # Das Ergebnis bewertet der nächste Schritt
+          fail: false
+          format: json
+          output: verweise.json
           args: >-
             README.md CONTRIBUTING.md SECURITY.md CODE_OF_CONDUCT.md DEPENDENCIES.md DEPLOYMENT.md
             AGENTS.md docs/README.md
@@ -959,6 +972,10 @@ jobs:
             .github/ISSUE_TEMPLATE/bug_report.md
             .github/ISSUE_TEMPLATE/feature_request.md
             .github/ISSUE_TEMPLATE/config.yml
+
+      - name: Externe Verweise bewerten
+        if: ${{ !cancelled() && github.event_name != 'push' && github.event_name != 'merge_group' }}
+        run: python3 scripts/verweise_pruefen.py verweise.json
 
   # ===========================================================================
   # Django System Checks & Tests: sechs parallele Teile (Issue #935, #1113)
@@ -1643,6 +1660,7 @@ jobs:
           scripts/smoke_url_reachability.py
           scripts/smoke_work_idor.py
           scripts/smoke_mandantentrennung.py
+          scripts/smoke_mandantentrennung_befehle.py
           scripts/smoke_org_guests.py
           scripts/smoke_document_folders.py
           scripts/smoke_document_sharing.py
@@ -2233,6 +2251,8 @@ jobs:
           context: .
           file: ./mandari/Dockerfile
           push: false
+          load: true
+          tags: mandari:pruefung
           cache-from: type=gha,scope=mandari
           cache-to: type=gha,scope=mandari,mode=max
 
@@ -2242,8 +2262,14 @@ jobs:
           context: .
           file: ./ingestor/Dockerfile
           push: false
+          load: true
+          tags: ingestor:pruefung
           cache-from: type=gha,scope=ingestor
           cache-to: type=gha,scope=ingestor,mode=max
+
+      # Die Anwendung darf ihren eigenen Code nicht ändern und läuft mit nur lesbarem Dateisystem (#2076)
+      - name: Images prüfen (Rechte, nur lesbares Dateisystem)
+        run: deploy/scripts/images_pruefen.sh mandari:pruefung ingestor:pruefung
 
   # ===========================================================================
   # Kubernetes: Helm-Chart, Roh-Manifeste und Installer statisch prüfen (Issue #963)
@@ -2283,6 +2309,14 @@ jobs:
           tar -xzf kubeconform.tgz kubeconform && mv kubeconform bin/kubeconform
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
+      # Ohne Zwischenspeicher lädt jeder Aufruf alle Schemas neu; GitHub drosselt das (rote Läufe ohne Fehler im Chart)
+      - name: Schemas von Kubernetes zwischenspeichern
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ runner.temp }}/kubeconform-schemas
+          key: kubeconform-${{ env.KUBERNETES_VERSION }}-${{ hashFiles('deploy/kubernetes/helm/**', 'deploy/kubernetes/manifests/**') }}
+          restore-keys: kubeconform-${{ env.KUBERNETES_VERSION }}-
+
       - name: helm lint
         run: |
           set -euo pipefail
@@ -2301,7 +2335,7 @@ jobs:
           pruefen() {
             echo "== $1"
             cat > "$gerendert"
-            kubeconform -strict -summary -kubernetes-version "$KUBERNETES_VERSION" "$gerendert"
+            SCHEMA_SPEICHER="$RUNNER_TEMP/kubeconform-schemas" bash deploy/kubernetes/schema_pruefen.sh "$gerendert"
             # Je Container jeder Name nur einmal in env: sonst gilt der letzte Eintrag, Server-Side Apply lehnt ab
             python3 deploy/kubernetes/umgebung_pruefen.py "$gerendert"
           }
@@ -2326,9 +2360,10 @@ jobs:
           set -euo pipefail
           python3 deploy/kubernetes/manifeste_erzeugen.py --pruefen
           python3 deploy/kubernetes/umgebung_pruefen.py deploy/kubernetes/manifests/mandari.yaml deploy/kubernetes/manifests/job-migrate.yaml
-          kubectl kustomize deploy/kubernetes/manifests \
-            | kubeconform -strict -summary -kubernetes-version "$KUBERNETES_VERSION" -
-          kubeconform -strict -summary -kubernetes-version "$KUBERNETES_VERSION" deploy/kubernetes/manifests/job-migrate.yaml
+          export SCHEMA_SPEICHER="$RUNNER_TEMP/kubeconform-schemas"
+          kubectl kustomize deploy/kubernetes/manifests > "$RUNNER_TEMP/manifeste.yaml"
+          bash deploy/kubernetes/schema_pruefen.sh "$RUNNER_TEMP/manifeste.yaml"
+          bash deploy/kubernetes/schema_pruefen.sh deploy/kubernetes/manifests/job-migrate.yaml
 
       - name: Compose-Dienste und Worker-Warteschlangen im Chart
         run: python3 deploy/kubernetes/dienste_abgleichen.py
@@ -2336,13 +2371,17 @@ jobs:
       - name: Installer und Rauchtest (ausführbar, Syntax, ShellCheck-Fehler)
         run: |
           # Die README ruft ./install-k8s.sh auf: ohne Ausführungsrecht im Repository „Permission denied“
-          for skript in install-k8s.sh deploy/kubernetes/rauchtest.sh; do
+          for skript in install-k8s.sh deploy/kubernetes/rauchtest.sh deploy/scripts/firewall.sh deploy/scripts/images_pruefen.sh deploy/geheimnisse/geheimnisse.sh; do
             [ "$(git ls-files -s "$skript" | cut -c1-6)" = "100755" ] || { echo "::error::$skript ist nicht ausführbar (git update-index --chmod=+x)"; exit 1; }
           done
           bash -n install-k8s.sh
           bash -n deploy/kubernetes/rauchtest.sh
+          bash -n deploy/kubernetes/schema_pruefen.sh
           bash -n deploy/scripts/installation_rauchtest.sh
-          shellcheck -S error install-k8s.sh deploy/kubernetes/rauchtest.sh
+          bash -n deploy/scripts/firewall.sh
+          bash -n deploy/scripts/images_pruefen.sh
+          bash -n deploy/geheimnisse/geheimnisse.sh
+          shellcheck -S error install-k8s.sh deploy/kubernetes/rauchtest.sh deploy/kubernetes/schema_pruefen.sh deploy/scripts/firewall.sh deploy/scripts/images_pruefen.sh deploy/geheimnisse/geheimnisse.sh
 
   # ===========================================================================
   # Kubernetes-Rauchtest: echte Installation in k3d (Issue #963)
@@ -2411,12 +2450,19 @@ jobs:
     needs: changes
     if: needs.changes.outputs.compose_installation == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+
+      # Auf den Rechnern von GitHub belegt „outbound-proxy“ zeitweise 127.0.0.2:443. Caddy kann den Port dann nicht
+      # für alle Adressen öffnen; der Test fragt ohnehin nur localhost.
+      - name: Caddy nur an 127.0.0.1
+        run: |
+          sed -i -E 's/^( +- )"(80|443):(80|443)"$/\1"127.0.0.1:\2:\3"/' docker-compose.yml
+          [ "$(grep -c '"127.0.0.1:\(80:80\|443:443\)"' docker-compose.yml)" = 2 ]
 
       - name: Installation und Update
         run: deploy/scripts/installation_rauchtest.sh --tag dev

@@ -39,13 +39,6 @@ def _cache() -> Any:
 
 
 @pytest.fixture
-def org(org: Any) -> Any:
-    org.work_new_design = True
-    org.save(update_fields=["work_new_design"])
-    return org
-
-
-@pytest.fixture
 def vera(org: Any, make_member: Any) -> Any:
     return make_member(org, ANLEGEN, first_name="Vera", last_name="Beispiel")
 

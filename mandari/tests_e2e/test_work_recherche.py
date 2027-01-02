@@ -54,8 +54,7 @@ def recherche(admin: Any) -> dict[str, Any]:
     source = OParlSource.objects.create(name="Recherche-RIS", url=f"{RIS}/system")
     body = OParlBody.objects.create(external_id=f"{RIS}/body/1", source=source, name="Musterstadt")
     organisation.body = body
-    organisation.work_new_design = True
-    organisation.save(update_fields=["body", "work_new_design"])
+    organisation.save(update_fields=["body"])
     ausschuss = OParlOrganization.objects.create(external_id=f"{RIS}/org/1", body=body, name="Hauptausschuss")
     rat = OParlOrganization.objects.create(external_id=f"{RIS}/org/2", body=body, name="Rat der Stadt")
     jetzt = timezone.now()

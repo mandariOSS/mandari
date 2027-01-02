@@ -13,7 +13,7 @@ Der aktive Reiter liegt in der Alpine-Variable `tab` und kann von außen gesetzt
 {% endcomment %}
 <c-vars default="" label="Reiter" class="" />
 <div x-data="{ tab: '{{ default }}' }" class="{{ class }}" {{ attrs }}>
-    <div role="tablist" aria-label="{{ label }}" class="flex gap-1 border-b border-gray-200 dark:border-gray-700 overflow-x-auto">
+    <div role="tablist" aria-label="{{ label }}" class="umschalter">
         {{ list }}
     </div>
     {{ slot }}

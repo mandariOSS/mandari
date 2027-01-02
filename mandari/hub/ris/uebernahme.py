@@ -168,7 +168,7 @@ def agenda_item(data: Daten) -> dict[str, Any]:
         # Beschlussfassung: Nummer, Abstimmung, Einzelstimmen, Umsetzung (Issue #525)
         **agenda_item_columns(data),
         # Ergebnis aus dem Ergebnistext, falls die Quelle keine Abstimmung nennt (Issue #538)
-        **derived_agenda_item_columns(data),
+        **derived_agenda_item_columns(data.get("result")),
     }
 
 

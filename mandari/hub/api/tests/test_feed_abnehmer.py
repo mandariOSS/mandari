@@ -16,11 +16,12 @@ from typing import Any
 
 import pytest
 from django.core.cache import cache
+from django.core.management import call_command
 from django.db.models import Max
 from django.test import Client, override_settings
 
 from apps.events.models import Event
-from hub.api import changes
+from hub.api import changes, snapshot_ablage
 from hub.api.tests.ereignisse import ereignis, ruecknahme
 from hub.ris import retraction
 from insight_core.models import OParlBody, OParlMeeting, OParlPaper, OParlSource
@@ -88,6 +89,46 @@ def _nummerieren() -> None:
 def _lauf(welt: dict[str, Any], abruf: Any = None, *, von_vorn: bool = True) -> Any:
     durchlauf = abnehmer.Durchlauf(abruf or _abruf, pause=0, stichprobe=10, von_vorn=von_vorn)
     return durchlauf.lauf(f"{SITE}/oparl/v1/body/{welt['body'].pk}")
+
+
+def test_wartet_bis_der_snapshot_einer_grossen_kommune_bereitliegt(
+    welt: dict[str, Any], tmp_path: Path, settings: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``503`` mit ``Retry-After`` ist kein Befund: Der Worker baut die Datei, der Durchlauf versucht es erneut (#2007)."""
+    settings.OPARL_FILES_ROOT = str(tmp_path)
+    monkeypatch.setattr(snapshot_ablage, "GROSS", 1)
+    monkeypatch.setattr(snapshot_ablage, "queue_served", lambda queue: True)
+    pausen: list[float] = []
+
+    def worker_baut(sekunden: float) -> None:
+        pausen.append(sekunden)
+        call_command("oparl_snapshots_bauen", "--trotz-zeitplan")
+
+    durchlauf = abnehmer.Durchlauf(_abruf, pause=0, stichprobe=10, warten=worker_baut)
+    bericht = durchlauf.lauf(f"{SITE}/oparl/v1/body/{welt['body'].pk}")
+
+    assert bericht.befunde == []
+    assert pausen == [snapshot_ablage.RETRY_AFTER]
+    ungeduldig = abnehmer.Durchlauf(
+        lambda *_: abnehmer.Antwort(503, {"retry-after": "120"}, io.BytesIO(b"{}")), pause=0, geduld=60
+    )
+    assert ungeduldig._snapshot("x") == (None, [])
+    assert ungeduldig.bericht.befunde == ["Snapshot: Status 503"]
+
+
+def test_geduld_zaehlt_auch_die_dauer_der_abrufe(monkeypatch: pytest.MonkeyPatch) -> None:
+    uhr = [0.0]
+    pausen: list[float] = []
+
+    def abruf(*_: Any) -> Any:
+        uhr[0] += 60
+        return abnehmer.Antwort(503, {"retry-after": "100"}, io.BytesIO(b"{}"))
+
+    monkeypatch.setattr(abnehmer.time, "monotonic", lambda: uhr[0])
+    durchlauf = abnehmer.Durchlauf(abruf, pause=0, geduld=250, warten=pausen.append)
+    assert durchlauf._snapshot("x") == (None, [])
+    # 60 s Abruf und 100 s Pause passen, nach dem dritten Abruf (180 s) reicht es nicht mehr für die nächste Pause
+    assert pausen == [100, 100]
 
 
 def test_durchlauf_von_vorn_ohne_befund(welt: dict[str, Any]) -> None:

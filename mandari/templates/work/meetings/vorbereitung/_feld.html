@@ -3,9 +3,13 @@ Arbeit der Fraktion zum TOP, eine Ebene mit Reitern (Muster „Tabs“, Pfeiltas
 und Ergebnis, eigene Notiz, Diskussion der Organisation, Beratungsverlauf (Weg der Vorlage, #1855), Redebeitrag,
 Aufgaben aus dem TOP (mit Recht auf Aufgaben).
 Der gewählte Reiter bleibt beim TOP-Wechsel.
-Position selbst steht in der Leiste unten.
+Position selbst steht in der Leiste unten. Darüber eine Zeile, wenn die Position der letzten Beratung übernommen oder ein
+abweichendes Ergebnis bestätigt werden kann (#1839).
+Echtzeit (#1821): Meldet die Datendrehscheibe Neues zu Sitzungen und Beratungen der Kommune, frischt sich der geöffnete
+Beratungsverlauf auf (ris_sitzungen.<kommune>, docs/ECHTZEIT.md).
 {% endcomment %}
-<section class="vb-feld" aria-label="Arbeit der Fraktion">
+<section class="vb-feld" aria-label="Arbeit der Fraktion" data-echtzeit="ris_sitzungen.{{ meeting.body_id }}" @echtzeit="verlaufAuffrischen()">
+    {% include "work/meetings/vorbereitung/_durchlauf.html" %}
     <div class="vb-reiter wf-reiter" role="tablist" aria-label="Arbeit der Fraktion" @keydown="reiterTaste($event)">
         <button type="button" role="tab" id="reiter-begruendung" aria-controls="feld-begruendung" @click="reiterWaehlen('begruendung')"
                 :aria-selected="reiter === 'begruendung' ? 'true' : 'false'" :tabindex="reiter === 'begruendung' ? 0 : -1">
@@ -21,7 +25,7 @@ Position selbst steht in der Leiste unten.
         </button>
         <button type="button" role="tab" id="reiter-verlauf" aria-controls="feld-verlauf" @click="reiterWaehlen('verlauf')"
                 :aria-selected="reiter === 'verlauf' ? 'true' : 'false'" :tabindex="reiter === 'verlauf' ? 0 : -1">
-            <span class="lang">Beratungsverlauf</span><span class="kurz">Verlauf</span>
+            <span class="lang">Beratungsverlauf</span><span class="kurz">Verlauf</span><span class="vb-punkt-hinweis" x-show="verlaufHinweis"></span><span class="sr-only" x-show="verlaufHinweis" x-text="verlaufHinweis"></span>
         </button>
         <button type="button" role="tab" id="reiter-rede" aria-controls="feld-rede" @click="reiterWaehlen('rede')"
                 :aria-selected="reiter === 'rede' ? 'true' : 'false'" :tabindex="reiter === 'rede' ? 0 : -1">
@@ -41,7 +45,7 @@ Position selbst steht in der Leiste unten.
                 <textarea id="reasoning-input" class="wf-eingabe vb-wachsend" x-model="selectedItem.reasoning"
                           @input="begruendungGeaendert()"
                           placeholder="Warum diese Position? Kurz, für die Fraktion"></textarea>
-                <label for="outcome-select" class="vb-feldname">Ergebnis der Beratung <span class="leise">nach der Sitzung</span></label>
+                <label for="outcome-select" class="vb-feldname">Ergebnis der Beratung <span class="leise" x-text="ergebnisHerkunft">nach der Sitzung</span></label>
                 <select id="outcome-select" class="wf-eingabe wf-auswahl" x-model="selectedItem.outcome" @change="saveOutcome()">
                     {% for code, label in outcome_choices %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
                 </select>

@@ -337,7 +337,10 @@ print("=== C. Mitglieder-Detail: Matrix + Herkunft + update_permissions ===")
 resp = c_admin.get(f"{BASE_A}/organization/members/{m_roled.id}/")
 content = resp.content.decode("utf-8", errors="ignore")
 check("Detail -> 200", resp.status_code == 200)
-check("Matrix vorhanden ('Effektive Berechtigungen')", "Effektive Berechtigungen" in content)
+check(
+    "Berechtigungen des Mitglieds",
+    "Berechtigungen anzeigen" in content and "Verweigert überschreibt die Rollen." in content,
+)
 check("Herkunftsanzeige ('aus Rolle: Fraktionsmitglied')", "aus Rolle: Fraktionsmitglied" in content)
 check("Drei-Zustände-Legende", "Individuell" in content and "Verweigert" in content)
 
@@ -405,10 +408,9 @@ check(
 chair_role.refresh_from_db()
 check("Bestehende (angepasste) Rolle unverändert", chair_role.permissions.count() == 0)
 
-print("=== C. Rollen-Seite: Doku-Text + Buttons ===")
+print("=== C. Rollen-Seite: Aktionen ===")
 resp = c_admin.get(f"{BASE_A}/organization/roles/")
 content = resp.content.decode("utf-8", errors="ignore")
-check("Doku-Text 'frei kombinierbar'", "frei kombinierbar" in content)
 check("Button 'Standard-Rollen wiederherstellen'", "Standard-Rollen wiederherstellen" in content)
 check("Button 'Auf Standard zurücksetzen'", "Auf Standard zurücksetzen" in content)
 
@@ -416,7 +418,7 @@ print("=== Organisationseinstellungen: Heimat-Kommune + Partei ===")
 resp = c_admin.get(f"{BASE_A}/organization/")
 content = resp.content.decode("utf-8", errors="ignore")
 check("Settings -> 200", resp.status_code == 200)
-check("Heimat-Kommune prominent", "Stadt/Kommune" in content and "Stadt Testhausen" in content)
+check("Heimat-Kommune prominent", "Kommune und Partei" in content and "Stadt Testhausen" in content)
 check("Partei prominent", "Testpartei" in content)
 
 print("=== Organisations-Grenzen ===")

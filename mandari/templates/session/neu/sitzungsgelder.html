@@ -1,34 +1,35 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Sitzungsgelder im neuen Rahmen (Issues #38, #944, #152): Kopfband mit einem Satz zum Zeitraum (Summe und Stand der
-Positionen statt Zählerkacheln), daneben Fraktionssitzungen, Monatliche Pauschalen und Jahresübersicht. Darunter der Zeitraum
-als Filter, der Abrechnungslauf als nummerierte Schritte (Erzeugen, Genehmigen nach dem Vier-Augen-Prinzip, SEPA-Datei;
+Sitzungsgelder (Issues #38, #944, #152): Kopfband mit einem Satz zum Zeitraum (Summe und Stand der Positionen statt
+Zählerkacheln), daneben Fraktionssitzungen, Monatliche Pauschalen und Jahresübersicht. Darunter der Zeitraum als
+Filter, der Abrechnungslauf als nummerierte Schritte (Erzeugen, Genehmigen nach dem Vier-Augen-Prinzip, SEPA-Datei, Auszahlung bestätigen;
 Knöpfe ohne Füllfarbe direkt neben ihrer Erläuterung, nicht am rechten Rand), die Positionen als Liste und die
 Einstellungen (Regeln, Entschädigungssätze, Auftraggeberkonto; session/neu/_sitzungsgelder_einstellungen.html). Jede
 Position nennt Person, Art, Anlass und Prüfhinweise (Nachweis fehlt, keine IBAN, mehrere Sitzungsgelder am Tag);
-„Posten hinzufügen“ erfasst Belege von Hand (Issue #152). Zeitraum und
-Zahl der Positionen stehen nur im Satz des Kopfbands. Alle Aktionen der bisherigen Seite bleiben erreichbar; Rechte und
-Kontext wie AllowanceListView. Die bisherige Seite bleibt session/allowances/index.html.
+„Posten hinzufügen“ erfasst Belege von Hand (Issue #152). Zeitraum und Zahl der Positionen stehen nur im Satz des
+Kopfbands. Jede Handlung steht nur mit ihrem Recht da (darf_erfassen, darf_anordnen, darf_exportieren, darf_saetze);
+wer nur die Sätze verwaltet, sieht keine Positionen (darf_posten). Kontext: AllowanceListView.
 {% endcomment %}
 
 {% block page_title %}Sitzungsgelder{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
 <c-rahmen.kopfband titel="Sitzungsgelder" dicht>
     <c-slot name="aktionen">
-        <c-ui.button href="{% url 'session:allowance_faction_meetings' tenant_slug=tenant_slug %}?from={{ period_start|date:'Y-m-d' }}&to={{ period_end|date:'Y-m-d' }}" variant="secondary" size="sm" icon="users">Fraktionssitzungen</c-ui.button>
+        {% if darf_posten %}<c-ui.button href="{% url 'session:allowance_faction_meetings' tenant_slug=tenant_slug %}?from={{ period_start|date:'Y-m-d' }}&to={{ period_end|date:'Y-m-d' }}" variant="secondary" size="sm" icon="users">Fraktionssitzungen</c-ui.button>{% endif %}
+        {% if darf_erfassen %}{% if angaben_moeglich or angaben_offen %}<c-ui.button href="{% url 'session:allowance_claims' tenant_slug=tenant_slug %}" variant="secondary" size="sm" icon="inbox">Eingereichte Angaben{% if angaben_offen %} ({{ angaben_offen }}){% endif %}</c-ui.button>{% endif %}{% endif %}
         <c-ui.button href="{% url 'session:allowances_monthly' tenant_slug=tenant_slug %}" variant="secondary" size="sm" icon="calendar-days">Monatliche Pauschalen</c-ui.button>
-        <c-ui.button href="{% url 'session:allowance_year' tenant_slug=tenant_slug %}" variant="secondary" size="sm" icon="calendar-range">Jahresübersicht</c-ui.button>
+        {% if darf_posten %}<c-ui.button href="{% url 'session:allowance_year' tenant_slug=tenant_slug %}" variant="secondary" size="sm" icon="calendar-range">Jahresübersicht</c-ui.button>{% endif %}
     </c-slot>
     <p class="max-w-3xl text-sm text-gray-700 dark:text-gray-300" data-testid="sitzungsgelder-satz">
-        {{ period_start|date:"d.m.Y" }} bis {{ period_end|date:"d.m.Y" }}: {{ allowances|length }} Position{{ allowances|length|pluralize:"en" }} über {{ total_amount }} €{% if allowances %}, davon {{ pending_count }} ausstehend, {{ approved_count }} genehmigt{% if transferred_count %}, {{ transferred_count }} übergeben{% endif %} und {{ paid_count }} ausgezahlt{% endif %}.{% if pruefhinweise_anzahl %} {{ pruefhinweise_anzahl }} mit Prüfhinweis.{% endif %}
+        {% if not darf_posten %}Regeln, Entschädigungssätze und Auftraggeberkonto.{% else %}{{ period_start|date:"d.m.Y" }} bis {{ period_end|date:"d.m.Y" }}: {{ allowances|length }} Position{{ allowances|length|pluralize:"en" }} über {{ total_amount }} €{% if allowances %}, davon {{ pending_count }} ausstehend, {{ approved_count }} genehmigt{% if transferred_count %}, {{ transferred_count }} übergeben{% endif %} und {{ paid_count }} ausgezahlt{% endif %}.{% if pruefhinweise_anzahl %} {{ pruefhinweise_anzahl }} mit Prüfhinweis.{% endif %}{% endif %}
     </p>
 </c-rahmen.kopfband>
 {% endblock %}
 
 {% block page_content %}
+{% if darf_posten %}
 <form method="get" class="flex flex-wrap items-end gap-2" aria-label="Zeitraum wählen" data-testid="sitzungsgelder-filter">
     <c-form.field name="from" id="zeitraum-von" type="date" label="Von" value="{{ period_start|date:'Y-m-d' }}" dicht class="w-40" />
     <c-form.field name="to" id="zeitraum-bis" type="date" label="Bis" value="{{ period_end|date:'Y-m-d' }}" dicht class="w-40" />
@@ -40,10 +41,15 @@ Kontext wie AllowanceListView. Die bisherige Seite bleibt session/allowances/ind
         <option value="">Alle</option>
         {% for value, label in allowance_statuses %}<option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
     </c-form.select>
-    <c-ui.button type="submit" variant="secondary" size="sm">Anzeigen</c-ui.button>
+    <c-ui.button type="submit" variant="secondary">Anzeigen</c-ui.button>
 </form>
+{% endif %}
 
-<div class="mt-8 space-y-10">
+<div class="{% if darf_posten %}mt-4 {% endif %}space-y-4">
+    {% if darf_posten %}
+    {% if angaben_offen or fraktionssitzungen_gemeldet %}
+    <c-ui.alert data-testid="vor-dem-lauf">Vor dem Abrechnungslauf prüfen: {% if angaben_offen %}{% if darf_erfassen %}<c-ui.textlink href="{% url 'session:allowance_claims' tenant_slug=tenant_slug %}">{{ angaben_offen }} eingereichte Angabe{{ angaben_offen|pluralize:"n" }}</c-ui.textlink>{% else %}{{ angaben_offen }} eingereichte Angabe{{ angaben_offen|pluralize:"n" }}{% endif %}{% endif %}{% if angaben_offen and fraktionssitzungen_gemeldet %} und {% endif %}{% if fraktionssitzungen_gemeldet %}<c-ui.textlink href="{% url 'session:allowance_faction_meetings' tenant_slug=tenant_slug %}?from={{ period_start|date:'Y-m-d' }}&to={{ period_end|date:'Y-m-d' }}">{{ fraktionssitzungen_gemeldet }} gemeldete Fraktionssitzung{{ fraktionssitzungen_gemeldet|pluralize:"en" }}</c-ui.textlink>{% endif %}.</c-ui.alert>
+    {% endif %}
     <c-rahmen.abschnitt titel="Abrechnungslauf" titel_id="lauf-titel" data-testid="abrechnungslauf">
         <c-rahmen.liste geordnet class="mt-2">
             <li class="grid gap-x-6 gap-y-2 py-3 sm:grid-cols-[minmax(0,42rem)_auto] sm:items-center">
@@ -51,6 +57,7 @@ Kontext wie AllowanceListView. Die bisherige Seite bleibt session/allowances/ind
                     <p class="font-medium text-gray-900 dark:text-white">1. Positionen erzeugen</p>
                     <p class="text-sm text-gray-600 dark:text-gray-400">Aus dokumentierten Anwesenheiten (anwesend, verspätet oder vorzeitig gegangen, keine Gäste) und anerkannten Fraktionssitzungen, nach den Regeln unten.</p>
                 </div>
+                {% if darf_erfassen %}
                 <form method="post" action="{% url 'session:allowance_generate' tenant_slug=tenant_slug %}">
                     {% csrf_token %}
                     {% idempotenzschluessel %}
@@ -59,12 +66,14 @@ Kontext wie AllowanceListView. Die bisherige Seite bleibt session/allowances/ind
                     <input type="hidden" name="organization" value="{{ selected_organization }}">
                     <c-ui.button type="submit" variant="secondary" size="sm" icon="calculator">Positionen erzeugen</c-ui.button>
                 </form>
+                {% endif %}
             </li>
             <li class="grid gap-x-6 gap-y-2 py-3 sm:grid-cols-[minmax(0,42rem)_auto] sm:items-center">
                 <div class="min-w-0">
                     <p class="font-medium text-gray-900 dark:text-white">2. Genehmigen</p>
                     <p class="text-sm text-gray-600 dark:text-gray-400">Vier-Augen-Prinzip: Wer den Lauf erzeugt oder einen Betrag festgesetzt hat, genehmigt nicht selbst. Positionen ohne verlangten Nachweis bleiben offen.</p>
                 </div>
+                {% if darf_anordnen %}
                 <form method="post" action="{% url 'session:allowance_approve' tenant_slug=tenant_slug %}">
                     {% csrf_token %}
                     {% idempotenzschluessel %}
@@ -73,6 +82,7 @@ Kontext wie AllowanceListView. Die bisherige Seite bleibt session/allowances/ind
                     <input type="hidden" name="organization" value="{{ selected_organization }}">
                     <c-ui.button type="submit" variant="secondary" size="sm" icon="check-check">Genehmigen</c-ui.button>
                 </form>
+                {% endif %}
             </li>
             <li class="grid gap-x-6 gap-y-2 py-3 sm:grid-cols-[minmax(0,42rem)_auto] sm:items-center">
                 <div class="min-w-0">
@@ -81,9 +91,10 @@ Kontext wie AllowanceListView. Die bisherige Seite bleibt session/allowances/ind
                     <p class="text-sm text-gray-600 dark:text-gray-400">Je Person ein Beleg im Finanzverfahren (SAP); ausgezahlt gelten die Posten nach dem Ausgleich dort. Zahlungen an Arbeitgeber gehen über die SEPA-Datei.</p>
                     {% if letzte_uebergabe %}<p class="mt-0.5 text-sm text-gray-700 dark:text-gray-300" data-testid="letzte-uebergabe">Letzte Übergabe am {{ letzte_uebergabe.zeit|date:"d.m.Y H:i" }} Uhr: {{ letzte_uebergabe.anzahl }} Beleg{{ letzte_uebergabe.anzahl|pluralize:"e" }}{% if letzte_uebergabe.gebucht %}, {{ letzte_uebergabe.gebucht }} gebucht{% endif %}{% if letzte_uebergabe.unterwegs %}, {{ letzte_uebergabe.unterwegs }} unterwegs{% endif %}{% if letzte_uebergabe.abgelehnt %}, {{ letzte_uebergabe.abgelehnt }} abgelehnt: {% for text, anzahl in letzte_uebergabe.gruende %}{{ text }}{% if not forloop.last %} {% endif %}{% endfor %} Die abgelehnten Posten sind wieder offen{% endif %}.</p>{% endif %}
                     {% else %}
-                    <p class="text-sm text-gray-600 dark:text-gray-400">Die SEPA-Datei (pain.001) umfasst die genehmigten Positionen und markiert sie als ausgezahlt.</p>
+                    <p class="text-sm text-gray-600 dark:text-gray-400">Die SEPA-Datei (pain.001) umfasst die genehmigten Positionen; sie gelten danach als übergeben.</p>
                     {% endif %}
                 </div>
+                {% if darf_exportieren %}
                 <div class="flex flex-wrap gap-2">
                     {% if finanzverfahren %}
                     <form method="post" action="{% url 'session:allowance_transfer' tenant_slug=tenant_slug %}" data-confirm="Genehmigte Posten an das Finanzverfahren übergeben?">
@@ -103,9 +114,17 @@ Kontext wie AllowanceListView. Die bisherige Seite bleibt session/allowances/ind
                         <c-ui.button type="submit" variant="secondary" size="sm" icon="landmark">SEPA-Datei erstellen</c-ui.button>
                     </form>
                 </div>
+                {% endif %}
+            </li>
+            <li class="grid gap-x-6 gap-y-2 py-3 sm:grid-cols-[minmax(0,42rem)_auto] sm:items-center">
+                <div class="min-w-0">
+                    <p class="font-medium text-gray-900 dark:text-white">4. Auszahlung bestätigen</p>
+                    <p class="text-sm text-gray-600 dark:text-gray-400">Mit dem Kontoauszug oder von Hand. Erst dann gelten Positionen aus einer SEPA-Datei als ausgezahlt; Rückläufer werden sichtbar.</p>
+                </div>
+                <c-ui.button href="{% url 'session:allowance_transfers' tenant_slug=tenant_slug %}" variant="secondary" size="sm" icon="list-checks">Überweisungen</c-ui.button>
             </li>
         </c-rahmen.liste>
-        <p class="mt-3 text-sm text-gray-700 dark:text-gray-300">Für das Finanzverfahren: <c-ui.textlink href="{% url 'session:allowance_export_csv' tenant_slug=tenant_slug %}?from={{ period_start|date:'Y-m-d' }}&to={{ period_end|date:'Y-m-d' }}&organization={{ selected_organization }}&status={{ selected_status }}">Positionen als CSV</c-ui.textlink></p>
+        {% if darf_exportieren %}<p class="mt-3 text-sm text-gray-700 dark:text-gray-300">Für das Finanzverfahren: <c-ui.textlink href="{% url 'session:allowance_export_csv' tenant_slug=tenant_slug %}?from={{ period_start|date:'Y-m-d' }}&to={{ period_end|date:'Y-m-d' }}&organization={{ selected_organization }}&status={{ selected_status }}">Positionen als CSV</c-ui.textlink></p>{% endif %}
     </c-rahmen.abschnitt>
 
     <c-rahmen.abschnitt titel="Positionen" titel_id="positionen-titel" data-testid="positionen">
@@ -127,7 +146,7 @@ Kontext wie AllowanceListView. Die bisherige Seite bleibt session/allowances/ind
                 <div class="flex flex-col items-end gap-1">
                     <span class="font-medium tabular-nums text-gray-900 dark:text-white">{{ allowance.amount }} €</span>
                     <span class="flex items-center text-gray-600 dark:text-gray-400">
-                        {% if allowance.nachweis == "fehlt" and allowance.status == "pending" and not allowance.export_reference %}
+                        {% if darf_erfassen and allowance.nachweis == "fehlt" and allowance.status == "pending" and not allowance.export_reference %}
                         <form method="post" action="{% url 'session:allowance_item_evidence' tenant_slug=tenant_slug allowance_id=allowance.id %}">
                             {% csrf_token %}
                             {% idempotenzschluessel %}
@@ -137,7 +156,7 @@ Kontext wie AllowanceListView. Die bisherige Seite bleibt session/allowances/ind
                         </form>
                         {% endif %}
                         <c-ui.symbolknopf icon="file-down" href="{% url 'session:allowance_notice_pdf' tenant_slug=tenant_slug person_id=allowance.person_id %}?from={{ period_start|date:'Y-m-d' }}&to={{ period_end|date:'Y-m-d' }}" titel="Abrechnungsmitteilung (PDF)" label="Abrechnungsmitteilung für {{ allowance.person.display_name }} (PDF)" />
-                        {% if allowance.status == "pending" or allowance.status == "approved" %}{% if not allowance.export_reference %}
+                        {% if allowance.status == "pending" or allowance.status == "approved" %}{% if darf_erfassen and not allowance.export_reference %}
                         <form method="post" action="{% url 'session:allowance_cancel' tenant_slug=tenant_slug allowance_id=allowance.id %}" data-confirm="Position stornieren? Sie wird nicht ausgezahlt.">
                             {% csrf_token %}
                             {% idempotenzschluessel %}
@@ -154,8 +173,9 @@ Kontext wie AllowanceListView. Die bisherige Seite bleibt session/allowances/ind
         {% else %}
         <c-rahmen.satz>Keine Positionen im Zeitraum. Zuerst den Abrechnungslauf starten.</c-rahmen.satz>
         {% endif %}
-        {% include "session/neu/_posten_hinzufuegen.html" %}
+        {% if darf_erfassen %}{% include "session/neu/_posten_hinzufuegen.html" %}{% endif %}
     </c-rahmen.abschnitt>
+    {% endif %}
 
     {% include "session/neu/_sitzungsgelder_einstellungen.html" %}
 </div>

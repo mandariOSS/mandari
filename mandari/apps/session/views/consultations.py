@@ -26,7 +26,7 @@ from django.views import View
 from ..befehle import ausfuehren
 from ..befehle import beratungsfolge as befehle
 from ..models import SessionAgendaItem, SessionConsultation, SessionPaper
-from ..permissions import SessionViewMixin
+from ..permissions import AM_OBJEKT, SessionViewMixin
 from ..visibility import agenda_item_q, meeting_q, optional, paper_q
 
 ROLE_VALUES = {value for value, _ in SessionConsultation.ROLE_CHOICES}
@@ -40,11 +40,12 @@ class ConsultationBaseView(SessionViewMixin, View):
     """Basisklasse: POST-only, Tenant- und Ö/NÖ-gefilterte Objektzugriffe."""
 
     http_method_names = ["post"]
+    im_bereich = AM_OBJEKT
 
     def get_paper(self, paper_id):
         qs = SessionPaper.objects.filter(tenant=self.session_tenant)
         qs = qs.visible_to(self.session_permissions)
-        return get_object_or_404(qs, pk=paper_id)
+        return self.bezug(get_object_or_404(qs, pk=paper_id))
 
     def get_consultation(self, consultation_id):
         """Station laden: Vorlage, Zielsitzung und TOP nach der Ö/NÖ-Regel (sonst 404)."""
@@ -56,7 +57,7 @@ class ConsultationBaseView(SessionViewMixin, View):
             .filter(optional(meeting_q(permissions, "meeting__"), "meeting"))
             .filter(optional(agenda_item_q(permissions, "agenda_item__"), "agenda_item"))
         )
-        return get_object_or_404(qs, pk=consultation_id)
+        return self.bezug(get_object_or_404(qs, pk=consultation_id))
 
     def redirect_to_paper(self, paper):
         return redirect(
@@ -202,7 +203,7 @@ def _terminiert(request, ergebnis):
 class ConsultationScheduleView(ConsultationBaseView):
     """Station terminieren (TOP anlegen) — Tagesordnungs-Mutation."""
 
-    permission_required = "edit_meetings"
+    permission_required = "vorlage.terminieren"
 
     def post(self, request, tenant_slug, consultation_id):
         consultation = self.get_consultation(consultation_id)
@@ -227,7 +228,7 @@ class ConsultationForwardView(ConsultationBaseView):
     hinterlegt ist — sonst Hinweis, die Zielsitzung zu wählen.
     """
 
-    permission_required = "edit_meetings"
+    permission_required = "vorlage.terminieren"
 
     def post(self, request, tenant_slug, consultation_id):
         consultation = self.get_consultation(consultation_id)

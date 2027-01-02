@@ -1,15 +1,14 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Einstellungen › Benutzer und Rechte › Vier-Augen-Prinzip im neuen Rahmen (Issues #222, #318, #944 Teil 2b), ersetzt
-session/settings/four_eyes.html. Je Vorgangsart eine Zeile der Liste (Ankreuzfeld bzw. Auswahl für Vorlagen, darunter
-was „selbst“ heißt), darunter der Genehmigungsweg der Niederschrift. Den bisherigen Knopf „Vertretungen“ trägt jetzt
-der Unterpunkt (sichtbar mit „Benutzer verwalten“ wie bisher). Formulare und Felder wie bisher (settings_four_eyes,
-settings_protocol_approval); Knöpfe ohne Füllfarbe. Kontext: FourEyesSettingsView.
+Einstellungen › Benutzer und Rechte › Vier-Augen-Prinzip (Issues #222, #318, #944 Teil 2b). Je Vorgangsart eine Zeile
+der Liste (Ankreuzfeld bzw. Auswahl für Vorlagen, darunter was „selbst“ heißt), darunter der Genehmigungsweg der
+Niederschrift. Zu den Vertretungen führt der Unterpunkt (sichtbar mit „Benutzer verwalten“ wie bisher). Formulare und
+Felder wie bisher (settings_four_eyes, settings_protocol_approval); Knöpfe ohne Füllfarbe. Kontext:
+FourEyesSettingsView.
 {% endcomment %}
 
 {% block page_title %}Vier-Augen-Prinzip{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
 <c-rahmen.kopfband titel="Vier-Augen-Prinzip" text="Wer einen Vorgang erstellt oder zuletzt inhaltlich bearbeitet hat, gibt ihn nicht selbst frei, auch nicht in Vertretung." dicht />
@@ -17,9 +16,9 @@ settings_protocol_approval); Knöpfe ohne Füllfarbe. Kontext: FourEyesSettingsV
 {% endblock %}
 
 {% block page_content %}
-<div class="lg:flex lg:gap-10">
+<div class="lg:flex lg:gap-6">
     {% include "session/neu/einstellungen/_unterpunkte.html" %}
-    <div class="min-w-0 flex-1 max-w-3xl space-y-10">
+    <div class="min-w-0 flex-1 max-w-3xl space-y-4">
         <c-rahmen.abschnitt titel="Je Vorgangsart" titel_id="vorgangsart-titel">
             <c-rahmen.satz eng>Standard: an für Sitzungsgeld und Pauschalen, aus für die übrigen Vorgänge.</c-rahmen.satz>
             <form method="post" action="{% url 'session:settings_four_eyes' tenant_slug=tenant_slug %}" class="mt-3" data-testid="vier-augen-einstellungen">
@@ -32,7 +31,7 @@ settings_protocol_approval); Knöpfe ohne Füllfarbe. Kontext: FourEyesSettingsV
                         <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
                             <label for="four_eyes_papers" class="text-sm text-gray-800 dark:text-gray-200">{{ process.label }}</label>
                             <select id="four_eyes_papers" name="four_eyes_papers"
-                                    class="h-9 pl-3 pr-8 rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell text-sm text-gray-900 dark:text-white focus:outline-hidden focus:ring-1 focus:ring-primary-600 focus:border-primary-600">
+                                    class="h-9 pl-3 pr-8 rounded-md border border-input bg-band-hell text-sm text-gray-900 dark:text-white focus:outline-hidden focus:ring-1 focus:ring-primary-600 focus:border-primary-600">
                                 {% for value, text in paper_choices %}
                                 <option value="{{ value }}"{% if value == process.value %} selected{% endif %}>{{ text }}</option>
                                 {% endfor %}

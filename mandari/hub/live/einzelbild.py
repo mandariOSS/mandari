@@ -131,7 +131,7 @@ def bild_aus_segment(daten: bytes) -> Image.Image:
                     break
                 for bild in paket.decode():
                     if isinstance(bild, av.VideoFrame):
-                        ergebnis: Image.Image = bild.to_image()  # type: ignore[no-untyped-call]
+                        ergebnis: Image.Image = bild.to_image()
                         return ergebnis
     except av.FFmpegError as fehler:
         raise KeinBildError(f"Segment nicht dekodierbar ({type(fehler).__name__})") from fehler

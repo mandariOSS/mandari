@@ -126,7 +126,7 @@ export const vorlagenEditor = defineComponent(() => {
         extensions: [
           dokumentStarterKit(false, true),
           ...vorlagenErweiterungen({ werte }),
-          ...dokumentErweiterungen({ satz: true, placeholder: '' }),
+          ...dokumentErweiterungen({ placeholder: '' }),
         ],
         onUpdate: () => {
           this._gliederungLesen()

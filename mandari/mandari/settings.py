@@ -8,6 +8,7 @@ Mandari Insight - Kommunalpolitische Transparenz
 import os
 import sys
 import uuid
+from datetime import date
 from pathlib import Path
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -19,6 +20,11 @@ from dotenv import load_dotenv
 env_path = BASE_DIR.parent / ".env"
 if env_path.exists():
     load_dotenv(env_path)
+
+# Schlüssel und Passwörter aus Dateien (NAME_FILE, Issue #1950), vor der ersten Einstellung, die sie liest
+from mandari_oparl.geheimnisse import laden as geheimnisse_laden
+
+geheimnisse_laden()
 
 
 # Quick-start development settings - unsuitable for production
@@ -89,6 +95,10 @@ PORTAL_HOSTS: dict[str, str] = {
     if host.strip() and slug.strip()
 }
 
+# Eigene Domains der Kommunenportale (Epic #2040, docs/KOMMUNENPORTAL.md): Namen bzw. Adressen, auf die ihr DNS zeigen
+# muss, kommagetrennt, der erste ist das CNAME-Ziel für die Kommune. Leer: Host aus SITE_URL.
+PORTAL_DOMAIN_ZIEL = [z.strip().lower() for z in os.environ.get("PORTAL_DOMAIN_ZIEL", "").split(",") if z.strip()]
+
 # Module der Installation (Issue #1594, apps/common/module.py): MODUL_SESSION, MODUL_WORK und MODUL_PORTAL, je an oder
 # aus (Standard an). Ein abgeschaltetes Modul hat keine Adressen, Menüeinträge, Zeitpläne, Abonnements und Bereiche
 # der Schnittstelle; seine Apps und Tabellen bleiben installiert.
@@ -154,6 +164,8 @@ INSTALLED_APPS = [
     "hub.ris",
     # Datendrehscheibe: Adapter zu Fremdsystemen, Zustellprotokoll der Ausgangsadapter (docs/adr/20260929-adapter-rahmen.md)
     "hub.adapters",
+    # Datendrehscheibe: Gesamtexport einer Organisation oder eines Mandanten (Issue #1795, docs/EXPORTFORMAT.md)
+    "hub.export",
     "apps.provisioning",
     "apps.work",
     # Mandari Session RIS (OSS - AGPL-3.0-or-later)
@@ -199,8 +211,10 @@ MIDDLEWARE = [
     "apps.common.db_connections.ReleaseDatabaseConnectionsMiddleware",
     # Direkt danach, damit die gemessene Antwortzeit den gesamten Middleware-Stapel umfasst (apps/common/metrics.py)
     "apps.common.metrics.RequestMetricsMiddleware",
+    # Eigene Domains der Kommunenportale (Epic #2040): vor SecurityMiddleware, der ersten, die request.get_host() aufruft
+    "insight_core.portaldomains.PortalDomainMiddleware",
     "django.middleware.security.SecurityMiddleware",
-    # Content-Security-Policy (Django 6): Report-Only oder erzwungen, siehe Block CSP_RICHTLINIE
+    # Content-Security-Policy (Django 6): erzwungen, mit Rückweg auf Report-Only, siehe Block CSP_RICHTLINIE
     "django.middleware.csp.ContentSecurityPolicyMiddleware",
     # Danach (die Antwort sieht sie vorher): eigene Policy für den Admin, dessen Alpine eval braucht (#172)
     "apps.common.csp.AdminCspMiddleware",
@@ -242,8 +256,14 @@ MIDDLEWARE = [
     "django_htmx.middleware.HtmxMiddleware",
     # Django-Admin nur aus freigegebenen Netzen (ADMIN_ALLOWED_NETWORKS)
     "apps.accounts.middleware.AdminNetworkMiddleware",
+    # Verwaltungsrollen nach längerer Zeit ohne Eingabe abmelden (#1885); vor der 2FA-Pflicht, die eine Sitzung braucht
+    "apps.accounts.middleware.LeerlaufMiddleware",
+    # Offene Zustimmung zu den Nutzungsbedingungen beim nächsten Seitenaufruf abfragen (#1953), vor dem zweiten Faktor
+    "apps.accounts.middleware.NutzungsbedingungenMiddleware",
     # 2FA-Pflicht auch für bereits angemeldete Sitzungen durchsetzen
     "apps.accounts.middleware.TwoFactorEnforcementMiddleware",
+    # Heikle Schritte: Bestätigungsseite zeigen und ihre Eingabe prüfen (#1885); liest Felder erst nach der CSRF-Prüfung
+    "apps.accounts.middleware.BestaetigungMiddleware",
     # Work module organization context
     "apps.tenants.middleware.OrganizationMiddleware",
     # Session RIS tenant context + Audit-Log-Attribution (nur /session/-Pfade)
@@ -303,6 +323,10 @@ PROVISIONING_V2_ALLOWED_NETWORKS = [
     for network in os.environ.get("PROVISIONING_V2_ALLOWED_NETWORKS", "").split(",")
     if network.strip()
 ]
+# Gesamtexport über das Kundenkonto (Issue #1795): Das Kundenportal stößt den Export einer Organisation oder eines
+# Mandanten an und bekommt einen Link auf das Paket, der 15 Minuten gilt. Der Schlüssel des Portals gibt damit alle
+# Daten aller Kunden heraus, deshalb ab Werk aus; die Adressen antworten dann mit 404.
+PROVISIONING_V2_EXPORTS = os.environ.get("PROVISIONING_V2_EXPORTS", "false").lower() in ("1", "true", "yes")
 # Support-Tickets aus Work an ein zentrales Ticketsystem übergeben (Issue #1952): Mit ``aktiv`` holt das System des
 # Betreibers (etwa der Helpdesk im ERP) offene Tickets über die Provisioning-API v2 ab
 # (``/api/provisioning/v2/support-tickets/``) und meldet die Übergabe mit seiner Ticketnummer zurück. Danach läuft
@@ -340,6 +364,9 @@ GATUS_URL = os.environ.get("GATUS_URL", "")
 SERVICE_LEVEL_DISK_MIN_FREE_PERCENT = float(os.environ.get("SERVICE_LEVEL_DISK_MIN_FREE_PERCENT", "10"))
 SERVICE_LEVEL_DISK_MIN_FREE_GB = float(os.environ.get("SERVICE_LEVEL_DISK_MIN_FREE_GB", "2"))
 SERVICE_LEVEL_TLS_MIN_DAYS = int(os.environ.get("SERVICE_LEVEL_TLS_MIN_DAYS", "14"))
+# Post-Quanten-Kryptografie (Issue #1924): prüfen, ob die eigenen Domains den hybriden Schlüsselaustausch
+# X25519MLKEM768 anbieten. Aus, wenn der vorgelagerte Proxy ihn (noch) nicht kann und das bekannt ist.
+SERVICE_LEVEL_TLS_HYBRID = os.environ.get("SERVICE_LEVEL_TLS_HYBRID", "true").strip().lower() in ("1", "true", "yes")
 SERVICE_LEVEL_ERROR_RATE_MAX_PERCENT = float(os.environ.get("SERVICE_LEVEL_ERROR_RATE_MAX_PERCENT", "1"))
 SERVICE_LEVEL_ERROR_RATE_MIN_REQUESTS = int(os.environ.get("SERVICE_LEVEL_ERROR_RATE_MIN_REQUESTS", "100"))
 # Zusätzliche Hosts, deren TLS-Zertifikat geprüft wird (kommagetrennt); SITE_URL wird immer geprüft
@@ -349,10 +376,40 @@ GATUS_URL = os.environ.get("GATUS_URL", "")
 # Sicherheitsschlüssel/Passkeys (WebAuthn): Relying-Party-ID ist die Hauptdomain (gilt auch für Subdomains)
 WEBAUTHN_RP_ID = os.environ.get("WEBAUTHN_RP_ID", MAIN_DOMAIN.split(":")[0])
 WEBAUTHN_RP_NAME = os.environ.get("WEBAUTHN_RP_NAME", "mandari")
+# Anmeldelink per E-Mail (Issue #1923): ersetzt das Passwort, nie den zweiten Faktor. Standard aus: Der Link soll das
+# Passwort ablösen, nicht neben ihm stehen, und geht deshalb erst zusammen mit dem Ende der Anmeldung per Passwort an
+# (Stufe 2). Die Anmeldung mit Passkey hängt nicht an diesem Schalter.
+LOGIN_LINK_ENABLED = os.environ.get("LOGIN_LINK_ENABLED", "false").strip().lower() in ("1", "true", "yes")
 # Plattform-Administration nur mit Sicherheitsschlüssel – erst einschalten, wenn Schlüssel ausgegeben sind
 TWO_FACTOR_REQUIRE_SECURITY_KEY_FOR_SUPERUSERS = os.environ.get(
     "TWO_FACTOR_REQUIRE_SECURITY_KEY_FOR_SUPERUSERS", "false"
 ).lower() in ("1", "true", "yes")
+# Erneute Bestätigung mit Passwort oder Code vor heiklen Schritten wie Rollen vergeben oder Zugänge anlegen
+# (apps/accounts/bestaetigung.py, Issue #1885). Standard: in Produktion an, bei DEBUG aus.
+HEIKLE_SCHRITTE_BESTAETIGEN = os.environ.get(
+    "HEIKLE_SCHRITTE_BESTAETIGEN", "false" if DEBUG else "true"
+).strip().lower() in ("1", "true", "yes")
+# Verwaltungsrollen ohne Eingabe abmelden (apps/accounts/leerlauf.py, Issue #1885): die Plattform-Administration nach
+# PLATTFORM_LEERLAUF_MINUTEN, Work und Session nach der Einstellung der Organisation bzw. des Mandanten.
+LEERLAUF_ABMELDEN = os.environ.get("LEERLAUF_ABMELDEN", "false" if DEBUG else "true").strip().lower() in (
+    "1",
+    "true",
+    "yes",
+)
+PLATTFORM_LEERLAUF_MINUTEN = int(os.environ.get("PLATTFORM_LEERLAUF_MINUTEN", "120"))
+# Nutzungsbedingungen für das Konto (apps/accounts/nutzungsbedingungen.py, Issue #1953): Datum, ab dem die Fassung unter
+# NUTZUNGSBEDINGUNGEN_URL gilt. Leer = mandari verlangt keine Zustimmung. Ein späteres Datum fragt alle Konten erneut.
+_nutzungsbedingungen_fassung = os.environ.get("NUTZUNGSBEDINGUNGEN_FASSUNG", "").strip()
+try:
+    NUTZUNGSBEDINGUNGEN_FASSUNG = (
+        date.fromisoformat(_nutzungsbedingungen_fassung) if _nutzungsbedingungen_fassung else None
+    )
+except ValueError:
+    from django.core.exceptions import ImproperlyConfigured
+
+    raise ImproperlyConfigured(
+        f"NUTZUNGSBEDINGUNGEN_FASSUNG muss ein Datum wie 2027-02-01 sein, nicht {_nutzungsbedingungen_fassung!r}."
+    ) from None
 
 # =============================================================================
 # OpenID-Connect-Anbieter (Issue #1206, apps/accounts/oidc, docs/schnittstelle/anmeldung.md)
@@ -943,6 +1000,11 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # Marketing-Website URL (lokal: http://localhost:8001, Produktion: leer = gleiche Domain)
 MARKETING_URL = os.environ.get("MARKETING_URL", "http://localhost:8001" if DEBUG else "")
+# Rechtstexte zum Konto auf den Seiten zur Kontoanlage (Issue #1953); ohne Angabe auf der Website
+NUTZUNGSBEDINGUNGEN_URL = (
+    os.environ.get("NUTZUNGSBEDINGUNGEN_URL", "").strip() or f"{MARKETING_URL}/nutzungsbedingungen/"
+)
+DATENSCHUTZ_URL = os.environ.get("DATENSCHUTZ_URL", "").strip() or f"{MARKETING_URL}/datenschutz/"
 
 # Elasticsearch
 ELASTICSEARCH_URL = os.environ.get("ELASTICSEARCH_URL", "http://localhost:9200")
@@ -974,6 +1036,14 @@ if WORK_NOTIFICATION_SUBSCRIPTION not in ("aus", "schatten", "aktiv"):
     from django.core.exceptions import ImproperlyConfigured
 
     raise ImproperlyConfigured("WORK_NOTIFICATION_SUBSCRIPTION muss aus, schatten oder aktiv sein.")
+# Benachrichtigungsmails (Issue #1987): Die erste geht sofort, weitere der nächsten Minuten sammelt eine Mail. Braucht
+# TASKS_BACKEND=journal (Worker mit Zeitplänen); 0 = jede Benachrichtigung einzeln.
+WORK_BENACHRICHTIGUNG_BUENDELN_MINUTEN = int(os.environ.get("WORK_BENACHRICHTIGUNG_BUENDELN_MINUTEN") or "10")
+# Push-Mitteilungen auf Geräten der Person (Issue #1987): Web Push über die Pushdienste der Browserhersteller, Inhalt
+# Ende-zu-Ende verschlüsselt. Ab Werk aus: Die Dienste sitzen in den USA, das Angebot ist eine Entscheidung des Betreibers
+# (docs/DATENSCHUTZ.md, 3.8). Weitere Pushdienste (Hosts, kommagetrennt), etwa für Browser mit eigenem Dienst: WEB_PUSH_DIENSTE.
+WEB_PUSH = os.environ.get("WEB_PUSH", "false").strip().lower() in ("1", "true", "yes")
+WEB_PUSH_DIENSTE = [teil.strip().lower() for teil in os.environ.get("WEB_PUSH_DIENSTE", "").split(",") if teil.strip()]
 # Mails von Session und Bürgerportal aus Ereignissen (Issue #529, apps/common/mail/ereignisse.py, DEPLOYMENT.md
 # „Mails von Session und Bürgerportal als Abonnement“), je Modul ein Schalter: "aus" (Standard) versendet wie bisher in der Anfrage.
 # "schatten" versendet weiter in der Anfrage und schreibt dazu Ereignisse, die Abonnements session.benachrichtigung
@@ -1104,7 +1174,8 @@ if VEKTORSUCHE not in ("aus", "aktiv"):
 
     raise ImproperlyConfigured("VEKTORSUCHE muss aus oder aktiv sein.")
 # SUCHE_HYBRID: "aus" (Standard) sucht nur nach Wörtern. "aktiv" mischt im Bürgerportal und in der Recherche von Work
-# die Treffer nach Bedeutung dazu (Rangfusion) und zeigt „Ähnliche Vorgänge“. Ohne Einbettungen wie "aus".
+# die Treffer nach Bedeutung dazu (Rangfusion) und zeigt „Ähnliche Vorgänge“. Ohne Einbettungen wie "aus". Für die
+# Kommune eines gebuchten Portals entscheidet dessen Schalter (docs/KOMMUNENPORTAL.md, Abschnitt 5).
 SUCHE_HYBRID = os.environ.get("SUCHE_HYBRID", "aus").strip().lower() or "aus"
 if SUCHE_HYBRID not in ("aus", "aktiv"):
     from django.core.exceptions import ImproperlyConfigured
@@ -1177,7 +1248,7 @@ INSIGHT_CHAT_DAILY_MAX_TOKENS = int(os.environ.get("INSIGHT_CHAT_DAILY_MAX_TOKEN
 INSIGHT_CHAT_MAX_CONCURRENT = int(os.environ.get("INSIGHT_CHAT_MAX_CONCURRENT", "8"))
 # KI-Assistent im Bürgerportal ein oder aus (Issue #1767), unabhängig von Zusammenfassungen und KI-Verortung, die am
 # Schalter „KI im Bürgerportal aktiviert“ der KI-Einstellungen hängen. Aus: keine Antworten, die Seite meldet „nicht
-# verfügbar“, kein Eintrag in der Navigation.
+# verfügbar“, kein Eintrag in der Navigation. Gebuchte Kommunenportale haben einen eigenen Schalter (Epic #2040).
 INSIGHT_KI_ASSISTENT = os.environ.get("INSIGHT_KI_ASSISTENT", "true").lower() in ("true", "1", "yes")
 # Adresssuche der Nachbarschaftsseite ohne Straßenverzeichnis: Abrufe beim Geokodierdienst je Aufrufer und insgesamt
 # je Minute (Treffer aus dem Cache zählen nicht)
@@ -1285,6 +1356,13 @@ INSIGHT_SUBSCRIPTIONS_ENABLED = os.environ.get("INSIGHT_SUBSCRIPTIONS_ENABLED", 
     "1",
     "yes",
 )
+# E-Mail bei Neuem zu einem Vorgang (Issue #2025): Formular auf der Vorgangsseite, Mail morgens über den Zeitplan
+# vorgang_abos_versenden. Standard aus; Abmelden bleibt immer möglich.
+INSIGHT_VORGANG_MAILS_ENABLED = os.environ.get("INSIGHT_VORGANG_MAILS_ENABLED", "false").lower() in (
+    "true",
+    "1",
+    "yes",
+)
 # Ratsfragen im Bürgerportal (/insight/fragen/, send_question_reminders, Issue #734). Standard aus
 # (pausiert, bis die Funktion neu aufgebaut ist): Bisherige Fragen bleiben lesbar, es lassen sich
 # keine neuen stellen, keine Mails, keine Erinnerungen, keine Antwortquoten.
@@ -1296,6 +1374,10 @@ INSIGHT_QUESTIONS_ENABLED = os.environ.get("INSIGHT_QUESTIONS_ENABLED", "false")
 INSIGHT_DIGEST_ENABLED = os.environ.get("INSIGHT_DIGEST_ENABLED", "True").lower() in ("true", "1", "yes")
 INSIGHT_DIGEST_MAX_ALERTS_PER_MAIL = int(os.environ.get("INSIGHT_DIGEST_MAX_ALERTS_PER_MAIL", "20"))
 INSIGHT_DIGEST_FROM_EMAIL = os.environ.get("INSIGHT_DIGEST_FROM_EMAIL", "")  # Falls leer → DEFAULT_FROM_EMAIL
+# Automatische Updates der Installation (#1949): "patch" spielt Patch-Versionen nachts ein, "alle" auch neue Linien.
+# Die Arbeit macht update.sh --auto auf dem Server; hier liest nur manage.py doctor den Wert.
+AUTO_UPDATE = os.environ.get("AUTO_UPDATE", "").strip().lower()
+
 # Betriebsmonitor: Alarm-Empfänger (kommagetrennt; leer → Moderations-Empfänger bzw. Superuser) und Schwellen
 INSIGHT_ALERT_EMAILS = [e.strip() for e in os.environ.get("INSIGHT_ALERT_EMAILS", "").split(",") if e.strip()]
 INSIGHT_SOURCE_STALE_WARNING_HOURS = int(os.environ.get("INSIGHT_SOURCE_STALE_WARNING_HOURS", "48"))
@@ -1347,6 +1429,11 @@ ENCRYPTION_MASTER_KEY = os.environ.get("ENCRYPTION_MASTER_KEY", "")
 # Nur während eines Schlüsselwechsels: der bisherige Hauptschlüssel (mehrere durch Komma getrennt).
 # Wird ausschließlich zum Lesen verwendet; Ablauf in docs/KRYPTOKONZEPT.md, danach wieder leeren.
 ENCRYPTION_MASTER_KEY_PREVIOUS = os.environ.get("ENCRYPTION_MASTER_KEY_PREVIOUS", "")
+# Geheimnisse des zweiten Faktors (TOTP-Geheimnis, Backup-Codes) mit AES-256-GCM statt Fernet (AES-128) schreiben
+# (Issue #1924). Gelesen werden immer beide Formate. Standard aus: Die Vorversion liest das neue Format nicht, nach
+# dem Einschalten gibt es keinen Rückschritt auf 0.15 mehr. Einschalten, sobald 0.16 stabil läuft, danach
+# ``rotate_encryption --master-only`` (docs/KRYPTOKONZEPT.md, Abschnitt 3). Ab 0.17 ist das der Standard.
+TWO_FACTOR_AES256 = os.environ.get("TWO_FACTOR_AES256", "false").strip().lower() in ("1", "true", "yes")
 # Verschlüsselte Inhaltsfelder (Issue #1695): Schreiben verschlüsselt mit dem Mandantenschlüssel, Lesen versteht
 # Geheimtext und Klartext. "aus" nur als Rückweg vor dem Einspielen eines älteren Stands (docs/KRYPTOKONZEPT.md,
 # Abschnitt 1.2): Dann wird wieder Klartext geschrieben; "manage.py inhalte_verschluesseln --rueckwaerts" entschlüsselt
@@ -1484,6 +1571,8 @@ TASKS = {
                 "apps.events.verwaltungsbefehle.befehl_ausfuehren": {"timeout": 3660, "max_attempts": 1},
                 # PDF-Export mit vielen Einträgen braucht länger als die 5 Minuten der Warteschlange
                 "apps.work.background_tasks.generate_dsgvo_export_task": {"timeout": 900, "max_attempts": 3},
+                # Gesamtexport (Issue #1795): alle Datensätze und Dateien einer Organisation; hub.export.auftrag.ZEITGRENZE
+                "hub.export.auftraege.gesamtexport_erzeugen": {"timeout": 3600, "max_attempts": 2},
                 # Admin (Issue #515): Das Löschen einer großen Kommune dauert länger als 5 Minuten. Den Sync einer
                 # Quelle macht seit Issue #554 nur der Ingestor; der Auftrag ist eine leere Hülle für vor dem
                 # Deploy eingereihte Aufträge und wird nicht wiederholt.
@@ -1667,13 +1756,17 @@ LOGGING = logging_config(debug=DEBUG)
 # eval von JavaScript. Der Django-Admin (Unfold) bringt ein eigenes Alpine mit eval mit und bekommt unter /admin/
 # zusätzlich 'unsafe-eval' (apps/common/csp.py, AdminCspMiddleware).
 #
-# Stufen: Ohne CSP_ERZWINGEN sendet Django die Policy nur als Report-Only (Meldungen an /csp-report/); erzwungen
-# wird dann allein die permissive Policy des Reverse Proxys (Caddyfile, nur wenn die Anwendung keine sendet). Mit
-# CSP_ERZWINGEN=1 erzwingt Django die Policy selbst, und der Proxy setzt keine eigene mehr.
+# Ab Werk erzwingt Django die Policy selbst (#1948); der Reverse Proxy setzt dann keine eigene (Caddyfile, "?").
+# Rückweg für den Notfall: Mit CSP_ERZWINGEN=false geht sie nur als Report-Only hinaus (Meldungen an /csp-report/),
+# und erzwungen wird allein die permissive Policy des Proxys; "manage.py doctor" warnt dann. Mit dem Dev-Server von
+# Vite gilt immer Report-Only: Seine Skripte kommen von einem anderen Ursprung (localhost:5173).
 
 from django.utils.csp import CSP
 
-CSP_ERZWINGEN = os.environ.get("CSP_ERZWINGEN", "False").lower() in ("true", "1", "yes")
+CSP_ERZWINGEN = (
+    os.environ.get("CSP_ERZWINGEN", "").strip().lower() not in ("false", "0", "no")
+    and not DJANGO_VITE["default"]["dev_mode"]
+)
 
 CSP_RICHTLINIE = {
     "default-src": [CSP.SELF],
@@ -1819,6 +1912,11 @@ UNFOLD = {
                         "title": _("Kommunen"),
                         "icon": "account_balance",
                         "link": reverse_lazy("admin:insight_core_oparlbody_changelist"),
+                    },
+                    {
+                        "title": _("Kommunenportale"),
+                        "icon": "palette",
+                        "link": reverse_lazy("admin:insight_core_kommunenportal_changelist"),
                     },
                     {
                         "title": _("Gremien"),

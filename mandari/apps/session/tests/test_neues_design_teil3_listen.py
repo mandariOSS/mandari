@@ -1,14 +1,12 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Neues Erscheinungsbild des Sitzungsdienstes, Teil 3: Gremien, Personen und Archiv (Issue #944).
+Seiten des Sitzungsdienstes, Teil 3: Gremien, Personen und Archiv (Issues #944, #1773).
 
-Geprüft: Die Gremienliste, die Personenliste und das Archiv nach Wahlperioden haben mit eingeschaltetem Schalter eine
-eigene neue Vorlage, ohne Schalter bleiben die bisherigen. Keine Funktion entfällt und keine kommt hinzu: Jede Aktion
-der bisherigen Seite (Neues Gremium bzw. Neue Person, Filter mit denselben Feldern und Optionen, Links auf Gremium und
-Person, Seitenwahl, Perioden verwalten, die nach Periode gefilterten Listen) steht auch auf der neuen und umgekehrt – für
-alle sechs Standardrollen und eine Rolle, die nur Sitzungen sehen darf, mit gesetzten Filtern, zweiter Seite, leeren
-Treffern und leerem Bestand. Die Zahlen stehen im Satz statt in Kacheln, der Stand als Punkt mit Text; keine gefüllten
-Knöpfe im Inhalt und keine Schrift unter 13 px.
+Geprüft: Die Gremienliste, die Personenliste und das Archiv nach Wahlperioden bieten je Rolle nur erreichbare Links und
+alle Aktionen an (Neues Gremium bzw. Neue Person, Filter mit Feldern und Optionen, Links auf Gremium und Person,
+Seitenwahl, Perioden verwalten, die nach Periode gefilterten Listen) – für alle sechs Standardrollen und eine Rolle, die
+nur Sitzungen sehen darf, mit gesetzten Filtern, zweiter Seite, leeren Treffern und leerem Bestand. Die Zahlen stehen
+im Satz statt in Kacheln, der Stand als Punkt mit Text; keine gefüllten Knöpfe im Inhalt und keine Schrift unter 13 px.
 """
 
 from __future__ import annotations
@@ -35,16 +33,16 @@ from apps.session.models import (
     SessionTenant,
 )
 from apps.session.services import body_service
-from apps.session.tests.gleichstand import gezeigt, reiter_ausnahmen, rollen, vergleichen
-from apps.session.tests.test_neues_design import _client, _mandant, _vorlagen
+from apps.session.tests.angebot import _client, angebot_je_rolle, gezeigt, rollen
+from apps.session.tests.test_neues_design import _mandant, _vorlagen
 
 pytestmark = pytest.mark.django_db
 
-#: Seiten dieses Teils: Name → (bisherige Vorlage, neue Vorlage)
+#: Seiten dieses Teils: Name → Vorlage
 SEITEN = {
-    "gremien": ("session/organizations/list.html", "session/neu/gremien.html"),
-    "personen": ("session/persons/list.html", "session/neu/personen.html"),
-    "archiv": ("session/archive.html", "session/neu/archiv.html"),
+    "gremien": "session/neu/gremien.html",
+    "personen": "session/neu/personen.html",
+    "archiv": "session/neu/archiv.html",
 }
 DATEIEN = ("gremien.html", "personen.html", "archiv.html")
 #: Darf Sitzungen sehen, aber keine Vorlagen: Das Archiv zeigt dann weder Zahl noch Link der Vorlagen
@@ -197,24 +195,18 @@ def _text(html: str) -> str:
 
 
 # =============================================================================
-# Vorlagen nach dem Schalter
+# Vorlagen
 # =============================================================================
 
 
-def test_seiten_waehlen_ihre_vorlage_nach_dem_schalter() -> None:
-    tenant = _mandant("listen3", neu=False)
+def test_seiten_im_rahmen() -> None:
+    tenant = _mandant("listen3")
     welt = _welt_listen(tenant)
     client = _client(tenant, "Administrator")
-    for name, (bisher, neu_vorlage) in SEITEN.items():
-        SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=False)
-        alt = client.get(welt["seiten"][name])
-        assert alt.status_code == 200, name
-        assert {bisher, "session/base_session_alt.html"} <= _vorlagen(alt) and neu_vorlage not in _vorlagen(alt), name
-        SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=True)
+    for name, vorlage in SEITEN.items():
         neu = client.get(welt["seiten"][name])
         assert neu.status_code == 200, name
-        assert {neu_vorlage, "session/base_session_neu.html"} <= _vorlagen(neu) and bisher not in _vorlagen(neu), name
-        assert 'data-gestaltung="neu"' in neu.content.decode(), name
+        assert {vorlage, "session/base_session.html"} <= _vorlagen(neu), name
 
 
 # =============================================================================
@@ -222,17 +214,14 @@ def test_seiten_waehlen_ihre_vorlage_nach_dem_schalter() -> None:
 # =============================================================================
 
 
-def test_gleichstand_fuer_alle_rollen() -> None:
+def test_listen_bieten_je_rolle_nur_erreichbares() -> None:
     """
     Alle Aktionen mit Feldern und Optionen (Typen, Perioden, Körperschaften, „nur aktive“ = 1, „Inaktive anzeigen“ = 0)
-    in beide Richtungen, mit gesetzten Filtern, zweiter Seite und leeren Treffern; Revision und Datenschutz erreichen
-    keine der Seiten (403 wie bisher). Ausnahme nur die Reiter des Rahmens.
+    mit gesetzten Filtern, zweiter Seite und leeren Treffern; Revision und Datenschutz erreichen keine der Seiten (403).
     """
-    tenant = _mandant("listengleich3", neu=False)
+    tenant = _mandant("listengleich3")
     welt = _welt_listen(tenant)
-    fehlt, gesehen = vergleichen(
-        tenant, welt["seiten"], rollen_liste=[*rollen(), NUR_SITZUNGEN], ausnahmen=reiter_ausnahmen(tenant)
-    )
+    fehlt, gesehen = angebot_je_rolle(tenant, welt["seiten"], rollen_liste=[*rollen(), NUR_SITZUNGEN])
     assert not fehlt, "\n".join(fehlt)
     assert welt["erwartet"] <= gezeigt(gesehen), sorted(welt["erwartet"] - gezeigt(gesehen))
     # Die Filter mit allen Feldern und Optionen: Körperschaft erst ab der zweiten, Wahlperiode, „nur aktive“ und
@@ -244,22 +233,19 @@ def test_gleichstand_fuer_alle_rollen() -> None:
     assert {"active∈1", "active∈0", "q"} <= filter_felder, sorted(filter_felder)
     assert f"term∈|{'|'.join(sorted(str(p.pk) for p in (laufend, beendet, ohne)))}" in filter_felder
     assert any(feld.startswith("body∈") and welt["nord"].slug in feld for feld in filter_felder), sorted(filter_felder)
-    # Kontrollrollen erreichen keine der Seiten, mit und ohne Schalter
+    # Kontrollrollen erreichen keine der Seiten
     for rolle in ("Revision", "Datenschutz"):
         client = _client(tenant, rolle)
         for adresse in welt["seiten"].values():
             assert client.get(adresse).status_code == 403, (rolle, adresse)
 
 
-def test_gleichstand_bei_leerem_bestand() -> None:
-    tenant = _mandant("listenleer3", neu=False)
+def test_leerer_bestand() -> None:
+    tenant = _mandant("listenleer3")
     seiten = {name: _adresse(tenant, name) for name in ("organizations", "persons", "archive")}
-    fehlt, gesehen = vergleichen(
-        tenant, seiten, rollen_liste=["Administrator", "Lesezugriff"], ausnahmen=reiter_ausnahmen(tenant)
-    )
+    fehlt, gesehen = angebot_je_rolle(tenant, seiten, rollen_liste=["Administrator", "Lesezugriff"])
     assert not fehlt, "\n".join(fehlt)
     assert {("GET", _adresse(tenant, "organization_create")), ("GET", _adresse(tenant, "terms"))} <= gezeigt(gesehen)
-    SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=True)
     client = _client(tenant, "Lesezugriff")
     assert "Es sind noch keine Gremien vorhanden." in client.get(seiten["organizations"]).content.decode()
     assert "Es sind noch keine Personen vorhanden." in client.get(seiten["persons"]).content.decode()
@@ -272,14 +258,14 @@ def test_gleichstand_bei_leerem_bestand() -> None:
 
 
 def test_zahlen_im_satz_und_stand_als_punkt() -> None:
-    tenant = _mandant("listensatz3", neu=True)
+    tenant = _mandant("listensatz3")
     welt = _welt_listen(tenant)
     seiten = welt["seiten"]
     client = _client(tenant, "Administrator")
 
     gremien = client.get(seiten["gremien"]).content.decode()
     assert "23 Gremien, nach Namen sortiert." in gremien
-    # Mit zwei Körperschaften steht die Körperschaft an jeder Zeile (wie bisher)
+    # Mit zwei Körperschaften steht die Körperschaft an jeder Zeile
     standard = body_service.default_body(tenant).label
     inhalt = _text(_inhalt(gremien))
     assert f"Abfallbeirat Beirat · {standard} 0 Mitglieder Inaktiv" in inhalt
@@ -315,13 +301,13 @@ def test_zahlen_im_satz_und_stand_als_punkt() -> None:
 
 def test_keine_gefuellten_knoepfe_und_nicht_in_12_px() -> None:
     """Die eine Hauptaktion steht im Kopfband; im Inhalt keine Füllknöpfe, Karten, Kacheln oder Pillen, nichts unter 13 px."""
-    tenant = _mandant("listenknoepfe3", neu=True)
+    tenant = _mandant("listenknoepfe3")
     welt = _welt_listen(tenant)
     client = _client(tenant, "Administrator")
     for name in ("gremien", "personen", "archiv"):
         html = client.get(welt["seiten"][name]).content.decode()
         inhalt = _inhalt(html)
-        assert "bg-primary-600 hover:bg-primary-700" not in inhalt, name
+        assert "bg-primary text-primary-foreground" not in inhalt, name
         for farbe in ("green", "blue", "indigo", "amber", "teal", "red", "purple", "emerald"):
             assert f"bg-{farbe}-600 hover:bg-{farbe}-700" not in inhalt, (name, farbe)
             assert f"bg-{farbe}-100" not in inhalt, (name, farbe)
@@ -329,7 +315,7 @@ def test_keine_gefuellten_knoepfe_und_nicht_in_12_px() -> None:
     # Die Hauptaktion im Kopfband: Neues Gremium und Neue Person gefüllt, Perioden verwalten als Nebenaktion
     kopf = client.get(welt["seiten"]["archiv"]).content.decode()
     kopf = kopf[: kopf.index('class="work-page-content"')]
-    assert "Perioden verwalten" in kopf and "bg-primary-600 hover:bg-primary-700" not in kopf
+    assert "Perioden verwalten" in kopf and "bg-primary text-primary-foreground" not in kopf
     neu = Path(__file__).resolve().parents[3] / "templates" / "session" / "neu"
     for datei in DATEIEN:
         text = (neu / datei).read_text(encoding="utf-8")

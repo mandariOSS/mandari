@@ -33,7 +33,15 @@ from apps.accounts.models import TwoFactorDevice, User
 from apps.accounts.services import TwoFactorService
 from apps.common import feldverschluesselung, key_rotation
 from apps.common.crypto_registry import ENCRYPTED_FIELDS, EncryptedField, KeyKind, Speicherform
-from apps.common.encryption import TenantEncryption, aes_open, decode_master_key
+from apps.common.encryption import (
+    FERNET_PREFIX,
+    TWO_FACTOR_PREFIX,
+    TenantEncryption,
+    aes_open,
+    decode_master_key,
+    two_factor_key,
+    two_factor_open,
+)
 from apps.common.key_rotation import FieldReport, KeyRotation, RotationError, ScanResult, Status
 from apps.common.models import (
     AISettings,
@@ -290,6 +298,55 @@ def test_wechsel_erfasst_jede_schluesselart(bestand: tuple[Bestand, dict[str, st
     assert bytes(TwoFactorDevice.objects.get(user=b.altnutzer).secret_encrypted) != ALT_TOTP.encode()
     # Keine Werte in der Ausgabe
     assert not any(wert in ausgabe for wert in erwartet.values())
+
+
+def _zweiter_faktor(nutzer: User) -> bytes:
+    return bytes(cast(Any, TwoFactorDevice.objects.get(user=nutzer).secret_encrypted))
+
+
+def test_zweiter_faktor_wird_mit_schalter_auf_aes256_umgeschrieben(bestand: tuple[Bestand, dict[str, str]]) -> None:
+    """``TWO_FACTOR_AES256``: Fernet zählt als alter Stand, der Lauf schreibt Fernet und Klartext um (#1924)."""
+    b, erwartet = bestand
+    zweiter = (KeyKind.TWO_FACTOR,)
+    with _nur(ALT):
+        assert _zweiter_faktor(b.nutzer).startswith(FERNET_PREFIX)
+        ohne = KeyRotation().scan()
+        assert ohne.count(Status.PREVIOUS, kinds=zweiter) == 0, "ohne Schalter ist Fernet der aktuelle Stand"
+        with override_settings(TWO_FACTOR_AES256=True):
+            vorher = KeyRotation().scan()
+            assert vorher.count(Status.PREVIOUS, kinds=zweiter) == ohne.count(Status.CURRENT, kinds=zweiter) > 0
+            assert _lesen(b) == erwartet
+            _befehl("--master-only")
+            assert _zweiter_faktor(b.nutzer).startswith(TWO_FACTOR_PREFIX)
+            assert _zweiter_faktor(b.altnutzer).startswith(TWO_FACTOR_PREFIX)
+            nachher = KeyRotation().scan()
+            assert nachher.count(Status.PREVIOUS, Status.PLAINTEXT, Status.UNREADABLE, kinds=zweiter) == 0
+            assert _lesen(b) == erwartet
+        # Schalter wieder aus: Das neue Format bleibt lesbar und gilt als aktuell
+        assert _lesen(b) == erwartet
+        assert KeyRotation().scan().count(Status.PREVIOUS, Status.UNREADABLE, kinds=zweiter) == 0
+    # Ein späterer Wechsel des Hauptschlüssels ohne Schalter stuft nicht auf Fernet zurück
+    with _uebergang():
+        ausgabe = _befehl("--master-only")
+        assert _zweiter_faktor(b.nutzer).startswith(TWO_FACTOR_PREFIX)
+        assert _lesen(b) == erwartet
+    assert "Zweiter Faktor: geschrieben wird Fernet (TWO_FACTOR_AES256 aus)" in ausgabe
+
+
+def test_hauptschluesselwechsel_mit_zweitem_faktor_in_aes256(bestand: tuple[Bestand, dict[str, str]]) -> None:
+    b, erwartet = bestand
+    with override_settings(TWO_FACTOR_AES256=True):
+        with _nur(ALT):
+            _befehl("--master-only")
+        with _uebergang():
+            assert _lesen(b) == erwartet, "mit dem vorherigen Hauptschlüssel lesbar"
+            _befehl()
+            _befehl("--finalize")
+        with _nur(NEU):
+            assert _lesen(b) == erwartet
+            wert = _zweiter_faktor(b.nutzer)
+    assert two_factor_open([two_factor_key(decode_master_key(ALT))], wert) is None
+    assert two_factor_open([two_factor_key(decode_master_key(NEU))], wert) is not None
 
 
 def test_nur_hauptschluessel_behaelt_mandantenschluessel(bestand: tuple[Bestand, dict[str, str]]) -> None:

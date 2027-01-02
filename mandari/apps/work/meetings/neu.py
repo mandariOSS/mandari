@@ -1,11 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Sitzungen der Fraktion im neuen Erscheinungsbild (Issue #951, Teilpaket 2): zusätzlicher Kontext für „Meine
-Sitzungen“, den Kalender und das Sitzungsdetail der Vorbereitung.
+Sitzungen der Fraktion (Issue #951, Teilpaket 2): zusätzlicher Kontext für „Meine Sitzungen“, den Kalender und das
+Sitzungsdetail der Vorbereitung.
 
-Die Views bleiben dieselben (Filter, Rechte); im neuen Erscheinungsbild (Schalter je Organisation,
-``apps.work.rahmen.neues_design``) wählen sie eine Vorlage aus ``work/meetings/neu/`` und ergänzen hier, was die
-gemeinsamen Bausteine brauchen: die Liste von Insight (``c-liste.sitzungen``) mit dem Vorbereitungsstand der
+Die Views (Filter, Rechte) ergänzen hier, was die gemeinsamen Bausteine brauchen: die Liste von Insight (``c-liste.sitzungen``) mit dem Vorbereitungsstand der
 Organisation und Zielen in Work, den Satz im Kopfband statt Hinweiskasten und Gremien-Chips. Nichts hier schreibt.
 """
 
@@ -88,9 +86,8 @@ def sitzungen(organization: Any, membership: Any, meetings: Iterable[Any], conte
 
 def sitzung(agenda_items: Sequence[Any]) -> dict[str, Any]:
     """
-    Sitzungsdetail: je Tagesordnungspunkt alle Vorlagen (eine Abfrage). Die bisherige Seite wollte die erste Vorlage
-    samt Dateien zeigen, las sie aber aus einem Feld, das es am Tagesordnungspunkt nicht gibt; die Vorlagen führen
-    jetzt in die Recherche, ihre Dateien stehen dort. Dateien direkt am Punkt (etwa Anträge ohne Vorlage, Issue #1528)
+    Sitzungsdetail: je Tagesordnungspunkt alle Vorlagen (eine Abfrage). Die Vorlagen führen in die
+    Recherche, ihre Dateien stehen dort. Dateien direkt am Punkt (etwa Anträge ohne Vorlage, Issue #1528)
     stehen am Punkt (eine Abfrage).
     """
     from hub.ris import selectors as ris

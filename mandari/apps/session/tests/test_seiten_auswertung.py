@@ -33,6 +33,7 @@ from apps.session.models import (
     SessionAllowanceRate,
     SessionApplication,
     SessionAttendance,
+    SessionEntschaedigungsangabe,
     SessionEntschaedigungsregel,
     SessionFraktionssitzung,
     SessionLegislativeTerm,
@@ -48,6 +49,7 @@ from apps.session.models import (
     SessionTenantGroup,
     SessionTenantGroupMembership,
     SessionTenantGroupTenant,
+    SessionUeberweisung,
     SessionUser,
 )
 
@@ -111,6 +113,13 @@ POST_VARIANTEN: list[dict[str, str]] = [
         "start_date": "x",
         "end_date": "y",
         "is_active": "2",
+        "reference": "<>",
+        "paid_on": "2026-13-45",
+        "returned_on": "x",
+        "code": "?" * 40,
+        "kind": "zzz",
+        "menge": "abc",
+        "betrag": "NaN",
     },
     {
         "organization": UNBEKANNT,
@@ -125,6 +134,13 @@ POST_VARIANTEN: list[dict[str, str]] = [
         "name": "Neu",
         "debtor_iban": "DE89370400440532013000",
         "debtor_bic": "COBADEFFXXX",
+        "reference": "SG-2020-9999",
+        "paid_on": "9999-12-31",
+        "returned_on": "0001-01-01",
+        "code": "AC04",
+        "menge": "1e10",
+        "betrag": "999999999,99",
+        "anmerkung": "x" * 600,
     },
 ]
 
@@ -209,10 +225,26 @@ def _bestand(tenant: SessionTenant) -> dict[str, str]:
     fraktionssitzung = SessionFraktionssitzung.objects.create(
         tenant=tenant, fraktion=fraktion, datum=heute, beginn=time(18), ende=time(20)
     )
+    angabe = SessionEntschaedigungsangabe.objects.create(
+        tenant=tenant, person=person, art="auslage", betrag=Decimal("5.00"), beschreibung="Kopien", datum=heute
+    )
+    ueberweisung = SessionUeberweisung.objects.create(
+        tenant=tenant,
+        person=person,
+        jahr=heute.year,
+        nummer=1,
+        position=1,
+        art="sitzungsgeld",
+        zahlungsempfaenger="person",
+        betrag=35,
+        anzahl=1,
+    )
     return {
         "allowance_id": str(position.pk),
         "rule_id": str(regel.pk),
         "faction_meeting_id": str(fraktionssitzung.pk),
+        "claim_id": str(angabe.pk),
+        "transfer_id": str(ueberweisung.pk),
         "rate_id": str(SessionAllowanceRate.objects.get(organization=rat).pk),
         "person_id": str(person.pk),
         "monthly_rate_id": str(pauschale.pk),

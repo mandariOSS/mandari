@@ -37,9 +37,36 @@ from ..models import (
     SessionPerson,
 )
 from ..permissions import SessionViewMixin
+from ..rechte.katalog import SITZUNGSGELD_POSTEN
 from ..services import allowance_service, entschaedigung_service
 
 RECHT = "manage_allowances"
+
+
+class AbrechnungsseiteMixin(SessionViewMixin):
+    """
+    Lesende Seite der Sitzungsgelder (Issue #775): offen mit jedem Einzelrecht an den Positionen; die Vorlage zeigt
+    jede Handlung nur mit ihrem Recht. Mit den Sätzen allein sieht niemand Namen und Beträge (``darf_posten``).
+    """
+
+    permission_required = list(SITZUNGSGELD_POSTEN)
+    permission_require_all = False
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        context: dict[str, Any] = super().get_context_data(**kwargs)
+        context.update(
+            darf_posten=self.darf_posten(),
+            darf_erfassen=self.has_permission("sitzungsgeld.erfassen"),
+            darf_pruefen=self.has_permission("sitzungsgeld.pruefen"),
+            darf_anordnen=self.has_permission("sitzungsgeld.anordnen"),
+            darf_exportieren=self.has_permission("sitzungsgeld.exportieren"),
+            darf_saetze=self.has_permission("sitzungsgeld.saetze_verwalten"),
+        )
+        return context
+
+    def darf_posten(self) -> bool:
+        return any(self.has_permission(recht) for recht in SITZUNGSGELD_POSTEN)
+
 
 #: Gremiumsarten, für die es Fraktionssitzungen gibt
 FRAKTIONSARTEN = ("faction", SessionOrganization.TYPE_GROUP)
@@ -148,7 +175,7 @@ def regel_inhalt(regel: Any) -> dict[str, Any]:
 class RegelSpeichernView(SessionViewMixin, View):
     """Regel nach Hauptsatzung und Landesrecht anlegen."""
 
-    permission_required = RECHT
+    permission_required = "sitzungsgeld.saetze_verwalten"
     http_method_names = ["post"]
 
     def post(self, request: HttpRequest, tenant_slug: str) -> HttpResponse:
@@ -174,7 +201,7 @@ class RegelSpeichernView(SessionViewMixin, View):
 class RegelBeendenView(SessionViewMixin, View):
     """Regel zu einem Tag beenden („gültig bis“), etwa wenn die Satzung neue Beträge festlegt."""
 
-    permission_required = RECHT
+    permission_required = "sitzungsgeld.saetze_verwalten"
     http_method_names = ["post"]
 
     def post(self, request: HttpRequest, tenant_slug: str, rule_id: Any) -> HttpResponse:
@@ -199,7 +226,7 @@ class RegelBeendenView(SessionViewMixin, View):
 class RegelLoeschenView(SessionViewMixin, View):
     """Regel löschen, solange nicht nach ihr abgerechnet wurde."""
 
-    permission_required = RECHT
+    permission_required = "sitzungsgeld.saetze_verwalten"
     http_method_names = ["post"]
 
     def post(self, request: HttpRequest, tenant_slug: str, rule_id: Any) -> HttpResponse:
@@ -291,11 +318,10 @@ def fraktionen_mit_mitgliedern(tenant: Any, start: date, ende: date) -> list[Any
     return fraktionen
 
 
-class FraktionssitzungenView(SessionViewMixin, TemplateView):
+class FraktionssitzungenView(AbrechnungsseiteMixin, TemplateView):
     """Gemeldete Fraktionssitzungen im Zeitraum: melden, anerkennen, ablehnen."""
 
     template_name = "session/neu/fraktionssitzungen.html"
-    permission_required = RECHT
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         context: dict[str, Any] = super().get_context_data(**kwargs)
@@ -378,6 +404,7 @@ class _FraktionssitzungAktion(SessionViewMixin, View):
 class FraktionssitzungAnerkennenView(_FraktionssitzungAktion):
     """Gemeldete Fraktionssitzung anerkennen: Sie geht in den nächsten Abrechnungslauf."""
 
+    permission_required = "sitzungsgeld.pruefen"
     befehl = entschaedigung.FRAKTION_ANERKENNEN
     erfolg = "Fraktionssitzung anerkannt. Der nächste Abrechnungslauf berücksichtigt sie."
 
@@ -385,6 +412,7 @@ class FraktionssitzungAnerkennenView(_FraktionssitzungAktion):
 class FraktionssitzungAblehnenView(_FraktionssitzungAktion):
     """Fraktionssitzung mit Begründung ablehnen; offene Posten werden storniert."""
 
+    permission_required = "sitzungsgeld.pruefen"
     befehl = entschaedigung.FRAKTION_ABLEHNEN
     erfolg = "Fraktionssitzung abgelehnt."
 

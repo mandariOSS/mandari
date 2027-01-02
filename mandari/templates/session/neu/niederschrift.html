@@ -1,18 +1,17 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Niederschrift einer Sitzung im neuen Rahmen (Issues #31, #318, #944). Kopfband mit der Sitzung, dem Stand als Punkt mit
-Text und dem jeweils nächsten Arbeitsschritt als einziger Hauptaktion (session/neu/_niederschrift_arbeitsschritt.html).
-Darunter die Niederschrift als ruhiges Dokument: allgemeiner Teil (nichtöffentlich nur mit dem NÖ-Recht),
-Berichtigungen (session/neu/_niederschrift_berichtigungen.html) und die Tagesordnungspunkte als Liste mit Linien
+Niederschrift einer Sitzung (Issues #31, #318, #944). Kopfband mit der Sitzung, dem Stand als Punkt mit Text und dem
+jeweils nächsten Arbeitsschritt als einziger Hauptaktion (session/neu/_niederschrift_arbeitsschritt.html). Darunter
+die Niederschrift als ruhiges Dokument: allgemeiner Teil (nichtöffentlich nur mit dem NÖ-Recht), Berichtigungen
+(session/neu/_niederschrift_berichtigungen.html) und die Tagesordnungspunkte als Liste mit Linien
 (session/neu/_niederschrift_top.html); rechts Ablauf, Fassungen als PDF und Teilnehmerverzeichnis
 (session/neu/_niederschrift_seite.html). Ohne Niederschrift nur „Protokoll anlegen“. Rechte und Kontext wie
-ProtocolDetailView; die bisherige Seite bleibt session/protocols/detail.html.
+ProtocolDetailView.
 {% endcomment %}
 
 {% block page_title %}Niederschrift: {{ meeting.name }}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
-{# Weg zurück zur Sitzung (wie die bisherige Seite) #}
+{# Weg zurück zur Sitzung #}
 {% block brotkrumen_aktuell %}{% include "session/rahmen/_krume_sitzung.html" %}<c-rahmen.brotkrume>Niederschrift</c-rahmen.brotkrume>{% endblock %}
 
 {% block session_header %}
@@ -22,7 +21,7 @@ ProtocolDetailView; die bisherige Seite bleibt session/protocols/detail.html.
         <p class="mb-1 text-sm text-gray-600 dark:text-gray-400 wrap-break-word">{{ meeting.name }}, {{ meeting.organization.name }}, <span class="tabular-nums">{{ meeting.start|date:"d.m.Y" }}</span></p>
     </c-slot>
     {% if protocol %}
-    {% if can_edit and protocol.status == 'draft' or can_edit and protocol.status == 'review' or can_approve and protocol.status == 'approved' or can_approve and protocol.status == 'published' %}
+    {% if can_edit and protocol.status == 'draft' or can_edit and protocol.status == 'review' or can_publish and protocol.status == 'approved' or can_publish and protocol.status == 'published' %}
     <c-slot name="aktionen">
         {% if can_edit and protocol.status == 'draft' or can_edit and protocol.status == 'review' %}
         <c-ui.button variant="secondary" size="sm" icon="pencil" href="{% url 'session:meeting_protocol_edit' tenant_slug=tenant_slug meeting_id=meeting.id %}">Bearbeiten</c-ui.button>
@@ -30,10 +29,10 @@ ProtocolDetailView; die bisherige Seite bleibt session/protocols/detail.html.
         {% if can_edit and protocol.status == 'draft' %}
         {% include "session/protocols/_schritt.html" with schritt="submit" icon="send" text="Zur Prüfung geben" %}
         {% endif %}
-        {% if can_approve and protocol.status == 'approved' %}
+        {% if can_publish and protocol.status == 'approved' %}
         {% include "session/protocols/_schritt.html" with schritt="publish" icon="globe" text="Ö-Fassung veröffentlichen" %}
         {% endif %}
-        {% if can_approve and protocol.status == 'published' %}
+        {% if can_publish and protocol.status == 'published' %}
         {% include "session/protocols/_schritt.html" with schritt="unpublish" icon="eye-off" text="Veröffentlichung zurücknehmen" variant="secondary" %}
         {% endif %}
     </c-slot>
@@ -57,8 +56,8 @@ ProtocolDetailView; die bisherige Seite bleibt session/protocols/detail.html.
 {% if not protocol %}
 <c-rahmen.satz data-testid="niederschrift-leer">Für diese Sitzung existiert noch kein Protokoll.</c-rahmen.satz>
 {% else %}
-<div class="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_22rem] min-[1600px]:grid-cols-[minmax(0,1fr)_26rem]">
-    <div class="min-w-0 space-y-10">
+<div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] min-[1600px]:grid-cols-[minmax(0,1fr)_26rem]">
+    <div class="min-w-0 space-y-4">
         <c-rahmen.abschnitt titel="Allgemeiner Teil" titel_id="allgemein-titel" data-testid="niederschrift-allgemein">
             {% if protocol.content %}
             <div class="mt-2 max-w-[75ch] text-[0.9375rem] leading-normal text-gray-800 dark:text-gray-200 whitespace-pre-line wrap-break-word">{{ protocol.content }}</div>

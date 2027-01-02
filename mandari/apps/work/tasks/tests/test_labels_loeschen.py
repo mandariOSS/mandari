@@ -99,7 +99,7 @@ def test_panel_bietet_loeschen_nur_der_label_verwaltung(
 
     # Die Erstellerin darf die Aufgabe bearbeiten, verwaltet aber keine Labels
     html = client_for(mitglied.user).get(url).content.decode()
-    assert "Verfügbare Labels" in html
+    assert "Labels der Organisation" in html
     assert loeschen not in html
     assert "Neues Label" not in html
 

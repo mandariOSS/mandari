@@ -20,7 +20,6 @@ from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import aufgaben, ausfuehren, formulare
 from apps.work.e2e import dienste as e2e_dienste
 from apps.work.files import attachment_response
-from apps.work.rahmen import fragment_neu
 from hub.commands import Ergebnis
 
 from .. import anfrage, selectors, services
@@ -31,7 +30,7 @@ logger = logging.getLogger(__name__)
 
 
 def panel_context(task, organization, membership) -> dict:
-    """Gemeinsamer Template-Kontext für ``work/tasks/_panel.html``."""
+    """Gemeinsamer Template-Kontext für ``work/tasks/neu/_panel.html``."""
     can_edit = services.can_edit_task(task, membership)
     context = {
         "task": task,
@@ -55,21 +54,14 @@ def panel_context(task, organization, membership) -> dict:
     return context
 
 
-# Panel im neuen Erscheinungsbild (Issue #951): Das neue Board fordert seine Fragmente mit dem Kopf
-# ``X-Work-Gestaltung: neu`` an (apps.work.rahmen.fragment_neu); ohne Kopf bleibt die bisherige Fassung.
+#: Vorlagen des Panels und seiner einzeln nachgeladenen Teile
 PANEL_VORLAGEN = {
-    "panel": ("work/tasks/_panel.html", "work/tasks/neu/_panel.html"),
-    "checkliste": ("work/tasks/_panel_checklist.html", "work/tasks/neu/_panel_checkliste.html"),
-    "anhaenge": ("work/tasks/_panel_attachments.html", "work/tasks/neu/_panel_anhaenge.html"),
-    "labels": ("work/tasks/_panel_labels.html", "work/tasks/neu/_panel_labels.html"),
-    "aktivitaet": ("work/tasks/_panel_activity.html", "work/tasks/neu/_panel_aktivitaet.html"),
+    "panel": "work/tasks/neu/_panel.html",
+    "checkliste": "work/tasks/neu/_panel_checkliste.html",
+    "anhaenge": "work/tasks/neu/_panel_anhaenge.html",
+    "labels": "work/tasks/neu/_panel_labels.html",
+    "aktivitaet": "work/tasks/neu/_panel_aktivitaet.html",
 }
-
-
-def panel_vorlage(request, teil: str) -> str:
-    """Vorlage eines Panel-Teils in der Fassung, die das anfragende Board zeigt."""
-    bisher, neu = PANEL_VORLAGEN[teil]
-    return neu if fragment_neu(request) else bisher
 
 
 def oob_activity(html: str) -> str:
@@ -80,11 +72,8 @@ def oob_activity(html: str) -> str:
 class TaskPanelView(WorkViewMixin, TemplateView):
     """Panel view for a task (HTMX fragment). Inline-editable when can_edit."""
 
-    template_name = "work/tasks/_panel.html"
+    template_name = PANEL_VORLAGEN["panel"]
     permission_required = "tasks.view"
-
-    def get_template_names(self):
-        return [panel_vorlage(self.request, "panel")]
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -134,13 +123,11 @@ class TaskPanelActionView(WorkViewMixin, View):
             context["form"] = form
         # Automatisches Speichern abgelehnt: Das neu gezeichnete Panel zeigt „Nicht gespeichert“ (#854)
         context["autosave_abgelehnt"] = autosave_abgelehnt
-        return self._render(panel_vorlage(self.request, "panel"), context)
+        return self._render(PANEL_VORLAGEN["panel"], context)
 
     def _render_oob_card(self, task):
         task = selectors.reload_for_card(task)
-        # Das Board im neuen Erscheinungsbild fordert seine Karten an (hx-headers, Issue #951)
-        vorlage = "work/tasks/neu/_karte_oob.html" if fragment_neu(self.request) else "work/tasks/_card_oob.html"
-        return self._render(vorlage, {"task": task, "organization": self.organization})
+        return self._render("work/tasks/neu/_karte_oob.html", {"task": task, "organization": self.organization})
 
     def _render_oob_counts(self):
         return self._render("work/tasks/_column_counts_oob.html", selectors.column_counts(self.organization))
@@ -153,7 +140,7 @@ class TaskPanelActionView(WorkViewMixin, View):
             "can_edit": True,
             "organization": self.organization,
         }
-        return self._render(panel_vorlage(self.request, "checkliste"), context)
+        return self._render(PANEL_VORLAGEN["checkliste"], context)
 
     def _render_attachments(self, task):
         context = {
@@ -162,7 +149,7 @@ class TaskPanelActionView(WorkViewMixin, View):
             "can_edit": True,
             "organization": self.organization,
         }
-        return self._render(panel_vorlage(self.request, "anhaenge"), context)
+        return self._render(PANEL_VORLAGEN["anhaenge"], context)
 
     def _render_labels(self, task):
         context = {
@@ -173,11 +160,11 @@ class TaskPanelActionView(WorkViewMixin, View):
             "can_manage_labels": self.membership.has_permission("tasks.manage"),
             "organization": self.organization,
         }
-        return self._render(panel_vorlage(self.request, "labels"), context)
+        return self._render(PANEL_VORLAGEN["labels"], context)
 
     def _render_activity(self, task):
         context = {"task": task, "activities": selectors.task_activities(task), "organization": self.organization}
-        return self._render(panel_vorlage(self.request, "aktivitaet"), context)
+        return self._render(PANEL_VORLAGEN["aktivitaet"], context)
 
     def _make_response(self, html, toast_message, toast_type="success"):
         response = HttpResponse(html)

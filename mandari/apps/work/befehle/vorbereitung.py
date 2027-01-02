@@ -10,7 +10,9 @@ gelten nur aus den Körperschaften der Organisation, Anlagen und Anmerkungen nur
 
 - **Vorbereitung der Sitzung:** ``work.meeting_preparation.update_notes``, ``.complete`` und ``.reopen``. Die
   Vorbereitung entsteht mit dem ersten Befehl, der etwas zur Sitzung speichert, nie beim Ansehen der Seite.
-- **Je TOP:** ``work.agenda_item_position.save`` (Position der Organisation), ``work.agenda_private_note.save`` (nur
+- **Je TOP:** ``work.agenda_item_position.save`` (Position der Organisation, wer redet), dazu ``.adopt_previous`` und
+  ``.dismiss_previous`` (vorgeschlagene Position aus der letzten Beratung) und ``.acknowledge_outcome`` (Hinweis auf ein
+  abweichendes Ergebnis, Issue #1839), ``work.agenda_private_note.save`` (nur
   für die Person), ``work.agenda_speech_note.save``, ``.delete`` und ``.create_document`` (Redebeitrag, als Dokument
   im Dokumenteditor, Issue #1861), ``work.agenda_item_note.create``
   und ``.delete`` (Diskussion; ein TOP mit Vorlage schreibt einen Kommentar zur Vorlage),
@@ -37,6 +39,7 @@ from django.http import Http404
 from apps.common.params import uuid_param
 from hub.commands import CommandError, HandlerResult
 
+from ..durchlauf import ergebnis, position
 from ..meetings import selectors, services
 from ..meetings.serializers import TRUE_VALUES
 from ..meetings.services import PreparationError
@@ -47,6 +50,9 @@ NOTIZEN_SPEICHERN: Final = "work.meeting_preparation.update_notes"
 ABSCHLIESSEN: Final = "work.meeting_preparation.complete"
 WIEDER_OEFFNEN: Final = "work.meeting_preparation.reopen"
 POSITION_SPEICHERN: Final = "work.agenda_item_position.save"
+POSITION_UEBERNEHMEN: Final = "work.agenda_item_position.adopt_previous"
+POSITION_VERWERFEN: Final = "work.agenda_item_position.dismiss_previous"
+ERGEBNIS_BESTAETIGEN: Final = "work.agenda_item_position.acknowledge_outcome"
 NOTIZ_SPEICHERN: Final = "work.agenda_private_note.save"
 REDEBEITRAG_SPEICHERN: Final = "work.agenda_speech_note.save"
 REDEBEITRAG_LOESCHEN: Final = "work.agenda_speech_note.delete"
@@ -92,7 +98,7 @@ DOKUMENT: Final = "Dokument"
 AUFGABE: Final = "Aufgabe"
 
 #: Felder, die die Befehle zum Speichern nur ändern, wenn der Inhalt sie nennt
-POSITIONSFELDER: Final = ("position", "position_text", "is_final", "reasoning", "outcome")
+POSITIONSFELDER: Final = ("position", "position_text", "is_final", "reasoning", "outcome", "speaker")
 REDEFELDER: Final = ("title", "content", "estimated_duration", "is_shared", "linked_document")
 
 
@@ -146,7 +152,14 @@ def inhalt_position(top: Any, angaben: Mapping[str, Any]) -> dict[str, Any]:
         inhalt["reasoning"] = _text(angaben.get("reasoning"))
     if "outcome" in angaben:
         inhalt["outcome"] = angaben["outcome"]
+    if "speaker" in angaben:
+        inhalt["speaker"] = _text(angaben["speaker"]) or None
     return inhalt
+
+
+def inhalt_top(top: Any) -> dict[str, Any]:
+    """Inhalt der Entscheidungen zu Vorschlag und Ergebnis: nur der TOP."""
+    return {"agenda_item": str(top)}
 
 
 def inhalt_notiz(top: Any, angaben: Mapping[str, Any]) -> dict[str, Any]:
@@ -350,6 +363,33 @@ def position_speichern(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(selectors.get_position(kontext.organization, top))
 
 
+@befehl(POSITION_UEBERNEHMEN, recht=VORBEREITEN)
+def position_uebernehmen(kontext: Kontext) -> HandlerResult:
+    """Vorgeschlagene Position aus der letzten Beratung eintragen, mit Begründung und Redenotizen."""
+    top = _top(kontext)
+    with _dienstfehler():
+        position.uebernehmen(kontext.organization, top.meeting, top, kontext.membership)
+    return kontext.quittung(selectors.get_position(kontext.organization, top))
+
+
+@befehl(POSITION_VERWERFEN, recht=VORBEREITEN)
+def position_verwerfen(kontext: Kontext) -> HandlerResult:
+    """Vorgeschlagene Position ablehnen; die Position des TOPs bleibt offen."""
+    top = _top(kontext)
+    with _dienstfehler():
+        position.verwerfen(kontext.organization, top)
+    return kontext.quittung(selectors.get_position(kontext.organization, top))
+
+
+@befehl(ERGEBNIS_BESTAETIGEN, recht=VORBEREITEN)
+def ergebnis_bestaetigen(kontext: Kontext) -> HandlerResult:
+    """Hinweis auf ein Ergebnis, das von der eigenen Position abweicht, zur Kenntnis nehmen."""
+    top = _top(kontext)
+    with _dienstfehler():
+        ergebnis.zur_kenntnis(kontext.organization, top)
+    return kontext.quittung(selectors.get_position(kontext.organization, top))
+
+
 @befehl(NOTIZ_SPEICHERN, recht=VORBEREITEN)
 def notiz_speichern(kontext: Kontext) -> HandlerResult:
     """Private Notiz der Person zu einem TOP speichern."""
@@ -452,6 +492,7 @@ def verschluesselt_schreiben(kontext: Kontext) -> HandlerResult:
             e2e_dienste.json_aus(kontext.inhalt["ciphertext"], e2e_dienste.MAX_KOMMENTAR)
         )
     kennung = uuid.UUID(str(kontext.inhalt["comment"]))
+    # mandant: Die Kennung vergibt der Browser; sie muss in beiden Tabellen neu sein
     if AgendaItemNote.objects.filter(pk=kennung).exists() or PaperComment.objects.filter(pk=kennung).exists():
         raise CommandError.of(409, "schon-vorhanden", BEITRAG_VORHANDEN)
     angaben = {"content": "", "visibility": "organization", "is_decision": kontext.inhalt.get("is_decision", False)}

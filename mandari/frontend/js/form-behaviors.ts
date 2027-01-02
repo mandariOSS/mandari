@@ -5,21 +5,21 @@
  * in Fragmenten, die HTMX nachlädt, und brauchen weder `unsafe-inline` noch `unsafe-eval`.
  *
  * - `data-slug-target="<id>"` am Namensfeld: füllt das Feld `<id>` mit einem URL-Kürzel,
- *   solange dort niemand selbst getippt hat (`templates/work/motions/settings/type_form.html`).
+ *   solange dort niemand selbst getippt hat (`templates/work/motions/settings/neu/typ.html`).
  * - `data-filter-options="<Selektor>"` und `data-filter-attr="org"` an einer Auswahl: blendet
  *   im Ziel-Select alle Optionen aus, deren `data-org` den gewählten Wert nicht enthält – mehrere
  *   Werte durch Leerzeichen getrennt, z. B. alle Gremien einer gemeinsamen Sitzung
- *   (`templates/session/papers/consultation_section.html`).
+ *   (`templates/session/neu/_beratungsfolge.html`).
  * - `[data-textblock-picker]` mit `.tb-select` und `.tb-insert`: fügt einen Textbaustein in die
  *   Ziel-Textarea (`data-tb-target`) bzw. die zuletzt fokussierte Textarea ein, Platzhalter
- *   `{datum}`, `{gremium}`, `{sitzung}`, `{vorlage}` (`templates/session/partials/textblock_picker.html`).
+ *   `{datum}`, `{gremium}`, `{sitzung}`, `{vorlage}` (`templates/session/neu/_formular_textbaustein.html`).
  * - `data-browser-info="<Selektor>"` an einem Formular: schreibt Browser- und Umgebungsangaben für
  *   die Fehlersuche in das Feld `<Selektor>` und zeigt sie in `[data-browser-info-preview]`
  *   (`templates/feedback/report.html`).
  * - `data-public-default="<Selektor>"` an einer Gremienauswahl: setzt das Kontrollkästchen `<Selektor>` auf die
  *   Öffentlichkeit der gewählten Option (`data-public="1|0"`) und sperrt es bei `data-public-locked`, z. B. für
  *   den stets nichtöffentlichen Hauptausschuss; mit `data-date-public-default="<Selektor>"` zusätzlich
- *   „Termin veröffentlichen“ nach `data-date-public` (`templates/session/meetings/form.html`, Issue #757).
+ *   „Termin veröffentlichen“ nach `data-date-public` (`templates/session/neu/sitzung_formular.html`, Issue #757).
  * - `data-aussen-schliessen` an einem `<details>`: schließt die Ausklappliste bei einem Klick daneben, also auch beim
  *   Öffnen der nächsten (`templates/cotton/suche/facette.html`, Issue #1018).
  */

@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.application_progress.delete:v1",
+  "title": "Zwischenstand zurücknehmen",
+  "description": "Eine Meldung zum Bearbeitungsstand wird gelöscht, etwa wenn sie versehentlich Internes nennt. War sie die geltende, gilt wieder die davor. Steuern darf, wer das Recht „Anträge bearbeiten“ hat oder dem federführenden Amt zugeordnet ist; Vertretungen im Umfang „Arbeitsvorrat“ zählen mit. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "progress"
+  ],
+  "properties": {
+    "progress": {
+      "title": "Zwischenstand",
+      "description": "Kennung der Meldung (aus der Quittung von session.application_progress.report).",
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "examples": [
+    {
+      "progress": "3d4e5f6a-7b8c-4d9e-8f1a-2b3c4d5e6f7a"
+    }
+  ]
+}

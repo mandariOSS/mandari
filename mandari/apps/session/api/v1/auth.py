@@ -75,6 +75,7 @@ SCOPES: dict[str, tuple[str, ...]] = {
     "applications": (catalog.SESSION_LESEN,),
     "submit_application": (),
     "application_feedback": (),
+    "application_answer": (catalog.SESSION_LESEN,),
 }
 _READ_RIGHTS: frozenset[str] = frozenset(user_right for user_right, _token_flag in READ_RIGHTS.values())
 #: Rechte, die ein Access-Token im Namen einer Person je Scope höchstens nutzt. Nichtöffentliches

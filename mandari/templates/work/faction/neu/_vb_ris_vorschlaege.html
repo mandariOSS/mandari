@@ -1,0 +1,37 @@
+{% comment %}
+Vorlagen, die Work aus dem Ratsinformationssystem vorschlägt (Issue #1826): nach Beratung gruppiert, einzeln oder alle
+ankreuzen, gesammelt aufnehmen oder ablehnen (accept_proposals, reject_proposals; Recht agenda.approve, serverseitig
+geprüft). Bei mehr als acht Vorlagen sind die Beratungen zugeklappt, damit die Tagesordnung in Sicht bleibt. Kontext:
+ris_proposals (ris_vorschlaege.Vorschlagsliste: gruppen, zahl), meeting, org_slug. Nichtöffentliche mit Sichtschutz.
+{% endcomment %}
+<section class="fs-vorschlaege" aria-labelledby="vsr-h" data-testid="fs-vorschlaege-ris">
+    <form method="post" action="{% url 'work:faction_action' org_slug=org_slug meeting_id=meeting.id %}" x-data="fsRisVorschlaege">
+        {% csrf_token %}
+        <h3 id="vsr-h">Aus dem Ratsinformationssystem <span class="fs-meta">{% if ris_proposals.zahl == 1 %}eine Vorlage vorgeschlagen{% else %}{{ ris_proposals.zahl }} Vorlagen vorgeschlagen{% endif %}</span></h3>
+        <div class="vs-leiste">
+            <label><input type="checkbox" :checked="alleGewaehlt" x-effect="teilweiseZeigen($el)" @change="alleUmschalten($event.target.checked)"><span x-text="auswahlText" aria-live="polite">Alle auswählen</span></label>
+            <button type="submit" name="action" value="accept_proposals" class="wf-knopf wf-klein" :disabled="gewaehlt.length === 0">Aufnehmen</button>
+            <button type="submit" name="action" value="reject_proposals" class="wf-knopf wf-klein wf-leise" :disabled="gewaehlt.length === 0">Ablehnen</button>
+        </div>
+        {% for gruppe in ris_proposals.gruppen %}
+        <details class="vs-gruppe"{% if ris_proposals.zahl <= 8 %} open{% endif %}>
+            <summary><b>{{ gruppe.gremium|default:"Ohne Beratungstermin" }}</b>{% if gruppe.beginn %}, {{ gruppe.beginn|date:"D d.m.Y" }}{% elif gruppe.gremium %}, Termin noch offen{% endif %} <span class="fs-meta">{% if gruppe.zeilen|length == 1 %}eine Vorlage{% else %}{{ gruppe.zeilen|length }} Vorlagen{% endif %}</span></summary>
+            <ul>
+                {% for zeile in gruppe.zeilen %}
+                <li>
+                    <label for="vsr-{{ zeile.item.id }}">
+                        <input type="checkbox" id="vsr-{{ zeile.item.id }}" name="item_ids" value="{{ zeile.item.id }}" x-model="gewaehlt">
+                        <span class="vs-was">
+                            <b>{% if zeile.item.visibility == 'internal' %}{% include "work/faction/sitzung/_noe_text.html" with text=zeile.item.title noe=True %} <span class="fs-meta">(nichtöffentlich)</span>{% else %}{{ zeile.item.title }}{% endif %}</b>
+                            <small>{% if zeile.punkt and zeile.punkt.number %}TOP {{ zeile.punkt.number }}{% if zeile.vorlagen %}, {% endif %}{% endif %}{% for vorlage in zeile.vorlagen %}{{ vorlage.paper_type|default:"Vorlage" }}{% if vorlage.reference %} {{ vorlage.reference }}{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}</small>
+                            {% with grund=zeile.item.get_description_decrypted %}{% if grund %}<small>{% if zeile.item.visibility == 'internal' %}{% include "work/faction/sitzung/_noe_text.html" with text=grund noe=True %}{% else %}{{ grund }}{% endif %}</small>{% endif %}{% endwith %}
+                        </span>
+                    </label>
+                    {% with vorlage=zeile.vorlagen.0 %}{% if vorlage %}<a class="wf-textlink" href="{% url 'work:ris_paper_detail' org_slug=org_slug paper_id=vorlage.pk %}">Ansehen<span class="sr-only">: {{ vorlage.reference|default:"Vorlage" }}</span></a>{% endif %}{% endwith %}
+                </li>
+                {% endfor %}
+            </ul>
+        </details>
+        {% endfor %}
+    </form>
+</section>

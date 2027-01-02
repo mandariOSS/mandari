@@ -21,12 +21,28 @@ Zeitpläne des Bürgerportals (``apps.events.schedule``, Issue #515).
   (Issue #940): bis zu ``TEXT_NEUERKENNUNG_PRUEFEN`` erledigte Texte auf erkennbare Fehler prüfen (Zeichensalat,
   falsche Kodierung, fast leer) und ihre Neuerkennung anfordern, solange weniger als ``TEXT_NEUERKENNUNG_OFFEN``
   ausstehen (``hub.ris.neuerkennung``). Die Neuerkennung plant ``texterkennung_einplanen`` nach den wartenden ein.
-- ``sitemap_aufteilen``: alle 30 Minuten die Aufteilung der Sitemaps vorberechnen (Issue #1259), je gelistete Kommune
-  und Art, fehlende zuerst, sonst die älter als drei Stunden (``services.sitemaps.aufteilungen_erneuern``). Der
-  Sitemap-Index liest nur diese Werte und antwortet so auch ohne Cache schnell.
+- ``sitemap_aufteilen``: alle 30 Minuten Aufteilung und Einträge der Sitemaps vorberechnen (Issues #1259, #1934), je
+  gelistete Kommune und Art, fehlende zuerst, sonst die älter als 24 Stunden
+  (``services.sitemaps.aufteilungen_erneuern``). Sitemap-Index und nummerierte Dateien lesen nur diese Werte und
+  antworten so auch ohne Cache schnell.
 - ``oeffentliche_zahlen_fortschreiben``: alle zehn Minuten die Zahlen je Kommune für ``/api/stats/`` und
   ``/api/stats/bodies/`` zählen und ablegen (Issue #1478, ``services.portal_stats.api_stand``). Die Abrufe lesen nur
   diesen Stand; ohne Stand zählt der erste Abruf einmal selbst.
+- ``snapshots_pflegen``: stündlich abgelaufene Snapshot-Dateien der offenen Schnittstelle entfernen und liegen
+  gebliebene Anforderungen wieder einreihen (Issue #2007, ``hub.api.snapshot_ablage``). Gebaut wird nur auf Abruf, vom
+  Befehl ``oparl_snapshots_bauen`` in einem eigenen Prozess.
+- ``vorgang_abos_versenden``: täglich um 07:15 Uhr die E-Mails bei Neuem zu einem Vorgang (Issue #2025,
+  ``services.vorgang_abo``), nur mit ``INSIGHT_VORGANG_MAILS_ENABLED``; unbestätigte Anmeldungen löscht er immer.
+- ``stadtteile_zuordnen``: stündlich die Vorgänge der letzten 24 Monate den Stadtteilen zuordnen (Issue #2030,
+  ``services.stadtteilseiten``), je gelistete Kommune mit Flächen. Seiten, Feeds und Einstiege lesen diesen Stand.
+- ``themen_zuordnen``: stündlich dieselben Vorgänge den Themen zuordnen (Issue #2032, ``services.themenseiten``), je
+  gelistete Kommune.
+- ``fragestunden_zaehlen``: alle sechs Stunden zählen, in welchen Gremien die Einwohnerfragestunde üblich ist (Issue
+  #2034, ``services.mitreden``), je gelistete Kommune.
+- ``anfragen_zaehlen``: alle sechs Stunden Eingänge, Antworten und Dauer der Anfragen aus den Ratsdaten ableiten (Issue
+  #1769, ``services.anfragenzahlen``), je gelistete Kommune.
+- ``portal_domains_pruefen``: alle fünf Minuten die eigenen Domains der Kommunenportale prüfen, die noch nicht erreichbar
+  oder gestört sind, die übrigen einmal am Tag (Epic #2040, ``services.portaldomain_pruefung``).
 """
 
 from __future__ import annotations
@@ -36,10 +52,12 @@ from django.tasks import task
 
 from apps.events.schedule import Catchup, cron, every
 
+from .services import anfragenzahlen, mitreden, stadtteilseiten, themenseiten, vorgang_abo
 from .services.georef_runner import run_auto_georef_pass
 from .services.kommunenverzeichnis_import import aus_koerperschaften
 from .services.page_feedback import purge_expired
 from .services.portal_stats import api_stand
+from .services.portaldomain_pruefung import faellige_pruefen
 from .services.sitemaps import aufteilungen_erneuern
 
 
@@ -57,11 +75,54 @@ def rueckmeldungen_aufraeumen() -> int:
     return purge_expired()
 
 
+@cron("15 7 * * *")
+@task
+def vorgang_abos_versenden() -> int:
+    """E-Mails bei Neuem zu einem Vorgang, je Adresse höchstens eine am Tag; Rückgabe: Zahl der Mails."""
+    vorgang_abo.aufraeumen()
+    return vorgang_abo.versenden()
+
+
 @every(hours=1)
 @task
 def kommunenverzeichnis_abgleichen() -> int:
     """Gelistete Kommunen ohne Verzeichniseintrag übernehmen (idempotent); Rückgabe: Zahl der neuen Einträge."""
     return aus_koerperschaften().neu
+
+
+@every(hours=1)
+@task
+def stadtteile_zuordnen() -> int:
+    """Vorgänge je Stadtteil neu zuordnen (Issue #2030); Rückgabe: Zahl der Kommunen mit Stadtteilen."""
+    return stadtteilseiten.vorberechnen()
+
+
+@every(hours=1)
+@task
+def themen_zuordnen() -> int:
+    """Vorgänge je Thema neu zuordnen (Issue #2032); Rückgabe: Zahl der Kommunen."""
+    return themenseiten.vorberechnen()
+
+
+@every(hours=6)
+@task
+def fragestunden_zaehlen() -> int:
+    """Gremien mit üblicher Einwohnerfragestunde neu zählen (Issue #2034); Rückgabe: Zahl der Kommunen."""
+    return mitreden.vorberechnen()
+
+
+@every(hours=6)
+@task
+def anfragen_zaehlen() -> int:
+    """Zahlen zu Anfragen neu ableiten (Issue #1769); Rückgabe: Zahl der Kommunen."""
+    return anfragenzahlen.vorberechnen()
+
+
+@every(minutes=5)
+@task
+def portal_domains_pruefen() -> int:
+    """DNS, Zertifikat und Erreichbarkeit eigener Domains prüfen (Epic #2040); Rückgabe: Zahl der geprüften."""
+    return faellige_pruefen()
 
 
 @every(minutes=30)
@@ -80,6 +141,15 @@ def oeffentliche_zahlen_fortschreiben() -> int:
     Lässt sich der Stand nicht ablegen, scheitert der Lauf (sichtbar in den Aufträgen), statt Erfolg zu melden.
     """
     return len(api_stand(refresh=True)["je_kommune"]["papers"])
+
+
+@every(hours=1)
+@task
+def snapshots_pflegen() -> int:
+    """Abgelaufene Snapshot-Dateien entfernen, offene Anforderungen einreihen; Rückgabe: Zahl der entfernten."""
+    from hub.api import snapshot_ablage
+
+    return snapshot_ablage.pflegen()
 
 
 @task

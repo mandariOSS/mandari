@@ -194,13 +194,13 @@ check("NÖ-Vorlage ohne NÖ-Recht unsichtbar", "GEHEIME-VORLAGE-XYZ" not in html
 import re  # noqa: E402
 
 check(
-    "Badge mit Anzahl in der Navigation",
-    "Zu prüfen" in html and re.search(r"rounded-full[^>]*\">\s*1\s*</span>", html) is not None,
+    "Zahl der zu prüfenden Vorlagen am Reiter",
+    re.search(r"Zu prüfen\s*(<[^>]*>|,|\s)*1\s*(<[^>]*>|\s)*offen", html) is not None,
 )
 
 resp = approver.get(f"{base}/dashboard/")
 html = resp.content.decode("utf-8")
-check("Dashboard: Arbeitsvorrat-Karte", "Meine zu prüfenden Vorlagen" in html and "V/2026/0100" in html)
+check("Dashboard: Arbeitsvorrat-Karte", "1 Vorlage zur Prüfung" in html and "V/2026/0100" in html)
 
 resp = viewer.get(f"{base}/papers/review/")
 check("Arbeitsvorrat ohne approve_papers -> 403", resp.status_code == 403, f"got {resp.status_code}")

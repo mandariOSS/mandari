@@ -53,7 +53,7 @@ class PersonListView(FilterInAdresseMixin, ActiveBodyRequiredMixin, BegrenzteSei
             "person_list",
             title="Personen & Ratsmitglieder",
             description=(
-                f"Ratsmitglieder und Beteiligte der Kommunalpolitik in {body.get_display_name()}: Wer sitzt in "
+                f"Ratsmitglieder und Beteiligte der Kommunalpolitik {body.ortsangabe}: Wer sitzt in "
                 "welchem Gremium und trifft Entscheidungen?"
                 if body
                 else "Ratsmitglieder und Beteiligte der Kommunalpolitik: Wer sitzt in welchem Gremium und trifft "

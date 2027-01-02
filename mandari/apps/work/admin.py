@@ -468,7 +468,7 @@ class SupportTicketMessageInline(ReadOnlyAdminMixin, StackedInline):
             msg_class,
             author,
             internal_badge,
-            obj.created_at.strftime("%d.%m.%Y %H:%M"),
+            timezone.localtime(obj.created_at).strftime("%d.%m.%Y %H:%M"),
             content,
         )
 

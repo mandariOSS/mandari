@@ -1,10 +1,9 @@
 {% extends "accounts/base_auth.html" %}
 {% load befehle %}
 {% comment %}
-Einladung annehmen im neuen Erscheinungsbild (Issue #951): öffentliche Seite außerhalb des Rahmens im Layout der
+Einladung annehmen (Issue #951): öffentliche Seite außerhalb des Rahmens im Layout der
 Anmeldung (accounts/base_auth.html). Wer einlädt, die Nachricht, die Rollen und das angemeldete Konto, dann
-„Einladung annehmen“ (POST auf dieselbe Adresse) oder Abbrechen zur Anmeldung – wie bisher
-(work/organization/accept_invitation.html). Kontext: AcceptInvitationView.
+„Einladung annehmen“ (POST auf dieselbe Adresse) oder Abbrechen zur Anmeldung – wie bisher. Kontext: AcceptInvitationView.
 {% endcomment %}
 
 {% block title %}Einladung annehmen{% endblock %}

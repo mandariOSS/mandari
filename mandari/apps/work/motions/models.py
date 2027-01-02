@@ -951,19 +951,6 @@ class Motion(EncryptionMixin, models.Model):
         ("withdrawn", "Zurückgezogen"),
     ]
 
-    # Geführte Pipeline (Reihenfolge für den Status-Tracker in der Übersicht).
-    # external_review ist optional und kann übersprungen werden.
-    PIPELINE_ORDER = [
-        "draft",
-        "internal_review",
-        "external_review",
-        "approved",
-        "submitted",
-        "at_admin",
-        "on_agenda",
-        "completed",
-    ]
-
     # Zentrale Übergangsmatrix: Status -> erlaubte Folgestatus.
     # Rücksprünge (z. B. zurück zu draft) sind bewusst erlaubt.
     # Ergebnisse der Beratung (Beschlossen, Erledigt, Abgelehnt, Zurückgezogen) lassen sich zurück
@@ -1937,15 +1924,6 @@ class Motion(EncryptionMixin, models.Model):
         }
         return icons.get(self.visibility, "lock")
 
-    def get_visibility_badge_class(self) -> str:
-        """Get the CSS class for the visibility badge."""
-        classes = {
-            "private": "bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-400",
-            "shared": "bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300",
-            "organization": "bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300",
-        }
-        return classes.get(self.visibility, classes["private"])
-
     def get_type_icon(self) -> str:
         """Get the Lucide icon name for the document type."""
         # First check custom document type
@@ -2045,47 +2023,6 @@ class Motion(EncryptionMixin, models.Model):
             self.transition_to(step)
         return path
 
-    def get_pipeline_steps(self) -> list[dict]:
-        """
-        Status-Tracker für die Übersicht: Pipeline-Schritte mit Füllstand.
-
-        Jeder Schritt: {"key", "label", "reached", "current"}.
-        Bei abgelehnten/archivierten Dokumenten wird der Tracker
-        entsprechend markiert (state "rejected"/"off").
-        """
-        status_labels = dict(self.STATUS_CHOICES)
-        # „Beschlossen“ ist wie „Erledigt“ der letzte Schritt der Pipeline
-        pipeline_status = "completed" if self.status == "adopted" else self.status
-        try:
-            current_index = self.PIPELINE_ORDER.index(pipeline_status)
-        except ValueError:
-            # Nicht auf der Pipeline (rejected, withdrawn, archived, legacy review)
-            current_index = -1
-
-        steps = []
-        for index, key in enumerate(self.PIPELINE_ORDER):
-            label = status_labels[key]
-            if key == "completed" and self.status == "adopted":
-                label = status_labels["adopted"]
-            steps.append(
-                {
-                    "key": key,
-                    "label": label,
-                    "reached": current_index >= 0 and index <= current_index,
-                    "current": index == current_index,
-                }
-            )
-        return steps
-
-    @property
-    def pipeline_state(self) -> str:
-        """Zustand für den Tracker: 'on' (auf Pipeline), 'rejected' oder 'off'."""
-        if self.status == "rejected":
-            return "rejected"
-        if self.status in self.PIPELINE_ORDER or self.status == "adopted":
-            return "on"
-        return "off"
-
     @property
     def is_overdue(self) -> bool:
         """Frist überschritten und Dokument noch nicht abgeschlossen?"""
@@ -2139,26 +2076,18 @@ class Motion(EncryptionMixin, models.Model):
 
 class MotionShare(Mandantenbezug, models.Model):
     """
-    Sharing configuration for a motion.
+    Persönliche Freigabe eines Dokuments an ein Konto, auch an Gäste.
 
-    Supports granular sharing at multiple levels:
-    - User: Share with a specific user
-    - Role: Share with all members of a role
-    - Organization: Share with an entire organization
-    - Party: Share with all organizations in party hierarchy
-    - Regional: Share with all organizations in same OParl Body
+    Freigaben an andere Organisationen, Parteien und Koalitionen stehen in :class:`OrganizationShare`. Die früher
+    vorgesehenen Bereiche (Rolle, Organisation, Parteigruppe, Region) wurden nie angeboten; ``scope`` kennt nur
+    noch ``user``.
     """
 
-    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py): die Organisation des
-    #: Dokuments, nicht ``organization`` (Ziel der Freigabe, bei Freigaben an Personen, Rollen und Gruppen leer)
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
     mandanten_pfad = "motion__organization"
 
     SCOPE_CHOICES = [
         ("user", "Einzelner Benutzer"),
-        ("role", "Rolle"),
-        ("organization", "Organisation"),
-        ("party_group", "Parteigruppe"),
-        ("regional", "Regional (OParl Body)"),
     ]
 
     LEVEL_CHOICES = [
@@ -2176,7 +2105,7 @@ class MotionShare(Mandantenbezug, models.Model):
     scope = models.CharField(max_length=20, choices=SCOPE_CHOICES, verbose_name="Bereich")
     level = models.CharField(max_length=20, choices=LEVEL_CHOICES, default="view", verbose_name="Berechtigung")
 
-    # Target (only one should be set based on scope)
+    # Ziel der Freigabe
     user = models.ForeignKey(
         "accounts.User",
         on_delete=models.CASCADE,
@@ -2184,38 +2113,6 @@ class MotionShare(Mandantenbezug, models.Model):
         blank=True,
         related_name="motion_shares",
         verbose_name="Benutzer",
-    )
-    role = models.ForeignKey(
-        "tenants.Role",
-        on_delete=models.CASCADE,
-        null=True,
-        blank=True,
-        related_name="motion_shares",
-        verbose_name="Rolle",
-    )
-    organization = models.ForeignKey(
-        "tenants.Organization",
-        on_delete=models.CASCADE,
-        null=True,
-        blank=True,
-        related_name="shared_motions",
-        verbose_name="Organisation",
-    )
-    party_group = models.ForeignKey(
-        "tenants.PartyGroup",
-        on_delete=models.CASCADE,
-        null=True,
-        blank=True,
-        related_name="shared_motions",
-        verbose_name="Parteigruppe",
-    )
-    body = models.ForeignKey(
-        "insight_core.OParlBody",
-        on_delete=models.PROTECT,
-        null=True,
-        blank=True,
-        related_name="shared_motions",
-        verbose_name="OParl Body",
     )
 
     # Metadata
@@ -2244,8 +2141,7 @@ class MotionShare(Mandantenbezug, models.Model):
         ordering = ["-created_at"]
 
     def __str__(self):
-        target = self.user or self.role or self.organization or self.party_group or self.body
-        return f"{self.motion.title} → {target} ({self.level})"
+        return f"{self.motion.title} → {self.user} ({self.level})"
 
     def save(self, *args, **kwargs):
         """Dokumente in „Nichtöffentliche Vorgänge“ lassen sich nicht freigeben (Issue #873, Motion.can_share)."""
@@ -3506,6 +3402,7 @@ class MotionAdministrationEvent(models.Model):
     KIND_CHOICES = [
         ("submitted", "Eingereicht"),
         ("status", "Antragsstatus"),
+        ("processing", "Bearbeitung in der Verwaltung"),
         ("paper", "Vorlagennummer"),
         ("scheduled", "Beratung terminiert"),
         ("result", "Beratungsergebnis"),

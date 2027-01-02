@@ -1,17 +1,15 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Neues Erscheinungsbild des Sitzungsdienstes, Teil 2b: Formulare zum Anlegen und Bearbeiten (Issue #944).
+Seiten des Sitzungsdienstes, Teil 2b: Formulare zum Anlegen und Bearbeiten (Issues #944, #1773).
 
 Geprüft: Sitzung, Vorlage, Gremium und Person anlegen und bearbeiten, TOP bearbeiten und die Teilantwort „TOP
-hinzufügen“ auf der Sitzung haben mit eingeschaltetem Schalter je eine eigene neue Vorlage, ohne Schalter bleiben die
-bisherigen. Keine Funktion entfällt und keine kommt hinzu: Formular (Methode, Ziel, Feldnamen, Optionen jedes
-Auswahlfelds, Werte der Options- und Ankreuzfelder) und Links stimmen in beide Richtungen überein – für alle sechs
+hinzufügen“ auf der Sitzung bieten je Rolle nur erreichbare Links und alle Felder und Optionen an – für alle sechs
 Standardrollen und eine Stammdatenrolle ohne Sitzungsgelder, mit mehreren Gremien und Ämtern, zweiter Körperschaft,
 Wahlperiode und Textbausteinen, die Vorlage ohne und mit Nummer, im Entwurf, in der Prüfung (Inhalt schreibgeschützt)
 und freigegeben, der TOP offen und nach genehmigter Niederschrift; dazu ein Landkreis mit Landesprofil und stets
-nichtöffentlichem Kreisausschuss. Beide Fassungen schicken unverändert abgesendet dieselben Werte, und die neuen
-speichern dann ohne Fehler. Ein ungültiger POST zeigt die neue Vorlage mit dem Fehler am Feld und einem Satz oben. Die
-Kopplungen an form-behaviors.ts und Alpine bleiben; gefüllt ist nur der eine Speichern-Knopf, keine Schrift unter 13 px.
+nichtöffentlichem Kreisausschuss. Unverändert abgesendet speichern die Formulare ohne Fehler dieselben Werte. Ein
+ungültiger POST zeigt den Fehler am Feld und einen Satz oben. Die Kopplungen an form-behaviors.ts und Alpine bleiben;
+gefüllt ist nur der eine Speichern-Knopf, keine Schrift unter 13 px.
 """
 
 from __future__ import annotations
@@ -38,20 +36,20 @@ from apps.session.models import (
     SessionTextBlock,
 )
 from apps.session.services import meeting_format_service, paper_version_service
-from apps.session.tests.gleichstand import gezeigt, reiter_ausnahmen, rollen, vergleichen
-from apps.session.tests.test_neues_design import SCHUTZFELDER, _brotkrumen, _client, _mandant, _vorlagen
+from apps.session.tests.angebot import SCHUTZFELDER, _client, angebot_je_rolle, gezeigt, rollen
+from apps.session.tests.test_neues_design import _brotkrumen, _mandant, _vorlagen
 from apps.session.tests.test_neues_design_teil2a import _welt_2a
 
 pytestmark = pytest.mark.django_db
 
-#: Formulare dieses Teils: Art → (bisherige Vorlage, neue Vorlage)
+#: Formulare dieses Teils: Art → Vorlage
 VORLAGEN = {
-    "sitzung": ("session/meetings/form.html", "session/neu/sitzung_formular.html"),
-    "vorlage": ("session/papers/form.html", "session/neu/vorlage_formular.html"),
-    "gremium": ("session/organizations/form.html", "session/neu/gremium_formular.html"),
-    "person": ("session/persons/form.html", "session/neu/person_formular.html"),
-    "top": ("session/meetings/agenda_form.html", "session/neu/top_formular.html"),
-    "topneu": ("session/partials/agenda_item_form.html", "session/neu/_formular_top_anlegen.html"),
+    "sitzung": "session/neu/sitzung_formular.html",
+    "vorlage": "session/neu/vorlage_formular.html",
+    "gremium": "session/neu/gremium_formular.html",
+    "person": "session/neu/person_formular.html",
+    "top": "session/neu/top_formular.html",
+    "topneu": "session/neu/_formular_top_anlegen.html",
 }
 
 #: Neue Vorlagen dieses Teils (für die Prüfung der Schriftgrößen)
@@ -88,7 +86,7 @@ def _welt_formulare(tenant: SessionTenant) -> dict[str, Any]:
     Bestand auf der Grundlage von ``_welt_2a`` (Rat und Bauausschuss, drei Ämter, Wahlperiode, zweite Körperschaft,
     Personen mit Bankdaten, Vorlage mit Nummer, genehmigte Niederschrift): dazu Textbausteine je Kategorie, eine
     Vorlage ohne Nummer mit finanziellen Auswirkungen und eine Stammdatenrolle ohne Sitzungsgelder. ``seiten``: Name →
-    Adresse; ``erwartet``: Felder und Links, die der Bestand auf den bisherigen Seiten zeigen muss.
+    Adresse; ``erwartet``: Felder und Links, die der Bestand auf den Seiten zeigen muss.
     """
     welt = _welt_2a(tenant)
     slug = tenant.slug
@@ -150,7 +148,7 @@ def _welt_formulare(tenant: SessionTenant) -> dict[str, Any]:
         ("GET", adresse("person_detail", person_id=person.pk)),
         ("POST", adresse("agenda_item_create", meeting_id=sitzung.pk)),
     }
-    #: Felder (Anfang des Eintrags), die die bisherigen Formulare mit diesem Bestand zeigen
+    #: Felder (Anfang des Eintrags), die die Formulare mit diesem Bestand zeigen
     welt["erwartet_felder"] = {
         "reference",
         "bank_iban",
@@ -200,25 +198,18 @@ def _felder(gesehen: Any) -> set[str]:
 # =============================================================================
 
 
-def test_formulare_waehlen_ihre_vorlage_nach_dem_schalter() -> None:
-    tenant = _mandant("formulare2b", neu=False)
+def test_formulare_im_rahmen() -> None:
+    tenant = _mandant("formulare2b")
     welt = _welt_formulare(tenant)
     client = _client(tenant, "Administrator")
     for name, adresse in welt["seiten"].items():
-        alt_vorlage, neu_vorlage = VORLAGEN[_art(name)]
-        SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=False)
-        alt = client.get(adresse, HTTP_HX_REQUEST="true") if _art(name) == "topneu" else client.get(adresse)
-        assert alt.status_code == 200, name
-        assert alt_vorlage in _vorlagen(alt) and neu_vorlage not in _vorlagen(alt), name
-        SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=True)
         neu = client.get(adresse, HTTP_HX_REQUEST="true") if _art(name) == "topneu" else client.get(adresse)
         assert neu.status_code == 200, name
-        assert neu_vorlage in _vorlagen(neu) and alt_vorlage not in _vorlagen(neu), name
+        assert VORLAGEN[_art(name)] in _vorlagen(neu), name
         if _art(name) == "topneu":
-            assert "session/base_session_neu.html" not in _vorlagen(neu), "Teilantwort ohne Rahmen"
+            assert "session/base_session.html" not in _vorlagen(neu), "Teilantwort ohne Rahmen"
             continue
-        assert "session/base_session_alt.html" in _vorlagen(alt), name
-        assert "session/base_session_neu.html" in _vorlagen(neu) and 'data-gestaltung="neu"' in neu.content.decode()
+        assert "session/base_session.html" in _vorlagen(neu), name
 
 
 # =============================================================================
@@ -226,36 +217,31 @@ def test_formulare_waehlen_ihre_vorlage_nach_dem_schalter() -> None:
 # =============================================================================
 
 
-def test_gleichstand_der_formulare_fuer_alle_rollen() -> None:
+def test_formulare_bieten_je_rolle_nur_erreichbares() -> None:
     """
-    Jedes Formular (Methode, Ziel, Feldnamen, Optionen, Werte der Options- und Ankreuzfelder) und jeder Link der
-    bisherigen Seiten steht auf den neuen und umgekehrt – für alle sechs Standardrollen und die Stammdatenrolle, die
-    Vorlage im Entwurf, in der Prüfung und freigegeben. Einzige Ausnahme: die vier Seiten der bisherigen Seitenleiste, die
-    im neuen Rahmen Reiter über ihrer Liste sind (Rahmen, nicht Seite).
+    Jeder Link ist für die Rolle erreichbar, der er gezeigt wird, und die Formulare zeigen alle Felder und Optionen –
+    für alle sechs Standardrollen und die Stammdatenrolle, die Vorlage im Entwurf, in der Prüfung und freigegeben.
     """
-    tenant = _mandant("gleich2bf", neu=False)
+    tenant = _mandant("gleich2bf")
     welt = _welt_formulare(tenant)
-    fehlt, gesehen = vergleichen(
+    fehlt, gesehen = angebot_je_rolle(
         tenant,
         welt["seiten"],
         rollen_liste=[*rollen(), STAMMDATEN],
-        ausnahmen=reiter_ausnahmen(tenant),
         vorher=_stand(tenant, welt["vorlage_obj"]),
     )
     assert not fehlt, "\n".join(fehlt)
-    # Der Bestand zeigt wirklich, was er prüfen soll (sonst wäre der Vergleich leer)
+    # Der Bestand zeigt wirklich, was er prüfen soll
     assert welt["erwartet_links"] <= gezeigt(gesehen), sorted(welt["erwartet_links"] - gezeigt(gesehen))
     felder = _felder(gesehen)
     fehlende_felder = {e for e in welt["erwartet_felder"] if not any(f.startswith(e) for f in felder)}
     assert not fehlende_felder, sorted(fehlende_felder)
 
 
-def _landkreis(slug: str, *, neu: bool) -> tuple[SessionTenant, SessionOrganization, SessionMeeting]:
+def _landkreis(slug: str) -> tuple[SessionTenant, SessionOrganization, SessionMeeting]:
     """Landkreis mit Landesprofil Niedersachsen: Kreisausschuss stets nichtöffentlich (§ 78 Abs. 2 NKomVG)."""
     meeting_format_service.sync_profiles()
-    tenant = SessionTenant.objects.create(
-        name="Landkreis Muster", slug=slug, state_profile_id="NI", body_type="kreis", session_new_design=neu
-    )
+    tenant = SessionTenant.objects.create(name="Landkreis Muster", slug=slug, state_profile_id="NI", body_type="kreis")
     SessionRole.create_default_roles(tenant)
     SessionOrganization.objects.create(tenant=tenant, name="Kreistag", organization_type="council")
     ka = SessionOrganization.objects.create(tenant=tenant, name="Kreisausschuss", committee_kind="main")
@@ -264,19 +250,18 @@ def _landkreis(slug: str, *, neu: bool) -> tuple[SessionTenant, SessionOrganizat
     return tenant, ka, sitzung
 
 
-def test_gleichstand_mit_landesprofil_und_gesperrter_oeffentlichkeit() -> None:
+def test_landesprofil_und_gesperrte_oeffentlichkeit() -> None:
     """Mit Landesprofil steht es als Satz über dem Format; „Öffentliche Sitzung“ ist beim Kreisausschuss gesperrt."""
-    tenant, ka, sitzung = _landkreis("lk2bf", neu=False)
+    tenant, ka, sitzung = _landkreis("lk2bf")
     kw = {"tenant_slug": tenant.slug}
     seiten = {
         "sitzung-neu": reverse("session:meeting_create", kwargs=kw),
         "sitzung-bearbeiten": reverse("session:meeting_edit", kwargs={**kw, "meeting_id": sitzung.pk}),
     }
-    fehlt, gesehen = vergleichen(tenant, seiten, ausnahmen=reiter_ausnahmen(tenant))
+    fehlt, gesehen = angebot_je_rolle(tenant, seiten)
     assert not fehlt, "\n".join(fehlt)
     assert any(f.startswith("organization∈") for f in _felder(gesehen))
 
-    SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=True)
     html = _client(tenant, "Sachbearbeiter").get(seiten["sitzung-bearbeiten"]).content.decode()
     assert "session/neu/sitzung_formular.html" in _vorlagen(
         _client(tenant, "Sachbearbeiter").get(seiten["sitzung-neu"])
@@ -378,12 +363,12 @@ def _daten(werte: list[tuple[str, str]]) -> dict[str, list[str]]:
     return daten
 
 
-def test_unveraendert_abgesendet_dieselben_werte_und_gespeichert() -> None:
+def test_unveraendert_abgesendet_bleiben_die_werte() -> None:
     """
-    Bisherige und neue Formulare zeigen jedes Feld mit demselben Wert (Datum mit Uhrzeit, ISO-Daten, Zeit, Zahlen mit
-    Vorgabe, entschlüsselte Angaben, gewählte Optionen); unverändert abgesendet speichert das neue ohne Fehler.
+    Unverändert abgesendet speichert jedes Formular ohne Fehler und zeigt danach dieselben Werte (Datum mit Uhrzeit,
+    ISO-Daten, Zeit, Zahlen mit Vorgabe, entschlüsselte Angaben, gewählte Optionen).
     """
-    tenant = _mandant("werte2bf", neu=False)
+    tenant = _mandant("werte2bf")
     welt = _welt_formulare(tenant)
     client = _client(tenant, "Administrator")
     for name in (
@@ -394,16 +379,16 @@ def test_unveraendert_abgesendet_dieselben_werte_und_gespeichert() -> None:
         "top-bearbeiten",
     ):
         adresse = welt["seiten"][name]
-        SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=False)
-        alt = _werte(client.get(adresse))
-        SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=True)
-        neu = _werte(client.get(adresse))
-        assert alt == neu, name
-        antwort = client.post(adresse, _daten(neu))
+        werte = _werte(client.get(adresse))
+        antwort = client.post(adresse, _daten(werte))
         assert antwort.status_code == 302, (
             name,
             re.findall(r'id="id_\w+-error"[^>]*>([^<]*)', antwort.content.decode()),
         )
+        # Mit der ersten Nummer liegen Nummer und Körperschaft der Vorlage fest; ihre Felder ändern sich dann
+        fest = ("body", "reference") if name == "vorlage-ohne-nummer" else ()
+        nachher = _werte(client.get(adresse))
+        assert [w for w in nachher if w[0] not in fest] == [w for w in werte if w[0] not in fest], name
     person = SessionPerson.objects.get(pk=welt["person_obj"].pk)
     assert cast(Any, person).get_bank_iban_decrypted() == "DE02120300000000202051"  # Accessor zur Laufzeit
     ohne_nummer = SessionPaper.objects.get(pk=welt["ohne_nummer"].pk)
@@ -412,7 +397,7 @@ def test_unveraendert_abgesendet_dieselben_werte_und_gespeichert() -> None:
 
 def test_ungueltige_eingaben_zeigen_die_neue_vorlage_mit_fehlern() -> None:
     """Ein ungültiger POST rendert das neue Formular: Fehler am Feld (aria-invalid) und ein Satz über dem Formular."""
-    tenant = _mandant("fehler2bf", neu=True)
+    tenant = _mandant("fehler2bf")
     welt = _welt_formulare(tenant)
     client = _client(tenant, "Administrator")
     rat = welt["sitzung_obj"].organization
@@ -432,7 +417,7 @@ def test_ungueltige_eingaben_zeigen_die_neue_vorlage_mit_fehlern() -> None:
     for name, daten, feld, text in faelle:
         antwort = client.post(welt["seiten"][name], daten)
         assert antwort.status_code == 200, name
-        assert VORLAGEN[_art(name)][1] in _vorlagen(antwort), name
+        assert VORLAGEN[_art(name)] in _vorlagen(antwort), name
         html = antwort.content.decode()
         assert 'data-testid="formular-fehler"' in html and "Bitte prüfen Sie die markierten Angaben." in html, name
         assert f'id="id_{feld}-error"' in html and f'aria-describedby="id_{feld}-error"' in html, name
@@ -442,7 +427,7 @@ def test_ungueltige_eingaben_zeigen_die_neue_vorlage_mit_fehlern() -> None:
 
 def test_inhalt_der_vorlage_in_der_pruefung_gesperrt() -> None:
     """In der Prüfung sind Titel und Texte schreibgeschützt; eine Änderung meldet der Satz über dem Formular."""
-    tenant = _mandant("gesperrt2bf", neu=True)
+    tenant = _mandant("gesperrt2bf")
     welt = _welt_formulare(tenant)
     SessionPaper.objects.filter(pk=welt["vorlage_obj"].pk).update(status="review")
     client = _client(tenant, "Administrator")
@@ -470,7 +455,7 @@ def test_inhalt_der_vorlage_in_der_pruefung_gesperrt() -> None:
 
 def test_kopplungen_an_skripte_und_alpine_bleiben() -> None:
     """Öffentlichkeit nach Gremium, Textbausteine, Vorlagennummer, finanzielle Auswirkungen und Ämter ohne Körperschaft."""
-    tenant = _mandant("kopplung2bf", neu=True)
+    tenant = _mandant("kopplung2bf")
     welt = _welt_formulare(tenant)
     client = _client(tenant, "Administrator")
     seiten = welt["seiten"]
@@ -504,7 +489,7 @@ def test_kopplungen_an_skripte_und_alpine_bleiben() -> None:
 
 
 def test_bearbeiten_fuehrt_in_den_brotkrumen_zum_eintrag() -> None:
-    tenant = _mandant("krumen2bf", neu=True)
+    tenant = _mandant("krumen2bf")
     welt = _welt_formulare(tenant)
     client = _client(tenant, "Administrator")
     for name, eltern in welt["eltern"].items():
@@ -516,17 +501,17 @@ def test_bearbeiten_fuehrt_in_den_brotkrumen_zum_eintrag() -> None:
 
 def test_nur_der_speichern_knopf_ist_gefuellt() -> None:
     """Das Kopfband trägt keinen gefüllten Knopf, der Inhalt genau einen (Speichern); „TOP hinzufügen“ keinen."""
-    tenant = _mandant("knoepfe2bf", neu=True)
+    tenant = _mandant("knoepfe2bf")
     welt = _welt_formulare(tenant)
     client = _client(tenant, "Administrator")
     for name, adresse in welt["seiten"].items():
         html = client.get(adresse).content.decode()
         if _art(name) == "topneu":
-            assert "bg-primary-600 hover:bg-primary-700" not in html, name
+            assert "bg-primary text-primary-foreground" not in html, name
             continue
         kopf, inhalt = html[: html.index('class="work-page-content"')], html[html.index('class="work-page-content"') :]
-        assert "bg-primary-600 hover:bg-primary-700" not in kopf[kopf.index("<main") :], f"{name}: Kopfband"
-        assert inhalt[: inhalt.index("</main>")].count("bg-primary-600 hover:bg-primary-700") == 1, name
+        assert "bg-primary text-primary-foreground" not in kopf[kopf.index("<main") :], f"{name}: Kopfband"
+        assert inhalt[: inhalt.index("</main>")].count("bg-primary text-primary-foreground") == 1, name
         for farbe in ("green", "blue", "indigo", "amber", "red"):
             assert f"bg-{farbe}-600" not in inhalt[: inhalt.index("</main>")], f"{name}: {farbe}"
 

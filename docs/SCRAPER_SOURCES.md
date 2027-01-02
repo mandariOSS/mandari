@@ -119,8 +119,8 @@ Admin → Insight → OParl-Quellen → Hinzufügen:
     "body_name": "Stadt Eschweiler",
     "variant": "php",
     "rate_limit_seconds": 2.0,
-    "calendar_window_days": [-60, 210],
-    "full_window_days": [-365, 210]
+    "calendar_window_days": [-60, 430],
+    "full_window_days": [-365, 430]
   }
 }
 ```
@@ -133,8 +133,8 @@ Alle `scraper`-Schlüssel außer `base_url` sind optional:
 | `variant` | Auto-Detect | `"asp"` oder `"php"` |
 | `rate_limit_seconds` | `2.0` | Mindestabstand zwischen zwei Anfragen dieser Quelle an ihren Server, nie unter 1 s (kleinere Werte werden angehoben, Warnung im Log); andere Quellen auf demselben Server halten ihren eigenen Abstand ([Takt je Server](ABRUFREGELN.md#takt-je-server)) |
 | `max_concurrent` | `1` | immer 1 (Serialisierung, RIS-Server schonen) |
-| `calendar_window_days` | `[-60, 210]` | Kalenderfenster inkrementeller Läufe |
-| `full_window_days` | `[-365, 210]` | Fenster des Full-Crawls (Historie) |
+| `calendar_window_days` | `[-60, 430]` | Kalenderfenster inkrementeller Läufe; 14 Monate voraus, damit der Sitzungskalender des Folgejahrs vollständig ist |
+| `full_window_days` | `[-365, 430]` | Fenster des Full-Crawls (Historie) |
 | `max_detail_pages` | unbegrenzt | Obergrenze Detailseiten je Lauf (Onboarding/Pilot) |
 | `members_on_full_only` | `true` | Gremien-Mitglieder nur im Full-Crawl crawlen |
 | `bodies` | – (eine Körperschaft) | Mehrere Körperschaften je Instanz: `"auto"` oder Liste `[{"cpanr": 1, "name": "…", "short_name": "…"}]`, siehe Schritt 3a |
@@ -550,6 +550,52 @@ seit Issue #122; die Kommune muss nichts freischalten.
   (`mandari:contentHash` im `raw_json`). Der inkrementelle Lauf upsertet nur
   bei Inhaltsänderung; die Early-Stop-Regel (fünf unveränderte Seiten) greift
   damit wieder.
+- **Ergebnis aus der Beschlussdatei** (Issue #2041): more! rubin füllt
+  `AgendaItem.result` nicht. Nach der Sitzung hängt am Punkt eine
+  Beschlussdatei, deren Text OParl mitliefert (`resolutionFile.text`). Der
+  Ingestor übernimmt daraus den förmlichen Beschlusssatz im Wortlaut als
+  Ergebnis und markiert ihn (`result_from_file`, in der Schnittstelle
+  `mandari:resultFromFile`). Das Datum im Beschlussfeld muss der Sitzungstag
+  sein; ein Auszug aus der Niederschrift muss die Nummer des Punkts nennen und
+  dazu seinen Titel oder eine Vorlagennummer. Teilabstimmungen, Änderungsanträge
+  und Texte mit mehreren Beschlüssen ohne eindeutige Schlussabstimmung bleiben
+  ohne Ergebnis
+  (`shared/mandari_oparl/beschlussdatei.py`). In Darmstadt gelingt das bei 92 %
+  der Punkte mit Vorlage seit 2014 (Bestand vom 29.12.2026).
+  Die übrigen Mandanten (Castrop-Rauxel, Gladbeck, Mettmann, Ochtrup, Altenbeken,
+  Kreis Recklinghausen, Regionalverband Ruhr) und Herzogenrath (ALLRIS, dort in
+  `resolutionText`) nennen das Ergebnis in einer festen Formel:
+  „Abstimmungsergebnis: 20 Ja-Stimmen, 12 Nein-Stimmen“, „Der Kreistag
+  beschließt einstimmig: …“, „nimmt den Bericht zur Kenntnis“. Sie liest
+  `shared/mandari_oparl/abstimmungsformel.py` und gibt einen kurzen Text aus wie
+  „mehrheitlich angenommen (20 Ja-Stimmen, 12 Nein-Stimmen)“.
+  „Einstimmig“ sagt allein nichts über den Ausgang. Was entschieden wurde, liest
+  `shared/mandari_oparl/entscheidungssatz.py` aus dem Beschluss davor:
+
+  | Beschluss und Abstimmung | Ergebnis |
+  | --- | --- |
+  | „Dem Antrag wird nicht zugestimmt.“ einstimmig | einstimmig abgelehnt |
+  | „Der Anregung wird nicht gefolgt.“ 14 Ja, 2 Nein | mehrheitlich abgelehnt (14 Stimmen für die Ablehnung, 2 dagegen) |
+  | „Die Vorlage wird in den Rat verwiesen.“ einstimmig | einstimmig in den Rat verwiesen |
+  | „Der Punkt wird auf die nächste Sitzung verschoben.“ | auf die nächste Sitzung vertagt |
+  | „Der Ausschuss empfiehlt einstimmig, den Antrag abzulehnen.“ | einstimmig Ablehnung empfohlen |
+
+  Ohne Ergebnis bleiben Änderungsanträge, abgelehnte Anträge zu einer Vorlage
+  (die Vorlage selbst ist damit nicht abgelehnt), mehrere Abstimmungen mit
+  verschiedenem Ausgang und Beschlüsse, die teils zustimmen und teils ablehnen.
+  Zurückgewiesene Stellungnahmen zu einem Plan ändern nichts am Beschluss über den
+  Plan. more! rubin liefert Beschlüsse von vor 2014 durchgehend kleingeschrieben;
+  aus ihnen nennt das Ergebnis nur „in den Ausschuss“, nicht dessen Namen.
+
+  In Herzogenrath nennt die Quelle zu rund 6.660 Punkten selbst ein Ergebnis. Der
+  Vergleich: 79 % gleich, 6 % „zur Kenntnis genommen“ statt „beschlossen“ oder
+  umgekehrt, 14 % leer. In 35 Fällen steht dort „beschlossen“ oder „zur Kenntnis
+  genommen“, im Text aber eine Ablehnung: Die Quelle meint den Beschluss, den
+  Antrag abzulehnen. Ihre eigene Angabe geht immer vor.
+  Weitere Schreibweisen vor einer Erweiterung am Bestand der Kommune messen. Den
+  vorhandenen Bestand trägt ohne einen Abruf nach:
+  `manage.py ergebnisse_aus_beschlussdateien --kommune <Kennung>` (vorher mit
+  `--nur-zaehlen`).
 
 ### Grenzen
 

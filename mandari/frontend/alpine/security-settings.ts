@@ -7,7 +7,7 @@
  * `{{ password_requirements|json_script:"password-requirements" }}`; die 2FA-Einrichtung
  * postet an die aktuelle Seite (`action=setup_2fa`).
  *
- * Markup: `templates/work/profile/security.html` und `work/profile/partials/_security_*.html`.
+ * Markup: `templates/work/profile/neu/sicherheit.html` und `neu/_sicherheit_*.html`.
  */
 
 import { defineComponent } from '../js/alpine/component'
@@ -116,7 +116,13 @@ export const securitySettings = defineComponent(() => {
           },
           body: 'action=setup_2fa',
         })
-        if (res.ok) this.setupData = (await res.json()) as TwoFactorSetupData
+        if (res.ok) {
+          this.setupData = (await res.json()) as TwoFactorSetupData
+          return
+        }
+        // Anmeldung zu lange her: erst bestätigen, danach geht es auf dieser Seite weiter
+        const antwort = (await res.json().catch(() => null)) as { redirect?: string } | null
+        if (res.status === 403 && antwort?.redirect?.startsWith('/')) window.location.assign(antwort.redirect)
       } catch (err) {
         console.error('2FA setup error:', err)
         showToast('Fehler beim Einrichten von 2FA', 'error')

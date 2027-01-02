@@ -11,7 +11,7 @@
  * der vorbelegte Standard-Briefkopf gegen das Briefpapier der Vorlage (#1600). Von Hand bleibt jeder
  * Briefkopf wählbar.
  *
- * Markup: `templates/work/motions/create.html` und `work/motions/neu/neu.html` (#951).
+ * Markup: `templates/work/motions/neu/neu.html` (#951).
  */
 
 import { defineComponent } from '../js/alpine/component'

@@ -264,7 +264,7 @@ def test_aendern_und_loeschen_ueber_beide_wege(welt: Welt) -> None:
     assert (anlage.name, anlage.is_public) == ("Lageplan.txt", True)
 
     antwort = api(welt.sachbearbeitung[0], welt.tenant, an.AENDERN, {"file": str(anlage.pk), "is_public": False})
-    assert antwort.status_code == 201 and antwort.json()["data"] == {"is_public": False}
+    assert antwort.status_code == 201 and antwort.json()["data"] == {"is_public": False, "is_confidential": False}
 
     antwort, meldungen = formular(welt.sachbearbeitung[0], welt.url(f"/files/{anlage.pk}/delete/"))
     assert antwort["Location"] == welt.url(f"/papers/{welt.paper.pk}/")

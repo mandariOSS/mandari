@@ -25,12 +25,12 @@ from __future__ import annotations
 
 import re
 import uuid
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, Final, cast
 
-from django.db.models import Count, Exists, F, OuterRef, Prefetch, Q, QuerySet, Subquery
+from django.db.models import Count, Exists, F, OuterRef, Prefetch, Q, QuerySet, Subquery, prefetch_related_objects
 from django.db.models.functions import Coalesce, ExtractYear, Length, Substr
 from django.utils import timezone
 from mandari_dokumente import MAX_TEXT_CHARS
@@ -1298,7 +1298,8 @@ def consultation_history(paper: OParlPaper) -> list[dict[str, Any]]:
     Zurückgenommene Beratungen, Sitzungen und Tagesordnungspunkte fehlen – wie in der Session-OParl-API,
     die solche Verweise auslässt. In der Quelle gelöschte Beratungen fehlen ebenfalls: Eine Beratung, die es nicht mehr
     gibt, ist kein Schritt der Beratungsfolge (more! rubin legt sie bei jeder Änderung der Vorlage neu an, der
-    Ingestor markiert die alten). Höchstens sechs Abfragen.
+    Ingestor markiert die alten). Nennt eine Beratung nur den Tagesordnungspunkt, gilt dessen Sitzung. Höchstens sechs
+    Abfragen, zwei weitere für Punkte ohne genannte Sitzung.
 
     Grundlage der Vorgangsseiten von Insight und Work (Issue #853, vorher je eine eigene Abfrage).
     """
@@ -1323,11 +1324,21 @@ def consultation_history(paper: OParlPaper) -> list[dict[str, Any]]:
             .exclude(withdrawn_q())
             .exclude(withdrawn_q("meeting"))
         }
+    # Ratsinformationssysteme ohne Beratungsfolge nennen nur den Tagesordnungspunkt: seine Sitzung ist die der Beratung
+    nur_punkt = [
+        punkte[c.agenda_item_external_id]
+        for c in consultations
+        if not c.meeting_external_id and c.agenda_item_external_id in punkte
+    ]
+    if nur_punkt:
+        prefetch_related_objects(nur_punkt, "meeting__organizations")
     verlauf: list[dict[str, Any]] = []
     for consultation in consultations:
         # Sitzung bzw. Punkt einer anderen Quelle gilt als unbekannt
         sitzung = sitzungen.get(consultation.meeting_external_id or "") if consultation.meeting_in_source else None  # type: ignore[attr-defined]  # Annotation aus with_reference_checks
         punkt = punkte.get(consultation.agenda_item_external_id or "") if consultation.agenda_item_in_source else None  # type: ignore[attr-defined]  # Annotation aus with_reference_checks
+        if punkt is not None and not consultation.meeting_external_id:
+            sitzung = punkt.meeting
         verlauf.append(
             {
                 "consultation": consultation,
@@ -1341,7 +1352,7 @@ def consultation_history(paper: OParlPaper) -> list[dict[str, Any]]:
                 "public": punkt.public if punkt else True,
                 "role": consultation.role,
                 "authoritative": consultation.authoritative,
-                "planned": not consultation.meeting_external_id,
+                "planned": sitzung is None and not consultation.meeting_external_id,
                 "expected_meeting": None,
                 "expected_date": None,
             }
@@ -1473,6 +1484,23 @@ def current_organization_ids_of_persons(person_ids: Any, *, on: date | None = No
         .values_list("organization_id", flat=True)
         .distinct()
     )
+
+
+def current_organization_ids_by_person(
+    person_ids: Iterable[object], *, on: date | None = None
+) -> dict[uuid.UUID, set[uuid.UUID]]:
+    """Wie :func:`current_organization_ids_of_persons`, aber je Person die Gremien, in denen sie am Tag ``on`` sitzt."""
+    on = on or timezone.localdate()
+    je_person: dict[uuid.UUID, set[uuid.UUID]] = {}
+    for person_id, organization_id in (
+        OParlMembership.objects.filter(person__in=list(person_ids), deleted=False)
+        .filter(Q(start_date__isnull=True) | Q(start_date__lte=on))
+        .filter(Q(end_date__isnull=True) | Q(end_date__gte=on))
+        .values_list("person_id", "organization_id")
+    ):
+        if person_id is not None and organization_id is not None:
+            je_person.setdefault(person_id, set()).add(organization_id)
+    return je_person
 
 
 def organization_external_ids(organization_ids: Iterable[object]) -> set[str]:
@@ -1693,6 +1721,40 @@ def public_papers_by_reference(bodies: Bodies, reference: str) -> QuerySet[OParl
     return public_papers(bodies).filter(reference__iexact=reference).order_by("-date", "-oparl_created")
 
 
+def public_papers_by_references(bodies: Bodies, references: Iterable[str]) -> dict[str, OParlPaper]:
+    """
+    Nicht gelöschte Vorlagen je Drucksachennummer (genaue Schreibweise). Unbekannte und mehrfach vergebene Nummern
+    fehlen: Welche Vorlage gemeint ist, stünde dann nicht fest.
+    """
+    wanted = {reference for reference in references if reference}
+    if not wanted:
+        return {}
+    found: dict[str, list[OParlPaper]] = {}
+    rows = public_papers(bodies).filter(reference__in=wanted)
+    for paper in rows.defer("summary", "summary_einfach", "locations", "raw_json"):
+        found.setdefault(paper.reference or "", []).append(paper)
+    return {reference: papers_[0] for reference, papers_ in found.items() if len(papers_) == 1}
+
+
+def visible_files_of_papers_named(text: str, *, file_ids: Iterable[object] | None = None) -> QuerySet[OParlFile]:
+    """
+    Sichtbare Dateien mit erkanntem Text, deren Vorlage ``text`` im Titel trägt, samt Vorlage und ohne Volltext;
+    ``file_ids`` grenzt auf bestimmte Dateien ein (etwa die eines Ereignisses). Älteste Vorlage zuerst.
+    """
+    rows = OParlFile.objects.filter(
+        paper__name__icontains=text,
+        paper__deleted=False,
+        deleted=False,
+        source_missing_since__isnull=True,
+        text_extraction_status="completed",
+    )
+    if file_ids is not None:
+        rows = rows.filter(pk__in=[pk for pk in (_uuid(value) for value in file_ids) if pk is not None])
+    return (
+        rows.select_related("paper").defer("text_content", "raw_json", "paper__raw_json").order_by("paper__date", "pk")
+    )
+
+
 def search_public_papers(
     bodies: Bodies,
     text: str,
@@ -1766,8 +1828,9 @@ class ConsultationStep:
 
 def public_consultation_history(paper_ids: Iterable[object]) -> dict[uuid.UUID, list[ConsultationStep]]:
     """
-    Beratungsverlauf je Vorlage (ohne zurückgenommene Beratungen, ohne gelöschte Sitzungen und Punkte),
-    chronologisch, Beratungen ohne Termin zuletzt. Eine Abfrage für alle Vorlagen.
+    Beratungsverlauf je Vorlage (ohne zurückgenommene und in der Quelle gelöschte Beratungen wie
+    ``consultation_history``, ohne gelöschte Sitzungen und Punkte), chronologisch, Beratungen ohne Termin zuletzt.
+    Eine Abfrage für alle Vorlagen.
     """
     ids = [pk for pk in (_uuid(value) for value in paper_ids) if pk is not None]
     if not ids:
@@ -1783,8 +1846,7 @@ def public_consultation_history(paper_ids: Iterable[object]) -> dict[uuid.UUID, 
         meeting__deleted=False,
     )
     rows = (
-        OParlConsultation.objects.filter(paper_id__in=ids)
-        .exclude(withdrawn_q())
+        OParlConsultation.objects.filter(paper_id__in=ids, deleted=False)
         .annotate(
             sitzung_id=Subquery(sitzungen.values("id")[:1]),
             sitzung_beginn=Subquery(sitzungen.values("start")[:1]),
@@ -1832,6 +1894,33 @@ def public_consultation_history(paper_ids: Iterable[object]) -> dict[uuid.UUID, 
     for steps in history.values():
         steps.sort(key=lambda step: (step.date is None, step.date.timestamp() if step.date else 0.0))
     return history
+
+
+def public_consultation_dates(paper_ids: Iterable[object]) -> dict[uuid.UUID, list[datetime]]:
+    """
+    Beginn der nicht abgesagten Beratungen je Vorlage, chronologisch; dieselben Beratungen wie
+    ``public_consultation_history``, ohne die übrigen Angaben. Zum Sortieren vieler Vorlagen in einer Abfrage.
+    """
+    ids = [pk for pk in (_uuid(value) for value in paper_ids) if pk is not None]
+    if not ids:
+        return {}
+    sitzungen = OParlMeeting.objects.filter(
+        meeting_in_consultation_source(), external_id=OuterRef("meeting_external_id"), deleted=False
+    )
+    termine: dict[uuid.UUID, list[datetime]] = {}
+    for paper_id, beginn, abgesagt in (
+        OParlConsultation.objects.filter(paper_id__in=ids, deleted=False)
+        .annotate(
+            sitzung_beginn=Subquery(sitzungen.values("start")[:1]),
+            sitzung_abgesagt=Subquery(sitzungen.values("cancelled")[:1]),
+        )
+        .values_list("paper_id", "sitzung_beginn", "sitzung_abgesagt")
+    ):
+        if beginn is not None and not abgesagt:
+            termine.setdefault(paper_id, []).append(beginn)
+    for beginne in termine.values():
+        beginne.sort()
+    return termine
 
 
 def _public_files(bodies: Bodies) -> QuerySet[OParlFile]:
@@ -1971,28 +2060,63 @@ def related_public_papers(paper: OParlPaper) -> dict[str, list[OParlPaper]]:
     höchstens ``MAX_VERBUNDENE_VORLAGEN`` und nach Datum (ohne Datum zuletzt). Verweise auf Vorlagen, die nicht im
     Bestand liegen, fehlen. Felder ohne Treffer stehen mit leerer Liste da.
     """
-    raw = paper.raw_json if isinstance(paper.raw_json, dict) else {}
-    per_key = {key: oparl_references(raw, key)[:MAX_VERBUNDENE_VORLAGEN] for key in VORLAGEN_VERWEISE}
-    wanted = {reference for references in per_key.values() for reference in references}
-    wanted.discard(paper.external_id)
-    if not wanted:
-        return {key: [] for key in VORLAGEN_VERWEISE}
-    found = {
-        other.external_id: other
-        for other in public_papers([paper.body_id])
-        .filter(external_id__in=list(wanted))
-        .exclude(withdrawn_q())
-        .exclude(pk=paper.pk)
-        .defer("summary", "summary_einfach", "locations")
+    return related_public_papers_of([paper])[paper.pk]
+
+
+def related_public_papers_of(papers: Sequence[OParlPaper]) -> dict[uuid.UUID, dict[str, list[OParlPaper]]]:
+    """Wie ``related_public_papers`` für mehrere Vorlagen, je Vorlage; eine Abfrage (Kennzahlen, Issue #1769)."""
+    per_paper: dict[uuid.UUID, dict[str, list[str]]] = {
+        paper.pk: {key: oparl_references(paper.raw_json, key)[:MAX_VERBUNDENE_VORLAGEN] for key in VORLAGEN_VERWEISE}
+        for paper in papers
     }
+    wanted = {
+        reference
+        for paper in papers
+        for references in per_paper[paper.pk].values()
+        for reference in references
+        if reference != paper.external_id
+    }
+    found: dict[str, OParlPaper] = {}
+    if wanted:
+        found = {
+            other.external_id: other
+            for other in public_papers({paper.body_id for paper in papers})
+            .filter(external_id__in=list(wanted))
+            .exclude(withdrawn_q())
+            .defer("summary", "summary_einfach", "locations")
+        }
 
     def _order(other: OParlPaper) -> tuple[bool, date]:
         return (other.date is None, other.date or date.min)
 
+    def _related(paper: OParlPaper, references: list[str]) -> list[OParlPaper]:
+        others = (found[reference] for reference in references if reference in found)
+        return sorted((o for o in others if o.pk != paper.pk and o.body_id == paper.body_id), key=_order)
+
     return {
-        key: sorted((found[reference] for reference in references if reference in found), key=_order)
-        for key, references in per_key.items()
+        paper.pk: {key: _related(paper, references) for key, references in per_paper[paper.pk].items()}
+        for paper in papers
     }
+
+
+#: Vorauswahl möglicher Anfragen in der Datenbank; die Entscheidung trifft ``insight_core.services.vorgang_weg``
+_ANFRAGE_ART: Final = r"anfrage|einwohnerfrage|fragestunde"
+
+
+def public_inquiry_candidates(bodies: Bodies, *, since: date) -> QuerySet[OParlPaper]:
+    """
+    Vorlagen ab ``since``, die eine Anfrage sein können: Die Art nennt eine Anfrage, oder sie fehlt und der Titel tut es
+    (Issue #1769). Nicht gelöscht und nicht zurückgenommen, ohne die KI-Felder.
+    """
+    ohne_art = Q(paper_type__isnull=True) | Q(paper_type="")
+    return (
+        public_papers(bodies)
+        .filter(date__gte=since)
+        .filter(Q(paper_type__iregex=_ANFRAGE_ART) | (ohne_art & Q(name__iregex=_ANFRAGE_ART)))
+        .exclude(withdrawn_q())
+        .defer("summary", "summary_einfach", "locations", "finanzcheck")
+        .order_by("pk")
+    )
 
 
 def organization_names_by_external_id(body_id: object, external_ids: Iterable[str]) -> dict[str, str]:
@@ -2130,6 +2254,30 @@ def meeting_has_agenda(meeting: OParlMeeting) -> bool:
 
 def _public_agenda_items_of_meeting() -> QuerySet[OParlAgendaItem]:
     return OParlAgendaItem.objects.filter(meeting=OuterRef("pk"), public=True, deleted=False)
+
+
+def with_public_agenda(meetings: QuerySet[OParlMeeting]) -> QuerySet[OParlMeeting]:
+    """Nur Sitzungen mit veröffentlichter Tagesordnung (mindestens ein öffentlicher, nicht gelöschter Punkt)."""
+    return meetings.filter(Exists(_public_agenda_items_of_meeting()))
+
+
+def with_agenda(meetings: QuerySet[OParlMeeting]) -> QuerySet[OParlMeeting]:
+    """Nur Sitzungen, deren Tagesordnung vorliegt, auch wenn alle Punkte nichtöffentlich sind."""
+    return meetings.filter(Exists(OParlAgendaItem.objects.filter(meeting=OuterRef("pk"), deleted=False)))
+
+
+def public_agenda_items_titled(meetings: QuerySet[OParlMeeting], pattern: str) -> QuerySet[OParlAgendaItem]:
+    """
+    Öffentliche, nicht gelöschte Tagesordnungspunkte der Sitzungen, deren Titel zum regulären Ausdruck passt (Groß- und
+    Kleinschreibung gleich), in ihrer Reihenfolge; geladen sind nur Sitzung, Nummer und Titel (Issue #2034).
+    """
+    return (
+        OParlAgendaItem.objects.filter(
+            meeting__in=meetings.order_by().values("pk"), public=True, deleted=False, name__iregex=pattern
+        )
+        .only("meeting_id", "number", "name", "public")
+        .order_by("order", "number")
+    )
 
 
 def public_agenda_item_count() -> Coalesce:

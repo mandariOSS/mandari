@@ -39,6 +39,32 @@ class ImmutableAdminMixin(ReadOnlyAdminMixin):
         return False
 
 
+class BestaetigungAdminMixin:
+    """
+    Speichern und Löschen brauchen eine frische Anmeldung oder Bestätigung (``apps.accounts.bestaetigung``, #1885): für
+    Konten, Rollen, Zugänge und alles, was sich nicht zurückholen lässt. Aktionen mit eigener Adresse (``@action`` von
+    Unfold) gehen an diesen Ansichten vorbei; was heikel ist, ruft dort :meth:`bestaetigen` selbst auf.
+    """
+
+    def bestaetigen(self, request: HttpRequest) -> None:
+        from apps.accounts.bestaetigung import verlangen
+
+        if request.method == "POST":
+            verlangen(request)
+
+    def changeform_view(self, request: HttpRequest, *args: Any, **kwargs: Any) -> Any:
+        self.bestaetigen(request)
+        return super().changeform_view(request, *args, **kwargs)  # type: ignore[misc]
+
+    def delete_view(self, request: HttpRequest, *args: Any, **kwargs: Any) -> Any:
+        self.bestaetigen(request)
+        return super().delete_view(request, *args, **kwargs)  # type: ignore[misc]
+
+    def changelist_view(self, request: HttpRequest, *args: Any, **kwargs: Any) -> Any:
+        self.bestaetigen(request)
+        return super().changelist_view(request, *args, **kwargs)  # type: ignore[misc]
+
+
 def sortierpfad(model_admin: Any, spalte: Any) -> str | None:
     """Wonach die Admin-Liste eine Spalte sortiert: das Feld selbst oder ``admin_order_field`` einer Methode."""
     if isinstance(spalte, str):

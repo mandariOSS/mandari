@@ -26,9 +26,8 @@ from apps.accounts.oidc import bindings, catalog, selectors
 from ..befehle import ausfuehren
 from ..befehle import protokolldienst as befehle
 from ..models import SessionMeeting, SessionProtokolldienstMeldung, SessionTenant
-from ..permissions import SessionViewMixin
+from ..permissions import AM_OBJEKT, SessionViewMixin
 from ..protokolldienst import client, einstellungen
-from ..rahmen import neues_design
 
 #: Fehlercodes der Zustellung → Text für die Seite
 FEHLERTEXTE: dict[str, str] = {
@@ -52,13 +51,8 @@ class _MandantMixin(SessionViewMixin):
 
 
 class ProtokolldienstEinstellungenView(_MandantMixin, TemplateView):
-    template_name = "session/settings/protokolldienst.html"
-    permission_required = "manage_settings"
-
-    def get_template_names(self) -> list[str]:
-        if neues_design(self.session_tenant):
-            return ["session/neu/einstellungen/protokolldienst.html"]
-        return [self.template_name]
+    template_name = "session/neu/einstellungen/protokolldienst.html"
+    permission_required = "einstellung.schnittstellen_verwalten"
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         context: dict[str, Any] = cast(Any, super()).get_context_data(**kwargs)
@@ -122,13 +116,14 @@ ENTSCHEIDUNGEN: dict[str, str] = {"uebernehmen": befehle.UEBERNEHMEN, "verwerfen
 
 class NiederschriftVorschlagView(_MandantMixin, View):
     permission_required = "edit_protocols"
+    im_bereich = AM_OBJEKT
     http_method_names = ["post"]
 
     def post(
         self, request: HttpRequest, tenant_slug: str, meeting_id: Any, vorschlag_id: Any, entscheidung: str
     ) -> HttpResponseBase:
         queryset = SessionMeeting.objects.filter(tenant=self.tenant).visible_to(self.session_permissions)
-        meeting = get_object_or_404(queryset, pk=meeting_id)
+        meeting = self.bezug(get_object_or_404(queryset, pk=meeting_id))
         zurueck = redirect("session:meeting_protocol", tenant_slug=self.tenant.slug, meeting_id=meeting.pk)
         name = ENTSCHEIDUNGEN.get(entscheidung)
         if name is None:

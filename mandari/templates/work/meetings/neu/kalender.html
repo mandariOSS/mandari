@@ -1,7 +1,7 @@
 {% extends "work/base_work.html" %}
 {% load static %}
 {% comment %}
-Kalender im neuen Erscheinungsbild (Issue #951, Teilpaket 2): Kopfband mit einem Satz und dem Weg zur Liste als
+Kalender (Issue #951, Teilpaket 2): Kopfband mit einem Satz und dem Weg zur Liste als
 Textlink, darunter der Kalender direkt auf der Fläche (kein Kasten). Seit Issue #1489 zeigt er neben den Sitzungen
 der Gremien auch Fraktionssitzungen, Fristen der Dokumente und Aufgaben (apps/work/meetings/kalender.py); über dem
 Kalender lässt sich jede Art aus- und einblenden (kalender_arten, die Auswahl merkt sich der Browser). Wer Termine
@@ -13,11 +13,10 @@ zweiten Wege stehen als Umriss-Knöpfe mit Symbol im Kopf (Textlinks in einer Re
 Terminumfragen ebenso. Sitzungen eigener und weiterer Gremien sind getrennte Arten (kalender.eigene_gremien).
 FullCalendar wie bisher lokal; Einstellungen und Klick auf einen Termin in frontend/alpine/sitzungs-kalender.ts,
 Farben als Tokens in static/css/sitzungs-kalender.css (kein Inline-Skript, kein Inline-CSS). Termine aus derselben
-Adresse (work:meetings_calendar_events). Die bisherige Seite bleibt work/meetings/calendar.html.
+Adresse (work:meetings_calendar_events).
 {% endcomment %}
 
 {% block page_title %}Kalender{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Kalender" dicht>

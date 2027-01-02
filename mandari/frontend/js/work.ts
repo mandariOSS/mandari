@@ -42,7 +42,7 @@ import { documentImport } from '../alpine/document-import'
 
 Alpine.data('documentImport', documentImport)
 
-// ---- Recherche im neuen Erscheinungsbild (#853): Dokumentzeile von Insight (Text aufklappen) ----------------
+// ---- Recherche (#853): Dokumentzeile von Insight (Text aufklappen) ----------------
 import { documentText } from '../alpine/insight'
 
 Alpine.data('documentText', documentText)
@@ -53,6 +53,7 @@ import { beschreibungGrenze } from '../alpine/beschreibung-grenze'
 import { deleteConfirmation } from '../alpine/delete-confirmation'
 import { factionDetail } from '../alpine/faction-detail'
 import { factionTitlePreview } from '../alpine/faction-title-preview'
+import { fsRisVorschlaege } from '../alpine/fs-ris-vorschlaege'
 import { fsTagesordnung } from '../alpine/fs-tagesordnung'
 import { fsTopEntwurf } from '../alpine/fs-top-entwurf'
 import { fsVorlagenImport } from '../alpine/fs-vorlagen-import'
@@ -65,6 +66,8 @@ Alpine.data('factionDetail', factionDetail)
 Alpine.data('factionTitlePreview', factionTitlePreview)
 Alpine.data('fsTagesordnung', fsTagesordnung)
 Alpine.data('fsTopEntwurf', fsTopEntwurf)
+// Vorgeschlagene Vorlagen aus dem RIS gesammelt aufnehmen oder ablehnen (Issue #1826)
+Alpine.data('fsRisVorschlaege', fsRisVorschlaege)
 // Auswahl im Dialog „Vorlagen in die Tagesordnung importieren“ (Issue #1819)
 Alpine.data('fsVorlagenImport', fsVorlagenImport)
 // Zähler unter der TOP-Beschreibung, vorher Inline-Objekt mit Methode (#172)
@@ -100,8 +103,7 @@ import { registerNoeStore } from '../alpine/noe-sichtschutz'
 
 registerNoeStore(Alpine)
 
-// ---- Neuer Rahmen (#852): Leiste, Raum-Dialog, Blatt „Mehr“, Glocke, Personenmenü -----------------
-import { workAltRahmen } from '../alpine/dokument-ansicht'
+// ---- Rahmen (#852): Leiste, Raum-Dialog, Blatt „Mehr“, Glocke, Personenmenü -----------------
 import { workGlocke, workGruppe, workNeu, workPerson, workRahmen } from '../alpine/work-rahmen'
 
 Alpine.data('workRahmen', workRahmen)
@@ -109,8 +111,6 @@ Alpine.data('workGruppe', workGruppe)
 Alpine.data('workGlocke', workGlocke)
 Alpine.data('workPerson', workPerson)
 Alpine.data('workNeu', workNeu)
-// Bisheriger Rahmen (templates/work/base_work_alt.html): Seitenleiste und Dokumentansicht, vorher Inline-Objekt (#172)
-Alpine.data('workAltRahmen', workAltRahmen)
 
 // ---- Anzeige automatisch speichernder htmx-Formulare (Aufgaben-Panel, #854) ----------------------
 import { autosaveAnzeige } from '../alpine/autosave-anzeige'
@@ -142,3 +142,13 @@ Alpine.data('e2eKommentar', e2eKommentar)
 Alpine.data('e2eKommentarFormular', e2eKommentarFormular)
 Alpine.data('e2eEinrichtung', e2eEinrichtung)
 abmeldenBeobachten()
+
+// ---- Push-Mitteilungen auf diesem Gerät (#1987): Einstellungen; nach einer neuen Anmeldung still erneuern ---------
+import { benachrichtigungsWege } from '../alpine/benachrichtigungs-wege'
+import { pushGeraet, pushHinweis } from '../alpine/push-geraet'
+import { installPushErneuern } from './push'
+
+Alpine.data('pushGeraet', pushGeraet)
+Alpine.data('pushHinweis', pushHinweis)
+Alpine.data('benachrichtigungsWege', benachrichtigungsWege)
+installPushErneuern()

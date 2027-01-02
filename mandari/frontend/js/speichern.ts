@@ -50,9 +50,7 @@ export interface SpeicherAuftrag {
 }
 
 export type SpeicherErgebnis =
-  | { ok: true; daten: JsonAntwort }
-  | { ok: false; ersetzt: true }
-  | { ok: false; ersetzt: false; meldung: string }
+  { ok: true; daten: JsonAntwort } | { ok: false; ersetzt: true } | { ok: false; ersetzt: false; meldung: string }
 
 export type Anmeldeproblem = '' | 'abgelaufen' | 'zweiter_faktor'
 

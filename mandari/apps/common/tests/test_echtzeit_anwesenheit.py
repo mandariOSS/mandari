@@ -14,6 +14,7 @@ Geprüft wird:
   nach.
 - Den Kreis prüft der Consumer nach der Frist eigens, auch wenn die Seite fleißig neu abonniert; ohne Recht kommt auch
   nach dem Gehen anderer keine Liste mehr. Wer den Raum verliert, bekommt eine leere Liste.
+- Verliert das Konto Rechte (Issue #1883), prüft der Consumer den Kreis sofort, nicht erst nach der Frist.
 - Auf „hallo“ antwortet nur, wer in der Frist ein Lebenszeichen geschickt hat, und nur für die restliche Frist.
 - ``themen.anwesenheitsgruppe``: Gruppe aus Thema und Kreis, ohne Kreis oder bei Fehlern keine.
 """
@@ -31,7 +32,7 @@ from channels.layers import get_channel_layer
 from channels.testing import WebsocketCommunicator
 
 from apps.common.echtzeit import consumer as consumer_modul
-from apps.common.echtzeit import themen
+from apps.common.echtzeit import sitzung, themen
 from apps.common.echtzeit.consumer import OHNE_NAMEN, EchtzeitConsumer, anzeigename
 from apps.common.tests import factories
 
@@ -347,6 +348,32 @@ def test_entzogenes_recht_verlaesst_den_raum_auch_ohne_eigenes_lebenszeichen(
     assert not any(p["name"] == "Bert Muster" for n in ergebnis["carl"] for p in n["personen"]), "Carl sieht Bert nie"
     assert ergebnis["carl"][-1]["personen"] == [{"name": "Anna Muster", "bearbeitet": []}]
     assert not any(p["name"] == "Carl Muster" for n in ergebnis["bert"] for p in n["personen"]), "Bert sieht Carl nicht"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_verlorener_kreis_leert_die_liste_sofort(kreise: dict[Any, Any]) -> None:
+    """Aus der Organisation entfernt (Issue #1883): keine Namen mehr, auch ohne Meldung anderer vor der Prüffrist."""
+    anna, bert = _person("Anna"), _person("Bert")
+    kreise.update({anna.pk: "org-1", bert.pk: "org-1"})
+
+    async def lauf() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        a = await _verbinden(anna)
+        await _da(a)
+        b = await _verbinden(bert)
+        await _da(b)
+        await _bis(a, [BERT])
+        await _bis(b, [ANNA])
+        kreise[anna.pk] = None
+        await get_channel_layer().group_send(sitzung.konto_gruppe(anna.pk), dict(sitzung.RECHTE))
+        bei_anna, bei_bert = await _alles(a), await _alles(b)
+        await a.disconnect()
+        await b.disconnect()
+        return bei_anna, bei_bert
+
+    bei_anna, bei_bert = asyncio.run(lauf())
+
+    assert bei_anna[-1] == LEER, "keine Namen mehr"
+    assert bei_bert == [LEER], "die anderen sehen Anna nicht mehr"
 
 
 @pytest.mark.django_db(transaction=True)

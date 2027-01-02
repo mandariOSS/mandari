@@ -2,9 +2,10 @@
 # =============================================================================
 # mandari-postgres: postgres:16-alpine mit pgvector (deploy/postgres, Issue #1694)
 # =============================================================================
-# Baut das Image bei Änderungen an deploy/postgres und jede Woche neu, damit Sicherheitsupdates von
-# postgres:16-alpine (Nebenversionen, Alpine-Pakete) ankommen. Veröffentlicht wird auf dev, main, im Wochenlauf und
-# von Hand; ein Pull Request baut nur.
+# Baut das Image bei Änderungen an deploy/postgres und jede Woche neu, damit Sicherheitsupdates der Alpine-Pakete
+# ankommen. Neue Nebenversionen von PostgreSQL bringt Dependabot: Es hebt wöchentlich den Digest von
+# postgres:16-alpine im Dockerfile. Veröffentlicht wird immer der Stand von dev (Push, Wochenlauf, von Hand): main
+# hätte zwischen zwei Releases den älteren Digest und setzte die beweglichen Tags zurück. Ein Pull Request baut nur.
 #
 # Tags: ghcr.io/mandarioss/mandari-postgres
 #   16-pgvector<version>             beweglich, folgt dem jüngsten Bau (docker-compose.yml)
@@ -16,7 +17,7 @@ name: Postgres-Image
 
 on:
   push:
-    branches: [dev, main]
+    branches: [dev]
     paths: ["deploy/postgres/**", ".github/workflows/postgres-image.yml"]
   pull_request:
     paths: ["deploy/postgres/**", ".github/workflows/postgres-image.yml"]
@@ -45,6 +46,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          # Der Wochenlauf startet auf dem Standardzweig main, gebaut und veröffentlicht wird dev
+          ref: ${{ github.event_name != 'pull_request' && 'dev' || '' }}
           persist-credentials: false
 
       - name: Image bauen

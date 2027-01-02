@@ -10,11 +10,12 @@ gilt nur dann als Nutzerin bzw. Nutzer von mandari Work, wenn ALLE Bedingungen e
    zugestimmt, und die Verwaltung kann sie jederzeit beenden. Das Konto ist dort Mitglied (kein Gast)
    mit dem Recht „Sitzungen ansehen“.
 2. Das Work-Konto ist aktiv und seine E-Mail-Adresse ist bestätigt (``email_verified``).
-3. Genau eine aktive Person des Mandanten trägt dieselbe E-Mail-Adresse (ohne Beachtung der
-   Groß-/Kleinschreibung). Mehrdeutige Adressen ordnen nichts zu.
+3. Das Konto ist mit einer aktiven Person des Mandanten verknüpft (Mandatskonto, Issue #1899). Ohne
+   Verknüpfung: Genau eine aktive Person, die selbst kein verknüpftes Konto hat, trägt dieselbe
+   E-Mail-Adresse (ohne Beachtung der Groß-/Kleinschreibung). Mehrdeutige Adressen ordnen nichts zu.
 
-Die Zuordnung verleiht nicht mehr, als das Postfach ohnehin kann: Wer die bestätigte Adresse
-kontrolliert, erhält auch den Rückmeldelink per Mail. Work fragt sie nicht selbst ab, sondern über die
+Die Zuordnung über die Adresse verleiht nicht mehr, als das Postfach ohnehin kann: Wer die bestätigte
+Adresse kontrolliert, erhält auch den Rückmeldelink per Mail. Work fragt sie nicht selbst ab, sondern über die
 Abfragen und Befehle von Session (``apps/session/abfragen.py``, ``apps/session/commands.py``, Issue #1590).
 """
 
@@ -58,8 +59,8 @@ def person_for_user_in_tenant(user: Any, tenant: SessionTenant) -> SessionPerson
     Session-Person eines Kontos bei einer Verwaltung, ohne Auswahl einer Fraktion (Portal in Work, Profil Einreichung,
     Issues #225, #1228).
 
-    Die Bedingungen der Moduldokumentation: Konto aktiv, E-Mail-Adresse bestätigt, genau eine
-    aktive Person des Mandanten mit dieser Adresse, und das Konto gehört als Mitglied (kein Gast, mit dem Recht
+    Die Bedingungen der Moduldokumentation: Konto aktiv, E-Mail-Adresse bestätigt, verknüpfte Person oder genau eine
+    aktive Person des Mandanten mit dieser Adresse und ohne eigenes Konto, und das Konto gehört als Mitglied (kein Gast, mit dem Recht
     „Sitzungen ansehen“) zu einer Organisation, die aktiv und mit gültigem Token mit der Verwaltung verbunden ist.
     """
     from apps.tenants.models import Membership
@@ -77,8 +78,13 @@ def person_for_user_in_tenant(user: Any, tenant: SessionTenant) -> SessionPerson
     )
     if not any(membership.has_permission(MEETINGS_VIEW) for membership in memberships):
         return None
-    persons = list(filtern(SessionPerson.objects.filter(tenant=tenant, is_active=True), email__iexact=email)[:2])
-    return persons[0] if len(persons) == 1 else None
+    aktive = SessionPerson.objects.filter(tenant=tenant, is_active=True)
+    verknuepft = aktive.filter(account=user).first()
+    if verknuepft is not None:
+        return verknuepft
+    persons = list(filtern(aktive, email__iexact=email)[:2])
+    # Hat die Person ein anderes verknüpftes Konto, zählt nur dieses
+    return persons[0] if len(persons) == 1 and persons[0].account_id is None else None
 
 
 def portal_person_ids(tenant: SessionTenant) -> set[Any]:
@@ -87,25 +93,48 @@ def portal_person_ids(tenant: SessionTenant) -> set[Any]:
 
     Grundlage für den Zustellweg „Portal“: Ohne Portalzugang fällt die Ladung auf E-Mail zurück.
     """
+    return set(personen_mit_konto(tenant, _verbundene_organisationen(tenant)))
+
+
+def ist_verbunden(tenant: SessionTenant, organization_id: Any) -> bool:
+    """Ist die Organisation in dieser Installation aktiv und mit gültigem Token mit der Verwaltung verbunden?"""
+    return str(organization_id) in {str(kennung) for kennung in _verbundene_organisationen(tenant)}
+
+
+def personen_mit_konto(tenant: SessionTenant, organization_ids: list[Any]) -> dict[Any, Any]:
+    """
+    Personen des Mandanten (Kennung) mit dem Konto, das zu ihnen gehört, für die Mitglieder dieser Organisationen.
+
+    Dieselbe Zuordnung wie :func:`person_for_user_in_tenant`, für alle auf einmal: verknüpftes Konto, sonst die
+    bestätigte Adresse, wenn sie im Mandanten nur eine Person ohne eigenes Konto trägt. Das Recht „Sitzungen ansehen“
+    spielt hier keine Rolle: Es öffnet die Ladungen, die Zuordnung ändert es nicht.
+    """
     from apps.tenants.models import Membership
 
-    organization_ids = _verbundene_organisationen(tenant)
     if not organization_ids:
-        return set()
-    verified = {
-        str(email).lower()
-        for email in Membership.objects.filter(
+        return {}
+    konten = {
+        user_id: str(email).lower()
+        for user_id, email in Membership.objects.filter(
             organization_id__in=organization_ids,
             is_active=True,
             is_guest=False,
             user__is_active=True,
             user__email_verified=True,
-        ).values_list("user__email", flat=True)
+        ).values_list("user_id", "user__email")
     }
-    if not verified:
-        return set()
-    persons = list(
-        SessionPerson.objects.filter(tenant=tenant, is_active=True).exclude(email="").values_list("id", "email")
-    )
-    counts = Counter(str(email).lower() for _pk, email in persons)
-    return {pk for pk, email in persons if counts[str(email).lower()] == 1 and str(email).lower() in verified}
+    if not konten:
+        return {}
+    persons = list(SessionPerson.objects.filter(tenant=tenant, is_active=True).values_list("id", "email", "account_id"))
+    counts = Counter(str(email).lower() for _pk, email, _konto in persons if email)
+    # Verknüpfte Konten (Issue #1899) sind selbst zugeordnet; über die Adresse nur die übrigen
+    verknuepfte_konten = {konto for _pk, _email, konto in persons if konto is not None}
+    adressen = {email: konto for konto, email in konten.items() if konto not in verknuepfte_konten}
+    ergebnis: dict[Any, Any] = {}
+    for pk, email, konto in persons:
+        if konto is not None:
+            if konto in konten:
+                ergebnis[pk] = konto
+        elif counts[str(email).lower()] == 1 and str(email).lower() in adressen:
+            ergebnis[pk] = adressen[str(email).lower()]
+    return ergebnis

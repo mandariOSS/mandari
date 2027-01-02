@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:work.full_export.create:v1",
+  "title": "Gesamtexport anstoßen",
+  "description": "Exportiert alle Daten der Organisation: jeden Datensatz als JSON, alle Dateien, Dokumente und Protokolle. Das Paket (ZIP nach BagIt, Format mandari-export) entsteht im Hintergrund und liegt danach sieben Tage zum Herunterladen bereit. Die Quittung nennt die Kennung des Exports. Läuft schon einer: 409 export-laeuft. Recht in der Organisation: Vollständige Administration, dazu die Verpflichtung zur Verschwiegenheit (sonst 403), denn das Paket enthält Nichtöffentliches. Handler: apps.work.",
+  "x-kind": "command",
+  "x-owner": "apps.work",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [],
+  "properties": {
+    "openpgp_key": {
+      "title": "Öffentlicher OpenPGP-Schlüssel",
+      "description": "Schlüsselblock (BEGIN PGP PUBLIC KEY BLOCK), für den das Paket zusätzlich verschlüsselt wird. Ohne Angabe ist das Paket ein gewöhnliches ZIP.",
+      "type": "string",
+      "maxLength": 65536,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {}
+  ]
+}

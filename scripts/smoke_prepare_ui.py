@@ -1,17 +1,16 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Smoke-Test: Sitzungsvorbereitungs-Umbau Etappe 2 (UI-Neubau prepare.html).
+Smoke-Test: Sitzungsvorbereitung (work/meetings/neu/vorbereiten.html).
 
 Läuft gegen eine frische SQLite-Instanz mit django.test.Client:
     python scripts/smoke_prepare_ui.py
 
-Prüft das gerenderte prepare.html:
-- TOP-Navigator, drei Abschnitts-Überschriften (Position & Ergebnis /
-  Redebeitrag / Anhänge)
-- Outcome-Select mit allen Optionen, Begründungsfeld, Beratungsverlauf
-  (cross-positions-Container)
+Prüft die gerenderte Seite:
+- TOP-Navigator, Reiter (Begründung, Notiz, Diskussion, Verlauf, Rede, Aufgaben), Position in der Leiste unten,
+  Unterlagen mit Vorschau
+- Outcome-Select mit allen Optionen, Begründungsfeld, Hinweis auf den Beratungsverlauf
 - WYSIWYG-Init (MandariEditor.createEditor) + Editor-Bundle eingebunden
-- Getrennte Anhang-Sektionen (Ratsinformationssystem / Eigene Anlagen)
+- Eigene Anlagen neben den Unterlagen aus dem Ratsinformationssystem
 - Diskussions-Thread mit Sichtbarkeits-Select + "Position der Fraktion"
 - KEIN "Als vorbereitet markieren"-Button mehr (mark_prepared entfernt)
 - Auto-Save-Statuselement, WebSocket-URL, Teleprompter-Link
@@ -165,25 +164,25 @@ def api_post(c, url, payload):
 
 
 # --- 1. Seite rendert mit allen Kernelementen ---------------------------------
-print("=== 1. prepare.html: Kernelemente ===")
+print("=== 1. Vorbereitung: Kernelemente ===")
 resp = client.get(f"{BASE}/{meeting.id}/prepare/")
 html = resp.content.decode("utf-8")
 check("Seite lädt (200)", resp.status_code == 200, f"status={resp.status_code}")
 check("TOP-Navigator vorhanden", 'id="top-navigator"' in html)
-check("Abschnitt 'Position & Ergebnis'", "Position &amp; Ergebnis" in html)
-check("Abschnitt 'Redebeitrag'", 'id="section-speech"' in html and "Redebeitrag" in html)
-check("Abschnitt 'Anhänge'", 'id="section-attachments"' in html and "Anhänge" in html)
+for reiter in ("begruendung", "notiz", "diskussion", "verlauf", "rede", "aufgaben"):
+    check(f"Reiter {reiter} mit seinem Feld", f'id="reiter-{reiter}"' in html and f'id="feld-{reiter}"' in html)
+check("Position in der Leiste unten", 'id="leiste-position"' in html)
+check("Unterlagen mit Vorschau", 'aria-label="Unterlagen des TOPs"' in html and 'id="unterlage-flaeche"' in html)
 check("Outcome-Select vorhanden", 'id="outcome-select"' in html)
 outcome_labels = [label for code, label in AgendaItemPosition.OUTCOME_CHOICES if code]
 missing_outcomes = [label for label in outcome_labels if label not in html]
 check("Alle Outcome-Optionen", not missing_outcomes, f"fehlt: {missing_outcomes}")
 check("Begründungsfeld vorhanden", 'id="reasoning-input"' in html)
-check("Beratungsverlauf-Container", "cross-positions" in html and "Im Beratungsverlauf" in html)
+check("Hinweis auf den Beratungsverlauf", "Im Beratungsverlauf" in html and "Ganzer Verlauf" in html)
 check("crossPositions im Kontext-JSON", "crossPositions" in html)
 check("WYSIWYG-Init (MandariEditor.createEditor)", "MandariEditor" in bundle and "createEditor" in bundle)
 check("Editor-Modul eingebunden", "/static/dist/assets/" in html)
-check("Anhänge: RIS-Sektion", "Aus dem Ratsinformationssystem" in html)
-check("Anhänge: Eigene Anlagen getrennt", "Eigene Anlagen" in html)
+check("Eigene Anlagen", "Anlage hinzufügen" in html and "aktiveUnterlage.eigene" in html)
 check(
     "Vorlagen-Hinweis statt Haken (#1875)",
     "Die Anlage steht in allen Gremien, die diese Vorlage beraten." in html and "An der Vorlage speichern" not in html,
@@ -193,7 +192,7 @@ check("Thread: 'Position der Fraktion'", "Position der Fraktion" in html)
 check("Auto-Save-Statuselement", 'id="autosave-status"' in html)
 check("WebSocket-URL im Modul", "/ws/preparation/" in bundle)
 check("Teleprompter-Link", "teleprompterUrl" in bundle and "/teleprompter/" in bundle)
-check("Org-Sitzungsnotizen-Panel", "Allgemeine Notizen zur Sitzung" in html)
+check("Sitzungsnotizen der Organisation", "Allgemeines zur ganzen Sitzung, für die gesamte Organisation" in html)
 check("Zusammenfassungs-Button", "Zusammenfassung" in html)
 
 # Alle 8 Positionslabels (Buttons + Legende)
@@ -201,9 +200,12 @@ position_labels = [label for _code, label in AgendaItemPosition.POSITION_CHOICES
 missing_positions = [label for label in position_labels if label not in html]
 check("Alle 8 Positions-Buttons/Labels", not missing_positions, f"fehlt: {missing_positions}")
 check("aria-pressed an Positions-Buttons", "aria-pressed" in html)
-check("Titel-Tooltip + line-clamp im Navigator", "line-clamp-2" in html and ':title="item.name"' in html)
+check("Titel im Navigator", 'x-text="item.name"' in html)
 check("Tastaturnavigation (Pfeiltasten)", "ArrowDown" in bundle and "ArrowUp" in bundle)
-check("Mobile Tabs (TOPs/Vorbereitung/Diskussion)", "mobileTab" in html and "Vorbereitung" in html)
+check(
+    "Am Handy: TOP-Leiste, Unterlagen und Position",
+    "vb-mobil-nav" in html and "vb-mobil-unterlagen" in html and "vb-pos-mobil" in html,
+)
 
 # --- 2. Deprecated / verwaiste Referenzen --------------------------------------
 print("=== 2. Keine Alt-Lasten ===")
@@ -213,10 +215,6 @@ check("Kein 'Als vorbereitet markieren'", "Als vorbereitet markieren" not in htm
 check("'Überweisen' bleibt entfernt", "Überweisen" not in html)
 check("'Zur Kenntnis' bleibt entfernt", "Zur Kenntnis" not in html)
 
-template_dir = PROJECT_DIR / "templates" / "work" / "meetings"
-prepare_src = (template_dir / "prepare.html").read_text(encoding="utf-8")
-check("prepare.html: kein mark_prepared", "mark_prepared" not in prepare_src)
-check("prepare.html: kein discussion_note", "discussion_note" not in prepare_src)
 
 # --- 3. Interaktion: Position setzen -> GET spiegelt ---------------------------
 print("=== 3. Interaktion: Position ===")

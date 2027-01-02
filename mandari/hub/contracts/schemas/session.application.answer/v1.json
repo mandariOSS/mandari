@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.application.answer:v1",
+  "title": "Antrag beantworten",
+  "description": "Die Verwaltung erteilt die Antwort auf einen Antrag oder eine Anfrage, als Text, als Dokument oder beides. Damit ist die Bearbeitung beendet: Der Status ist „Beantwortet“, offene Anforderungen und der Zwischenstand enden. Eine erteilte Antwort lässt sich mit demselben Befehl berichtigen; ein neues Dokument wird eine neue Fassung. Nicht möglich nach Umwandlung, Ablehnung oder Rücknahme (409). Steuern darf, wer das Recht „Anträge bearbeiten“ hat oder dem federführenden Amt zugeordnet ist; Vertretungen im Umfang „Arbeitsvorrat“ zählen mit. Verstößt der Inhalt gegen eine fachliche Regel, kommt 422 mit der Art unzulaessig und einem ganzen Satz in detail; Konflikte mit dem Stand des Antrags ergeben 409. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "nichtoeffentlich",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "application"
+  ],
+  "properties": {
+    "application": {
+      "title": "Antrag",
+      "description": "Kennung des Antrags.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "text": {
+      "title": "Antwort",
+      "description": "Text der Antwort; die Einreichenden sehen ihn.",
+      "type": "string",
+      "maxLength": 50000,
+      "x-content": true
+    },
+    "answered_on": {
+      "title": "Datum der Antwort",
+      "description": "Tag der Antwort zwischen Eingang und heute; ohne Angabe heute.",
+      "type": "string",
+      "format": "date"
+    },
+    "upload": {
+      "title": "Datei",
+      "description": "Name, Größe in Bytes und SHA-256 (hexadezimal) der Datei. Die Datei selbst geht als Anlage des Befehls mit, über die Schnittstelle als Teil attachment einer Anfrage mit multipart/form-data; ohne Datei 422. Geprüft werden Größe und Hash, Dateityp, Höchstgröße und Virenscan.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "size",
+        "sha256"
+      ],
+      "x-content": true,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "size": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "application": "6a7b8c9d-0e1f-4a2b-9c3d-4e5f6a7b8c9d",
+      "text": "Die Beleuchtung wird im zweiten Quartal erneuert.",
+      "answered_on": "2027-02-24"
+    },
+    {
+      "application": "6a7b8c9d-0e1f-4a2b-9c3d-4e5f6a7b8c9d",
+      "upload": {
+        "name": "Antwort_A-2027-0012.pdf",
+        "size": 48213,
+        "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+      }
+    }
+  ]
+}

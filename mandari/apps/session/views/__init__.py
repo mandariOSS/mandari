@@ -21,6 +21,7 @@ from .agenda import (
 from .allowances import (
     AllowanceApproveView,
     AllowanceCancelView,
+    AllowanceCertificateView,
     AllowanceCsvExportView,
     AllowanceDebtorSaveView,
     AllowanceGenerateView,
@@ -31,11 +32,14 @@ from .allowances import (
     AllowanceSepaExportView,
     AllowanceYearView,
 )
+from .antragsberichte import ApplicationReportCsvView, ApplicationReportView
 from .applications import (
     ApplicationConvertView,
     ApplicationDetailView,
     ApplicationListView,
     ApplicationProcessView,
+    ApplicationWorkflowView,
+    MyApplicationsView,
 )
 from .attendance import (
     AttendanceAddView,
@@ -43,6 +47,7 @@ from .attendance import (
     AttendanceDisruptionAddView,
     AttendanceDisruptionUpdateView,
     AttendanceGenerateView,
+    AttendanceListPdfView,
 )
 from .audit import (
     AuditLogExportView,
@@ -265,6 +270,7 @@ __all__ = [
     "CosignRuleManageView",
     "CosignSettingsView",
     "DepartmentAssignmentView",
+    "MyApplicationsView",
     "MyCosignaturesView",
     "SessionSearchView",
     "ReportCsvExportView",
@@ -281,12 +287,15 @@ __all__ = [
     "AllowanceCancelView",
     "AllowanceCsvExportView",
     "AllowanceDebtorSaveView",
+    "ApplicationReportCsvView",
+    "ApplicationReportView",
     "AllowanceGenerateView",
     "AllowanceListView",
     "AllowanceNoticePdfView",
     "AllowanceRateDeleteView",
     "AllowanceRateSaveView",
     "AllowanceSepaExportView",
+    "AllowanceCertificateView",
     "AllowanceYearView",
     "ArchiveView",
     "TermChangeView",
@@ -303,11 +312,13 @@ __all__ = [
     "ApplicationDetailView",
     "ApplicationListView",
     "ApplicationProcessView",
+    "ApplicationWorkflowView",
     "AttendanceAddView",
     "AttendanceDeleteView",
     "AttendanceDisruptionAddView",
     "AttendanceDisruptionUpdateView",
     "AttendanceGenerateView",
+    "AttendanceListPdfView",
     "AttendanceUpdateView",
     "AuditLogExportView",
     "AuditLogListView",

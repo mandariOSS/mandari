@@ -41,7 +41,7 @@ jobs:
   spiegeln:
     name: main, Versionszweige und Tags spiegeln
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     if: github.repository == 'mandariOSS/mandari'
     permissions:
       contents: read         # Repository klonen
@@ -69,19 +69,36 @@ jobs:
           printf '%s\n' "$SCHLUESSEL" > "$HOME/.ssh/opencode_spiegel"
           chmod 600 "$HOME/.ssh/opencode_spiegel"
           printf '%s\n' "$HOST_SCHLUESSEL" > "$HOME/.ssh/known_hosts_opencode"
-          export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/opencode_spiegel -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts_opencode"
+          export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/opencode_spiegel -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts_opencode -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -v"
+
+          # openCode ließ Verbindungen vom 26. bis 27.12.2026 ohne Antwort offen: Der Lauf hing bis zur
+          # Zeitgrenze, ohne dass etwas im Protokoll stand. Deshalb hat jeder Versuch eine eigene Grenze, und
+          # bei einem Fehlschlag steht das Verbindungsprotokoll von ssh im Lauf.
+          uebertragen() {
+            local versuch
+            for versuch in 1 2 3; do
+              if timeout --kill-after=10 120 git push --porcelain "$ZIEL" "$@" \
+                > "$RUNNER_TEMP/versuch.txt" 2> "$RUNNER_TEMP/verbindung.txt"; then
+                tee -a "$RUNNER_TEMP/push.txt" < "$RUNNER_TEMP/versuch.txt"
+                return 0
+              fi
+              echo "::warning::Übertragung $* fehlgeschlagen (Versuch $versuch von 3)."
+              cat "$RUNNER_TEMP/versuch.txt"
+              tail -n 25 "$RUNNER_TEMP/verbindung.txt"
+              if [ "$versuch" -lt 3 ]; then sleep $((versuch * 20)); fi
+            done
+            echo "::error::Spiegel auf openCode nicht aktualisiert: $*"
+            return 1
+          }
 
           cd spiegel.git
           # main zuerst, damit ein leerer Spiegel main als Standardzweig bekommt
-          git push --porcelain "$ZIEL" refs/heads/main:refs/heads/main \
-            | tee -a "$RUNNER_TEMP/push.txt"
-          git push --porcelain "$ZIEL" 'refs/heads/release/*:refs/heads/release/*' 'refs/tags/*:refs/tags/*' \
-            | tee -a "$RUNNER_TEMP/push.txt"
+          uebertragen refs/heads/main:refs/heads/main
+          uebertragen 'refs/heads/release/*:refs/heads/release/*' 'refs/tags/*:refs/tags/*'
           # release.yml legt release/<Tag> im selben Moment über die API an; der Klon oben kann ihn noch
           # nicht kennen. Deshalb den Zweig hier direkt aus dem Tag setzen (vorspulen, nie zurücksetzen).
           if [ -n "${TAG:-}" ]; then
-            git push --porcelain "$ZIEL" "refs/tags/${TAG}^{commit}:refs/heads/release/${TAG}" \
-              | tee -a "$RUNNER_TEMP/push.txt"
+            uebertragen "refs/tags/${TAG}^{commit}:refs/heads/release/${TAG}"
           fi
 
           {

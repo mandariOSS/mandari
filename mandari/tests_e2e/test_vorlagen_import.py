@@ -34,9 +34,8 @@ def _welt(admin: Any) -> dict[str, Any]:
     admin.save(update_fields=["is_sworn_in"])
     source = OParlSource.objects.create(name="Test-RIS", url="https://ris.example.org/system")
     body = OParlBody.objects.create(external_id="https://ris.example.org/body/1", source=source, name="Stadt A")
-    organisation.work_new_design = True
     organisation.body = body
-    organisation.save(update_fields=["work_new_design", "body"])
+    organisation.save(update_fields=["body"])
     meeting = FactionMeeting.objects.create(
         organization=organisation,
         title="Fraktionssitzung E2E",

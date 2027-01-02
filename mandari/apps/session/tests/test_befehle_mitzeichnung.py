@@ -228,7 +228,7 @@ def test_amt_zuordnen_und_entfernen_ueber_beide_wege(welt: Welt) -> None:
         welt.url("/settings/cosign/assignment/"),
         {"session_user": str(person.pk), "department": str(welt.bauamt.pk)},
     )
-    assert meldungen == [f"{person.user.email} wurde dem Amt „Bauamt“ zugeordnet."]
+    assert meldungen == [f"{person.user.email} ist dem Amt „Bauamt“ zugeordnet."]
     assert person.departments.filter(pk=welt.bauamt.pk).exists()
 
     inhalt = {"session_user": str(person.pk), "department": str(welt.bauamt.pk)}

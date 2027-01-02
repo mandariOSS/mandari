@@ -118,6 +118,7 @@ START: Final = "start"
 VORBEREITUNG: Final = "vorbereitung"
 RIS_SITZUNGEN: Final = "ris_sitzungen"
 GETEILT: Final = "geteilt"
+GESAMTEXPORT: Final = "gesamtexport"
 GETEILT_PARTEI: Final = "geteilt_partei"
 
 #: Ereignisse der Datendrehscheibe, die Sitzungen und Tagesordnungen aus dem Ratsinformationssystem ändern
@@ -194,6 +195,11 @@ def dokumente(organization_id: Any) -> str:
 def mitglieder(organization_id: Any) -> str:
     """Thema der Mitgliederverwaltung einer Organisation (Mitglieder, Einladungen, Rollen)."""
     return echtzeit.thema(MITGLIEDER, organization_id)
+
+
+def gesamtexport(organization_id: Any) -> str:
+    """Thema der Gesamtexporte einer Organisation (Seite der Administration)."""
+    return echtzeit.thema(GESAMTEXPORT, organization_id)
 
 
 def vorbereitung(organization_id: Any) -> str:
@@ -433,6 +439,7 @@ def _sitzung(meeting_id: Any) -> list[str]:
 def _sitzung_des_tops(item_id: Any) -> list[str]:
     from .faction.models import FactionAgendaItem
 
+    # mandant: Kennung aus dem Objekt eines Signals, ergibt nur ein Thema; ob ein Konto es bekommt, prüft das Abonnement
     return _sitzung(FactionAgendaItem.objects.filter(pk=item_id).values_list("meeting_id", flat=True).first())
 
 
@@ -449,6 +456,7 @@ def _konten(membership_ids: Iterable[Any]) -> list[Any]:
     kennungen = {m for m in membership_ids if m}
     if not kennungen:
         return []
+    # mandant: Beteiligte eines geladenen Objekts; sie bekommen einen Hinweis ohne Inhalt
     return list(Membership.objects.filter(pk__in=kennungen).values_list("user_id", flat=True))
 
 
@@ -456,6 +464,12 @@ def datenexport_melden(membership_id: Any) -> None:
     """Export der Mitgliedschaft hat seinen Stand geändert: offene Seiten der Person laden ihn nach."""
     if _angemeldet:
         echtzeit.melden_ich(_konten([membership_id]), DATENEXPORT)
+
+
+def gesamtexport_melden(organization_id: Any) -> None:
+    """Gesamtexport der Organisation hat seinen Stand geändert (Fortschritt per ``QuerySet.update``)."""
+    if _angemeldet:
+        echtzeit.melden(gesamtexport(organization_id))
 
 
 def aufgabe_melden(task: Any) -> None:
@@ -482,6 +496,7 @@ def aufgabe_melden(task: Any) -> None:
 def _aufgabe_der(task_id: Any) -> None:
     from .tasks.models import Task
 
+    # mandant: Kennung aus dem Objekt eines Signals
     task = Task.objects.filter(pk=task_id).first()
     if task is not None:
         aufgabe_melden(task)
@@ -510,6 +525,7 @@ def _dokument_pruefen(konto: Any, kennungen: list[uuid.UUID]) -> Iterable[uuid.U
     if not mitgliedschaften:
         return []
     erlaubt = []
+    # mandant: auch freigegebene Dokumente anderer Organisationen; ``access_level`` prüft jedes
     for motion in Motion.objects.defer(*Motion.YJS_FIELDS).filter(pk__in=kennungen):
         if any(motion.access_level(mitglied) != "none" for mitglied in mitgliedschaften):
             erlaubt.append(motion.pk)
@@ -527,6 +543,7 @@ def _ordnerkette(folder_id: Any) -> tuple[list[Any], bool]:
     for _ in range(DocumentFolder.MAX_DEPTH):
         felder += [f"{pfad}id", f"{pfad}sworn_in_only"]
         pfad = f"{pfad}parent__"
+    # mandant: Ordner eines geladenen Dokuments
     zeile = DocumentFolder.objects.filter(pk=folder_id).values_list(*felder).first()
     if zeile is None:
         return [], False
@@ -623,6 +640,7 @@ def _dokumentenlisten_melden(motions: list[Any]) -> None:
 def _dokumentenliste_der(motion_id: Any) -> None:
     from .motions.models import Motion
 
+    # mandant: Kennung aus dem Objekt eines Signals
     motion = (
         Motion.objects.filter(pk=motion_id)
         .only("pk", "organization_id", "folder_id", "visibility", "author_id", "responsible_id")
@@ -858,6 +876,7 @@ def termin_melden(termin_id: Any) -> None:
 def _umfrage_des_vorschlags(vorschlag_id: Any) -> list[str]:
     from .termine.models import Terminvorschlag
 
+    # mandant: Kennung aus dem Objekt eines Signals
     umfrage_id = Terminvorschlag.objects.filter(pk=vorschlag_id).values_list("umfrage_id", flat=True).first()
     return [terminumfrage(umfrage_id)] if umfrage_id else []
 
@@ -865,6 +884,7 @@ def _umfrage_des_vorschlags(vorschlag_id: Any) -> list[str]:
 def _umfrage_des_gastes(gast_id: Any) -> list[str]:
     from .termine.models import UmfrageGast
 
+    # mandant: Kennung aus dem Objekt eines Signals
     umfrage_id = UmfrageGast.objects.filter(pk=gast_id).values_list("umfrage_id", flat=True).first()
     return [terminumfrage(umfrage_id)] if umfrage_id else []
 
@@ -900,7 +920,7 @@ def register() -> None:
     )
     from .organization.models import DataExport
     from .support.models import SupportTicket, SupportTicketAttachment, SupportTicketMessage
-    from .tasks.models import Task, TaskActivity, TaskAttachment, TaskChecklistItem, TaskComment, TaskShare
+    from .tasks.models import Task, TaskActivity, TaskAttachment, TaskChecklistItem, TaskShare
     from .termine.models import (
         Termin,
         TerminTeilnahme,
@@ -922,6 +942,7 @@ def register() -> None:
     echtzeit.registrieren(DOKUMENT, _dokument_pruefen)
     echtzeit.registrieren(DOKUMENTE, _organisationen_mit("motions.view"))
     echtzeit.registrieren(MITGLIEDER, _organisationen_mit("members.view", "organization.manage_roles"))
+    echtzeit.registrieren(GESAMTEXPORT, _organisationen_mit("organization.admin"))
     echtzeit.registrieren(VORBEREITUNG, _organisationen_mit("dashboard.view"))
     echtzeit.registrieren(RIS_SITZUNGEN, _ris_sitzungen_pruefen)
     echtzeit.registrieren(GETEILT, _organisationen_mit("motions.view"))
@@ -961,7 +982,7 @@ def register() -> None:
         aufgabe_melden,
         verknuepfte=lambda mitgliedschaften: echtzeit.melden_ich(_konten(mitgliedschaften), AUFGABEN),
     )
-    for aufgabenteil in (TaskComment, TaskChecklistItem, TaskAttachment):
+    for aufgabenteil in (TaskChecklistItem, TaskAttachment):
         echtzeit.beobachten(aufgabenteil, lambda teil: _aufgabe_der(teil.task_id))
     echtzeit.beobachten(TaskShare, _freigabe_melden)
     # Aktivitäten entstehen mit fast jeder Änderung: nur das Panel (Verlauf), ohne weitere Abfrage

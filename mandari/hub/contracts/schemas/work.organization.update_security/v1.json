@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:mandari:command:work.organization.update_security:v1",
   "title": "Anmeldesicherheit ändern",
-  "description": "Schaltet die Zwei-Faktor-Pflicht für alle Mitglieder ein oder aus. Die Administration, Mitglieder mit Verwaltungsrechten und Rollen mit Zwei-Faktor-Pflicht melden sich unabhängig davon immer mit zweitem Faktor an. Recht in der Organisation: Organisation ansehen und Organisationseinstellungen bearbeiten; fehlt das zweite, kommt 403 mit dem Satz der Seite. Handler: apps.work.",
+  "description": "Schaltet die Zwei-Faktor-Pflicht für alle Mitglieder ein oder aus und legt fest, wann Mitglieder mit Verwaltungsrechten ohne Eingabe abgemeldet werden. Die Administration, Mitglieder mit Verwaltungsrechten und Rollen mit Zwei-Faktor-Pflicht melden sich unabhängig davon immer mit zweitem Faktor an. Recht in der Organisation: Organisation ansehen und Organisationseinstellungen bearbeiten; fehlt das zweite, kommt 403 mit dem Satz der Seite. Handler: apps.work.",
   "x-kind": "command",
   "x-owner": "apps.work",
   "x-visibility": "intern",
@@ -16,6 +16,20 @@
       "title": "Zwei-Faktor-Pflicht",
       "description": "Alle Mitglieder melden sich mit zweitem Faktor an.",
       "type": "boolean"
+    },
+    "admin_idle_minutes": {
+      "title": "Verwaltung abmelden nach",
+      "description": "Minuten ohne Eingabe, nach denen Mitglieder mit Verwaltungsrechten abgemeldet werden. Ohne Angabe bleibt die Einstellung.",
+      "type": "integer",
+      "enum": [
+        30,
+        60,
+        120,
+        240,
+        480,
+        1440,
+        10080
+      ]
     }
   },
   "examples": [

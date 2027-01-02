@@ -218,7 +218,7 @@ print("=== Phase C: Eingangsnummern-Vergabe ===")
 
 from django.utils import timezone  # noqa: E402
 
-year = timezone.now().year
+year = timezone.localdate().year
 before = SessionApplication.objects.filter(tenant=tenant, reference__startswith=f"A/{year}/").count()
 
 created = [

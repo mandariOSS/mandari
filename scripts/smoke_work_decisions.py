@@ -97,7 +97,7 @@ WORK = f"/work/{org.slug}"
 tenant = SessionTenant.objects.create(name="Stadt Planhausen", slug="planhausen", oparl_body=body)
 council = SessionOrganization.objects.create(tenant=tenant, name="Rat", organization_type="council")
 committee = SessionOrganization.objects.create(tenant=tenant, name="Bauausschuss", organization_type="committee")
-now = timezone.now()
+now = timezone.localtime()
 today = timezone.localdate()
 
 m_pub = SessionMeeting.objects.create(
@@ -153,7 +153,8 @@ print("=== 1. Übersicht ===")
 resp = c_admin.get(f"{WORK}/ris/decisions/")
 page = html(resp)
 check(
-    "Seite -> 200 mit Navigation", resp.status_code == 200 and "Beschlusskontrolle" in page and "ris/decisions/" in page
+    "Seite -> 200 mit Navigation",
+    resp.status_code == 200 and "Öffentliche Beschlüsse aus Stadt Planhausen" in page and "ris/decisions/" in page,
 )
 check(
     "Öffentliche Beschlüsse gelistet",

@@ -1,0 +1,54 @@
+{% extends "session/base_session.html" %}
+{% load befehle %}
+{% comment %}
+Einstellungen › Datenschutz und Zugänge › Vertrauliches (Issue #774): alle vertraulichen Unterlagen ohne Titel, damit
+die Administration den Zugang wiederherstellen kann, wenn niemand mehr herankommt. Unterlagen ohne erreichbare Person
+stehen oben. Kontext: ConfidentialOverviewView.
+{% endcomment %}
+
+{% block page_title %}Vertrauliches{% endblock %}
+
+{% block session_header %}
+<c-rahmen.kopfband titel="Vertrauliches" text="Vertrauliche Vorlagen, Tagesordnungspunkte und Anlagen ohne Titel. Kommt niemand mehr an eine Unterlage, nehmen Sie hier eine Person in den Kreis auf." dicht />
+{% include "session/neu/einstellungen/_reiter.html" %}
+{% endblock %}
+
+{% block page_content %}
+<div class="lg:flex lg:gap-6">
+    {% include "session/neu/einstellungen/_unterpunkte.html" %}
+    <div class="min-w-0 flex-1 max-w-4xl space-y-4">
+        {% if unterlagen %}
+        {% if verwaist %}
+        <c-ui.alert variant="warning" data-testid="vertrauliches-verwaist">{% if verwaist == 1 %}An eine Unterlage kommt niemand mehr. Sie steht oben in der Liste.{% else %}An {{ verwaist }} Unterlagen kommt niemand mehr. Sie stehen oben in der Liste.{% endif %}</c-ui.alert>
+        {% endif %}
+        <c-rahmen.liste data-testid="vertrauliches">
+            {% for unterlage in unterlagen %}
+            <li class="py-3" x-data="{ offen: false }">
+                <div class="flex flex-wrap items-start justify-between gap-x-6 gap-y-1">
+                    <div class="min-w-0">
+                        <p class="text-sm font-medium text-foreground tabular-nums wrap-break-word">{{ unterlage.bezeichnung }}</p>
+                        <p class="liste-angaben wrap-break-word">{% if unterlage.verwaist %}<span class="font-medium text-foreground">Niemand mit Zugang</span>{% if unterlage.kreis %} · {% endif %}{% endif %}{% for eintrag in unterlage.kreis %}{{ eintrag.name }}{% if eintrag.ruht %} (gesperrt){% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+                    </div>
+                    <c-ui.button type="button" variant="secondary" size="sm" @click="offen = !offen" ::aria-expanded="offen.toString()" aria-expanded="false" aria-controls="aufnehmen-{{ unterlage.kennung }}" aria-label="Person aufnehmen: {{ unterlage.bezeichnung }}">Person aufnehmen</c-ui.button>
+                </div>
+                <form method="post" id="aufnehmen-{{ unterlage.kennung }}" x-show="offen" x-cloak class="mt-2 flex flex-wrap items-end gap-x-3 gap-y-2">
+                    {% csrf_token %}
+                    {% idempotenzschluessel %}
+                    <input type="hidden" name="target_type" value="{{ unterlage.art }}">
+                    <input type="hidden" name="target" value="{{ unterlage.kennung }}">
+                    <c-form.select name="user" id="person-{{ unterlage.kennung }}" label="Person" placeholder="Bitte wählen" required dicht class="min-w-0 w-full sm:w-56">
+                        {% for kennung, name in personen %}<option value="{{ kennung }}">{{ name }}</option>{% endfor %}
+                    </c-form.select>
+                    <c-form.field name="reason" id="grund-{{ unterlage.kennung }}" label="Grund (steht im Prüfprotokoll)" required maxlength="300" dicht class="min-w-0 flex-1 basis-56" />
+                    <c-ui.button type="submit" variant="secondary" size="sm">Aufnehmen</c-ui.button>
+                </form>
+            </li>
+            {% endfor %}
+        </c-rahmen.liste>
+        {% include "session/neu/_seiten.html" %}
+        {% else %}
+        <c-rahmen.satz data-testid="vertrauliches-leer">Bisher ist keine Unterlage vertraulich. Die Stufe setzen Sie an Vorlage, Tagesordnungspunkt oder Anlage unter „Sichtbarkeit“.</c-rahmen.satz>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

@@ -7,9 +7,21 @@ Karte, KI-Assistent) und einen bedingten (Ratsfragen). Beschlüsse sind seit Iss
 und stehen immer da; die Umsetzung ist dort ein Reiter. Jede Seite gehört zu genau einem
 Bereich; der aktive Bereich wird hervorgehoben und trägt ``aria-current="page"``. Seiten ohne
 eigenen Eintrag (Dokumente, Nachbarschaft) zählen zum Bereich, in dem sie fachlich aufgehen.
+
+``menue`` stellt die Einträge zusammen; Seitenleiste, Kopfleiste, Leiste unten und Blatt „Mehr“ zeigen dieselben. Ein
+gebuchtes Kommunenportal (Epic #2040) kann einzelne Bereiche ausblenden.
 """
 
 from __future__ import annotations
+
+from collections.abc import Collection, Iterable
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, NamedTuple
+
+from django.urls import reverse
+
+if TYPE_CHECKING:
+    from .portal import PortalContext
 
 #: Listen mit eigener Adresse je Kommune (Issue #939): URL-Name der Liste im gemeinsamen Portal → URL-Name unter
 #: ``/insight/k/<slug>/`` (``/insight/k/muenster/vorgaenge/``). Suchmaschinen erreichen sie ohne Sitzung.
@@ -20,12 +32,25 @@ KOMMUNEN_LISTEN: dict[str, str] = {
     "organization_list": "portal_organization_list",
     "person_list": "portal_person_list",
 }
+#: Alle Seiten mit eigener Adresse je Kommune: die Listen und die Suche mit ihrer Ersatzsuche ohne Elasticsearch
+#: (Issue #2022). Die Suche ist nie im Index und steht deshalb nicht in ``KOMMUNEN_LISTEN`` (Sitemap, kanonische Adressen).
+KOMMUNEN_SEITEN: dict[str, str] = {
+    **KOMMUNEN_LISTEN,
+    "search": "portal_search",
+    "search_results": "portal_search_results",
+}
 
 #: URL-Name (Namespace ``insight_core:insight``) → Bereich der Navigation
 NAV_AREAS: dict[str, str] = {
     "portal_home": "uebersicht",
     "portal_entry": "uebersicht",
     "portal_entry_path": "uebersicht",
+    "portal_topic_list": "themen",
+    "portal_topic": "themen",
+    "portal_district_list": "stadtteile",
+    "portal_district": "stadtteile",
+    "portal_participation": "mitreden",
+    "portal_inquiries": "vorgaenge",
     "meeting_list": "sitzungen",
     "meeting_detail": "sitzungen",
     "meeting_calendar": "sitzungen",
@@ -57,6 +82,7 @@ NAV_AREAS: dict[str, str] = {
     "portal_decision_list": "beschluesse",
     "portal_organization_list": "gremien",
     "portal_person_list": "personen",
+    "portal_search": "suche",
 }
 
 
@@ -96,16 +122,96 @@ def breadcrumb_area(url_name: str | None) -> dict[str, str | bool]:
     return {"label": label, "url_name": f"insight_core:insight:{list_name}", "list_name": list_name, "current": current}
 
 
-#: Bereiche, die am Handy im Blatt „Mehr“ liegen (Leiste unten: Start, Sitzungen, Vorgänge, Karte, Mehr; Stufe 3)
-MORE_AREAS = frozenset({"gremien", "personen", "beschluesse", "ratsfragen", "ki", "gespeichert", "benachrichtigungen"})
+#: Bereiche der Kommune in fester Folge: Bereich → (Name, Symbol, URL-Name der Übersicht)
+BEREICHE: dict[str, tuple[str, str, str]] = {
+    "sitzungen": ("Sitzungen", "calendar-days", "meeting_list"),
+    "beschluesse": ("Beschlüsse", "gavel", "decision_list"),
+    "vorgaenge": ("Vorgänge", "file-text", "paper_list"),
+    "gremien": ("Gremien", "landmark", "organization_list"),
+    "personen": ("Personen", "users", "person_list"),
+    "ratsfragen": ("Ratsfragen", "message-circle-question", "question_portal"),
+    "karte": ("Karte", "map", "map"),
+    "ki": ("KI-Assistent", "sparkle", "chat"),
+}
+#: Leiste unten am Handy (Stufe 3): Start, diese drei und „Mehr“. Blendet eine Kommune die Karte aus, rückt der
+#: nächste Bereich nach, damit die Leiste ihre fünf Ziele behält
+_LEISTE_FOLGE = ("sitzungen", "vorgaenge", "karte", "beschluesse", "gremien", "personen")
+_LEISTE_ZIELE = 3
 
 
-def more_area_listed(area: str, *, questions: bool, subscriptions: bool) -> bool:
-    """Liegt der Bereich im Blatt „Mehr“ und zeigt das Blatt ihn auch?
+class Eintrag(NamedTuple):
+    """Ein Ziel der Navigation, für jede ihrer Formen (Seitenleiste, Kopfleiste, Leiste unten, Blatt „Mehr“)."""
 
-    Ratsfragen (``INSIGHT_QUESTIONS_ENABLED``) und Benachrichtigungen (``INSIGHT_SUBSCRIPTIONS_ENABLED``) stehen nur
-    bedingt im Blatt. Ruft jemand eine dieser Seiten direkt auf, obwohl das Blatt sie nicht zeigt, darf „Mehr“ nicht
-    „enthält den aktuellen Bereich“ ansagen. Beschlüsse stehen seit Issue #1270 immer im Blatt.
+    bereich: str
+    name: str
+    icon: str
+    href: str
+    rel: str = ""
+
+
+@dataclass(frozen=True)
+class Menue:
     """
-    bedingt = {"ratsfragen": questions, "benachrichtigungen": subscriptions}
-    return area in MORE_AREAS and bedingt.get(area, True)
+    Navigation einer Seite. ``entdecken`` sind Themen, Stadtteile und Mitreden (nur mit Daten der Kommune),
+    ``bereiche`` die festen Bereiche. Alle Formen der Navigation lesen aus diesen Listen, damit ein Bereich überall
+    zugleich erscheint oder fehlt.
+    """
+
+    start: Eintrag
+    entdecken: tuple[Eintrag, ...]
+    bereiche: tuple[Eintrag, ...]
+
+    @property
+    def leiste(self) -> tuple[Eintrag, ...]:
+        """Ziele der Leiste unten am Handy, ohne „Mehr“."""
+        vorhanden = {eintrag.bereich: eintrag for eintrag in self.bereiche}
+        gewaehlt = [name for name in _LEISTE_FOLGE if name in vorhanden][:_LEISTE_ZIELE]
+        return (self.start._replace(name="Start"), *(vorhanden[name] for name in gewaehlt))
+
+    @property
+    def blatt(self) -> tuple[Eintrag, ...]:
+        """Feste Bereiche, die am Handy im Blatt „Mehr“ stehen."""
+        unten = {eintrag.bereich for eintrag in self.leiste}
+        return tuple(eintrag for eintrag in self.bereiche if eintrag.bereich not in unten)
+
+    @property
+    def kopf(self) -> tuple[Eintrag, ...]:
+        """Hauptnavigation der Kopfleiste (Aufbau „Kopfleiste“ eines Kommunenportals); Ratsfragen stehen unter „Mehr“."""
+        return (self.start, *(eintrag for eintrag in self.bereiche if eintrag.bereich != "ratsfragen"))
+
+    @property
+    def kopf_mehr(self) -> tuple[Eintrag, ...]:
+        return (*self.entdecken, *(eintrag for eintrag in self.bereiche if eintrag.bereich == "ratsfragen"))
+
+    def im_blatt(self, bereich: str, *, benachrichtigungen: bool) -> bool:
+        """
+        Liegt der Bereich im Blatt „Mehr“ und zeigt das Blatt ihn auch? Ruft jemand die Seite eines ausgeschalteten
+        Bereichs direkt auf, darf „Mehr“ nicht „enthält den aktuellen Bereich“ ansagen.
+        """
+        if bereich == "gespeichert":
+            return True
+        if bereich == "benachrichtigungen":
+            return benachrichtigungen
+        return any(eintrag.bereich == bereich for eintrag in (*self.entdecken, *self.blatt))
+
+
+def menue(
+    portal: PortalContext | None, entdecken: Iterable[Eintrag] = (), *, ausgeblendet: Collection[str] = ()
+) -> Menue:
+    """
+    Navigation für den Kontext der Seite. ``ausgeblendet``: Bereiche ohne Eintrag, weil die Installation sie nicht
+    anbietet (Ratsfragen, KI) oder die Kommune sie in ihrem Portal nicht zeigen will.
+    """
+
+    def eintrag(bereich: str) -> Eintrag:
+        name, icon, seite = BEREICHE[bereich]
+        if portal is None:
+            return Eintrag(bereich, name, icon, reverse(f"insight_core:insight:{seite}"))
+        return Eintrag(bereich, name, icon, portal.url(seite), portal.rel(seite))
+
+    start = portal.home_url if portal is not None else reverse("insight_core:insight:portal_home")
+    return Menue(
+        start=Eintrag("uebersicht", "Übersicht", "house", start),
+        entdecken=tuple(e for e in entdecken if e.bereich not in ausgeblendet),
+        bereiche=tuple(eintrag(bereich) for bereich in BEREICHE if bereich not in ausgeblendet),
+    )

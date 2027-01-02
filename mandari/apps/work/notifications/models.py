@@ -14,7 +14,7 @@ import uuid
 from django.db import models
 from django.utils import timezone
 
-from apps.common.feldverschluesselung import Mandantenbezug, VerschluesseltesTextfeld
+from apps.common.feldverschluesselung import Mandantenbezug, VerschluesseltesJSONFeld, VerschluesseltesTextfeld
 
 
 class NotificationType(models.TextChoices):
@@ -134,8 +134,22 @@ PREFERENCE_CATEGORIES: dict[str, tuple[str, ...]] = {
     ),
 }
 
+#: Überschrift und Inhalt je Bereich, in Anzeigereihenfolge (Einstellungen, Sammelmail)
+BEREICHE: dict[str, tuple[str, str]] = {
+    "meetings": ("Sitzungen und Termine", "Erinnerungen, Änderungen, Absagen, Einladungen und Umfragen"),
+    "tasks": ("Aufgaben", "Zugewiesen, fällig, kommentiert und erledigt"),
+    "motions": ("Dokumente", "Geteilt, kommentiert, zugewiesen, Fristen, Status und Freigaben"),
+    "faction": ("Interne Sitzungen", "Einladungen, Erinnerungen, Vorschläge, Erwähnungen und Protokolle"),
+    "organization": ("Organisation", "Neue Mitglieder und geänderte Rollen"),
+    "support": ("Support", "Antworten und Stand Ihrer Anfragen"),
+    "system": ("Mitteilungen", "Ankündigungen, Änderungsanträge und Stellvertretungen"),
+}
+
 #: Im Formular steuerbare Arten (flach, in Anzeigereihenfolge).
 CONFIGURABLE_TYPES: tuple[str, ...] = tuple(ntype for types in PREFERENCE_CATEGORIES.values() for ntype in types)
+
+#: Wege, die sich je Art einstellen lassen
+KANAELE: tuple[str, ...] = ("in_app", "email", "push")
 
 #: Hinweise im Formular zu einzelnen Arten
 PREFERENCE_HINTS: dict[str, str] = {
@@ -149,7 +163,7 @@ def preference_hint(notification_type: str) -> str:
     return PREFERENCE_HINTS.get(notification_type, "")
 
 
-#: Metadaten-Schlüssel einer zurückgezogenen Ankündigung (Issue #857): Glocke, Zähler und Hinweisband blenden sie
+#: Metadaten-Schlüssel einer zurückgezogenen Ankündigung (Issue #857): Glocke, Zähler und Meldung blenden sie
 #: aus, die Benachrichtigung bleibt gespeichert
 ANNOUNCEMENT_WITHDRAWN_KEY = "zurueckgezogen_am"
 
@@ -160,6 +174,41 @@ TASK_NON_PUBLIC_KEY = "aufgabe_nichtoeffentlich"
 #: Immer aktive Arten – nicht im Formular, gespeicherte Einstellungen werden ignoriert:
 #: - Registrierungsanfrage: Hinweis an die Verwaltenden; ohne ihn bliebe eine Anfrage unbemerkt liegen.
 ALWAYS_ACTIVE_TYPES: frozenset[str] = frozenset({NotificationType.REGISTRATION_REQUEST.value})
+
+#: Zu diesen Arten geht die E-Mail auf eigenem Weg hinaus, auch ohne Eintrag in mandari (``faction/invitations.py``: Hinweis
+#: auf die ausstehende Freigabe). Sie lässt sich deshalb unabhängig von „In mandari“ abwählen.
+EIGENER_MAILWEG: frozenset[str] = frozenset({NotificationType.FACTION_INVITATION_RELEASE.value})
+
+#: Arten, die ohne eigene Einstellung auch als Push-Mitteilung kommen (Issue #1987): was die Person selbst betrifft oder
+#: eilt. Alles Übrige steht in der Glocke und lässt sich in den Einstellungen dazunehmen.
+PUSH_VORGABE: frozenset[str] = frozenset(
+    ntype.value
+    for ntype in (
+        NotificationType.MEETING_REMINDER,
+        NotificationType.MEETING_UPDATED,
+        NotificationType.MEETING_CANCELLED,
+        NotificationType.TERMIN_EINLADUNG,
+        NotificationType.TASK_ASSIGNED,
+        NotificationType.TASK_DUE_SOON,
+        NotificationType.TASK_COMMENT,
+        NotificationType.MOTION_SHARED,
+        NotificationType.MOTION_COMMENT,
+        NotificationType.MOTION_ASSIGNED,
+        NotificationType.MOTION_DUE_SOON,
+        NotificationType.MOTION_APPROVAL_REQUESTED,
+        NotificationType.MOTION_APPROVAL_DECIDED,
+        NotificationType.FACTION_INVITATION,
+        NotificationType.FACTION_MEETING_REMINDER,
+        NotificationType.FACTION_MEETING_UPDATED,
+        NotificationType.FACTION_INVITATION_RELEASE,
+        NotificationType.FACTION_PROPOSAL_DECIDED,
+        NotificationType.FACTION_MENTION,
+        NotificationType.REGISTRATION_REQUEST,
+        NotificationType.SUPPORT_TICKET_REPLY,
+        NotificationType.ABSENCE_DEPUTY,
+        NotificationType.ANNOUNCEMENT,
+    )
+)
 
 
 class Notification(Mandantenbezug, models.Model):
@@ -213,6 +262,10 @@ class Notification(Mandantenbezug, models.Model):
     # Email delivery
     email_sent = models.BooleanField(default=False, verbose_name="E-Mail gesendet")
     email_sent_at = models.DateTimeField(null=True, blank=True, verbose_name="E-Mail gesendet am")
+    # Zustellung per E-Mail (Issue #1987, notifications/zustellung.py): ab wann die Mail gehen darf (leer: keine) und
+    # zu welcher Mail die Benachrichtigung gehört (leer: wartet auf die nächste Sammelmail)
+    email_ab = models.DateTimeField(null=True, blank=True, editable=False, verbose_name="E-Mail geplant ab")
+    email_buendel = models.UUIDField(null=True, blank=True, editable=False, verbose_name="Kennung der E-Mail")
 
     # Metadata (flexible storage for type-specific data)
     metadata = models.JSONField(default=dict, blank=True, verbose_name="Metadaten")
@@ -234,6 +287,22 @@ class Notification(Mandantenbezug, models.Model):
             models.Index(fields=["recipient", "is_read", "-created_at"]),
             models.Index(fields=["recipient", "notification_type"]),
             models.Index(fields=["created_at"]),
+            # Teilindizes der Zustellung (work/0127, CONCURRENTLY angelegt): noch nicht Versendetes; letzte Mail je Person
+            models.Index(
+                fields=["email_ab"],
+                condition=models.Q(email_ab__isnull=False, email_sent=False),
+                name="work_notif_mail_offen",
+            ),
+            models.Index(
+                fields=["recipient", "email_ab"],
+                condition=models.Q(email_ab__isnull=False),
+                name="work_notif_mail_person",
+            ),
+            models.Index(
+                fields=["email_buendel"],
+                condition=models.Q(email_buendel__isnull=False),
+                name="work_notif_mail_buendel",
+            ),
         ]
         constraints = [
             # Teilindex: nur Benachrichtigungen aus Ereignissen (work/0068, CONCURRENTLY angelegt)
@@ -401,25 +470,67 @@ class NotificationPreference(models.Model):
 
         Args:
             notification_type: The notification type to check
-            channel: Either "in_app" or "email"
+            channel: "in_app", "email" or "push"
 
         Returns:
             True if the notification type is enabled for the channel
         """
-        # Check global email setting
+        # Check global channel setting
         if channel == "email" and not self.email_enabled:
+            return False
+        if channel == "push" and not self.push_enabled:
             return False
 
         # Nicht abschaltbare Arten (Issue #423)
         if notification_type in ALWAYS_ACTIVE_TYPES:
             return True
 
-        # Check type-specific setting
-        type_config = self.type_settings.get(notification_type, {})
+        return self.gewaehlt(notification_type, channel)
 
-        # Default to True if not configured
-        return type_config.get(channel, True)
+    def gewaehlt(self, notification_type: str, channel: str) -> bool:
+        """
+        Was die Person zu dieser Art und diesem Weg gewählt hat, auch wenn der Weg gerade ganz ausgeschaltet ist. Ohne
+        eigene Wahl: ja, Push nur bei Persönlichem und Eiligem (Issue #1987).
+        """
+        einstellung = self.type_settings.get(notification_type, {})
+        return bool(einstellung.get(channel, notification_type in PUSH_VORGABE if channel == "push" else True))
 
     def get_default_settings(self) -> dict:
         """Return default settings for all notification types."""
         return {ntype.value: {"in_app": True, "email": True} for ntype in NotificationType}
+
+
+class PushGeraet(models.Model):
+    """
+    Browser oder installierte App, die Push-Mitteilungen bekommt (Issue #1987, ``notifications/push.py``).
+
+    Hängt an der Anmeldung (``accounts.UserSession``): Abmelden oder die Sitzung in den Sicherheitseinstellungen beenden
+    beendet auch die Mitteilungen auf diesem Gerät. Das Abonnement (Adresse beim Pushdienst des Browsers und dessen
+    Schlüssel) ist ein Geheimnis und liegt mit dem Personenschlüssel verschlüsselt. Die Kennung ist ein Prüfwert der
+    Adresse mit geheimem Schlüssel (``push.kennung``): So gehört jede Adresse genau einem Gerät.
+    Es gilt für alle Organisationen der Person, was kommt, entscheiden deren Einstellungen.
+    """
+
+    id = models.UUIDField(primary_key=True, editable=False)
+    # In PostgreSQL löscht die Datenbank mit (work/0129): So gelingt das Abmelden auch einem älteren Image, das die
+    # Tabelle nicht kennt
+    user = models.ForeignKey(
+        "accounts.User", on_delete=models.CASCADE, related_name="push_geraete", verbose_name="Person"
+    )
+    sitzung = models.OneToOneField(
+        "accounts.UserSession", on_delete=models.CASCADE, related_name="push_geraet", verbose_name="Anmeldung"
+    )
+    abo = VerschluesseltesJSONFeld(person="user", verbose_name="Abonnement")
+    name = VerschluesseltesTextfeld(person="user", einzeilig=True, max_length=120, verbose_name="Gerät")
+    #: Titel und Text auf dem Sperrbildschirm zeigen; sonst nur Art und Organisation
+    inhalt_zeigen = models.BooleanField(default=False, verbose_name="Titel und Text anzeigen")
+    eingerichtet_am = models.DateTimeField(auto_now_add=True, verbose_name="Eingerichtet am")
+    zuletzt_am = models.DateTimeField(null=True, blank=True, verbose_name="Letzte Mitteilung")
+
+    class Meta:
+        verbose_name = "Gerät für Push-Mitteilungen"
+        verbose_name_plural = "Geräte für Push-Mitteilungen"
+        ordering = ["-eingerichtet_am"]
+
+    def __str__(self):
+        return self.name

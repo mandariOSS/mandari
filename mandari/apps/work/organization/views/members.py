@@ -14,23 +14,20 @@ from apps.common.feldverschluesselung import sortiert
 from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import ausfuehren, mitglieder
 from apps.work.befehle._dienste import angabe
-from apps.work.rahmen import NeueVorlageMixin
 from hub.commands import Ergebnis
 
 from .. import auslauf, selectors
 from ..services import display_name
 
 
-class MemberListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class MemberListView(WorkViewMixin, TemplateView):
     """List of organization members."""
 
-    template_name = "work/organization/members.html"
-    neue_vorlage = "work/organization/neu/mitglieder.html"
+    template_name = "work/organization/neu/mitglieder.html"
     permission_required = "members.view"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "organization"
         context["active_tab"] = "members"
 
         checker = selectors.permission_checker(self.membership)
@@ -61,16 +58,14 @@ class MemberListView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         return context
 
 
-class MemberDetailView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class MemberDetailView(WorkViewMixin, TemplateView):
     """View and edit a member's details."""
 
-    template_name = "work/organization/member_detail.html"
-    neue_vorlage = "work/organization/neu/mitglied.html"
+    template_name = "work/organization/neu/mitglied.html"
     permission_required = "members.view"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "organization"
 
         from apps.common.permissions import get_permissions_by_category
 

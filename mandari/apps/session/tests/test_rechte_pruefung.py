@@ -243,22 +243,33 @@ class TestAequivalenz:
             assert file_service.file_visible(rechte, datei) == _ref_file_visible(rechte, datei)
             assert file_service.file_visible(zugriff, datei) == _ref_file_visible(rechte, datei)
 
-    def test_ohne_schalter_gleiche_bedingungen_und_keine_abfrage(
+    def test_ohne_schalter_gleiche_bedingungen_und_abfrage_nur_fuer_das_mandat(
         self, tenant: SessionTenant, bestand: dict[str, list[Any]]
     ) -> None:
         rollen = SessionRole.create_default_roles(tenant)
+        nach_mandat_gefragt: set[str] = set()
         for rolle in rollen.values():
             konto = _frisch(_konto(tenant, rolle))
             namen = SessionPermissionChecker(konto).permissions
             with CaptureQueriesContext(connection) as abfragen:
                 zugriff = zugriff_fuer(konto, rechtenamen=namen)
                 bedingungen = [zugriff.sitzung_q(), zugriff.top_q(), zugriff.vorlage_q(), zugriff.anlage_q()]
-            assert len(abfragen) == 0, rolle.name
+            assert len(abfragen) <= 1, rolle.name
+            if abfragen:
+                nach_mandat_gefragt.add(rolle.name)
             assert set(zugriff) == namen, rolle.name
-            assert bedingungen[:3] == [_ref_meeting_q(namen), _ref_agenda_item_q(namen), _ref_paper_q(namen)]
+            for modell, bedingung, referenz in (
+                (SessionMeeting, bedingungen[0], _ref_meeting_q(namen)),
+                (SessionAgendaItem, bedingungen[1], _ref_agenda_item_q(namen)),
+                (SessionPaper, bedingungen[2], _ref_paper_q(namen)),
+            ):
+                assert _pks(modell.objects.filter(bedingung)) == _pks(modell.objects.filter(referenz)), rolle.name
             assert _pks(SessionFile.objects.filter(bedingungen[3])) == _pks(
                 SessionFile.objects.filter(_ref_file_q(namen))
             ), rolle.name
+        # Nur wer in einem Bereich nichts ändern darf und dort Nichtöffentliches nicht über die Rolle sieht, kann es aus
+        # dem Mandat sehen (Issue #761); alle anderen kosten keine Abfrage
+        assert nach_mandat_gefragt == {"Datenschutz", "Kämmerei", "Lesezugriff", "Revision"}
 
     def test_jedes_haekchen_einzeln(self, tenant: SessionTenant, bestand: dict[str, list[Any]]) -> None:
         for name in ALLE_HAEKCHEN:

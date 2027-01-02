@@ -1,33 +1,24 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Neues Erscheinungsbild des Sitzungsdienstes je Mandant (Issue #944).
+Rahmen und Kernseiten des Sitzungsdienstes (Issues #944, #1773).
 
-Geprüft: Der Schalter ist für neue und bestehende Mandanten aus und ändert beim Umschalten nur sich selbst; ohne
-Schalter bleibt jede Seite im bisherigen Rahmen. Mit Schalter nutzen alle Seiten den neuen Rahmen, Start, Sitzungen,
-Sitzung, Vorlagen und Vorlage ihre neuen Vorlagen – mit allen Aktionen der bisherigen Seiten, aber nur mit den Rechten
-wie bisher. Die Navigation zeigt jeden Bereich nur mit dem Recht seiner Seite; die Mandantentrennung bleibt. Unterseiten
-führen in den Brotkrumen zurück zu ihrer Elternseite.
+Geprüft: Start, Sitzungen, Sitzung, Vorlagen und Vorlage stehen im gemeinsamen Rahmen und bieten ihre Aktionen nur mit
+den Rechten dafür an. Die Navigation zeigt jeden Bereich nur mit dem Recht seiner Seite; die Mandantentrennung bleibt.
+Unterseiten führen in den Brotkrumen zurück zu ihrer Elternseite.
 """
 
 from __future__ import annotations
 
-import json
 import re
 from datetime import timedelta
-from html.parser import HTMLParser
-from io import StringIO
-from typing import Any, cast
+from typing import Any
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.core.management import CommandError, call_command
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
-from apps.common.api.idempotency import FORM_FIELD
-from apps.common.feldverschluesselung import pks_wo
-from apps.common.tests.factories import UserFactory
 from apps.session import rahmen
 from apps.session.models import (
     SessionAgendaItem,
@@ -43,11 +34,11 @@ from apps.session.models import (
     SessionRole,
     SessionTenant,
     SessionTenantGroup,
-    SessionTenantGroupMembership,
     SessionTenantGroupTenant,
-    SessionUser,
 )
+from apps.session.rechte.katalog import rechte_aus_haekchen
 from apps.session.services import body_service, file_version_service, paper_version_service
+from apps.session.tests.angebot import Aktion, _Aktionen, _client, angebot_je_rolle
 
 pytestmark = pytest.mark.django_db
 
@@ -60,34 +51,10 @@ KERNSEITEN = {
 }
 
 
-def _mandant(slug: str, *, neu: bool) -> SessionTenant:
-    tenant = SessionTenant.objects.create(name=f"Stadt {slug.title()}", slug=slug, session_new_design=neu)
+def _mandant(slug: str) -> SessionTenant:
+    tenant = SessionTenant.objects.create(name=f"Stadt {slug.title()}", slug=slug)
     SessionRole.create_default_roles(tenant)
     return tenant
-
-
-def _client(
-    tenant: SessionTenant,
-    rolle: str | None,
-    *,
-    auch: tuple[SessionTenant, ...] = (),
-    leitstelle: SessionTenantGroup | None = None,
-) -> Client:
-    """Angemeldetes Konto mit ``rolle`` im Mandanten; ``auch`` und ``leitstelle`` für Mandantenwechsel und Leitstelle."""
-    user = cast(Any, UserFactory)()
-    for raum in (tenant, *auch):
-        session_user = SessionUser.objects.create(user=user, tenant=raum)
-        if rolle:
-            session_user.roles.add(
-                SessionRole.objects.get(
-                    pk__in=pks_wo(SessionRole.objects.filter(tenant=raum), "name", lambda w: w == (rolle))
-                )
-            )
-    if leitstelle is not None:
-        SessionTenantGroupMembership.objects.create(group=leitstelle, user=user)
-    client = Client()
-    client.force_login(user)
-    return client
 
 
 def _welt(tenant: SessionTenant) -> dict[str, Any]:
@@ -128,127 +95,33 @@ def _vorlagen(antwort: Any) -> set[str]:
 
 
 # =============================================================================
-# Schalter
-# =============================================================================
-
-
-def test_schalter_ist_standardmaessig_aus() -> None:
-    tenant = SessionTenant.objects.create(name="Stadt", slug="stadt")
-    assert tenant.session_new_design is False
-    assert rahmen.neues_design(tenant) is False
-    assert rahmen.neues_design(None) is False
-
-
-def test_setzen_aendert_nur_den_schalter() -> None:
-    tenant = _mandant("nord", neu=False)
-    vorher: dict[str, Any] = dict(SessionTenant.objects.filter(pk=tenant.pk).values().get())
-    assert rahmen.setzen(tenant, True) is True
-    assert rahmen.setzen(tenant, True) is False
-    nachher: dict[str, Any] = dict(SessionTenant.objects.filter(pk=tenant.pk).values().get())
-    assert nachher.pop(rahmen.FELD) is True and vorher.pop(rahmen.FELD) is False
-    assert nachher == vorher, "Umschalten darf nur den Schalter ändern (auch nicht updated_at)"
-
-
-def test_verwaltungsbefehl() -> None:
-    _mandant("nord", neu=False)
-    _mandant("sued", neu=True)
-    ausgabe = StringIO()
-    call_command("session_neues_design", "status", stdout=ausgabe)
-    assert "nord: neues Design aus" in ausgabe.getvalue() and "sued: neues Design an" in ausgabe.getvalue()
-
-    call_command("session_neues_design", "an", "--mandant", "nord", stdout=StringIO())
-    assert SessionTenant.objects.get(slug="nord").session_new_design is True
-    call_command("session_neues_design", "aus", "--alle", stdout=StringIO())
-    assert not SessionTenant.objects.filter(session_new_design=True).exists()
-
-    with pytest.raises(CommandError):
-        call_command("session_neues_design", "an", "--alle", stdout=StringIO())
-    with pytest.raises(CommandError):
-        call_command("session_neues_design", "an", "--mandant", "gibt-es-nicht", stdout=StringIO())
-
-
-def test_verwaltungsbefehl_probelauf_rueckweg_und_fehler() -> None:
-    _mandant("nord", neu=False)
-    _mandant("sued", neu=True)
-    _mandant("west", neu=False)
-
-    # Probelauf zeigt nur, was sich ändern würde
-    ausgabe = StringIO()
-    call_command("session_neues_design", "an", "--mandant", "nord", "--mandant", "sued", "--probelauf", stdout=ausgabe)
-    text = ausgabe.getvalue()
-    assert "nord: würde auf an schalten" in text and "sued: bereits an – nichts zu tun" in text
-    assert "1 von 2 Mandant(en) würden umgeschaltet." in text
-    assert not SessionTenant.objects.get(slug="nord").session_new_design
-
-    # Mehrere Mandanten auf einmal, doppelte Angabe zählt einmal; die übrigen bleiben unberührt
-    ausgabe = StringIO()
-    call_command("session_neues_design", "an", "--mandant", "nord", "--mandant", "nord", stdout=ausgabe)
-    assert "1 von 1 Mandant(en) umgeschaltet." in ausgabe.getvalue()
-    stand = dict(SessionTenant.objects.values_list("slug", "session_new_design"))
-    assert stand == {"nord": True, "sued": True, "west": False}
-
-    # Rückweg für einen Mandanten
-    call_command("session_neues_design", "aus", "--mandant", "sued", stdout=StringIO())
-    stand = dict(SessionTenant.objects.values_list("slug", "session_new_design"))
-    assert stand == {"nord": True, "sued": False, "west": False}
-    ausgabe = StringIO()
-    call_command("session_neues_design", "status", stdout=ausgabe)
-    assert "Neues Design an: 1 von 3" in ausgabe.getvalue()
-
-    # Ohne Mandant, mit beidem oder einem unbekannten Mandanten ändert der Befehl nichts
-    for argumente in (
-        ("an",),
-        ("aus",),
-        ("aus", "--alle", "--mandant", "nord"),
-        ("aus", "--mandant", "nord", "--mandant", "gibt-es-nicht"),
-    ):
-        with pytest.raises(CommandError):
-            call_command("session_neues_design", *argumente, stdout=StringIO())
-    assert SessionTenant.objects.get(slug="nord").session_new_design is True
-
-
-# =============================================================================
 # Rahmen und Seiten
 # =============================================================================
 
 
-def test_ohne_schalter_bleibt_der_bisherige_rahmen() -> None:
-    tenant = _mandant("alt", neu=False)
+def test_kernseiten_im_rahmen() -> None:
+    tenant = _mandant("neu")
     welt = _welt(tenant)
     client = _client(tenant, "Administrator")
     for name, vorlage in KERNSEITEN.items():
         antwort = client.get(welt[name])
         assert antwort.status_code == 200, name
         html = antwort.content.decode()
-        assert "session/base_session_alt.html" in _vorlagen(antwort), name
-        assert vorlage not in _vorlagen(antwort), name
-        assert 'data-rahmen="neu"' not in html and "session-sidebar" in html, name
-
-
-def test_mit_schalter_neuer_rahmen_und_neue_kernseiten() -> None:
-    tenant = _mandant("neu", neu=True)
-    welt = _welt(tenant)
-    client = _client(tenant, "Administrator")
-    for name, vorlage in KERNSEITEN.items():
-        antwort = client.get(welt[name])
-        assert antwort.status_code == 200, name
-        html = antwort.content.decode()
-        assert {"session/base_session_neu.html", vorlage} <= _vorlagen(antwort), name
-        assert 'data-rahmen="neu"' in html and 'data-gestaltung="neu"' in html, name
+        assert {"session/base_session.html", vorlage} <= _vorlagen(antwort), name
+        assert 'data-rahmen="neu"' in html, name
         assert "session-sidebar" not in html, name
     # Seit Teil 3 haben alle Seiten im Rahmen eine eigene neue Gestaltung, zuletzt auch die Gremienliste
     gremien = client.get(reverse("session:organizations", kwargs={"tenant_slug": tenant.slug}))
     assert gremien.status_code == 200
-    assert 'data-gestaltung="neu"' in gremien.content.decode()
 
 
 def test_wortmarke_und_tastenhinweis_barrierefrei() -> None:
     """
     Die Wortmarke heißt, wie sie aussieht („mandari Session“), auch in der schmalen Leiste, in der sichtbar nur
     „m.“ bleibt (WCAG 2.5.3, axe label-content-name-mismatch); der Tastenhinweis der Suche erreicht auf dem grauen
-    Suchfeld 4,5:1 (gray-600 auf band-grau, dunkel gray-400).
+    Suchfeld 4,5:1 (text-muted-foreground auf bg-muted).
     """
-    tenant = _mandant("marke", neu=True)
+    tenant = _mandant("marke")
     welt = _welt(tenant)
     html = _client(tenant, "Administrator").get(welt["start"]).content.decode()
 
@@ -259,11 +132,11 @@ def test_wortmarke_und_tastenhinweis_barrierefrei() -> None:
     assert re.search(r'<span class="rahmen-label[^"]*" aria-hidden="true">Session</span>', marke)
     hinweis = re.search(r'<kbd class="([^"]+)"[^>]*>Strg K</kbd>', html)
     assert hinweis, "Tastenhinweis der Suche fehlt"
-    assert "text-gray-600" in hinweis.group(1).split() and "text-gray-500" not in hinweis.group(1).split()
+    assert {"bg-muted", "text-muted-foreground"} <= set(hinweis.group(1).split())
 
 
 def test_alle_aktionen_der_sitzung_bleiben_erreichbar() -> None:
-    tenant = _mandant("aktionen", neu=True)
+    tenant = _mandant("aktionen")
     welt = _welt(tenant)
     sitzung = welt["sitzung_obj"]
     html = _client(tenant, "Administrator").get(welt["sitzung"]).content.decode()
@@ -288,94 +161,12 @@ def test_alle_aktionen_der_sitzung_bleiben_erreichbar() -> None:
     assert 'data-tagesordnung-reihenfolge="' in html and html.count('data-testid="top"') == 2
 
 
-#: Eine Aktion: Methode (GET, POST, … oder SKRIPT), Adresse und Felder
-Aktion = tuple[str, str, tuple[str, ...]]
-_HX = ("get", "post", "put", "patch", "delete")
-#: Felder mit festem Wert: der Wert gehört zur Aktion (``restore=1`` hebt eine Absetzung auf, ``reason`` setzt ab)
-_FESTE_WERTE = {"hidden", "submit", "button"}
-_SKRIPT_ADRESSE = re.compile(r"""["'](/session/[^"'\s]+)["']""")
-
-
-def _intern(adresse: str) -> bool:
-    """Adresse dieser Anwendung (auch nur Anfrageparameter wie ``?page=2``), keine Dateien aus static/media."""
-    return adresse.startswith("?") or (
-        adresse.startswith("/") and not adresse.startswith(("//", "/static/", "/media/"))
-    )
-
-
-def _hx_werte(roh: str) -> tuple[str, ...]:
-    try:
-        werte = json.loads(roh) if roh else {}
-    except ValueError:
-        return (roh,)
-    return tuple(sorted(f"{k}={v}" for k, v in werte.items())) if isinstance(werte, dict) else (roh,)
-
-
-#: Felder, die jede Darstellung neu füllt (CSRF, Idempotenzschlüssel eines Befehls, #1588); sie zählen nicht zum Vergleich
-SCHUTZFELDER = frozenset({"csrfmiddlewaretoken", FORM_FIELD})
-
-
-class _Aktionen(HTMLParser):
-    """
-    Was eine Seite anbietet, als Menge von Aktionen: Links (GET), Formulare mit Methode, Ziel und Feldern (feste Werte
-    mit Wert, Eingaben nur mit Namen), htmx-Aufrufe mit Methode und ``hx-vals`` sowie Adressen für Skripte (``data-*``,
-    Adressen in Skripten). So unterscheiden sich etwa „Absetzen“ und „Absetzung aufheben“ (dieselbe Adresse).
-    """
-
-    def __init__(self) -> None:
-        super().__init__(convert_charrefs=True)
-        self.aktionen: set[Aktion] = set()
-        self._formular: tuple[str, str] | None = None
-        self._felder: set[str] = set()
-        self._im_skript = False
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        a = {name: wert or "" for name, wert in attrs}
-        hx = next(((verb.upper(), a[f"hx-{verb}"]) for verb in _HX if a.get(f"hx-{verb}")), None)
-        if tag == "a" and _intern(a.get("href", "")):
-            self.aktionen.add(("GET", a["href"], ()))
-        if hx and tag != "form" and _intern(hx[1]):
-            self.aktionen.add((hx[0], hx[1], _hx_werte(a.get("hx-vals", ""))))
-        for name, wert in a.items():
-            if name.startswith("data-") and wert.startswith("/session/"):
-                self.aktionen.add(("SKRIPT", wert, ()))
-        if tag == "form":
-            self._formular = hx or (a.get("method", "get").upper(), a.get("action", ""))
-            self._felder = set()
-        elif self._formular and tag in ("input", "select", "textarea", "button") and a.get("name"):
-            name = a["name"]
-            typ = a.get("type", "submit" if tag == "button" else "text").lower()
-            if name not in SCHUTZFELDER:
-                fest = tag in ("input", "button") and typ in _FESTE_WERTE
-                self._felder.add(f"{name}={a.get('value', '')}" if fest else name)
-        self._im_skript = tag == "script"
-
-    def handle_endtag(self, tag: str) -> None:
-        if tag == "form" and self._formular:
-            self.aktionen.add((*self._formular, tuple(sorted(self._felder))))
-            self._formular = None
-        if tag == "script":
-            self._im_skript = False
-
-    def handle_data(self, data: str) -> None:
-        if self._im_skript:
-            self.aktionen.update(("SKRIPT", adresse, ()) for adresse in _SKRIPT_ADRESSE.findall(data))
-
-
-def _aktionen(antwort: Any) -> set[Aktion]:
-    leser = _Aktionen()
-    leser.feed(antwort.content.decode())
-    leser.close()
-    return leser.aktionen
-
-
 def _volle_welt(tenant: SessionTenant) -> dict[str, Any]:
     """
     Wie ``_welt``, dazu alles, was eigene Aktionen zeigt: Unter-TOPs, ein abgesetzter und nichtöffentliche TOPs,
     Anlagen an Sitzung, TOP und Vorlage (auch nichtöffentlich), ein Mitzeichnungslauf (eine Station mitgezeichnet,
     die nächste dran, eine wartet), ein offener Antrag und eine vergangene Sitzung mit genehmigter Niederschrift
-    (dann nur noch Rücknahme auf nichtöffentlich). ``erwartet``: Aktionen, die nur dieser Bestand zeigt – der
-    Vergleich prüft, dass die bisherigen Seiten sie wirklich anbieten.
+    (dann nur noch Rücknahme auf nichtöffentlich). ``erwartet``: Aktionen, die nur dieser Bestand zeigt.
     """
     welt = _welt(tenant)
     slug = tenant.slug
@@ -447,50 +238,36 @@ def _volle_welt(tenant: SessionTenant) -> dict[str, Any]:
     return welt
 
 
-def test_keine_funktion_der_bisherigen_seiten_entfaellt() -> None:
+def test_kernseiten_bieten_je_rolle_nur_erreichbares() -> None:
     """
-    Jede Aktion der bisherigen Kernseiten (Links, Formulare mit Methode und Feldern, htmx, Adressen für Skripte) steht
-    auch auf der neuen Seite – für jede Standardrolle, mit Mandantenwechsel und Leitstelle im Rahmen, mit abgesetzten,
-    nichtöffentlichen und Unter-TOPs, Anlagen, Mitzeichnungslauf, offenem Antrag und genehmigter Niederschrift, die
-    Vorlage in jedem Schritt des Freigabelaufs. Einzige Ausnahme: die vier Seiten, die die bisherige Seitenleiste
-    direkt anbot und die jetzt als Reiter über ihrer Liste stehen (Kalender, Zu prüfen, Meine Mitzeichnungen,
-    Umlaufbeschlüsse) – erreichbar mit einem Schritt mehr.
+    Jeder Link der Kernseiten ist für die Rolle erreichbar, der er gezeigt wird – für jede Standardrolle, mit
+    Mandantenwechsel und Leitstelle im Rahmen, mit abgesetzten, nichtöffentlichen und Unter-TOPs, Anlagen,
+    Mitzeichnungslauf, offenem Antrag und genehmigter Niederschrift, die Vorlage in jedem Schritt des Freigabelaufs.
+    Alle Aktionen, die dieser Bestand auslösen muss, stehen auf den Seiten.
     """
-    tenant = _mandant("vergleich", neu=False)
-    nachbar = _mandant("nachbar", neu=False)
+    tenant = _mandant("vergleich")
+    nachbar = _mandant("nachbar")
     leitstelle = SessionTenantGroup.objects.create(name="Bezirke", slug="bezirke")
     SessionTenantGroupTenant.objects.create(group=leitstelle, tenant=tenant)
     welt = _volle_welt(tenant)
-    reiter: set[Aktion] = {
-        ("GET", reverse(f"session:{name}", kwargs={"tenant_slug": tenant.slug}), ())
-        for name in ("meeting_calendar", "papers_review", "my_cosignatures", "circulars")
-    }
-    fehlt: list[str] = []
+
+    def client_fuer(raum: SessionTenant, rolle: str) -> Client:
+        return _client(raum, rolle, auch=(nachbar,), leitstelle=leitstelle)
+
     gesehen: set[Aktion] = set()
-    # Fach- und Kontrollrollen; die Rollen der Verwaltung (#775) mischen nur dieselben Häkchen
-    for rolle in [d["name"] for d in {**SessionRole.BASE_ROLES, **SessionRole.CONTROL_ROLES}.values()]:
-        client = _client(tenant, rolle, auch=(nachbar,), leitstelle=leitstelle)
-        for status in ("draft", "review", "approved"):
-            SessionPaper.objects.filter(pk=welt["vorlage_obj"].pk).update(status=status)
-            # Der Stand der Vorlage zeigt sich auf Start, Vorlagen und Vorlage; die Sitzungen nur einmal
-            for name in (*KERNSEITEN, "genehmigt") if status == "draft" else ("start", "vorlagen", "vorlage"):
-                SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=False)
-                alt = client.get(welt[name])
-                SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=True)
-                neu = client.get(welt[name])
-                assert alt.status_code == neu.status_code, f"{rolle}/{status}/{name}"
-                if alt.status_code != 200:
-                    continue
-                bisher = _aktionen(alt)
-                gesehen |= bisher
-                fehlt.extend(f"{rolle}/{status}/{name}: {a}" for a in sorted(bisher - _aktionen(neu) - reiter))
-    assert not fehlt, "\n".join(fehlt)
-    # Der Bestand zeigt wirklich, was er prüfen soll (sonst wäre der Vergleich leer)
+    for status in ("draft", "review", "approved"):
+        SessionPaper.objects.filter(pk=welt["vorlage_obj"].pk).update(status=status)
+        # Der Stand der Vorlage zeigt sich auf Start, Vorlagen und Vorlage; die Sitzungen nur einmal
+        namen = (*KERNSEITEN, "genehmigt") if status == "draft" else ("start", "vorlagen", "vorlage")
+        fehlt, angebot = angebot_je_rolle(tenant, {n: welt[n] for n in namen}, client_fuer=client_fuer)
+        assert not fehlt, f"{status}:\n" + "\n".join(fehlt)
+        gesehen |= set(angebot)
+    # Der Bestand zeigt wirklich, was er prüfen soll
     assert welt["erwartet"] <= gesehen, sorted(welt["erwartet"] - gesehen)
 
 
 def test_aktionen_unterscheiden_feste_werte() -> None:
-    """Der Vergleich erkennt Formulare an Methode, Ziel und Feldern, nicht nur an der Adresse."""
+    """Formulare unterscheiden sich an Methode, Ziel und Feldern, nicht nur an der Adresse."""
     leser = _Aktionen()
     leser.feed(
         '<form method="post" action="/session/x/agenda/1/withdraw/"><input type="hidden" name="restore" value="1">'
@@ -509,7 +286,7 @@ def test_aktionen_unterscheiden_feste_werte() -> None:
 
 
 def _brotkrumen(html: str) -> str:
-    """Die Brotkrumen in der Kopfzeile des neuen Rahmens."""
+    """Die Brotkrumen in der Kopfzeile des Rahmens."""
     anfang = html.index('<nav aria-label="Brotkrumen"')
     return html[anfang : html.index("</nav>", anfang)]
 
@@ -517,11 +294,10 @@ def _brotkrumen(html: str) -> str:
 def test_unterseiten_fuehren_in_den_brotkrumen_zur_elternseite() -> None:
     """
     Seiten mit einer Elternseite zwischen Bereich und Seite (Ladung, Rückmeldungen, Niederschrift, Abstimmung,
-    Cockpit, TOP, Verlauf einer Anlage, Fassungen, Antrag, Einstellungen, Umlaufbeschluss) zeigen im neuen Rahmen den
-    Weg zurück: Ihre Brotkrumen verlinken die Elternseite. Den bisherigen Block ``breadcrumb`` zeigt dort nur der
-    bisherige Rahmen.
+    Cockpit, TOP, Verlauf einer Anlage, Fassungen, Antrag, Einstellungen, Umlaufbeschluss) zeigen den Weg zurück:
+    Ihre Brotkrumen verlinken die Elternseite.
     """
-    tenant = _mandant("eltern", neu=True)
+    tenant = _mandant("eltern")
     welt = _volle_welt(tenant)
     slug = tenant.slug
     sitzung, vorlage, vergangen = welt["sitzung_obj"], welt["vorlage_obj"], welt["vergangen_obj"]
@@ -575,26 +351,12 @@ def test_unterseiten_fuehren_in_den_brotkrumen_zur_elternseite() -> None:
         antwort = client.get(seite)
         assert antwort.status_code == 200, seite
         html = antwort.content.decode()
-        assert "session/base_session_neu.html" in _vorlagen(antwort), seite
+        assert "session/base_session.html" in _vorlagen(antwort), seite
         assert f'href="{eltern}"' in _brotkrumen(html), f"{seite} → {eltern}"
 
 
-def test_bisherige_sitzungsseite_sortiert_ohne_inline_skript() -> None:
-    """Schalter aus: Ziehen zum Umsortieren über frontend/js/tagesordnung-sortieren.ts wie im neuen Rahmen (#172)."""
-    tenant = _mandant("bisher-sortieren", neu=False)
-    welt = _welt(tenant)
-    kw = {"tenant_slug": tenant.slug, "meeting_id": welt["sitzung_obj"].pk}
-    antwort = _client(tenant, "Administrator").get(welt["sitzung"])
-    html = antwort.content.decode()
-    assert "session/base_session_alt.html" in _vorlagen(antwort)
-    assert f'data-tagesordnung-reihenfolge="{reverse("session:agenda_reorder", kwargs=kw)}"' in html
-    assert "data-agenda-section" in html and "function submitOrder" not in html
-    lesen = _client(tenant, "Lesezugriff").get(welt["sitzung"]).content.decode()
-    assert "data-tagesordnung-reihenfolge" not in lesen
-
-
 def test_lesezugriff_sieht_keine_bearbeitung() -> None:
-    tenant = _mandant("lesen", neu=True)
+    tenant = _mandant("lesen")
     welt = _welt(tenant)
     client = _client(tenant, "Lesezugriff")
     sitzung = client.get(welt["sitzung"]).content.decode()
@@ -609,7 +371,7 @@ def test_lesezugriff_sieht_keine_bearbeitung() -> None:
 
 
 def test_freigabelauf_der_vorlage() -> None:
-    tenant = _mandant("freigabe", neu=True)
+    tenant = _mandant("freigabe")
     welt = _welt(tenant)
     vorlage = welt["vorlage_obj"]
     client = _client(tenant, "Administrator")
@@ -624,17 +386,22 @@ def test_freigabelauf_der_vorlage() -> None:
 
 
 def test_mandantentrennung_bleibt() -> None:
-    eigen = _mandant("eigen", neu=True)
-    fremd = _mandant("fremd", neu=True)
+    eigen = _mandant("eigen")
+    fremd = _mandant("fremd")
     welt = _welt(fremd)
     client = _client(eigen, "Administrator")
     for name in KERNSEITEN:
         assert client.get(welt[name]).status_code in (403, 404), name
 
 
+def _rechte(*haekchen: str) -> set[str]:
+    """Rechte einer Rolle mit diesen Häkchen, wie der Zugriff sie kennt (Einzelrechte und bisherige Namen)."""
+    return set(haekchen) | rechte_aus_haekchen(haekchen)
+
+
 def test_navigation_nach_rechten() -> None:
-    tenant = _mandant("nav", neu=True)
-    voll = rahmen.navigation(tenant, {"view_meetings", "view_papers", "view_applications"}, "meetings")
+    tenant = _mandant("nav")
+    voll = rahmen.navigation(tenant, _rechte("view_meetings", "view_papers", "view_applications"), "meetings")
     assert [b["key"] for b in voll["bereiche"]] == [
         "start", "sitzungen", "vorlagen", "antraege", "beschluesse", "gremien", "personen",
     ]  # fmt: skip
@@ -645,27 +412,27 @@ def test_navigation_nach_rechten() -> None:
     assert voll["brotkrumen"][-1]["aktuell"] is True
 
     # Kontrollrolle: nur Start und das Audit-Log unter „Verwaltung“
-    kontrolle = rahmen.navigation(tenant, {"view_dashboard", "view_audit_log"}, "audit_log")
+    kontrolle = rahmen.navigation(tenant, _rechte("view_dashboard", "view_audit_log"), "audit_log")
     assert [b["key"] for b in kontrolle["bereiche"]] == ["start"]
     verwaltung = next(e for e in kontrolle["unten"] if e["key"] == "verwaltung")
     assert [u["key"] for u in verwaltung["unterpunkte"]] == ["audit"] and verwaltung["offen"] is True
     assert [k["label"] for k in kontrolle["brotkrumen"]] == ["Stadt Nav", "Verwaltung", "Audit-Log"]
 
     # Nur das Prüfrecht: „Vorlagen“ führt auf „Zu prüfen“, mit der Zahl der offenen Arbeit
-    pruefen = rahmen.navigation(tenant, {"approve_papers"}, "dashboard", zaehler={"papers_review_count": 3})
+    pruefen = rahmen.navigation(tenant, _rechte("approve_papers"), "dashboard", zaehler={"papers_review_count": 3})
     vorlagen = next(b for b in pruefen["bereiche"] if b["key"] == "vorlagen")
     assert vorlagen["url"].endswith("/papers/review/") and vorlagen["zahl"] == 3
     assert not any(e["key"] == "einstellungen" for e in pruefen["unten"])
 
     # Ein Umlaufbeschluss steht unter seinem Reiter (Weg zurück zur Liste der Umlaufbeschlüsse)
-    umlauf = rahmen.navigation(tenant, {"view_meetings"}, "circular_detail")
+    umlauf = rahmen.navigation(tenant, _rechte("view_meetings"), "circular_detail")
     assert [k["label"] for k in umlauf["brotkrumen"]] == ["Stadt Nav", "Beschlüsse", "Umlaufbeschlüsse"]
     assert umlauf["reiter"] == [] and umlauf["brotkrumen"][-1]["url"].endswith("/circulars/")
 
 
 def test_zahl_offener_antraege_an_antraege() -> None:
-    """„Anträge“ zeigt im neuen Rahmen die offenen Anträge (gezählt wie auf dem Start), nur mit dem Recht dazu."""
-    tenant = _mandant("antraege", neu=True)
+    """„Anträge“ zeigt in der Seitenleiste die offenen Anträge (gezählt wie auf dem Start), nur mit dem Recht dazu."""
+    tenant = _mandant("antraege")
     for status in ("submitted", "in_review", "accepted"):
         SessionApplication.objects.create(tenant=tenant, title=f"Antrag {status}", submitter_name="F", status=status)
     kw = {"tenant_slug": tenant.slug}
@@ -673,13 +440,13 @@ def test_zahl_offener_antraege_an_antraege() -> None:
     leiste = html[html.index('id="session-navigation"') : html.index("</aside>")]
     eintrag = leiste[leiste.index(f'href="{reverse("session:applications", kwargs=kw)}"') :]
     assert '2<span class="sr-only"> offen</span>' in eintrag[: eintrag.index("</a>")]
-    # Ohne das Recht kein Eintrag, also auch keine Zahl; im bisherigen Rahmen bleibt die Seitenleiste wie sie war
+    # Ohne das Recht kein Eintrag, also auch keine Zahl
     nav = rahmen.navigation(tenant, {"view_dashboard"}, "dashboard", zaehler={"pending_applications_count": 2})
     assert not any(b["key"] == "antraege" for b in nav["bereiche"])
 
 
 def test_detailseiten_ohne_reiter_mit_seitentitel_als_krume() -> None:
-    tenant = _mandant("krumen", neu=True)
+    tenant = _mandant("krumen")
     nav = rahmen.navigation(tenant, {"view_meetings"}, "meeting_detail")
     assert nav["reiter"] == []
     assert [k["label"] for k in nav["brotkrumen"]] == ["Stadt Krumen", "Sitzungen"]
@@ -690,7 +457,7 @@ def test_detailseiten_ohne_reiter_mit_seitentitel_als_krume() -> None:
 
 
 def test_seitenleiste_nur_mit_erreichbaren_links() -> None:
-    tenant = _mandant("links", neu=True)
+    tenant = _mandant("links")
     _welt(tenant)
     for rolle in ("Administrator", "Sachbearbeiter", "Lesezugriff", "Revision", None):
         client = _client(tenant, rolle)

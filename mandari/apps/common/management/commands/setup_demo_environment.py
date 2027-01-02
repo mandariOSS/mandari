@@ -9,8 +9,8 @@ Erstellt eine vollständige, klar als Demo erkennbare Musterumgebung:
    Beratungen und kleinen PDF-Dateien (synthetisch, ohne OCR).
 2. Work:     Organisation "Musterfraktion (Demo)" mit Standard-Rollen,
    fünf Demo-Nutzern (Vorsitz, Mitglied, Sachkundige, nicht vereidigtes Mitglied,
-   Gast mit Ordner-Freigabe), Dokumenten, Sitzungsvorbereitung und Aufgaben, das neue Design von Work
-   an (#852). Fraktionssitzungen, Sitzungsreihe, Positionen mit Beratungsverlauf und Kommentare
+   Gast mit Ordner-Freigabe), Dokumenten, Sitzungsvorbereitung und Aufgaben.
+   Fraktionssitzungen, Sitzungsreihe, Positionen mit Beratungsverlauf und Kommentare
    ergänzt der Work-Befehl setup_demo_work (Issue #884).
 3. Session:  SessionTenant "Stadtverwaltung Musterstadt (Demo)" mit Gremien,
    Personen (verschlüsselte Kontaktdaten), Sitzungen, Vorlagen, Anträgen
@@ -77,7 +77,7 @@ from insight_core.demodaten.basisdemo import DEMO_ORTE as DEMO_ORTE
 # ---------------------------------------------------------------------------
 
 DEMO_PARTY_SLUG = "musterpartei-demo"
-#: Ankündigung für die Musterfraktion (Hinweisband auf Start und Glocke, Issue #857); neutral, gilt für jeden Stand
+#: Ankündigung für die Musterfraktion (Meldung auf Start und Glocke, Issue #857); neutral, gilt für jeden Stand
 DEMO_ANKUENDIGUNG = {
     "schluessel": "demo-was-ist-neu",
     "titel": "Was ist neu in Work",
@@ -198,7 +198,7 @@ class Command(BaseCommand):
                 "party_group": party,
                 "is_active": True,
                 "plan": "community",
-                # Neues Erscheinungsbild von Work zuerst in der Demo (Issue #852)
+                # Ohne Wirkung seit 0.16, nur für einen Rückweg auf 0.15 (Issue #1773)
                 "work_new_design": True,
             },
         )
@@ -280,7 +280,7 @@ class Command(BaseCommand):
 
         call_command("setup_demo_work", aufbautag=aufbautag(), stdout=self.stdout)
 
-        # --- Ankündigung im Hinweisband auf Start (Issue #857) ----------
+        # --- Ankündigung als Meldung auf Start (Issue #857) -------------
         # Über denselben Befehl wie im Betrieb (idempotent über den Schlüssel); Text gilt unabhängig vom Stand
         call_command(
             "work_ankuendigung",

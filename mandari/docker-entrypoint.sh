@@ -23,6 +23,8 @@ import os
 import sys
 try:
     import psycopg
+    from mandari_oparl.geheimnisse import laden
+    laden()
     # Parse DATABASE_URL
     url = os.environ.get('DATABASE_URL', '')
     # Convert asyncpg URL to psycopg format

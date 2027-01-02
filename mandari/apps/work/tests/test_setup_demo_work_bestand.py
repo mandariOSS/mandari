@@ -40,7 +40,7 @@ from apps.work.meetings.models import (
 from apps.work.motions.models import DocumentFolder, Motion, MotionComment, MotionShare, MotionType
 from apps.work.notifications.models import Notification, NotificationPreference, NotificationType
 from apps.work.organization.models import MemberAbsence
-from apps.work.tasks.models import Task, TaskChecklistItem, TaskComment, TaskLabel
+from apps.work.tasks.models import Task, TaskActivity, TaskChecklistItem, TaskLabel
 from insight_core.models import OParlAgendaItem, OParlBody, OParlMeeting, OParlPaper, abgeleitete_geodaten_entfernen
 
 pytestmark = pytest.mark.django_db
@@ -56,7 +56,7 @@ ZAEHLMODELLE: tuple[type[Model], ...] = (
     DocumentFolder,
     Task,
     TaskLabel,
-    TaskComment,
+    TaskActivity,
     TaskChecklistItem,
     MeetingPreparation,
     AgendaItemPosition,
@@ -256,7 +256,7 @@ class TestVorbereitungUndAufgaben:
         assert aufgaben.filter(status="done", is_completed=True).exists()
         assert TaskLabel.objects.filter(organization=demo).count() >= len(bestand.LABELS)
         assert TaskChecklistItem.objects.filter(task__in=aufgaben).exists()
-        assert TaskComment.objects.filter(task__in=aufgaben).exists()
+        assert TaskActivity.objects.filter(task__in=aufgaben, activity_type="comment").exists()
         # Für die Demo-Konten gibt es etwas zu tun
         vorsitz = demo.memberships.get(user__email_index=User.objects.email_index(DEMO_USERS["vorsitz"]["email"]))
         assert offen.filter(assigned_to=vorsitz).exists()

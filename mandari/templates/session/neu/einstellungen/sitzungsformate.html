@@ -1,17 +1,15 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Einstellungen › Sitzungen › Sitzungsformate im neuen Rahmen (Issues #138, #757, #944): Kopfband mit einem Satz zur
-Prüfung der Formate, darunter die Reiter der Einstellungen und links die Unterpunkte. Links das Landesprofil mit dem
-Nachweis der örtlichen Rechtsgrundlage (Formular wie bisher, Fehler am Feld), das Ortsrecht je Körperschaft als Liste
-und die Einordnung der Ausschüsse; rechts Rechtslage und Sitzungsrecht des Landes zum Stichtag
+Einstellungen › Sitzungen › Sitzungsformate (Issues #138, #757, #944): Kopfband mit einem Satz zur Prüfung der
+Formate, darunter die Reiter der Einstellungen und links die Unterpunkte. Links das Landesprofil mit dem Nachweis der
+örtlichen Rechtsgrundlage (Formular wie bisher, Fehler am Feld), das Ortsrecht je Körperschaft als Liste und die
+Einordnung der Ausschüsse; rechts Rechtslage und Sitzungsrecht des Landes zum Stichtag
 (session/neu/einstellungen/_sitzungsformate_recht.html). „Keine Rechtsberatung“ steht als ein Satz unter der
-Rechtslage statt als Kasten. Ersetzt session/settings/meeting_formats.html mit _state_law.html und _committee_kinds.html;
-Kontext MeetingFormatSettingsView.
+Rechtslage statt als Kasten. Kontext MeetingFormatSettingsView.
 {% endcomment %}
 
 {% block page_title %}Sitzungsformate{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
 <c-rahmen.kopfband titel="Sitzungsformate und Landesprofil" text="Hybride und digitale Sitzungen richten sich nach dem Kommunalverfassungsrecht des Landes und der örtlichen Hauptsatzung oder Geschäftsordnung; mandari prüft beim Anlegen einer Sitzung, ob das gewählte Format zulässig ist." dicht />
@@ -19,10 +17,10 @@ Kontext MeetingFormatSettingsView.
 {% endblock %}
 
 {% block page_content %}
-<div class="lg:flex lg:gap-10">
+<div class="lg:flex lg:gap-6">
     {% include "session/neu/einstellungen/_unterpunkte.html" %}
-    <div class="min-w-0 flex-1 grid gap-x-12 gap-y-10 2xl:grid-cols-2">
-        <div class="min-w-0 max-w-4xl space-y-10">
+    <div class="min-w-0 flex-1 grid gap-4 2xl:grid-cols-2">
+        <div class="min-w-0 max-w-4xl space-y-4">
             <c-rahmen.abschnitt titel="Landesprofil und örtliche Rechtsgrundlage" titel_id="landesprofil-titel" data-testid="landesprofil">
                 <form method="post" class="mt-3 space-y-4">
                     {% csrf_token %}
@@ -60,7 +58,7 @@ Kontext MeetingFormatSettingsView.
             {% if committee_kinds %}{% include "session/neu/einstellungen/_sitzungsformate_ausschuesse.html" %}{% endif %}
         </div>
 
-        <div class="min-w-0 max-w-4xl space-y-10">
+        <div class="min-w-0 max-w-4xl space-y-4">
             {% include "session/neu/einstellungen/_sitzungsformate_recht.html" %}
         </div>
     </div>

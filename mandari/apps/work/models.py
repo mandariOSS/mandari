@@ -50,10 +50,11 @@ from apps.work.notifications.models import (
     Notification,
     NotificationPreference,
     NotificationType,
+    PushGeraet,
 )
 
 # Organization
-from apps.work.organization.models import DataExport, MemberAbsence, MemberChangeRequest
+from apps.work.organization.models import DataExport, Gesamtexport, MemberAbsence, MemberChangeRequest
 
 # Verknüpfungen mit dem RIS-Bestand (Issue #547)
 from apps.work.ris.models import (
@@ -77,7 +78,6 @@ from apps.work.support.models import (
 # Tasks
 from apps.work.tasks.models import (
     Task,
-    TaskComment,
 )
 
 # Eigene Termine im Kalender (Issue #1489)
@@ -92,6 +92,9 @@ from apps.work.termine.models import (
     UmfrageTeilnahme,
     VorschlagAntwort,
 )
+
+# Website der Organisation (Issue #1961)
+from apps.work.website.models import Website
 
 __all__ = [
     # Meetings
@@ -116,7 +119,6 @@ __all__ = [
     "FactionAuditLog",
     # Tasks
     "Task",
-    "TaskComment",
     # Termine
     "Termin",
     "TerminTeilnahme",
@@ -127,6 +129,8 @@ __all__ = [
     "KalenderGeraet",
     "UmfrageGast",
     "UmfrageGastAntwort",
+    # Website
+    "Website",
     # Support
     "SupportTicket",
     "SupportTicketMessage",
@@ -134,11 +138,13 @@ __all__ = [
     # Notifications
     "Notification",
     "NotificationPreference",
+    "PushGeraet",
     "NotificationType",
     # Organization
     "MemberChangeRequest",
     "MemberAbsence",
     "DataExport",
+    "Gesamtexport",
     # RIS-Verknüpfungen
     "AnfrageEingang",
     "AnfrageStatistik",

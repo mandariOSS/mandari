@@ -121,11 +121,8 @@ class TestImport:
         assert protokoll(org, motion, "create").changes == {"importiert": True, "weg": "oberflaeche"}
 
     def test_formular_traegt_den_idempotenzschluessel(self, org: Any, mitglied: Any) -> None:
-        for neues_design in (False, True):
-            org.work_new_design = neues_design
-            org.save(update_fields=["work_new_design"])
-            seite = angemeldet(mitglied.user).get(f"/work/{org.slug}/documents/import/")
-            assert 'name="idempotency_key"' in seite.content.decode()
+        seite = angemeldet(mitglied.user).get(f"/work/{org.slug}/documents/import/")
+        assert 'name="idempotency_key"' in seite.content.decode()
 
     def test_schnittstelle_mit_dateien(self, org: Any, mitglied: Any) -> None:
         daten = _docx()

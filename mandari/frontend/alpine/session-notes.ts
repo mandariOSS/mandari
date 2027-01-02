@@ -583,15 +583,16 @@ export const sitzungsNotizen = defineComponent(() => {
       timer = window.setTimeout(() => void this.sichern(), PAUSE_MS)
     },
 
-    /** Ausstehende Änderungen speichern und warten, bis der Server geantwortet hat. */
-    async sichern(): Promise<void> {
+    /** Ausstehende Änderungen speichern und warten, bis der Server geantwortet hat; `false`, wenn noch etwas offen ist. */
+    async sichern(): Promise<boolean> {
       window.clearTimeout(timer)
       if (laufend) await laufend
-      if (!ausstehend) return
+      if (!ausstehend) return true
       // Vor der Freigabe kann der Live-Editor nicht speichern: eine offene eigene Fassung über das Formular sichern
       if (this.art === 'live' && !gueltig && nachholen !== null) await this.speichern(false, this.offeneFassung())
       else if (this.art === 'live') await this.liveSpeichern(true)
       else await this.speichern(false)
+      return !ausstehend || this.status === 'lesen'
     },
 
     /** Beim Verlassen der Seite oder Austausch des TOPs: über den WebSocket, sonst über das Formular. */

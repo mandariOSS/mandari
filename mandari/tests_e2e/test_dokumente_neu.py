@@ -38,8 +38,6 @@ pytestmark = pytest.mark.django_db(transaction=True)
 @pytest.fixture
 def vorsitz(admin: Any) -> Any:
     org = admin.organization
-    org.work_new_design = True
-    org.save(update_fields=["work_new_design"])
     Motion.objects.create(organization=org, author=admin, title="Antrag: Musterweg (Demo)", visibility="organization")
     return admin
 
@@ -60,7 +58,7 @@ def test_liste_ordner_ansicht_und_verschieben(
     _anmelden(page, live_server, vorsitz)
     page.goto(f"{live_server.url}/work/{vorsitz.organization.slug}/documents/")
     wait_for_bundle(page)
-    expect(page.locator('main[data-gestaltung="neu"]')).to_have_count(1)
+    expect(page.locator('html[data-rahmen="neu"]')).to_have_count(1)
 
     # Ordner anlegen: gemeinsamer Dialog, Escape schließt ihn
     ordner = page.get_by_role("complementary", name="Ordner")
@@ -250,8 +248,7 @@ def test_neues_dokument_mit_standardvorlage(
     problems.assert_clean("Neues Dokument")
 
 
-@pytest.mark.parametrize("ansicht", ["neu", "bisher"])
-def test_briefkopf_folgt_der_vorlage(page: Any, live_server: Any, vorsitz: Any, ansicht: str) -> None:
+def test_briefkopf_folgt_der_vorlage(page: Any, live_server: Any, vorsitz: Any) -> None:
     """Das Briefpapier der Vorlage gewinnt gegen den vorbelegten Standard-Briefkopf (#1600)."""
     org = vorsitz.organization
     standard = OrganizationLetterhead.objects.create(
@@ -262,7 +259,7 @@ def test_briefkopf_folgt_der_vorlage(page: Any, live_server: Any, vorsitz: Any, 
     MotionTemplate.objects.create(organization=org, name="Ohne Briefpapier")
     page.set_viewport_size({"width": 1440, "height": 900})
     _anmelden(page, live_server, vorsitz)
-    page.goto(f"{live_server.url}/work/{org.slug}/documents/create/{'?ansicht=bisher' if ansicht == 'bisher' else ''}")
+    page.goto(f"{live_server.url}/work/{org.slug}/documents/create/")
     wait_for_bundle(page)
 
     briefkopf = page.locator("#letterhead")
@@ -312,7 +309,7 @@ def test_seiten_barrierefrei_ohne_ueberlauf(
         page.set_viewport_size({"width": breite, "height": hoehe})
         page.goto(url)
         wait_for_bundle(page)
-        expect(page.locator('main[data-gestaltung="neu"]')).to_have_count(1)
+        expect(page.locator('html[data-rahmen="neu"]')).to_have_count(1)
         ueberlauf = page.evaluate("() => document.scrollingElement.scrollWidth - window.innerWidth")
         assert ueberlauf <= 0, f"{name} bei {breite} px: {ueberlauf} px waagerecht übergelaufen"
     page.set_viewport_size({"width": 1440, "height": 900})

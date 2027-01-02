@@ -16,6 +16,7 @@ from django.db.models import F
 from django.utils import timezone
 
 from apps.session.models import SessionAgendaItem, SessionMeeting
+from apps.session.rechte.kreis import NIEMAND, Kreis
 from apps.session.services import protocol_lock
 from apps.session.services.numbering_service import FREIGEGEBEN
 
@@ -77,12 +78,22 @@ def visibility_errors(item: SessionAgendaItem) -> dict[str, str]:
     - Eine geheimhaltungspflichtige Angelegenheit (``requires_secrecy``, Issue #754) wird nie öffentlich beraten –
       sonst erschienen Betreff, Beschluss und Niederschrift im Bürgerportal und über OParl. Auch ein TOP, dessen
       Unterpunkt geheimhaltungspflichtig ist, bleibt nichtöffentlich.
+    - Vertrauliches (Issue #774) ist nie öffentlich. Ein TOP mit vertraulicher Vorlage oder vertraulichem Oberpunkt
+      bleibt vertraulich, und ein TOP mit einem eigens vertraulichen Unterpunkt wird nicht öffentlich.
     """
+    from apps.session.services import vertraulichkeit
+
     errors: dict[str, str] = {}
+    if item.is_confidential and item.is_public:
+        errors["is_public"] = vertraulichkeit.NIE_OEFFENTLICH
+    elif not item.is_confidential and vertraulichkeit.abgeleitet(item):
+        errors["is_confidential"] = vertraulichkeit.TOP_FOLGT
     parent = item.parent
     if parent is not None and parent.is_public != item.is_public:
         teil = "öffentlich" if parent.is_public else "nicht-öffentlich"
-        errors["is_public"] = f"Unterpunkte haben dieselbe Öffentlichkeit wie ihr TOP – TOP {parent.number} ist {teil}."
+        errors.setdefault(
+            "is_public", f"Unterpunkte haben dieselbe Öffentlichkeit wie ihr TOP – TOP {parent.number} ist {teil}."
+        )
     if item.is_public and getattr(item, "requires_secrecy", False):
         errors.setdefault(
             "is_public",
@@ -119,6 +130,16 @@ def visibility_errors(item: SessionAgendaItem) -> dict[str, str]:
                 "is_public",
                 f"Unterpunkt {', '.join(geheim)} ist geheimhaltungspflichtig – der TOP kann deshalb nicht öffentlich "
                 "werden.",
+            )
+        vertraulich = [
+            punkt.number
+            for punkt in item.sub_items.filter(is_confidential=True).select_related("paper").order_by("order")
+            if (punkt.paper is not None and punkt.paper.is_confidential) or vertraulichkeit.kreis(punkt).exists()
+        ]
+        if vertraulich:
+            errors.setdefault(
+                "is_public",
+                f"Unterpunkt {', '.join(vertraulich)} ist vertraulich – der TOP kann deshalb nicht öffentlich werden.",
             )
     return errors
 
@@ -173,6 +194,8 @@ def cascade_visibility(item: SessionAgendaItem) -> int:
     anzahl = 0
     for child in item.sub_items.exclude(is_public=item.is_public):
         child.is_public = item.is_public
+        if item.is_public:
+            child.is_confidential = False  # war es nur wegen des TOP (sonst lehnt visibility_errors ab)
         child.save()
         anzahl += 1
     return anzahl
@@ -280,28 +303,71 @@ def renumber_agenda(meeting: SessionMeeting) -> None:
                 transaction.on_commit(lambda: sync_agenda_numbers_to_portal(meeting.tenant_id, nummern))
 
 
-def grouped_agenda(meeting: SessionMeeting, include_non_public: bool = True):
+#: Titel eines vertraulichen TOP für alle, die nicht im benannten Kreis stehen
+TITEL_VERTRAULICH = "Vertraulicher Tagesordnungspunkt"
+
+
+def platzhalter(item: SessionAgendaItem) -> SessionAgendaItem:
+    """
+    Vertraulicher TOP für alle außerhalb des benannten Kreises (Issue #774): Nummer und Platz in der Tagesordnung,
+    sonst nichts. Eigene Kennung, damit weder Stimmen noch Anlagen oder Berichtigungen des echten TOP folgen;
+    ``sortier_id`` trägt dessen Kennung nur zum Umsortieren. Speichern ist gesperrt (``SessionAgendaItem.verdeckt``).
+    """
+    leer = SessionAgendaItem(
+        meeting=item.meeting,
+        number=item.number,
+        order=item.order,
+        name=TITEL_VERTRAULICH,
+        is_public=False,
+        is_confidential=True,
+        is_supplementary=item.is_supplementary,
+    )
+    leer.verdeckt = True
+    leer.sortier_id = item.pk  # type: ignore[attr-defined]
+    leer.children_list = []  # type: ignore[attr-defined]
+    return leer
+
+
+def grouped_agenda(meeting: SessionMeeting, include_non_public: bool = True, *, kreis: Kreis = NIEMAND):
     """
     Tagesordnung Ö/NÖ-gruppiert für Anzeige/Einladung.
 
     Returns:
-        dict mit "public" und "non_public": Listen von Top-Level-TOPs,
-        jeweils mit vorgeladenen ``item.children_list``-Unterpunkten.
+        dict mit "public" und "non_public": Listen von Top-Level-TOPs, jeweils mit vorgeladenen
+        ``item.children_list``-Unterpunkten, und "verdeckt": Kennungen der vertraulichen TOPs, an deren Stelle ein
+        Platzhalter steht.
+
+    Vertrauliche TOPs (Issue #774) stehen nur für den benannten Kreis mit Inhalt da, dann auch ohne NÖ-Recht. Ohne
+    ``kreis`` (Ladung, Serienbrief, Sitzungsmappe) steht immer der Platzhalter.
 
     Die öffentliche Fassung (``include_non_public=False``: Ladung an Gäste, Serienbrief,
     Vertretungsanfrage, Ö-Niederschrift, Nutzer ohne NÖ-Recht) einer nichtöffentlichen Sitzung
     ist leer: Dort ist jeder TOP nichtöffentlich, auch wenn er selbst als öffentlich markiert ist.
     """
     if not include_non_public and not meeting.is_public:
-        return {"public": [], "non_public": []}
-    qs = meeting.agenda_items.select_related("paper").order_by("order", "number")
-    items = list(qs)
+        return {"public": [], "non_public": [], "verdeckt": set()}
+    qs = meeting.agenda_items.select_related("paper", "parent").order_by("order", "number")
+    items = []
+    verdeckt: set = set()
+    for item in qs:
+        item.meeting = meeting
+        if not item.is_confidential or kreis.top(item):
+            items.append(item)
+            continue
+        verdeckt.add(item.pk)
+        if include_non_public:
+            leer = platzhalter(item)
+            leer.parent_id = item.parent_id
+            items.append(leer)
+    # Unterpunkte eines verdeckten TOP: nur, was die Person selbst sieht; dann steht er an dessen Stelle
+    items = [item for item in items if item.parent_id not in verdeckt or not item.verdeckt]
 
     children: dict = {}
     for item in items:
         # Öffentliche Ansichten (Einladung an Gäste, Ö-Niederschrift, Nutzer ohne NÖ-Recht):
-        # nie nicht-öffentliche Unterpunkte, auch nicht unter einem öffentlichen TOP
-        if item.parent_id and (include_non_public or item.is_public):
+        # nie nicht-öffentliche Unterpunkte, auch nicht unter einem öffentlichen TOP (vertrauliche stehen hier nur für
+        # den benannten Kreis)
+        if item.parent_id and (include_non_public or item.is_public or item.is_confidential):
             children.setdefault(item.parent_id, []).append(item)
     for item in items:
         item.children_list = children.get(item.id, [])
@@ -316,13 +382,16 @@ def grouped_agenda(meeting: SessionMeeting, include_non_public: bool = True):
         for item in questions:
             item.residents_questions_note = note
 
-    result = {
+    def nichtoeffentlich(item: SessionAgendaItem) -> bool:
+        if item.is_public or not (include_non_public or item.is_confidential):
+            return False
+        return item.parent_id is None or item.parent_id in verdeckt
+
+    return {
         "public": [i for i in items if i.parent_id is None and i.is_public],
-        "non_public": [],
+        "non_public": [i for i in items if nichtoeffentlich(i)],
+        "verdeckt": verdeckt,
     }
-    if include_non_public:
-        result["non_public"] = [i for i in items if i.parent_id is None and not i.is_public]
-    return result
 
 
 def apply_order(meeting: SessionMeeting, ordered_ids: list) -> None:

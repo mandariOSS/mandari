@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:mandari:command:work.e2e_backup.store_keys:v1",
   "title": "Sitzungen sichern (Ende-zu-Ende)",
-  "description": "Speichert Megolm-Sitzungen, im Browser mit dem öffentlichen Sicherungsschlüssel eingepackt, in der aktuellen Sicherung (room_keys/keys). Eine veraltete Version ergibt 409. Die Quittung nennt etag und count. Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.",
+  "description": "Speichert Megolm-Sitzungen, im Browser mit dem öffentlichen Sicherungsschlüssel eingepackt, in der aktuellen Sicherung (room_keys/keys). Eine veraltete Version ergibt 409. Eine Sicherung mit zusätzlicher Hülle nimmt nur eingehüllte Sitzungen an (sonst 409). Die Quittung nennt etag, count und algorithm. Recht in der Organisation: Aufgaben anzeigen (die Gruppe der Kommentare an Aufgaben); die Organisation muss die Ende-zu-Ende-Verschlüsselung eingeschaltet haben, sonst 409. Nur von der Person selbst, nie über das Access-Token einer Anwendung (403). Handler: apps.work.",
   "x-kind": "command",
   "x-owner": "apps.work",
   "x-visibility": "intern",
@@ -27,6 +27,11 @@
       "minLength": 2,
       "maxLength": 2000000,
       "x-content": true
+    },
+    "require_envelope": {
+      "title": "Auf die Hülle umstellen",
+      "description": "Stellt die Sicherung auf die zusätzliche Hülle um: Ab dann nimmt sie nur noch eingehüllte Sitzungen an. Liegt nach dem Aufruf noch eine Sitzung ohne Hülle vor, ergibt das 409 und nichts wird gespeichert.",
+      "type": "boolean"
     }
   },
   "examples": [

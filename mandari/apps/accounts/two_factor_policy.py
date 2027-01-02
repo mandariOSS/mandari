@@ -10,7 +10,8 @@ Ein zweiter Faktor ist Pflicht für
   „2FA für alle Mitglieder",
 - Session: Nutzer mit Administrator-, Benutzer-, Einstellungs- oder Protokollrechten, Mitglieder einer
   Leitstelle (Mandantengruppe, Issue #317) sowie alle
-  Nutzer eines Mandanten mit „2FA für alle Nutzer".
+  Nutzer eines Mandanten mit „2FA für alle Nutzer",
+- Mandatskonten: jedes Konto, das ein Sitzungsdienst mit einer Person verknüpft hat (Issue #1899).
 
 Allen übrigen Konten ohne zweiten Faktor empfiehlt Work ihn auf Start (``two_factor_recommended``).
 
@@ -50,7 +51,8 @@ def _enforcement_enabled() -> bool:
     return bool(getattr(settings, "TWO_FACTOR_ENFORCEMENT", True))
 
 
-def _is_exempt(user: Any) -> bool:
+def demo_zugang(user: Any) -> bool:
+    """Gemeinsam genutzter Demo-Zugang (``TWO_FACTOR_EXEMPT_EMAIL_DOMAINS``): ohne zweiten Faktor und Bestätigung."""
     # Plattform-Administration ist nie ausgenommen, gleich unter welcher Adresse
     if getattr(user, "is_superuser", False) or getattr(user, "is_staff", False):
         return False
@@ -59,27 +61,27 @@ def _is_exempt(user: Any) -> bool:
     return bool(domains) and email.rpartition("@")[2] in domains
 
 
+def durchgesetzt(user: Any) -> bool:
+    """Setzt die Plattform den zweiten Faktor für dieses Konto durch, wenn eine Pflicht besteht?"""
+    return _enforcement_enabled() and not demo_zugang(user)
+
+
 def two_factor_reasons(user: Any, sitzung: Any = None) -> list[str]:
     """
     Gründe, aus denen das Konto einen zweiten Faktor braucht (leer = freiwillig). Mit ``sitzung`` (der Sitzung der
     Anfrage) können Fachmodule Gründe weglassen, die eine Anmeldung über ihren Anmeldedienst erfüllt (Issue #95).
     """
-    if not getattr(user, "is_authenticated", False) or not _enforcement_enabled() or _is_exempt(user):
+    if not getattr(user, "is_authenticated", False) or not _enforcement_enabled() or demo_zugang(user):
         return []
 
     reasons: list[str] = []
     if user.is_superuser or user.is_staff:
         reasons.append("Plattform-Administration")
 
-    from apps.tenants.models import Membership
-
-    memberships = (
-        Membership.objects.filter(user=user, is_active=True, organization__is_active=True)
-        .select_related("organization")
-        .prefetch_related("roles__permissions", "individual_permissions", "denied_permissions")
-    )
     reasons.extend(
-        f"Organisation {membership.organization.name}" for membership in memberships if _work_pflicht(membership)
+        f"Organisation {membership.organization.name}"
+        for membership in aktive_mitgliedschaften(user)
+        if _work_pflicht(membership)
     )
 
     # Verwaltung und Leitstellen in Session-Mandanten melden die Module selbst (``apps.accounts.anbindungen``)
@@ -88,6 +90,17 @@ def two_factor_reasons(user: Any, sitzung: Any = None) -> list[str]:
     reasons.extend(anbindungen.zweitfaktor_gruende(user, sitzung))
 
     return list(dict.fromkeys(reasons))
+
+
+def aktive_mitgliedschaften(user: Any) -> Any:
+    """Aktive Mitgliedschaften des Kontos in Work mit allem, was die Rechteprüfung braucht."""
+    from apps.tenants.models import Membership
+
+    return (
+        Membership.objects.filter(user=user, is_active=True, organization__is_active=True)
+        .select_related("organization")
+        .prefetch_related("roles__permissions", "individual_permissions", "denied_permissions")
+    )
 
 
 def verwaltet_organisation(membership: Any) -> bool:
@@ -120,7 +133,7 @@ def two_factor_recommended(user: Any) -> bool:
 
     Gilt für alle Konten ohne zweiten Faktor, auch für Pflichtkonten (die Pflicht setzt die Middleware durch).
     """
-    if not getattr(user, "is_authenticated", False) or not _enforcement_enabled() or _is_exempt(user):
+    if not getattr(user, "is_authenticated", False) or not _enforcement_enabled() or demo_zugang(user):
         return False
     from .services import TwoFactorService
 
@@ -133,7 +146,7 @@ def security_key_required(user: Any) -> bool:
         bool(getattr(settings, "TWO_FACTOR_REQUIRE_SECURITY_KEY_FOR_SUPERUSERS", False))
         and bool(getattr(user, "is_authenticated", False))
         and _enforcement_enabled()
-        and not _is_exempt(user)
+        and not demo_zugang(user)
         and bool(user.is_superuser)
     )
 

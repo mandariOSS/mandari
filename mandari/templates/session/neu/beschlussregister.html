@@ -1,15 +1,14 @@
 {% extends "session/base_session.html" %}
 {% comment %}
-Beschlussregister im neuen Rahmen (Issues #32, #37, #944; Reiter „Beschlussregister“ unter „Beschlüsse“ aus
+Beschlussregister (Issues #32, #37, #944; Reiter „Beschlussregister“ unter „Beschlüsse“ aus
 session/rahmen/_reiter.html): Kopfband mit einem Satz und dem CSV-Export, darunter die Filter in einer Zeile (Gremium,
-Jahr, Ergebnis, Umsetzung, nur überfällige) und die Beschlusskontrolle als Satz mit Zahlen statt Ampelkacheln; jede Zahl
-filtert wie bisher. Die Beschlüsse stehen als Liste mit Linien (session/neu/_beschluss_eintrag.html): Nummer, TOP, Sitzung,
-Ergebnis und Umsetzung als Punkt mit Text, Übergaben, Auszug als PDF; Erledigungsvermerk und Übergabe klappen je Beschluss
-auf. Parameter und Formulare wie session/resolutions/register.html; Rechte und Kontext wie ResolutionRegisterView.
+Jahr, Ergebnis, Umsetzung, nur überfällige) und die Beschlusskontrolle als Satz mit Zahlen statt Ampelkacheln; jede
+Zahl filtert wie bisher. Die Beschlüsse stehen als Liste mit Linien (session/neu/_beschluss_eintrag.html): Nummer,
+TOP, Sitzung, Ergebnis und Umsetzung als Punkt mit Text, Übergaben, Auszug als PDF; Erledigungsvermerk und Übergabe
+klappen je Beschluss auf. Rechte und Kontext wie ResolutionRegisterView.
 {% endcomment %}
 
 {% block page_title %}Beschlussregister{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
 <c-rahmen.kopfband titel="Beschlussregister" text="Gefasste Beschlüsse aller Gremien mit Nummer, Ergebnis und Stand der Umsetzung, die neuesten zuerst." dicht>
@@ -38,7 +37,7 @@ auf. Parameter und Formulare wie session/resolutions/register.html; Rechte und K
         {% for value, label in implementation_choices %}<option value="{{ value }}" {% if filter_status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
     </c-form.select>
     <c-form.checkbox name="overdue" id="filter_overdue" value="1" label="Nur überfällige" checked="{% if filter_overdue %}1{% endif %}" class="h-9" />
-    <c-ui.button type="submit" variant="secondary" size="sm">Filtern</c-ui.button>
+    <c-ui.button type="submit" variant="secondary">Filtern</c-ui.button>
 </form>
 
 {# Beschlusskontrolle (Issue #37): die Zahlen über Gremium und Jahr, jede filtert die Liste #}

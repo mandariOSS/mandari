@@ -291,12 +291,9 @@ class TestUebernahmeZuruecknehmen:
             "weg": "oberflaeche",
         }
 
-    @pytest.mark.parametrize("neues_design", [False, True], ids=["bisher", "neu"])
     def test_vorbereitung_nennt_uebernahme_und_fuehrt_zurueck(
-        self, org: Any, vorstand: Any, uebernahme: dict[str, Any], client_for: Any, neues_design: bool
+        self, org: Any, vorstand: Any, uebernahme: dict[str, Any], client_for: Any
     ) -> None:
-        org.work_new_design = neues_design
-        org.save(update_fields=["work_new_design"])
         client = client_for(vorstand.user)
         seite = reverse("work:meeting_prepare", kwargs={"org_slug": org.slug, "meeting_id": uebernahme["neu"].pk})
         html = client.get(seite).content.decode()
@@ -312,12 +309,9 @@ class TestUebernahmeZuruecknehmen:
         assert _zurueck(uebernahme)
         assert 'data-testid="ris-uebernahme"' not in client.get(seite).content.decode()
 
-    @pytest.mark.parametrize("neues_design", [False, True], ids=["bisher", "neu"])
     def test_vorbereitung_ohne_recht_ohne_knopf(
-        self, org: Any, uebernahme: dict[str, Any], make_member: Any, client_for: Any, neues_design: bool
+        self, org: Any, uebernahme: dict[str, Any], make_member: Any, client_for: Any
     ) -> None:
-        org.work_new_design = neues_design
-        org.save(update_fields=["work_new_design"])
         vorbereitend = make_member(org, ["ris.view", "meetings.view", "meetings.prepare"])
         seite = reverse("work:meeting_prepare", kwargs={"org_slug": org.slug, "meeting_id": uebernahme["neu"].pk})
         html = client_for(vorbereitend.user).get(seite).content.decode()

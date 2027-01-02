@@ -62,11 +62,13 @@ def render(source: str, **context: object) -> str:
         ("Angenommen", vokabular.BESCHLOSSEN),
         ("Zustimmung mit Änderungen", vokabular.BESCHLOSSEN),
         ("einstimmig empfohlen", vokabular.BESCHLOSSEN),
+        ("beschlossen bei 3 Gegenstimmen", vokabular.BESCHLOSSEN),
         ("Mit Änderungen empfohlen", vokabular.BESCHLOSSEN),
         ("mehrheitlich als erledigt beschlossen", vokabular.BESCHLOSSEN),
         ("beschlossen; Kenntnis der Stellungnahme", vokabular.BESCHLOSSEN),
         ("einstimmig", vokabular.BESCHLOSSEN),
         ("einstimmig bei einer Enthaltung", vokabular.BESCHLOSSEN),
+        ("Abstimmungsergebnis:Einstimmig", vokabular.BESCHLOSSEN),
         ("gewählt", vokabular.BESCHLOSSEN),
         # abgelehnt
         ("abgelehnt", vokabular.ABGELEHNT),
@@ -76,6 +78,8 @@ def render(source: str, **context: object) -> str:
         ("nicht angenommen", vokabular.ABGELEHNT),
         ("nicht empfohlen", vokabular.ABGELEHNT),
         ("keine Mehrheit", vokabular.ABGELEHNT),
+        ("mehrheitlich abgelehnt (14 Stimmen für die Ablehnung, 2 dagegen)", vokabular.ABGELEHNT),
+        ("einstimmig Ablehnung empfohlen", vokabular.ABGELEHNT),
         # zur Kenntnis genommen
         ("zur Kenntnis genommen", vokabular.KENNTNIS),
         ("Kenntnis genommen", vokabular.KENNTNIS),
@@ -93,11 +97,19 @@ def render(source: str, **context: object) -> str:
         ("nicht behandelt", vokabular.VERTAGT),
         ("auf die nächste Sitzung verschoben", vokabular.VERTAGT),
         ("Vertagung beschlossen", vokabular.VERTAGT),
+        ("auf die Sitzung des Verbandsausschusses am 13.09.2012 vertagt", vokabular.VERTAGT),
+        ("einstimmig Vertagung empfohlen", vokabular.VERTAGT),
+        ("Vertagung auf die nächste Ratssitzung empfohlen", vokabular.VERTAGT),
+        ("ohne Beschlussfassung geschoben", vokabular.VERTAGT),
+        ("Abstimmungsergebnis:Geschobenin den Hauptausschuss", vokabular.VERTAGT),
+        ("bei Anerkennung der Tagesordnung nicht aufgenommen oder vertagt", vokabular.VERTAGT),
         # verwiesen
         ("verwiesen", vokabular.VERWIESEN),
         ("Überwiesen an den Haupt- und Finanzausschuss", vokabular.VERWIESEN),
         ("zur Beratung in den Bauausschuss verwiesen", vokabular.VERWIESEN),
         ("Verweisung in die Bezirksvertretung beschlossen", vokabular.VERWIESEN),
+        ("einstimmig Verweisung an den Bauausschuss empfohlen", vokabular.VERWIESEN),
+        ("einstimmig an den Haupt- und Finanzausschuss verwiesen (13 Ja-Stimmen)", vokabular.VERWIESEN),
         # abgesetzt
         ("abgesetzt", vokabular.ABGESETZT),
         ("Von der Tagesordnung abgesetzt", vokabular.ABGESETZT),
@@ -109,6 +121,7 @@ def render(source: str, **context: object) -> str:
         ("erledigt", vokabular.NEUTRAL),
         ("1. Lesung", vokabular.NEUTRAL),
         ("ohne Beschluss", vokabular.NEUTRAL),
+        ("ohne Beschlussempfehlung", vokabular.NEUTRAL),
         ("Empfehlung", vokabular.NEUTRAL),
         ("Änderungsantrag abgelehnt, Vorlage beschlossen", vokabular.NEUTRAL),
         # neutral: ein abgelehnter oder verneinter Antrag zum Verfahren sagt nichts über die Sache
@@ -127,6 +140,7 @@ def render(source: str, **context: object) -> str:
         ("unbeantwortet", vokabular.NEUTRAL),
         ("wird schriftlich beantwortet", vokabular.NEUTRAL),
         ("Die Anfrage wird in der nächsten Sitzung beantwortet", vokabular.NEUTRAL),
+        ("Abstimmungsergebnis:", vokabular.NEUTRAL),
         ("", vokabular.NEUTRAL),
         (None, vokabular.NEUTRAL),
     ],
@@ -326,7 +340,7 @@ def _punkt(sitzung: OParlMeeting, nummer: str, name: str, **felder: Any) -> OPar
 
 
 def _tagesordnung(html: str) -> str:
-    treffer = re.search(r'<section aria-labelledby="tagesordnung-titel">(.*?)</section>', html, re.S)
+    treffer = re.search(r'<section aria-labelledby="tagesordnung-titel" class="abschnitt">(.*?)</section>', html, re.S)
     assert treffer, "Tagesordnung fehlt"
     return treffer.group(1)
 

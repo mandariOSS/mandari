@@ -6,8 +6,8 @@ Work liest Ladungen, Versände und Tagesordnung nur über die Abfragen, die Sess
 (``apps/session/abfragen.py``), und meldet über die Befehle von Session zurück (``attendance.respond``,
 ``invitation.acknowledge``). Die Person im Sitzungsdienst ermittelt Session selbst aus dem Konto des Auslösers, mit
 denselben Bedingungen wie für die Befehle (bestätigte, eindeutige E-Mail-Adresse, aktive Verbindung mit gültigem
-Token). Die Ergebnisse sind JSON-Werte; die Klassen hier machen daraus die Objekte, die beide Vorlagen der Seite lesen
-(``work/meetings/session_invitations.html`` und ``work/meetings/neu/ladungen.html``).
+Token). Die Ergebnisse sind JSON-Werte; die Klassen hier machen daraus die Objekte, die die Vorlage der Seite liest
+(``work/meetings/neu/ladungen.html``).
 """
 
 from __future__ import annotations

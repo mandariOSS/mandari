@@ -19,7 +19,7 @@ from apps.session.services import reminder_service
 class Command(EinmaligMixin, BaseCommand):
     sperre = "send_session_reminders"  # Singleton je Cache/Redis, #55
     sperre_ttl = 3600
-    help = "Versendet Fristen-Erinnerungen (Ladung, Vorlagen, Rückmeldung, Beschlusskontrolle)."
+    help = "Versendet Fristen-Erinnerungen (Ladung, Vorlagen, Rückmeldung, Beschlusskontrolle, Anträge)."
 
     def add_arguments(self, parser):
         parser.add_argument("--tenant", help="Nur diesen Mandanten (Slug) bearbeiten")

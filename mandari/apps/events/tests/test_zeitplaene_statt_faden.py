@@ -61,6 +61,9 @@ def test_jeder_zeitplan_ruft_seinen_lauf(monkeypatch: pytest.MonkeyPatch, aufgab
         return {}
 
     monkeypatch.setattr(ziel, lauf)
+    # Durchlauf und Vorschläge aus dem RIS gehören zum Erzeugungslauf, haben hier aber keine Datenbank (#1826, #1839)
+    monkeypatch.setattr("apps.work.schedules.durchlauf_abgleichen", lambda: None)
+    monkeypatch.setattr("apps.work.schedules.alle_abgleichen", lambda: 0)
     eintrag = registry.get(aufgabe)
     assert eintrag is not None
     eintrag.task.call()
@@ -104,6 +107,8 @@ ERLAUBT = (
     "apps/events/",
     "apps/common/metrics_server.py",
     "apps/common/doctor/kern.py",
+    # Läuft im Auftrag des Workers und liest nur die Ausgabe von gpg, solange der Auftrag schreibt (Issue #1795)
+    "hub/export/openpgp.py",
 )
 WURZEL = Path(__file__).resolve().parents[3]
 PAKETE = ("apps", "hub", "insight_core", "insight_ai", "insight_search", "insight_sync", "mandari")

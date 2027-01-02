@@ -1,10 +1,15 @@
 {% comment %}
-Ein Tagesordnungspunkt im Formular der Niederschrift, neuer Rahmen (Issues #31, #41, #140, #944): Nummer und Titel,
-Abstimmungsart als Text, „Abstimmung erfassen“ als Textlink; Ergebnis und Stimmen (bei Einzelstimmen nur die Summen),
-Beschlusstext, Protokolltext und der nichtöffentliche Protokolltext (nur mit dem NÖ-Recht). Felder 36 px, Unterpunkte
-folgen eingerückt. Feldnamen und versteckte Felder wie session/protocols/partial_top_form.html.
-Kontext: item, vote_choices, can_view_np, is_sub (optional).
+Ein Tagesordnungspunkt im Formular der Niederschrift (Issues #31, #41, #140, #944): Nummer und Titel, Abstimmungsart
+als Text, „Abstimmung erfassen“ als Textlink; Ergebnis und Stimmen (bei Einzelstimmen nur die Summen), Beschlusstext,
+Protokolltext und der nichtöffentliche Protokolltext (nur mit dem NÖ-Recht). Felder 36 px, Unterpunkte folgen
+eingerückt. Kontext: item (mit noe_text), vote_choices, is_sub (optional). Ein vertraulicher TOP
+(Issue #774) steht außerhalb seines Kreises nur mit Nummer da, ohne Felder.
 {% endcomment %}
+{% if item.verdeckt %}
+<li class="py-4 {% if is_sub %}pl-8 sm:pl-10{% endif %}" data-testid="niederschrift-top-verdeckt">
+    <p class="text-gray-600 dark:text-gray-400"><span class="tabular-nums font-semibold text-gray-700 dark:text-gray-300 mr-1">{{ item.number }}</span> {{ item.name }}</p>
+</li>
+{% else %}
 <li class="py-4 space-y-3 {% if is_sub %}pl-8 sm:pl-10{% endif %}" data-testid="niederschrift-top-formular">
     <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <p class="min-w-0 wrap-break-word text-gray-900 dark:text-white">
@@ -37,29 +42,30 @@ Kontext: item, vote_choices, can_view_np, is_sub (optional).
         <div class="min-w-0">
             <c-form.beschriftung feld="ja-{{ item.pk }}">Ja</c-form.beschriftung>
             <input type="number" min="0" id="ja-{{ item.pk }}" name="votes_yes_{{ item.pk }}" value="{{ item.votes_yes }}"
-                   class="w-full h-9 px-3 rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell text-sm tabular-nums text-gray-900 dark:text-white focus:outline-hidden focus:ring-1 focus:ring-primary-600 focus:border-primary-600">
+                   class="w-full h-9 px-3 rounded-md border border-input bg-band-hell text-sm tabular-nums text-gray-900 dark:text-white focus:outline-hidden focus:ring-1 focus:ring-primary-600 focus:border-primary-600">
         </div>
         <div class="min-w-0">
             <c-form.beschriftung feld="nein-{{ item.pk }}">Nein</c-form.beschriftung>
             <input type="number" min="0" id="nein-{{ item.pk }}" name="votes_no_{{ item.pk }}" value="{{ item.votes_no }}"
-                   class="w-full h-9 px-3 rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell text-sm tabular-nums text-gray-900 dark:text-white focus:outline-hidden focus:ring-1 focus:ring-primary-600 focus:border-primary-600">
+                   class="w-full h-9 px-3 rounded-md border border-input bg-band-hell text-sm tabular-nums text-gray-900 dark:text-white focus:outline-hidden focus:ring-1 focus:ring-primary-600 focus:border-primary-600">
         </div>
         <div class="min-w-0">
             <c-form.beschriftung feld="enthaltungen-{{ item.pk }}">Enthaltungen</c-form.beschriftung>
             <input type="number" min="0" id="enthaltungen-{{ item.pk }}" name="votes_abstain_{{ item.pk }}" value="{{ item.votes_abstain }}"
-                   class="w-full h-9 px-3 rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell text-sm tabular-nums text-gray-900 dark:text-white focus:outline-hidden focus:ring-1 focus:ring-primary-600 focus:border-primary-600">
+                   class="w-full h-9 px-3 rounded-md border border-input bg-band-hell text-sm tabular-nums text-gray-900 dark:text-white focus:outline-hidden focus:ring-1 focus:ring-primary-600 focus:border-primary-600">
         </div>
         {% endif %}
     </div>
     <c-form.textarea name="resolution_text_{{ item.pk }}" id="beschluss-{{ item.pk }}" label="Beschlusstext" rows="2" :value="item.resolution_text" dicht />
     <c-form.textarea name="protocol_note_{{ item.pk }}" id="protokolltext-{{ item.pk }}" label="Protokolltext (Wortbeiträge, öffentlich)" rows="3" :value="item.protocol_note" dicht />
-    {% if can_view_np %}
+    {% if item.noe_text %}
     <div>
         <label for="protokolltext-noe-{{ item.pk }}" class="mb-1 inline-flex items-center gap-1 text-sm font-medium text-gray-800 dark:text-gray-200"><i data-lucide="lock" class="w-3.5 h-3.5" aria-hidden="true"></i>Nichtöffentlicher Protokolltext (verschlüsselt)</label>
         <c-form.textarea name="protocol_note_np_{{ item.pk }}" id="protokolltext-noe-{{ item.pk }}" rows="2" :value="item.protocol_note_np" dicht />
     </div>
     {% endif %}
 </li>
+{% endif %}
 {% for sub in item.children_list %}
 {% include "session/neu/_niederschrift_top_formular.html" with item=sub is_sub=True %}
 {% endfor %}

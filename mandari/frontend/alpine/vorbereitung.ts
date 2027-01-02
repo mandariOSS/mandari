@@ -1,9 +1,9 @@
 /**
- * Sitzungsvorbereitung im neuen Design (Alpine-Komponente `vorbereitung`, #856).
+ * Sitzungsvorbereitung (Alpine-Komponente `vorbereitung`, #856).
  *
  * Baut auf `preparationApp` auf (frontend/alpine/prepare-meeting.ts): Speichern, Position, Notizen,
  * Diskussion mit Echtzeit, Redebeitrag, Anlagen und Anmerkungen sind dieselben Methoden und Endpunkte
- * (#854 ersetzt die Speicherlogik später an einer Stelle für beide Ansichten). Hier kommt nur hinzu, was
+ * (#854 ersetzt die Speicherlogik später an einer Stelle). Hier kommt nur hinzu, was
  * die neue Anordnung braucht:
  *
  * - Unterlagen des TOPs als Reiter (Vorlage, Anlagen, eigene Anlagen; Überlauf „n weitere“) mit
@@ -15,6 +15,8 @@
  *   `{{ rede_config|json_script:"vorbereitung-rede" }}`)
  * - Aufgaben aus dem TOP (Liste, Anlegen, Abhaken über das Aufgabenboard;
  *   `{{ aufgaben_config|json_script:"vorbereitung-aufgaben" }}`)
+ * - Weg der Vorlage durch die Gremien (#1839): Position der letzten Beratung übernehmen, abweichendes Ergebnis bestätigen,
+ *   „Es redet“ (Aufgabe „Rede vorbereiten“)
  * - Leiste unten: Position, voriger und nächster TOP, Stand der Vorbereitung
  * - Tagesordnung als Schublade bzw. Blatt, Unterlagen und Position als Blatt am Handy
  * - Sprungmarke `#top-<id>` in der Adresse (Neuladen bleibt beim TOP)
@@ -29,6 +31,7 @@ import { readJsonScript } from '../js/json-script'
 import { type BlattZustand, PdfBlatt } from './pdf-blatt'
 import {
   EIGENE_POSITION,
+  type PositionsStand,
   type PreparedFile,
   type PreparedItem,
   preparationApp,
@@ -92,33 +95,65 @@ export interface StationPosition {
   endgueltig: boolean
   ergebnis: string
   begruendung: string
+  /** Wer in der Sitzung redet, leer ohne Festlegung (#1839) */
+  rede: string
+  /** Das Gremium hat anders entschieden als die Fraktion */
+  abweichend: boolean
 }
 
-/** Eine Beratung der Vorlage im Reiter „Beratungsverlauf“ */
+/** Beratung der Vorlage in einer Fraktionssitzung (`apps.work.faction.rueckfluss`, Issue #1826) */
+export interface StationFraktion {
+  /** „Angenommen“, leer ohne Abstimmung */
+  beschluss: string
+  beschlusstext: string
+  notiz: string
+  /** Position, die dem Beschluss entspricht; leer ohne Abstimmung */
+  position: string
+}
+
+/** Eine Station der Vorlage im Reiter „Beratungsverlauf“ (`apps.work.ris.weg`) */
 export interface Station {
+  /** beratung, fraktion, fassung, stammvorlage, folgevorlage, antwort, bericht, luecke */
+  art: string
+  /** Gremium, Fraktionssitzung oder Art der verbundenen Vorlage */
   gremium: string
   datum: string
   voraussichtlich: string
   /** past, latest, upcoming, cancelled, undated, expected (`insight_core.services.paper_status.timeline`) */
   zustand: string
   zustandText: string
+  /** „vertagt“, „verwiesen“, „abgesetzt“ oder „zurückgezogen“, sonst leer */
+  sonderweg: string
   /** „TOP 5.1, Entscheidung, nichtöffentlich“ */
   detail: string
   ergebnis: string
   entscheidet: boolean
   oeffentlich: boolean
+  /** „Die Position vom 03.02.2026 bezieht sich auf die frühere Fassung.“ */
+  hinweis: string
+  /** Wortlaut der Verwaltung */
+  zitat: string
   /** Die Station dieser Sitzung */
   hier: boolean
-  /** Vorbereitung der dortigen Sitzung, leer für diese Sitzung */
+  /** Vorbereitung der dortigen Sitzung (bei Fraktionssitzungen ihr TOP), leer für diese Sitzung */
   vorbereitungUrl: string
+  /** Verbundene Vorlage in der Recherche */
+  vorlageUrl: string
   position: StationPosition | null
+  /** Nur bei Fraktionssitzungen */
+  fraktion: StationFraktion | null
 }
 
 /** Antwort von `AgendaVerlaufAPIView`: Weg der Vorlage eines TOPs */
 export interface WegDerVorlage {
   vorlage: { name: string; reference: string; paperType: string; url: string } | null
   stand: string
-  eingebracht: { datum: string; art: string } | null
+  eingebracht: {
+    datum: string
+    art: string
+    von: string
+    dokument: { titel: string; status: string; url: string } | null
+  } | null
   stationen: Station[]
 }
 
@@ -148,6 +183,10 @@ export const ZOOM = [0.6, 0.75, 0.9, 1, 1.15, 1.3, 1.5, 1.75, 2, 2.5]
 const ZOOM_NORMAL = 3
 const SPEICHER_ZOOM = 'mandari.vorbereitung.zoom'
 const SPEICHER_REITER = 'mandari.vorbereitung.reiter'
+/** Zahl der Beratungen je Vorlage beim letzten Öffnen des Reiters „Beratungsverlauf“ */
+const SPEICHER_VERLAUF = 'mandari.vorbereitung.verlauf'
+/** So viele Vorlagen merkt sich der Browser dafür */
+const VERLAUF_GEMERKT = 200
 const REITER: Reiter[] = ['begruendung', 'notiz', 'diskussion', 'verlauf', 'rede', 'aufgaben']
 /** Höchstens so lange wartet „Redebeitrag schreiben“ auf laufendes Speichern des Redetexts */
 const SPEICHERN_WARTEN_MS = 5000
@@ -267,6 +306,16 @@ function erweitere<B extends object, E extends object>(
   return ziel as B & E
 }
 
+/** Gemerkte Zahl der Beratungen je Vorlage; Unlesbares zählt als nichts gemerkt */
+function gemerkteBeratungen(wert: string | null): Record<string, number> {
+  try {
+    const daten: unknown = JSON.parse(wert || '{}')
+    return daten && typeof daten === 'object' && !Array.isArray(daten) ? (daten as Record<string, number>) : {}
+  } catch {
+    return {}
+  }
+}
+
 // ---- Komponente ----------------------------------------------------------------------
 
 /** Alpine-Komponente: `x-data="vorbereitung"` */
@@ -310,6 +359,7 @@ export function vorbereitung() {
     reiter: (gespeicherterReiter && reiterListe.includes(gespeicherterReiter)
       ? gespeicherterReiter
       : 'notiz') as Reiter,
+    durchlaufSendet: false,
     aufgabenConfig,
     aufgaben: [] as Aufgabe[],
     aufgabenLaden: false,
@@ -321,6 +371,7 @@ export function vorbereitung() {
     verlaufDaten: null as WegDerVorlage | null,
     verlaufLaedt: false,
     verlaufFehler: '',
+    verlaufStand: gemerkteBeratungen(lesen(SPEICHER_VERLAUF)),
     redeConfig,
     /** „Hier kurz notieren“ gewählt: der Editor in der Vorbereitung statt eines Dokuments */
     redeHier: false,
@@ -337,7 +388,6 @@ export function vorbereitung() {
     sitzungsnotizenOffen: false,
     anlageOffen: false,
     sichtbareReiter: 3,
-    andereCodes: ANDERE_POSITIONEN,
 
     // ---------- Berechnet ----------
     get unterlagen(): Unterlage[] {
@@ -593,10 +643,6 @@ export function vorbereitung() {
       blatt?.zoom(ZOOM[stufe])
     },
 
-    zoomZurueck(): void {
-      this.zoomen(ZOOM_NORMAL - this.zoomStufe)
-    },
-
     // Seitensprung der Anmerkungen: in der Blattansicht scrollen statt die Vorschau neu zu laden
     previewGotoPage(page: number | string): void {
       const nr = Math.max(1, Number.parseInt(String(page), 10) || 1)
@@ -725,9 +771,38 @@ export function vorbereitung() {
         const weg = data as WegDerVorlage
         verlaufGemerkt.set(item.id, weg)
         this.verlaufDaten = weg
+        this.verlaufGesehen(item)
       } finally {
         if (this.selectedItemId === item.id) this.verlaufLaedt = false
       }
+    },
+
+    /** Neues aus dem RIS oder eine Position aus einem anderen Gremium: den geöffneten Reiter auffrischen */
+    verlaufAuffrischen(): void {
+      if (this.reiter === 'verlauf') void this.ladeVerlauf()
+    },
+
+    /** Merken, wie viele Beratungen die Vorlage beim Öffnen des Reiters hatte (Punkt am Reiter bei einer neuen) */
+    verlaufGesehen(item: PreparedItem): void {
+      const vorlage = item.paper
+      if (!vorlage) return
+      const { [vorlage.id]: _, ...uebrige } = this.verlaufStand
+      const bisher = Object.entries(uebrige).slice(1 - VERLAUF_GEMERKT)
+      this.verlaufStand = { ...Object.fromEntries(bisher), [vorlage.id]: vorlage.consultationCount }
+      merken(SPEICHER_VERLAUF, JSON.stringify(this.verlaufStand))
+    },
+
+    /**
+     * Wartet im Reiter etwas? Ein Vorschlag aus der letzten Beratung, ein abweichendes Ergebnis oder eine Beratung, die
+     * seit dem letzten Öffnen dazugekommen ist. Als Text für Vorleser, leer ohne Anlass.
+     */
+    get verlaufHinweis(): string {
+      const item = this.selectedItem
+      if (!item) return ''
+      if (item.carried) return 'Vorschlag wartet'
+      if (item.deviation) return 'Ergebnis weicht ab'
+      const gesehen = item.paper ? this.verlaufStand[item.paper.id] : undefined
+      return gesehen !== undefined && (item.paper?.consultationCount ?? 0) > gesehen ? 'neue Beratung' : ''
     },
 
     /** „20.02.2026“, „voraussichtlich 12.03.2026“ oder „Termin unbekannt“ */
@@ -739,6 +814,7 @@ export function vorbereitung() {
 
     /** Zustand als Wort neben dem Datum; „beraten“ und „voraussichtlich“ (steht schon am Datum) ohne */
     stationZustand(s: Station): string {
+      if (s.sonderweg) return s.sonderweg
       if (s.zustand === 'past' || s.zustand === 'expected' || s.zustand === 'undated') return ''
       return s.zustandText
     },
@@ -757,6 +833,36 @@ export function vorbereitung() {
       const p = s.position
       if (!p?.code || p.code === 'open') return null
       return { code: p.code, text: `${p.label}${p.endgueltig ? ', endgültig' : ''}` }
+    },
+
+    /** „. Anders entschieden. Rede: Dana Kaya“ hinter der Position einer Station */
+    stationZusatz(s: Station): string {
+      if (s.hier || !s.position) return ''
+      const teile = [
+        s.position.abweichend ? 'Anders entschieden' : '',
+        s.position.rede ? `Rede: ${s.position.rede}` : '',
+      ]
+      return teile
+        .filter(Boolean)
+        .map((teil) => `. ${teil}`)
+        .join('')
+    },
+
+    /** Nichtöffentlicher TOP einer Fraktionssitzung, solange Nichtöffentliches verdeckt ist (#1201) */
+    stationVerdeckt(s: Station): boolean {
+      const sichtschutz = this.$store.noe as { sichtbar?: boolean } | undefined
+      return !!s.fraktion && !s.oeffentlich && sichtschutz?.sichtbar !== true
+    },
+
+    /** Lässt sich der Beschluss der Fraktion noch als Position übernehmen? */
+    beschlussUebernehmbar(s: Station): boolean {
+      const code = s.fraktion?.position
+      return !!code && !this.stationVerdeckt(s) && this.selectedItem?.position !== code
+    },
+
+    /** Beschluss der Fraktion als Position dieses TOPs setzen; gespeichert wird wie aus der Leiste */
+    beschlussUebernehmen(s: Station): void {
+      if (s.fraktion?.position) this.setPosition(s.fraktion.position)
     },
 
     // ---------- Redebeitrag als Dokument (#1861) ----------
@@ -986,6 +1092,50 @@ export function vorbereitung() {
       void this.$nextTick(() => {
         auswahl.parentElement?.querySelector<HTMLInputElement>('input[data-eigene-position]')?.focus()
       })
+    },
+
+    // ---------- Weg der Vorlage durch die Gremien (#1839) ----------
+    get vorschlagBegruendung(): string {
+      const text = this.selectedItem?.carried?.reasoning.trim() || ''
+      return text ? `. „${text.length > 200 ? `${text.slice(0, 200).trimEnd()} …` : text}“` : ''
+    },
+    get ergebnisHerkunft(): string {
+      return this.selectedItem?.outcomeSource === 'ris' ? 'aus dem Ratsinformationssystem' : 'nach der Sitzung'
+    },
+    get ergebnisText(): string {
+      return this.outcomeLabels[this.selectedItem?.outcome || ''] || ''
+    },
+    /**
+     * Vorschlag übernehmen oder verwerfen bzw. abweichendes Ergebnis bestätigen. „Übernehmen“ bringt auch die eigenen
+     * Redenotizen mit; ein hier schon geschriebener Redetext bleibt.
+     */
+    async durchlaufEntscheiden(aktion: 'uebernehmen' | 'verwerfen' | 'kenntnis'): Promise<void> {
+      const item = this.selectedItem
+      if (!item || this.durchlaufSendet) return
+      this.durchlaufSendet = true
+      try {
+        // Eben Getipptes (etwa die Begründung) geht vor: erst sichern, dann entscheiden
+        await this.speichernAbwarten()
+        const url = `${meetingsBasis}/${this.meetingId}/position/${item.id}/${aktion}/`
+        const daten = (await this.apiSave(url)) as
+          | (PositionsStand & { speech?: { content: string; title: string; estimated_duration: number } })
+          | null
+        if (!daten) return
+        this.positionAnwenden(item, daten)
+        if (aktion !== 'uebernehmen' || !daten.speech?.content || item.hasSpeechNote) return
+        item.hasSpeechNote = true
+        item.speechTitle = daten.speech.title
+        item.speechContent = daten.speech.content
+        item.speechDuration = daten.speech.estimated_duration
+        if (this.selectedItemId === item.id) this.applyEditorContent(daten.speech.content)
+      } finally {
+        this.durchlaufSendet = false
+      }
+    },
+    /** „Es redet“ geändert: Die Person bekommt die Aufgabe „Rede vorbereiten“ */
+    rednerGeaendert(): void {
+      const item = this.selectedItem
+      if (item) void this.savePositionFields(item, { speaker: item.speaker })
     },
 
     endgueltigSetzen(): void {

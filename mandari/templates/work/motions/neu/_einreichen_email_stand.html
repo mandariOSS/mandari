@@ -11,7 +11,7 @@ und Eingangsbestätigung (als Text statt Farbchip). Kontext: email_submission (m
             <dt>Anhänge</dt><dd>{{ email_submission.attachment_names|join:", " }}</dd>
         </c-ui.angaben>
     </c-rahmen.abschnitt>
-    <c-rahmen.abschnitt titel="Empfänger" titel_id="empfaenger-titel" class="mt-8">
+    <c-rahmen.abschnitt titel="Empfänger" titel_id="empfaenger-titel" class="mt-4">
         <ul class="mt-2 divide-y divide-gray-200 dark:divide-gray-800 border-y border-gray-200 dark:border-gray-800 text-sm">
             {% for recipient in email_submission.recipients.all %}
             <li class="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-2">

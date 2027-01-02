@@ -1,15 +1,14 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Einstellungen › Benutzer und Rechte › Rollen und Rechte im neuen Rahmen (Issues #172, #944 Teil 2b), ersetzt
-session/settings/roles.html. Oben die Rollen als Liste mit Linien (Administrator und Standardrolle als Text statt
-Etiketten, Zahl der Benutzer, „Bearbeiten“ und Löschen mit Rückfrage wie bisher), darunter das Formular „Neue Rolle“
-bzw. „Rolle bearbeiten“ (?edit=…) mit der Rechte-Matrix je Kategorie (session/neu/einstellungen/_rollen_matrix.html).
-Felder, Ziele (role_save, role_delete) und Rückfragen wie bisher; Knöpfe ohne Füllfarbe. Kontext: RoleListView.
+Einstellungen › Benutzer und Rechte › Rollen und Rechte (Issues #172, #944 Teil 2b). Oben die Rollen als Liste mit
+Linien (Administrator und Standardrolle als Text statt Etiketten, Zahl der Benutzer, „Bearbeiten“ und Löschen mit
+Rückfrage wie bisher), danach die deaktivierten Rollen (früher zugewiesen, deshalb nicht gelöscht) mit „Reaktivieren“,
+darunter das Formular „Neue Rolle“ bzw. „Rolle bearbeiten“ (?edit=…) mit der Rechte-Matrix nach Objektart (Issue #775,
+session/neu/einstellungen/_rollen_matrix.html). Knöpfe ohne Füllfarbe. Kontext: RoleListView.
 {% endcomment %}
 
 {% block page_title %}Rollen und Rechte{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
 <c-rahmen.kopfband titel="Rollen und Rechte" text="Eigene Rollen anlegen und Rechte frei kombinieren, etwa „Kämmerei“ nur mit Sitzungsgeldern oder „Geräteverwaltung“ nur mit Endgeräten. Zugewiesen werden Rollen unter „Benutzer“." dicht />
@@ -17,9 +16,9 @@ Felder, Ziele (role_save, role_delete) und Rückfragen wie bisher; Knöpfe ohne 
 {% endblock %}
 
 {% block page_content %}
-<div class="lg:flex lg:gap-10">
+<div class="lg:flex lg:gap-6">
     {% include "session/neu/einstellungen/_unterpunkte.html" %}
-    <div class="min-w-0 flex-1 space-y-10">
+    <div class="min-w-0 flex-1 space-y-4">
         <c-rahmen.abschnitt titel="Rollen" titel_id="rollen-titel" zusatz="{{ roles|length }}">
             <c-rahmen.liste class="mt-2" data-testid="rollen-liste">
                 {% for role in roles %}
@@ -36,7 +35,7 @@ Felder, Ziele (role_save, role_delete) und Rückfragen wie bisher; Knöpfe ohne 
                         <c-ui.symbolknopf href="?edit={{ role.id }}#rollen-formular" icon="pencil" titel="Bearbeiten" label="Rolle {{ role.name }} bearbeiten" />
                         {% if not role.is_system_role %}
                         <form method="post" action="{% url 'session:role_delete' tenant_slug=tenant_slug %}"
-                              data-confirm="Rolle „{{ role.name }}“ wirklich löschen?">
+                              data-confirm="Rolle „{{ role.name }}“ wirklich löschen? War sie schon einmal zugewiesen, wird sie nur deaktiviert.">
                             {% csrf_token %}
                             {% idempotenzschluessel %}
                             <input type="hidden" name="role_id" value="{{ role.id }}">
@@ -49,6 +48,28 @@ Felder, Ziele (role_save, role_delete) und Rückfragen wie bisher; Knöpfe ohne 
             </c-rahmen.liste>
         </c-rahmen.abschnitt>
 
+        {% if inactive_roles %}
+        <c-rahmen.abschnitt titel="Deaktivierte Rollen" titel_id="rollen-deaktiviert-titel" zusatz="{{ inactive_roles|length }}" text="Früher zugewiesene Rollen bleiben als Nachweis. Sie geben keine Rechte und stehen nirgends zur Auswahl.">
+            <c-rahmen.liste class="mt-2" data-testid="rollen-deaktiviert">
+                {% for role in inactive_roles %}
+                <li class="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 py-2">
+                    <div class="min-w-0 flex-1 text-sm">
+                        <p class="liste-name">{{ role.name }}</p>
+                        {% if role.description %}<p class="text-[0.8125rem] text-muted-foreground wrap-break-word">{{ role.description|truncatechars:120 }}</p>{% endif %}
+                    </div>
+                    <form method="post" action="{% url 'session:role_save' tenant_slug=tenant_slug %}">
+                        {% csrf_token %}
+                        {% idempotenzschluessel %}
+                        <input type="hidden" name="role_id" value="{{ role.id }}">
+                        <input type="hidden" name="active" value="1">
+                        <c-ui.button type="submit" variant="secondary" size="sm" aria-label="Rolle {{ role.name }} reaktivieren">Reaktivieren</c-ui.button>
+                    </form>
+                </li>
+                {% endfor %}
+            </c-rahmen.liste>
+        </c-rahmen.abschnitt>
+        {% endif %}
+
         <c-rahmen.abschnitt titel="{% if edit_role %}Rolle „{{ edit_role.name }}“ bearbeiten{% else %}Neue Rolle anlegen{% endif %}" titel_id="rollen-formular-titel" id="rollen-formular" class="scroll-mt-20" data-testid="rollen-formular">
             {% if edit_role %}<c-slot name="link"><c-ui.textlink href="{% url 'session:settings_roles' tenant_slug=tenant_slug %}">Abbrechen</c-ui.textlink></c-slot>{% endif %}
             <form method="post" action="{% url 'session:role_save' tenant_slug=tenant_slug %}" class="mt-3 space-y-6">
@@ -60,10 +81,10 @@ Felder, Ziele (role_save, role_delete) und Rückfragen wie bisher; Knöpfe ohne 
                 <div class="max-w-3xl">
                     <c-form.checkbox name="is_admin" id="rolle-administrator" value="1" checked="{% if edit_role.is_admin %}1{% endif %}" dicht>
                         <span class="font-medium">Administrator</span>
-                        <span class="block mt-0.5 text-[0.8125rem] text-gray-600 dark:text-gray-400">Volle Fachrechte, unabhängig von der Matrix unten. Ausgenommen sind die Kontrollrechte (Protokoll einsehen, exportieren und prüfen): Sie gelten nur, wenn sie unten angehakt sind. Die letzte Admin-Rolle des Mandanten ist gegen Entmachtung und Löschung geschützt.</span>
+                        <span class="block mt-0.5 text-[0.8125rem] text-gray-600 dark:text-gray-400">Alle Rechte, unabhängig von der Matrix unten. Ausgenommen ist das Prüfprotokoll: Es sieht und exportiert nur, wer das Recht unten angehakt hat. Die letzte Admin-Rolle des Mandanten ist gegen Entmachtung und Löschung geschützt.</span>
                     </c-form.checkbox>
                     {% if not grants_everything %}
-                    <c-rahmen.satz>Sie vergeben und entziehen nur Rechte, die Sie selbst haben. Die Administrator-Rolle und die Kontrollrechte ändern Administratoren.</c-rahmen.satz>
+                    <c-rahmen.satz>Sie vergeben und entziehen nur Rechte, die Sie selbst haben; die übrigen sind gesperrt. Die Administrator-Rolle und das Prüfprotokoll ändern Administratoren.</c-rahmen.satz>
                     {% endif %}
                 </div>
 
@@ -71,6 +92,7 @@ Felder, Ziele (role_save, role_delete) und Rückfragen wie bisher; Knöpfe ohne 
 
                 <c-ui.button type="submit" variant="secondary" size="sm" icon="save">Rolle speichern</c-ui.button>
                 {# Versteckte Felder am Ende: als erste Kinder gäben sie dem ersten Abschnitt den Abstand von space-y #}
+                <input type="hidden" name="matrix" value="1">
                 {% if edit_role %}<input type="hidden" name="role_id" value="{{ edit_role.id }}">{% endif %}
                 {% csrf_token %}
                 {% idempotenzschluessel %}

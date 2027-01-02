@@ -1,0 +1,5 @@
+{% comment %}
+Stufe einer nicht öffentlichen Unterlage als Symbol und Wort: nichtöffentlich oder vertraulich (Issue #774). Steht in
+der Zeile, die sonst nur „Nichtöffentlich“ zeigte.  {% include "session/neu/_stufe.html" with objekt=paper only %}
+{% endcomment %}
+{% if objekt.is_confidential %}<i data-lucide="user-lock" class="w-3.5 h-3.5" aria-hidden="true"></i>Vertraulich{% else %}<i data-lucide="lock" class="w-3.5 h-3.5" aria-hidden="true"></i>Nichtöffentlich{% endif %}

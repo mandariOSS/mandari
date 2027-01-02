@@ -8,6 +8,8 @@ Passwortlänge) und dienen als Startpunkt für die Migration der Smoke-Skripte.
 
 import os
 import re
+import subprocess
+import sys
 
 import pytest
 from django.conf import settings
@@ -25,7 +27,7 @@ def test_csp_middleware_directly_after_security_middleware():
     assert mw[sec + 2] == "apps.common.csp.AdminCspMiddleware"
 
 
-def test_csp_report_only_policy_is_strict_on_frames_and_objects():
+def test_csp_policy_is_strict_on_frames_and_objects():
     policy = settings.CSP_RICHTLINIE
     # Nur eigene Seiten dürfen einbetten (Dokumentvorschau), fremde nie
     assert policy["frame-ancestors"] == [CSP.SELF]
@@ -39,11 +41,44 @@ def test_csp_report_only_policy_is_strict_on_frames_and_objects():
     assert CSP.WASM_UNSAFE_EVAL in policy["script-src"]
 
 
-def test_csp_ohne_schalter_nur_report_only():
-    # Erzwungen wird erst mit CSP_ERZWINGEN=1 (nach der Messung in Produktion), bis dahin nur gemeldet
-    assert settings.CSP_ERZWINGEN is False
-    assert settings.SECURE_CSP == {}
-    assert settings.SECURE_CSP_REPORT_ONLY == settings.CSP_RICHTLINIE
+def test_csp_wird_ab_werk_erzwungen():
+    """Security by Default (#1948): Ohne CSP_ERZWINGEN erzwingt die Anwendung ihre Richtlinie."""
+    assert settings.CSP_ERZWINGEN is True
+    assert settings.SECURE_CSP == settings.CSP_RICHTLINIE
+    assert settings.SECURE_CSP_REPORT_ONLY == {}
+
+
+@pytest.mark.parametrize(
+    ("umgebung", "erzwungen"),
+    [
+        ({}, True),
+        ({"CSP_ERZWINGEN": ""}, True),
+        ({"CSP_ERZWINGEN": "1"}, True),
+        # Ein Tippfehler schaltet den Schutz nicht ab
+        ({"CSP_ERZWINGEN": "flase"}, True),
+        ({"CSP_ERZWINGEN": "false"}, False),
+        ({"CSP_ERZWINGEN": "0"}, False),
+        # Skripte des Dev-Servers von Vite kommen von einem anderen Ursprung
+        ({"DJANGO_VITE_DEV_MODE": "1"}, False),
+    ],
+)
+def test_csp_abschalten_nur_ausdruecklich(umgebung: dict[str, str], erzwungen: bool) -> None:
+    env = {k: v for k, v in os.environ.items() if k not in ("CSP_ERZWINGEN", "DJANGO_VITE_DEV_MODE")}
+    # Leer statt weggelassen: Eine .env im Wurzelverzeichnis ersetzt nur, was im Prozess fehlt
+    env |= {"CSP_ERZWINGEN": "", "DJANGO_VITE_DEV_MODE": "", **umgebung}
+    ergebnis = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "from django.conf import settings as s; print(s.CSP_ERZWINGEN, bool(s.SECURE_CSP), bool(s.SECURE_CSP_REPORT_ONLY))",
+        ],
+        env=env,
+        cwd=settings.BASE_DIR,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert ergebnis.stdout.split() == [str(erzwungen), str(erzwungen), str(not erzwungen)]
 
 
 def test_csp_connect_src_allows_only_own_origin():
@@ -107,13 +142,13 @@ def _run_through_csp_middleware() -> HttpResponse:
     return middleware(RequestFactory().get("/__csp-probe__/"))
 
 
-def test_report_only_csp_header_is_emitted_with_nonce():
+def test_csp_header_is_enforced_with_nonce():
     response = _run_through_csp_middleware()
-    header = response.headers.get("Content-Security-Policy-Report-Only", "")
+    header = response.headers.get("Content-Security-Policy", "")
     assert "frame-ancestors 'self'" in header
     assert "object-src 'none'" in header
     assert "script-src 'self' 'nonce-" in header
-    assert "Content-Security-Policy" not in response.headers
+    assert "Content-Security-Policy-Report-Only" not in response.headers
 
 
 @override_settings(SECURE_CSP={"default-src": [CSP.SELF]})
@@ -124,9 +159,9 @@ def test_enforced_policy_is_emitted_when_configured():
 
 @pytest.mark.django_db
 def test_inline_scripts_carry_csp_nonce(client: Client) -> None:
-    """Jedes Inline-Skript trägt die Nonce aus dem CSP-Header (Vorbereitung für Enforce, #172)."""
+    """Jedes Inline-Skript trägt die Nonce aus dem CSP-Header, sonst führt der Browser es nicht aus (#172)."""
     response = client.get("/accounts/login/")
-    header = response.get("Content-Security-Policy-Report-Only", "")
+    header = response.get("Content-Security-Policy", "")
     match = re.search(r"'nonce-([^']+)'", header)
     assert match, header
     nonce = match.group(1)

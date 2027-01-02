@@ -151,8 +151,11 @@ motion.save()
 # =============================================================================
 print()
 print("=== 1. Verwaltung: Einreichungs-Zugang erstellen ===")
+# Einstellungen › Datenschutz und Zugänge › Einreichungs-Zugänge
 resp = c_clerk.get(f"{SESSION}/settings/")
-check("Einstellungen verlinken Einreichungs-Zugänge", resp.status_code == 200 and "Einreichungs-Zugänge" in html(resp))
+check("Einstellungen führen zu Datenschutz und Zugänge", resp.status_code == 200 and "/settings/privacy/" in html(resp))
+resp = c_clerk.get(f"{SESSION}/settings/privacy/")
+check("Dort stehen die Einreichungs-Zugänge", resp.status_code == 200 and "/settings/api-tokens/" in html(resp))
 resp = c_clerk.get(f"{SESSION}/settings/api-tokens/")
 check("Token-Seite -> 200, noch leer", resp.status_code == 200 and "Noch keine Zugänge" in html(resp))
 resp = c_clerk.post(
@@ -222,7 +225,7 @@ check(
 )
 check("Beschlussvorschlag vorbelegt", "geschützten Radweg zu planen" in page and "Abschnitt Nord bis 2027" in page)
 check("Begründung vorbelegt", "gefährlichste Abschnitt" in page)
-check("Finanzielle Auswirkungen erkannt", "80.000 Euro" in page and "Abschnitte aus dem Dokument übernommen" in page)
+check("Finanzielle Auswirkungen erkannt", "80.000 Euro" in page and "stammen aus den Abschnitten des Dokuments" in page)
 check("Zielgremien der Verwaltung wählbar", "Bauausschuss" in page and str(committee.id) in page)
 
 sections = ris_submission.extract_sections("<p>Nur ein Absatz ohne Struktur.</p>")
@@ -250,7 +253,7 @@ resp = c_admin.post(
         "justification": "Die Hauptstraße ist der gefährlichste Abschnitt im Stadtgebiet.",
         "financial_impact": "Planungskosten ca. 80.000 Euro.",
         "co_signers": "Max Mustermann",
-        "deadline": (timezone.now() + timedelta(days=40)).date().isoformat(),
+        "deadline": (timezone.localdate() + timedelta(days=40)).isoformat(),
         "confirm": "on",
     },
     follow=True,
@@ -261,7 +264,7 @@ check(
     "Antrag bei der Verwaltung angelegt",
     app is not None and app.submitting_organization == org and app.target_organization == committee,
 )
-check("Eingangsnummer vergeben", app is not None and app.reference.startswith(f"A/{timezone.now().year}/"))
+check("Eingangsnummer vergeben", app is not None and app.reference.startswith(f"A/{timezone.localdate().year}/"))
 check(
     "Absender aus Konto übernommen",
     app is not None and app.submitter_email == u_admin.email and "Vera" in app.submitter_name,

@@ -42,8 +42,8 @@ der Software eingebaut, damit Betreiber sie nicht selbst nachrüsten müssen.
 
 ### Ablauf
 
-1. Der Endpunkt prüft Einwilligung, Nutzungsgrenzen (Gäste 5 am Tag/10 in der Woche, Konten 25/100) und die Filter
-   für personenbezogene Angaben und Anweisungsversuche.
+1. Der Endpunkt prüft Einwilligung, Nutzungsgrenzen (Gäste 5 am Tag/10 in der Woche, im gebuchten Kommunenportal 20/60,
+   Konten 25/100) und die Filter für personenbezogene Angaben und Anweisungsversuche.
 2. Der Systemprompt nennt das heutige Datum (Europe/Berlin), Wochentag, Uhrzeit, Beginn und Ende der laufenden
    Woche und die Kommune. Er verlangt Sie-Form, den Produktnamen „mandari Insight“ und Links auf die
    Insight-Seiten; Verweise auf fremde Kalender sind ausgeschlossen, wenn die Daten in mandari stehen.
@@ -62,6 +62,11 @@ erreicht, geht bis zum nächsten Tag keine Anfrage mehr an den Anbieter; die Sei
 heute ausgeschöpft ist (HTTP 503, `daily_budget_reached`). Die Nutzungsgrenzen je Besucher lassen sich über viele
 Adressen umgehen, die Tagesobergrenze nicht. Eine laufende Antwort kann sie um höchstens eine Antwort überschreiten.
 
+**Gebuchtes Kommunenportal:** Hat eine Kommune ein eigenes Portal ([KOMMUNENPORTAL.md](KOMMUNENPORTAL.md), Abschnitt 5),
+entscheidet dessen Schalter statt `INSIGHT_KI_ASSISTENT`, und statt der gemeinsamen Tagesobergrenze gilt sein Kontingent
+„Antworten am Tag“. Der Verbrauch zählt getrennt (`ChatUsage.kommunenportal`): Das gemeinsame Bürgerportal kann das
+Kontingent einer Kommune nicht aufbrauchen und umgekehrt.
+
 **Modell und Ausweichmodell.** Die Werkzeugrunden setzen nur eine OpenAI-kompatible Schnittstelle mit Function
 Calling voraus (`OpenAIKompatiblerProvider`, dieselbe Klasse wie für die Verortung und für die Zusammenfassungen,
 sofern dort nicht Claude gewählt ist). Ein Planungsschritt mit JSON-Ausgabe ist nicht nötig. Das Ausweichmodell gilt
@@ -79,10 +84,11 @@ nicht.
 
 | Variable | Standard | Wirkung |
 |----------|----------|---------|
+| `INSIGHT_KI_ASSISTENT` | true | Assistent im gemeinsamen Bürgerportal; gebuchte Kommunenportale haben einen eigenen Schalter |
 | `INSIGHT_CHAT_MAX_TOOL_ROUNDS` | 4 | Runden mit Werkzeugen je Antwort |
 | `INSIGHT_CHAT_TIME_LIMIT_SECONDS` | 90 | Zeitlimit je Antwort (mindestens 45) |
-| `INSIGHT_CHAT_DAILY_MAX_CALLS` | 500 | Modellaufrufe aller Antworten zusammen je Tag (Kostenbremse, mindestens 1) |
-| `INSIGHT_CHAT_DAILY_MAX_TOKENS` | 1.000.000 | Token aller Antworten zusammen je Tag (Kostenbremse, mindestens 1) |
+| `INSIGHT_CHAT_DAILY_MAX_CALLS` | 500 | Modellaufrufe aller Antworten zusammen je Tag, ohne gebuchte Kommunenportale (Kostenbremse, mindestens 1) |
+| `INSIGHT_CHAT_DAILY_MAX_TOKENS` | 1.000.000 | Token aller Antworten zusammen je Tag, ohne gebuchte Kommunenportale (Kostenbremse, mindestens 1) |
 | `INSIGHT_CHAT_MAX_CONCURRENT` | 8 | Antworten, die zugleich laufen dürfen; je Besucher läuft ohnehin nur eine (mindestens 1) |
 
 Die Standardwerte der Kostenbremse reichen nach der Messung unten (2 bis 4 Modellaufrufe und 3.000 bis 8.000 Token
@@ -377,8 +383,8 @@ im Browser können es als Werkzeug aufrufen. Browser ohne WebMCP übergehen die 
   (`sitzungen_suchen`, `gremien_suchen`, `personen_suchen`, `mandatstraeger_suchen`, `vorgaenge_filtern`,
   `beschluesse_filtern`, `umsetzung_filtern`, `protokolle_suchen`, `fragen_filtern`).
 - **Schreibende Formulare** füllt der Agent nur aus, absenden muss die Person (`schreibt`, ohne
-  `toolautosubmit`): `benachrichtigung_einrichten`, `beschluss_abonnieren`, `frage_stellen`, `seite_bewerten`,
-  `rueckmeldung_ergaenzen` und `fehler_melden`. Eine Einwilligung (`data-einwilligung` am Kontrollkästchen)
+  `toolautosubmit`): `benachrichtigung_einrichten`, `beschluss_abonnieren`, `vorgang_abonnieren`, `frage_stellen`,
+  `seite_bewerten`, `rueckmeldung_ergaenzen` und `fehler_melden`. Eine Einwilligung (`data-einwilligung` am Kontrollkästchen)
   setzt `frontend/js/webmcp.ts` beim Ereignis `toolactivated` zurück: Sie muss von der Person kommen, nicht
   vom Agenten.
 - **Ohne Werkzeug** bleiben nur Formulare, die eine Person über einen Link aus einer Mail erreicht (Abo
@@ -450,9 +456,9 @@ Einschätzung aus der Entwicklung und ersetzt keine Rechtsberatung.
 | Funktion | Code | Wer sieht den Text | Menschliche Prüfung | Rolle mandari | Kennzeichnung |
 |----------|------|--------------------|---------------------|---------------|---------------|
 | Zusammenfassung eines Vorgangs (Insight), auch in Einfacher Sprache | `insight_ai/services/summarizer.py`, `insight_core/views/papers.py`, `templates/partials/paper_summary.html`, Vorschau `insight_core/services/kurzfassung.py`, `templates/cotton/insight/ki_vorschau.html`; Einfache Sprache in `OParlPaper.summary_einfach` (#1220) | **öffentlich:** Vorgangsseite („Worum es geht“, umschaltbar auf Einfache Sprache), Vorgangsliste und Suchtreffer (erster Absatz als Vorschauzeile, #1271), Description und JSON-LD der Seite, OParl-API, MCP-Werkzeug `vorgang` | keine; entsteht auf Abruf durch Besucher oder vorab im Batch (Claude API, #1208) und wird gespeichert; vorher prüft ein Programm Zahlen, Daten, Fraktionen, wörtliche Übernahmen und Hausnummern gegen das Material (`insight_ai/services/zusammenfassung_pruefung.py`, #1271), das ersetzt keine menschliche Prüfung | Anbieter (Abs. 2) und auf mandari.de Betreiber (Abs. 4) | sichtbar: „KI-Kurzfassung“ am Titel „Worum es geht“ und „Mit KI zusammengefasst; Fehler sind möglich. Maßgeblich sind die Dokumente.“ unter dem Text; über Vorgangsliste und Suchtreffern einmal „Die Zeilen unter den Titeln fasst eine KI aus den Dokumenten zusammen. Maßgeblich sind die Dokumente.“, vor jeder Zeile für Screenreader „KI-Kurzfassung:“ (Anbieter, Modell und Verarbeitungsort nennt die Datenschutzerklärung; gespeichert in `OParlPaper.summary_hinweis` für die Auswertung je Modell), und „KI-Zusammenfassung:“ in Description/JSON-LD; maschinenlesbar: `data-ai-generated="true"` (auch an jeder Vorschauzeile und an der Fassung in Einfacher Sprache), `mandari:summaryAiGenerated`, `zusammenfassung_ki_erzeugt` |
-| Dieselbe Zusammenfassung in Work | `templates/work/ris/neu/vorgang.html`, `templates/work/ris/paper_detail.html` | intern: Mitglieder der Organisation | keine | Anbieter (Abs. 2) | sichtbar: „Die Zusammenfassung wurde mit Hilfe von KI erstellt. Sie kann Fehler enthalten.“ (seit #938 auch im bisherigen Rahmen); `data-ai-generated="true"` |
+| Dieselbe Zusammenfassung in Work | `templates/work/ris/neu/vorgang.html` | intern: Mitglieder der Organisation | keine | Anbieter (Abs. 2) | sichtbar: „Die Zusammenfassung wurde mit Hilfe von KI erstellt. Sie kann Fehler enthalten.“; `data-ai-generated="true"` |
 | KI-Assistent (Insight) | `insight_core/views/chat.py`, `insight_ai/services/chat_service.py`, `templates/partials/chat_nachrichten.html` | nur die fragende Person; Antworten werden nicht gespeichert | keine (Antwort an eine Person, keine Veröffentlichung) | Anbieter (Abs. 1 und 2) | sichtbar: Seitentitel „KI-Assistent“, Einwilligung mit Anbieter und Ort, Satz „Antworten erstellt eine KI aus öffentlichen Ratsdokumenten. Sie können Fehler enthalten.“; maschinenlesbar: `data-ai-generated="true"` an jeder Antwort, Feld `ai_generated: true` in `POST /insight/chat/api/message/` |
-| Fragen an die Ratsdaten (Work) | `apps/work/ris/fragen.py`, `templates/work/ris/partials/frage_antwort.html` | intern: die fragende Person | keine (nur für die eigene Recherche) | Anbieter (Abs. 1 und 2) | sichtbar: „KI-Antwort aus den öffentlichen Ratsdaten …; maßgeblich sind die Fundstellen.“; `data-ai-generated="true"` am Text ohne Verzeichnis |
+| Fragen an die Ratsdaten (Work) | `apps/work/ris/fragen.py`, `templates/work/ris/partials/ki_recherche.html` | intern: die fragende Person | keine (nur für die eigene Recherche) | Anbieter (Abs. 1 und 2) | sichtbar: „KI-Antwort aus den öffentlichen Ratsdaten …; maßgeblich sind die Fundstellen.“; `data-ai-generated="true"` am Text ohne Verzeichnis |
 | Antwortentwurf „Anfrage beantworten“ (Work) | `apps/work/ris/anfragen.py`, `apps/work/ris/anfrage_dokument.py`, `templates/work/ris/partials/anfrage_entwurf.html` | intern: die Person, die den Entwurf erstellt; nach außen erst, wenn sie ihn prüft und selbst versendet | ja, als Arbeitsschritt: Der Entwurf verlässt Work nur durch Kopieren oder als Dokument mit Checkliste und Freigabe, die Seite markiert Absätze zum Prüfen; den Versand verantwortet die Fraktion | Anbieter (Abs. 1 und 2); die Fraktion ist Betreiberin, Abs. 4 entfällt durch Prüfung und redaktionelle Verantwortung | sichtbar: „KI-Entwurf aus den öffentlichen Ratsdaten …; maßgeblich sind die Fundstellen.“; `data-ai-generated="true"` am Brieftext ohne Anrede, Gruß und Verzeichnis |
 | Schreibhilfe und Co-Editor (Work), auch die Recherche in den Ratsdaten | `apps/work/motions/services.py`, `apps/work/motions/views/actions.py`, `templates/work/motions/partials/_editor_ai_panel.html`, `_ki_ratsdaten.html` | intern: die schreibende Person im KI-Bereich des Editors | ja: Vorschläge werden erst mit „Übernehmen“ Teil des Dokuments, das die Fraktion verantwortet | Anbieter (Abs. 1 und 2); die Fraktion ist Betreiberin, Abs. 4 entfällt durch Prüfung und redaktionelle Verantwortung | sichtbar: KI-Bereich mit Hinweis „Ich bin Ihr KI-Assistent“; maschinenlesbar: Feld `ai_generated: true` in `POST /work/<org>/documents/ai/`, `data-ai-generated` an jeder KI-Nachricht |
 | KI-Verortung (Insight) | `insight_core/services/georeferencing.py` | öffentlich als Ort auf der Karte | keine | kein synthetischer Text: Die KI zieht Ortsangaben aus dem vorhandenen Text, die Herkunft steht als `source="ai"` („KI-Extraktion“) an der Verortung | nicht nach Art. 50 Abs. 2 erforderlich |
@@ -482,7 +488,8 @@ Alle Merkmale ergänzen die bestehenden Antworten; kein Feld ist entfallen oder 
 - **Insight-Zusammenfassungen:** Eine Freigabe vor der Anzeige würde Redaktion für tausende Vorgänge je Kommune
   verlangen. Die Zusammenfassungen bleiben deshalb ungeprüft und gekennzeichnet. Seit #1271 verwirft ein Programm vor
   dem Speichern Zusammenfassungen mit Zahlen, Daten oder Fraktionen, die nicht im Material stehen, mit längeren
-  wörtlichen Übernahmen und mit Hausnummern; jede neue Fassung des Prompts beurteilt ein Mensch vorher an einer
+  wörtlichen Übernahmen und mit Hausnummern (nach dem Klick bekommt das Modell den Grund und einen zweiten Versuch,
+  #2028); jede neue Fassung des Prompts beurteilt ein Mensch vorher an einer
   festen Stichprobe (`manage.py zusammenfassung_stichprobe`). Das ist keine Prüfung je Text im Sinne von Abs. 4, die
   Kennzeichnung bleibt.
 - **Schreibhilfe:** Die Übernahme durch die schreibende Person ist die Prüfung. Das Dokument verantwortet danach

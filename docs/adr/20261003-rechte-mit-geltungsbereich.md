@@ -66,6 +66,13 @@ zunächst in Session, umgestellt ohne Verhaltensänderung.
 - Bis zur Rollenmatrix (#775) folgen die Rechte einer Rolle aus ihren Häkchen. Danach speichert die Rolle
   Katalogrechte, und die Häkchen werden daraus abgeleitet, bis sie entfallen.
 
+- **Nachtrag zur Umsetzung (#775):** `SessionRole.rechte` speichert die Kennungen (leer = noch nie gespeichert, dann gelten
+  alle Rechte der Häkchen). Ein Häkchen ist genau dann gesetzt, wenn sein Leitrecht gespeichert ist. Widersprechen sich
+  beide, etwa nach einem Rückfall auf das vorige Image oder durch ein Skript, gewinnt das Häkchen: Ein entzogenes Recht
+  kommt nie zurück. Prüfstellen fragen nach dem Einzelrecht; ein bisheriger Rechtename an einer Prüfstelle steht für sein
+  Leitrecht. Rechte, deren Funktion es noch nicht gibt (`geplant`), und solche ohne Wirkung zeigt die Matrix nicht. Eine
+  Rolle mit früheren Zuweisungen wird deaktiviert statt gelöscht.
+
 **Geltungsbereiche**
 
 - Arten: Mandant (leer), Körperschaft, Gremium, Amt.
@@ -131,12 +138,24 @@ zunächst in Session, umgestellt ohne Verhaltensänderung.
   bekommen Geltungsbereich und Stationsarten mit dem Ablauf-Regelwerk. Delegierbar bleiben nur
   Stationsrechte, nie Verwaltungs- und Kontrollrechte.
 
+- **Nachtrag zur Umsetzung (#775):** Die Zuständigkeit für ein Amt ist eine Angabe an der Zuweisung (`responsible`, nur bei
+  Geltungsbereich Amt) und wirkt neben der einfachen Zuordnung `SessionUser.departments`; beide liest nur
+  `rechte/aemter.py`. Die vorhandenen Zuordnungen werden nicht in Zuweisungen überführt: Eine Zuweisung verlangt eine
+  Rolle, und eine Leserolle für ein Amt machte sonst jede lesende Person zur mitzeichnenden. Zuständig ist man für genau
+  das Amt, nicht für die Sachgebiete darunter, sonst zeichnete eine Dezernatsleitung alle Stationen ihrer Ämter.
+
 **Stufe „vertraulich“ (#774)**
 
 - Drei Stufen je Vorlage, TOP und Anlage: öffentlich, nichtöffentlich, vertraulich. Vertraulich heißt Zugriff
   nur für ausdrücklich benannte Ämter, Rollen bzw. Gremienmitglieder; kein anderes Recht hebt das auf.
 - Getrennt vom Merkmal „geheimhaltungspflichtig“ (#754), das allein die Beratung in Hybrid- und Videositzungen
   sperrt.
+- **Nachtrag zur Umsetzung (#774):** Die Stufe ist das Feld `is_confidential` neben `is_public` (Regel der Datenbank:
+  nie beides), der Kreis eine eigene Tabelle (`SessionConfidentialAccess`), keine Rollenzuweisung: Er gilt für ein
+  Objekt, nicht für einen Bereich. Die Administration sieht den Inhalt ebenfalls nicht, kann aber eine andere Person
+  aufnehmen. Benennungen ersetzen nur das NÖ-Recht, nicht das Grundrecht. TOPs folgen Vorlage und Oberpunkt. An das
+  DMS und in den Gesamtexport geht Vertrauliches vollständig, im DMS mit der Angabe „vertraulich“. Einzelheiten in
+  [vertraulich.md](../session/vertraulich.md).
 
 **Ereignisse**
 
@@ -160,6 +179,38 @@ zunächst in Session, umgestellt ohne Verhaltensänderung.
 - Die Projektion „Profil Mandat“ der Datendrehscheibe leitet den Entzug des Zugriffs (`accessRevoked`) aus
   beiden ab: aus `session.grant.changed` für Mandatsrechte, aus `core.membership.changed` für
   Work-Mitgliedschaften. Andere Namen (`session.mandate.*`, `core.grant.*`) verwenden wir nicht.
+- **Nachtrag zur Umsetzung (#761):** Rechte aus dem Mandat sind keine Rollenzuweisungen geworden. Ein Mandatskonto hat
+  weder Zugang zum Sitzungsdienst noch eine Rolle, und das Recht wird bei jedem Abruf aus der Besetzung berechnet statt
+  gespeichert (`rechte/mandat.py`). So kann ein liegengebliebener Lauf nie ein beendetes Recht weitergeben. Der Vertrag
+  von `session.grant.changed` verlangt Zugang und Rolle; Pflichtfelder lassen sich nicht nachträglich streichen, und
+  erfundene Werte wären falsch. Beginn und Ende meldet deshalb doch ein eigenes Ereignis, **`session.mandate.changed`**
+  (Quelle, Person, Konto, Gremium, Funktion, `granted`/`changed`/`expired`/`revoked`, je Nachweis
+  `SessionMandateGrant` genau einmal). `accessRevoked` für Mandatsrechte leitet sich daraus ab. Einzelheiten in
+  [mandatsrechte.md](../session/mandatsrechte.md).
+
+- **`session.role.changed`** (#775, Eigentümer `apps.session`, Sichtbarkeit `intern`): Eine Rolle ist angelegt, geändert,
+  deaktiviert, reaktiviert oder gelöscht, mit erteilten und entzogenen Einzelrechten, ohne Namen der Rolle oder von
+  Personen.
+
+**Schreibrechte (#773)**
+
+- Ein Recht mit Geltungsbereich gilt erst an einem geladenen Objekt: `Zugriff.an(objekt)` „verortet“ den Zugriff der
+  Anfrage. Seine Rechtemenge enthält danach auch, was dort über einen Geltungsbereich gilt, und nur Rechte der passenden
+  Objektart. Prüfungen in Seiten, Vorlagen und Befehlen bleiben `recht in rechte`.
+- Befehle und Seiten melden sich dafür an (`befehl(im_bereich=True)`, `im_bereich = AM_OBJEKT` oder `LISTE`). Wer das
+  vergisst, verlangt das Recht im ganzen Mandanten; ein Befehl, der kein Objekt geprüft hat, wird abgelehnt. Ein Test
+  hält fest, dass jede Seite und jeder Befehl mit einem solchen Recht angemeldet oder begründet ausgenommen ist
+  (Ablage, Berichte).
+- Am Ende eines Befehls wird jedes berührte Objekt mit seinem gespeicherten Stand noch einmal geprüft. So verlässt kein
+  Objekt den Geltungsbereich, und keines kommt von außen hinein. Neue Gremien einer gemeinsamen Sitzung müssen selbst im
+  Geltungsbereich liegen.
+- Stationen (Mitzeichnung, Geschäftsgang) geben ihrem Amt das Leserecht an der Vorlage oder am Antrag und das
+  Mitzeichnen an der eigenen Station, sonst nichts. Das Leserecht bleibt nach der Entscheidung, damit das Amt nachlesen
+  kann, wozu es Stellung genommen hat; mit einer zurückgezogenen Anforderung endet es.
+- Befehle, die sofort Mails versenden oder Amt und Gremium neu setzen, sperren ihr Objekt schon beim Laden: Die Prüfung
+  am Ende liest dann denselben Stand wie die am Anfang.
+- Befristete Zuweisungen für den ganzen Mandanten zählen in ihrem Zeitraum wie eine Rolle. Wer Rechte vergibt, tut das
+  weiterhin nur aus dauerhaften eigenen Rollen; Vertretungen geben nur Rechte weiter, die im ganzen Mandanten gelten.
 
 **Protokoll und Auskunft**
 
@@ -192,14 +243,14 @@ zunächst in Session, umgestellt ohne Verhaltensänderung.
 - Rechte je Körperschaft, Gremium und Amt, befristet und mit Herkunft; Grundlage für Stationsrechte (#760),
   Mandatsrechte (#761) und Rechteauskunft (#776).
 - Bestandsmandanten merken nichts; der Schalter macht Geltungsbereiche je Mandant zuschaltbar.
-- Ein Ereignisname für Mandatsrechte in Session und Datendrehscheibe.
+- Ein Ereignisname für Mandatsrechte in Session und Datendrehscheibe (`session.mandate.changed`, Nachtrag #761).
 
 **Negativ**
 
 - Bis zum Entfernen der Häkchen gibt es zwei Darstellungen derselben Rollenrechte (Häkchen und Katalog) und
   eine Spiegelung `SessionUser.roles` ↔ Zuweisung, die nachgeführt werden muss.
-- Bis zur Umstellung der Prüfstellen (#773) wirken befristete Zuweisungen und Zuweisungen mit Geltungsbereich
-  nur im Zugriffskontext, noch nicht in Oberfläche und API.
+- Jede neue Seite und jeder neue Befehl muss sagen, wie er mit Geltungsbereichen umgeht; Auswertungen über alle Ämter
+  und Gremien bleiben dem Recht im ganzen Mandanten vorbehalten.
 - Die Datenbankregeln für das Mitlöschen stehen außerhalb der Django-Felddefinition; ändert eine spätere
   Migration diese Fremdschlüssel, muss sie die Regeln neu setzen (der PostgreSQL-Test schlägt sonst fehl).
 

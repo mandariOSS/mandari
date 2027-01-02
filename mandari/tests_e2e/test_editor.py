@@ -40,9 +40,9 @@ PERMISSIONS = [
     "motions.comment",
 ]
 PROSEMIRROR = "#editor-container .ProseMirror"
-STATUSBAR = "#editor-statusbar"
-SAVE_BUTTON = "header button:has-text('Speichern')"
-SAVED_PATTERN = re.compile(r"Gespeichert \d{2}:\d{2}")
+#: Speicheranzeige neben dem Titel: zeigt den Stand und speichert auf Klick
+SPEICHERANZEIGE = ".ke-titelzeile .ke-gespeichert"
+GESPEICHERT = "Gespeichert"
 ALPINE_EDITOR = "Alpine.$data(document.querySelector('.editor-wrapper'))"
 
 
@@ -125,11 +125,12 @@ class TestEditorSpeichern:
         )
         assert motion.summary == "Kurzfassung des Antrags"
 
-        expect(page.locator(STATUSBAR)).to_contain_text("Nicht gespeichert", use_inner_text=True)
+        expect(page.locator(SPEICHERANZEIGE)).to_have_text(GESPEICHERT, use_inner_text=True)
         type_text(page, "Wir beantragen einen Radweg.")
         assert unsaved_changes(page)
+        expect(page.locator(SPEICHERANZEIGE)).to_have_text("Ungespeicherte Änderungen", use_inner_text=True)
 
-        # Antwort zurückhalten, damit der Zwischenzustand „Speichert…“ sichtbar wird
+        # Antwort zurückhalten, damit der Zwischenzustand „Speichert …“ sichtbar wird
         held: list[Any] = []
 
         def hold(route: Any) -> None:
@@ -139,8 +140,8 @@ class TestEditorSpeichern:
                 route.continue_()
 
         page.route(f"**/documents/{motion.id}/", hold)
-        page.click(SAVE_BUTTON)
-        expect(page.locator(STATUSBAR)).to_contain_text("Speichert…", use_inner_text=True)
+        page.click(SPEICHERANZEIGE)
+        expect(page.locator(SPEICHERANZEIGE)).to_have_text("Speichert …", use_inner_text=True)
         for _ in range(100):
             if held:
                 break
@@ -148,8 +149,9 @@ class TestEditorSpeichern:
         assert held, "Speicher-POST wurde nicht abgefangen"
         held[0].continue_()
         page.unroute(f"**/documents/{motion.id}/")
-        expect(page.locator(STATUSBAR)).to_contain_text(SAVED_PATTERN, use_inner_text=True)
-        expect(page.locator("header")).to_contain_text(SAVED_PATTERN, use_inner_text=True)
+        expect(page.locator(SPEICHERANZEIGE)).to_have_text(GESPEICHERT, use_inner_text=True)
+        # Die Uhrzeit steht im Hinweis des Knopfs
+        expect(page.locator(SPEICHERANZEIGE)).to_have_attribute("title", re.compile(r"^Gespeichert \d{2}:\d{2}\."))
         assert not unsaved_changes(page)
         screenshot("editor-dokument")
 
@@ -174,22 +176,20 @@ class TestEditorSpeichern:
         open_editor(page, f"{live_server.url}{editor_path(org, motion)}")
         type_text(page, " Neu")
 
-        # Server nicht erreichbar → Fehlerzustand, Änderungen gelten weiter als ungespeichert
+        # Server nicht erreichbar → Hinweis mit Wiederholung, Änderungen gelten weiter als ungespeichert
         page.route(
             f"**/documents/{motion.id}/",
             lambda route: route.abort() if route.request.method == "POST" else route.continue_(),
         )
-        page.click(SAVE_BUTTON)
-        expect(page.locator(STATUSBAR)).to_contain_text("Fehler beim Speichern", use_inner_text=True)
-        expect(page.locator("header")).to_contain_text("Fehler beim Speichern", use_inner_text=True)
+        page.click(SPEICHERANZEIGE)
+        expect(page.locator(SPEICHERANZEIGE)).to_have_text("Keine Verbindung, wird wiederholt", use_inner_text=True)
         assert unsaved_changes(page)
         assert decrypted_content(motion) == "<p>Alt</p>"
 
         # Wieder erreichbar → gespeichert
         page.unroute(f"**/documents/{motion.id}/")
-        page.click(SAVE_BUTTON)
-        expect(page.locator(STATUSBAR)).to_contain_text(SAVED_PATTERN, use_inner_text=True)
-        expect(page.locator(STATUSBAR)).not_to_contain_text("Fehler beim Speichern", use_inner_text=True)
+        page.click(SPEICHERANZEIGE)
+        expect(page.locator(SPEICHERANZEIGE)).to_have_text(GESPEICHERT, use_inner_text=True)
         assert not unsaved_changes(page)
         assert "Neu" in decrypted_content(motion)
 
@@ -208,7 +208,7 @@ class TestStatusSperre:
         # Nur Lesen: kein Editor, kein Speichern-Knopf, Inhalt als Text
         expect(page.locator("#editor-container")).to_have_count(0)
         expect(page.locator(".content-readonly")).to_contain_text("Eingefroren")
-        expect(page.locator(SAVE_BUTTON)).to_have_count(0)
+        expect(page.locator(SPEICHERANZEIGE)).to_have_count(0)
         expect(page.locator("header")).to_contain_text("Freigegeben")
 
         # Auch ein direkter POST wird abgelehnt
@@ -244,33 +244,33 @@ class TestKommentare:
 
         mark = page.locator(f"{PROSEMIRROR} [data-comment-id]")
         expect(mark).to_have_count(1)
-        expect(page.locator(".editor-sidebar")).to_contain_text("Bitte Kosten prüfen")
+        expect(page.locator("[data-rand-karte]")).to_contain_text("Bitte Kosten prüfen")
         # Der Kommentar ist verschlüsselt (#1695): Vergleich nach dem Laden
         comment = next(k for k in MotionComment.objects.filter(motion=motion) if k.content == "Bitte Kosten prüfen")
         assert comment.selected_text.strip()
         assert str(comment.mark_id) == mark.get_attribute("data-comment-id")
         assert comment.is_resolved is False
 
-        # Markierung anklicken → Popup zum Kommentar → „Erledigen“ entfernt die Markierung
+        # Markierung anklicken → Karte am Rand wird aktiv → „Kommentar erledigen“ entfernt die Markierung
         mark.click()
-        mark_popup = page.locator(".comment-popup", has_text="Bitte Kosten prüfen")
-        expect(mark_popup).to_be_visible()
-        mark_popup.get_by_role("button", name="Erledigen").click()
+        karte = page.locator("[data-rand-karte]", has_text="Bitte Kosten prüfen")
+        expect(karte).to_have_class(re.compile(r"\bke-karte-aktiv\b"))
+        karte.get_by_role("button", name="Kommentar erledigen").click()
         expect(page.locator(f"{PROSEMIRROR} [data-comment-id]")).to_have_count(0)
-        expect(mark_popup).to_be_hidden()
+        expect(karte).to_be_hidden()
         comment.refresh_from_db()
         assert comment.is_resolved is True
         assert comment.resolved_by == membership
 
-        # Gespeichert und neu geladen: keine Markierung mehr, Kommentar in der Seitenleiste erledigt
-        page.click(SAVE_BUTTON)
-        expect(page.locator(STATUSBAR)).to_contain_text(SAVED_PATTERN, use_inner_text=True)
+        # Gespeichert und neu geladen: keine Markierung mehr, keine offene Karte am Rand
+        page.click(SPEICHERANZEIGE)
+        expect(page.locator(SPEICHERANZEIGE)).to_have_text(GESPEICHERT, use_inner_text=True)
         assert "data-comment-id" not in decrypted_content(motion)
         page.reload()
         wait_for_bundle(page)
         page.wait_for_selector(PROSEMIRROR)
         expect(page.locator(f"{PROSEMIRROR} [data-comment-id]")).to_have_count(0)
-        expect(page.locator(f"#comment-sidebar-{comment.id}")).to_be_hidden()
+        expect(page.locator("[data-rand-karte]:visible")).to_have_count(0)
 
 
 class TestSichtbarkeit:
@@ -329,8 +329,8 @@ class TestUngespeicherteAenderungen:
         second = context.new_page()
         open_editor(second, url)
         type_text(second, " Noch neuer")
-        second.click(SAVE_BUTTON)
-        expect(second.locator(STATUSBAR)).to_contain_text(SAVED_PATTERN, use_inner_text=True)
+        second.click(SPEICHERANZEIGE)
+        expect(second.locator(SPEICHERANZEIGE)).to_have_text(GESPEICHERT, use_inner_text=True)
         assert not unsaved_changes(second)
         assert not second.evaluate("() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))")
         second_dialogs: list[str] = []
@@ -359,7 +359,7 @@ class TestUngespeicherteAenderungen:
         # Mit Änderung: genau eine Anfrage, danach wieder Ruhe
         type_text(page, " Neu")
         page.evaluate(f"() => {ALPINE_EDITOR}.autoSave()")
-        expect(page.locator(STATUSBAR)).to_contain_text(SAVED_PATTERN, use_inner_text=True)
+        expect(page.locator(SPEICHERANZEIGE)).to_have_text(GESPEICHERT, use_inner_text=True)
         assert posts == [url]
         page.evaluate(f"() => {ALPINE_EDITOR}.autoSave()")
         page.wait_for_timeout(500)

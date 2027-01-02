@@ -38,10 +38,11 @@ from ..models import (
     SessionPerson,
     SessionVote,
 )
-from ..permissions import SessionViewMixin
-from ..rahmen import neues_design
+from ..permissions import AM_OBJEKT, LISTE, SessionViewMixin
+from ..rechte.bereiche import GREMIUM
 from ..services import attendance_service, participation_service, voting_service
 from ..visibility import circular_q, paper_visible
+from .bereich import im_bereich
 from .nexturl import safe_next_url
 
 #: Formularfelder der Einzelstimmen (``vote_<Person>``) und der ausdrücklich entfernten Stimmen
@@ -70,7 +71,7 @@ def _get_item(view, item_id):
         "meeting__organization", "meeting__tenant", "meeting__protocol"
     )
     qs = qs.visible_to(view.session_permissions)
-    return get_object_or_404(qs, pk=item_id)
+    return view.bezug(get_object_or_404(qs, pk=item_id))
 
 
 class VotingCaptureView(SessionViewMixin, TemplateView):
@@ -79,16 +80,13 @@ class VotingCaptureView(SessionViewMixin, TemplateView):
     der Anwesenheitsliste (Schnellerfassung für die Protokollführung).
     """
 
-    template_name = "session/voting/capture.html"
+    template_name = "session/neu/abstimmung.html"
     permission_required = "edit_protocols"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
-        return ["session/neu/abstimmung.html"] if neues_design(self.session_tenant) else [self.template_name]
+    im_bereich = AM_OBJEKT
 
     def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
         item = _get_item(self, self.kwargs["item_id"])
+        context = super().get_context_data(**kwargs)
         # Stimmrecht (Issue #318): Stimmberechtigte Anwesende stimmen ab, Beratende und Gäste werden
         # nur ausgewiesen; eine frühere Stimme ohne Stimmrecht entfernt das nächste Speichern.
         # Teilnahmeart (Issue #139): gestörte Zugeschaltete und vom Landesprofil Ausgeschlossene stimmen nicht ab –
@@ -223,26 +221,22 @@ def _abstimmung(data, item_id):
 class CircularListView(SessionViewMixin, TemplateView):
     """Liste der Umlaufbeschlüsse."""
 
-    template_name = "session/voting/circular_list.html"
-    permission_required = "view_meetings"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
-        return ["session/neu/umlaufbeschluesse.html"] if neues_design(self.session_tenant) else [self.template_name]
+    template_name = "session/neu/umlaufbeschluesse.html"
+    permission_required = "umlauf.sehen"
+    im_bereich = LISTE
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
+        zugriff = self.session_permissions
         qs = _circulars(self).select_related("organization")
+        gremien = SessionOrganization.objects.filter(tenant=self.session_tenant, is_active=True).exclude(
+            organization_type="department"
+        )
         context.update(
             {
                 "circulars": qs[:200],
-                "can_manage": self.has_permission("edit_meetings"),
-                "organizations": sortiert(
-                    SessionOrganization.objects.filter(tenant=self.session_tenant, is_active=True).exclude(
-                        organization_type="department"
-                    ),
-                    "name",
-                ),
+                "can_create": "umlauf.anlegen" in zugriff.irgendwo_menge,
+                "organizations": sortiert(im_bereich(gremien, zugriff, "umlauf.anlegen", GREMIUM), "name"),
                 "papers": _papers_for_circulars(self).order_by("-created_at")[:100],
                 "today": timezone.localdate(),
             }
@@ -253,7 +247,8 @@ class CircularListView(SessionViewMixin, TemplateView):
 class CircularCreateView(SessionViewMixin, View):
     """Umlaufbeschluss anlegen (startet den Umlauf)."""
 
-    permission_required = "edit_meetings"
+    permission_required = "umlauf.anlegen"
+    im_bereich = LISTE
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug):
@@ -285,20 +280,17 @@ class CircularCreateView(SessionViewMixin, View):
 class CircularDetailView(SessionViewMixin, TemplateView):
     """Umlaufbeschluss: Rückläufe erfassen, Ergebnis feststellen."""
 
-    template_name = "session/voting/circular_detail.html"
-    permission_required = "view_meetings"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
-        return ["session/neu/umlaufbeschluss.html"] if neues_design(self.session_tenant) else [self.template_name]
+    template_name = "session/neu/umlaufbeschluss.html"
+    permission_required = "umlauf.sehen"
+    im_bereich = AM_OBJEKT
 
     def _get_circular(self):
         qs = _circulars(self).select_related("organization", "paper", "created_by__user")
-        return get_object_or_404(qs, pk=self.kwargs["circular_id"])
+        return self.bezug(get_object_or_404(qs, pk=self.kwargs["circular_id"]))
 
     def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
         circular = self._get_circular()
+        context = super().get_context_data(**kwargs)
         tally = voting_service.circular_tally(circular)
         votes = {v.person_id: v for v in circular.votes.select_related("person")}
         members = list(voting_service.voting_members(circular))
@@ -311,7 +303,8 @@ class CircularDetailView(SessionViewMixin, TemplateView):
                 "paper_visible": circular.paper is not None and paper_visible(self.session_permissions, circular.paper),
                 "tally": tally,
                 "members": members,
-                "can_manage": self.has_permission("edit_meetings"),
+                "can_record": self.has_permission("umlauf.stimmen_erfassen"),
+                "can_close": self.has_permission("umlauf.feststellen"),
                 "vote_choices": SessionCircularVote.VOTE_CHOICES,
                 "today": timezone.localdate(),
             }
@@ -322,11 +315,12 @@ class CircularDetailView(SessionViewMixin, TemplateView):
 class CircularVoteView(SessionViewMixin, View):
     """Rücklauf eines Mitglieds erfassen bzw. korrigieren."""
 
-    permission_required = "edit_meetings"
+    permission_required = "umlauf.stimmen_erfassen"
+    im_bereich = AM_OBJEKT
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug, circular_id):
-        circular = get_object_or_404(_circulars(self), pk=circular_id)
+        circular = self.bezug(get_object_or_404(_circulars(self), pk=circular_id))
         inhalt = {"circular": str(circular.pk)}
         if person := uuid_param(request.POST.get("person")):
             inhalt["person"] = person
@@ -346,11 +340,12 @@ class CircularVoteView(SessionViewMixin, View):
 class CircularCloseView(SessionViewMixin, View):
     """Umlauf abschließen: Ergebnis feststellen oder abbrechen."""
 
-    permission_required = "edit_meetings"
+    permission_required = "umlauf.feststellen"
+    im_bereich = AM_OBJEKT
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug, circular_id):
-        circular = get_object_or_404(_circulars(self), pk=circular_id)
+        circular = self.bezug(get_object_or_404(_circulars(self), pk=circular_id))
         inhalt = {
             "circular": str(circular.pk),
             "result": request.POST.get("result", ""),

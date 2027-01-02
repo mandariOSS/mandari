@@ -25,6 +25,7 @@
 
     <c-form.password :field="form.password1" label="Passwort" placeholder="Mindestens 12 Zeichen" autocomplete="new-password" help="Mindestens 12 Zeichen" required />
     <c-form.field :field="form.password2" label="Passwort bestätigen" type="password" placeholder="Passwort wiederholen" autocomplete="new-password" required />
+    {% include "accounts/_zustimmung.html" with fehler=form.terms.errors gesetzt=form.terms.value %}
     <c-form.errors :form="form" />
 
     <c-ui.button type="submit" size="lg" full>Konto erstellen</c-ui.button>

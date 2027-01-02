@@ -11,21 +11,18 @@ from django.views.generic import TemplateView
 
 from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import ausfuehren, profil
-from apps.work.rahmen import NeueVorlageMixin
 
 from .. import selectors
 
 
-class ProfileVisibilityView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class ProfileVisibilityView(WorkViewMixin, TemplateView):
     """Visibility settings, bio, and contact preferences."""
 
-    template_name = "work/profile/visibility.html"
-    neue_vorlage = "work/profile/neu/sichtbarkeit.html"
+    template_name = "work/profile/neu/sichtbarkeit.html"
     permission_required = "dashboard.view"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = None
         context["active_tab"] = "visibility"
         context.update(selectors.profile_settings(self.request.user))
         context["oparl_person"] = self.membership.oparl_person
@@ -43,20 +40,18 @@ class ProfileVisibilityView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         return redirect("work:profile_visibility", org_slug=self.organization.slug)
 
 
-class ProfileCommitteesView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class ProfileCommitteesView(WorkViewMixin, TemplateView):
     """Personal selection of followed committees ("Meine Gremien").
 
     Unlike the admin-assigned ``Membership.oparl_committees`` this list is
     freely editable by the member and only personalizes dashboard views.
     """
 
-    template_name = "work/profile/committees.html"
-    neue_vorlage = "work/profile/neu/gremien.html"
+    template_name = "work/profile/neu/gremien.html"
     permission_required = "dashboard.view"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = None
         context["active_tab"] = "committees"
         context.update(selectors.profile_committee_context(self.organization, self.membership))
         # Fachgebiete (Themenkatalog der Organisation)

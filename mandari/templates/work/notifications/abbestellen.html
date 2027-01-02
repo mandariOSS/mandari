@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% comment %}
+E-Mails zu Benachrichtigungen ohne Anmeldung umstellen oder beenden (Issue #1987), Ziel des Links in jeder
+Benachrichtigungsmail. Der Aufruf ändert nichts, erst das Absenden. Ohne CSRF-Token: Das signierte Token im Link ist das
+einzige Recht (apps/work/notifications/abbestellen_views.py, dort auch der Kontext).
+{% endcomment %}
+
+{% block title %}E-Mails abbestellen{% endblock %}
+
+{% block extra_head %}
+<meta name="robots" content="noindex, nofollow">
+{% endblock %}
+
+{% block content %}
+<div class="max-w-xl mx-auto px-4 py-10" data-testid="abbestellen">
+    {% if ungueltig %}
+    <h1 class="text-2xl font-semibold text-foreground">Link ungültig</h1>
+    <c-rahmen.satz>Dieser Link gilt nicht mehr. Ihre E-Mails stellen Sie nach der Anmeldung in Ihrem Profil unter „Benachrichtigungen“ ein.</c-rahmen.satz>
+    {% else %}
+    <h1 class="text-2xl font-semibold tracking-tight text-foreground">E-Mails von {{ organisation }}</h1>
+    {% if gespeichert %}
+    <p class="mt-4 text-sm text-foreground" role="status" data-testid="abbestellen-gespeichert">{% if aktuell == "aus" %}Sie bekommen keine E-Mails zu Benachrichtigungen mehr. In mandari sehen Sie sie weiterhin.{% elif aktuell == "weekly" %}Sie bekommen Ihre Benachrichtigungen ab jetzt einmal wöchentlich gesammelt, montags um 7:30 Uhr.{% else %}Sie bekommen Ihre Benachrichtigungen ab jetzt einmal täglich gesammelt, morgens um 7:30 Uhr.{% endif %}</p>
+    <p class="mt-4 text-sm"><c-ui.textlink href="{{ einstellungen_url }}">Alle Einstellungen in mandari</c-ui.textlink></p>
+    {% else %}
+    <c-rahmen.satz>Benachrichtigungen sehen Sie in mandari weiterhin. Förmliche Einladungen zu Sitzungen kommen unabhängig davon per E-Mail.</c-rahmen.satz>
+    {% if fehler %}<p class="mt-4 text-sm font-medium text-red-700 dark:text-red-400" role="alert">{{ fehler }}</p>{% endif %}
+    <form method="post" class="mt-6">
+        <fieldset>
+            <legend class="text-sm font-medium text-foreground">Wie oft möchten Sie E-Mails bekommen?</legend>
+            <div class="mt-3 space-y-3">
+                {% for wert, text in wahlen.items %}
+                <c-form.radio name="wahl" value="{{ wert }}" label="{{ text }}" checked="{% if aktuell == wert or aktuell == 'instant' and wert == 'aus' %}1{% endif %}" />
+                {% endfor %}
+            </div>
+        </fieldset>
+        <c-ui.button type="submit" size="sm" class="mt-6">Speichern</c-ui.button>
+    </form>
+    {% endif %}
+    {% endif %}
+</div>
+{% endblock %}

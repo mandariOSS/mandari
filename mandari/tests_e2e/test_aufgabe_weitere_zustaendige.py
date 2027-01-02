@@ -7,15 +7,12 @@ Die Regeln prüft ``apps/work/tasks/tests/test_weitere_zustaendige.py``. Hier ge
 - Im Panel der Aufgabe speichert ein Haken bei „Weitere Zuständige“ sofort (wie Auswahlfelder), die Karte auf dem
   Board nennt danach die Zahl der weiteren Zuständigen; der Haken weg nimmt die Person wieder heraus.
 - Beim Anlegen kommt die Auswahl der Kästchen mit dem Formular an.
-
-Beides im bisherigen und im neuen Erscheinungsbild (``Organization.work_new_design``): Die Vorlagen sind getrennt.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-import pytest
 from playwright.sync_api import expect
 
 from apps.common.feldverschluesselung import pks_wo
@@ -30,10 +27,8 @@ def _kollegin(admin: Any, make_member: Any) -> Any:
     return kollegin
 
 
-def _anmelden(login: Any, admin: Any, *, neu: bool) -> str:
+def _anmelden(login: Any, admin: Any) -> str:
     org = admin.organization
-    org.work_new_design = neu
-    org.save(update_fields=["work_new_design"])
     login(admin.user.email, ADMIN_PASSWORD)
     return str(org.slug)
 
@@ -42,9 +37,8 @@ def _weitere(aufgabe: Task) -> set[Any]:
     return set(aufgabe.weitere_zustaendige.values_list("pk", flat=True))
 
 
-@pytest.mark.parametrize("neu", [False, True], ids=["bisher", "neu"])
 def test_panel_speichert_weitere_zustaendige_sofort(
-    page: Any, goto: Any, login: Any, admin: Any, make_member: Any, problems: BrowserProblems, neu: bool
+    page: Any, goto: Any, login: Any, admin: Any, make_member: Any, problems: BrowserProblems
 ) -> None:
     kollegin = _kollegin(admin, make_member)
     aufgabe = Task.objects.create(
@@ -55,10 +49,9 @@ def test_panel_speichert_weitere_zustaendige_sofort(
         visibility="organization",
         status="todo",
     )
-    slug = _anmelden(login, admin, neu=neu)
+    slug = _anmelden(login, admin)
     goto(f"/work/{slug}/tasks/")
     wait_for_component(page, "kanbanBoard")
-    # Über Klasse und data-id: Das bisherige Board umhüllt die Karte beim Austausch mit einem Element derselben Kennung
     karte = page.locator(f'.task-card[data-id="{aufgabe.pk}"]')
 
     karte.click()
@@ -82,12 +75,11 @@ def test_panel_speichert_weitere_zustaendige_sofort(
     problems.assert_clean("Aufgaben-Panel")
 
 
-@pytest.mark.parametrize("neu", [False, True], ids=["bisher", "neu"])
 def test_neue_aufgabe_mit_weiteren_zustaendigen(
-    page: Any, goto: Any, login: Any, admin: Any, make_member: Any, problems: BrowserProblems, neu: bool
+    page: Any, goto: Any, login: Any, admin: Any, make_member: Any, problems: BrowserProblems
 ) -> None:
     kollegin = _kollegin(admin, make_member)
-    slug = _anmelden(login, admin, neu=neu)
+    slug = _anmelden(login, admin)
     goto(f"/work/{slug}/tasks/create/")
     wait_for_component(page, "assignmentHandler")
 

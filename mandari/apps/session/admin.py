@@ -13,7 +13,7 @@ from accessing personal information.
 """
 
 import uuid
-from typing import Any
+from typing import Any, cast
 
 from django import forms
 from django.contrib import admin, messages
@@ -30,6 +30,7 @@ from unfold.decorators import action
 from unfold.widgets import UnfoldAdminTextInputWidget
 
 from apps.common.admin_mixins import (
+    BestaetigungAdminMixin,
     GeheimtextNichtSortierbarMixin,
     GeheimtextSucheMixin,
     ImmutableAdminMixin,
@@ -297,7 +298,7 @@ class SessionBodyInline(TabularInline):
 
 
 @admin.register(SessionTenant)
-class SessionTenantAdmin(GeheimtextSucheMixin, GeheimtextNichtSortierbarMixin, ModelAdmin):
+class SessionTenantAdmin(BestaetigungAdminMixin, GeheimtextSucheMixin, GeheimtextNichtSortierbarMixin, ModelAdmin):
     """Admin for Session tenants."""
 
     inlines = [SessionBodyInline]
@@ -311,7 +312,7 @@ class SessionTenantAdmin(GeheimtextSucheMixin, GeheimtextNichtSortierbarMixin, M
         "is_active_display",
         "created_at",
     ]
-    list_filter = ["is_active", "session_new_design", "created_at"]
+    list_filter = ["is_active", "created_at"]
     # Kontaktadresse verschlüsselt (#1695): gesucht wird nach Name und Slug
     search_fields = ["name", "slug"]
     geheimtext_suchfelder = ("contact_email",)  # im Speicher nach dem Entschlüsseln
@@ -376,7 +377,7 @@ class SessionTenantAdmin(GeheimtextSucheMixin, GeheimtextNichtSortierbarMixin, M
         (
             "Einstellungen",
             {
-                "fields": ("settings", "is_active", "session_new_design", "scoped_permissions_enabled", "hub_events"),
+                "fields": ("settings", "is_active", "scoped_permissions_enabled", "hub_events"),
             },
         ),
         (
@@ -516,6 +517,8 @@ class SessionTenantAdmin(GeheimtextSucheMixin, GeheimtextNichtSortierbarMixin, M
         """
         from .admin_provisioning import actor_for
 
+        # Eigene Adresse, an den Ansichten von ``BestaetigungAdminMixin`` vorbei
+        self.bestaetigen(request)
         tenant = get_object_or_404(self.model, pk=object_id)
         context = {**self.admin_site.each_context(request), "opts": self.model._meta, "tenant": tenant}
         form = TokenErzeugenForm(request.POST if request.method == "POST" else None)
@@ -568,8 +571,41 @@ class _BefehlOhneAdminTransaktion(admin.ModelAdmin):
         return self._delete_view(request, object_id, extra_context)
 
 
+class SessionRoleForm(forms.ModelForm):  # type: ignore[type-arg]
+    """Rolle mit den Einzelrechten des Katalogs, gruppiert nach Objektart (Issue #775)."""
+
+    rechte_auswahl = forms.MultipleChoiceField(
+        label="Rechte",
+        required=False,
+        widget=forms.CheckboxSelectMultiple,
+        help_text="Kontrollrechte (Prüfprotokoll) gelten auch für Administratoren nur, wenn sie angehakt sind.",
+    )
+
+    class Meta:
+        model = SessionRole
+        fields = ["tenant", "name", "description", "is_admin", "priority", "color"]
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        from .rechte import katalog
+        from .services.role_service import matrix
+
+        super().__init__(*args, **kwargs)
+        feld = cast(forms.MultipleChoiceField, self.fields["rechte_auswahl"])
+        feld.choices = [
+            (zeile.bezeichnung, [(recht.kennung, recht.bezeichnung) for recht in zeile.rechte]) for zeile in matrix()
+        ]
+        if self.instance.pk and not self.instance._state.adding:
+            feld.initial = sorted(katalog.vergebene_rechte(self.instance))
+
+
 @admin.register(SessionRole)
-class SessionRoleAdmin(GeheimtextSucheMixin, GeheimtextNichtSortierbarMixin, ModelAdmin, _BefehlOhneAdminTransaktion):
+class SessionRoleAdmin(
+    BestaetigungAdminMixin,
+    GeheimtextSucheMixin,
+    GeheimtextNichtSortierbarMixin,
+    ModelAdmin,
+    _BefehlOhneAdminTransaktion,
+):
     """
     Rollen der Session-Mandanten (nur Rollen, keine Zuweisungen an Personen).
 
@@ -577,17 +613,18 @@ class SessionRoleAdmin(GeheimtextSucheMixin, GeheimtextNichtSortierbarMixin, Mod
     ``session.role.create``/``.update``/``.delete`` im Namen des eigenen Zugangs im Mandanten – mit denselben Regeln
     (nur im eigenen Umfang, letzter Administrator-Zugang, keine Rolle mit Zuweisungen löschen) und mit Prüfprotokoll.
     Ohne Zugang mit dem Recht „Benutzer verwalten“ im Mandanten weist der Befehl ab und nichts wird gespeichert.
-    Priorität und Farbe (ohne Rechtewirkung) speichert der Admin danach direkt; „Systemrolle“ ist nur lesbar, das
-    wirkungslose Häkchen „OParl-API-Zugang“ steht nicht im Formular.
+    Priorität und Farbe (ohne Rechtewirkung) speichert der Admin danach direkt; „Systemrolle“ und „Aktiv“ sind nur
+    lesbar. Die Rechte sind dieselben Einzelrechte nach Objektart wie in der Oberfläche.
     """
 
-    list_display = ["name", "tenant", "is_admin", "is_system_role", "priority"]
-    list_filter = ["tenant", "is_admin", "is_system_role"]
+    form = SessionRoleForm
+    list_display = ["name", "tenant", "is_admin", "is_system_role", "is_active", "priority"]
+    list_filter = ["tenant", "is_admin", "is_system_role", "is_active"]
     # Der Name ist verschlüsselt (#1695): keine Suche und Sortierung danach in der Datenbank
     search_fields = ["tenant__name"]
     geheimtext_suchfelder = ("name",)  # im Speicher nach dem Entschlüsseln
     ordering = ["tenant__name", "-priority", "created_at"]
-    readonly_fields = ["is_system_role"]
+    readonly_fields = ["is_system_role", "is_active"]
     #: Kein Sammellöschen: jede Rolle einzeln über den Befehl
     actions = None
 
@@ -609,14 +646,12 @@ class SessionRoleAdmin(GeheimtextSucheMixin, GeheimtextNichtSortierbarMixin, Mod
 
     def save_model(self, request: HttpRequest, obj: Any, form: Any, change: bool) -> None:
         from .befehle import rollen
-        from .services.role_service import permission_fields
 
-        felder = [feld for _gruppe, eintraege in permission_fields() for feld, _label in eintraege]
         inhalt: dict[str, Any] = {
             "name": obj.name,
             "description": obj.description,
             "is_admin": bool(obj.is_admin),
-            "permissions": [feld[4:] for feld in felder if getattr(obj, feld)],
+            "rights": sorted(form.cleaned_data["rechte_auswahl"]),
         }
         if change:
             ergebnis = self._befehl(request, rollen.AENDERN, {"role": str(obj.pk), **inhalt}, obj.tenant_id)
@@ -669,90 +704,11 @@ class SessionRoleAdmin(GeheimtextSucheMixin, GeheimtextNichtSortierbarMixin, Mod
 
     fieldsets = (
         (None, {"fields": ("tenant", "name", "description")}),
-        (
-            "Dashboard",
-            {
-                "fields": ("can_view_dashboard",),
-            },
-        ),
-        (
-            "Sitzungen",
-            {
-                "fields": (
-                    "can_view_meetings",
-                    "can_create_meetings",
-                    "can_edit_meetings",
-                    "can_delete_meetings",
-                    "can_view_non_public_meetings",
-                ),
-            },
-        ),
-        (
-            "Vorlagen",
-            {
-                "fields": (
-                    "can_view_papers",
-                    "can_create_papers",
-                    "can_edit_papers",
-                    "can_delete_papers",
-                    "can_approve_papers",
-                    "can_view_non_public_papers",
-                ),
-            },
-        ),
-        (
-            "Anträge",
-            {
-                "fields": (
-                    "can_view_applications",
-                    "can_process_applications",
-                ),
-            },
-        ),
-        (
-            "Protokolle",
-            {
-                "fields": (
-                    "can_view_protocols",
-                    "can_create_protocols",
-                    "can_edit_protocols",
-                    "can_approve_protocols",
-                ),
-            },
-        ),
-        (
-            "Anwesenheit & Sitzungsgelder",
-            {
-                "fields": (
-                    "can_manage_attendance",
-                    "can_conduct_meetings",
-                    "can_manage_allowances",
-                ),
-            },
-        ),
-        (
-            "Administration",
-            {
-                "fields": (
-                    "can_manage_users",
-                    "can_manage_organizations",
-                    "can_manage_settings",
-                    "can_view_audit_log",
-                    "can_export_audit_log",
-                ),
-            },
-        ),
-        (
-            "API",
-            {
-                # „OParl-API-Zugang“ (HIDDEN_ROLE_FLAGS) fehlt bewusst: ohne Wirkung und dem Befehl unbekannt
-                "fields": ("can_access_api",),
-            },
-        ),
+        ("Rechte", {"fields": ("is_admin", "rechte_auswahl")}),
         (
             "Rolleneinstellungen",
             {
-                "fields": ("is_admin", "is_system_role", "priority", "color"),
+                "fields": ("is_system_role", "is_active", "priority", "color"),
             },
         ),
     )
@@ -1342,6 +1298,7 @@ class SessionApplicationAdmin(GeheimtextSucheMixin, GeheimtextNichtSortierbarMix
             "received": "#60a5fa",  # blue
             "in_review": "#a78bfa",  # purple
             "accepted": "#34d399",  # green
+            "answered": "#34d399",  # green
             "rejected": "#f87171",  # red
             "withdrawn": "#9ca3af",  # gray
         }
@@ -1373,14 +1330,14 @@ class SessionApplicationAdmin(GeheimtextSucheMixin, GeheimtextNichtSortierbarMix
     @admin.action(description="Annehmen", permissions=["change"])
     def mark_accepted(self, request, queryset):
         count = _save_each(
-            queryset.exclude(status__in=["accepted", "rejected", "withdrawn", "converted"]), status="accepted"
+            queryset.exclude(status__in=["accepted", *SessionApplication.FINAL_STATUSES]), status="accepted"
         )
         messages.success(request, f"{count} Antrag/Anträge angenommen.")
 
     @admin.action(description="Ablehnen", permissions=["change"])
     def mark_rejected(self, request, queryset):
         count = _save_each(
-            queryset.exclude(status__in=["accepted", "rejected", "withdrawn", "converted"]), status="rejected"
+            queryset.exclude(status__in=["accepted", *SessionApplication.FINAL_STATUSES]), status="rejected"
         )
         messages.success(request, f"{count} Antrag/Anträge abgelehnt.")
 
@@ -1547,7 +1504,7 @@ TOKEN_ADD_HINT = (
 
 
 @admin.register(SessionAPIToken)
-class SessionAPITokenAdmin(GeheimtextSucheMixin, GeheimtextNichtSortierbarMixin, ModelAdmin):
+class SessionAPITokenAdmin(BestaetigungAdminMixin, GeheimtextSucheMixin, GeheimtextNichtSortierbarMixin, ModelAdmin):
     """
     Admin for Session API tokens.
 
@@ -1735,7 +1692,7 @@ class SessionTenantGroupMembershipInline(TabularInline):
 
 
 @admin.register(SessionTenantGroup)
-class SessionTenantGroupAdmin(ModelAdmin):
+class SessionTenantGroupAdmin(BestaetigungAdminMixin, ModelAdmin):
     """
     Mandantengruppen mit Leitstelle (Issue #317).
 
@@ -1780,7 +1737,7 @@ class SessionTenantGroupAdmin(ModelAdmin):
 
 
 @admin.register(SessionAnmeldedienst)
-class SessionAnmeldedienstAdmin(ModelAdmin):
+class SessionAnmeldedienstAdmin(BestaetigungAdminMixin, ModelAdmin):
     """
     Anmeldedienst je Mandant (Single Sign-on, Issue #95). Einrichten tut der Mandant selbst in Session; hier bestätigt
     nur der Betrieb, welche E-Mail-Domains nachweislich zur Verwaltung gehören. Erst bestätigte Domains öffnen den

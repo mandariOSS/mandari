@@ -1,15 +1,13 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Neues Erscheinungsbild des Sitzungsdienstes, Teil 3: Auswertung (Issue #944).
+Seiten des Sitzungsdienstes, Teil 3: Auswertung (Issues #944, #1773).
 
-Geprüft: Berichte, Jahresplanung (auch mit Vorschau) und die Jahresübersicht der Sitzungsgelder haben mit
-eingeschaltetem Schalter eine eigene neue Vorlage, ohne Schalter bleiben die bisherigen. Keine Funktion entfällt und
-keine kommt hinzu: Jede Aktion der bisherigen Seite (Jahres- und Gremienwahl, CSV-Exporte, Formular der Serie mit allen
-Feldern, Optionen und Knöpfen ``action=preview|create``, Personenlinks, CSV der Jahresübersicht) steht mit denselben
-Feldern und Optionen auf der neuen und umgekehrt – für alle sechs Standardrollen und zwei Fachrollen (planen ohne
-Sicht auf Nichtöffentliches, Sitzungsgelder ohne Sitzungsrecht), mit Bestand, leerem Bestand und nach Körperschaft
-gruppierten Gremien. Zahlen stehen in Sätzen oder ruhigen Tabellen mit Linien statt in Zählerkacheln, der Stand der
-Vorschau als Punkt mit Text; höchstens „Termine als Entwurf anlegen“ trägt die Füllfarbe.
+Geprüft: Berichte, Jahresplanung (auch mit Vorschau) und die Jahresübersicht der Sitzungsgelder bieten je Rolle nur
+erreichbare Links und alle Aktionen an (Jahres- und Gremienwahl, CSV-Exporte, Formular der Serie mit allen Feldern,
+Optionen und Knöpfen ``action=preview|create``, Personenlinks, CSV der Jahresübersicht) – für alle sechs Standardrollen
+und zwei Fachrollen (planen ohne Sicht auf Nichtöffentliches, Sitzungsgelder ohne Sitzungsrecht), mit Bestand, leerem
+Bestand und nach Körperschaft gruppierten Gremien. Zahlen stehen in Sätzen oder ruhigen Tabellen mit Linien statt in
+Zählerkacheln, der Stand der Vorschau als Punkt mit Text; höchstens „Termine als Entwurf anlegen“ trägt die Füllfarbe.
 """
 
 from __future__ import annotations
@@ -22,7 +20,6 @@ from typing import Any
 from urllib.parse import parse_qsl, urlsplit
 
 import pytest
-from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
@@ -41,31 +38,28 @@ from apps.session.models import (
     SessionRole,
     SessionTenant,
 )
-from apps.session.tests.gleichstand import (
-    Aktionen,
+from apps.session.tests.angebot import (
+    _client,
     aktionen,
-    fehlende,
+    angebot_je_rolle,
     gezeigt,
-    neue,
-    reiter_ausnahmen,
     rollen,
-    vergleichen,
 )
-from apps.session.tests.test_neues_design import _client, _mandant, _vorlagen
+from apps.session.tests.test_neues_design import _mandant, _vorlagen
 
 pytestmark = pytest.mark.django_db
 
-#: Seite → (bisherige Vorlage, neue Vorlage)
+#: Seite → Vorlage
 VORLAGEN = {
-    "berichte": ("session/reports/index.html", "session/neu/berichte.html"),
-    "jahresplanung": ("session/calendar/plan.html", "session/neu/jahresplanung.html"),
-    "sitzungsgelder_jahr": ("session/allowances/year.html", "session/neu/sitzungsgelder_jahr.html"),
+    "berichte": "session/neu/berichte.html",
+    "jahresplanung": "session/neu/jahresplanung.html",
+    "sitzungsgelder_jahr": "session/neu/sitzungsgelder_jahr.html",
 }
 DATEIEN = ("berichte.html", "jahresplanung.html", "sitzungsgelder_jahr.html")
 #: Fachrollen neben den Standardrollen: planen ohne Sicht auf Nichtöffentliches, Sitzungsgelder ohne Sitzungsrecht
 PLANER = "Planer"
 KASSE = "Kasse"
-FUELLUNG = "bg-primary-600 hover:bg-primary-700"
+FUELLUNG = "bg-primary text-primary-foreground"
 
 
 def _adresse(tenant: SessionTenant, name: str, **kw: Any) -> str:
@@ -230,28 +224,6 @@ def _welt_auswertung(tenant: SessionTenant) -> dict[str, Any]:
     }
 
 
-def _vergleich_post(
-    tenant: SessionTenant, client: Client, adresse: str, daten: dict[str, str]
-) -> tuple[list[str], Aktionen, str]:
-    """
-    Wie ``vergleichen``, aber für die Vorschau der Jahresplanung (POST): beide Vorlagen mit denselben Formulardaten,
-    Vergleich in beide Richtungen; neue Links nur, wenn sie für die Rolle erreichbar sind. Liefert auch die neue Seite.
-    """
-    SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=False)
-    alt = client.post(adresse, daten)
-    SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=True)
-    neu = client.post(adresse, daten)
-    assert alt.status_code == neu.status_code == 200, (alt.status_code, neu.status_code)
-    assert VORLAGEN["jahresplanung"][0] in _vorlagen(alt) and VORLAGEN["jahresplanung"][1] in _vorlagen(neu)
-    bisher, jetzt = aktionen(alt), aktionen(neu)
-    fehlt = fehlende(bisher, jetzt, reiter_ausnahmen(tenant))
-    for methode, ziel, felder in neue(bisher, jetzt):
-        if methode == "GET" and not felder and client.get(ziel).status_code in (200, 301, 302):
-            continue
-        fehlt.append(f"neu {(methode, ziel, felder)}")
-    return fehlt, bisher, neu.content.decode()
-
-
 class _Formularstand(HTMLParser):
     """Was ein Formular nach dem Absenden wieder anzeigt: Werte der Eingaben, gewählte Optionen, gesetzte Häkchen."""
 
@@ -300,26 +272,19 @@ def _kopf(html: str) -> str:
 # =============================================================================
 
 
-def test_seiten_waehlen_ihre_vorlage_nach_dem_schalter() -> None:
-    tenant = _mandant("auswertung3", neu=False)
+def test_seiten_im_rahmen() -> None:
+    tenant = _mandant("auswertung3")
     welt = _welt_auswertung(tenant)
     client = _client(tenant, "Administrator")
-    for name, (bisher, neu_vorlage) in VORLAGEN.items():
-        SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=False)
-        alt = client.get(welt["seiten"][name])
-        assert alt.status_code == 200, name
-        assert bisher in _vorlagen(alt) and "session/base_session_alt.html" in _vorlagen(alt), name
-        assert neu_vorlage not in _vorlagen(alt), name
-        SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=True)
+    for name, vorlage in VORLAGEN.items():
         neu = client.get(welt["seiten"][name])
         assert neu.status_code == 200, name
-        assert {neu_vorlage, "session/base_session_neu.html"} <= _vorlagen(neu) and bisher not in _vorlagen(neu), name
-        assert 'data-gestaltung="neu"' in neu.content.decode(), name
+        assert {vorlage, "session/base_session.html"} <= _vorlagen(neu), name
 
 
 def test_rahmen_ordnet_die_seiten_ein() -> None:
     """Berichte unter Verwaltung, Jahresplanung als Reiter der Sitzungen, Jahresübersicht unter Sitzungsgelder."""
-    tenant = _mandant("rahmen3", neu=True)
+    tenant = _mandant("rahmen3")
     welt = _welt_auswertung(tenant)
     client = _client(tenant, "Administrator")
 
@@ -341,21 +306,17 @@ def test_rahmen_ordnet_die_seiten_ein() -> None:
 # =============================================================================
 
 
-def test_gleichstand_fuer_alle_rollen() -> None:
+def test_auswertung_bietet_je_rolle_nur_erreichbares() -> None:
     """
-    Alle Aktionen der drei Seiten (mit Gremienfilter und im Vorjahr) mit Feldern und Optionen in beide Richtungen, für
-    die sechs Standardrollen und die beiden Fachrollen; ohne das Recht der Seite antworten beide gleich (403).
-    Ausnahme nur die Reiter des Rahmens (der Kalender stand bisher in den Brotkrumen der Jahresplanung und ist jetzt der
-    Reiter daneben).
+    Alle Aktionen der drei Seiten (mit Gremienfilter und im Vorjahr) mit Feldern und Optionen, für die sechs
+    Standardrollen und die beiden Fachrollen; ohne das Recht der Seite antwortet sie mit 403.
     """
-    tenant = _mandant("gleich3", neu=False)
+    tenant = _mandant("gleich3")
     welt = _welt_auswertung(tenant)
-    fehlt, gesehen = vergleichen(
-        tenant, welt["seiten"], rollen_liste=[*rollen(), PLANER, KASSE], ausnahmen=reiter_ausnahmen(tenant)
-    )
+    fehlt, gesehen = angebot_je_rolle(tenant, welt["seiten"], rollen_liste=[*rollen(), PLANER, KASSE])
     assert not fehlt, "\n".join(fehlt)
     assert welt["erwartet"] <= gezeigt(gesehen), sorted(welt["erwartet"] - gezeigt(gesehen))
-    # Die Formulare tragen alle Felder und Optionen der bisherigen Seiten
+    # Die Formulare tragen alle Felder und Optionen
     formulare = {felder for methode, adresse, felder in gesehen if adresse == "" and methode in ("GET", "POST")}
     plan = next(f for f in formulare if "action=preview" in f)
     assert {"name", "time", "date_from", "date_to", "location", "room", "is_public∈1"} <= set(plan), plan
@@ -365,8 +326,7 @@ def test_gleichstand_fuer_alle_rollen() -> None:
     gremien = next(f for f in plan if f.startswith("organization∈"))
     assert str(welt["rat"].pk) in gremien and not any(str(o.pk) in gremien for o in welt["ohne_planung"])
 
-    # Wer die Seite nicht öffnen darf, bekommt sie auch im neuen Rahmen nicht
-    SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=True)
+    # Wer die Seite nicht öffnen darf, bekommt sie nicht
     erlaubt = {
         "berichte": {"Administrator", "Sachbearbeiter", "Protokollant", "Lesezugriff", PLANER},
         "jahresplanung": {"Administrator", "Sachbearbeiter", PLANER},
@@ -379,20 +339,23 @@ def test_gleichstand_fuer_alle_rollen() -> None:
             assert status == (200 if rolle in rollen_mit_recht else 403), (rolle, name, status)
 
 
-def test_gleichstand_der_vorschau() -> None:
+def test_vorschau() -> None:
     """
     Vorschau der Jahresplanung (POST): Formular mit allen eingegebenen Werten, Knöpfe ``action=preview`` und
     ``action=create``, Kollisionen (zeitlich, Raum, für die Fachrolle ohne Sicht auf Nichtöffentliches nur „Termin
     belegt“). Die Vorschau legt nichts an.
     """
-    tenant = _mandant("vorschau3", neu=False)
+    tenant = _mandant("vorschau3")
     welt = _welt_auswertung(tenant)
     adresse = welt["seiten"]["jahresplanung"]
     vorher = SessionMeeting.objects.filter(tenant=tenant).count()
     for rolle in ("Administrator", "Sachbearbeiter", PLANER):
-        fehlt, bisher, html = _vergleich_post(tenant, _client(tenant, rolle), adresse, welt["serie"])
-        assert not fehlt, f"{rolle}:\n" + "\n".join(fehlt)
-        formular = next(felder for methode, ziel, felder in bisher if methode == "POST" and "action=create" in felder)
+        antwort = _client(tenant, rolle).post(adresse, welt["serie"])
+        assert antwort.status_code == 200 and VORLAGEN["jahresplanung"] in _vorlagen(antwort), rolle
+        html = antwort.content.decode()
+        formular = next(
+            felder for methode, _ziel, felder in aktionen(html) if methode == "POST" and "action=create" in felder
+        )
         assert "action=preview" in formular, formular
         inhalt = _inhalt(html)
         assert inhalt.count("<li") >= 4 and "Kollision" in inhalt and "frei" in inhalt, rolle
@@ -403,25 +366,23 @@ def test_gleichstand_der_vorschau() -> None:
             assert "Raum belegt: Vergabe" in inhalt
         # Eingegebene Werte bleiben stehen
         assert 'value="Sitzung des Rates"' in inhalt and 'value="Ratssaal"' in inhalt and 'value="Rathaus"' in inhalt
-    # Werte mit Sonderzeichen, andere Auswahl und ohne Häkchen stehen neu genauso (einfach maskiert) wie bisher
+    # Werte mit Sonderzeichen, andere Auswahl und ohne Häkchen bleiben stehen (einfach maskiert)
     client = _client(tenant, "Administrator")
     daten = {**welt["serie"], "name": 'Rat & "Haupt" <b>', "location": "Saal 1 & 2", "rhythm": "monthly_2"}
     del daten["is_public"]
     for werte in (welt["serie"], daten):
-        SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=False)
-        alt = client.post(adresse, werte).content.decode()
-        SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=True)
         neu = client.post(adresse, werte).content.decode()
         stand = _formularstand(neu)
-        assert stand == _formularstand(alt), (stand, _formularstand(alt))
+        eingaben = {feld: wert for feld, wert in werte.items() if feld in stand and feld != "is_public"}
+        assert {feld: stand[feld] for feld in eingaben} == eingaben
         assert stand["is_public"] == ("an" if "is_public" in werte else "aus") and stand["rhythm"] == werte["rhythm"]
     assert stand["name"] == 'Rat & "Haupt" <b>' and 'value="Rat &amp; &quot;Haupt&quot; &lt;b&gt;"' in neu
     assert SessionMeeting.objects.filter(tenant=tenant).count() == vorher
 
 
 def test_anlegen_aus_der_neuen_vorschau() -> None:
-    """Der Knopf der neuen Vorschau legt die Termine wie bisher als Entwürfe an und führt zum Kalender."""
-    tenant = _mandant("anlegen3", neu=True)
+    """Der Knopf der Vorschau legt die Termine als Entwürfe an und führt zum Kalender."""
+    tenant = _mandant("anlegen3")
     welt = _welt_auswertung(tenant)
     client = _client(tenant, "Sachbearbeiter")
     html = _inhalt(client.post(welt["seiten"]["jahresplanung"], welt["serie"]).content.decode())
@@ -432,20 +393,19 @@ def test_anlegen_aus_der_neuen_vorschau() -> None:
     assert angelegt.count() == 4 and set(angelegt.values_list("meeting_state", flat=True)) == {"draft"}
 
 
-def test_gleichstand_bei_leerem_bestand_und_gruppierten_gremien() -> None:
+def test_leerer_bestand_und_gruppierte_gremien() -> None:
     """
-    Ohne Sitzungen, Sitzungsgelder und Vorlagen: dieselben Ziele und die Sätze des Leerzustands. Mit einer zweiten
-    Körperschaft stehen die Gremien der Jahresplanung wie bisher nach Körperschaft gruppiert zur Auswahl.
+    Ohne Sitzungen, Sitzungsgelder und Vorlagen stehen die Sätze des Leerzustands. Mit einer zweiten
+    Körperschaft stehen die Gremien der Jahresplanung nach Körperschaft gruppiert zur Auswahl.
     """
-    tenant = _mandant("leer3", neu=False)
+    tenant = _mandant("leer3")
     seiten = {
         "berichte": _adresse(tenant, "reports"),
         "jahresplanung": _adresse(tenant, "meeting_plan"),
         "sitzungsgelder_jahr": _adresse(tenant, "allowance_year"),
     }
-    fehlt, _ = vergleichen(tenant, seiten, rollen_liste=["Administrator"], ausnahmen=reiter_ausnahmen(tenant))
+    fehlt, _ = angebot_je_rolle(tenant, seiten, rollen_liste=["Administrator"])
     assert not fehlt, "\n".join(fehlt)
-    SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=True)
     client = _client(tenant, "Administrator")
     jahr = timezone.localdate().year
     berichte = _inhalt(client.get(seiten["berichte"]).content.decode())
@@ -462,17 +422,16 @@ def test_gleichstand_bei_leerem_bestand_und_gruppierten_gremien() -> None:
         f"Keine Sitzungsgeld- oder Pauschalen-Positionen im Jahr {jahr}." in uebersicht and "<table" not in uebersicht
     )
 
-    # Zweite Körperschaft: Gremien gruppiert (optgroup) wie bisher
+    # Zweite Körperschaft: Gremien gruppiert (optgroup)
     SessionOrganization.objects.create(tenant=tenant, name="Rat", organization_type="council")
     nord = SessionBody.objects.create(
         tenant=tenant, name="Gemeinde Nord", short_name="GN", body_type="mitgliedsgemeinde"
     )
     SessionOrganization.objects.create(tenant=tenant, name="Ortsrat Nord", organization_type="council", body=nord)
-    fehlt, gesehen = vergleichen(
+    fehlt, gesehen = angebot_je_rolle(
         tenant,
         {"jahresplanung": seiten["jahresplanung"]},
         rollen_liste=["Administrator"],
-        ausnahmen=reiter_ausnahmen(tenant),
     )
     assert not fehlt, "\n".join(fehlt)
     plan = _inhalt(client.get(seiten["jahresplanung"]).content.decode())
@@ -485,7 +444,7 @@ def test_gleichstand_bei_leerem_bestand_und_gruppierten_gremien() -> None:
 
 
 def test_zahlen_in_saetzen_und_ruhigen_tabellen() -> None:
-    tenant = _mandant("saetze3", neu=True)
+    tenant = _mandant("saetze3")
     welt = _welt_auswertung(tenant)
     client = _client(tenant, "Administrator")
     jahr = welt["jahr"]
@@ -497,7 +456,7 @@ def test_zahlen_in_saetzen_und_ruhigen_tabellen() -> None:
         in berichte
     )
     # Anwesenheit und Sitzungsgeld als Tabellen mit Linien, am Handy waagerecht verschiebbar; Summen im Fuß
-    assert berichte.count("<table") == 2 and berichte.count('class="mt-2 overflow-x-auto"') == 2
+    assert berichte.count("<table") == 2 and berichte.count('class="tafel mt-3 overflow-x-auto"') == 2
     assert "<tfoot" in berichte and "Gesamt" in berichte
     # Lesezugriff: nur öffentliche Sitzungen, kein Sitzungsgeld
     lesen = _inhalt(_client(tenant, "Lesezugriff").get(welt["seiten"]["berichte"]).content.decode())
@@ -524,7 +483,7 @@ def test_hoechstens_ein_gefuellter_knopf_und_nur_an_seiner_stelle() -> None:
     Vorschau keiner, mit Vorschau genau einer – „Termine als Entwurf anlegen“ unter den Terminen, wie das Speichern
     der Formularseiten (session/neu/_formular_aktionen.html); das Kopfband trägt dann keinen.
     """
-    tenant = _mandant("knoepfe3", neu=True)
+    tenant = _mandant("knoepfe3")
     welt = _welt_auswertung(tenant)
     client = _client(tenant, "Administrator")
     for name in ("berichte", "berichte_gremium", "jahresplanung", "sitzungsgelder_jahr"):

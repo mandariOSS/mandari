@@ -39,9 +39,8 @@ def body() -> OParlBody:
 
 @pytest.fixture
 def org(org: Any, body: OParlBody) -> Any:
-    org.work_new_design = True
     org.body = body
-    org.save(update_fields=["work_new_design", "body"])
+    org.save(update_fields=["body"])
     return org
 
 
@@ -303,8 +302,8 @@ def test_kalender_ist_ein_eigener_bereich(org: Any, mitglied: Any, make_member: 
 
     client = client_for(mitglied.user)
     # Die bisherige Adresse leitet weiter, mit ihren Parametern
-    bisher = client.get(f"/work/{org.slug}/meetings/calendar/?ansicht=bisher")
-    assert bisher.status_code == 302 and bisher.headers["Location"] == f"{adresse}?ansicht=bisher"
+    bisher = client.get(f"/work/{org.slug}/meetings/calendar/?monat=2026-12")
+    assert bisher.status_code == 302 and bisher.headers["Location"] == f"{adresse}?monat=2026-12"
     # Ein beim Deploy geöffneter Kalender ruft beim Blättern noch die bisherige Abrufadresse auf
     jetzt = timezone.now()
     fenster = {"start": jetzt.isoformat(), "end": (jetzt + timedelta(days=7)).isoformat(), "arten": "fraktion"}

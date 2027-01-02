@@ -58,6 +58,7 @@ FELDER_JE_ART = frozenset(
 def standardwerte() -> dict[str, Any]:
     """Standardwerte aller Einstellungen der Sitzungen (Stufe 1)."""
     from apps.common.quorum import DEFAULT_QUORUM_RULE
+    from apps.work.durchlauf import SCHALTER
 
     from .invitations import INVITATION_DEFAULTS
     from .protocol_dispatch import PROTOCOL_DISPATCH_DEFAULTS
@@ -71,6 +72,10 @@ def standardwerte() -> dict[str, Any]:
         "first_agenda_title_with_previous": "Tagesordnung festlegen und letztes Protokoll genehmigen",
         "first_agenda_title_no_previous": "Tagesordnung festlegen",
         "first_agenda_description": "",
+        # Vorlagen aus dem RIS automatisch vorschlagen (Issue #1826), nur für die ganze Organisation
+        "ris_proposals": True,
+        # Durchlauf der Vorlage durch die Gremien (Issue #1839), ebenso
+        **dict.fromkeys(SCHALTER, True),
         # Einladungslogik (Issue #62), TOP-Erinnerung (Issue #871), Erinnerung an die Sitzung (Issue #1071)
         **INVITATION_DEFAULTS,
         # Protokollversand (Issue #871)

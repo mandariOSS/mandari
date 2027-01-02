@@ -23,7 +23,6 @@ from ..befehle import anmeldedienst as befehle
 from ..befehle import ausfuehren
 from ..models import SessionAnmeldedienst, SessionRole, SessionTenant
 from ..permissions import SessionViewMixin
-from ..rahmen import neues_design
 from ..sso import einstellungen, konten, netz
 from ..sso.views import adressen
 
@@ -57,23 +56,18 @@ def gruppen_text(dienst: SessionAnmeldedienst | None, rollen: list[SessionRole])
 
 
 class AnmeldedienstEinstellungenView(SessionViewMixin, TemplateView):
-    template_name = "session/settings/anmeldedienst.html"
+    template_name = "session/neu/einstellungen/anmeldedienst.html"
     permission_required = "manage_settings"
 
     @property
     def tenant(self) -> SessionTenant:
         return cast(SessionTenant, self.session_tenant)
 
-    def get_template_names(self) -> list[str]:
-        if neues_design(self.session_tenant):
-            return ["session/neu/einstellungen/anmeldedienst.html"]
-        return [self.template_name]
-
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         context: dict[str, Any] = cast(Any, super()).get_context_data(**kwargs)
         dienst = einstellungen.fuer_mandant(self.tenant)
         # Rollennamen sind verschlüsselt (#1695): nach dem Entschlüsseln sortiert
-        rollen = sortiert(SessionRole.objects.filter(tenant=self.tenant), "name")
+        rollen = sortiert(SessionRole.objects.filter(tenant=self.tenant, is_active=True), "name")
         context.update(
             {
                 "dienst": dienst,
@@ -93,7 +87,7 @@ class AnmeldedienstEinstellungenView(SessionViewMixin, TemplateView):
         return context
 
     def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponseBase:
-        rollen = list(SessionRole.objects.filter(tenant=self.tenant))
+        rollen = list(SessionRole.objects.filter(tenant=self.tenant, is_active=True))
         gruppen, unbekannt = gruppen_lesen(str(request.POST.get("group_roles", "")), rollen)
         if unbekannt:
             messages.error(

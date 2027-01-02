@@ -3,14 +3,18 @@
 Fristen-Erinnerungen für den Sitzungsdienst (Issue #83).
 
 Ein täglicher Lauf (Management-Command `send_session_reminders`) prüft je
-Mandant fünf Fristtypen und versendet E-Mails:
+Mandant sechs Fristtypen und versendet E-Mails:
 
-- Ladungsfrist läuft ab / ist verstrichen  -> Sitzungsdienst (edit_meetings)
+- Ladungsfrist läuft ab / ist verstrichen  -> wer laden darf (sitzung.laden)
 - Vorlagenfrist läuft ab                   -> Vorlagen-Bearbeitung (edit_papers)
 - Rückmeldung zur Sitzung fehlt            -> eingeladene Person selbst (mit
   persönlichem Rückmeldelink, Issue #225; nicht bei Zustellweg Brief); Anlass,
   Empfängerkreis und Zeitpunkte je Mandant, dieselbe Regel wie der Knopf (Issue #619)
 - Wiedervorlage Beschlusskontrolle (#37)   -> Sitzungsdienst (edit_meetings)
+- Antwortfrist und angekündigter Termin eines Antrags (#1769) -> federführendes
+  Amt, ohne Federführung an die Antragsbearbeitung (process_applications);
+  Frist einer Stellungnahme -> beteiligtes Amt. Eine verstrichene Antwortfrist
+  meldet derselbe Lauf einmal als Ereignis, auch ohne Erinnerungen per E-Mail.
 
 Idempotenz: Jede Erinnerung wird über SessionReminderLog mit einem
 dedup_key genau einmal versendet; der Lauf kann beliebig oft wiederholt
@@ -19,20 +23,23 @@ SessionTenant.reminder_config().
 """
 
 import logging
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Any
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.common import mail
-from apps.session.services import joint_meeting_service
+from apps.session.services import geschaeftsgang_service, joint_meeting_service
 from apps.session.services.staff_recipients import StaffRecipients
 from apps.session.visibility import agenda_item_visible, paper_visible
 
 from ..models import (
     SessionAgendaItem,
+    SessionApplication,
+    SessionApplicationStation,
     SessionAttendance,
     SessionMeeting,
     SessionPaper,
@@ -83,7 +90,7 @@ def _remind_invitations(tenant, config, today, *, dry_run) -> dict:
     if not config["invitation_enabled"]:
         return sent
 
-    staff = StaffRecipients(tenant, "edit_meetings")
+    staff = StaffRecipients(tenant, "sitzung.laden")
     if not staff:
         return sent
 
@@ -154,7 +161,7 @@ def _remind_papers(tenant, config, today, *, dry_run) -> dict:
 
     for paper in papers:
         # Nichtöffentliche Vorlagen nur an Personen, die sie selbst sehen dürfen
-        recipients = staff.emails(lambda perms, p=paper: paper_visible(perms, p))
+        recipients = staff.emails(lambda perms, p=paper: paper_visible(perms, p), objekt=paper)
         overdue = paper.deadline < today
         subject = (
             f"[{tenant.name}] Vorlagenfrist {'verstrichen' if overdue else 'läuft ab'}: {paper.reference or paper.name}"
@@ -253,7 +260,7 @@ def _remind_resolutions(tenant, config, today, *, dry_run) -> dict:
     if not config["resolution_enabled"]:
         return sent
 
-    staff = StaffRecipients(tenant, "edit_meetings")
+    staff = StaffRecipients(tenant, "beschluss.umsetzung_bearbeiten")
     if not staff:
         return sent
 
@@ -273,7 +280,7 @@ def _remind_resolutions(tenant, config, today, *, dry_run) -> dict:
 
     for item in items:
         # Beschlüsse aus nichtöffentlichen TOPs/Sitzungen nur an Personen mit NÖ-Sichtrecht
-        recipients = staff.emails(lambda perms, i=item: agenda_item_visible(perms, i))
+        recipients = staff.emails(lambda perms, i=item: agenda_item_visible(perms, i), objekt=item.meeting)
         overdue = item.implementation_deadline < today
         label = item.resolution_number or f"TOP {item.number}"
         subject = f"[{tenant.name}] Beschlusskontrolle: {label} {'überfällig' if overdue else 'zur Wiedervorlage'}"
@@ -292,12 +299,103 @@ def _remind_resolutions(tenant, config, today, *, dry_run) -> dict:
     return sent
 
 
+def _remind_applications(tenant, config, today, *, dry_run) -> dict:
+    """Antwortfristen von Anträgen und Fristen der Ämter (Issue #1769): je Frist einmal vorher und einmal danach."""
+    sent = {"application_response": 0, "application_station": 0}
+    offen = SessionApplication.objects.filter(tenant=tenant).exclude(status__in=SessionApplication.FINAL_STATUSES)
+    for antrag in offen.filter(response_due__lt=today).select_related("tenant", "lead_department"):
+        # Einmal je Frist, unabhängig von den E-Mails: Einreichende erfahren von der Überschreitung
+        if not dry_run and _claim(tenant, "application_response", f"{antrag.pk}:{antrag.response_due}:gemeldet", []):
+            geschaeftsgang_service.melden(antrag, "overdue")
+    if not config["application_enabled"]:
+        return sent
+
+    horizon = today + timedelta(days=config["application_days_before"])
+    bearbeitung = StaffRecipients(tenant, "process_applications")
+    for antrag in (
+        offen.filter(Q(response_due__lte=horizon) | Q(expected_on__lt=today))
+        .select_related("tenant", "lead_department")
+        .order_by("response_due", "submitted_at")
+    ):
+        # Ohne Person im Amt die Antragsbearbeitung, auch sie nur, soweit sie diesen Antrag sehen darf
+        an = geschaeftsgang_service.empfaenger(antrag, [antrag.lead_department_id]) or bearbeitung.emails(
+            lambda zugriff, a=antrag: zugriff.gilt_fuer(geschaeftsgang_service.SEHEN_RECHT, a), objekt=antrag
+        )
+        for schluessel, betreff, satz in _antrag_faellig(antrag, today, horizon):
+            text = f"{satz}\n\nZum Vorgang: {geschaeftsgang_service.adresse(antrag)}\n"
+            betreff = f"[{tenant.name}] {betreff}: {antrag.reference}"
+            if _send(tenant, "application_response", schluessel, an, betreff, text, dry_run=dry_run):
+                sent["application_response"] += 1
+
+    stationen = (
+        SessionApplicationStation.objects.filter(
+            application__in=offen, status=SessionApplicationStation.REQUESTED, started_at__isnull=False
+        )
+        .filter(due_on__lte=horizon)
+        .select_related("application__tenant", "department")
+        .order_by("due_on")
+    )
+    for station in stationen:
+        antrag, vorbei = station.application, station.due_on < today
+        text = (
+            f"zu {geschaeftsgang_service.bezeichnung(antrag)} wird {station.department.name} bis zum "
+            f"{station.due_on:%d.%m.%Y} um eine Stellungnahme gebeten{', die noch aussteht' if vorbei else ''}.\n\n"
+            f"Zum Vorgang: {geschaeftsgang_service.adresse(antrag)}\n"
+        )
+        betreff = f"[{tenant.name}] Stellungnahme {'überfällig' if vorbei else 'bald fällig'}: {antrag.reference}"
+        an = geschaeftsgang_service.empfaenger(antrag, [station.department_id])
+        schluessel = f"{station.pk}:{station.due_on}{':danach' if vorbei else ''}"
+        if _send(tenant, "application_station", schluessel, an, betreff, text, dry_run=dry_run):
+            sent["application_station"] += 1
+    return sent
+
+
+def _antrag_faellig(antrag: SessionApplication, today: date, horizon: date) -> list[tuple[str, str, str]]:
+    """Fällige Erinnerungen zu einem Antrag: Schlüssel, Betreff und Satz."""
+    name = geschaeftsgang_service.bezeichnung(antrag)
+    faellig = []
+    if antrag.response_due is not None and antrag.response_due <= horizon:
+        am = f"{antrag.response_due:%d.%m.%Y}"
+        if antrag.response_due < today:
+            faellig.append(
+                (
+                    f"{antrag.pk}:{antrag.response_due}:danach",
+                    "Antwortfrist verstrichen",
+                    f"Die Antwortfrist für {name} ist am {am} verstrichen.",
+                )
+            )
+        else:
+            faellig.append(
+                (
+                    f"{antrag.pk}:{antrag.response_due}",
+                    "Antwortfrist läuft ab",
+                    f"Die Antwortfrist für {name} endet am {am}.",
+                )
+            )
+    if antrag.expected_on is not None and antrag.expected_on < today:
+        faellig.append(
+            (
+                f"{antrag.pk}:termin:{antrag.expected_on}",
+                "Angekündigter Termin verstrichen",
+                f"Für {name} war die Antwort bis zum {antrag.expected_on:%d.%m.%Y} angekündigt. "
+                "Bitte den Termin aktualisieren oder den Vorgang abschließen.",
+            )
+        )
+    return faellig
+
+
 def run_for_tenant(tenant: SessionTenant, *, dry_run: bool = False) -> dict:
     """Alle Erinnerungstypen für einen Mandanten prüfen und versenden."""
     today = timezone.localdate()
     config = tenant.reminder_config()
     counts: dict[str, int] = {}
-    for func in (_remind_invitations, _remind_papers, _remind_rsvp, _remind_resolutions):
+    for func in (
+        _remind_invitations,
+        _remind_papers,
+        _remind_rsvp,
+        _remind_resolutions,
+        _remind_applications,
+    ):
         counts.update(func(tenant, config, today, dry_run=dry_run))
     return counts
 

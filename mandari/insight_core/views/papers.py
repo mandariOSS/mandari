@@ -22,7 +22,17 @@ from hub.ris import selectors as ris_selectors
 from hub.ris.original import seite_im_ris
 
 from ..models import OParlBody, OParlPaper, VorgangUrheber
-from ..services import file_reconcile, fraktionskuerzel, kurzfassung
+from ..portal import bedeutung_der_vorschau
+from ..services import (
+    anfragenzahlen,
+    file_reconcile,
+    fraktionskuerzel,
+    kurzfassung,
+    mitreden,
+    stadtteilseiten,
+    themenseiten,
+    vorgang_abo,
+)
 from ..services.vorgang_dokumente import dokumente_anhaengen
 from ..services.vorgang_urheber import (
     FraktionsAuswahl,
@@ -139,6 +149,7 @@ class PaperListView(HTMXMixin, FilterInAdresseMixin, ActiveBodyRequiredMixin, Be
             from .feeds import abo_vorgangsliste
 
             context["abo_feed"] = abo_vorgangsliste(body, self.request.GET)
+            context["anfragen_adresse"] = anfragenzahlen.adresse(body)
 
         from ..seo import get_list_seo
 
@@ -230,6 +241,23 @@ class PaperDetailView(DetailView):
         context["weg"] = weg_des_vorgangs(
             paper, consultations, status, dateien=context["files"], urheber=context["urheber"], now=now
         )
+        # Nächste Beratungen mit Einwohnerfragestunde und der Weg zur Seite „Mitreden“ (Issue #2034)
+        context["mitreden"] = mitreden.am_vorgang(paper.body, consultations, offen=context["weg"].offen, jetzt=now)
+        if context["weg"].anfrage is not None:
+            context["anfragen_adresse"] = anfragenzahlen.adresse(paper.body)
+        # Nur die tatsächlich nächste öffentliche Beratung hervorheben. Ein späterer Termin mit Fragestunde
+        # gehört in den Verlauf und darf hier nicht der früheren Sitzung zugeordnet werden.
+        if status.upcoming and status.upcoming.get("public") is not False:
+            sitzung = status.upcoming.get("meeting")
+            if sitzung and sitzung.start and sitzung.start > now and not sitzung.cancelled and not sitzung.deleted:
+                context["naechste_sitzung"] = sitzung
+                punkt = status.upcoming.get("agenda_item")
+                if punkt and punkt.meeting_id == sitzung.pk and not punkt.deleted:
+                    context["naechster_punkt"] = punkt
+                if hinweis := context["mitreden"]:
+                    context["naechste_fragestunde"] = next(
+                        (t.fragestunde for t in hinweis.termine if t.sitzung.pk == sitzung.pk), None
+                    )
         # Gremium der Bezugsberatung als Angabe in der Dokumentansicht
         reference = status.upcoming or status.last
         context["viewer_committee"] = reference.get("organization_name") if reference else ""
@@ -241,6 +269,8 @@ class PaperDetailView(DetailView):
         context["abo_feed"] = abo(
             "paper_feed", f"Neues zu {paper.reference or 'diesem Vorgang'}", kwargs={"pk": paper.pk}
         )
+        # „E-Mail bei Neuem“ (Issue #2025)
+        context["mail_abo"] = vorgang_abo.eingeschaltet() and vorgang_abo.abonnierbar(paper)
 
         # Ortsbezüge (offizielle OParl-Locations + extrahierte) für Karte/Liste
         locations = paper.locations if isinstance(paper.locations, list) else []
@@ -253,6 +283,8 @@ class PaperDetailView(DetailView):
         from ..services.orte_anzeige import kartenorte, ortsangaben
 
         context["ortsangaben"] = ortsangaben(paper, context["paper_locations"], consultations, paper._ortsschutz)
+        context["stadtteile"] = stadtteilseiten.des_vorgangs(paper)
+        context["themen"] = themenseiten.des_vorgangs(paper)
         # Amtliche Umringe von Bebauungsplänen mit Planseite und Quellenangabe (#598)
         from ..services.plan_boundaries import paper_map_data, paper_plan_context
 
@@ -298,7 +330,7 @@ class PaperDetailView(DetailView):
         # Inhaltlich verwandte Vorgänge aus der Suche nach Bedeutung (Issue #1694); leer, solange sie aus ist
         from ..services import aehnliche_vorgaenge
 
-        aehnliche = aehnliche_vorgaenge.fuer_vorgang(paper)
+        aehnliche = aehnliche_vorgaenge.fuer_vorgang(paper, vorgabe=bedeutung_der_vorschau(self.request, paper.body_id))
         context["aehnliche_vorgaenge"] = aehnliche.vorgaenge
         # Ähnliche Tagesordnungspunkte ohne Vorlage (Berichte, Anfragen), mit Sprung zum Punkt in seiner Sitzung
         context["aehnliche_punkte"] = aehnliche.tagesordnungspunkte

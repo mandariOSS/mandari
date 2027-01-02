@@ -162,7 +162,7 @@ solo.save()
 
 # Realistische Fixtures für die erste Kommune (Musterhausen)
 body_a, body_b = bodies[0], bodies[1]
-now = timezone.now()
+now = timezone.localtime()
 org_a = OParlOrganization.objects.create(
     external_id="https://ris.example.org/organization/a1",
     body=body_a,

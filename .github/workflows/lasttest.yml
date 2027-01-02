@@ -171,7 +171,7 @@ jobs:
           docker run -d --name lasttest-elasticsearch --network host \
             -e discovery.type=single-node -e xpack.security.enabled=false -e xpack.ml.enabled=false \
             -e ES_JAVA_OPTS="-Xms1g -Xmx1g" \
-            docker.elastic.co/elasticsearch/elasticsearch:8.17.0
+            docker.elastic.co/elasticsearch/elasticsearch:8.19.27
 
       - name: Install system dependencies
         run: |
@@ -303,10 +303,12 @@ jobs:
         run: |
           set -uo pipefail
           umgebung="GitHub-Läufer ubuntu-latest, $(nproc) vCPU, $(free -m | awk '/^Mem:/{printf "%.0f", $2/1024}') GB RAM; Anwendung, Datenbank, Suche und Lastgeber auf demselben Rechner; Stand $(git rev-parse --short HEAD)"
+          # Der Läufer startet die Shell mit -e: Ohne „|| status“ endete der Schritt bei einem verletzten Budget
+          # vor der Ausgabe, und gerade dann fehlte der Bericht
+          status=0
           python loadtest/auswerten.py bericht --profil "$PROFIL" --ergebnisse "$ERGEBNISSE/$LAUF_NAME" \
             --nutzer "$NUTZER" --anlauf "$ANLAUF" --dauer "$DAUER" --prozesse "$PROZESSE" \
-            --umgebung "$umgebung" --bericht "$ERGEBNISSE/$LAUF_NAME-bericht.md" > /dev/null
-          status=$?
+            --umgebung "$umgebung" --bericht "$ERGEBNISSE/$LAUF_NAME-bericht.md" > /dev/null || status=$?
           cat "$ERGEBNISSE/$LAUF_NAME-bericht.md" >> "$GITHUB_STEP_SUMMARY"
           cat "$ERGEBNISSE/$LAUF_NAME-bericht.md"
           exit $status

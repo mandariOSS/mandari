@@ -19,7 +19,7 @@ Kontext: motion, org_members, org_topics, motion_topic_ids, contributor_ids,
         {% if can_edit and not membership.is_guest %}
         <form data-submit-handler="motion-meta" action="{% url 'work:document_meta' org_slug=organization.slug motion_id=motion.id %}" class="mb-3">
             <input type="hidden" name="action" value="set_responsible">
-            <label class="block text-[11px] font-medium text-gray-400 mb-1">Federführung</label>
+            <label class="block text-[11px] font-medium text-gray-500 dark:text-gray-400 mb-1">Federführung</label>
             <select name="responsible" data-autosubmit
                     class="w-full px-3 py-2 text-sm bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg focus:ring-2 focus:ring-primary-500">
                 <option value="">– Keine –</option>
@@ -30,7 +30,7 @@ Kontext: motion, org_members, org_topics, motion_topic_ids, contributor_ids,
         </form>
         <form data-submit-handler="motion-meta" action="{% url 'work:document_meta' org_slug=organization.slug motion_id=motion.id %}">
             <input type="hidden" name="action" value="set_contributors">
-            <label class="block text-[11px] font-medium text-gray-400 mb-1">Mitarbeit</label>
+            <label class="block text-[11px] font-medium text-gray-500 dark:text-gray-400 mb-1">Mitarbeit</label>
             <div class="max-h-36 overflow-y-auto space-y-1 border border-gray-200 dark:border-gray-700 rounded-lg p-2">
                 {% for member in org_members %}
                 <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 cursor-pointer">
@@ -41,7 +41,7 @@ Kontext: motion, org_members, org_topics, motion_topic_ids, contributor_ids,
                 </label>
                 {% endfor %}
             </div>
-            <button type="submit" class="mt-2 px-3 py-1.5 text-xs font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700">Mitarbeit speichern</button>
+            <button type="submit" class="mt-2 px-3 py-1.5 text-xs font-medium text-primary-foreground bg-primary rounded-lg hover:bg-primary/90">Mitarbeit speichern</button>
         </form>
         {% else %}
         <p class="text-sm text-gray-700 dark:text-gray-300">
@@ -75,18 +75,18 @@ Kontext: motion, org_members, org_topics, motion_topic_ids, contributor_ids,
                 </label>
                 {% endfor %}
             </div>
-            <button type="submit" class="mt-2 px-3 py-1.5 text-xs font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700">Themen speichern</button>
+            <button type="submit" class="mt-2 px-3 py-1.5 text-xs font-medium text-primary-foreground bg-primary rounded-lg hover:bg-primary/90">Themen speichern</button>
         </form>
         {% elif org_topics %}
         <div class="flex flex-wrap gap-1.5">
             {% for topic in motion.topics.all %}
             <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-{{ topic.color }}-100 dark:bg-{{ topic.color }}-900/30 text-{{ topic.color }}-700 dark:text-{{ topic.color }}-300">{{ topic.name }}</span>
             {% empty %}
-            <span class="text-xs text-gray-400">Keine Themen zugeordnet.</span>
+            <span class="text-xs text-gray-500 dark:text-gray-400">Keine Themen zugeordnet.</span>
             {% endfor %}
         </div>
         {% else %}
-        <p class="text-xs text-gray-400">Noch keine Themen im Katalog.
+        <p class="text-xs text-gray-500 dark:text-gray-400">Noch keine Themen im Katalog.
             {% if membership|has_perm:"organization.edit" %}<a href="{% url 'work:document_topic_list' org_slug=organization.slug %}" class="text-primary-600 hover:underline">Themen verwalten</a>{% endif %}
         </p>
         {% endif %}
@@ -206,11 +206,11 @@ Kontext: motion, org_members, org_topics, motion_topic_ids, contributor_ids,
                 {% endif %}
                 <div class="flex-1 min-w-0">
                     <span class="block text-sm text-gray-800 dark:text-gray-200 truncate">{{ approval.approver|member_name }}</span>
-                    <span class="block text-[11px] text-gray-400 truncate">{{ approval.get_approval_type_display }}{% if approval.comment %} · „{{ approval.comment }}“{% endif %}</span>
+                    <span class="block text-[11px] text-gray-500 dark:text-gray-400 truncate">{{ approval.get_approval_type_display }}{% if approval.comment %} · „{{ approval.comment }}“{% endif %}</span>
                 </div>
             </div>
             {% empty %}
-            <p class="text-xs text-gray-400 px-1">Noch keine Freigaben angefragt.</p>
+            <p class="text-xs text-gray-500 dark:text-gray-400 px-1">Noch keine Freigaben angefragt.</p>
             {% endfor %}
         </div>
 
@@ -232,10 +232,10 @@ Kontext: motion, org_members, org_topics, motion_topic_ids, contributor_ids,
                 <option value="{{ value }}">{{ label }}</option>
                 {% endfor %}
             </select>
-            <button type="submit" class="w-full px-3 py-1.5 text-xs font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700">Freigabe anfordern</button>
+            <button type="submit" class="w-full px-3 py-1.5 text-xs font-medium text-primary-foreground bg-primary rounded-lg hover:bg-primary/90">Freigabe anfordern</button>
         </form>
         {% elif can_edit and not membership.is_guest %}
-        <p class="text-[11px] text-gray-400">Freigaben können im Status „Interne Absprache“ angefragt werden.</p>
+        <p class="text-[11px] text-gray-500 dark:text-gray-400">Freigaben können im Status „Interne Absprache“ angefragt werden.</p>
         {% endif %}
     </div>
 

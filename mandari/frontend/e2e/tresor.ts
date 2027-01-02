@@ -44,14 +44,14 @@ export interface TresorDaten {
   ciphertext: string
 }
 
-function zuBase64(daten: ArrayBuffer | Uint8Array): string {
+export function zuBase64(daten: ArrayBuffer | Uint8Array): string {
   const bytes = daten instanceof Uint8Array ? daten : new Uint8Array(daten)
   let text = ''
   for (const b of bytes) text += String.fromCharCode(b)
   return btoa(text)
 }
 
-function ausBase64(text: string): Uint8Array<ArrayBuffer> {
+export function ausBase64(text: string): Uint8Array<ArrayBuffer> {
   const roh = atob(text)
   const bytes = new Uint8Array(new ArrayBuffer(roh.length))
   for (let i = 0; i < roh.length; i++) bytes[i] = roh.charCodeAt(i)

@@ -73,6 +73,7 @@ def _valid_role(raw_role, default: str) -> str:
 
 def _membership_after(membership_id):
     """Besetzung nach dem Befehl, für die Meldung (Name, Funktion, Ende)."""
+    # mandant: Kennung aus der Quittung des Befehls oder von der Besetzung, die die Ansicht geladen hat
     return SessionOrganizationMembership.objects.select_related("organization", "person").get(pk=membership_id)
 
 
@@ -84,7 +85,7 @@ def _membership_after(membership_id):
 class MembershipCreateView(SessionViewMixin, View):
     """Besetzung anlegen (aus der Gremien-Detailseite)."""
 
-    permission_required = "manage_organizations"
+    permission_required = "person.bearbeiten"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug, organization_id):
@@ -123,7 +124,7 @@ class MembershipCreateView(SessionViewMixin, View):
 class MembershipUpdateView(SessionViewMixin, View):
     """Besetzung bearbeiten (Funktion, Stimmrecht, Vertretung, Zeitraum)."""
 
-    permission_required = "manage_organizations"
+    permission_required = "person.bearbeiten"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug, membership_id):
@@ -158,7 +159,7 @@ class MembershipUpdateView(SessionViewMixin, View):
 class MembershipEndView(SessionViewMixin, View):
     """Mitgliedschaft beenden (Ausscheiden); das Ende ist der letzte Tag der Mitgliedschaft."""
 
-    permission_required = "manage_organizations"
+    permission_required = "person.bearbeiten"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug, membership_id):
@@ -192,7 +193,7 @@ class MembershipSuccessionView(SessionViewMixin, View):
     nur zusammen (eine Transaktion). Ist das Ausscheiden zum Vortag schon erfasst, bleibt es unverändert.
     """
 
-    permission_required = "manage_organizations"
+    permission_required = "person.bearbeiten"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug, membership_id):

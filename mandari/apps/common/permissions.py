@@ -117,6 +117,11 @@ PERMISSIONS = {
     # === GÄSTE & ÖFFENTLICHKEIT ===
     "guests.invite": "Gastzugänge einladen (Dokument-Freigaben)",
     "guests.manage": "Gastzugänge und Freigaben verwalten",
+    # === WEBSITE (Website der Organisation über ihre Schnittstelle, Issue #1961) ===
+    "website.view": "Website ansehen",
+    "website.edit": "Website-Entwürfe anlegen und bearbeiten (auch mit dem KI-Assistenten)",
+    "website.publish": "Auf der Website veröffentlichen und zurückziehen",
+    "website.manage": "Website-Verbindung verwalten (Domain, Schlüssel)",
     # === SUPPORT ===
     "support.view": "Support anzeigen",
     "support.create": "Support-Tickets erstellen",
@@ -300,6 +305,11 @@ PERMISSION_CATEGORIES = {
         "name": "Gastzugänge (Dokumente)",
         "icon": "person_add",
         "permissions": ["guests.invite", "guests.manage"],
+    },
+    "website": {
+        "name": "Website",
+        "icon": "public",
+        "permissions": ["website.view", "website.edit", "website.publish", "website.manage"],
     },
     "support": {
         "name": "Support",
@@ -781,6 +791,10 @@ DEFAULT_ROLES = {
             # Guests
             "guests.invite",
             "guests.manage",
+            # Website der Fraktion pflegen (Issue #1961); die Verbindung richtet die Administration ein
+            "website.view",
+            "website.edit",
+            "website.publish",
             # Support
             "support.view",
             "support.create",

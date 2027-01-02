@@ -818,7 +818,7 @@ class FactionMeeting(MemberNameSnapshotMixin, EncryptionMixin, models.Model):
         ]
 
     def __str__(self):
-        return f"{self.title} ({self.start.date()})"
+        return f"{self.title} ({timezone.localtime(self.start).date()})"
 
     def save(self, *args: Any, **kwargs: Any) -> None:
         assign_default_meeting_type(self)
@@ -950,7 +950,7 @@ class FactionMeeting(MemberNameSnapshotMixin, EncryptionMixin, models.Model):
 
         replacements = {
             "{nr}": str(self.meeting_number) if self.meeting_number else "",
-            "{datum}": self.start.strftime("%d.%m.%Y") if self.start else "",
+            "{datum}": timezone.localtime(self.start).strftime("%d.%m.%Y") if self.start else "",
             "{titel}": self.title or "",
         }
 
@@ -958,7 +958,9 @@ class FactionMeeting(MemberNameSnapshotMixin, EncryptionMixin, models.Model):
             prev = self.previous_meeting
             replacements.update(
                 {
-                    "{datum_letzte_sitzung}": prev.start.strftime("%d.%m.%Y") if prev.start else "",
+                    "{datum_letzte_sitzung}": (
+                        timezone.localtime(prev.start).strftime("%d.%m.%Y") if prev.start else ""
+                    ),
                     "{titel_letzte_sitzung}": prev.title or "",
                     "{nr_letzte_sitzung}": str(prev.meeting_number) if prev.meeting_number else "",
                 }
@@ -1107,16 +1109,6 @@ class FactionAgendaItem(EncryptionMixin, models.Model):
     notes_encrypted = EncryptedTextField(verbose_name="Notizen")
     notes_updated_at = models.DateTimeField(blank=True, null=True, verbose_name="Notizen geändert am")
 
-    # Decision (encrypted)
-    decision_encrypted = EncryptedTextField(verbose_name="Beschluss")
-    has_decision = models.BooleanField(default=False, verbose_name="Beschluss gefasst")
-
-    # Kopie des Abstimmungsergebnisses. Anzeigen lesen ausschließlich FactionDecision
-    # (recorded_decision); die Felder bleiben für ältere Images beim Rückfall bestehen.
-    votes_for = models.PositiveIntegerField(default=0, verbose_name="Ja-Stimmen")
-    votes_against = models.PositiveIntegerField(default=0, verbose_name="Nein-Stimmen")
-    votes_abstain = models.PositiveIntegerField(default=0, verbose_name="Enthaltungen")
-
     # Linked motions (DMS)
     related_motions = models.ManyToManyField(
         "work.Motion",
@@ -1161,6 +1153,17 @@ class FactionAgendaItem(EncryptionMixin, models.Model):
         verbose_name="Vorgeschlagen von",
     )
     proposed_at = models.DateTimeField(null=True, blank=True, verbose_name="Vorgeschlagen am")
+    #: Herkunft des Vorschlags: leer von einem Mitglied, sonst aus dem Ratsinformationssystem (Issue #1826,
+    #: ``ris_vorschlaege.py``)
+    PROPOSAL_SOURCE_RIS = "ris"
+    proposal_source = models.CharField(
+        max_length=10,
+        blank=True,
+        default="",
+        db_default="",
+        choices=[("", "Mitglied"), (PROPOSAL_SOURCE_RIS, "Ratsinformationssystem")],
+        verbose_name="Herkunft des Vorschlags",
+    )
     reviewed_by = models.ForeignKey(
         "tenants.Membership",
         on_delete=models.SET_NULL,
@@ -1238,7 +1241,7 @@ class FactionAgendaItem(EncryptionMixin, models.Model):
         """
         Notizen der Sitzungsansicht (Issue #874) als bereinigtes HTML nach der Positivliste des Editors, sonst leer.
 
-        Für alle lesenden Stellen (Sitzungsansicht, bisherige Ansicht, Niederschrift).
+        Für alle lesenden Stellen (Sitzungsansicht, Protokoll, Niederschrift).
         """
         from apps.work.sanitize import safe_editor_html
 
@@ -1251,9 +1254,8 @@ class FactionAgendaItem(EncryptionMixin, models.Model):
         """
         Erfasstes Abstimmungsergebnis (FactionDecision) oder ``None``.
 
-        Einzige Quelle für Anzeigen (Niederschrift, öffentliches Protokoll): Die Kopie am TOP
-        (``has_decision``/``votes_*``) setzte früher auch ein Protokolleintrag „Beschluss“ ohne
-        Stimmen – als 0/0/0.
+        Einzige Quelle für Anzeigen (Niederschrift, öffentliches Protokoll): Ein Protokolleintrag „Beschluss“ ohne
+        erfasste Abstimmung zählt nicht als Ergebnis.
         """
         from django.core.exceptions import ObjectDoesNotExist
 
@@ -1777,6 +1779,10 @@ class FactionAuditLog(Mandantenbezug, models.Model):
         ("guest_download", "Dokument von Gast heruntergeladen"),
         # Export oder Anhang eines geteilten Dokuments durch eine andere Organisation (Issue #582)
         ("external_download", "Dokument von anderer Organisation heruntergeladen"),
+        # Gesamtexport der Organisation (Issue #1795)
+        ("full_export", "Gesamtexport angestoßen"),
+        ("full_export_download", "Gesamtexport heruntergeladen"),
+        ("full_export_delete", "Gesamtexport gelöscht"),
     ]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)

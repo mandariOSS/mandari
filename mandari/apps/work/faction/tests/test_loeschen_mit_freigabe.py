@@ -326,17 +326,9 @@ def test_aufgaben_bleiben_beim_loeschen_erhalten(sitzung: FactionMeeting, vorsit
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("neuer_rahmen", [False, True])
-def test_beide_rahmen_zeigen_knopf_und_dialog(
-    sitzung: FactionMeeting, vorsitz: Any, client_for: Any, neuer_rahmen: bool
-) -> None:
-    org = sitzung.organization
-    org.work_new_design = neuer_rahmen
-    org.save(update_fields=["work_new_design"])
-
+def test_seite_zeigt_knopf_und_dialog(sitzung: FactionMeeting, vorsitz: Any, client_for: Any) -> None:
     html = _detail(client_for(vorsitz.user), sitzung)
 
-    assert ('data-rahmen="neu"' in html) is neuer_rahmen
     assert _loeschen_angeboten(html)
     assert 'id="delete-meeting-modal"' in html
     assert 'id="delete-item-modal"' in html
@@ -469,13 +461,9 @@ def test_reihe_ohne_loeschrecht_kein_knopf_und_ablehnung(
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("neuer_rahmen", [False, True])
 def test_reihe_dialog_nennt_folgen_und_pausieren(
-    org: Any, reihe: FactionMeetingSchedule, vorsitz: Any, client_for: Any, neuer_rahmen: bool
+    org: Any, reihe: FactionMeetingSchedule, vorsitz: Any, client_for: Any
 ) -> None:
-    org.work_new_design = neuer_rahmen
-    org.save(update_fields=["work_new_design"])
-
     html = client_for(vorsitz.user).get(_einstellungen(org)).content.decode()
     dialog = html[html.index(f'id="delete-schedule-{reihe.id}"') :]
     dialog = dialog[: dialog.index("</dialog>")]

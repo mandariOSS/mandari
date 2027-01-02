@@ -1,16 +1,14 @@
 {% extends "session/base_session.html" %}
 {% load befehle verschluesselung %}
 {% comment %}
-Antrag bearbeiten im neuen Rahmen (Issue #944): Kopfband mit dem Antrag (Eingangsnummer, Titel, Stand als Punkt mit
-Text, Einreicher, Art, Eingang) statt Karte mit Symbolkachel, darunter das Formular in einer ruhigen Spalte: Status mit
-dem Verlauf als Zeile, zuständiges Gremium, Bearbeitungsnotizen; Fehler am Feld wie bisher. Speichern ist die eine
-Hauptaktion, Abbrechen ein Textlink. Felder, Optionen und Ziel wie session/applications/process.html (bleibt die
-bisherige Seite); Kontext wie ApplicationProcessView (GET und POST mit Fehlern).
+Antrag bearbeiten (Issue #944): Kopfband mit dem Antrag (Eingangsnummer, Titel, Stand als Punkt mit Text, Einreicher,
+Art, Eingang) statt Karte mit Symbolkachel, darunter das Formular in einer ruhigen Spalte: Status mit dem Verlauf als
+Zeile, federführendes Amt, einreichendes Gremium und Fristen (Issue #1769), zuständiges Gremium, Bearbeitungsnotizen; Fehler am Feld wie bisher. Speichern ist die eine Hauptaktion,
+Abbrechen ein Textlink. Kontext wie ApplicationProcessView (GET und POST mit Fehlern).
 {% endcomment %}
 
 {% block page_title %}Antrag bearbeiten{% endblock %}
-{% block gestaltung %}neu{% endblock %}
-{# Weg zurück zum Antrag (wie die bisherige Seite) #}
+{# Weg zurück zum Antrag #}
 {% block brotkrumen_aktuell %}<c-rahmen.brotkrume href="{% url 'session:application_detail' tenant_slug=tenant_slug application_id=object.id %}">{{ object.reference }}</c-rahmen.brotkrume><c-rahmen.brotkrume>Bearbeiten</c-rahmen.brotkrume>{% endblock %}
 
 {% block session_header %}
@@ -40,6 +38,16 @@ bisherige Seite); Kontext wie ApplicationProcessView (GET und POST mit Fehlern).
         </ol>
     </div>
 
+    <div class="grid gap-5 sm:grid-cols-2" data-testid="antrag-zustaendigkeit">
+        {% if darf_zuweisen %}
+        <c-form.select :field="form.lead_department" label="Federführendes Amt" help="Bearbeitet den Antrag und bekommt eine E-Mail" dicht />
+        <c-form.select :field="form.origin_organization" label="Einreichendes Gremium" help="Etwa der Ortsrat; danach richtet sich die Antwortfrist" dicht />
+        {% endif %}
+        <c-form.field name="response_due" id="id_response_due" type="date" label="Antwortfrist" value="{% if eingabe %}{{ eingabe.response_due }}{% else %}{{ object.response_due|date:'Y-m-d' }}{% endif %}" help="Leer: nach den Einstellungen zu Antwortfristen" dicht />
+        <c-form.field name="expected_on" id="id_expected_on" type="date" label="Antwort voraussichtlich am" value="{% if eingabe %}{{ eingabe.expected_on }}{% else %}{{ object.expected_on|date:'Y-m-d' }}{% endif %}" dicht />
+    </div>
+
+    {% if darf_zuweisen %}
     {% with feld=form.target_organization %}
     <div>
         <c-form.beschriftung feld="id_target_organization">Zuständiges Gremium</c-form.beschriftung>
@@ -51,12 +59,13 @@ bisherige Seite); Kontext wie ApplicationProcessView (GET und POST mit Fehlern).
         {% if feld.errors %}<p id="id_target_organization-error" class="mt-1 text-sm font-medium text-red-700 dark:text-red-400">{{ feld.errors.0 }}</p>{% endif %}
     </div>
     {% endwith %}
+    {% endif %}
 
     <c-form.textarea :field="form.processing_notes" label="Bearbeitungsnotizen" rows="5" placeholder="Interne Notizen zur Bearbeitung …" dicht />
 
-    <div class="flex flex-wrap items-center gap-4">
+    <div class="flex flex-wrap items-center gap-2">
         <c-ui.button type="submit" size="sm" icon="save">Speichern</c-ui.button>
-        <c-ui.textlink href="{% url 'session:application_detail' tenant_slug=tenant_slug application_id=object.id %}" class="text-sm">Abbrechen</c-ui.textlink>
+        <c-ui.button variant="secondary" size="sm" href="{% url 'session:application_detail' tenant_slug=tenant_slug application_id=object.id %}" immer="1">Abbrechen</c-ui.button>
     </div>
     {# Am Ende: als erstes Kind gäbe das versteckte Feld dem ersten Abschnitt den Abstand von space-y #}
     {% csrf_token %}

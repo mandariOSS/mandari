@@ -34,6 +34,7 @@ from django.db import connection, transaction
 from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 
+from . import entzug
 from .bereiche import AMT, GREMIUM, KOERPERSCHAFT, bereich, bereichsbaum
 
 logger = logging.getLogger(__name__)
@@ -334,11 +335,13 @@ def zuweisen(
     quelle: str = "manuell",
     vermerk: str = "",
     von: Any = None,
+    zustaendig: bool = False,
 ) -> Any:
     """
     Eine Rolle zuweisen. Mandantenweit und unbefristet heißt: Eintrag in ``SessionUser.roles`` mit Spiegel.
 
     Administrator-Rollen nur mandantenweit und unbefristet; Rolle, Konto und Geltungsbereich aus demselben Mandanten.
+    ``zustaendig`` nur bei einem Amt: Die Person zeichnet für das Amt mit und gibt Stellungnahmen ab (``rechte.aemter``).
     Rechteprüfung (nur innerhalb der eigenen Rechte) und Prüfprotokoll liegen beim Aufrufer.
     """
     from apps.session.models import SessionRoleAssignment
@@ -347,6 +350,8 @@ def zuweisen(
         raise ValueError("Die Rolle gehört nicht zu diesem Mandanten.")
     if gueltig_von and gueltig_bis and gueltig_bis < gueltig_von:
         raise ValueError("Das Ende liegt vor dem Beginn.")
+    if zustaendig and bereich_art != SessionRoleAssignment.SCOPE_DEPARTMENT:
+        raise ValueError("Zuständig ist man nur für ein Amt.")
     _bereich_pruefen(session_user, bereich_art, bereich_kennung)
     spiegel = bereich_art == SessionRoleAssignment.SCOPE_TENANT and gueltig_von is None and gueltig_bis is None
     if rolle.is_admin and not spiegel:
@@ -367,6 +372,7 @@ def zuweisen(
         source=quelle,
         note=vermerk,
         created_by=von,
+        responsible=zustaendig,
     )
     melden([zuweisung], VERGEBEN)
     if spiegel:
@@ -392,6 +398,8 @@ def aufheben(zuweisung: Any, *, von: Any = None) -> bool:
         zuweisung.refresh_from_db(fields=["revoked_at", "revoked_by"])
         return False
     zuweisung.revoked_at, zuweisung.revoked_by = jetzt, von
+    # ``update`` löst kein Signal aus: offene Seiten des Kontos prüfen ihre Rechte trotzdem sofort neu (Issue #1883)
+    entzug.konten_melden([zuweisung.user_id])
     melden([zuweisung], AUFGEHOBEN)
     if zuweisung.is_mirror:
         zuweisung.user.roles.remove(zuweisung.role)

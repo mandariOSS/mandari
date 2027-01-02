@@ -66,7 +66,7 @@ nur_lesen.
     <p>{% if schedule.is_active %}Work legt die Termine {{ schedule_horizon_days|default:"90" }} Tage im Voraus an.{% else %}Pausiert: Work legt keine neuen Termine an.{% endif %}{% if schedule.angaben.pausen %} {{ schedule.angaben.pausen|join:" " }}{% endif %}{% if schedule.angaben.geloescht %} Gelöscht: {% for g in schedule.angaben.geloescht %}{{ g.datum }}{% if g.ausnahme.reason %} ({{ g.ausnahme.reason }}){% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}.{% endif %} Gelöschte Termine legt Work nicht wieder an.</p>
 
     <details class="fs-einst-unter">
-        <summary class="wf-textlink">Pausen, gelöschte Termine und Ausfallregeln …</summary>
+        <summary class="wf-knopf wf-klein">Pausen, gelöschte Termine und Ausfallregeln …</summary>
         <h3 class="fs-feldname">Pausen und Ausnahmen</h3>
         {% if schedule.angaben.ausnahmen %}
         <ul class="fs-pausen">

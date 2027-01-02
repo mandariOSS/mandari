@@ -28,6 +28,7 @@ from django.utils.safestring import SafeString, mark_safe
 from apps.common.formatting import human_size
 from apps.session.models import SessionPaper, SessionPaperVersion, SessionPaperVersionFile
 
+from ..visibility import oeffentlichkeit, stufe
 from . import vorlagen_inhalt
 
 _TOKEN_RE = re.compile(r"\s+|[^\s]+")
@@ -268,7 +269,7 @@ def _field_changes(older: SessionPaperVersion, newer: SessionPaperVersion) -> li
             str(types.get(newer.paper_type, newer.paper_type)),
         ),
         ("Status", str(statuses.get(older.status, older.status)), str(statuses.get(newer.status, newer.status))),
-        ("Öffentlich", _yes_no(older.is_public), _yes_no(newer.is_public)),
+        ("Öffentlichkeit", oeffentlichkeit(older), oeffentlichkeit(newer)),
         ("Datum", _date(older.date), _date(newer.date)),
         ("Frist", _date(older.deadline), _date(newer.deadline)),
         ("Finanzielle Auswirkungen", _yes_no(older.has_financial_impact), _yes_no(newer.has_financial_impact)),
@@ -290,8 +291,8 @@ def _file_changes(old: SessionPaperVersionFile, new: SessionPaperVersionFile) ->
         )
     if old.name != new.name:
         changes.append(f"umbenannt (vorher „{old.name}“)")
-    if old.is_public != new.is_public:
-        changes.append("jetzt öffentlich" if new.is_public else "jetzt nichtöffentlich")
+    if stufe(old) != stufe(new):
+        changes.append(f"jetzt {oeffentlichkeit(new)}")
     return changes
 
 

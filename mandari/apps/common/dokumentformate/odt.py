@@ -515,7 +515,7 @@ def odt_schreiben(
     meta = (
         f'<?xml version="1.0" encoding="UTF-8"?><office:document-meta {NS}><office:meta>'
         f"<meta:generator>mandari</meta:generator><dc:title>{escape(titel)}</dc:title>"
-        f"<meta:creation-date>{timezone.now().strftime('%Y-%m-%dT%H:%M:%S')}</meta:creation-date>"
+        f"<meta:creation-date>{timezone.localtime().strftime('%Y-%m-%dT%H:%M:%S')}</meta:creation-date>"
         "</office:meta></office:document-meta>"
     )
     eintraege = "".join(

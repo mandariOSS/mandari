@@ -528,8 +528,6 @@ def _special_action(old_instance, new_instance) -> str | None:
                 return "proposal_rejected"
             if new_instance.proposal_status == "proposed":
                 return "proposal"
-        if not old_instance.has_decision and new_instance.has_decision:
-            return "decision"
         return None
 
     return None
@@ -558,6 +556,11 @@ def audit_post_save(sender, instance, created, **kwargs):
             return
         if instance.__class__.__name__ == "FactionAgendaItem" and instance.proposal_status == "proposed":
             log_event("proposal", instance)
+            return
+        if instance.__class__.__name__ == "FactionDecision":
+            # Stimmen und Ergebnis stehen im Eintrag: Er bleibt, auch wenn die Abstimmung später gelöscht wird
+            ausser = audit_core.DEFAULT_SKIP_FIELDS | {"agenda_item", "recorded_by"}
+            log_event("decision", instance, changes=audit_core.build_changes(sender(), instance, skip_fields=ausser))
             return
         log_event("create", instance)
         return

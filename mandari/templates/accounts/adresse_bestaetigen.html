@@ -1,0 +1,49 @@
+{% extends "accounts/base_auth.html" %}
+{% comment %}
+E-Mail-Adresse nachträglich bestätigen (Issue #1923): Stand der eigenen Adresse und der Knopf, der die Mail mit dem
+Bestätigungslink verschickt. Kontext: AdresseBestaetigenView (apps/accounts/views_adresse.py).
+{% endcomment %}
+
+{% block title %}E-Mail-Adresse bestätigen{% endblock %}
+
+{% block header_title %}{% if bestaetigt %}E-Mail-Adresse bestätigt{% else %}E-Mail-Adresse bestätigen{% endif %}{% endblock %}
+{% block header_subtitle %}<span class="wrap-break-word">{{ adresse }}</span>{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    {% if bestaetigt %}
+    <c-ui.alert variant="success">Deine E-Mail-Adresse ist bestätigt. Du kannst jetzt Passkeys hinzufügen.</c-ui.alert>
+    <c-ui.button href="{{ weiter }}" size="lg" full autofocus>Weiter</c-ui.button>
+    <p class="text-center text-sm">
+        <a href="{% url 'accounts:security_keys' %}{% if next %}?next={{ next|urlencode }}{% endif %}" class="font-medium text-primary-600 hover:underline dark:text-primary-400">Passkey hinzufügen</a>
+    </p>
+    {% else %}
+    {% if stand == "gesendet" %}
+    <c-ui.alert variant="success">Wir haben dir eine E-Mail geschickt. Öffne den Link darin, er gilt {{ stunden }} Stunden.</c-ui.alert>
+    {% elif stand == "gedrosselt" %}
+    <c-ui.alert variant="warning">Gerade wurden zu viele E-Mails angefordert. Bitte versuche es später erneut.</c-ui.alert>
+    {% elif stand == "fehlgeschlagen" %}
+    <c-ui.alert variant="error">Die E-Mail ließ sich gerade nicht verschicken. Bitte versuche es später erneut.</c-ui.alert>
+    {% else %}
+    <p class="text-gray-700 dark:text-gray-300">
+        Wir schicken dir einen Link an diese Adresse. Damit zeigst du, dass dir das Postfach gehört. Erst danach
+        kannst du Passkeys hinzufügen.
+    </p>
+    {% endif %}
+    <form method="post" class="space-y-3">
+        {% csrf_token %}
+        {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+        {% if stand == "gesendet" %}
+        <c-ui.button type="submit" variant="secondary" size="lg" full>Noch einmal senden</c-ui.button>
+        {% else %}
+        <c-ui.button type="submit" size="lg" full autofocus>Bestätigungsmail senden</c-ui.button>
+        {% endif %}
+    </form>
+    <p class="text-center text-sm">
+        <a href="{{ weiter }}" class="font-medium text-primary-600 hover:underline dark:text-primary-400">{% if stand == "gesendet" %}Weiter{% else %}Später{% endif %}</a>
+    </p>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block footer %}{% endblock %}

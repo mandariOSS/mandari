@@ -1,27 +1,26 @@
 {% extends "work/base_work.html" %}
 {% comment %}
-Meine Sitzungen im neuen Erscheinungsbild (Issue #951, Teilpaket 2; Bereich Sitzungen, Reiter „Für mich“): Kopfband mit
+Meine Sitzungen (Issue #951, Teilpaket 2; Bereich Sitzungen, Reiter „Für mich“): Kopfband mit
 einem Satz (Zahl, Zeitraum und die eigenen Gremien statt Untertitel, Hinweiskasten und Gremien-Chips), weitere Wege als
 Textlinks; die Reiter „Für mich · Alle Gremien“ trägt der Rahmen, die eigenen Reiter „Meine Gremien · Alle Sitzungen“
 mit Zählerpille entfallen – die Ansicht aller Gremien bleibt als Textlink (Parameter view). Filter wie bisher (GET
 view, q, committee, time; data-autosubmit), die Liste ist der gemeinsame Baustein von Insight (c-liste.sitzungen) mit
 Zielen im Sitzungsdetail und der Spalte „Für die Fraktion“ (Vorbereitungsstand, „Vorbereiten“ mit meetings.prepare).
-Kontext: apps/work/meetings/neu.sitzungen; die bisherige Seite bleibt work/meetings/list.html.
+Kontext: apps/work/meetings/neu.sitzungen.
 {% endcomment %}
 
 {% block page_title %}Meine Sitzungen{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
-<c-rahmen.kopfband titel="Meine Sitzungen" dicht text="{% if has_body %}{{ sitzungen_satz }}{% else %}Ihre Organisation ist noch mit keiner Kommune verknüpft.{% endif %}">
+<c-rahmen.kopfband titel="Meine Sitzungen" dicht text="{% if not has_body %}Ihre Organisation ist noch mit keiner Kommune verknüpft.{% endif %}">
     <c-slot name="aktionen">
+        {% if has_body %}<c-ui.button href="{% url 'work:profile_committees' org_slug=organization.slug %}" variant="secondary" size="sm" icon="list-checks">Gremien wählen</c-ui.button>{% endif %}
         <c-ui.button href="{% url 'work:meetings_calendar' org_slug=organization.slug %}" variant="secondary" size="sm" icon="calendar-range">Kalender</c-ui.button>
         {% if has_session_connection %}<c-ui.button href="{% url 'work:session_invitations' org_slug=organization.slug %}" variant="secondary" size="sm" icon="inbox">Ladungen der Verwaltung</c-ui.button>{% endif %}
         <c-ui.help-link topic="sitzungen" />
     </c-slot>
     {% if has_body %}
-    <p class="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-        <c-ui.textlink href="{% url 'work:profile_committees' org_slug=organization.slug %}">Gremien wählen</c-ui.textlink>
+    <p class="max-w-3xl text-sm text-gray-700 dark:text-gray-300">{{ sitzungen_satz }}
         {% if view_mode == 'my' %}<c-ui.textlink href="?view=all&time={{ time_filter }}">Alle Gremien einbeziehen</c-ui.textlink>
         {% else %}<c-ui.textlink href="?view=my&time={{ time_filter }}">Nur meine Gremien</c-ui.textlink>{% endif %}
     </p>
@@ -47,7 +46,7 @@ Kontext: apps/work/meetings/neu.sitzungen; die bisherige Seite bleibt work/meeti
         {% for committee in all_committees %}<option value="{{ committee.id }}" {% if committee_filter == committee.id|stringformat:'s' %}selected{% endif %}>{{ committee.name }}</option>{% endfor %}
     </c-form.select>
     {% endif %}
-    <noscript><c-ui.button type="submit" size="sm" variant="secondary">Anwenden</c-ui.button></noscript>
+    <noscript><c-ui.button type="submit" variant="secondary">Anwenden</c-ui.button></noscript>
 </form>
 
 {% if meetings %}

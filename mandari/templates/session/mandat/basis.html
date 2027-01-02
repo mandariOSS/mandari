@@ -1,0 +1,24 @@
+{% extends "session/base_session.html" %}
+{% load static modul_tags %}
+{% comment %}
+Rahmen für Mandatstragende (Issue #152): dieselbe Gestaltung wie der Sitzungsdienst, ohne dessen Navigation. Oben nur
+mandari, der Weg zu den öffentlichen Ratsinformationen, Dunkelmodus und Abmelden. Kontext: ``session_rahmen.raum_name`` (Verwaltung) für den Seitentitel.
+{% endcomment %}
+
+{% block meta_description %}Mein Mandat{% endblock %}
+{% block leiste %}{% endblock %}
+{% block leiste_unten %}{% endblock %}
+{% block flaeche %}{% endblock %}
+{% block kopfzeile %}
+<header class="shrink-0 print:hidden pt-[env(safe-area-inset-top)] bg-background border-b">
+    <div class="max-w-insight mx-auto flex h-12 items-center gap-2 px-4 sm:px-8">
+        <a href="{% url 'session:mandate_start' %}" class="inline-flex min-h-11 min-w-0 flex-1 items-center gap-2 font-semibold text-foreground">
+            <img src="{% static 'brand/favicon.svg' %}" alt="" class="h-6 w-6 rounded-md">
+            <span class="truncate">Mein Mandat</span>
+        </a>
+        {% if "portal"|modul_aktiv %}<c-ui.button href="{% url 'insight_core:insight:portal_home' %}" variant="ghost" size="sm" icon="landmark"><span class="sr-only sm:not-sr-only">Ratsinformationen</span></c-ui.button>{% endif %}
+        {% include "work/rahmen/_hell_dunkel.html" with immer=True %}
+        <c-ui.button href="{% url 'accounts:logout' %}" variant="ghost" size="sm" icon="log-out"><span class="sr-only sm:not-sr-only">Abmelden</span></c-ui.button>
+    </div>
+</header>
+{% endblock %}

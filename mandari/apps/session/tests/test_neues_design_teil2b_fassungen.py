@@ -1,14 +1,13 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Neues Erscheinungsbild des Sitzungsdienstes, Teil 2b: Fassungen einer Vorlage und Verlauf einer Anlage (Issue #944).
+Seiten des Sitzungsdienstes, Teil 2b: Fassungen einer Vorlage und Verlauf einer Anlage (Issues #944, #1773).
 
-Geprüft: Fassungen, Fassung, Vergleich und der Verlauf einer Anlage haben mit eingeschaltetem Schalter je eine eigene
-neue Vorlage, ohne Schalter bleiben die bisherigen. Keine Funktion entfällt und keine kommt hinzu: Jede Aktion der
-bisherigen Seiten steht mit denselben Merkmalen (Rückfrage bei Wiederherstellen und bei der Datenschutz-Löschung) auf
-der neuen und umgekehrt – für jede Standardrolle, mit von Hand gesicherter, automatischer, beschlossener,
-nichtöffentlicher, wiederhergestellter und unveränderter Fassung, mit gelöschtem, löschbarem und unlesbarem Inhalt,
-Anlagen an Vorlage, Sitzung, TOP und Antrag (auch nichtöffentlich), die Vorlage im Entwurf (Wiederherstellen möglich)
-und in der Prüfung (gesperrt). Der Vergleich zeigt Streichungen und Einfügungen ohne Kästen.
+Geprüft: Fassungen, Fassung, Vergleich und der Verlauf einer Anlage bieten je Standardrolle nur erreichbare Links und
+alle Aktionen an (Rückfrage bei Wiederherstellen und bei der Datenschutz-Löschung) – mit von Hand gesicherter,
+automatischer, beschlossener, nichtöffentlicher, wiederhergestellter und unveränderter Fassung, mit gelöschtem,
+löschbarem und unlesbarem Inhalt, Anlagen an Vorlage, Sitzung, TOP und Antrag (auch nichtöffentlich), die Vorlage im
+Entwurf (Wiederherstellen möglich) und in der Prüfung (gesperrt). Der Vergleich zeigt Streichungen und Einfügungen ohne
+Kästen.
 """
 
 from __future__ import annotations
@@ -35,19 +34,19 @@ from apps.session.models import (
     SessionUser,
 )
 from apps.session.services import file_version_service, paper_version_service
-from apps.session.tests.gleichstand import gezeigt, reiter_ausnahmen, vergleichen
-from apps.session.tests.test_neues_design import _client, _mandant, _volle_welt, _vorlagen
+from apps.session.tests.angebot import _client, angebot_je_rolle, gezeigt
+from apps.session.tests.test_neues_design import _mandant, _volle_welt, _vorlagen
 
 pytestmark = pytest.mark.django_db
 
 V = SessionPaperVersion
 
-#: Seiten dieses Teils: Name → (bisherige Vorlage, neue Vorlage)
+#: Seiten dieses Teils: Name → Vorlage
 VORLAGEN = {
-    "fassungen": ("session/papers/versions/list.html", "session/neu/fassungen.html"),
-    "fassung": ("session/papers/versions/detail.html", "session/neu/fassung.html"),
-    "vergleich": ("session/papers/versions/compare.html", "session/neu/fassungen_vergleich.html"),
-    "verlauf": ("session/files/versions.html", "session/neu/dateiversionen.html"),
+    "fassungen": "session/neu/fassungen.html",
+    "fassung": "session/neu/fassung.html",
+    "vergleich": "session/neu/fassungen_vergleich.html",
+    "verlauf": "session/neu/dateiversionen.html",
 }
 
 #: Neue Vorlagen dieses Teils (für die Prüfung der Schriftgrößen)
@@ -176,23 +175,14 @@ def _art(name: str) -> str:
 # =============================================================================
 
 
-def test_seiten_waehlen_ihre_vorlage_nach_dem_schalter() -> None:
-    tenant = _mandant("fassungen2b", neu=False)
+def test_seiten_im_rahmen() -> None:
+    tenant = _mandant("fassungen2b")
     welt = _welt_fassungen(tenant)
     client = _client(tenant, "Administrator")
     for name, adresse in welt["seiten"].items():
-        bisher, neu = VORLAGEN[_art(name)]
-        SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=False)
-        alt = client.get(adresse)
-        assert alt.status_code == 200, name
-        assert bisher in _vorlagen(alt) and "session/base_session_alt.html" in _vorlagen(alt), name
-        assert neu not in _vorlagen(alt), name
-        SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=True)
         antwort = client.get(adresse)
         assert antwort.status_code == 200, name
-        assert {neu, "session/base_session_neu.html"} <= _vorlagen(antwort), name
-        assert bisher not in _vorlagen(antwort), name
-        assert 'data-gestaltung="neu"' in antwort.content.decode(), name
+        assert {VORLAGEN[_art(name)], "session/base_session.html"} <= _vorlagen(antwort), name
 
 
 # =============================================================================
@@ -200,37 +190,32 @@ def test_seiten_waehlen_ihre_vorlage_nach_dem_schalter() -> None:
 # =============================================================================
 
 
-def test_gleichstand_der_fassungen_und_des_verlaufs_fuer_alle_rollen() -> None:
-    """
-    Jede Aktion der bisherigen Seiten (Links, Formulare mit Feldern und Optionen, Rückfragen) steht mit denselben
-    Merkmalen auf den neuen und umgekehrt – für alle sechs Standardrollen, die Vorlage im Entwurf. Einzige Ausnahme:
-    die vier Seiten der bisherigen Seitenleiste, die im neuen Rahmen Reiter über ihrer Liste sind (Rahmen, nicht Seite).
-    """
-    tenant = _mandant("gleich2b", neu=False)
+def test_fassungen_und_verlauf_bieten_je_rolle_nur_erreichbares() -> None:
+    """Links und Aktionen für alle sechs Standardrollen, die Vorlage im Entwurf."""
+    tenant = _mandant("gleich2b")
     welt = _welt_fassungen(tenant)
-    fehlt, gesehen = vergleichen(tenant, welt["seiten"], ausnahmen=reiter_ausnahmen(tenant))
+    fehlt, gesehen = angebot_je_rolle(tenant, welt["seiten"])
     assert not fehlt, "\n".join(fehlt)
-    # Der Bestand zeigt wirklich, was er prüfen soll (sonst wäre der Vergleich leer)
+    # Der Bestand zeigt wirklich, was er prüfen soll
     assert welt["erwartet"] <= gezeigt(gesehen), sorted(welt["erwartet"] - gezeigt(gesehen))
 
 
-def test_gleichstand_der_fassung_in_der_pruefung() -> None:
-    """In der Prüfung lässt sich keine Fassung wiederherstellen; beide Seiten nennen den Grund statt des Knopfs."""
-    tenant = _mandant("pruefung2b", neu=False)
+def test_fassung_in_der_pruefung() -> None:
+    """In der Prüfung lässt sich keine Fassung wiederherstellen; die Seite nennt den Grund statt des Knopfs."""
+    tenant = _mandant("pruefung2b")
     welt = _welt_fassungen(tenant)
     SessionPaper.objects.filter(pk=welt["vorlage_obj"].pk).update(status="review")
     seiten = {name: adresse for name, adresse in welt["seiten"].items() if _art(name) in ("fassungen", "fassung")}
-    fehlt, gesehen = vergleichen(tenant, seiten, ausnahmen=reiter_ausnahmen(tenant))
+    fehlt, gesehen = angebot_je_rolle(tenant, seiten)
     assert not fehlt, "\n".join(fehlt)
     assert not any(adresse.endswith("/restore/") for _, adresse, _ in gesehen)
-    SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=True)
     html = _client(tenant, "Sachbearbeiter").get(welt["seiten"]["fassung-1"]).content.decode()
     assert 'data-testid="wiederherstellen-gesperrt"' in html and "nur im Entwurf" in html
 
 
-def test_gleichstand_ohne_fassungen_und_ohne_fruehere_inhalte() -> None:
+def test_ohne_fassungen_und_ohne_fruehere_inhalte() -> None:
     """Leerzustände: Vorlage ohne Fassung (nur „Fassung sichern“) und Anlage ohne frühere Fassung."""
-    tenant = _mandant("leer2b", neu=False)
+    tenant = _mandant("leer2b")
     welt = _volle_welt(tenant)
     seiten = {
         "fassungen": reverse(
@@ -240,9 +225,8 @@ def test_gleichstand_ohne_fassungen_und_ohne_fruehere_inhalte() -> None:
             "session:file_versions", kwargs={"tenant_slug": tenant.slug, "file_id": welt["anlagen"]["bericht.txt"].pk}
         ),
     }
-    fehlt, _ = vergleichen(tenant, seiten, ausnahmen=reiter_ausnahmen(tenant))
+    fehlt, _ = angebot_je_rolle(tenant, seiten)
     assert not fehlt, "\n".join(fehlt)
-    SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=True)
     client = _client(tenant, "Administrator")
     assert "Noch keine Fassung gesichert" in client.get(seiten["fassungen"]).content.decode()
     assert "Keine früheren Fassungen gespeichert" in client.get(seiten["verlauf"]).content.decode()
@@ -255,7 +239,7 @@ def test_gleichstand_ohne_fassungen_und_ohne_fruehere_inhalte() -> None:
 
 def test_nichtoeffentliches_bleibt_verborgen() -> None:
     """Ohne NÖ-Recht fehlen die nichtöffentliche Fassung, ihre Seite und der nichtöffentliche Vermerk auch im neuen Bild."""
-    tenant = _mandant("noe2b", neu=True)
+    tenant = _mandant("noe2b")
     welt = _welt_fassungen(tenant)
     lesen = _client(tenant, "Lesezugriff")
     liste = lesen.get(welt["seiten"]["fassungen"]).content.decode()
@@ -275,7 +259,7 @@ def test_nichtoeffentliches_bleibt_verborgen() -> None:
 
 
 def test_vergleich_zeigt_streichungen_und_einfuegungen_ohne_kaesten() -> None:
-    tenant = _mandant("diff2b", neu=True)
+    tenant = _mandant("diff2b")
     welt = _welt_fassungen(tenant)
     client = _client(tenant, "Administrator")
     html = client.get(welt["seiten"]["vergleich-1-2"]).content.decode()
@@ -292,7 +276,7 @@ def test_vergleich_zeigt_streichungen_und_einfuegungen_ohne_kaesten() -> None:
 
 def test_zustaende_der_inhalte_in_fassung_und_verlauf() -> None:
     """Gelöschter, löschbarer und unlesbarer Inhalt stehen als Satz bzw. aufklappbares Formular in der Zeile."""
-    tenant = _mandant("inhalt2b", neu=True)
+    tenant = _mandant("inhalt2b")
     welt = _welt_fassungen(tenant)
     client = _client(tenant, "Administrator")
     fassung1 = client.get(welt["seiten"]["fassung-1"]).content.decode()
@@ -310,15 +294,15 @@ def test_zustaende_der_inhalte_in_fassung_und_verlauf() -> None:
 
 def test_keine_gefuellten_knoepfe_ausserhalb_des_kopfbands() -> None:
     """Höchstens die eine Hauptaktion im Kopfband trägt die Füllfarbe, nie ein Abschnitt darunter."""
-    tenant = _mandant("knoepfe2b", neu=True)
+    tenant = _mandant("knoepfe2b")
     welt = _welt_fassungen(tenant)
     client = _client(tenant, "Administrator")
     for name, adresse in welt["seiten"].items():
         html = client.get(adresse).content.decode()
         inhalt = html[html.index('class="work-page-content"') : html.index("</main>")]
-        kopf = html[html.index('data-gestaltung="neu"') : html.index('class="work-page-content"')]
-        assert "bg-primary-600 hover:bg-primary-700" not in inhalt, f"{name}: gefüllter Knopf im Inhalt"
-        assert kopf.count("bg-primary-600 hover:bg-primary-700") <= 1, f"{name}: mehr als eine Hauptaktion"
+        kopf = html[html.index('<main id="inhalt"') : html.index('class="work-page-content"')]
+        assert "bg-primary text-primary-foreground" not in inhalt, f"{name}: gefüllter Knopf im Inhalt"
+        assert kopf.count("bg-primary text-primary-foreground") <= 1, f"{name}: mehr als eine Hauptaktion"
         for farbe in ("green", "blue", "indigo", "amber", "teal", "red", "purple"):
             assert f"bg-{farbe}-600 hover:bg-{farbe}-700" not in inhalt, f"{name}: Knopf in {farbe}"
 

@@ -66,13 +66,9 @@ def _datum(meeting: FactionMeeting) -> str:
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("neuer_rahmen", [False, True], ids=["alter-rahmen", "neuer-rahmen"])
 def test_htmx_loeschen_leitet_per_hx_redirect_auf_die_liste(
-    org: Any, vorsitz: Any, sitzung: FactionMeeting, client_for: Any, neuer_rahmen: bool
+    org: Any, vorsitz: Any, sitzung: FactionMeeting, client_for: Any
 ) -> None:
-    org.work_new_design = neuer_rahmen
-    org.save(update_fields=["work_new_design"])
-
     response = _aktion(client_for(vorsitz.user), sitzung, htmx=True, action="delete", confirmation=_datum(sitzung))
 
     assert response.status_code == 200

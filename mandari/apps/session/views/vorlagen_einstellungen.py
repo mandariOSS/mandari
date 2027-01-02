@@ -34,7 +34,7 @@ from ..models import (
     SessionTenant,
 )
 from ..permissions import SessionViewMixin
-from ..services import hausvorlage_service, vorlage_ausgabe, vorlagenart_service
+from ..services import dokumentvorlagen, hausvorlage_service, vorlage_ausgabe, vorlagenart_service
 
 #: Stationen der Standard-Beratungsfolge im Formular
 STATIONEN_IM_FORMULAR = 6
@@ -186,14 +186,20 @@ class PaperKindEditView(_Basis, TemplateView):
 
 
 class HouseTemplateListView(_Basis, TemplateView):
-    """Hausvorlagen des Mandanten; ohne eigene die eingebaute Standard-Hausvorlage."""
+    """Hausvorlagen des Mandanten (ohne eigene die eingebaute) und die Word-Vorlagen je Dokumentart."""
 
     template_name = "session/neu/einstellungen/hausvorlagen.html"
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         context: dict[str, Any] = cast(Any, super()).get_context_data(**kwargs)
         hausvorlagen = list(SessionHouseTemplate.objects.filter(tenant=self.session_tenant))
-        context.update({"hausvorlagen": hausvorlagen, "eingebaut": not any(h.is_default for h in hausvorlagen)})
+        context.update(
+            {
+                "hausvorlagen": hausvorlagen,
+                "eingebaut": not any(h.is_default for h in hausvorlagen),
+                "dokumente": dokumentvorlagen.uebersicht(self.mandant),
+            }
+        )
         return context
 
 

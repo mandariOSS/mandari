@@ -28,7 +28,7 @@ skript = _skript()
 @pytest.mark.parametrize(
     ("tag", "attribute", "erwartet"),
     [
-        ("button", ' type="button" class="px-3 py-1.5 rounded-md bg-primary-600 text-white"', "knopf"),
+        ("button", ' type="button" class="px-3 py-1.5 rounded-md bg-primary text-primary-foreground"', "knopf"),
         ("a", ' href="/x/" class="inline-flex px-3 h-8 rounded-md border border-gray-300"', "knopf"),
         ("div", ' class="rounded-lg border border-gray-200 bg-white p-4"', "flaeche"),
         ("p", ' class="rounded-md border bg-amber-50 px-3 py-2 text-sm"', "hinweis"),
@@ -37,7 +37,7 @@ skript = _skript()
         # Keine Funde: Textlink, Kontrollkästchen, Fläche ohne Rahmen, Klassen mit Template-Ausdruck
         ("a", ' href="/x/" class="text-sm underline underline-offset-4"', None),
         ("input", ' type="checkbox" class="h-4 w-4 rounded border-gray-300"', None),
-        ("div", ' class="rounded-md bg-band-grau px-5 py-4"', None),
+        ("div", ' class="rounded-md bg-muted px-5 py-4"', None),
         ("button", ' class="{{ klasse }} px-3 rounded-md border"', None),
     ],
 )

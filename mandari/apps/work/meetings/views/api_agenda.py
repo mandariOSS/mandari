@@ -6,7 +6,7 @@ Org-Grenze, lesen über ``selectors`` und senden jede Änderung als Befehl
 (``apps/work/befehle/vorbereitung.py``, Issue #1590).
 """
 
-from django.http import JsonResponse
+from django.http import Http404, JsonResponse
 from django.urls import reverse
 from django.views import View
 
@@ -33,7 +33,7 @@ class AgendaPositionAPIView(WorkViewMixin, View):
 
     POST unterstützt partielle, idempotente Saves (Debounce-Auto-Save):
     nur die übergebenen Felder position / position_text / is_final / reasoning /
-    outcome werden geändert (Befehl ``work.agenda_item_position.save``).
+    outcome / speaker werden geändert (Befehl ``work.agenda_item_position.save``).
 
     GET liefert die eigene Position plus die Positionen derselben
     Organisation aus anderen Gremien/Sitzungen zur selben Vorlage
@@ -73,6 +73,44 @@ class AgendaPositionAPIView(WorkViewMixin, View):
         position = selectors.get_position(self.organization, agenda_item)
         return JsonResponse(
             {"success": True, **serialize_position(position), "set_by": self.membership.user.get_display_name()}
+        )
+
+
+class AgendaPositionEntscheidungView(WorkViewMixin, View):
+    """
+    API: Entscheidungen zu den Abläufen einer Vorlage (Issue #1839), nur POST. ``uebernehmen`` und ``verwerfen``: die
+    vorgeschlagene Position aus der letzten Beratung; ``kenntnis``: der Hinweis auf ein abweichendes Ergebnis. Die Antwort
+    nennt Position und eigenen Redebeitrag, denn „Übernehmen“ bringt auch die Redenotizen mit.
+    """
+
+    permission_required = "meetings.prepare"
+    http_method_names = ["post"]
+    BEFEHLE = {
+        "uebernehmen": befehle.POSITION_UEBERNEHMEN,
+        "verwerfen": befehle.POSITION_VERWERFEN,
+        "kenntnis": befehle.ERGEBNIS_BESTAETIGEN,
+    }
+
+    def post(self, request, *args, **kwargs):
+        if not self.membership:
+            return unauthorized()
+        aktion = self.kwargs["aktion"]
+        if aktion not in self.BEFEHLE:
+            raise Http404
+        agenda_item = selectors.get_org_agenda_item_or_404(self.organization, self.kwargs["item_id"])
+        ergebnis = ausfuehren(request, self.BEFEHLE[aktion], befehle.inhalt_top(agenda_item.id))
+        if not ergebnis.ok:
+            return befehl_fehler(ergebnis)
+        position = selectors.get_position(self.organization, agenda_item)
+        gesetzt_von = position.set_by.user.get_display_name() if position and position.set_by else None
+        eigener = selectors.get_own_speech(self.membership, agenda_item)
+        return JsonResponse(
+            {
+                "success": True,
+                **serialize_position(position),
+                "set_by": gesetzt_von,
+                "speech": serialize_speech_note(eigener, self.membership),
+            }
         )
 
 
@@ -192,7 +230,7 @@ class SpeechDocumentAPIView(WorkViewMixin, View):
 class AgendaVerlaufAPIView(WorkViewMixin, View):
     """
     API: Weg der Vorlage eines TOPs für den Reiter „Beratungsverlauf“ (Issue #1855): Stand-Satz, Einbringung,
-    Stationen mit Ergebnis und Position der Organisation. Nur lesen; geladen erst beim Öffnen des Reiters.
+    Stationen mit Ergebnis und Position der Organisation, dazwischen die Fraktionssitzungen (Issue #1826). Nur lesen; geladen erst beim Öffnen des Reiters.
     """
 
     permission_required = "meetings.prepare"
@@ -205,7 +243,7 @@ class AgendaVerlaufAPIView(WorkViewMixin, View):
             return unauthorized()
         meeting = selectors.get_meeting_or_404(bodies, self.kwargs["meeting_id"])
         agenda_item = selectors.get_agenda_item_or_404(self.kwargs["item_id"], meeting)
-        return JsonResponse(verlauf.weg_der_vorlage(self.organization, agenda_item))
+        return JsonResponse(verlauf.weg_der_vorlage(self.organization, agenda_item, self.membership))
 
 
 class SpeechLinkableDocumentsAPIView(WorkViewMixin, View):

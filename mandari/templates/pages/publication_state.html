@@ -8,7 +8,7 @@ abgeschaltet (503) oder dauerhaft zurückgenommen (410). Zeigt bewusst keinen In
 <div class="max-w-2xl mx-auto px-4 py-16 text-center" data-testid="veroeffentlichung-{{ publication_state.mode }}">
     {% if publication_state.paused %}
     <i data-lucide="circle-pause" class="mx-auto h-10 w-10 text-gray-400"></i>
-    <h1 class="mt-4 text-2xl font-bold text-gray-900 dark:text-white">Vorübergehend nicht verfügbar</h1>
+    <h1 class="mt-4 text-2xl font-semibold tracking-tight text-foreground">Vorübergehend nicht verfügbar</h1>
     <p class="mt-3 text-gray-600 dark:text-gray-300">
         Die Kommune hat die Veröffentlichung ihrer Ratsinformationen im Bürgerportal
         {% if publication_state.since %}am {{ publication_state.since|date:"d.m.Y" }}{% endif %}
@@ -16,7 +16,7 @@ abgeschaltet (503) oder dauerhaft zurückgenommen (410). Zeigt bewusst keinen In
     </p>
     {% else %}
     <i data-lucide="eye-off" class="mx-auto h-10 w-10 text-gray-400"></i>
-    <h1 class="mt-4 text-2xl font-bold text-gray-900 dark:text-white">Nicht mehr verfügbar</h1>
+    <h1 class="mt-4 text-2xl font-semibold tracking-tight text-foreground">Nicht mehr verfügbar</h1>
     <p class="mt-3 text-gray-600 dark:text-gray-300">
         Die Kommune hat ihre Ratsinformationen {% if publication_state.since %}am {{ publication_state.since|date:"d.m.Y" }}{% endif %}
         aus dem Bürgerportal zurückgenommen. Die Einträge erscheinen nicht mehr in Listen, Suche und Schnittstellen.

@@ -57,14 +57,20 @@ from apps.common.crypto_registry import (
     fields_of_kind,
 )
 from apps.common.encryption import (
+    FERNET_PREFIX,
+    TWO_FACTOR_PREFIX,
     DecryptionError,
     aes_open,
     aes_seal,
     decode_master_key,
     generate_key,
     previous_master_key_materials,
+    two_factor_aes256,
     two_factor_fernet,
+    two_factor_key,
     two_factor_material_variants,
+    two_factor_open,
+    two_factor_seal,
 )
 from apps.common.feldverschluesselung import (
     ART_VON_MODELL,
@@ -80,8 +86,6 @@ from apps.common.feldverschluesselung import (
 logger = logging.getLogger(__name__)
 
 BATCH_SIZE = 500
-#: So beginnt jedes Fernet-Token (Version 0x80, Zeitstempel); alles andere ist Altbestand im Klartext
-FERNET_PREFIX = b"gAAAAA"
 #: Höchstzahl gemeldeter Kennungen unlesbarer Datensätze je Feld
 MAX_REPORTED_IDS = 5
 
@@ -288,6 +292,10 @@ class KeyRotation:
             if key != self.master and key not in previous:
                 previous.append(key)
         self.previous_masters: tuple[bytes, ...] = tuple(previous)
+        #: Geheimnisse des zweiten Faktors: Format mit AES-256-GCM (aktueller und vorherige Schlüssel) und Fernet
+        self.two_factor_key = two_factor_key(self.master)
+        self.previous_two_factor_keys: tuple[bytes, ...] = tuple(two_factor_key(key) for key in previous)
+        self.two_factor_aes256 = two_factor_aes256()
         self.fernet = two_factor_fernet(material)
         self.previous_fernets: tuple[Fernet, ...] = tuple(
             two_factor_fernet(variant) for item in materials for variant in two_factor_material_variants(item)
@@ -306,13 +314,26 @@ class KeyRotation:
         return Status.UNREADABLE, None
 
     def _open_two_factor(self, data: bytes) -> tuple[Status, bytes | None]:
-        for status, fernet in ((Status.CURRENT, self.fernet), *((Status.PREVIOUS, f) for f in self.previous_fernets)):
+        """
+        Beide Formate. Ein Wert mit AES-256-GCM und dem aktuellen Schlüssel ist immer „aktuell“. Fernet mit dem
+        aktuellen Schlüssel ist es nur ohne ``TWO_FACTOR_AES256``; mit dem Schalter zählt Fernet als alter Stand,
+        und der Wechsel schreibt solche Werte auf AES-256-GCM um.
+        """
+        if data.startswith(TWO_FACTOR_PREFIX):
+            klartext = two_factor_open((self.two_factor_key,), data)
+            if klartext is not None:
+                return Status.CURRENT, klartext
+            klartext = two_factor_open(self.previous_two_factor_keys, data)
+            return (Status.PREVIOUS, klartext) if klartext is not None else (Status.UNREADABLE, None)
+        aktuell = Status.PREVIOUS if self.two_factor_aes256 else Status.CURRENT
+        for status, fernet in ((aktuell, self.fernet), *((Status.PREVIOUS, f) for f in self.previous_fernets)):
             try:
                 return status, fernet.decrypt(data)
             except InvalidToken:
                 continue
         if not data.startswith(FERNET_PREFIX):
-            # Altbestand aus der Zeit vor der Verschlüsselung; die Anwendung liest ihn als Text
+            # Weder Fernet noch AES-256-GCM: Altbestand aus der Zeit vor der Verschlüsselung; die Anwendung liest ihn
+            # als Text
             try:
                 data.decode("utf-8")
             except UnicodeDecodeError:
@@ -348,8 +369,11 @@ class KeyRotation:
             return self._open_master(data)
         return Status.UNASSIGNED, None
 
-    def _seal(self, kind: KeyKind, plaintext: bytes) -> bytes:
+    def _seal(self, kind: KeyKind, plaintext: bytes, vorher: bytes = b"") -> bytes:
+        """``vorher``: der bisherige Geheimtext. Was schon mit AES-256-GCM stand, fällt nicht auf Fernet zurück."""
         if kind is KeyKind.TWO_FACTOR:
+            if self.two_factor_aes256 or vorher.startswith(TWO_FACTOR_PREFIX):
+                return two_factor_seal(self.two_factor_key, plaintext)
             return self.fernet.encrypt(plaintext)
         return aes_seal(self.master, plaintext)
 
@@ -523,7 +547,8 @@ class KeyRotation:
                                 raise RotationError(f"{entry.label}: Wert nicht lesbar (Datensatz {pk}).")
                             skipped += 1
                         elif status in (Status.PREVIOUS, Status.PLAINTEXT) and plaintext is not None:
-                            rewritten += _store(model, pk, entry.field, data, self._seal(entry.kind, plaintext))
+                            neu = self._seal(entry.kind, plaintext, data)
+                            rewritten += _store(model, pk, entry.field, data, neu)
                             touched.add(model)
         return rewritten, skipped
 

@@ -33,7 +33,6 @@ from ..models import (
     SessionPerson,
 )
 from ..permissions import SessionViewMixin
-from ..rahmen import neues_design
 
 logger = logging.getLogger(__name__)
 
@@ -56,12 +55,8 @@ def _get_person(view, raw_id):
 class DeviceListView(SessionViewMixin, TemplateView):
     """Übersicht: Gerätebestand und Zuschüsse."""
 
-    template_name = "session/devices/index.html"
+    template_name = "session/neu/endgeraete.html"
     permission_required = "manage_devices"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
-        return ["session/neu/endgeraete.html"] if neues_design(self.session_tenant) else [self.template_name]
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -284,7 +279,7 @@ class DeviceGrantCsvExportView(SessionViewMixin, View):
             return redirect("session:devices", tenant_slug=tenant_slug)
 
         # Bankdaten wie überall nur mit dem Recht für Sitzungsgelder (Kämmerei), nicht mit der Geräteverwaltung
-        with_bank = self.has_permission("manage_allowances")
+        with_bank = self.has_permission("person.bankdaten_sehen")
         buffer = io.StringIO()
         writer = csv_safety.writer(buffer, delimiter=";", lineterminator="\r\n")
         header = ["Name", "Betrag", "Status", "Vermerk"]

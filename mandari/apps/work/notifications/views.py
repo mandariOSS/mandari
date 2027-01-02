@@ -6,7 +6,8 @@ Gelesen markieren geht über die Befehle ``work.notification.mark_seen`` und ``.
 (``apps.work.befehle.persoenlich``); die übrigen Views lesen nur.
 """
 
-from datetime import datetime
+from collections.abc import Iterable
+from datetime import datetime, timedelta
 
 from django.http import JsonResponse
 from django.shortcuts import redirect
@@ -18,25 +19,43 @@ from apps.common.mixins import WorkViewMixin
 from apps.common.params import int_param
 from apps.work.befehle import ausfuehren
 from apps.work.befehle.persoenlich import ALLE_GELESEN, GELESEN
-from apps.work.rahmen import NeueVorlageMixin
 
-from .models import NotificationType
+from .models import Notification, NotificationType
 from .services import NotificationHub
 
 
-class NotificationCenterView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+def zeitgruppen(notifications: Iterable[Notification], jetzt: datetime | None = None) -> list[dict[str, object]]:
+    """
+    Benachrichtigungen, neueste zuerst, in höchstens vier Gruppen: Heute, Gestern, Diese Woche (ab Montag), Älter.
+
+    Leere Gruppen fehlen. Montags gibt es „Diese Woche“ nicht, dienstags fällt sie mit „Gestern“ zusammen.
+    """
+    heute = timezone.localdate(jetzt)
+    montag = heute - timedelta(days=heute.weekday())
+    gruppen: list[tuple[str, list[Notification]]] = [("Heute", []), ("Gestern", []), ("Diese Woche", []), ("Älter", [])]
+    for notification in notifications:
+        tag = timezone.localdate(notification.created_at)
+        if tag >= heute:
+            stelle = 0
+        elif tag == heute - timedelta(days=1):
+            stelle = 1
+        else:
+            stelle = 2 if tag >= montag else 3
+        gruppen[stelle][1].append(notification)
+    return [{"titel": titel, "eintraege": eintraege} for titel, eintraege in gruppen if eintraege]
+
+
+class NotificationCenterView(WorkViewMixin, TemplateView):
     """Full notification center page."""
 
     # Nur eigene Benachrichtigungen (recipient=self.membership) – auch Gäste pollen die Glocke
     guest_allowed = True
 
-    template_name = "work/notifications/center.html"
-    neue_vorlage = "work/notifications/neu/liste.html"
+    template_name = "work/notifications/neu/liste.html"
     permission_required = None  # All members can view their notifications
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "notifications"
 
         # Get notifications with pagination
         page = int_param(self.request.GET.get("page"), 1, minimum=1)
@@ -50,6 +69,7 @@ class NotificationCenterView(NeueVorlageMixin, WorkViewMixin, TemplateView):
         notifications = liste.select_related("actor__user")[offset : offset + per_page]
 
         context["notifications"] = notifications
+        context["gruppen"] = zeitgruppen(notifications)
         context["total_count"] = total
         context["unread_count"] = NotificationHub.get_unread_count(self.membership)
         context["page"] = page
@@ -163,8 +183,8 @@ class NotificationLatestView(WorkViewMixin, View):
         since = request.GET.get("since")
         limit = int_param(request.GET.get("limit"), 5, minimum=1, maximum=20)
 
-        # Ankündigungen stehen im Hinweisband auf Start und in der Glocke, nicht zusätzlich als Einblendung bei
-        # jedem Seitenaufruf (Issue #857); im Zähler bleiben sie
+        # Ankündigungen zeigt Start einmal als eigene Meldung mit ihren Links (partials/toasts.html) und die
+        # Glocke, nicht zusätzlich diese Abfrage (Issue #857); im Zähler bleiben sie
         notifications = (
             NotificationHub.for_recipient(self.membership)
             .filter(is_read=False)

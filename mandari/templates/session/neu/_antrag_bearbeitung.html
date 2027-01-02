@@ -1,0 +1,178 @@
+{% load befehle %}
+{% comment %}
+Bearbeitung eines Antrags (Issue #1769): wer federführend ist, wo der Vorgang liegt, Antwortfrist, Termin und
+Zwischenstand als Begriff und Wert, darunter die Antwort, die Stellungnahmen der Ämter und die nächsten Schritte. Jeder
+Schritt klappt sein Formular auf, immer nur eines. Internes (Frage, Stellungnahme) trägt „intern“; was die Einreichenden
+sehen dürfen, sagt das Feld. Kontext: application, bearbeitung (ApplicationDetailView._bearbeitung); nach einer Ablehnung
+zusätzlich eingabe, offen, meldung, gewaehlte_aemter (ApplicationWorkflowView).
+{% endcomment %}
+{% with b=bearbeitung %}
+<c-rahmen.abschnitt titel="Bearbeitung" titel_id="bearbeitung-titel" x-data="{ schritt: '{{ offen|default:''|escapejs }}' }" ::data-echtzeit-halt="schritt !== ''" data-testid="antrag-bearbeitung">
+    {% if "antrag.eingang_bearbeiten" in permission_checker.permissions and "antrag.zuweisen" in permission_checker.permissions and application.is_open %}
+    <c-slot name="link"><c-ui.textlink href="{% url 'session:application_process' tenant_slug=tenant_slug application_id=application.id %}#id_lead_department">{% if application.lead_department %}Zuständigkeit und Frist ändern{% else %}Federführendes Amt festlegen{% endif %}</c-ui.textlink></c-slot>
+    {% endif %}
+    <c-ui.angaben class="mt-3" data-testid="bearbeitung-angaben">
+        <dt>Federführung</dt>
+        <dd>{% if application.lead_department %}{{ application.lead_department.name }}{% if application.lead_department.parent %} ({{ application.lead_department.parent.name }}){% endif %}{% if application.lead_assigned_at %}<span class="text-muted-foreground"> seit {{ application.lead_assigned_at|date:"d.m.Y" }}</span>{% endif %}{% else %}Noch nicht festgelegt{% endif %}</dd>
+        {% if b.liegt_bei %}<dt>Liegt bei</dt><dd data-testid="liegt-bei">{% for amt in b.liegt_bei %}{{ amt.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</dd>{% endif %}
+        {% if application.origin_organization %}<dt>Einreichendes Gremium</dt><dd>{{ application.origin_organization.name }}</dd>{% endif %}
+        {% if application.response_due %}
+        <dt>Antwortfrist</dt>
+        <dd data-testid="antwortfrist">{% if application.response_overdue %}<span class="font-medium text-red-700 dark:text-red-400">{{ application.response_due|date:"d.m.Y" }}, verstrichen</span>{% else %}{{ application.response_due|date:"d.m.Y" }}{% endif %}{% if application.response_period %}<span class="text-muted-foreground"> · {{ application.response_period.frist_text }}{% if application.response_period.source %} nach {{ application.response_period.source }}{% endif %}</span>{% endif %}</dd>
+        {% endif %}
+        {% if application.is_open and application.expected_on %}<dt>Voraussichtlich</dt><dd data-testid="voraussichtlich">{{ application.expected_on|date:"d.m.Y" }}</dd>{% endif %}
+        {% if application.completed_on %}<dt>Abgeschlossen</dt><dd>{{ application.completed_on|date:"d.m.Y" }}</dd>{% endif %}
+        {% if b.zwischenstand %}
+        <dt>Zwischenstand</dt>
+        <dd data-testid="zwischenstand">
+            {% if b.zwischenstand.message %}<span class="whitespace-pre-wrap">{{ b.zwischenstand.message }}</span>{% endif %}
+            {% if b.zwischenstand.waiting_reason %}<span class="block">Wartet auf: {{ b.zwischenstand.get_waiting_reason_display }}</span>{% endif %}
+            <span class="block text-[0.8125rem] text-muted-foreground">{{ b.zwischenstand.created_at|date:"d.m.Y" }}{% if b.zwischenstand.department %}, {{ b.zwischenstand.department.name }}{% endif %}</span>
+        </dd>
+        {% endif %}
+    </c-ui.angaben>
+    {% if b.zwischenstand and b.steuert %}
+    <form method="post" action="{% url 'session:application_workflow' tenant_slug=tenant_slug application_id=application.id action='retract' %}" data-confirm="Diesen Zwischenstand zurücknehmen?" class="mt-1">
+        {% csrf_token %}
+        {% idempotenzschluessel %}
+        <input type="hidden" name="progress" value="{{ b.zwischenstand.id }}">
+        <c-ui.text-button dicht type="submit" variant="muted">Zwischenstand zurücknehmen</c-ui.text-button>
+    </form>
+    {% endif %}
+    {% if b.fruehere %}
+    <details class="mt-2">
+        <summary class="cursor-pointer text-sm text-muted-foreground">Frühere Zwischenstände ({{ b.fruehere|length }})</summary>
+        <c-rahmen.liste class="mt-1">
+            {% for eintrag in b.fruehere %}
+            <li class="py-2 text-sm">
+                <p class="whitespace-pre-wrap wrap-break-word">{{ eintrag.message }}{% if eintrag.waiting_reason %}{% if eintrag.message %} · {% endif %}Wartet auf: {{ eintrag.get_waiting_reason_display }}{% endif %}</p>
+                <p class="text-[0.8125rem] text-muted-foreground">{{ eintrag.created_at|date:"d.m.Y" }}{% if eintrag.ended_at %} bis {{ eintrag.ended_at|date:"d.m.Y" }}{% endif %}{% if eintrag.department %}, {{ eintrag.department.name }}{% endif %}</p>
+            </li>
+            {% endfor %}
+        </c-rahmen.liste>
+    </details>
+    {% endif %}
+
+    {% if application.answer_text or application.answer_file %}
+    <h3 class="mt-5 text-sm font-semibold text-foreground">Antwort</h3>
+    <div class="mt-1 max-w-3xl text-[0.9375rem] leading-relaxed" data-testid="antwort">
+        {% if application.answer_text %}<p class="whitespace-pre-wrap wrap-break-word">{{ application.answer_text }}</p>{% endif %}
+        {% if application.answer_file %}<p class="mt-1 text-sm"><c-ui.textlink href="{% url 'session:file_download' tenant_slug=tenant_slug file_id=application.answer_file.id %}" class="wrap-break-word">{{ application.answer_file.name }}</c-ui.textlink> <span class="text-muted-foreground">{{ application.answer_file.size_human }}</span></p>{% endif %}
+    </div>
+    {% endif %}
+
+    {% if b.stationen %}
+    <h3 class="mt-5 text-sm font-semibold text-foreground">Stellungnahmen der Ämter</h3>
+    <c-rahmen.liste geordnet class="mt-1" data-testid="stationen">
+        {% for station in b.stationen %}
+        {% with name=station.schritt %}
+        <li class="py-3">
+            <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+                <div class="min-w-0">
+                    <p class="text-sm font-medium text-foreground wrap-break-word">{{ station.department.name }}</p>
+                    <p class="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[0.8125rem] text-muted-foreground">
+                        {% if station.status == "given" %}{% include "session/neu/_status.html" with wert="approved" text=station.get_status_display %}<span>{{ station.completed_at|date:"d.m.Y" }}</span>
+                        {% elif station.status == "cancelled" %}{% include "session/neu/_status.html" with wert="" text=station.get_status_display %}
+                        {% elif station.is_waiting %}{% include "session/neu/_status.html" with wert="" text="Wartet auf die Stellungnahmen davor" %}
+                        {% else %}{% include "session/neu/_status.html" with wert="pending" text=station.get_status_display %}<span>{{ station.started_at|date:"d.m.Y" }}</span>{% endif %}
+                        {% if station.status == "requested" and station.due_on %}<span{% if station.overdue %} class="font-medium text-red-700 dark:text-red-400"{% endif %}>bis {{ station.due_on|date:"d.m.Y" }}{% if station.overdue %}, überfällig{% endif %}</span>{% endif %}
+                        {% if station.vertritt %}<span class="break-all">In Vertretung für {{ station.vertritt.user.email }}</span>{% endif %}
+                    </p>
+                </div>
+                {% if station.kann_abgeben %}
+                <div class="flex items-center gap-1">
+                    <c-ui.button variant="secondary" size="sm" @click="schritt = '{{ name }}'" ::aria-expanded="schritt === '{{ name }}'" aria-controls="{{ name }}">Stellung nehmen</c-ui.button>
+                    {% if b.steuert %}
+                    <form method="post" action="{% url 'session:application_workflow' tenant_slug=tenant_slug application_id=application.id action='cancel' %}" data-confirm="Anforderung an {{ station.department.name }} zurückziehen?" class="text-muted-foreground">
+                        {% csrf_token %}
+                        {% idempotenzschluessel %}
+                        <input type="hidden" name="station" value="{{ station.id }}">
+                        <c-ui.symbolknopf type="submit" icon="x" titel="Zurückziehen" label="Anforderung an {{ station.department.name }} zurückziehen" ton="gefahr" />
+                    </form>
+                    {% endif %}
+                </div>
+                {% endif %}
+            </div>
+            {% if station.question or station.opinion or station.result %}
+            <c-ui.angaben class="mt-2">
+                {% if station.question %}<dt>Frage (intern)</dt><dd class="whitespace-pre-wrap">{{ station.question }}</dd>{% endif %}
+                {% if station.opinion %}<dt>Intern</dt><dd class="whitespace-pre-wrap">{{ station.opinion }}</dd>{% endif %}
+                {% if station.result %}<dt>Ergebnis</dt><dd class="whitespace-pre-wrap">{{ station.result }}</dd>{% endif %}
+            </c-ui.angaben>
+            {% endif %}
+            {% if station.kann_abgeben %}
+            <form id="{{ name }}" method="post" action="{% url 'session:application_workflow' tenant_slug=tenant_slug application_id=application.id action='complete' %}" x-show="schritt === '{{ name }}'" x-cloak class="mt-3 max-w-3xl space-y-3" data-testid="stellung-nehmen">
+                {% if offen == name %}{% include "session/neu/_antrag_meldung.html" %}{% endif %}
+                <c-form.textarea name="opinion" id="opinion-{{ station.id }}" label="Stellungnahme (intern)" help="Nur für die Verwaltung" rows="4" value="{% if offen == name %}{{ eingabe.opinion }}{% endif %}" dicht />
+                <c-form.textarea name="result" id="result-{{ station.id }}" label="Ergebnis für die Einreichenden" help="Ein kurzer Satz ohne Namen von Beschäftigten" rows="2" maxlength="1000" value="{% if offen == name %}{{ eingabe.result }}{% endif %}" dicht />
+                {% include "session/neu/_antrag_schritt_knoepfe.html" with text="Stellungnahme abgeben" %}
+                <input type="hidden" name="station" value="{{ station.id }}">
+                {% csrf_token %}
+                {% idempotenzschluessel %}
+            </form>
+            {% endif %}
+        </li>
+        {% endwith %}
+        {% endfor %}
+    </c-rahmen.liste>
+    {% endif %}
+
+    {% if b.kann_anfordern or b.kann_melden or b.kann_antworten %}
+    <div class="mt-5 flex flex-wrap items-center gap-2" x-show="schritt === ''" data-testid="bearbeitung-schritte">
+        {% if b.kann_anfordern and b.aemter %}<c-ui.button variant="secondary" size="sm" @click="schritt = 'request'" aria-controls="schritt-request">Stellungnahme anfordern</c-ui.button>{% endif %}
+        {% if b.kann_melden %}<c-ui.button variant="secondary" size="sm" @click="schritt = 'report'" aria-controls="schritt-report">Zwischenstand melden</c-ui.button>{% endif %}
+        {% if b.kann_antworten %}<c-ui.button variant="secondary" size="sm" @click="schritt = 'answer'" aria-controls="schritt-answer">{% if application.status == "answered" %}Antwort berichtigen{% else %}Antwort erteilen{% endif %}</c-ui.button>{% endif %}
+    </div>
+    {% endif %}
+
+    {% if b.kann_anfordern and b.aemter %}
+    <form id="schritt-request" method="post" action="{% url 'session:application_workflow' tenant_slug=tenant_slug application_id=application.id action='request' %}" x-show="schritt === 'request'" x-cloak class="mt-5 max-w-3xl space-y-3" data-testid="stellungnahme-anfordern">
+        <h3 class="text-sm font-semibold text-foreground">Stellungnahme anfordern</h3>
+        {% if offen == "request" %}{% include "session/neu/_antrag_meldung.html" %}{% endif %}
+        <fieldset>
+            <legend class="mb-1.5 text-sm font-medium text-foreground">Ämter</legend>
+            <div class="grid gap-x-4 sm:grid-cols-2">
+                {% for amt in b.aemter %}<c-form.checkbox name="departments" id="amt-{{ amt.id }}" value="{{ amt.id }}" label="{{ amt.name }}" checked="{% if amt.id|stringformat:'s' in gewaehlte_aemter %}1{% endif %}" dicht />{% endfor %}
+            </div>
+        </fieldset>
+        {% if b.offene_stationen %}<c-form.checkbox name="after_open" id="erst-danach" value="1" label="Erst fragen, wenn die offenen Stellungnahmen vorliegen" checked="{% if eingabe.after_open %}1{% endif %}" dicht />{% endif %}
+        <c-form.textarea name="question" id="frage" label="Frage (intern)" rows="3" maxlength="5000" value="{{ eingabe.question }}" dicht />
+        <c-form.field name="due_on" id="stellungnahme-bis" type="date" label="Bis" value="{{ eingabe.due_on }}" class="max-w-48" dicht />
+        {% include "session/neu/_antrag_schritt_knoepfe.html" with text="Anfordern" %}
+        {% csrf_token %}
+        {% idempotenzschluessel %}
+    </form>
+    {% endif %}
+
+    {% if b.kann_melden %}
+    <form id="schritt-report" method="post" action="{% url 'session:application_workflow' tenant_slug=tenant_slug application_id=application.id action='report' %}" x-show="schritt === 'report'" x-cloak class="mt-5 max-w-3xl space-y-3" data-testid="zwischenstand-melden">
+        <h3 class="text-sm font-semibold text-foreground">Zwischenstand melden</h3>
+        {% if offen == "report" %}{% include "session/neu/_antrag_meldung.html" %}{% endif %}
+        <c-form.textarea name="message" id="zwischenstand" label="Was wird gerade geklärt?" help="Für die Einreichenden, ohne Namen von Beschäftigten" rows="3" maxlength="2000" value="{{ eingabe.message }}" dicht />
+        <div class="grid gap-3 sm:grid-cols-2">
+            <c-form.select name="waiting_reason" id="wartegrund" label="Wartet auf" dicht>
+                <option value="">Keine Angabe</option>
+                {% for wert, text in b.wartegruende %}<option value="{{ wert }}"{% if eingabe.waiting_reason == wert %} selected{% endif %}>{{ text }}</option>{% endfor %}
+            </c-form.select>
+            {% if b.steuert %}<c-form.field name="expected_on" id="voraussichtlich" type="date" label="Antwort voraussichtlich am" value="{% if offen == 'report' %}{{ eingabe.expected_on }}{% else %}{{ application.expected_on|date:'Y-m-d' }}{% endif %}" dicht />{% endif %}
+        </div>
+        {% include "session/neu/_antrag_schritt_knoepfe.html" with text="Melden" %}
+        {% csrf_token %}
+        {% idempotenzschluessel %}
+    </form>
+    {% endif %}
+
+    {% if b.kann_antworten %}
+    <form id="schritt-answer" method="post" enctype="multipart/form-data" action="{% url 'session:application_workflow' tenant_slug=tenant_slug application_id=application.id action='answer' %}" x-show="schritt === 'answer'" x-cloak class="mt-5 max-w-3xl space-y-3" data-testid="antwort-erteilen">
+        <h3 class="text-sm font-semibold text-foreground">{% if application.status == "answered" %}Antwort berichtigen{% else %}Antwort erteilen{% endif %}</h3>
+        {% if offen == "answer" %}{% include "session/neu/_antrag_meldung.html" %}{% elif b.offene_stationen %}<c-rahmen.satz eng>Damit endet die Bearbeitung. Offene Anforderungen an Ämter werden zurückgezogen.</c-rahmen.satz>{% endif %}
+        <c-form.textarea name="text" id="antwort-text" label="Antwort" rows="8" maxlength="50000" value="{% if offen == 'answer' %}{{ eingabe.text }}{% else %}{{ application.answer_text }}{% endif %}" dicht />
+        <c-form.datei name="datei" id="antwort-datei" label="{% if application.answer_file %}Dokument ersetzen{% else %}Antwort als Dokument{% endif %}" hinweis="PDF oder Office-Dokument, statt oder neben dem Text" />
+        <c-form.field name="answered_on" id="antwort-datum" type="date" label="Datum der Antwort" value="{% if offen == 'answer' %}{{ eingabe.answered_on }}{% elif application.completed_on %}{{ application.completed_on|date:'Y-m-d' }}{% else %}{% now 'Y-m-d' %}{% endif %}" class="max-w-48" dicht />
+        {% include "session/neu/_antrag_schritt_knoepfe.html" with text="Antwort speichern" %}
+        {% csrf_token %}
+        {% idempotenzschluessel %}
+    </form>
+    {% endif %}
+</c-rahmen.abschnitt>
+{% endwith %}

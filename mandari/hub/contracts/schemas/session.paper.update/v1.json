@@ -89,6 +89,11 @@
       "description": "Öffentliche Vorlage; nichtöffentlich nur, wenn kein öffentlicher TOP sie zeigt.",
       "type": "boolean"
     },
+    "is_confidential": {
+      "title": "Vertraulich",
+      "description": "Vertraulich: Die Vorlage und ihre TOPs sieht nur der benannte Kreis (session.confidential_access.save). Vertraulich ist nie öffentlich (422). Wird die Stufe aufgehoben, bleiben Fassungen aus der vertraulichen Zeit dem Kreis vorbehalten.",
+      "type": "boolean"
+    },
     "date": {
       "title": "Datum",
       "description": "Datum der Vorlage.",
@@ -115,6 +120,17 @@
         "null"
       ],
       "format": "uuid"
+    },
+    "local_councils": {
+      "title": "Betrifft Ortschaft",
+      "description": "Kennungen der Ortsräte (auch Ortschaften mit Ortsvorsteherin oder Ortsvorsteher), deren Angelegenheiten die Vorlage betrifft. Deren Mandatstragende sehen sie, sobald sie auf einer versandten Tagesordnung steht, auch nichtöffentlich, nie vertraulich (Issue #761). Die Liste ersetzt die bisherige.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "maxItems": 200,
+      "uniqueItems": true
     },
     "lead_department": {
       "title": "Federführendes Amt",

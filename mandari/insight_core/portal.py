@@ -13,11 +13,15 @@ nicht in der Sitzung fest (``betrachten``): Suchmaschinen schicken kein Cookie z
 Sitzung an. Links aus einem solchen Kontext führen über den Einstieg (``PortalContext.url``), der ihn beim Klick
 festhält.
 
-Optional ordnet ``settings.PORTAL_HOSTS`` einem eigenen Hostnamen fest eine Körperschaft zu. Die
+Eigene Domains gebuchter Portale stehen im Admin (Epic #2040, ``insight_core/portaldomains.py``). Daneben ordnet
+``settings.PORTAL_HOSTS`` einem Hostnamen fest eine Körperschaft zu. Die
 Middleware wertet den Host-Header nur über ``request.get_host()`` aus (Prüfung gegen
 ``ALLOWED_HOSTS``) und nur für Hosts, die zusätzlich ausdrücklich in ``ALLOWED_HOSTS`` stehen – ein
 beliebiger Host-Header wählt nie ein Portal. Auf einem solchen Host lässt sich der Kontext nicht
 verlassen.
+
+Hat die Kommune ein eigenes Portal gebucht (Epic #2040), trägt der Kontext dessen Erscheinungsbild und Links
+(``PortalContext.gestaltung``, ``insight_core/kommunenportal.py``).
 
 Der Slug ist der Slug der Kommune im Bürgerportal; für Session-Mandanten funktioniert auch ihr
 Mandanten-Slug (die Kommune ihrer eigenen OParl-Quelle).
@@ -38,17 +42,19 @@ from django.core import checks
 from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Q
-from django.http import HttpRequest, HttpResponse, HttpResponseNotFound, HttpResponseRedirect
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponseNotFound, HttpResponseRedirect
 from django.http.request import split_domain_port, validate_host
 from django.urls import Resolver404, resolve, reverse
 from django.utils.html import format_html
 
+from insight_core import kommunenportal, portaldomains
 from insight_core.farbskala import skala
-from insight_core.navigation import KOMMUNEN_LISTEN
+from insight_core.navigation import KOMMUNEN_SEITEN
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from insight_core.kommunenportal import Portalgestaltung
     from insight_core.models import OParlBody
     from insight_core.publication import BodyState
 
@@ -56,6 +62,8 @@ if TYPE_CHECKING:
 PORTAL_SESSION_KEY = "insight_portal"
 #: Branding aus dem Session-Mandanten (Logo, Primärfarbe) wird so lange zwischengespeichert
 BRANDING_CACHE_SECONDS = 300
+#: Zahlen zu Anträgen aus mandari Session (Issue #1769)
+ANTRAGSZAHLEN_CACHE_SECONDS = 900
 COLOR_RE = re.compile(r"#[0-9a-fA-F]{6}")
 DEEP_LINK_RE = re.compile(r"[a-z0-9][a-z0-9/-]*")
 #: Seiten, auf die ein Einstieg mit Pfad (``/insight/k/<slug>/termine/``) weiterleiten darf
@@ -103,6 +111,40 @@ class PortalContext:
     logo_attrs: str = ""
     #: Nur für diese Anfrage, nicht in der Sitzung (Listen je Kommune ohne Einstieg, ``betrachten``)
     nur_anfrage: bool = False
+    #: Erscheinungsbild des gebuchten Portals (Epic #2040); ``None`` für Kommunen ohne eigenes Portal
+    gestaltung: Portalgestaltung | None = None
+    #: Anfrage an die eigene Domain der Kommune? Dort gibt es keine Anmeldung, Konten gelten bei der Installation
+    eigene_domain: bool = False
+
+    @property
+    def titel(self) -> str:
+        """Name des Portals im Kopf und als Name der Website; ohne eigenen Namen der der Kommune."""
+        return self.gestaltung.titel if self.gestaltung is not None else self.name
+
+    @property
+    def zeile(self) -> str:
+        """Zeile unter dem Namen des Portals; neben einem Logo mit dem Namen der Kommune entfällt sie."""
+        return self.gestaltung.kopf_zeile if self.gestaltung is not None else "Bürgerportal"
+
+    @property
+    def kopf_titel(self) -> str:
+        """Name des Portals neben dem Logo."""
+        return self.gestaltung.kopf_titel if self.gestaltung is not None else self.name
+
+    @property
+    def kopf_oben(self) -> bool:
+        """Kopfleiste oben statt Seitenleiste (Aufbau des gebuchten Portals)."""
+        return self.gestaltung is not None and self.gestaltung.kopf_oben
+
+    @property
+    def immer_hell(self) -> bool:
+        """Hat die Kommune den dunklen Modus abgeschaltet?"""
+        return self.gestaltung is not None and not self.gestaltung.dunkler_modus
+
+    @property
+    def vorschau(self) -> bool:
+        """Zeigt die Anfrage ein noch nicht freigeschaltetes Portal?"""
+        return self.gestaltung is not None and not self.gestaltung.aktiv
 
     @property
     def home_url(self) -> str:
@@ -114,7 +156,7 @@ class PortalContext:
         """
         Ziel der Portalseite ``name`` (URL-Name ohne Namensraum) in diesem Kontext.
 
-        Listen mit eigener Adresse je Kommune führen dorthin (``/insight/k/<slug>/vorgaenge/``, Issue #939). Hält
+        Listen und Suche mit eigener Adresse je Kommune führen dorthin (``/insight/k/<slug>/vorgaenge/``, Issue #939). Hält
         die Sitzung den Kontext nicht (``nur_anfrage``), führen die übrigen Seiten über den Einstieg mit Pfad
         (``/insight/k/<slug>/karte/``), der ihn beim Klick festhält – sonst landete der Klick ohne Sitzung bei der
         Kommunenauswahl. Auf einem Portal-Host bleibt alles bei den gewohnten Adressen.
@@ -122,9 +164,9 @@ class PortalContext:
         ziel = reverse(f"insight_core:insight:{name}")
         if self.via_host or not self.slug:
             return ziel
-        liste = KOMMUNEN_LISTEN.get(name)
-        if liste is not None:
-            return reverse(f"insight_core:insight:{liste}", kwargs={"slug": self.slug})
+        seite = KOMMUNEN_SEITEN.get(name)
+        if seite is not None:
+            return reverse(f"insight_core:insight:{seite}", kwargs={"slug": self.slug})
         if self.ueber_einstieg(name):
             rest = ziel.removeprefix(reverse("insight_core:insight:portal_home"))
             return reverse("insight_core:insight:portal_entry_path", kwargs={"slug": self.slug, "rest": rest})
@@ -141,7 +183,7 @@ class PortalContext:
             self.nur_anfrage
             and not self.via_host
             and bool(self.slug)
-            and name not in KOMMUNEN_LISTEN
+            and name not in KOMMUNEN_SEITEN
             and name in DEEP_LINK_NAMES
             and name != "portal_home"
         )
@@ -277,7 +319,13 @@ def withdrawn_state(slug: str) -> BodyState | None:
 
 
 def host_slug(request: HttpRequest) -> str | None:
-    """Portal-Slug zum Host der Anfrage – nur für ausdrücklich zugelassene Hosts (ALLOWED_HOSTS)."""
+    """
+    Portal-Slug zum Host der Anfrage: Domain eines Kommunenportals (``portaldomains``) oder ein ausdrücklich zugelassener
+    Host aus ``PORTAL_HOSTS`` (ALLOWED_HOSTS).
+    """
+    domain = getattr(request, "insight_portal_domain", None)
+    if domain is not None:
+        return str(domain.slug)
     hosts: dict[str, str] = getattr(settings, "PORTAL_HOSTS", {}) or {}
     if not hosts:
         return None
@@ -298,13 +346,24 @@ def get_portal(request: HttpRequest) -> PortalContext | None:
     return portal
 
 
+def bedeutung_der_vorschau(request: HttpRequest, body_id: Any) -> bool | None:
+    """
+    Schalter „Suche nach Bedeutung“ eines noch nicht freigeschalteten Portals, das die Anfrage in der Vorschau zeigt,
+    für seine Kommune ``body_id``; sonst ``None``: Es entscheiden die Schalter (``insight_search.vektor.suche.aktiv``).
+    """
+    portal = get_portal(request)
+    if portal is None or portal.gestaltung is None or not portal.vorschau or str(portal.body.pk) != str(body_id):
+        return None
+    return portal.gestaltung.suche_bedeutung
+
+
 def _resolve(request: HttpRequest) -> PortalContext | None:
     from hub.ris import selectors as ris_selectors
 
     slug = getattr(request, "insight_portal_host_slug", None)
     if slug:
         body = getattr(request, "insight_portal_host_body", None) or resolve_body(slug)
-        return build_context(body, via_host=True, slug=slug) if body is not None else None
+        return build_context(body, via_host=True, slug=slug, request=request) if body is not None else None
     session = getattr(request, "session", None)
     state = session.get(PORTAL_SESSION_KEY) if session is not None else None
     if not isinstance(state, dict) or not state.get("body"):
@@ -314,14 +373,23 @@ def _resolve(request: HttpRequest) -> PortalContext | None:
         # Kommune nicht mehr gelistet (z. B. Mandant deaktiviert): zurück ins gemeinsame Portal
         leave(request)
         return None
-    return build_context(body, via_host=False, slug=str(state.get("slug") or body.slug or ""))
+    return build_context(body, via_host=False, slug=str(state.get("slug") or body.slug or ""), request=request)
 
 
-def build_context(body: OParlBody, *, via_host: bool, slug: str, nur_anfrage: bool = False) -> PortalContext:
+def build_context(
+    body: OParlBody, *, via_host: bool, slug: str, nur_anfrage: bool = False, request: HttpRequest | None = None
+) -> PortalContext:
     fallback = tenant_branding(body)
+    vorschau = request is not None and kommunenportal.in_vorschau(request, body)
+    gestaltung = kommunenportal.fuer_anfrage(body, vorschau=vorschau)
     logo_url = body.logo.url if body.logo else fallback.get("logo_url")
     logo_attrs = body.logo_img_attrs if body.logo else (format_html('src="{}"', logo_url) if logo_url else "")
     accent = body.accent_color if body.accent_color and COLOR_RE.fullmatch(body.accent_color) else None
+    if gestaltung is not None:
+        accent = gestaltung.farbe or accent
+        if gestaltung.logo_url:
+            logo_url = gestaltung.logo_url
+            logo_attrs = format_html('src="{}"', logo_url)
     return PortalContext(
         body=body,
         via_host=via_host,
@@ -331,6 +399,8 @@ def build_context(body: OParlBody, *, via_host: bool, slug: str, nur_anfrage: bo
         accent_color=accent or fallback.get("accent_color"),
         logo_attrs=logo_attrs,
         nur_anfrage=nur_anfrage,
+        gestaltung=gestaltung,
+        eigene_domain=getattr(request, "insight_portal_domain", None) is not None,
     )
 
 
@@ -361,6 +431,34 @@ def _tenant_for_body(body: OParlBody) -> Any:
     return SessionTenant.objects.filter(slug=slug, is_active=True).first()
 
 
+def antragszahlen_quelle(body: OParlBody) -> str:
+    """
+    Woher „Anfragen in Zahlen“ dieser Kommune kommt (Issue #1769): ``verwaltung`` (mandari Session), ``ris`` (aus dem
+    Ratsinformationssystem abgeleitet) oder leer: keine Seite. Veröffentlicht die Verwaltung ihre Sitzungen mit mandari
+    Session, entscheidet allein ihr Schalter; er gilt sofort, deshalb ohne Zwischenspeicher.
+    """
+    from .services.anfragenzahlen import RIS, VERWALTUNG
+
+    tenant = _tenant_for_body(body)
+    if tenant is None:
+        return RIS
+    if tenant.insight_publish:
+        return VERWALTUNG if tenant.processing_statistics_publish else ""
+    # Daten aus der eigenen Schnittstelle des Mandanten, deren Veröffentlichung er beendet hat (auch als Archiv)
+    config = body.source.sync_config if isinstance(body.source.sync_config, dict) else {}
+    return "" if config.get("session_tenant") else RIS
+
+
+def antragszahlen(body: OParlBody, jahr: int) -> dict[str, Any]:
+    """Zahlen der Verwaltung für ein Jahr (``insight_service.antragszahlen_fuer_portal``), kurz zwischengespeichert."""
+    from apps.session.services.insight_service import antragszahlen_fuer_portal
+
+    tenant = _tenant_for_body(body)
+    schluessel = f"insight_antragszahlen:1:{tenant.pk}:{tenant.processing_feedback}:{jahr}"
+    werte = cache.get_or_set(schluessel, lambda: antragszahlen_fuer_portal(tenant, jahr), ANTRAGSZAHLEN_CACHE_SECONDS)
+    return cast("dict[str, Any]", werte)
+
+
 # ---------------------------------------------------------------------------
 # Kontext betreten und verlassen, Weiterleitung
 # ---------------------------------------------------------------------------
@@ -374,7 +472,7 @@ def enter(request: HttpRequest, body: OParlBody, slug: str) -> PortalContext:
         request.session[PORTAL_SESSION_KEY] = zustand
     if request.session.get("active_body_id") != str(body.pk):
         request.session["active_body_id"] = str(body.pk)
-    portal = build_context(body, via_host=False, slug=slug)
+    portal = build_context(body, via_host=False, slug=slug, request=request)
     request._insight_portal = portal  # type: ignore[attr-defined]
     return portal
 
@@ -391,7 +489,7 @@ def betrachten(request: HttpRequest, body: OParlBody, slug: str) -> PortalContex
     vorhanden = get_portal(request)
     if vorhanden is not None and (vorhanden.via_host or vorhanden.body.pk == body.pk):
         return vorhanden
-    portal = build_context(body, via_host=False, slug=slug, nur_anfrage=True)
+    portal = build_context(body, via_host=False, slug=slug, nur_anfrage=True, request=request)
     request._insight_portal = portal  # type: ignore[attr-defined]
     return portal
 
@@ -429,12 +527,12 @@ def deep_link_target(rest: str) -> str | None:
 
 class PortalHostMiddleware:
     """
-    Eigener Hostname je Körperschaft (``settings.PORTAL_HOSTS``).
+    Eigener Hostname je Körperschaft (``settings.PORTAL_HOSTS`` oder Domain eines Kommunenportals).
 
     Ohne Einträge tut die Middleware nichts (kein Zugriff auf den Host-Header). Sonst markiert sie
-    Anfragen eines zugeordneten, in ``ALLOWED_HOSTS`` stehenden Hosts, leitet ``/`` auf das Portal
-    und antwortet für Portalseiten mit 404, solange die Kommune nicht gelistet ist – ein Portal-Host
-    fällt nie auf das gemeinsame Portal zurück.
+    Anfragen eines zugeordneten Hosts, leitet ``/`` auf das Portal und antwortet für Portalseiten mit 404,
+    solange die Kommune nicht gelistet ist – ein Portal-Host fällt nie auf das gemeinsame Portal zurück. Die
+    Domain eines Kommunenportals beantwortet nur das Bürgerportal (``portaldomains.erlaubt``).
     """
 
     def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
@@ -446,6 +544,8 @@ class PortalHostMiddleware:
         if slug is not None:
             if request.path_info in ("", "/"):
                 return HttpResponseRedirect(reverse("insight_core:insight:portal_home"))
+            if getattr(request, "insight_portal_domain", None) and not portaldomains.erlaubt(request.path_info):
+                raise Http404("Auf der Domain einer Kommune gibt es nur das Bürgerportal")
             if request.path_info.startswith("/insight/"):
                 body = resolve_body(slug)
                 if body is None:

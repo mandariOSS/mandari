@@ -1,19 +1,18 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Ladung einer Sitzung im neuen Rahmen (Issues #29, #225, #944): Kopfband mit der Ladungsfrist als Punkt mit Text in einem
-Satz statt farbigem Kasten, daneben „Rückmeldungen“, sobald etwas versandt ist. Links der Versand (Versandart, Betreff,
+Ladung einer Sitzung (Issues #29, #225, #944): Kopfband mit der Ladungsfrist als Punkt mit Text in einem Satz statt
+farbigem Kasten, daneben „Rückmeldungen“, sobald etwas versandt ist. Links der Versand (Versandart, Betreff,
 Anschreiben; „An … Empfänger senden“ als die eine Hauptaktion, gesperrt ohne zustellbare Empfänger, bei abgesagter
 Sitzung nur der Grund) und das Versandprotokoll als Liste je Versand mit den Empfängern zum Aufklappen. Rechts der
-Empfängerkreis aus der Besetzung und die Vorschau (Einladungs-PDF, Nachtrags-PDF, ICS). Formular, Optionen und Links
-wie session/meetings/invitation.html (bleibt die bisherige Seite); Kontext wie MeetingInvitationView. Echtzeit
-(Issue #1821): Kopfband, Versand und Versandprotokoll laden über die Seite nach, sobald jemand lädt oder sich eine
-Zustellung ändert (gremiensitzung.<sitzung>); ein begonnenes Anschreiben hält den Austausch an.
+Empfängerkreis aus der Besetzung und die Vorschau (Einladungs-PDF, Nachtrags-PDF, ICS). Kontext wie
+MeetingInvitationView. Echtzeit (Issue #1821): Kopfband, Versand und Versandprotokoll laden über die Seite nach,
+sobald jemand lädt oder sich eine Zustellung ändert (gremiensitzung.<sitzung>); ein begonnenes Anschreiben hält den
+Austausch an.
 {% endcomment %}
 
 {% block page_title %}Ladung: {{ meeting.name }}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
-{# Weg zurück zur Sitzung (wie die bisherige Seite) #}
+{# Weg zurück zur Sitzung #}
 {% block brotkrumen_aktuell %}{% include "session/rahmen/_krume_sitzung.html" %}<c-rahmen.brotkrume>Ladung</c-rahmen.brotkrume>{% endblock %}
 
 {% block session_header %}
@@ -34,8 +33,8 @@ Zustellung ändert (gremiensitzung.<sitzung>); ein begonnenes Anschreiben hält 
 {% endblock %}
 
 {% block page_content %}
-<div class="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_22rem] min-[1600px]:grid-cols-[minmax(0,1fr)_26rem]">
-    <div class="min-w-0 space-y-10">
+<div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] min-[1600px]:grid-cols-[minmax(0,1fr)_26rem]">
+    <div class="min-w-0 space-y-4">
         <c-rahmen.abschnitt titel="{% if meeting.invitation_sent_at %}Nachladung oder erneuter Versand{% else %}Ladung versenden{% endif %}" titel_id="versand-titel" id="ladung-versand" data-echtzeit="gremiensitzung.{{ meeting.id }}" data-echtzeit-seite="1">
             {% if dispatch_blocker %}
             <c-rahmen.satz data-testid="ladung-gesperrt">{{ dispatch_blocker }}</c-rahmen.satz>
@@ -96,7 +95,7 @@ Zustellung ändert (gremiensitzung.<sitzung>); ein begonnenes Anschreiben hält 
         </c-rahmen.abschnitt>
     </div>
 
-    <aside class="min-w-0 space-y-8" aria-label="Empfänger und Vorschau">
+    <aside class="min-w-0 space-y-4" aria-label="Empfänger und Vorschau">
         <c-rahmen.abschnitt titel="Empfängerkreis" titel_id="empfaenger-titel" zusatz="{{ recipients|length }}" data-testid="empfaengerkreis">
             <c-rahmen.satz eng>Automatisch aus der Besetzung von {{ meeting.organizations_label }}{% if meeting.is_joint %}; jede Person einmal, auch bei Mitgliedschaft in mehreren Gremien{% endif %}.</c-rahmen.satz>
             {% if recipients %}
@@ -121,9 +120,9 @@ Zustellung ändert (gremiensitzung.<sitzung>); ein begonnenes Anschreiben hält 
 
         <c-rahmen.abschnitt titel="Vorschau" titel_id="vorschau-titel">
             <ul class="mt-2 space-y-1.5 text-sm">
-                <li><c-ui.textlink href="{% url 'session:meeting_agenda_pdf' tenant_slug=tenant_slug meeting_id=meeting.id %}" class="inline-flex items-center gap-1.5"><i data-lucide="file-down" class="w-4 h-4" aria-hidden="true"></i>Einladungs-PDF herunterladen</c-ui.textlink></li>
+                <li class="flex flex-wrap items-center gap-x-1.5"><c-ui.textlink href="{% url 'session:meeting_agenda_pdf' tenant_slug=tenant_slug meeting_id=meeting.id %}" class="inline-flex items-center gap-1.5"><i data-lucide="file-down" class="w-4 h-4" aria-hidden="true"></i>Einladung als PDF</c-ui.textlink><span aria-hidden="true">·</span><c-ui.textlink href="{% url 'session:meeting_agenda_pdf' tenant_slug=tenant_slug meeting_id=meeting.id %}?format=word" class="inline-flex items-center min-h-6" aria-label="Einladung als Word-Datei">Word</c-ui.textlink></li>
                 {% if supplementary_count %}
-                <li><c-ui.textlink href="{% url 'session:meeting_agenda_pdf' tenant_slug=tenant_slug meeting_id=meeting.id %}?variante=nachtrag" class="inline-flex items-center gap-1.5"><i data-lucide="file-plus" class="w-4 h-4" aria-hidden="true"></i>Nachtrags-PDF herunterladen</c-ui.textlink></li>
+                <li class="flex flex-wrap items-center gap-x-1.5"><c-ui.textlink href="{% url 'session:meeting_agenda_pdf' tenant_slug=tenant_slug meeting_id=meeting.id %}?variante=nachtrag" class="inline-flex items-center gap-1.5"><i data-lucide="file-plus" class="w-4 h-4" aria-hidden="true"></i>Nachtrag als PDF</c-ui.textlink><span aria-hidden="true">·</span><c-ui.textlink href="{% url 'session:meeting_agenda_pdf' tenant_slug=tenant_slug meeting_id=meeting.id %}?variante=nachtrag&amp;format=word" class="inline-flex items-center min-h-6" aria-label="Nachtrag als Word-Datei">Word</c-ui.textlink></li>
                 {% endif %}
                 <li><c-ui.textlink href="{% url 'session:meeting_ics' tenant_slug=tenant_slug meeting_id=meeting.id %}" class="inline-flex items-center gap-1.5"><i data-lucide="calendar-plus" class="w-4 h-4" aria-hidden="true"></i>ICS-Kalenderdatei</c-ui.textlink></li>
             </ul>

@@ -54,6 +54,7 @@ dekoratoren = [
     "@register.*",          # Template-Tags und -Filter (template.Library)
     "@register",            # Systemprüfungen (django.core.checks)
     "@admin.*",             # Admin außerhalb von admin.py
+    "@action",              # django-unfold: Knöpfe im Admin außerhalb von admin.py
     "@*router.*",           # django-ninja: Endpunkte der Schnittstellen
     "@*api.*",              # django-ninja: Endpunkte direkt an der API
     "@app.command",         # Befehle des Ingestors (typer)
@@ -65,6 +66,7 @@ dekoratoren = [
     "@model_validator",
     "@event.listens_for",   # SQLAlchemy
     "@befehl",              # Befehlsschicht (apps/<modul>/befehle): Fachfunktion, der Dispatcher ruft sie
+    "@command_handler",     # Befehle unmittelbar an der Drehscheibe (hub.commands): der Dispatcher ruft sie
     "@abfrage_handler",     # Abfragen zwischen Modulen (hub/abfragen.py): hub.abfragen.abfragen ruft sie
     "@pruefung",            # Prüfungen von manage.py doctor (apps/common/doctor): die Registrierung ruft sie
     "@sperre",              # Rückfallsperren von manage.py rueckfall_pruefen (apps/common/rueckfall): ebenso

@@ -1,28 +1,26 @@
 {% extends "session/base_session.html" %}
 {% comment %}
-Einstellungen › Benutzer und Rechte › Benutzer im neuen Rahmen (Issues #27, #944 Teil 2b), ersetzt
-session/settings/users.html. Hauptaktion „Benutzer einladen“ im Kopfband; offene Einladungen und die Benutzer als Listen
-mit Linien statt Tabelle (session/neu/einstellungen/_benutzer_einladungen.html, _benutzer_zeile.html). Den bisherigen
-Knopf „Vertretungen“ trägt jetzt der Unterpunkt. Seitenwahl wie die übrigen Listen (session/neu/_seiten.html). Für die
-Administration darunter der Schalter „Rechte mit Geltungsbereich“ (_benutzer_geltungsbereich.html, Issue #775).
-Kontext: UserListView.
+Einstellungen › Benutzer und Rechte › Benutzer (Issues #27, #944 Teil 2b). Hauptaktion „Benutzer einladen“ im
+Kopfband; offene Einladungen und die Benutzer als Listen mit Linien statt Tabelle
+(session/neu/einstellungen/_benutzer_einladungen.html, _benutzer_zeile.html). Zu den Vertretungen führt der
+Unterpunkt. Seitenwahl wie die übrigen Listen (session/neu/_seiten.html). Für die Administration darunter der Schalter
+„Rechte mit Geltungsbereich“ (_benutzer_geltungsbereich.html, Issue #775). Kontext: UserListView.
 {% endcomment %}
 
 {% block page_title %}Benutzer{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
 <c-rahmen.kopfband titel="Benutzer" text="Wer im Sitzungsdienst von {{ session_tenant.name }} arbeitet und mit welchen Rollen. Was eine Rolle darf, steht unter „Rollen und Rechte“." dicht>
-    <c-slot name="aktionen"><c-ui.button href="{% url 'session:user_invite' tenant_slug=tenant_slug %}" size="sm" icon="user-plus">Benutzer einladen</c-ui.button></c-slot>
+    <c-slot name="aktionen">{% if darf_konten_verwalten %}<c-ui.button href="{% url 'session:user_invite' tenant_slug=tenant_slug %}" size="sm" icon="user-plus">Benutzer einladen</c-ui.button>{% endif %}</c-slot>
 </c-rahmen.kopfband>
 {% include "session/neu/einstellungen/_reiter.html" %}
 {% endblock %}
 
 {% block page_content %}
-<div class="lg:flex lg:gap-10">
+<div class="lg:flex lg:gap-6">
     {% include "session/neu/einstellungen/_unterpunkte.html" %}
-    <div class="min-w-0 flex-1 space-y-10">
-        {% if pending_invitations %}
+    <div class="min-w-0 flex-1 space-y-4">
+        {% if pending_invitations and darf_konten_verwalten %}
         {% include "session/neu/einstellungen/_benutzer_einladungen.html" %}
         {% endif %}
 

@@ -38,21 +38,11 @@ AKTIONEN = {
 class MeetingPrepareView(WorkViewMixin, TemplateView):
     """Org-weite Sitzungsvorbereitung — Hauptansicht."""
 
-    template_name = "work/meetings/prepare.html"
+    template_name = vorbereitung.VORLAGE
     permission_required = "meetings.prepare"
-
-    def neue_ansicht(self) -> bool:
-        """Neue Seite (#856) mit dem Schalter der Organisation."""
-        return vorbereitung.neue_ansicht(self.organization)
-
-    def get_template_names(self) -> list[str]:
-        if self.neue_ansicht():
-            return [vorbereitung.NEUE_VORLAGE]
-        return [self.template_name]
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "meetings"
 
         bodies = selectors.organization_bodies(self.organization)
         if bodies is None:
@@ -95,16 +85,16 @@ class MeetingPrepareView(WorkViewMixin, TemplateView):
             account_id=str(self.request.user.pk),
             membership=self.membership,
         )
-        if self.neue_ansicht():
-            context["aufgaben_config"] = vorbereitung.aufgaben_config(
-                self.organization,
-                self.membership,
-                [item.id for item in data.agenda_items],
-                darf_sehen=self.has_permission("tasks.view"),
-                darf_anlegen=self.has_permission("tasks.create"),
-            )
-            # Redebeitrag als Dokument im Dokumenteditor (#1861): nur mit dem Recht, Dokumente anzulegen
-            context["rede_config"] = {"darfDokument": self.has_permission("motions.create")}
+        context["aufgaben_config"] = vorbereitung.aufgaben_config(
+            self.organization,
+            self.membership,
+            [item.id for item in data.agenda_items],
+            darf_sehen=self.has_permission("tasks.view"),
+            darf_anlegen=self.has_permission("tasks.create"),
+        )
+        # Redebeitrag als Dokument im Dokumenteditor (#1861): nur mit dem Recht, Dokumente anzulegen
+        context["redner"] = vorbereitung.redner(self.organization)
+        context["rede_config"] = {"darfDokument": self.has_permission("motions.create")}
         return context
 
     def post(self, request, *args, **kwargs):

@@ -44,5 +44,9 @@ def team_name(user: Any) -> str:
 
 @register.filter
 def team_initial(user: Any) -> str:
-    """Anfangsbuchstabe für den Platzhalter des Profilbilds, aus demselben Namen wie ``team_name``."""
-    return team_display_name(user)[:1].upper()
+    """Anfangsbuchstaben für den Platzhalter des Profilbilds (Vor- und Nachname), aus demselben Namen wie ``team_name``."""
+    name = team_display_name(user)
+    worte = [wort for wort in name.split() if wort[0].isalpha() and not wort.endswith(".")]
+    if len(worte) < 2:
+        return name[:1].upper()
+    return (worte[0][0] + worte[-1][0]).upper()

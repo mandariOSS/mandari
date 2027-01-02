@@ -221,6 +221,18 @@ def test_akten_und_dokumente_mit_metadaten_und_pruefprotokoll(welt: Welt) -> Non
     assert welt.get(f"dokumente/{ohne.pk}/").status_code == 404
 
 
+def test_vertrauliches_steht_in_einem_eigenen_feld(welt: Welt) -> None:
+    """Issue #774: ``vertraulichkeit`` bekommt keinen neuen Wert, sonst scheiterten Anwendungen, die ihn nicht kennen."""
+    ordner = SessionAkte.objects.get(pk=welt.befehl(ab.AKTE_ANLEGEN, {"titel": "Verträge"}).aggregate_id)
+    dokument = welt.ablegen(ordner, "Vertrag.txt", b"VERTRAG", dokumentart="sonstiges")
+    assert welt.get(f"dokumente/{dokument.pk}/").json()["vertraulich"] is False
+
+    SessionFile.objects.filter(pk=dokument.pk).update(is_public=False, is_confidential=True)
+
+    angaben = welt.get(f"dokumente/{dokument.pk}/").json()
+    assert (angaben["vertraulichkeit"], angaben["vertraulich"]) == ("nichtoeffentlich", True)
+
+
 def test_inhalt_abholen(welt: Welt) -> None:
     ordner = SessionAkte.objects.get(pk=welt.befehl(ab.AKTE_ANLEGEN, {"titel": "Satzungen"}).aggregate_id)
     dokument = welt.ablegen(ordner, "Hauptsatzung.txt", b"HAUPTSATZUNG", dokumentart="satzung")

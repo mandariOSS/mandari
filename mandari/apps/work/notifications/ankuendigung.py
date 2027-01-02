@@ -3,15 +3,15 @@
 Ankündigungen in Work (Issue #857).
 
 Eine Ankündigung ist eine Benachrichtigung der Art ``announcement`` mit Titel, kurzem Text und Link. Der Betrieb legt
-sie mit ``manage.py work_ankuendigung`` an. Sie erscheint in der Glocke und im Hinweisband auf Start (die neueste,
-solange sie ungelesen ist). Per E-Mail geht sie nie hinaus.
+sie mit ``manage.py work_ankuendigung`` an. Sie erscheint in der Glocke und auf Start einmal als Meldung unten rechts
+(die neueste, solange sie ungelesen ist). Per E-Mail geht sie nie hinaus.
 
 Kennzeichen an der Benachrichtigung:
 
 - ``metadata["ankuendigung"]``: Schlüssel der Ankündigung, etwa ``work-update-2026-11``
 - ``event_key`` = ``ankuendigung:<schlüssel>:<mitgliedschaft>``: eindeutig (Teilindex), deshalb legt ein zweiter
   Aufruf nichts doppelt an, auch nicht bei zwei gleichzeitigen Läufen
-- ``metadata["zurueckgezogen_am"]``: zurückgezogen. Glocke, Zähler und Band blenden sie aus, die Zeilen bleiben.
+- ``metadata["zurueckgezogen_am"]``: zurückgezogen. Glocke, Zähler und Meldung blenden sie aus, die Zeilen bleiben.
 
 Gelesen gilt für die Person, nicht je Organisation: Wer die Ankündigung in einer Organisation wegklickt oder in der
 Glocke öffnet, hat sie in allen Organisationen gelesen.
@@ -73,7 +73,7 @@ class Ankuendigung:
     text: str
     link: str = ""
     linktext: str = ""
-    #: Im Band zusätzlich „Rückmeldung geben“ (führt in den Support der Organisation)
+    #: In der Meldung zusätzlich „Rückmeldung geben“ (führt in den Support der Organisation)
     rueckmeldung: bool = False
 
     def pruefen(self) -> None:
@@ -234,7 +234,7 @@ def ankuendigen(
 
 def zurueckziehen(schluessel: str, *, probelauf: bool = False) -> int:
     """
-    Zieht eine Ankündigung zurück: Glocke, Zähler und Band zeigen sie nicht mehr.
+    Zieht eine Ankündigung zurück: Glocke, Zähler und Meldung zeigen sie nicht mehr.
 
     Die Benachrichtigungen bleiben gespeichert (nur ``metadata["zurueckgezogen_am"]`` kommt hinzu), gelesen und
     ungelesen bleiben unverändert. Gibt die Zahl der betroffenen Benachrichtigungen zurück.
@@ -281,11 +281,11 @@ def gelesen(benachrichtigung: Notification) -> int:
     return gelesen_fuer_person(benachrichtigung.recipient.user_id, [schluessel])
 
 
-def fuer_band(membership: Membership) -> Notification | None:
+def neueste_ungelesene(membership: Membership) -> Notification | None:
     """
-    Die Ankündigung für das Hinweisband auf Start: die neueste der Mitgliedschaft, solange sie ungelesen ist.
+    Die Ankündigung für die Meldung auf Start: die neueste der Mitgliedschaft, solange sie ungelesen ist.
 
-    Ältere ungelesene Ankündigungen erscheinen danach nicht mehr im Band (nur in der Glocke). Hat die Person die
+    Ältere ungelesene Ankündigungen erscheinen danach nicht mehr als Meldung (nur in der Glocke). Hat die Person die
     neueste in einer anderen Organisation schon gelesen, erscheint sie auch hier nicht.
     """
     neueste = (

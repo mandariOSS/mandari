@@ -470,6 +470,11 @@ configure_interactively() {
 
     configure_smtp
 
+    # Automatische Updates
+    echo ""
+    read -p "Korrekturen und Sicherheitsupdates nachts automatisch einspielen? [Y/n]: " auto_update
+    if [[ "$auto_update" =~ ^[Nn]$ ]]; then AUTO_UPDATE=aus; else AUTO_UPDATE=patch; fi
+
     # Advanced options
     echo ""
     read -p "Configure advanced options? [y/N]: " advanced
@@ -666,6 +671,8 @@ INGESTOR_CONCURRENT=10
 # Version
 # =============================================================================
 IMAGE_TAG=${IMAGE_TAG}
+# Automatische Updates in der Nacht: patch, alle oder aus (DEPLOYMENT.md, „Automatische Updates“)
+AUTO_UPDATE=${AUTO_UPDATE}
 
 # =============================================================================
 # Email Configuration
@@ -757,6 +764,28 @@ setup_cron_backup() {
 }
 
 # =============================================================================
+# Automatische Updates (Issue #1949)
+# =============================================================================
+# Patch-Versionen enthalten nur Korrekturen. Damit sie ohne Zutun ankommen, startet die Crontab nachts
+# ./update.sh --auto (Sicherung, Prüfung und Rückfall wie bei einem Update von Hand).
+setup_auto_update() {
+    if [ "$AUTO_UPDATE" = aus ]; then
+        warn "Automatische Updates abgeschaltet (AUTO_UPDATE=aus): Sicherheitskorrekturen bitte selbst einspielen."
+    elif [ -x "./update.sh" ]; then
+        ./update.sh --auto-einrichten || warn "Automatische Updates nicht eingerichtet (DEPLOYMENT.md, „Automatische Updates“)."
+    fi
+}
+
+# Wert aus der Umgebung prüfen, bevor etwas verändert wird
+auto_update_pruefen() {
+    AUTO_UPDATE="${AUTO_UPDATE:-patch}"
+    case "$AUTO_UPDATE" in
+        patch|alle|aus) ;;
+        *) error "AUTO_UPDATE=$AUTO_UPDATE ist unbekannt (patch, alle oder aus). Es wurde nichts verändert." ;;
+    esac
+}
+
+# =============================================================================
 # Start Services (correct order to avoid race conditions)
 # =============================================================================
 #
@@ -831,6 +860,7 @@ start_services() {
     log "Alle Services gestartet"
 
     setup_cron_backup
+    setup_auto_update
 }
 
 # =============================================================================
@@ -1178,6 +1208,9 @@ show_summary() {
     echo "                     (im Admin: System › Integrationen)"
     echo "    Stoppen:         docker compose down"
     echo "    Updaten:         ./update.sh"
+    if [ "$AUTO_UPDATE" != aus ]; then
+        echo "                     (Korrekturen kommen nachts von selbst: AUTO_UPDATE in der .env)"
+    fi
     echo "    Backup:          ./backup.sh"
     echo ""
     echo -e "  ${YELLOW}WICHTIG: .env-Datei sicher aufbewahren!${NC}"
@@ -1217,6 +1250,7 @@ Optionen:
                              ADMIN_EMAIL, ADMIN_PASSWORD, TZ, ...). Bricht mit Exit-Code 1 ab,
                              wenn in diesem Verzeichnis bereits eine Installation liegt oder
                              ADMIN_PASSWORD kürzer als 12 Zeichen ist. ACME_EMAIL ist optional.
+                             AUTO_UPDATE=patch (Vorgabe), alle oder aus: automatische Updates.
                              Mailserver optional: EMAIL_HOST, EMAIL_PORT, EMAIL_HOST_USER,
                              EMAIL_HOST_PASSWORD, EMAIL_USE_TLS/EMAIL_USE_SSL, DEFAULT_FROM_EMAIL.
   --reinstall-destroy-data   Nur mit --unattended: eine bestehende Installation verwerfen und
@@ -1277,6 +1311,8 @@ main() {
             error "ADMIN_PASSWORD ist kürzer als ${ADMIN_PASSWORD_MIN_LENGTH} Zeichen (Passwortrichtlinie). Es wurde nichts verändert."
         fi
     fi
+
+    auto_update_pruefen
 
     show_banner
     check_prerequisites

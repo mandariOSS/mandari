@@ -12,6 +12,8 @@ import { dokumentAnsichtZustand } from './dokument-ansicht'
 import { zuletztMerken } from './kommunen-wahl'
 
 function readDarkMode(): boolean {
+  // Kommunenportal ohne dunklen Modus (Epic #2040): die gespeicherte Wahl gilt nur in den übrigen Portalen
+  if (document.documentElement.dataset.dunkelmodus === 'aus') return false
   try {
     return localStorage.getItem('darkMode') === 'true'
   } catch {
@@ -30,6 +32,8 @@ function storeDarkMode(value: boolean): void {
 export const insightShell = defineComponent(() => ({
   darkMode: readDarkMode(),
   mehrOffen: false,
+  /** Aufklappmenü „Mehr“ der Kopfleiste (components/portal_kopf.html) */
+  kopfMehrOffen: false,
   cityModalOpen: false,
   /** Inhalt des Kommunenwechsels erst beim ersten Öffnen aufbauen (`x-if` im Dialog), danach bleibt er stehen */
   kommunenWahlBereit: false,
@@ -55,6 +59,13 @@ export const insightShell = defineComponent(() => ({
     if (!this.mehrOffen) return
     this.mehrOffen = false
     this.$nextTick(() => (this.$refs.mehrButton as HTMLElement | undefined)?.focus())
+  },
+
+  /** Escape im Aufklappmenü der Kopfleiste: schließen und den Fokus an „Mehr“ zurückgeben. */
+  closeKopfMehr() {
+    if (!this.kopfMehrOffen) return
+    this.kopfMehrOffen = false
+    this.$nextTick(() => (this.$refs.kopfMehrButton as HTMLElement | undefined)?.focus())
   },
 
   openCityModal() {

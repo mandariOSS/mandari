@@ -1,0 +1,84 @@
+{% extends "accounts/base_auth.html" %}
+{% load befehle %}
+{% comment %}
+Einladung zum Mandatskonto annehmen (Issue #1899): drei Schritte, die Seite zeigt den nächsten offenen. Kontext:
+MandateAcceptView (``schritt``: konto, anmelden, anderes_konto, zweiter_faktor, verknuepfen, fertig, ungueltig).
+{% endcomment %}
+
+{% block title %}Konto für Ihr Mandat{% endblock %}
+
+{% block header_title %}{% if schritt == "ungueltig" %}Einladung ungültig{% elif schritt == "fertig" %}Konto verknüpft{% else %}Konto für Ihr Mandat{% endif %}{% endblock %}
+{% block header_subtitle %}{% if schritt == "ungueltig" %}Dieser Link gilt nicht mehr{% else %}{{ tenant.name }}{% endif %}{% endblock %}
+
+{% block content %}
+{% if schritt == "ungueltig" %}
+<p class="text-gray-700 dark:text-gray-300">
+    Die Einladung ist abgelaufen, zurückgezogen, erneut gesendet oder schon angenommen. Haben Sie eine neuere E-Mail,
+    nutzen Sie deren Link. Sonst schickt Ihnen Ihr Sitzungsdienst eine neue Einladung.
+</p>
+{% elif schritt == "fertig" %}
+<div class="space-y-6" data-testid="mandat-fertig">
+    <p class="text-gray-700 dark:text-gray-300">
+        Ihr Konto gehört jetzt zu <b class="font-medium text-foreground">{{ person.display_name }}</b> bei {{ tenant.name }}.
+        Melden Sie sich künftig mit Ihrer E-Mail-Adresse, Ihrem Passwort und dem Code aus der App an.
+    </p>
+    <c-ui.button href="{% url 'session:mandate_compensation' mandant=tenant.slug %}" size="lg" full>Meine Entschädigung ansehen</c-ui.button>
+    <p class="text-center text-sm"><c-ui.textlink href="/">Weiter zu mandari</c-ui.textlink></p>
+</div>
+{% else %}
+<div class="space-y-6">
+    <ol class="flex flex-wrap gap-x-5 gap-y-1 text-sm" aria-label="Schritte" data-testid="mandat-schritte">
+        <li class="{% if nummer == 1 %}font-semibold text-foreground{% else %}text-muted-foreground{% endif %}"{% if nummer == 1 %} aria-current="step"{% endif %}>1. Konto{% if nummer > 1 %}<span class="sr-only"> erledigt</span> ✓{% endif %}</li>
+        <li class="{% if nummer == 2 %}font-semibold text-foreground{% else %}text-muted-foreground{% endif %}"{% if nummer == 2 %} aria-current="step"{% endif %}>2. Zweiter Faktor{% if nummer > 2 %}<span class="sr-only"> erledigt</span> ✓{% endif %}</li>
+        <li class="{% if nummer == 3 %}font-semibold text-foreground{% else %}text-muted-foreground{% endif %}"{% if nummer == 3 %} aria-current="step"{% endif %}>3. Verknüpfen</li>
+    </ol>
+
+    {% if meldungen %}
+    <c-ui.alert variant="error">{% for meldung in meldungen %}<p>{{ meldung }}</p>{% endfor %}</c-ui.alert>
+    {% endif %}
+
+    {% for variante, text in hinweise %}
+    <c-ui.alert variant="{{ variante }}">{{ text }}</c-ui.alert>
+    {% endfor %}
+
+    {% if schritt == "konto" %}
+    <form method="post" class="space-y-4">
+        {% csrf_token %}
+        <p class="text-gray-700 dark:text-gray-300">Legen Sie ein Konto für <span class="font-medium wrap-anywhere">{{ einladung.email }}</span> an.</p>
+        <c-form.field name="first_name" label="Vorname" value="{{ vorname }}" autocomplete="given-name" />
+        <c-form.field name="last_name" label="Nachname" value="{{ nachname }}" autocomplete="family-name" />
+        <c-form.password name="password" label="Passwort" autocomplete="new-password" required />
+        <c-form.password name="password_confirm" label="Passwort wiederholen" autocomplete="new-password" required />
+        {% include "accounts/_zustimmung.html" with gesetzt=request.POST.terms %}
+        <c-ui.button type="submit" size="lg" full>Konto anlegen</c-ui.button>
+    </form>
+    {% elif schritt == "anmelden" %}
+    <p class="text-gray-700 dark:text-gray-300">Zu <span class="font-medium wrap-anywhere">{{ einladung.email }}</span> gibt es schon ein Konto. Melden Sie sich damit an, danach geht es hier weiter.</p>
+    <c-ui.button href="{{ anmelden_url }}" size="lg" full>Anmelden</c-ui.button>
+    {% elif schritt == "anderes_konto" %}
+    <c-ui.alert variant="warning">Sie sind mit einem anderen Konto angemeldet. Die Einladung ging an <span class="font-medium wrap-anywhere">{{ einladung.email }}</span>.</c-ui.alert>
+    <c-ui.button href="{{ anmelden_url }}" size="lg" full>Mit dem eingeladenen Konto anmelden</c-ui.button>
+    {% elif schritt == "zweiter_faktor" %}
+    <div class="space-y-3 text-gray-700 dark:text-gray-300">
+        <p>Mit einem Mandat lesen Sie Nichtöffentliches. Deshalb reicht ein Passwort allein nicht: Bei der Anmeldung fragt mandari zusätzlich nach einem Code aus einer App.</p>
+        <p>Halten Sie Ihr Telefon mit einer Authenticator-App bereit, zum Beispiel 2FAS, Bitwarden, Microsoft oder Google Authenticator. Das Einrichten dauert etwa zwei Minuten.</p>
+    </div>
+    <c-ui.button href="{{ faktor_url }}" size="lg" full>Zweiten Faktor einrichten</c-ui.button>
+    <p class="text-center text-sm"><c-ui.textlink href="{% url 'session:mandate_help' %}" target="_blank">Anleitung Schritt für Schritt</c-ui.textlink></p>
+    {% else %}
+    <form method="post" class="space-y-6">
+        {% csrf_token %}
+        {% idempotenzschluessel %}
+        <p class="text-gray-700 dark:text-gray-300">
+            Sie verknüpfen das Konto <span class="font-medium wrap-anywhere">{{ einladung.email }}</span> mit
+            <b class="font-medium text-foreground">{{ person.display_name }}</b> bei {{ tenant.name }}. Sind Sie das nicht, brechen Sie hier
+            ab und sagen Ihrem Sitzungsdienst Bescheid.
+        </p>
+        <c-ui.button type="submit" size="lg" full autofocus>Konto verknüpfen</c-ui.button>
+    </form>
+    {% endif %}
+</div>
+{% endif %}
+{% endblock %}
+
+{% block footer %}{% endblock %}

@@ -61,7 +61,7 @@ from ..models import (
     SessionOrganization,
     SessionTenant,
 )
-from ..permissions import SessionViewMixin
+from ..permissions import LISTE, SessionViewMixin
 from .files import _mit_datei
 
 SEHEN = ["view_papers", "view_meetings"]
@@ -121,6 +121,7 @@ class AblageView(_AblageMixin, TemplateView):
 
     template_name = "session/neu/ablage.html"
     permission_required = SEHEN
+    im_bereich = LISTE
     permission_require_all = False
     paginate_by = 30
 
@@ -169,6 +170,7 @@ class AkteView(_AblageMixin, TemplateView):
 
     template_name = "session/neu/ablage_akte.html"
     permission_required = SEHEN
+    im_bereich = LISTE
     permission_require_all = False
 
     def akte(self) -> SessionAkte:
@@ -190,7 +192,7 @@ class AkteView(_AblageMixin, TemplateView):
                 "dokumentart": akten.dokumentart(datei),
                 "dokumentart_text": akten.dokumentart_text(datei),
                 "status": akten.status(datei),
-                "nichtoeffentlich": akten.vertraulichkeit(datei) == "nichtoeffentlich",
+                "stufe": akten.vertraulichkeit(datei),
                 "fuehrung_text": FUEHRUNG_TEXT.get(datei.fuehrung, ""),
                 "dms_link": akten.dms_link(datei),
                 "schreibgeschuetzt": fuehrung.schreibgeschuetzt(datei),
@@ -440,7 +442,7 @@ class AblageEinstellungenView(_AblageMixin, TemplateView):
     """
 
     template_name = "session/neu/einstellungen/dms.html"
-    permission_required = "manage_settings"
+    permission_required = "einstellung.schnittstellen_verwalten"
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         from hub.adapters import anbindungen, verbindung

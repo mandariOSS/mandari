@@ -40,6 +40,8 @@ ELASTICSEARCH_AUTO_INDEX = False
 RIS_REQUEST_INTERVAL = 0.0
 # Ebenso der Takt je Host für Live-Übertragung und Geodienste (eigene Tests in test_dienste.py)
 DIENSTE_DROSSEL = False
+# Kein Netz im Test: Die Prüfung des hybriden Schlüsselaustauschs schalten ihre eigenen Tests ein (test_tls_hybrid.py)
+SERVICE_LEVEL_TLS_HYBRID = False
 # publish() prüft jedes Ereignis gegen das Vertragsregister (in der CI läuft die Suite mit DEBUG=false)
 EVENTS_VALIDATE_CONTRACTS = True
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]  # schnelle Hashes nur im Test
@@ -90,6 +92,10 @@ STORAGES = {
 
 # 2FA-Pflicht und Admin-Netze in Tests aus; die Durchsetzung testet apps/accounts/tests/test_two_factor_policy.py
 TWO_FACTOR_ENFORCEMENT = False
+# Erneute Bestätigung vor heiklen Schritten auch bei DEBUG prüfen (#1885); eine Testanmeldung ist immer frisch
+HEIKLE_SCHRITTE_BESTAETIGEN = True
+# Leerlauf-Grenze wie in der Produktion (#1885); Abfragen je Sitzung sind fünf Minuten zwischengespeichert
+LEERLAUF_ABMELDEN = True
 # Wartungsmodus in Tests aus (keine Einstellungsabfrage je Anfrage); geprüft in apps/common/tests/test_wartungsmodus.py
 MAINTENANCE_MODE_ENFORCEMENT = False
 ADMIN_ALLOWED_NETWORKS = []

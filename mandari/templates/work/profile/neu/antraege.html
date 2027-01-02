@@ -1,15 +1,13 @@
 {% extends "work/base_work.html" %}
 {% load befehle %}
 {% comment %}
-Mein Profil › Anträge im neuen Erscheinungsbild (Issue #951, Teilpaket 4): „Neuer Antrag“ (action=submit_request,
+Mein Profil › Anträge (Issue #951, Teilpaket 4): „Neuer Antrag“ (action=submit_request,
 Alpine changeRequestForm wie bisher) mit ruhiger Auswahl der Art statt Karten, Rollen als Text statt farbiger Pillen.
 „Meine Anträge“ und „Zu prüfen“ (nur mit can_review) als Listen mit Linien, Status als Punkt mit Text; Zurückziehen,
-Genehmigen und Ablehnen mit Begründung wie bisher. Kontext: ProfileChangeRequestsView; die bisherige Seite bleibt
-work/profile/change_requests.html.
+Genehmigen und Ablehnen mit Begründung wie bisher. Kontext: ProfileChangeRequestsView.
 {% endcomment %}
 
 {% block page_title %}Änderungsanträge{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Mein Profil" dicht data-testid="profil-kopf"
@@ -18,7 +16,7 @@ work/profile/change_requests.html.
 {% endblock %}
 
 {% block work_content %}
-<div class="grid gap-x-16 gap-y-10 xl:grid-cols-2">
+<div class="grid gap-4 xl:grid-cols-2">
     <c-rahmen.abschnitt titel="Neuer Antrag" titel_id="antraege-neu" class="min-w-0" x-data="changeRequestForm">
         <form method="post" class="mt-3 space-y-4 max-w-xl" data-testid="antraege-formular">
             {% csrf_token %}
@@ -69,7 +67,7 @@ work/profile/change_requests.html.
         </form>
     </c-rahmen.abschnitt>
 
-    <div class="space-y-10 min-w-0">
+    <div class="space-y-4 min-w-0">
         <c-rahmen.abschnitt titel="Meine Anträge" titel_id="antraege-meine">
             {% if my_requests %}
             <c-rahmen.liste class="mt-3">

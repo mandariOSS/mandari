@@ -10,6 +10,7 @@ Mail-Dienst der Plattform (Issue #528): der einzige Einstieg für ausgehende Mai
         organization=org,                      # Versandweg und Mandantenschlüssel (optional)
         attachments=[("sitzung.ics", ics, "text/calendar")],
         idempotency_key=f"{ereignis}:{empfaenger}",   # optional: dieselbe Mail nur einmal
+        headers={"Auto-Submitted": "auto-generated"},  # optional: weitere Kopfzeilen
     )
 
 - **Vorlagen:** ``render_email`` (Basis-Layout, Inliner, Textfassung) bzw. ``send_template``.
@@ -62,8 +63,20 @@ DEFAULT_QUEUE_MAX_BYTES: Final = 20 * 1024 * 1024
 #: auf „Passwort vergessen“ soll für jede Adresse gleich schnell kommen, und der Versand in der Anfrage liefe nur
 #: für Adressen mit Konto. Dasselbe gilt für Sicherheitshinweise: Den Hinweis auf gesperrte Anmeldungen löst eine
 #: Anmeldung ohne Konto aus, er geht deshalb nur als Auftrag per Mail raus (``security_notifications``); die
-#: übrigen Hinweise halten so auch die Anfrage nicht mehr auf, die sie auslöst.
-ALWAYS_QUEUED: Final = ("konto.passwort", "konto.sicherheit")
+#: übrigen Hinweise halten so auch die Anfrage nicht mehr auf, die sie auslöst. Der Anmeldelink (#1923) folgt
+#: derselben Regel wie „Passwort vergessen“. Rundmails an alle Konten (#1935) brauchen den Idempotenzschlüssel je
+#: Konto, damit ein wiederholter Auftrag niemanden zweimal anschreibt. Einladungen zu Mandatskonten (#1899) gehen oft
+#: an alle Mandatstragenden auf einmal; die Anfrage wartet nicht auf hundert Zustellungen. Mitteilungen im
+#: Geschäftsgang (#1769) gehen an alle Personen eines Amts.
+ALWAYS_QUEUED: Final = (
+    "konto.passwort",
+    "konto.anmeldelink",
+    "konto.sicherheit",
+    "konto.rundmail",
+    "session.mandatskonto",
+    "session.gesamtexport",
+    "session.geschaeftsgang",
+)
 
 
 def queue_enabled(kind: str) -> bool:
@@ -93,6 +106,7 @@ def send(
     idempotency_key: str | None = None,
     fail_silently: bool = False,
     sofort: bool = False,
+    headers: Mapping[str, str] | None = None,
 ) -> bool:
     """Eine Mail senden bzw. zum Versand in den Postausgang legen (siehe Moduldokumentation).
 
@@ -115,6 +129,7 @@ def send(
             from_email=from_email or None,
             reply_to=tuple(adresse for adresse in reply_to or () if adresse),
             attachments=tuple(Attachment.of(anhang) for anhang in attachments or ()),
+            headers=tuple((name, wert) for name, wert in (headers or {}).items() if wert),
         )
         grenze = int(getattr(settings, "MAIL_QUEUE_MAX_BYTES", DEFAULT_QUEUE_MAX_BYTES))
         weg = config.resolve(organization, via_organization=via_organization)

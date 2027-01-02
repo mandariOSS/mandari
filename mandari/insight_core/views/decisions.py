@@ -120,7 +120,6 @@ class DecisionListView(FilterInAdresseMixin, ActiveBodyRequiredMixin, TemplateVi
         context = super().get_context_data(**kwargs)
         body = get_active_body(self.request)
         auswahl = beschlussliste.Auswahl.aus_anfrage(self.request.GET)
-        name = body.get_display_name() if body is not None else ""
         context.update(
             {
                 "active_body": body,
@@ -132,7 +131,7 @@ class DecisionListView(FilterInAdresseMixin, ActiveBodyRequiredMixin, TemplateVi
                     "decision_list",
                     title="Beschlüsse",
                     description=(
-                        f"Was Rat, Ausschüsse und Bezirksvertretungen in {name} entschieden haben, neueste zuerst."
+                        f"Was Rat, Ausschüsse und Bezirksvertretungen {body.ortsangabe} entschieden haben, neueste zuerst."
                         if body is not None
                         else "Was Rat, Ausschüsse und Bezirksvertretungen entschieden haben, neueste zuerst."
                     ),
@@ -297,7 +296,7 @@ class DecisionTrackingView(ActiveBodyRequiredMixin, TemplateView):
                 ),
                 "years": sorted(
                     {
-                        d.year
+                        timezone.localtime(d).year
                         for d in decision_tracking.public_decisions(body).values_list("meeting__start", flat=True)
                         if d
                     },
@@ -397,6 +396,7 @@ class DecisionDetailView(TemplateView):
     def _get_item(self):
         from apps.session.models import SessionAgendaItem
 
+        # mandant: öffentliche Seite ohne Anmeldung; was sie zeigen darf, sagt ``decision_tracking.visibility``
         item = get_object_or_404(
             SessionAgendaItem.objects.select_related("meeting__organization", "meeting__tenant__oparl_body", "paper"),
             id=self.kwargs["pk"],

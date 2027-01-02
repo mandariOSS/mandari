@@ -6,7 +6,7 @@
 {% block extra_head %}{% if has_security_key %}{% vite_asset 'frontend/js/webauthn.ts' %}{% endif %}{% endblock %}
 
 {% block header_title %}Zweiter Faktor{% endblock %}
-{% block header_subtitle %}{% if has_security_key %}Sicherheitsschlüssel oder Code aus der Authenticator-App{% else %}Gib den Code aus deiner Authenticator-App ein{% endif %}{% endblock %}
+{% block header_subtitle %}{% if nach_passkey %}Dein Passkey ersetzt das Passwort. Gib jetzt den Code aus deiner Authenticator-App ein{% elif not has_totp %}Bestätige die Anmeldung mit deinem Passkey oder Sicherheitsschlüssel{% elif has_security_key %}Sicherheitsschlüssel oder Code aus der Authenticator-App{% else %}Gib den Code aus deiner Authenticator-App ein{% endif %}{% endblock %}
 
 {% block content %}
 {% if has_security_key %}
@@ -15,13 +15,19 @@
      data-verify-url="{% url 'accounts:webauthn_login' %}"
      data-csrf="{{ csrf_token }}">
     <button type="button" data-webauthn-start
-            class="w-full rounded-xl bg-primary-600 px-4 py-3 text-base font-medium text-white hover:bg-primary-700 disabled:opacity-60">
+            class="w-full rounded-xl bg-primary px-4 py-3 text-base font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-60">
         Mit Sicherheitsschlüssel anmelden
     </button>
     <p data-webauthn-status role="status" aria-live="polite" class="text-center text-sm text-gray-600 dark:text-gray-400"></p>
 </div>
-<p class="mb-6 text-center text-xs uppercase tracking-wide text-gray-400 dark:text-gray-500">oder Code eingeben</p>
+{% if has_totp %}<p class="mb-6 text-center text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">oder Code eingeben</p>{% endif %}
 {% endif %}
+{% if not has_totp %}
+{# Konto nur mit Passkeys oder Sicherheitsschlüsseln (Issue #1923): Es gibt keinen Code, den jemand eingeben könnte #}
+<p class="text-center text-sm">
+    <a href="{% url 'accounts:login' %}" class="font-medium text-primary-600 dark:text-primary-400 hover:underline">Abbrechen und neu anmelden</a>
+</p>
+{% else %}
 <form method="post" novalidate class="space-y-6">
     {% csrf_token %}
     <div>
@@ -37,4 +43,5 @@
         <a href="{% url 'accounts:login' %}" class="font-medium text-primary-600 dark:text-primary-400 hover:underline">Abbrechen und neu anmelden</a>
     </p>
 </form>
+{% endif %}
 {% endblock %}

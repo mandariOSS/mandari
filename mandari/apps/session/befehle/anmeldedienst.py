@@ -27,7 +27,7 @@ RECHT: Final = "manage_settings"
 NUR_ADMIN: Final = "Den Anmeldedienst richten nur Administratorinnen und Administratoren des Mandanten ein."
 
 
-@befehl(EINRICHTEN, recht=RECHT, nur_person=True)
+@befehl(EINRICHTEN, recht=RECHT, nur_person=True, bestaetigung=True)
 def einrichten(kontext: Kontext) -> HandlerResult:
     """Anmeldedienst anlegen oder ändern; ohne ``oidc_client_secret`` bleibt das gespeicherte."""
     if not ist_administration(kontext.session_user):

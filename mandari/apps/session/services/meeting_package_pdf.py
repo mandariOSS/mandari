@@ -14,8 +14,11 @@ Sprungmarken. Die Einträge des Inhaltsverzeichnisses rendert xhtml2pdf als Link
 nach dem Zusammenfügen werden daraus Sprünge auf die Zielseite – so stammen die Klickflächen
 aus dem Layout selbst.
 
-Robustheit: Office-Dateien, verschlüsselte oder beschädigte PDFs und Anlagen über dem
-Speicherbudget werden als Verweisseite aufgenommen – die Erzeugung scheitert nie an einer
+Office-Anlagen (Word, Excel, PowerPoint, OpenDocument) stehen mit ihrer PDF-Fassung in der Mappe
+(``office_pdf``, Issue #1774); das ZIP-Paket enthält das Original.
+
+Robustheit: Andere Formate, verschlüsselte oder beschädigte Dateien, gescheiterte Umwandlungen und Anlagen
+über dem Speicherbudget werden als Verweisseite aufgenommen – die Erzeugung scheitert nie an einer
 einzelnen Anlage.
 
 Speicher: Anlagen werden einzeln geöffnet, übernommen werden nur ihre Seitenobjekte (pypdf teilt
@@ -52,7 +55,13 @@ from reportlab.pdfbase.pdfmetrics import stringWidth
 from apps.common.pdf import html_to_pdf
 from apps.session.dateiverweis import InhaltsverweisDatei
 from apps.session.models import SessionFile
-from apps.session.services import hausvorlage_service, invitation_service, vorlage_ausgabe, vorlagen_inhalt
+from apps.session.services import (
+    hausvorlage_service,
+    invitation_service,
+    office_pdf,
+    vorlage_ausgabe,
+    vorlagen_inhalt,
+)
 from apps.session.services.meeting_package_plan import (
     AGENDA_ZIP_PATH,
     VARIANT_PERMISSIONS,
@@ -70,10 +79,14 @@ STAMP_FONT = "/MandariMappe"
 STAMP_FONT_SIZE = 7
 STAMP_MARGIN = 14  # pt vom oberen und rechten Rand
 MAX_TOC_LEVEL = 4
+#: So oft darf der PDF-Dienst je Mappe ausfallen, bevor die übrigen Office-Anlagen nicht mehr auf ihn warten
+MAX_DIENST_FEHLER = 3
 
 #: Hinweistexte der Verweisseiten je Grund
 REASONS = {
     "format": "Diese Anlage liegt im Format {ext} vor und wird nicht in die Gesamt-PDF umgewandelt.",
+    "office": "Diese Anlage ließ sich nicht in PDF umwandeln. Vielleicht ist sie beschädigt oder mit einem Kennwort geschützt.",
+    "service": "Diese Anlage ließ sich gerade nicht in PDF umwandeln. Eine neue Fassung der Mappe versucht es noch einmal.",
     "encrypted": "Diese PDF-Datei ist geschützt (verschlüsselt) und kann nicht eingebunden werden.",
     "damaged": "Diese PDF-Datei ist beschädigt oder konnte nicht gelesen werden.",
     "size": "Diese Anlage ist zu umfangreich, um sie in die Gesamt-PDF aufzunehmen.",
@@ -116,6 +129,8 @@ class PdfResult:
     entries: list[TocEntry]
     front_pages: int
     generated: dict[str, bytes]
+    #: Anlagen, deren Umwandlung am Dienst scheiterte: Die Fassung gilt dann nicht als aktuell
+    retry: bool = False
 
 
 class PackagePdfBuilder:
@@ -134,6 +149,8 @@ class PackagePdfBuilder:
         self._embedded_pages = 0
         self._paper_pdfs: dict[Any, bytes] = {}
         self._orphans = False
+        self._retry = False
+        self._dienst_fehler = 0
         self._stack = ExitStack()
         meeting = plan.meeting
         tenant = meeting.tenant
@@ -185,6 +202,7 @@ class PackagePdfBuilder:
             entries=self.entries,
             front_pages=front,
             generated=self.generated,
+            retry=self._retry,
         )
 
     # ------------------------------------------------------------------ Bausteine
@@ -287,14 +305,25 @@ class PackagePdfBuilder:
         self.referenced += 1
 
     def _embed_pdf(self, session_file: SessionFile) -> str | None:
-        """PDF-Anlage anhängen; bei Problemen den Grund für die Verweisseite liefern."""
+        """PDF-Anlage oder PDF-Fassung einer Office-Anlage anhängen; bei Problemen den Grund für die Verweisseite."""
         name = session_file.name.lower()
-        if not (name.endswith(".pdf") or session_file.mime_type == "application/pdf"):
+        ist_pdf = name.endswith(".pdf") or session_file.mime_type == "application/pdf"
+        if not ist_pdf and not office_pdf.moeglich(name):
             return "format"
+        if not ist_pdf and self._dienst_fehler >= MAX_DIENST_FEHLER:
+            return "service"
         try:
             # Über das Feld (entschlüsselt, abschnittsweise); ein eigener Handle je Anlage für den PDF-Leser
-            handle = self._stack.enter_context(cast(InhaltsverweisDatei, session_file.file).lesen())
+            handle = self._stack.enter_context(
+                cast(InhaltsverweisDatei, session_file.file).lesen() if ist_pdf else office_pdf.oeffnen(session_file)
+            )
             size = int(handle.size or 0)
+        except office_pdf.KeinPdfError as fehler:
+            if not fehler.voruebergehend:
+                return "office"
+            self._retry = True
+            self._dienst_fehler += 1
+            return "service"
         except (OSError, ValueError):
             return "missing"
         if self._embedded_bytes + size > max_embed_bytes():

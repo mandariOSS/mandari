@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Finanzverfahren in der Oberfläche (Issue #593, ADR 20261209, Teil A5), nur im neuen Rahmen.
+Finanzverfahren in der Oberfläche (Issue #593, ADR 20261209, Teil A5).
 
 - ``UebergabeView``: Sitzungsgelder › „An das Finanzverfahren übergeben“ (Recht „Sitzungsgeld verwalten“).
 - ``FinanzverfahrenEinstellungenView``: Einstellungen › Datenschutz und Zugänge › Finanzverfahren.
@@ -34,7 +34,7 @@ TEXTFELDER = ("base_url", "company_code", "document_type", "gl_account", "cost_c
 
 class FinanzverfahrenEinstellungenView(SessionViewMixin, TemplateView):
     template_name = "session/neu/einstellungen/finanzverfahren.html"
-    permission_required = "manage_settings"
+    permission_required = "einstellung.schnittstellen_verwalten"
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         from hub.adapters import anbindungen, verbindung
@@ -117,7 +117,7 @@ class FinanzverfahrenEinstellungenView(SessionViewMixin, TemplateView):
 class UebergabeView(SessionViewMixin, View):
     """Genehmigte Posten des Zeitraums an das Finanzverfahren übergeben (Befehl ``session.allowance.transfer``)."""
 
-    permission_required = "manage_allowances"
+    permission_required = "sitzungsgeld.exportieren"
     http_method_names = ["post"]
 
     def post(self, request: HttpRequest, tenant_slug: str) -> HttpResponseBase:

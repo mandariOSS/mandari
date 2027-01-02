@@ -14,6 +14,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from datetime import date as date_type
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Final
 from uuid import UUID
@@ -41,6 +42,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import aliased
+from sqlalchemy.sql import ClauseElement, visitors
 
 from src.client.filter_notes import (
     LEGACY_HOSTS_KEY,
@@ -198,6 +200,7 @@ def _row_column(model: type, name: str) -> Any:
     return literal_column(f"{model.__tablename__}.{name}")
 
 
+@lru_cache(maxsize=2048)
 def _owned_by_source_of(model: type, body_id: UUID | None) -> Any:
     """
     Bedingung auf eine Bestandszeile von ``model``: Sie gehört einer Kommune derselben Quelle wie ``body_id``, der
@@ -206,6 +209,8 @@ def _owned_by_source_of(model: type, body_id: UUID | None) -> Any:
     Gebunden wird an die Quelle, nicht an die Kommune: Kommunen einer Quelle teilen sich Objekte (Personen, Orte,
     Dateien), und die Upserts schreiben die Kommune einer vorhandenen Zeile nicht um. Tagesordnungspunkte gehören über
     ihre Sitzung, Mitgliedschaften über ihr Gremium zu einer Kommune. Eine Zeile ohne Kommune gehört keiner Quelle.
+
+    Gemerkt je Objektart und Kommune: Der Ausdruck hängt nur daran, und jedes Objekt eines Abgleichs braucht ihn.
     """
     if model is OParlAgendaItem:
         return (
@@ -310,6 +315,29 @@ def _stamp_update(model: type, update_set: dict[str, Any], *, keep: bool) -> dic
     else:
         update_set["public_modified_at"] = func.now()
     return update_set
+
+
+def _insert(model: type, **values: Any) -> tuple[Any, dict[str, Any]]:
+    """``INSERT`` eines Upserts und seine Werte, die ``DatabaseStorage._stored_if_same`` mit dem Bestand vergleicht."""
+    return pg_insert(model).values(**values), values
+
+
+#: Spalten im ``update_set``, die allein keinen Schreibvorgang begründen: ohne Änderung bleiben sie stehen
+#: (``_stamp_update``)
+_STAMPS: Final = frozenset({"oparl_modified", "public_modified_at", "updated_at"})
+
+
+def _with_values(expression: Any, values: Mapping[str, Any]) -> Any:
+    """Ausdruck aus einem ``update_set`` mit den Werten des Upserts statt ``excluded``, für ein einfaches ``SELECT``."""
+
+    def replace_excluded(element: Any, **_: Any) -> Any:
+        if getattr(getattr(element, "table", None), "name", None) == "excluded":
+            return literal(values[element.key], element.type)
+        return None
+
+    # Meist ist es die Spalte selbst; der Durchlauf durch den ganzen Ausdruck ist je Objekt das Teuerste
+    direct = replace_excluded(expression)
+    return direct if direct is not None else visitors.replacement_traverse(expression, {}, replace_excluded)
 
 
 #: Abgelöste Kennung eines Tagesordnungspunkts in ``raw_json`` (Umstellung der Kennungen aus Sitzungsseiten,
@@ -547,6 +575,9 @@ SYNC_CONFIG_FULL_SYNC_SLICE_PAGE_KEY: Final = "full_sync_slice_page"
 #: Schlüssel in ``OParlSource.sync_config``: Beratungen, deren Nachladen zuletzt versucht wurde (Kennung -> Zeitpunkt;
 #: Issue #1523, ``src/sync/beratungen_nachladen.py``)
 SYNC_CONFIG_CONSULTATION_FETCHES_KEY: Final = "beratungen_nachladen_versuche"
+#: Schlüssel in ``OParlSource.sync_config``: Stand des Nachladens genannter, aber fehlender Sitzungen und Beratungen je
+#: Kommune (``src/sync/luecken_nachladen.py``)
+SYNC_CONFIG_GAP_ROUNDS_KEY: Final = "luecken_nachladen_stand"
 #: Schlüssel in ``OParlSource.sync_config``: letzte Prüfung der Wahlperiodenliste je Kommune (``legislativeTermList``,
 #: Adresse -> ``checked_at`` in UTC, ISO 8601, und ``result``; ``src/sync/wahlperioden.py``, Issue #1453)
 SYNC_CONFIG_LEGISLATIVE_TERM_LISTS_KEY: Final = "legislative_term_lists"
@@ -561,6 +592,51 @@ _UNKNOWN_CONSULTATIONS_OF_MEETINGS = text(
     " AND jsonb_typeof(ai.raw_json->'consultation') = 'string'"
     " AND NOT EXISTS (SELECT 1 FROM oparl_consultations c WHERE c.external_id = ai.raw_json->>'consultation')"
     " GROUP BY 1"
+)
+
+#: Sitzungen, die Beratungen der Kommune nennen und die es im Bestand nicht gibt, ab der Kennung ``:nach``
+#: (``src/sync/luecken_nachladen.py``). Eine als gelöscht markierte Sitzung steht im Bestand und zählt nicht; ebenso
+#: wenig eine, die more! rubin nach dem Termin mit ``:vorsatz`` vor der Kennung weiterführt (``ersetzte_sitzungen``).
+_UNKNOWN_MEETINGS_OF_CONSULTATIONS = text(
+    "SELECT DISTINCT c.meeting_external_id FROM oparl_consultations c"
+    " WHERE c.body_id = :body AND c.deleted IS NOT TRUE AND c.meeting_external_id > :nach"
+    " AND NOT EXISTS (SELECT 1 FROM oparl_meetings m WHERE m.external_id = c.meeting_external_id)"
+    " AND NOT EXISTS (SELECT 1 FROM oparl_meetings n WHERE n.external_id"
+    " = regexp_replace(c.meeting_external_id, '([^/]+)$', CAST(:vorsatz AS text) || '\\1'))"
+    " ORDER BY 1 LIMIT :hoechstens"
+)
+
+#: Beratungen, die Tagesordnungspunkte der Kommune nennen und die es im Bestand nicht gibt, ab der Kennung ``:nach``
+_UNKNOWN_CONSULTATIONS_OF_BODY = text(
+    "SELECT DISTINCT ai.raw_json->>'consultation'"
+    " FROM oparl_agenda_items ai JOIN oparl_meetings m ON m.id = ai.meeting_id"
+    " WHERE m.body_id = :body AND ai.deleted IS NOT TRUE AND m.deleted IS NOT TRUE"
+    " AND jsonb_typeof(ai.raw_json->'consultation') = 'string' AND ai.raw_json->>'consultation' > :nach"
+    " AND NOT EXISTS (SELECT 1 FROM oparl_consultations c WHERE c.external_id = ai.raw_json->>'consultation')"
+    " ORDER BY 1 LIMIT :hoechstens"
+)
+
+#: Vorlagen und Sitzungen der Kommune, die die Quelle seit ``:seit`` gelöscht hat oder zu denen sie seitdem Beratungen,
+#: Punkte oder Dateien gelöscht hat, ab der Kennung ``:nach``; ohne Rücknahmen aus Datenschutzgründen
+_DELETED_AT_SOURCE = text(
+    "SELECT art, kennung FROM ("
+    "SELECT 'paper' AS art, p.external_id AS kennung FROM oparl_papers p WHERE p.body_id = :body"
+    " AND p.deleted AND p.deletion_reason = :grund AND p.deleted_at >= :seit"
+    " UNION SELECT 'paper', p.external_id FROM oparl_consultations c JOIN oparl_papers p ON p.id = c.paper_id"
+    " WHERE c.body_id = :body AND c.deleted AND c.deletion_reason = :grund AND c.deleted_at >= :seit"
+    " AND p.deletion_reason IS DISTINCT FROM :datenschutz"
+    " UNION SELECT 'paper', p.external_id FROM oparl_files f JOIN oparl_papers p ON p.id = f.paper_id"
+    " WHERE f.body_id = :body AND f.deleted AND f.deletion_reason = :grund AND f.deleted_at >= :seit"
+    " AND p.deletion_reason IS DISTINCT FROM :datenschutz"
+    " UNION SELECT 'meeting', m.external_id FROM oparl_meetings m WHERE m.body_id = :body"
+    " AND m.deleted AND m.deletion_reason = :grund AND m.deleted_at >= :seit"
+    " UNION SELECT 'meeting', m.external_id FROM oparl_agenda_items ai JOIN oparl_meetings m ON m.id = ai.meeting_id"
+    " WHERE m.body_id = :body AND ai.deleted AND ai.deletion_reason = :grund AND ai.deleted_at >= :seit"
+    " AND m.deletion_reason IS DISTINCT FROM :datenschutz"
+    " UNION SELECT 'meeting', m.external_id FROM oparl_files f JOIN oparl_meetings m ON m.id = f.meeting_id"
+    " WHERE f.body_id = :body AND f.deleted AND f.deletion_reason = :grund AND f.deleted_at >= :seit"
+    " AND m.deletion_reason IS DISTINCT FROM :datenschutz"
+    ") x WHERE kennung > :nach ORDER BY kennung LIMIT :hoechstens"
 )
 
 #: Gremien, die nicht gelöschte Sitzungen der Kommune nennen (``organization`` als Adressen oder Objekte) und die es im
@@ -1694,7 +1770,9 @@ class DatabaseStorage:
             .values(oparl_modified=modified, public_modified_at=func.now(), updated_at=func.now())
         )
 
-    async def _prior(self, session: AsyncSession, model: type, external_id: str) -> ris_events.Prior | None:
+    async def _prior(
+        self, session: AsyncSession, model: type, external_id: str, *, lock: bool = True
+    ) -> ris_events.Prior | None:
         """
         Stand einer Zeile vor dem Upsert, für den Vergleich, ob sich etwas geändert hat.
 
@@ -1711,14 +1789,20 @@ class DatabaseStorage:
           danach noch einmal. Schreiben zwei Abgleiche dasselbe neue Objekt gleichzeitig (etwa eine
           Datei, die in einer Sitzung und in einer Vorlage eingebettet ist), sieht der zweite die
           Zeile des ersten und meldet das Objekt nicht ein zweites Mal als neu.
+        - ``lock=False``: Der Upsert entfällt (``_stored_if_same``), gelesen wird ohne Sperre. Schon die Sperre schriebe
+          ins Protokoll der Datenbank.
         """
         columns = [model.raw_json, model.deleted, model.deletion_reason]
         if model is OParlAgendaItem:
-            columns += [OParlAgendaItem.meeting_id, OParlAgendaItem.public]
+            columns += [OParlAgendaItem.meeting_id, OParlAgendaItem.public, OParlAgendaItem.result]
         elif model is OParlFile:
             columns += [OParlFile.meeting_id, OParlFile.paper_id, OParlFile.agenda_item_id]
-        stmt = select(*columns).where(model.external_id == external_id).with_for_update(key_share=True)
+        stmt = select(*columns).where(model.external_id == external_id)
+        if lock:
+            stmt = stmt.with_for_update(key_share=True)
         row = (await session.execute(stmt)).first()
+        if row is None and not lock:
+            return None
         if row is None:
             await session.execute(
                 text("SELECT pg_advisory_xact_lock(CAST(:space AS integer), hashtext(CAST(:external_id AS text)))"),
@@ -1729,7 +1813,7 @@ class DatabaseStorage:
                 return None
         stand: dict[str, Any] = {"raw_json": row[0] or {}, "deleted": bool(row[1]), "deletion_reason": row[2]}
         if model is OParlAgendaItem:
-            return ris_events.Prior(**stand, meeting_id=row[3], public=row[4] is not False)
+            return ris_events.Prior(**stand, meeting_id=row[3], public=row[4] is not False, result=row[5])
         if model is OParlFile:
             return ris_events.Prior(**stand, meeting_id=row[3], paper_id=row[4], agenda_item_id=row[5])
         return ris_events.Prior(**stand)
@@ -1846,6 +1930,39 @@ class DatabaseStorage:
         return row
 
     @staticmethod
+    async def _stored_if_same(
+        session: AsyncSession,
+        model: type,
+        values: Mapping[str, Any],
+        update_set: Mapping[str, Any],
+        *,
+        where: Any,
+        returning: Sequence[Any] | None = None,
+        ignore: Sequence[str] = (),
+    ) -> Any:
+        """
+        Die Bestandszeile (``returning``, sonst ihre ``id``), wenn der Upsert sie nicht ändern würde, sonst ``None``.
+
+        Fast jedes Objekt eines Abgleichs ist unverändert. Der Upsert schriebe es trotzdem: eine neue Fassung der Zeile,
+        Einträge in ihren Indizes und das Schreibprotokoll dazu, mit der Sperre davor (``_prior``) gleich zweimal. Hier
+        vergleicht PostgreSQL jede Spalte des ``update_set`` mit dem Wert, den es ihr gäbe, ohne Sperre und ohne zu
+        schreiben. Der Vergleich folgt damit von selbst jeder Änderung am ``update_set``.
+
+        Nicht verglichen werden die Zeitstempel (``_STAMPS``) und ``ignore``. Eine Zeile einer anderen Quelle
+        (``where``) gilt als verschieden; der Upsert weist sie dann ab.
+        """
+        same = []
+        for name, value in update_set.items():
+            if name in _STAMPS or name in ignore:
+                continue
+            column = getattr(model, name)
+            target = _with_values(value, values) if isinstance(value, ClauseElement) else literal(value, column.type)
+            same.append(column.is_not_distinct_from(target))
+        columns = returning if returning is not None else [model.id]  # type: ignore[attr-defined]
+        stmt = select(*columns).where(model.external_id == values["external_id"], where, *same)  # type: ignore[attr-defined]
+        return (await session.execute(stmt)).first()
+
+    @staticmethod
     async def _note_foreign_reference(session: AsyncSession, model: type, entity_type: str, external_id: str) -> None:
         """Verweis, der in der eigenen Quelle nicht auflöst: als abgewiesen zählen, wenn eine andere Quelle ihn hat."""
         stmt = select(model.id).where(model.external_id == external_id).limit(1)  # type: ignore[attr-defined]
@@ -1879,9 +1996,8 @@ class DatabaseStorage:
         async with self.get_session() as session:
             sync_config = await self._source_config(session, source_id)
             emit = self._source_emits(sync_config)
-            prior = await self._prior(session, OParlBody, body.external_id) if emit else None
-            emit = emit and not _withheld(prior)
-            stmt = pg_insert(OParlBody).values(
+            stmt, values = _insert(
+                OParlBody,
                 id=body.id,
                 external_id=body.external_id,
                 source_id=source_id,
@@ -1927,6 +2043,10 @@ class DatabaseStorage:
                 **_tombstone_update(OParlBody, stmt),
                 "updated_at": func.now(),
             }
+            owned = OParlBody.source_id == source_id
+            stored = await self._stored_if_same(session, OParlBody, values, update_set, where=owned)
+            prior = await self._prior(session, OParlBody, body.external_id, lock=stored is None) if emit else None
+            emit = emit and not _withheld(prior)
             # Ohne Änderung bleiben ``modified`` und ``updated_at`` stehen (Issue #1229)
             keep = emit and ris_events.unchanged(prior, ris_events.body_events(body.id, body.raw_json or {}, prior))
             _stamp_update(OParlBody, update_set, keep=keep)
@@ -1934,10 +2054,11 @@ class DatabaseStorage:
             stmt = stmt.on_conflict_do_update(
                 index_elements=["external_id"],
                 set_=update_set,
-                where=OParlBody.source_id == source_id,
+                where=owned,
             ).returning(OParlBody.id)
 
-            body_id = (await self._upserted(session, stmt, "body", body.external_id))[0]
+            row = stored or await self._upserted(session, stmt, "body", body.external_id)
+            body_id = row[0]
             if emit and await self._events_for(session, body_id):
                 drafts = ris_events.body_events(body_id, body.raw_json or {}, prior)
                 await self._emit(session, body_id, drafts, body.oparl_modified)
@@ -2285,10 +2406,8 @@ class DatabaseStorage:
             org_unresolved = len(set(org_urls) - set(org_map))
 
         async with self.get_session() as session:
-            emit = await self._events_for(session, body_id)
-            prior = await self._prior(session, OParlMeeting, meeting.external_id) if emit else None
-            emit = emit and not _withheld(prior)
-            stmt = pg_insert(OParlMeeting).values(
+            stmt, values = _insert(
+                OParlMeeting,
                 id=meeting.id,
                 external_id=meeting.external_id,
                 body_id=body_id,
@@ -2327,6 +2446,13 @@ class DatabaseStorage:
                 **_tombstone_update(OParlMeeting, stmt),
                 "updated_at": func.now(),
             }
+            owned = _owned_by_source_of(OParlMeeting, body_id)
+            stored = await self._stored_if_same(session, OParlMeeting, values, update_set, where=owned)
+            if stored is not None and await self._organizations_of(session, stored[0]) != set(org_ids):
+                stored = None  # Neue Zuordnung der Gremien: unter der Sperre schreiben wie jede andere Änderung
+            emit = await self._events_for(session, body_id)
+            prior = await self._prior(session, OParlMeeting, meeting.external_id, lock=stored is None) if emit else None
+            emit = emit and not _withheld(prior)
             # Ohne Änderung bleiben ``modified`` und ``updated_at`` stehen (Issue #1229)
             keep = emit and ris_events.unchanged(
                 prior, ris_events.meeting_events(meeting.id, meeting.raw_json or {}, prior, ids=self.id_bases)
@@ -2336,12 +2462,13 @@ class DatabaseStorage:
             stmt = stmt.on_conflict_do_update(
                 index_elements=["external_id"],
                 set_=update_set,
-                where=_owned_by_source_of(OParlMeeting, body_id),
+                where=owned,
             ).returning(OParlMeeting.id)
 
-            meeting_id = (await self._upserted(session, stmt, "meeting", meeting.external_id))[0]
+            row = stored or await self._upserted(session, stmt, "meeting", meeting.external_id)
+            meeting_id = row[0]
             # Link M2M organizations from raw_json, vor dem Commit
-            organizations_changed = await self._link_meeting_organizations(
+            organizations_changed = stored is None and await self._link_meeting_organizations(
                 session, meeting_id, org_ids, compare=prior is not None
             )
             if keep and organizations_changed:
@@ -2376,6 +2503,15 @@ class DatabaseStorage:
 
             return meeting_id
 
+    @staticmethod
+    async def _organizations_of(session: AsyncSession, meeting_id: UUID) -> set[UUID]:
+        """Gremien, die der Sitzung zugeordnet sind (``oparl_meetings_organizations``)."""
+        found = await session.execute(
+            text("SELECT oparlorganization_id FROM oparl_meetings_organizations WHERE oparlmeeting_id = :mid"),
+            {"mid": meeting_id},
+        )
+        return {row[0] for row in found}
+
     async def _link_meeting_organizations(
         self,
         session: AsyncSession,
@@ -2390,9 +2526,9 @@ class DatabaseStorage:
 
         Nennt die Quelle kein Gremium mehr oder ist keines davon im Bestand, wird die bisherige
         Zuordnung entfernt (Issue #553): Die Zuordnung folgt dem Objekt der Quelle, sonst nennte das
-        Ereignis ``organization`` als geändert, der Bestand aber noch das alte Gremium. ``compare``:
-        vorher die bisherige Zuordnung lesen. Rückgabe ``True``, wenn sie sich dadurch geändert hat
-        (beim Entfernen immer, sonst nur mit ``compare``; für das Ereignis).
+        Ereignis ``organization`` als geändert, der Bestand aber noch das alte Gremium. Eine unveränderte
+        Zuordnung wird nicht neu geschrieben. Rückgabe ``True``, wenn sie sich geändert hat (beim Entfernen
+        immer, sonst nur mit ``compare``: die Sitzung stand schon im Bestand; für das Ereignis).
         """
         if not org_ids:
             removed = await session.execute(
@@ -2403,13 +2539,8 @@ class DatabaseStorage:
                 {"mid": meeting_id},
             )
             return removed.first() is not None
-        changed = False
-        if compare:
-            before = await session.execute(
-                text("SELECT oparlorganization_id FROM oparl_meetings_organizations WHERE oparlmeeting_id = :mid"),
-                {"mid": meeting_id},
-            )
-            changed = {row[0] for row in before} != set(org_ids)
+        if await self._organizations_of(session, meeting_id) == set(org_ids):
+            return False
         # Clear existing M2M links
         await session.execute(
             text("DELETE FROM oparl_meetings_organizations WHERE oparlmeeting_id = :mid"),
@@ -2424,7 +2555,7 @@ class DatabaseStorage:
                 ),
                 {"mid": meeting_id, "oid": oid},
             )
-        return changed
+        return compare
 
     async def get_meeting_uuid(self, external_id: str, body_id: UUID) -> UUID | None:
         """
@@ -2446,6 +2577,12 @@ class DatabaseStorage:
             else:
                 await self._note_foreign_reference(session, OParlMeeting, "meeting", external_id)
             return uuid
+
+    async def get_meeting_start(self, meeting_id: UUID) -> datetime | None:
+        """Beginn einer Sitzung im Bestand."""
+        async with self.get_session() as session:
+            stmt = select(OParlMeeting.start).where(OParlMeeting.id == meeting_id)
+            return (await session.execute(stmt)).scalar_one_or_none()
 
     # ========== Paper Operations ==========
 
@@ -2472,10 +2609,8 @@ class DatabaseStorage:
                     continue
 
         async with self.get_session() as session:
-            emit = await self._events_for(session, body_id)
-            prior = await self._prior(session, OParlPaper, paper.external_id) if emit else None
-            emit = emit and not _withheld(prior)
-            stmt = pg_insert(OParlPaper).values(
+            stmt, values = _insert(
+                OParlPaper,
                 id=paper.id,
                 external_id=paper.external_id,
                 body_id=body_id,
@@ -2501,6 +2636,11 @@ class DatabaseStorage:
                 **_tombstone_update(OParlPaper, stmt),
                 "updated_at": func.now(),
             }
+            owned = _owned_by_source_of(OParlPaper, body_id)
+            stored = await self._stored_if_same(session, OParlPaper, values, update_set, where=owned)
+            emit = await self._events_for(session, body_id)
+            prior = await self._prior(session, OParlPaper, paper.external_id, lock=stored is None) if emit else None
+            emit = emit and not _withheld(prior)
             # Ohne Änderung bleiben ``modified`` und ``updated_at`` stehen (Issue #1229)
             keep = emit and ris_events.unchanged(prior, ris_events.paper_events(paper.id, paper.raw_json or {}, prior))
             _stamp_update(OParlPaper, update_set, keep=keep)
@@ -2508,10 +2648,11 @@ class DatabaseStorage:
             stmt = stmt.on_conflict_do_update(
                 index_elements=["external_id"],
                 set_=update_set,
-                where=_owned_by_source_of(OParlPaper, body_id),
+                where=owned,
             ).returning(OParlPaper.id)
 
-            paper_id = (await self._upserted(session, stmt, "paper", paper.external_id))[0]
+            row = stored or await self._upserted(session, stmt, "paper", paper.external_id)
+            paper_id = row[0]
             # Link official OParl locations (M2M table managed by Django), vor dem Commit. Auch ohne Orte:
             # Nennt die Quelle keinen mehr, wird die bisherige Zuordnung entfernt (Issue #553).
             locations_changed = await self._link_paper_locations(
@@ -2717,6 +2858,57 @@ class DatabaseStorage:
             )
             return [(row[0], row[1]) for row in rows]
 
+    async def unknown_meetings_of_consultations(self, body_id: UUID, after: str, limit: int) -> list[str]:
+        """Sitzungen, die Beratungen der Kommune nennen und die fehlen, der Kennung nach ab ``after``."""
+        return await self._unknown_references(
+            _UNKNOWN_MEETINGS_OF_CONSULTATIONS, body_id, after, limit, vorsatz=RENAMED_MEETING_PREFIX
+        )
+
+    async def unknown_consultations_of_body(self, body_id: UUID, after: str, limit: int) -> list[str]:
+        """Beratungen, die Tagesordnungspunkte der Kommune nennen und die fehlen, der Kennung nach ab ``after``."""
+        return await self._unknown_references(_UNKNOWN_CONSULTATIONS_OF_BODY, body_id, after, limit)
+
+    async def _unknown_references(
+        self, statement: Any, body_id: UUID, after: str, limit: int, **weitere: str
+    ) -> list[str]:
+        async with self.get_session() as session:
+            rows = await session.execute(statement, {"body": body_id, "nach": after, "hoechstens": limit, **weitere})
+            return [row[0] for row in rows]
+
+    async def deleted_at_source(self, body_id: UUID, since: datetime, after: str, limit: int) -> list[tuple[str, str]]:
+        """
+        Vorlagen und Sitzungen (``("paper"|"meeting", Kennung)``), die die Quelle seit ``since`` ganz oder in Teilen
+        gelöscht hat, der Kennung nach ab ``after`` (``src/sync/loeschmarken_pruefen.py``).
+        """
+        async with self.get_session() as session:
+            rows = await session.execute(
+                _DELETED_AT_SOURCE,
+                {
+                    "body": body_id,
+                    "seit": since,
+                    "nach": after,
+                    "hoechstens": limit,
+                    "grund": ris_events.REASON_DELETED_AT_SOURCE,
+                    "datenschutz": ris_events.REASON_PRIVACY,
+                },
+            )
+            return [(row[0], row[1]) for row in rows]
+
+    async def note_gap_round(self, source_id: UUID, body: str, kind: str, state: dict[str, str]) -> None:
+        """Stand des Nachladens einer Kommune für ``kind`` festhalten (``src/sync/luecken_nachladen.py``)."""
+
+        def change(sync_config: dict[str, Any]) -> bool:
+            stored = sync_config.get(SYNC_CONFIG_GAP_ROUNDS_KEY)
+            bodies = dict(stored) if isinstance(stored, dict) else {}
+            before = bodies.get(body)
+            entry = {**(before if isinstance(before, dict) else {}), kind: state}
+            if entry == before:
+                return False
+            sync_config[SYNC_CONFIG_GAP_ROUNDS_KEY] = {**bodies, body: entry}
+            return True
+
+        await self._change_sync_config(OParlSource.id == source_id, change)
+
     async def source_sync_config(self, source_id: UUID) -> dict[str, Any]:
         """``sync_config`` der Quelle (leer, wenn es sie nicht gibt)."""
         async with self.get_session() as session:
@@ -2757,10 +2949,8 @@ class DatabaseStorage:
     ) -> UUID:
         """Insert or update a person; Zeile und Ereignis (``ris.person.changed``) in einer Transaktion."""
         async with self.get_session() as session:
-            emit = await self._events_for(session, body_id)
-            prior = await self._prior(session, OParlPerson, person.external_id) if emit else None
-            emit = emit and not _withheld(prior)
-            stmt = pg_insert(OParlPerson).values(
+            stmt, values = _insert(
+                OParlPerson,
                 id=person.id,
                 external_id=person.external_id,
                 body_id=body_id,
@@ -2792,6 +2982,14 @@ class DatabaseStorage:
                 **_tombstone_update(OParlPerson, stmt),
                 "updated_at": func.now(),
             }
+            owned = _owned_by_source_of(OParlPerson, body_id)
+            stored = await self._stored_if_same(session, OParlPerson, values, update_set, where=owned)
+            if stored is not None:
+                self._person_uuid_cache[(body_id, person.external_id)] = stored[0]
+                return stored[0]
+            emit = await self._events_for(session, body_id)
+            prior = await self._prior(session, OParlPerson, person.external_id) if emit else None
+            emit = emit and not _withheld(prior)
             # Ohne Änderung bleiben ``modified`` und ``updated_at`` stehen (Issue #1229)
             keep = emit and ris_events.unchanged(
                 prior, ris_events.person_events(person.id, person.raw_json or {}, prior)
@@ -2801,7 +2999,7 @@ class DatabaseStorage:
             stmt = stmt.on_conflict_do_update(
                 index_elements=["external_id"],
                 set_=update_set,
-                where=_owned_by_source_of(OParlPerson, body_id),
+                where=owned,
             ).returning(OParlPerson.id)
 
             person_id = (await self._upserted(session, stmt, "person", person.external_id))[0]
@@ -2822,10 +3020,8 @@ class DatabaseStorage:
     ) -> UUID:
         """Insert or update an organization; Zeile und Ereignis (``ris.organization.changed``) in einer Transaktion."""
         async with self.get_session() as session:
-            emit = await self._events_for(session, body_id)
-            prior = await self._prior(session, OParlOrganization, org.external_id) if emit else None
-            emit = emit and not _withheld(prior)
-            stmt = pg_insert(OParlOrganization).values(
+            stmt, values = _insert(
+                OParlOrganization,
                 id=org.id,
                 external_id=org.external_id,
                 body_id=body_id,
@@ -2857,6 +3053,14 @@ class DatabaseStorage:
                 **_tombstone_update(OParlOrganization, stmt),
                 "updated_at": func.now(),
             }
+            owned = _owned_by_source_of(OParlOrganization, body_id)
+            stored = await self._stored_if_same(session, OParlOrganization, values, update_set, where=owned)
+            if stored is not None:
+                self._organization_uuid_cache[(body_id, org.external_id)] = stored[0]
+                return stored[0]
+            emit = await self._events_for(session, body_id)
+            prior = await self._prior(session, OParlOrganization, org.external_id) if emit else None
+            emit = emit and not _withheld(prior)
             # Ohne Änderung bleiben ``modified`` und ``updated_at`` stehen (Issue #1229)
             keep = emit and ris_events.unchanged(
                 prior, ris_events.organization_events(org.id, org.raw_json or {}, prior)
@@ -2866,7 +3070,7 @@ class DatabaseStorage:
             stmt = stmt.on_conflict_do_update(
                 index_elements=["external_id"],
                 set_=update_set,
-                where=_owned_by_source_of(OParlOrganization, body_id),
+                where=owned,
             ).returning(OParlOrganization.id)
 
             org_id = (await self._upserted(session, stmt, "organization", org.external_id))[0]
@@ -3106,10 +3310,8 @@ class DatabaseStorage:
         async with self.get_session() as session:
             # Kommune der Sitzung: Herkunft der Ereignisse und Quelle, an die der Upsert gebunden ist
             body_id = await self._body_of_meeting(session, meeting_id)
-            emit = await self._events_for(session, body_id)
-            prior = await self._prior(session, OParlAgendaItem, item.external_id) if emit else None
-            emit = emit and not _withheld(prior)
-            stmt = pg_insert(OParlAgendaItem).values(
+            stmt, values = _insert(
+                OParlAgendaItem,
                 id=item.id,
                 external_id=item.external_id,
                 meeting_id=meeting_id,
@@ -3118,6 +3320,7 @@ class DatabaseStorage:
                 name=item.name,
                 public=item.public,
                 result=item.result,
+                result_from_file=item.result_from_file,
                 resolution_text=item.resolution_text,
                 oparl_created=item.oparl_created,
                 oparl_modified=item.oparl_modified,
@@ -3134,6 +3337,7 @@ class DatabaseStorage:
                 "name": stmt.excluded.name,
                 "public": stmt.excluded.public,
                 "result": stmt.excluded.result,
+                "result_from_file": stmt.excluded.result_from_file,
                 "resolution_text": stmt.excluded.resolution_text,
                 **{name: getattr(stmt.excluded, name) for name in AGENDA_ITEM_COLUMNS + DERIVED_AGENDA_ITEM_COLUMNS},
                 "oparl_created": stmt.excluded.oparl_created,
@@ -3142,26 +3346,33 @@ class DatabaseStorage:
                 **_tombstone_update(OParlAgendaItem, stmt),
                 "updated_at": func.now(),
             }
+            owned = _owned_by_source_of(OParlAgendaItem, body_id)
+            stored = await self._stored_if_same(session, OParlAgendaItem, values, update_set, where=owned)
+            emit = await self._events_for(session, body_id)
+            prior = await self._prior(session, OParlAgendaItem, item.external_id) if emit and stored is None else None
+            emit = emit and not _withheld(prior)
+            # Auch das Ergebnis aus der Beschlussdatei gibt die Schnittstelle als ``result`` aus
+            stand: dict[str, Any] = {
+                "meeting_id": meeting_id,
+                "public": item.public is not False,
+                "result_changed": prior is not None and prior.result != item.result,
+            }
             # Ohne Änderung bleiben ``modified`` und ``updated_at`` stehen (Issue #1229)
             keep = emit and ris_events.unchanged(
-                prior,
-                ris_events.agenda_item_events(
-                    item.id, item.raw_json or {}, prior, meeting_id=meeting_id, public=item.public is not False
-                ),
+                prior, ris_events.agenda_item_events(item.id, item.raw_json or {}, prior, **stand)
             )
             _stamp_update(OParlAgendaItem, update_set, keep=keep)
             _assert_no_enrichment_overwrite(update_set)
             stmt = stmt.on_conflict_do_update(
                 index_elements=["external_id"],
                 set_=update_set,
-                where=_owned_by_source_of(OParlAgendaItem, body_id),
+                where=owned,
             ).returning(OParlAgendaItem.id)
 
-            item_id = (await self._upserted(session, stmt, "agendaitem", item.external_id))[0]
-            if emit:
-                drafts = ris_events.agenda_item_events(
-                    item_id, item.raw_json or {}, prior, meeting_id=meeting_id, public=item.public is not False
-                )
+            row = stored or await self._upserted(session, stmt, "agendaitem", item.external_id)
+            item_id = row[0]
+            if emit and stored is None:
+                drafts = ris_events.agenda_item_events(item_id, item.raw_json or {}, prior, **stand)
                 await self._emit(session, body_id, drafts, item.oparl_modified)
             # Rückverweis: Nennt der Punkt eine Beratung ohne Tagesordnungspunkt, bekommt sie diesen (Issue #1523)
             consultation_ref = agenda_item_consultation_reference(item.raw_json)
@@ -3203,60 +3414,22 @@ class DatabaseStorage:
         ``previous_meeting``, Issue #1229), ebenso einen früheren Tagesordnungspunkt, wenn er öffentlich ist.
         """
         async with self.get_session() as session:
+            # Unverändert? Dann ohne Sperre fertig. Größe und Format ergänzt die Ablage der Anwendung: kein Unterschied
+            owned = _owned_by_source_of(OParlFile, body_id)
+            parents = await self._keep_parents(session, file.external_id, None, paper_id, meeting_id)
+            _, values, update_set = self._file_upsert(file, body_id, *parents, agenda_item_id)
+            stored = await self._stored_if_same(
+                session, OParlFile, values, update_set, where=owned, ignore=("size", "mime_type")
+            )
+            if stored is not None:
+                return stored[0]
+
             emit = await self._events_for(session, body_id)
             prior = await self._prior(session, OParlFile, file.external_id) if emit else None
             emit = emit and not _withheld(prior)
             # Eine Datei an mehreren Vorlagen oder Sitzungen bleibt an der bisherigen (sonst Wechsel mit jedem Abgleich)
             paper_id, meeting_id = await self._keep_parents(session, file.external_id, prior, paper_id, meeting_id)
-            stmt = pg_insert(OParlFile).values(
-                id=file.id,
-                external_id=file.external_id,
-                body_id=body_id,
-                paper_id=paper_id,
-                meeting_id=meeting_id,
-                agenda_item_id=agenda_item_id,
-                name=file.name,
-                file_name=file.file_name,
-                mime_type=file.mime_type,
-                size=file.size,
-                access_url=file.access_url,
-                download_url=file.download_url,
-                file_date=file.date,
-                oparl_created=file.oparl_created,
-                oparl_modified=file.oparl_modified,
-                public_modified_at=func.now(),
-                raw_json=file.raw_json,
-                text_extraction_status="pending",
-                created_at=func.now(),
-                updated_at=func.now(),
-            )
-
-            # Build update set - only update paper_id/meeting_id if we have values
-            # This prevents overwriting existing links when syncing standalone files
-            update_set = {
-                "name": stmt.excluded.name,
-                "file_name": stmt.excluded.file_name,
-                "mime_type": stmt.excluded.mime_type,
-                # Ohne Größenangabe der Quelle bleibt eine vorhandene Größe stehen (Issue #786)
-                "size": func.coalesce(stmt.excluded.size, OParlFile.size),
-                "access_url": stmt.excluded.access_url,
-                "download_url": stmt.excluded.download_url,
-                "file_date": stmt.excluded.file_date,
-                "oparl_created": stmt.excluded.oparl_created,
-                "raw_json": stmt.excluded.raw_json,
-                # Markierung aufheben, außer bei einer Rücknahme aus Datenschutzgründen
-                **_tombstone_update(OParlFile, stmt),
-                "updated_at": func.now(),
-            }
-
-            # Only update paper_id if provided (don't overwrite existing link)
-            if paper_id is not None:
-                update_set["paper_id"] = paper_id
-            # Only update meeting_id if provided
-            if meeting_id is not None:
-                update_set["meeting_id"] = meeting_id
-            if agenda_item_id is not None:
-                update_set["agenda_item_id"] = agenda_item_id
+            stmt, _, update_set = self._file_upsert(file, body_id, paper_id, meeting_id, agenda_item_id)
             # Ohne Änderung bleiben ``modified`` und ``updated_at`` stehen (Issue #1229)
             keep = emit and ris_events.unchanged(
                 prior,
@@ -3281,7 +3454,7 @@ class DatabaseStorage:
             stmt = stmt.on_conflict_do_update(
                 index_elements=["external_id"],
                 set_=update_set,
-                where=_owned_by_source_of(OParlFile, body_id),
+                where=owned,
             ).returning(OParlFile.id)
 
             file_id = (await self._upserted(session, stmt, "file", file.external_id))[0]
@@ -3304,6 +3477,67 @@ class DatabaseStorage:
                 await self._emit(session, body_id, drafts, file.oparl_modified)
             await session.commit()
             return file_id
+
+    @staticmethod
+    def _file_upsert(
+        file: ProcessedFile,
+        body_id: UUID,
+        paper_id: UUID | None,
+        meeting_id: UUID | None,
+        agenda_item_id: UUID | None,
+    ) -> tuple[Any, dict[str, Any], dict[str, Any]]:
+        """``INSERT`` einer Datei, seine Werte und das ``update_set``; ohne Angabe bleibt ein Bezug stehen."""
+        stmt, values = _insert(
+            OParlFile,
+            id=file.id,
+            external_id=file.external_id,
+            body_id=body_id,
+            paper_id=paper_id,
+            meeting_id=meeting_id,
+            agenda_item_id=agenda_item_id,
+            name=file.name,
+            file_name=file.file_name,
+            mime_type=file.mime_type,
+            size=file.size,
+            access_url=file.access_url,
+            download_url=file.download_url,
+            file_date=file.date,
+            oparl_created=file.oparl_created,
+            oparl_modified=file.oparl_modified,
+            public_modified_at=func.now(),
+            raw_json=file.raw_json,
+            text_extraction_status="pending",
+            created_at=func.now(),
+            updated_at=func.now(),
+        )
+
+        # Build update set - only update paper_id/meeting_id if we have values
+        # This prevents overwriting existing links when syncing standalone files
+        update_set = {
+            "name": stmt.excluded.name,
+            "file_name": stmt.excluded.file_name,
+            "mime_type": stmt.excluded.mime_type,
+            # Ohne Größenangabe der Quelle bleibt eine vorhandene Größe stehen (Issue #786)
+            "size": func.coalesce(stmt.excluded.size, OParlFile.size),
+            "access_url": stmt.excluded.access_url,
+            "download_url": stmt.excluded.download_url,
+            "file_date": stmt.excluded.file_date,
+            "oparl_created": stmt.excluded.oparl_created,
+            "raw_json": stmt.excluded.raw_json,
+            # Markierung aufheben, außer bei einer Rücknahme aus Datenschutzgründen
+            **_tombstone_update(OParlFile, stmt),
+            "updated_at": func.now(),
+        }
+
+        # Only update paper_id if provided (don't overwrite existing link)
+        if paper_id is not None:
+            update_set["paper_id"] = paper_id
+        # Only update meeting_id if provided
+        if meeting_id is not None:
+            update_set["meeting_id"] = meeting_id
+        if agenda_item_id is not None:
+            update_set["agenda_item_id"] = agenda_item_id
+        return stmt, values, update_set
 
     async def _keep_parents(
         self,
@@ -3522,10 +3756,8 @@ class DatabaseStorage:
     ) -> UUID:
         """Insert or update a location; Zeile und Ereignis (``ris.location.changed``) in einer Transaktion."""
         async with self.get_session() as session:
-            emit = await self._events_for(session, body_id)
-            prior = await self._prior(session, OParlLocation, location.external_id) if emit else None
-            emit = emit and not _withheld(prior)
-            stmt = pg_insert(OParlLocation).values(
+            stmt, values = _insert(
+                OParlLocation,
                 id=location.id,
                 external_id=location.external_id,
                 body_id=body_id,
@@ -3555,6 +3787,13 @@ class DatabaseStorage:
                 **_tombstone_update(OParlLocation, stmt),
                 "updated_at": func.now(),
             }
+            owned = _owned_by_source_of(OParlLocation, body_id)
+            stored = await self._stored_if_same(session, OParlLocation, values, update_set, where=owned)
+            if stored is not None:
+                return stored[0]
+            emit = await self._events_for(session, body_id)
+            prior = await self._prior(session, OParlLocation, location.external_id) if emit else None
+            emit = emit and not _withheld(prior)
             # Ohne Änderung bleiben ``modified`` und ``updated_at`` stehen (Issue #1229)
             keep = emit and ris_events.unchanged(
                 prior, ris_events.location_events(location.id, location.raw_json or {}, prior)
@@ -3564,7 +3803,7 @@ class DatabaseStorage:
             stmt = stmt.on_conflict_do_update(
                 index_elements=["external_id"],
                 set_=update_set,
-                where=_owned_by_source_of(OParlLocation, body_id),
+                where=owned,
             ).returning(OParlLocation.id)
 
             location_id = (await self._upserted(session, stmt, "location", location.external_id))[0]
@@ -3605,13 +3844,8 @@ class DatabaseStorage:
                 (step, False) if complete else await self._with_stored_references(session, step, body_id)
             )
             unscheduled = await self._no_longer_scheduled(session, consultation, body_id) if complete else None
-            emit = await self._events_for(session, body_id)
-            prior = await self._prior(session, OParlConsultation, consultation.external_id) if emit else None
-            emit = emit and not _withheld(prior)
-            if prior is not None and unscheduled:
-                # Auch melden, wenn die Quelle die Bezüge nie an der Beratung nannte (Rückverweis des Punkts)
-                prior = replace(prior, raw_json={**prior.raw_json, **unscheduled})
-            stmt = pg_insert(OParlConsultation).values(
+            stmt, values = _insert(
+                OParlConsultation,
                 id=consultation.id,
                 external_id=consultation.external_id,
                 body_id=body_id,
@@ -3678,6 +3912,35 @@ class DatabaseStorage:
             if unscheduled:
                 update_set["meeting_external_id"] = None
                 update_set["agenda_item_external_id"] = None
+            emit = await self._events_for(session, body_id)
+            # Für das Ereignis die Zeile des Punkts im Bestand, nicht die Kennung aus seiner Adresse (umgeschriebene
+            # Punkte, Issue #863); im selben Befehl, ohne eigene Abfrage, nur ein Punkt der eigenen Quelle
+            agenda_ref = (
+                consultation.agenda_item_external_id or consultation_agenda_item(consultation.raw_json)
+                if emit
+                else None
+            )
+            # Zweite Spalte: Tagesordnungspunkt der Zeile nach dem Upsert (auch einer früher gesetzte)
+            returning: list[Any] = [OParlConsultation.id, OParlConsultation.agenda_item_external_id]
+            if agenda_ref:
+                returning.append(
+                    select(OParlAgendaItem.id)
+                    .where(OParlAgendaItem.external_id == agenda_ref, _owned_by_source_of(OParlAgendaItem, body_id))
+                    .scalar_subquery()
+                )
+            owned = _owned_by_source_of(OParlConsultation, body_id)
+            stored = await self._stored_if_same(
+                session, OParlConsultation, values, update_set, where=owned, returning=returning
+            )
+            prior = (
+                await self._prior(session, OParlConsultation, consultation.external_id, lock=stored is None)
+                if emit
+                else None
+            )
+            emit = emit and not _withheld(prior)
+            if prior is not None and unscheduled:
+                # Auch melden, wenn die Quelle die Bezüge nie an der Beratung nannte (Rückverweis des Punkts)
+                prior = replace(prior, raw_json={**prior.raw_json, **unscheduled})
             raw_for_event: Mapping[str, Any] = consultation.raw_json or {}
             if nothing_new and prior is not None:
                 raw_for_event = prior.raw_json
@@ -3689,7 +3952,9 @@ class DatabaseStorage:
             if prior is not None and sitzung and prior.raw_json.get("meeting") not in (None, "", sitzung):
                 # Verglichen wird mit der Sitzung, die die Zeile bisher nannte, nicht mit der in den Rohdaten: Der
                 # nachgezogene Verweis gilt einmal als Änderung, danach nicht mehr
-                bisher = await self._stored_meeting_reference(session, consultation.external_id)
+                bisher: str | None = sitzung
+                if stored is None:
+                    bisher = await self._stored_meeting_reference(session, consultation.external_id)
                 prior = replace(prior, raw_json={**prior.raw_json, "meeting": bisher})
             # Ohne Änderung bleiben ``modified`` und ``updated_at`` stehen (Issue #1229)
             keep = (
@@ -3709,28 +3974,13 @@ class DatabaseStorage:
             )
             _stamp_update(OParlConsultation, update_set, keep=keep)
             _assert_no_enrichment_overwrite(update_set)
-            # Für das Ereignis die Zeile des Punkts im Bestand, nicht die Kennung aus seiner Adresse (umgeschriebene
-            # Punkte, Issue #863); im selben Befehl, ohne eigene Abfrage, nur ein Punkt der eigenen Quelle
-            agenda_ref = (
-                consultation.agenda_item_external_id or consultation_agenda_item(consultation.raw_json)
-                if emit
-                else None
-            )
-            # Zweite Spalte: Tagesordnungspunkt der Zeile nach dem Upsert (auch einer früher gesetzte)
-            returning: list[Any] = [OParlConsultation.id, OParlConsultation.agenda_item_external_id]
-            if agenda_ref:
-                returning.append(
-                    select(OParlAgendaItem.id)
-                    .where(OParlAgendaItem.external_id == agenda_ref, _owned_by_source_of(OParlAgendaItem, body_id))
-                    .scalar_subquery()
-                )
             stmt = stmt.on_conflict_do_update(
                 index_elements=["external_id"],
                 set_=update_set,
-                where=_owned_by_source_of(OParlConsultation, body_id),
+                where=owned,
             ).returning(*returning)
 
-            row = await self._upserted(session, stmt, "consultation", consultation.external_id)
+            row = stored or await self._upserted(session, stmt, "consultation", consultation.external_id)
             consultation_id = row[0]
             await self._note_foreign_consultation_references(session, consultation, body_id)
             # Rückverweis: Nennt die Beratung keinen Tagesordnungspunkt, aber ein Punkt ihrer Sitzung sie, gilt er
@@ -4469,10 +4719,8 @@ class DatabaseStorage:
             return None
 
         async with self.get_session() as session:
-            emit = await self._events_for(session, body_id)
-            prior = await self._prior(session, OParlMembership, membership.external_id) if emit else None
-            emit = emit and not _withheld(prior)
-            stmt = pg_insert(OParlMembership).values(
+            stmt, values = _insert(
+                OParlMembership,
                 id=membership.id,
                 external_id=membership.external_id,
                 person_id=person_id,
@@ -4501,6 +4749,13 @@ class DatabaseStorage:
                 **_tombstone_update(OParlMembership, stmt),
                 "updated_at": func.now(),
             }
+            owned = _owned_by_source_of(OParlMembership, body_id)
+            stored = await self._stored_if_same(session, OParlMembership, values, update_set, where=owned)
+            if stored is not None:
+                return stored[0]
+            emit = await self._events_for(session, body_id)
+            prior = await self._prior(session, OParlMembership, membership.external_id) if emit else None
+            emit = emit and not _withheld(prior)
             # Ohne Änderung bleiben ``modified`` und ``updated_at`` stehen (Issue #1229)
             keep = emit and ris_events.unchanged(
                 prior,
@@ -4517,7 +4772,7 @@ class DatabaseStorage:
             stmt = stmt.on_conflict_do_update(
                 index_elements=["external_id"],
                 set_=update_set,
-                where=_owned_by_source_of(OParlMembership, body_id),
+                where=owned,
             ).returning(OParlMembership.id)
 
             membership_id = (await self._upserted(session, stmt, "membership", membership.external_id))[0]
@@ -4549,8 +4804,8 @@ class DatabaseStorage:
         Wahlperioden vollständig, gleich welcher Abgleich die Änderung zuerst sieht.
         """
         async with self.get_session() as session:
-            prior = await self._prior(session, OParlLegislativeTerm, term.external_id) if self.events_enabled else None
-            stmt = pg_insert(OParlLegislativeTerm).values(
+            stmt, values = _insert(
+                OParlLegislativeTerm,
                 id=term.id,
                 external_id=term.external_id,
                 body_id=body_id,
@@ -4574,6 +4829,16 @@ class DatabaseStorage:
                 **_tombstone_update(OParlLegislativeTerm, stmt),
                 "updated_at": func.now(),
             }
+            owned = _owned_by_source_of(OParlLegislativeTerm, body_id)
+            returning = [OParlLegislativeTerm.id, OParlLegislativeTerm.body_id]
+            stored = await self._stored_if_same(
+                session, OParlLegislativeTerm, values, update_set, where=owned, returning=returning
+            )
+            prior = (
+                await self._prior(session, OParlLegislativeTerm, term.external_id, lock=stored is None)
+                if self.events_enabled
+                else None
+            )
             # Ohne Änderung bleiben ``modified`` und ``updated_at`` stehen (Issue #1229)
             keep = (
                 self.events_enabled
@@ -4585,10 +4850,10 @@ class DatabaseStorage:
             stmt = stmt.on_conflict_do_update(
                 index_elements=["external_id"],
                 set_=update_set,
-                where=_owned_by_source_of(OParlLegislativeTerm, body_id),
-            ).returning(OParlLegislativeTerm.id, OParlLegislativeTerm.body_id)
+                where=owned,
+            ).returning(*returning)
 
-            term_id, owner = await self._upserted(session, stmt, "legislativeterm", term.external_id)
+            term_id, owner = stored or await self._upserted(session, stmt, "legislativeterm", term.external_id)
             neu_verknuepft = False
             if owner is not None and owner != body_id:
                 # Dieselbe Kennung bei einer weiteren Kommune der Quelle (Issue #1453): Die Zeile bleibt bei der

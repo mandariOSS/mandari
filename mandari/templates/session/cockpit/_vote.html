@@ -90,7 +90,7 @@ data-cockpit-form und feste ids: Eingaben und Fokus überstehen das Nachladen de
                 {% endfor %}
             </select>
         </label>
-        <label class="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
+        <label class="inline-flex items-center gap-2 min-h-8 pointer-coarse:min-h-10 text-sm text-gray-700 dark:text-gray-300">
             <input type="checkbox" name="is_election" id="wahl-{{ top.id }}" value="1" {% if top.is_election %}checked{% endif %}> Wahl
         </label>
         <c-ui.button type="submit" size="sm" icon="vote" data-testid="abstimmung_oeffnen">Abstimmung öffnen</c-ui.button>

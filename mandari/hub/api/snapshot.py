@@ -43,12 +43,18 @@ kommParl aus (``kommparl:snapshot`` am Body): Kopfzeile ``SnapshotHeader`` mit `
 (``count``). Fehlt sie, ist der Abruf abgebrochen. Die Ausgabe legt fest, welche Objekte darin stehen; nach dem
 Profil jedes öffentliche Objekt der Körperschaft in einer eigenen Zeile, gleich welchen Typs.
 ``snapshot_response`` gibt die ältere Form aus (``mandari:snapshot``, abgekündigt).
+
+**Fertige Dateien (Issue #2007):** Der Aggregator lässt den Snapshot einer großen Kommune im Worker bauen und liefert die
+Datei an alle Abnehmer aus (``hub.api.snapshot_ablage``, ``pack``). Hier entsteht er nur noch für kleine Kommunen, für
+Mandanten von Session und wo kein Worker läuft.
 """
 
 from __future__ import annotations
 
 import asyncio
+import gzip
 import json
+import shutil
 import tempfile
 import uuid
 from collections.abc import AsyncIterator, Callable, Iterator, Sequence
@@ -115,26 +121,30 @@ def parallel() -> int:
 
 def _pages(queryset: QuerySet[Any]) -> Iterator[list[Any]]:
     """
-    Alle Objekte in Seiten, fortlaufend nach Kennung statt nach Position: Ändert sich der Bestand
-    während des Lesens, rutscht kein Objekt zwischen zwei Seiten durch.
+    Alle Objekte in Seiten nach ihren Kennungen, die eine Abfrage vorab festhält: Ändert sich der Bestand während des
+    Lesens, rutscht kein Objekt zwischen zwei Seiten durch. Was danach hinzukommt, steht im Feed hinter dem Cursor; was
+    danach entfällt, fehlt auch hier (die Seite prüft die Bedingungen noch einmal).
+
+    Fortlaufend „die nächsten 200 nach der letzten Kennung“ zu suchen, läse je Seite alle Zeilen der Kommune neu oder
+    liefe über den Schlüsselindex durch den Bestand aller Kommunen (Issue #2007).
     """
-    ordered = queryset.order_by("pk")
-    last: Any = None
-    while True:
-        page = list((ordered if last is None else ordered.filter(pk__gt=last))[:PAGE_SIZE])
-        if not page:
-            return
-        yield page
-        if len(page) < PAGE_SIZE:
-            return
-        last = page[-1].pk
+    ids = list(queryset.order_by("pk").values_list("pk", flat=True))
+    for start in range(0, len(ids), PAGE_SIZE):
+        page = list(queryset.filter(pk__in=ids[start : start + PAGE_SIZE]).order_by("pk"))
+        if page:
+            yield page
+
+
+def read(sections: Sequence[Section]) -> Iterator[Objekt]:
+    """Alle Objekte dieser Objektarten, seitenweise gelesen."""
+    for section in sections:
+        for page in _pages(section.queryset):
+            yield from section.render(page)
 
 
 def objects(snapshot: Snapshot) -> Iterator[Objekt]:
     """Alle Objekte der Kommune nach dem Body, wie die externen Listen sie ausgeben."""
-    for section in snapshot.sections:
-        for page in _pages(section.queryset):
-            yield from section.render(page)
+    return read(snapshot.sections)
 
 
 def _line(data: Objekt) -> bytes:
@@ -185,18 +195,19 @@ def _acquire(client: str) -> _Slots | HttpResponse:
     token = uuid.uuid4().hex
     own = f"oparl_api:snapshot:client:{client}"
     if not cache.add(own, token, timeout=_SLOT_SECONDS):
-        return _busy(429, "Für diese Adresse entsteht bereits ein Snapshot. Bitte danach erneut abrufen.")
+        return busy_response(429, "Für diese Adresse entsteht bereits ein Snapshot. Bitte danach erneut abrufen.")
     for number in range(parallel()):
         key = f"oparl_api:snapshot:{number}"
         if cache.add(key, token, timeout=_SLOT_SECONDS):
             return _Slots(token, (own, key))
     _release(_Slots(token, (own,)))
-    return _busy(503, "Es entstehen gerade zu viele Snapshots gleichzeitig. Bitte später erneut abrufen.")
+    return busy_response(503, "Es entstehen gerade zu viele Snapshots gleichzeitig. Bitte später erneut abrufen.")
 
 
-def _busy(status: int, message: str) -> HttpResponse:
+def busy_response(status: int, message: str, retry_after: int = _RETRY_AFTER) -> HttpResponse:
+    """Absage auf Zeit: Der Snapshot ist gerade nicht zu haben, ein späterer Abruf lohnt."""
     response = error_response(status, message)
-    response["Retry-After"] = str(_RETRY_AFTER)
+    response["Retry-After"] = str(retry_after)
     response["Cache-Control"] = "no-store"
     return response
 
@@ -208,7 +219,8 @@ def _busy(status: int, message: str) -> HttpResponse:
 
 def _blocks(first: bytes, spool: IO[bytes], last: bytes = b"") -> Iterator[bytes]:
     try:
-        yield first
+        if first:
+            yield first
         while block := spool.read(BLOCK_SIZE):
             yield block
         if last:
@@ -220,13 +232,20 @@ def _blocks(first: bytes, spool: IO[bytes], last: bytes = b"") -> Iterator[bytes
 async def _async_blocks(first: bytes, spool: IO[bytes], last: bytes = b"") -> AsyncIterator[bytes]:
     """Blöcke der Datei für ASGI; das Lesen blockiert den Ereignis-Loop nicht."""
     try:
-        yield first
+        if first:
+            yield first
         while block := await asyncio.to_thread(spool.read, BLOCK_SIZE):
             yield block
         if last:
             yield last
     finally:
         spool.close()
+
+
+def stream(request: HttpRequest, spool: IO[bytes], first: bytes = b"", last: bytes = b"") -> StreamingHttpResponse:
+    """Datei in Blöcken übertragen, davor und danach je eine Zeile; die Antwort schließt die Datei."""
+    content = _async_blocks(first, spool, last) if isinstance(request, ASGIRequest) else _blocks(first, spool, last)
+    return StreamingHttpResponse(content, content_type=CONTENT_TYPE)
 
 
 def _headers(response: HttpResponseBase, cursor: str) -> None:
@@ -241,15 +260,35 @@ def _headers(response: HttpResponseBase, cursor: str) -> None:
 Header = Callable[[Objekt, str, datetime, int], Objekt]
 
 
-def snapshot_response(request: HttpRequest, snapshot: Snapshot) -> HttpResponseBase:
-    """
-    Snapshot als NDJSON in der älteren Form (``mandari:snapshot``). Erste Zeile: ``snapshot_cursor``, Adresse des
-    Body, fertige Adresse für den Feed (``changes``), Zeitpunkt des Cursors (``created``) und die Zahl der folgenden
-    Zeilen (``objects``); danach je Zeile ein Objekt.
+@dataclass(frozen=True)
+class Frame:
+    """Form eines Snapshots: seine Kopfzeile und – im Profil von kommParl – die Schlusszeile."""
 
-    ``HEAD`` liefert nur die Kopfzeilen mit dem Cursor, ohne den Bestand zu lesen.
+    header: Header
+    end: Callable[[int], Objekt] | None = None
+
+
+@dataclass(frozen=True)
+class Position:
+    """Stand des Feeds, ab dem ein Abnehmer nach dem Snapshot weiterliest: Cursor, seine Folgenummer, Zeitpunkt."""
+
+    cursor: str
+    seq: int
+    created: datetime
+
+
+def position(feed: changes.Feed) -> Position:
+    """Stand des Feeds festhalten, *bevor* das erste Objekt gelesen wird. Alles, was danach geschieht, steht dahinter."""
+    seq = changes.head(feed.body_id, feed.producers)
+    return Position(changes.encode_cursor(feed.body_id, seq, changes.today(), feed.epoch), seq, datetime.now(UTC))
+
+
+def mandari_frame(feed: changes.Feed) -> Frame:
     """
-    feed = snapshot.feed
+    Ältere Form (``mandari:snapshot``). Erste Zeile: ``snapshot_cursor``, Adresse des Body, fertige Adresse für den
+    Feed (``changes``), Zeitpunkt des Cursors (``created``) und die Zahl der folgenden Zeilen (``objects``); danach je
+    Zeile ein Objekt.
+    """
 
     def header(body: Objekt, cursor: str, created: datetime, count: int) -> Objekt:
         return {
@@ -260,16 +299,14 @@ def snapshot_response(request: HttpRequest, snapshot: Snapshot) -> HttpResponseB
             "objects": count,
         }
 
-    return _response(request, snapshot, header)
+    return Frame(header)
 
 
-def kommparl_snapshot_response(request: HttpRequest, snapshot: Snapshot) -> HttpResponseBase:
+def kommparl_frame() -> Frame:
     """
-    Snapshot als NDJSON nach dem Profil Snapshot von kommParl: Kopfzeile (``profiles/snapshot/SnapshotHeader.json``)
-    mit dem Cursor, ab dem der Änderungsfeed fortsetzt, und dem Zeitpunkt auf die Sekunde, danach je Zeile ein
-    Objekt, zuletzt die Schlusszeile (``profiles/snapshot/SnapshotEnd.json``) mit der Zahl der Objektzeilen.
-
-    ``HEAD`` liefert nur die Kopfzeilen mit dem Cursor, ohne den Bestand zu lesen.
+    Profil Snapshot von kommParl: Kopfzeile (``profiles/snapshot/SnapshotHeader.json``) mit dem Cursor, ab dem der
+    Änderungsfeed fortsetzt, und dem Zeitpunkt auf die Sekunde, danach je Zeile ein Objekt, zuletzt die Schlusszeile
+    (``profiles/snapshot/SnapshotEnd.json``) mit der Zahl der Objektzeilen.
     """
 
     def header(body: Objekt, cursor: str, created: datetime, count: int) -> Objekt:
@@ -283,23 +320,72 @@ def kommparl_snapshot_response(request: HttpRequest, snapshot: Snapshot) -> Http
     def end(count: int) -> Objekt:
         return {"type": kommparl.SNAPSHOT_END, "count": count}
 
-    return _response(request, snapshot, header, end)
+    return Frame(header, end)
 
 
-def _response(
-    request: HttpRequest, snapshot: Snapshot, header: Header, end: Callable[[int], Objekt] | None = None
-) -> HttpResponseBase:
-    """Snapshot schreiben und übertragen: Kopfzeile, Objektzeilen und – wenn ``end`` – eine Schlusszeile."""
-    feed = snapshot.feed
+def kommparl_lines(body: Objekt, sections: Sequence[Section], start: Position) -> Iterator[bytes]:
+    """
+    Snapshot nach dem Profil von kommParl als Folge von Zeilen, ohne Zwischendatei. Für Bestände, die nicht über das Netz
+    gehen (Gesamtexport, Issue #1795) und deshalb auch Nichtöffentliches enthalten dürfen.
+    """
+    frame = kommparl_frame()
+    yield _line(frame.header(body, start.cursor, start.created, 0))
+    yield _line(body)
+    count = 1
+    for data in read(sections):
+        yield _line(data)
+        count += 1
+    if frame.end:
+        yield _line(frame.end(count))
+
+
+def snapshot_response(request: HttpRequest, snapshot: Snapshot) -> HttpResponseBase:
+    """
+    Snapshot als NDJSON in der älteren Form (``mandari_frame``).
+
+    ``HEAD`` liefert nur die Kopfzeilen mit dem Cursor, ohne den Bestand zu lesen.
+    """
+    return _response(request, snapshot, mandari_frame(snapshot.feed))
+
+
+def kommparl_snapshot_response(request: HttpRequest, snapshot: Snapshot) -> HttpResponseBase:
+    """
+    Snapshot als NDJSON nach dem Profil Snapshot von kommParl (``kommparl_frame``).
+
+    ``HEAD`` liefert nur die Kopfzeilen mit dem Cursor, ohne den Bestand zu lesen.
+    """
+    return _response(request, snapshot, kommparl_frame())
+
+
+def _first_and_last(frame: Frame, body: Objekt, start: Position, count: int) -> tuple[bytes, bytes]:
+    first = _line(frame.header(body, start.cursor, start.created, count))
+    return first, _line(frame.end(count)) if frame.end else b""
+
+
+def pack(snapshot: Snapshot, frame: Frame, target: IO[bytes], spool: IO[bytes]) -> tuple[Position, int]:
+    """
+    Ganzen Snapshot gepackt (gzip) nach ``target`` schreiben, über die leere Zwischendatei ``spool`` (die Kopfzeile der
+    älteren Form nennt die Zahl der Zeilen, die erst am Ende feststeht). Ergebnis: Stand des Feeds und Objektzeilen.
+    """
+    start = position(snapshot.feed)
+    body, count = write(snapshot, spool)
+    first, last = _first_and_last(frame, body, start, count)
+    spool.seek(0)
+    with gzip.GzipFile(filename="", mode="wb", compresslevel=6, fileobj=target, mtime=0) as packed:
+        packed.write(first)
+        shutil.copyfileobj(spool, packed, BLOCK_SIZE)
+        packed.write(last)
+    return start, count
+
+
+def _response(request: HttpRequest, snapshot: Snapshot, frame: Frame) -> HttpResponseBase:
+    """Snapshot schreiben und übertragen: Kopfzeile, Objektzeilen und – wenn die Form sie hat – eine Schlusszeile."""
     # Vor dem Lesen: Stand des Feeds festhalten. Alles, was sich ab jetzt ändert, steht dahinter.
-    cursor = changes.encode_cursor(
-        feed.body_id, changes.head(feed.body_id, feed.producers), changes.today(), feed.epoch
-    )
-    created = datetime.now(UTC)
+    start = position(snapshot.feed)
 
     if request.method == "HEAD":
         head = HttpResponse(content_type=CONTENT_TYPE)
-        _headers(head, cursor)
+        _headers(head, start.cursor)
         return head
 
     slots = _acquire(client_ip(request))
@@ -317,10 +403,8 @@ def _response(
     finally:
         _release(slots)
 
-    first = _line(header(body, cursor, created, count))
-    last = _line(end(count)) if end else b""
-    content = _async_blocks(first, spool, last) if isinstance(request, ASGIRequest) else _blocks(first, spool, last)
-    response = StreamingHttpResponse(content, content_type=CONTENT_TYPE)
+    first, last = _first_and_last(frame, body, start, count)
+    response = stream(request, spool, first, last)
     response["Content-Length"] = str(len(first) + size + len(last))
-    _headers(response, cursor)
+    _headers(response, start.cursor)
     return response

@@ -14,22 +14,25 @@ from apps.work.faction import views as faction_views
 from apps.work.meetings import views as meetings_views
 from apps.work.meetings.views import session_invitations as session_invitation_views
 from apps.work.motions import views as motions_views
+from apps.work.notifications import abbestellen_views, geraet_views
 from apps.work.notifications import views as notifications_views
 from apps.work.organization import views as organization_views
+from apps.work.organization.mandate import eigene_mandate
 from apps.work.ris import views as ris_views
 from apps.work.suche import views as suche_views
 from apps.work.support import views as support_views
 from apps.work.tasks import views as tasks_views
 from apps.work.termine import abgleich_views, gast_views, umfrage_views
 from apps.work.termine import views as termine_views
+from apps.work.website import views as website_views
 
 app_name = "work"
 
 
 def _work_root_redirect(request):
     """
-    /work/ ohne Org-Slug: eingeloggte Nutzer zur eigenen Organisation,
-    alle anderen zum Login (mit Rücksprung hierher).
+    /work/ ohne Org-Slug: eingeloggte Nutzer zur eigenen Organisation, ohne Organisation
+    zum eigenen Mandat, alle anderen zum Login (mit Rücksprung hierher).
     """
     from django.shortcuts import redirect
 
@@ -57,7 +60,8 @@ def _work_root_redirect(request):
         # Nur noch eine abgelaufene Demo-Organisation (Issue #1406): Hinweis, die Seite meldet ab
         if demo.abgelaufene_demo_fuer(request.user) is not None:
             return redirect("accounts:demo_abgelaufen")
-        return redirect("/insight/")
+        # Mandatskonto ohne Fraktion in Work (Issue #152)
+        return redirect(eigene_mandate(request.user)["start_url"] or "/insight/")
     return redirect("/accounts/login/?next=/work/")
 
 
@@ -78,6 +82,13 @@ urlpatterns = [
         "umfrage/meine-antwort/<str:token>/",
         gast_views.UmfrageGastAntwortView.as_view(),
         name="umfrage_gast_antwort",
+    ),
+    # E-Mails zu Benachrichtigungen abbestellen (Issue #1987) – Token, ohne Anmeldung; zweites Segment ist kein
+    # Organisationspfad
+    path(
+        "benachrichtigungen/abbestellen/<str:token>/",
+        abbestellen_views.BenachrichtigungAbbestellenView.as_view(),
+        name="benachrichtigung_abbestellen",
     ),
     # Dashboard
     path("<slug:org_slug>/", dashboard_views.DashboardView.as_view(), name="dashboard"),
@@ -113,6 +124,54 @@ urlpatterns = [
         "<slug:org_slug>/meetings/calendar/events/",
         meetings_views.MeetingCalendarEventsView.as_view(),
         name="meetings_calendar_events_bisher",
+    ),
+    # Website der Organisation über ihre Schnittstelle (Issue #1961)
+    path("<slug:org_slug>/website/", website_views.WebsiteStartView.as_view(), name="website"),
+    path("<slug:org_slug>/website/verbinden/", website_views.WebsiteVerbindenView.as_view(), name="website_verbinden"),
+    path(
+        "<slug:org_slug>/website/<uuid:website_id>/",
+        website_views.WebsiteUebersichtView.as_view(),
+        name="website_uebersicht",
+    ),
+    path(
+        "<slug:org_slug>/website/<uuid:website_id>/verbindung/",
+        website_views.WebsiteVerbindungView.as_view(),
+        name="website_verbindung",
+    ),
+    path(
+        "<slug:org_slug>/website/<uuid:website_id>/pruefen/",
+        website_views.WebsitePruefenView.as_view(),
+        name="website_pruefen",
+    ),
+    path(
+        "<slug:org_slug>/website/<uuid:website_id>/assistent/",
+        website_views.WebsiteAssistentView.as_view(),
+        name="website_assistent",
+    ),
+    path(
+        "<slug:org_slug>/website/<uuid:website_id>/vorschlag/<slug:kennung>/",
+        website_views.WebsiteVorschlagView.as_view(),
+        name="website_vorschlag",
+    ),
+    path(
+        "<slug:org_slug>/website/<uuid:website_id>/bereich/<slug:bereich>/",
+        website_views.WebsiteBereichView.as_view(),
+        name="website_bereich",
+    ),
+    path(
+        "<slug:org_slug>/website/<uuid:website_id>/bereich/<slug:bereich>/neu/",
+        website_views.WebsiteEintragNeuView.as_view(),
+        name="website_neu",
+    ),
+    path(
+        "<slug:org_slug>/website/<uuid:website_id>/bereich/<slug:bereich>/eintrag/<str:kennung>/",
+        website_views.WebsiteEintragView.as_view(),
+        name="website_eintrag",
+    ),
+    path(
+        "<slug:org_slug>/website/<uuid:website_id>/bereich/<slug:bereich>/eintrag/<str:kennung>/<slug:aktion>/",
+        website_views.WebsiteAktionView.as_view(),
+        name="website_aktion",
     ),
     # Meetings (OParl meeting preparation)
     path("<slug:org_slug>/meetings/", meetings_views.MeetingListView.as_view(), name="meetings"),
@@ -195,8 +254,13 @@ urlpatterns = [
         name="meeting_position_api",
     ),
     path(
+        "<slug:org_slug>/meetings/<uuid:meeting_id>/position/<uuid:item_id>/<str:aktion>/",
+        meetings_views.AgendaPositionEntscheidungView.as_view(),
+        name="meeting_position_entscheidung",
+    ),
+    path(
         "<slug:org_slug>/meetings/<uuid:meeting_id>/notes/<uuid:item_id>/",
-        meetings_views.AgendaNotesAPIView.as_view(),
+        meetings_views.AgendaNotesAPIView.as_view(http_method_names=["get", "head", "post"]),
         name="meeting_notes_api",
     ),
     path(
@@ -249,7 +313,7 @@ urlpatterns = [
     # Supplementary documents (links + uploads + OParl refs)
     path(
         "<slug:org_slug>/meetings/<uuid:meeting_id>/supplementary/<uuid:item_id>/",
-        meetings_views.SupplementaryDocumentAPIView.as_view(),
+        meetings_views.SupplementaryDocumentAPIView.as_view(http_method_names=["get", "head", "post"]),
         name="meeting_supplementary_api",
     ),
     path(
@@ -265,7 +329,7 @@ urlpatterns = [
     # Legacy URL compatibility (redirects to new supplementary endpoint)
     path(
         "<slug:org_slug>/meetings/<uuid:meeting_id>/documents/<uuid:item_id>/",
-        meetings_views.SupplementaryDocumentAPIView.as_view(),
+        meetings_views.SupplementaryDocumentAPIView.as_view(http_method_names=["get", "head", "post"]),
         name="meeting_documents_api",
     ),
     path(
@@ -276,7 +340,7 @@ urlpatterns = [
     # Datei-Anmerkungen (seitenbezogen, an OParl-Dateien oder eigenen Anlagen)
     path(
         "<slug:org_slug>/meetings/annotations/<str:anchor_type>/<uuid:file_id>/",
-        meetings_views.FileAnnotationAPIView.as_view(),
+        meetings_views.FileAnnotationAPIView.as_view(http_method_names=["get", "head", "post"]),
         name="meeting_file_annotations",
     ),
     path(
@@ -287,7 +351,7 @@ urlpatterns = [
     # Paper comments (cross-committee collaboration)
     path(
         "<slug:org_slug>/paper/<uuid:paper_id>/comments/",
-        meetings_views.PaperCommentAPIView.as_view(),
+        meetings_views.PaperCommentAPIView.as_view(http_method_names=["get", "head", "post"]),
         name="paper_comments_api",
     ),
     path(
@@ -492,11 +556,11 @@ urlpatterns = [
         motions_views.MotionSubmitToAdministrationView.as_view(),
         name="document_submit_ris",
     ),
-    # Briefkopf-Vorschau im Editor (generierter Briefkopf)
+    # Dokument der Antwort der Verwaltung (Issue #1769), geholt beim Sitzungsdienst
     path(
-        "<slug:org_slug>/documents/letterheads/<uuid:letterhead_id>/preview/",
-        motions_views.LetterheadEditorPreviewView.as_view(),
-        name="document_letterhead_editor_preview",
+        "<slug:org_slug>/documents/<uuid:motion_id>/verwaltung/antwort/",
+        motions_views.AdministrationAnswerView.as_view(),
+        name="document_administration_answer",
     ),
     # Briefkopf-PDF (nie über /media/, siehe apps/work/files.py)
     path(
@@ -916,6 +980,17 @@ urlpatterns = [
         organization_views.OrganizationKiCreditsView.as_view(),
         name="organization_ki_credits",
     ),
+    # Gesamtexport: alle Daten der Organisation in einem Paket (Issue #1795)
+    path(
+        "<slug:org_slug>/organization/gesamtexport/",
+        organization_views.OrganizationFullExportView.as_view(),
+        name="organization_full_export",
+    ),
+    path(
+        "<slug:org_slug>/organization/gesamtexport/<uuid:export_id>/",
+        organization_views.OrganizationFullExportDownloadView.as_view(),
+        name="organization_full_export_download",
+    ),
     path(
         "<slug:org_slug>/organization/documents-settings/",
         organization_views.OrganizationDocumentsView.as_view(),
@@ -1095,6 +1170,8 @@ urlpatterns = [
         notifications_views.NotificationLatestView.as_view(),
         name="notification_latest",
     ),
+    # Push-Mitteilungen auf diesem Gerät (Issue #1987)
+    path("<slug:org_slug>/notifications/geraet/", geraet_views.PushGeraetView.as_view(), name="push_geraet"),
     # User profile & security (within organization context)
     path("<slug:org_slug>/profile/", organization_views.ProfileView.as_view(), name="profile"),
     path(

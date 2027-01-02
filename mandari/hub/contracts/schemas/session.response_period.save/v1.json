@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.response_period.save:v1",
+  "title": "Antwortfrist festlegen",
+  "description": "Frist, in der die Verwaltung Anträge und Anfragen beantwortet, je Art und Typ des einreichenden Gremiums. Leere Angaben gelten für alle; es gilt die genaueste Regel, die Art vor dem Gremium. Eine Regel mit derselben Kombination wird ersetzt. Die Frist zählt ab dem Tag nach dem Eingang und gilt für neue Einreichungen; Fristen laufender Anträge bleiben. Recht im Mandanten: Einstellungen verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "intern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "amount",
+    "unit"
+  ],
+  "properties": {
+    "application_type": {
+      "title": "Art des Antrags",
+      "description": "Antrag (motion), Anfrage (inquiry), Resolution, Dringlichkeitsantrag (urgent), Änderungsantrag (amendment) oder Sonstiges (other); leer für alle.",
+      "type": "string",
+      "enum": [
+        "",
+        "motion",
+        "inquiry",
+        "resolution",
+        "urgent",
+        "amendment",
+        "other"
+      ]
+    },
+    "organization_type": {
+      "title": "Einreichendes Gremium",
+      "description": "Typ des einreichenden Gremiums, etwa Ortsrat (local_council) oder Fraktion (faction); leer für alle.",
+      "type": "string",
+      "enum": [
+        "",
+        "committee",
+        "council",
+        "local_council",
+        "faction",
+        "group",
+        "advisory",
+        "youth_council",
+        "commission",
+        "other"
+      ]
+    },
+    "amount": {
+      "title": "Frist",
+      "description": "Anzahl der Tage, Wochen oder Monate.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 365
+    },
+    "unit": {
+      "title": "Einheit",
+      "description": "Tage (days), Wochen (weeks) oder Monate (months).",
+      "type": "string",
+      "enum": [
+        "days",
+        "weeks",
+        "months"
+      ]
+    },
+    "source": {
+      "title": "Rechtsgrundlage",
+      "description": "Woraus die Frist folgt, etwa der Paragraf der Geschäftsordnung.",
+      "type": "string",
+      "maxLength": 200,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "application_type": "inquiry",
+      "organization_type": "local_council",
+      "amount": 6,
+      "unit": "weeks",
+      "source": "§ 14 Abs. 2 Geschäftsordnung"
+    },
+    {
+      "amount": 3,
+      "unit": "months"
+    }
+  ]
+}

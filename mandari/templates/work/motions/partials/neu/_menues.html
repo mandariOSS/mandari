@@ -7,7 +7,7 @@ download_blocked (Gäste ohne Herunterladen, #582), organization; Alpine-Kompone
 {% endcomment %}
 
 {% partialdef gespeichert %}
-<button type="button" class="ke-gespeichert hidden lg:inline-flex" @click="save()" :disabled="saving" title="Jetzt speichern (Strg+S)"
+<button type="button" class="ke-gespeichert {% if mobil %}ke-gespeichert-mobil inline-flex{% else %}hidden lg:inline-flex{% endif %}" @click="save()" :disabled="saving" title="Jetzt speichern (Strg+S)"
         :title="speicherStoerung === 'anmeldung' ? 'Bitte melden Sie sich in einem anderen Tab neu an. Ihre Änderungen bleiben hier und werden danach gespeichert.' : (speicherStoerung ? 'Ihre Änderungen bleiben erhalten und werden gespeichert, sobald es wieder geht. Jetzt erneut versuchen (Strg+S)' : (lastSaved ? 'Gespeichert ' + lastSaved + '. ' : '') + 'Jetzt speichern (Strg+S)')">
     <span x-show="saving && !speicherStoerung" x-cloak>Speichert …</span>
     <span x-show="speicherStoerung === 'verbindung'" x-cloak class="text-amber-700 dark:text-amber-400">Keine Verbindung, wird wiederholt</span>
@@ -106,12 +106,10 @@ download_blocked (Gäste ohne Herunterladen, #582), organization; Alpine-Kompone
 {% if can_edit and not is_guest and not is_sworn_in_only %}
 <button type="button" role="menuitem" class="ke-mp" @click="panelOeffnen('ki')"><i data-lucide="sparkles" aria-hidden="true"></i>KI-Assistent</button>
 {% endif %}
-<div role="separator" class="ke-trenn"></div>
 {% if can_edit %}
+<div role="separator" class="ke-trenn"></div>
 <p class="ke-menue-hinweis"><span x-text="wordCount"></span>&nbsp;Wörter, <span x-text="charCount"></span>&nbsp;Zeichen<span x-show="seitenansicht">, Seite <span x-text="currentPage"></span> von <span x-text="pageCount"></span></span></p>
 {% endif %}
-{# Im Fenster der Sitzungsvorbereitung (eingebettet) gibt es nur diese Ansicht #}
-{% if not eingebettet %}<a role="menuitem" class="ke-mp" href="?ansicht=bisher"><i data-lucide="rotate-ccw" aria-hidden="true"></i>Bisherige Ansicht</a>{% endif %}
 {% endpartialdef %}
 
 {% partialdef einfuegen %}
@@ -129,6 +127,16 @@ download_blocked (Gäste ohne Herunterladen, #582), organization; Alpine-Kompone
 {% endif %}
 {% endpartialdef %}
 
+{# Farbfelder: im Menü „Format“ als Menüpunkte, im Menü „Mehr“ der Werkzeugleiste (in_leiste) als Knöpfe #}
+{% partialdef textfarbe %}
+<div class="ke-farben" role="group" aria-label="Textfarbe">
+    <button type="button"{% if not in_leiste %} role="menuitem"{% endif %} class="ke-farbe" data-farbe="" :aria-pressed="(!formats.textColor).toString()" aria-label="Standardfarbe" @mousedown.prevent @click="ausMenueMelden('editor-color-cmd', '')"></button>
+    {% for farbe, name in textfarben %}
+    <button type="button"{% if not in_leiste %} role="menuitem"{% endif %} class="ke-farbe" data-farbe="{{ farbe }}" :style="{ backgroundColor: '{{ farbe }}' }" :aria-pressed="(formats.textColor === '{{ farbe }}').toString()" aria-label="{{ name }}" @mousedown.prevent @click="ausMenueMelden('editor-color-cmd', '{{ farbe }}')"></button>
+    {% endfor %}
+</div>
+{% endpartialdef %}
+
 {% partialdef format %}
 {% if can_edit %}
 {% for wert, label in absatzformate %}
@@ -139,12 +147,7 @@ download_blocked (Gäste ohne Herunterladen, #582), organization; Alpine-Kompone
 <button type="button" role="menuitemcheckbox" class="ke-mp" :aria-checked="(!!formats.{{ cmd }}).toString()" @mousedown.prevent @click="befehl('{{ cmd }}')"><i data-lucide="{{ icon }}" aria-hidden="true"></i>{{ label }}{% if kurz %}<kbd>{{ kurz }}</kbd>{% endif %}</button>
 {% endfor %}
 <p class="ke-menue-gruppe">Textfarbe</p>
-<div class="ke-farben" role="group" aria-label="Textfarbe">
-    <button type="button" role="menuitem" class="ke-farbe" data-farbe="" :aria-pressed="(!formats.textColor).toString()" aria-label="Standardfarbe" @mousedown.prevent @click="ausMenueMelden('editor-color-cmd', '')"></button>
-    {% for farbe, name in textfarben %}
-    <button type="button" role="menuitem" class="ke-farbe" data-farbe="{{ farbe }}" :aria-pressed="(formats.textColor === '{{ farbe }}').toString()" aria-label="{{ name }}" @mousedown.prevent @click="ausMenueMelden('editor-color-cmd', '{{ farbe }}')"></button>
-    {% endfor %}
-</div>
+{% partial textfarbe %}
 <div role="separator" class="ke-trenn"></div>
 {% for wert, label, icon in ausrichtungen %}
 <button type="button" role="menuitemradio" class="ke-mp" :aria-checked="(formats.textAlign === '{{ wert }}').toString()" @mousedown.prevent @click="befehl('align', 0, '{{ wert }}')"><i data-lucide="{{ icon }}" aria-hidden="true"></i>{{ label }}</button>
@@ -201,8 +204,8 @@ download_blocked (Gäste ohne Herunterladen, #582), organization; Alpine-Kompone
 {% endif %}
 {% if can_edit %}
 <button type="button" role="menuitem" class="ke-mp lg:hidden" @click="ausMenue('openSearch')"><i data-lucide="search" aria-hidden="true"></i>Suchen und ersetzen</button>
+<button type="button" role="menuitem" class="ke-mp lg:hidden" @click="pruefenStarten()"><i data-lucide="list-checks" aria-hidden="true"></i>Vorschläge der Reihe nach prüfen</button>
 {% endif %}
-{% if not eingebettet %}<a role="menuitem" class="ke-mp" href="?ansicht=bisher"><i data-lucide="rotate-ccw" aria-hidden="true"></i>Bisherige Ansicht</a>{% endif %}
 <div role="separator" class="ke-trenn"></div>
 {# Aus der Kopfzeile des Rahmens, die im Editor entfällt #}
 {% if work_rahmen.suche_url %}
@@ -210,4 +213,9 @@ download_blocked (Gäste ohne Herunterladen, #582), organization; Alpine-Kompone
 {% endif %}
 <button type="button" role="menuitemcheckbox" class="ke-mp" :aria-checked="darkMode.toString()" aria-checked="false"
         @click="ausMenueSetzen('darkMode', !darkMode)"><i data-lucide="moon" aria-hidden="true"></i>Dunkler Modus</button>
+{# Unter 1024 px: auf großen Bildschirmen stehen Umfang und Personen im Menü „Ansicht“ und in der Kopfzeile #}
+{% if can_edit %}
+<p class="ke-menue-hinweis lg:hidden" data-testid="umfang-mobil"><span x-text="wordCount"></span>&nbsp;Wörter, <span x-text="charCount"></span>&nbsp;Zeichen</p>
+{% endif %}
+<p class="ke-menue-hinweis lg:hidden" x-show="mitImDokument" x-cloak x-text="'Gerade im Dokument: ' + mitImDokument"></p>
 {% endpartialdef %}

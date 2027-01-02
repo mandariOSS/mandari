@@ -6,8 +6,10 @@ Server-Side Rendering mit Django Templates + HTMX.
 """
 
 from django.db.models import Q
-from django.http import HttpResponse
+from django.http import HttpRequest, HttpResponse
 from django.shortcuts import render
+from django.urls import reverse
+from django.utils import timezone
 from django.utils.cache import patch_vary_headers
 from django.utils.http import urlencode
 from django.views.decorators.http import require_GET
@@ -15,8 +17,10 @@ from django.views.generic import TemplateView
 
 from hub.ris import selectors as ris_selectors
 
+from ..models import OParlBody
+from ..portal import bedeutung_der_vorschau, get_portal
 from ..services import fraktionskuerzel, personen_sichtbarkeit
-from ..services.search_filters import MAX_QUERY_LENGTH
+from ..services.search_filters import MAX_QUERY_LENGTH, SearchQuery
 from ._helpers import get_active_body, is_all_bodies_mode, page_number
 
 # =============================================================================
@@ -62,10 +66,8 @@ class SearchView(TemplateView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         from django.conf import settings
-        from django.utils import timezone
 
         from ..seo import get_page_seo
-        from ..services.search_filters import SearchQuery
         from ..services.search_page import build_context
 
         # Gremium und Stand nur mit den Facetten der Suche Stufe 2 (Issue #940)
@@ -83,17 +85,28 @@ class SearchView(TemplateView):
         ).to_dict()
         if len(params.query) < 2:
             return context
+        # Link zum Weitergeben (Issue #2022): mit der Kommune in der Adresse, sonst sucht der Empfänger überall
+        context["suche_link"] = _link_zur_suche(self.request, params, body)
         # Feed dieser Suche (Issue #1274): Kopf der Seite und „Als RSS abonnieren“ unter den Treffern
         from .feeds import abo_suche
 
         context["abo_feed"] = abo_suche(params, body)
+        context["ki_frage_ziel"] = _ki_frage_ziel(self.request, params.query)
         try:
             from ..services.search_service import get_search_service
 
             body_ids = None if body else _searchable_body_ids()
             absicht = bool(getattr(settings, "INSIGHT_SEARCH_ABSICHT", True))
             context.update(
-                build_context(get_search_service(), params, body, body_ids, timezone.localdate(), absicht=absicht)
+                build_context(
+                    get_search_service(),
+                    params,
+                    body,
+                    body_ids,
+                    timezone.localdate(),
+                    absicht=absicht,
+                    hybrid=bedeutung_der_vorschau(self.request, body.pk) if body else None,
+                )
             )
             # Kurzfassung „Worum es geht“ statt des Textausschnitts, nur im Bürgerportal (Issue #1271)
             context["mit_kurzfassung"] = _kurzfassungen(context.get("groups") or [])
@@ -108,13 +121,47 @@ class SearchView(TemplateView):
         return context
 
 
+def _ki_frage_ziel(request: HttpRequest, query: str) -> str:
+    """
+    Seite des KI-Assistenten mit der Eingabe als vorausgefüllter Frage; leer, wenn es ihn hier nicht gibt oder die
+    Eingabe eine Vorlagennummer ist.
+    """
+    from hub.ris.vorlagennummer import sieht_wie_nummer_aus
+
+    from .chat import assistent_verfuegbar
+
+    if sieht_wie_nummer_aus(query) or not assistent_verfuegbar(request):
+        return ""
+    portal = get_portal(request)
+    ziel = portal.url("chat") if portal is not None else reverse("insight_core:insight:chat")
+    return f"{ziel}?{urlencode({'frage': query})}"
+
+
+def _link_zur_suche(request: HttpRequest, params: SearchQuery, body: OParlBody | None) -> str:
+    """Volle Adresse dieser Suche samt Filtern zum Weitergeben, unter der Adresse der Kommune.
+
+    Leer, wenn die Adresse den Bereich nicht festlegt (alle Kommunen, Kommune ohne Stadtseite): Dann entschiede die
+    Auswahl des Empfängers, und er sähe andere Treffer.
+    """
+    from ..services.indexierung import stadtseite_url
+
+    portal = get_portal(request)
+    if portal is not None:  # auch Einstiege über den Slug eines Mandanten und eigene Hosts
+        pfad = portal.url("search")
+    elif body is not None and stadtseite_url(body):
+        pfad = reverse("insight_core:insight:portal_search", kwargs={"slug": body.slug})
+    else:
+        return ""
+    return request.build_absolute_uri(pfad + params.url())
+
+
 def _fallback_context(params, body):
     """Ohne Elasticsearch: Der Ergebnisbereich lädt die Datenbanksuche des Partials nach (keine Abfragen hier)."""
     return {"groups": [], "page": 1, "has_more": False, "tabs": [], "fallback": True}
 
 
 @require_GET
-def search_results(request):
+def search_results(request: HttpRequest) -> HttpResponse:
     """
     HTMX Endpoint für Suchergebnisse.
 
@@ -268,7 +315,7 @@ def search_results(request):
                 {
                     "type": "meeting",
                     "title": meeting.bezeichnung(),
-                    "subtitle": meeting.start.strftime("%d.%m.%Y") if meeting.start else None,
+                    "subtitle": timezone.localtime(meeting.start).strftime("%d.%m.%Y") if meeting.start else None,
                     "url": f"/insight/termine/{meeting.id}/",
                 }
             )
@@ -314,8 +361,16 @@ def _grouped_results(request, search_service, query, body, body_id, body_ids, in
     """Ganze Suchseite: Treffer nach Vorgang gruppiert, mit Kontextzeile, Stand-Satz und ehrlicher Zahl."""
     from ..services.search_presentation import count_sentence, present_groups
 
+    portal = get_portal(request)
+    suchadresse = portal.url("search") if portal is not None else reverse("insight_core:insight:search")
     grouped = search_service.search_grouped(
-        query, body_id=body_id, body_ids=body_ids, page=page, page_size=20, index_names=index_names
+        query,
+        body_id=body_id,
+        body_ids=body_ids,
+        page=page,
+        page_size=20,
+        index_names=index_names,
+        hybrid=bedeutung_der_vorschau(request, body.pk) if body else None,
     )
     groups = present_groups(grouped["groups"], body.slug if body else "")
     fraktionskuerzel.treffer_anreichern(groups)
@@ -337,7 +392,7 @@ def _grouped_results(request, search_service, query, body, body_id, body_ids, in
             "page": grouped["page"],
             "pages": grouped["pages"],
             "has_more": grouped["has_more"],
-            "next_url": f"/insight/suche/?{urlencode({'q': query, 'type': search_type, 'page': grouped['page'] + 1})}",
+            "next_url": f"{suchadresse}?{urlencode({'q': query, 'type': search_type, 'page': grouped['page'] + 1})}",
             "count_sentence": count_sentence(grouped["counts"]),
             "other_types": other_types,
             "similar_spelling": grouped["similar_spelling"],

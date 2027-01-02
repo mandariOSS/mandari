@@ -1,7 +1,6 @@
 /**
- * Neuer Rahmen von Work (Issue #852, templates/work/base_work_neu.html): Dunkelmodus, schmale Seitenleiste,
- * Raum-Dialog, Blatt „Mehr“ am Handy, Suche mit Strg+K, Tastaturkürzel, Glocke und Personenmenü. Vorher Inline-Objekte im Layout
- * (templates/work/base_work_alt.html); die Engineering Standards verlangen Alpine.data() in frontend/.
+ * Rahmen von Work (Issue #852, templates/work/base_work.html): Dunkelmodus, schmale Seitenleiste,
+ * Raum-Dialog, Blatt „Mehr“ am Handy, Suche mit Strg+K, Tastaturkürzel, Glocke und Personenmenü.
  *
  * Markup: `<html x-data="workRahmen" data-rahmen="neu">`. Dialoge und Blätter sind modal: Escape schließt sie, der
  * Fokus kehrt auf den auslösenden Knopf zurück (Fokusfalle per x-trap im Markup).
@@ -12,8 +11,10 @@ import { csrfToken } from '../js/csrf'
 import { EREIGNIS, echtzeitVerbunden } from '../js/echtzeit'
 import { dokumentAnsichtZustand } from './dokument-ansicht'
 
-/** Abstand der Abfrage ungelesener Benachrichtigungen (wie im bisherigen Rahmen). */
+/** Abstand der Abfrage ungelesener Benachrichtigungen. */
 export const GLOCKE_INTERVALL_MS = 30_000
+/** So lange gleitet die Leiste nach einem Klick höchstens; danach gelten Änderungen wieder sofort. */
+const LEISTE_GLEITET_MS = 300
 
 function lesen(key: string): string | null {
   try {
@@ -73,7 +74,7 @@ function fokusZurueck(element: HTMLElement | null): void {
 
 export const workRahmen = defineComponent(() => ({
   darkMode: lesen('darkMode') === 'true',
-  /** Seitenleiste eingeklappt (gleicher Schlüssel wie im bisherigen Rahmen, die Wahl bleibt erhalten) */
+  /** Seitenleiste eingeklappt (gemerkt im Browser) */
   leisteSchmal: lesen('sidebarCollapsed') === 'true',
   mehrOffen: false,
   raumOffen: false,
@@ -151,7 +152,11 @@ export const workRahmen = defineComponent(() => ({
     this.$nextTick(() => fokusZurueck(ausloeser))
   },
 
+  /** Leiste schmal oder breit; nur jetzt gleitet sie (static/css/bewegung.css), beim Laden steht sie sofort richtig. */
   leisteUmschalten() {
+    const html = document.documentElement
+    html.dataset.leisteGleitet = ''
+    window.setTimeout(() => delete html.dataset.leisteGleitet, LEISTE_GLEITET_MS)
     this.leisteSchmal = !this.leisteSchmal
   },
 
@@ -315,6 +320,7 @@ export const workGlocke = defineComponent(() => ({
       if (!document.hidden && !echtzeitVerbunden()) void this.zahlLaden()
     }, GLOCKE_INTERVALL_MS)
     window.addEventListener('notification:marked-read', () => void this.listeLaden())
+    this.$el.addEventListener('click', (ereignis: Event) => this._angeklickt(ereignis))
   },
 
   get beschriftung(): string {
@@ -370,7 +376,7 @@ export const workGlocke = defineComponent(() => ({
       const antwort = await fetch(this._urls.liste, { headers: { Accept: 'application/json' } })
       if (antwort.ok) {
         const daten = (await antwort.json()) as { html?: string; unread_count?: number }
-        // Fertiges Markup des Servers (templates/work/notifications/partials/…), wie im bisherigen Rahmen
+        // Fertiges Markup des Servers (templates/work/notifications/partials/…)
         ;(this.$refs.liste as HTMLElement).innerHTML = daten.html ?? ''
         this._zahlSetzen(nummer, Number(daten.unread_count ?? 0))
         this.geladen = true
@@ -383,6 +389,19 @@ export const workGlocke = defineComponent(() => ({
       this._nochmal = false
       void this.listeLaden()
     }
+  },
+
+  /**
+   * Ungelesener Eintrag angeklickt: als gelesen melden, dem Link folgt der Browser selbst. `keepalive` hält die Anfrage
+   * am Leben, wenn die Seite dabei wechselt; bleibt sie stehen (neuer Tab, Eintrag ohne Ziel), lädt die Liste neu.
+   */
+  _angeklickt(ereignis: Event) {
+    const ziel = ereignis.target
+    const adresse = ziel instanceof Element ? ziel.closest<HTMLElement>('[data-gelesen]')?.dataset.gelesen : undefined
+    if (!adresse) return
+    fetch(adresse, { method: 'POST', headers: { 'X-CSRFToken': csrfToken() }, keepalive: true })
+      .then((antwort) => (antwort.ok ? this.listeLaden() : undefined))
+      .catch((error: unknown) => console.warn('Benachrichtigungen: nicht als gelesen markiert', error))
   },
 
   async alleGelesen() {

@@ -41,6 +41,10 @@ Seit dem Profil Einreichung (Issue #1228) führt Session drei weitere Befehle au
 - ``invitation.acknowledge``: Der Ladungsempfänger gehört zur Person des Kontos, sonst 404; zugestellt, sonst 409.
   Bestätigt werden wie im Portal alle zugestellten Versände der Sitzung an die Person.
 
+``session.faction_meeting.submit`` (Issue #152) meldet eine Fraktionssitzung aus Work. Auslöser ist ein Mitglied, das in
+Work Teilnahmen bestätigen darf; Tag und Anwesende kommen aus der dort bestätigten Anwesenheit, nicht aus dem Inhalt
+(``services/fraktionsmeldung.py``).
+
 Beide Rückmeldebefehle sind personenbezogen: Der Dispatcher bildet ihre Hashes mit einem Schlüssel der Installation.
 
 Rückmeldungen der Person selbst nutzen auf allen Wegen diese beiden Befehle (Issue #541); ``source`` nennt den Weg:
@@ -73,7 +77,7 @@ import hashlib
 import logging
 import uuid
 from collections.abc import Mapping, Sequence
-from datetime import date
+from datetime import date, time
 from pathlib import PurePosixPath
 from typing import Any, Final, cast
 
@@ -101,6 +105,7 @@ SUBMIT: Final = "submission.submit"
 WITHDRAW: Final = "submission.withdraw"
 RESPOND: Final = "attendance.respond"
 ACKNOWLEDGE: Final = "invitation.acknowledge"
+SUBMIT_FACTION_MEETING: Final = "session.faction_meeting.submit"
 #: Stände, in denen eine Einreichung zurückgenommen werden kann: solange sie nicht abgelehnt, zur Vorlage gemacht oder
 #: schon zurückgenommen ist (Vertrag ``submission.withdraw``)
 WITHDRAWABLE_STATUSES: Final = frozenset({"submitted", "received", "in_review", "accepted"})
@@ -337,6 +342,52 @@ def acknowledge(command: Command) -> HandlerResult:
         .first()
     )
     return HandlerResult(reference=str(recipient.pk), aggregate_id=recipient.pk, received_at=first, data=data)
+
+
+@command_handler(SUBMIT_FACTION_MEETING, exposure=EINREICHUNG)
+def submit_faction_meeting(command: Command) -> HandlerResult:
+    """Fraktionssitzung aus Work melden (siehe Moduldokumentation)."""
+    from .services import fraktionsmeldung
+
+    body = command.body
+    tenant = _tenant(command.tenant_ref)
+    lage = fraktionsmeldung.lage(tenant, body["submitting_organization"], body["meeting"], command.actor_ref)
+    meldung, ohne = fraktionsmeldung.melden(
+        tenant,
+        lage,
+        meeting=body["meeting"],
+        fraktion=body.get("faction"),
+        beginn=_time(body, "beginn"),
+        ende=_time(body, "ende"),
+        art=body.get("art") or "gesamt",
+        bezeichnung=str(body.get("bezeichnung") or ""),
+        teilnahmen=[
+            fraktionsmeldung.Teilnahme(
+                konto=uuid.UUID(eintrag["account"]),
+                ankunft=_time(eintrag, "ankunft") if eintrag.get("ankunft") else None,
+                abgang=_time(eintrag, "abgang") if eintrag.get("abgang") else None,
+            )
+            for eintrag in body["teilnehmende"]
+        ],
+    )
+    return HandlerResult(
+        reference=str(meldung.pk),
+        aggregate_id=meldung.pk,
+        received_at=meldung.updated_at,
+        data={
+            "status": meldung.status,
+            "teilnehmende": meldung.teilnahmen.count(),
+            "ohne_zuordnung": [str(konto) for konto in ohne],
+        },
+    )
+
+
+def _time(body: Mapping[str, Any], field: str) -> time:
+    """Uhrzeit aus dem Inhalt; der Vertrag lässt auch 24:00 bis 29:59 durch."""
+    try:
+        return time.fromisoformat(str(body[field]))
+    except ValueError:
+        raise CommandError.rule("Bitte eine Uhrzeit wie 18:30 angeben.", field) from None
 
 
 # =============================================================================

@@ -1,7 +1,7 @@
 {# djlint:off H026 – leere Vorgabewerte in <c-vars> sind Komponentenparameter #}
 {% comment %}
 Eine Brotkrume, gemeinsam für Insight und Work (Issue #783, #852). Ohne Adresse ist sie die geöffnete Seite
-(aria-current="page"), mit ``href`` ein Weg zurück, mit ``nur_text`` eine Angabe ohne eigene Seite. ``erste`` lässt den
+(aria-current="page") und wird bei wenig Platz zuerst gekürzt, mit ``href`` ein Weg zurück, mit ``nur_text`` eine Angabe ohne eigene Seite. ``erste`` lässt den
 Pfeil davor weg.
   <c-rahmen.brotkrume>{{ meeting.get_display_name }}</c-rahmen.brotkrume>
   <c-rahmen.brotkrume href="{{ url }}">Vorgänge</c-rahmen.brotkrume>
@@ -9,7 +9,7 @@ Pfeil davor weg.
 Insight nutzt sie über c-insight.brotkrume (Markup unverändert).
 {% endcomment %}
 <c-vars href="" nur_text="" erste="" />
-<li class="flex items-center gap-1.5 {% if href %}shrink-0{% else %}min-w-0{% endif %}">
-    {% if not erste %}<i data-lucide="chevron-right" class="w-3.5 h-3.5 shrink-0 text-gray-400" aria-hidden="true"></i>{% endif %}
-    {% if href %}<a href="{{ href }}" class="truncate hover:text-gray-900 dark:hover:text-white hover:underline underline-offset-4">{{ slot }}</a>{% elif nur_text %}<span class="truncate">{{ slot }}</span>{% else %}<span aria-current="page" class="font-medium text-gray-900 dark:text-gray-100 truncate">{{ slot }}</span>{% endif %}
+<li class="flex items-center gap-1.5 {% if href %}min-w-0{% if erste %} shrink-[99]{% endif %}{% elif nur_text %}min-w-0{% else %}min-w-24 shrink-[9999]{% endif %}">
+    {% if not erste %}<i data-lucide="chevron-right" class="w-3.5 h-3.5 shrink-0 text-muted-foreground" aria-hidden="true"></i>{% endif %}
+    {% if href %}<a href="{{ href }}" class="truncate hover:text-foreground">{{ slot }}</a>{% elif nur_text %}<span class="truncate">{{ slot }}</span>{% else %}<span aria-current="page" class="font-medium text-foreground truncate">{{ slot }}</span>{% endif %}
 </li>

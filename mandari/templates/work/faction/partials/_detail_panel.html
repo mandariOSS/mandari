@@ -1,5 +1,6 @@
 {# Fraktionssitzung – Slide-over für einen TOP; Inhalt lädt factionDetail.openItemPanel() per HTMX in #agenda-panel-content #}
-{# Kontext: keiner (Zustand `openPanel` aus x-data="factionDetail") #}
+{# Kontext: Zustand `openPanel` aus x-data="factionDetail"; der Fokus geht beim Öffnen in das Panel und danach zurück, Escape schließt #}
+{# Ebene z-55 wie c-ui.seitenblatt: über der Leiste am unteren Rand (Handy), unter Rückfragen (z-60) #}
 <div x-show="openPanel" x-cloak
      x-transition:enter="transition ease-out duration-200"
      x-transition:enter-start="opacity-0"
@@ -8,18 +9,19 @@
      x-transition:leave-start="opacity-100"
      x-transition:leave-end="opacity-0"
      @click="closePanel()"
-     class="fixed inset-0 bg-black/20 z-30"></div>
+     class="fixed inset-0 bg-black/20 z-55"></div>
 
-<div x-show="openPanel" x-cloak
+<div id="fs-top-panel" role="dialog" aria-label="Tagesordnungspunkt" tabindex="-1" x-ref="panel" @keydown.escape="closePanel()"
+     x-show="openPanel" x-cloak
      x-transition:enter="transform transition ease-in-out duration-300"
      x-transition:enter-start="translate-x-full"
      x-transition:enter-end="translate-x-0"
      x-transition:leave="transform transition ease-in-out duration-200"
      x-transition:leave-start="translate-x-0"
      x-transition:leave-end="translate-x-full"
-     class="fixed inset-y-0 right-0 w-full sm:w-[560px] lg:w-[640px] bg-white dark:bg-gray-800 shadow-xl z-40 overflow-hidden flex flex-col">
+     class="fixed inset-y-0 right-0 w-full sm:w-[560px] lg:w-[640px] bg-white dark:bg-gray-800 shadow-xl z-55 overflow-hidden flex flex-col focus:outline-hidden">
     <div id="agenda-panel-content" class="flex-1 overflow-hidden flex flex-col">
-        <div class="flex items-center justify-center h-full text-gray-400">
+        <div class="flex items-center justify-center h-full text-gray-500 dark:text-gray-400">
             <i data-lucide="loader-2" class="w-6 h-6 animate-spin"></i>
         </div>
     </div>

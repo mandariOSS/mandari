@@ -21,6 +21,10 @@ und nach neuem Text ihrer Anlagen die antragstellenden Fraktionen (Issue #1138).
 (Standard ``aktiv``; ``schatten`` zählt nur, ``aus`` registriert nichts). Den Bestand bearbeitet
 ``manage.py vorgang_urheber_ermitteln``.
 
+``insight.bearbeitungsstand`` (``insight_core.services.bearbeitungsstand``) liest den Bericht der Verwaltung zum
+Bearbeitungsstand der Ratsanträge, sobald sein Text erkannt ist, und hängt den Stand an die Anträge (Issue #2024).
+Berichte im Bestand liest ``manage.py bearbeitungsstand_einlesen``.
+
 ``insight.benachrichtigung`` (``insight_core.services.benachrichtigung_abonnement``) versendet die Mails des
 Bürgerportals (Ratsfragen, Bestätigung von Abos, neuer Umsetzungsstand eines Beschlusses) aus Ereignissen (Issue #529).
 Schalter ``INSIGHT_NOTIFICATION_SUBSCRIPTION`` (Standard ``aus``: nicht registriert, die Mails gehen aus der Anfrage);
@@ -35,6 +39,7 @@ from django.conf import settings
 
 from apps.events import subscriber
 from insight_core.services import (
+    bearbeitungsstand,
     benachrichtigung,
     benachrichtigung_abonnement,
     fraktionen_live,
@@ -109,6 +114,17 @@ def register_urheber() -> bool:
     return True
 
 
+def register_bearbeitungsstand() -> None:
+    """Registriert ``insight.bearbeitungsstand`` (immer; ein Bericht kommt halbjährlich, sonst bleibt es ohne Wirkung)."""
+    subscriber(
+        bearbeitungsstand.NAME,
+        types=bearbeitungsstand.TYPES,
+        batch=bearbeitungsstand.BATCH,
+        queue=bearbeitungsstand.QUEUE,
+        transactional=True,
+    )(bearbeitungsstand.bearbeitungsstand_abonnement)
+
+
 def register_benachrichtigung() -> bool:
     """Registriert ``insight.benachrichtigung`` je nach Schalter; ``True``, wenn registriert."""
     modus = benachrichtigung.schalter()
@@ -129,4 +145,5 @@ register()
 register_indexnow()
 register_verortung()
 register_urheber()
+register_bearbeitungsstand()
 register_benachrichtigung()

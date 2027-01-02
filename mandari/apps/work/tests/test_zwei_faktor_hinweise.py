@@ -57,12 +57,7 @@ def mitglied(org: Organization, make_member: Any) -> Membership:
 
 @pytest.mark.usefixtures("durchsetzung")
 class TestEmpfehlungAufStart:
-    @pytest.mark.parametrize("neues_design", [False, True])
-    def test_ohne_zweiten_faktor_erscheint_die_empfehlung(
-        self, mitglied: Membership, client_for: Any, neues_design: bool
-    ) -> None:
-        mitglied.organization.work_new_design = neues_design
-        mitglied.organization.save(update_fields=["work_new_design"])
+    def test_ohne_zweiten_faktor_erscheint_die_empfehlung(self, mitglied: Membership, client_for: Any) -> None:
         html = start(client_for(mitglied.user), mitglied.organization)
         assert html.count(BAND) == 1
         assert EMPFEHLUNG in html
@@ -129,14 +124,14 @@ class TestEmpfehlungAufStart:
         mitglied.user.settings = {hinweise.ZWEI_FAKTOR_SPAETER_SCHLUESSEL: wert}
         assert not hinweise.zwei_faktor_zurueckgestellt(mitglied.user)
 
-    def test_ankuendigung_hat_vorrang(self, mitglied: Membership, client_for: Any) -> None:
+    def test_ankuendigung_verdraengt_die_empfehlung_nicht(self, mitglied: Membership, client_for: Any) -> None:
+        """Die Ankündigung steht als Meldung unten rechts, das Band gehört der Empfehlung (Issue #1967)."""
         ankuendigung.ankuendigen(
-            ankuendigung.Ankuendigung(schluessel="test-vorrang", titel="Neu in Work", text="Kurz erklärt.")
+            ankuendigung.Ankuendigung(schluessel="test-beides", titel="Neu in Work", text="Kurz erklärt.")
         )
         html = start(client_for(mitglied.user), mitglied.organization)
-        assert html.count(BAND) == 1
-        assert "Neu in Work" in html
-        assert EMPFEHLUNG not in html
+        assert html.count(BAND) == 1 and EMPFEHLUNG in html
+        assert html.count('id="ankuendigung-meldung"') == 1 and "Neu in Work" in html
 
     def test_spaeter_nur_fuer_mitglieder_der_organisation(
         self, mitglied: Membership, make_member: Any, client_for: Any

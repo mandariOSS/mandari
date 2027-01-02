@@ -102,16 +102,13 @@ def test_listen_ohne_zurueckgenommene(org: Any, daten: dict[str, Any]) -> None:
     assert _namen(funde["papers"]) == vorgaenge
 
 
-@pytest.mark.parametrize("neu", [False, True], ids=["bisher", "neu"])
 @pytest.mark.parametrize(
     ("art", "adresse", "kennung"),
     [("sitzung", "work:ris_meeting_detail", "meeting_id"), ("vorgang", "work:ris_paper_detail", "paper_id")],
 )
 def test_detailseite_zurueckgenommen_410_ohne_inhalt(
-    org: Any, mitglied: Any, client_for: Any, daten: dict[str, Any], neu: bool, art: str, adresse: str, kennung: str
+    org: Any, mitglied: Any, client_for: Any, daten: dict[str, Any], art: str, adresse: str, kennung: str
 ) -> None:
-    org.work_new_design = neu
-    org.save(update_fields=["work_new_design"])
     client = client_for(mitglied.user)
 
     def aufruf(objekt_id: Any) -> Any:
@@ -144,20 +141,15 @@ def test_zurueckgenommen_einer_fremden_kommune_bleibt_404(
     assert antwort.status_code == 404
 
 
-@pytest.mark.parametrize("neu", [False, True], ids=["bisher", "neu"])
-def test_listenseiten_ohne_zurueckgenommene(
-    org: Any, mitglied: Any, client_for: Any, daten: dict[str, Any], neu: bool
-) -> None:
+def test_listenseiten_ohne_zurueckgenommene(org: Any, mitglied: Any, client_for: Any, daten: dict[str, Any]) -> None:
     """Listen verlinken die Einträge über ihre Kennung (Sitzungen zeigen das Gremium statt eines Namens)."""
-    org.work_new_design = neu
-    org.save(update_fields=["work_new_design"])
     client = client_for(mitglied.user)
 
     def seite(name: str) -> str:
         return str(client.get(reverse(name, kwargs={"org_slug": org.slug})).content.decode())
 
     # Im neuen Rahmen ist die Übersicht der Leerzustand der Suche (Issue #1823)
-    uebersicht = seite("work:ris_search" if neu else "work:ris_overview")
+    uebersicht = seite("work:ris_search")
     sitzungen, vorgaenge = seite("work:ris_meetings"), seite("work:ris_papers")
 
     assert str(daten["sitzung_sichtbar"].pk) in sitzungen and str(daten["sitzung_zurueck"].pk) not in sitzungen
@@ -166,13 +158,10 @@ def test_listenseiten_ohne_zurueckgenommene(
     assert str(daten["sitzung_zurueck"].pk) not in uebersicht and str(daten["vorgang_zurueck"].pk) not in uebersicht
 
 
-@pytest.mark.parametrize("ansicht", [{"ansicht": "bisher"}, {}])
 def test_zurueckgenommener_punkt_fehlt_in_tagesordnung_und_beratungsfolge(
-    org: Any, mitglied: Any, client_for: Any, daten: dict[str, Any], ansicht: dict[str, str]
+    org: Any, mitglied: Any, client_for: Any, daten: dict[str, Any]
 ) -> None:
-    """Auch die bisherigen Seiten zeigen einen zurückgenommenen Punkt weder in der Sitzung noch am Vorgang."""
-    org.work_new_design = bool(not ansicht)
-    org.save(update_fields=["work_new_design"])
+    """Ein zurückgenommener Punkt steht weder in der Sitzung noch am Vorgang."""
     sitzung, vorgang = daten["sitzung_sichtbar"], daten["vorgang_sichtbar"]
     punkte = {}
     for art, deleted in (("offen", False), ("zurueck", True)):
@@ -196,10 +185,10 @@ def test_zurueckgenommener_punkt_fehlt_in_tagesordnung_und_beratungsfolge(
     client = client_for(mitglied.user)
 
     sitzungsseite = client.get(
-        reverse("work:ris_meeting_detail", kwargs={"org_slug": org.slug, "meeting_id": sitzung.pk}), ansicht
+        reverse("work:ris_meeting_detail", kwargs={"org_slug": org.slug, "meeting_id": sitzung.pk})
     ).content.decode()
     vorgangsseite = client.get(
-        reverse("work:ris_paper_detail", kwargs={"org_slug": org.slug, "paper_id": vorgang.pk}), ansicht
+        reverse("work:ris_paper_detail", kwargs={"org_slug": org.slug, "paper_id": vorgang.pk})
     ).content.decode()
 
     assert "Punkt offen" in sitzungsseite

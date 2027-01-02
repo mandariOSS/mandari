@@ -1,0 +1,80 @@
+{% extends "session/base_session.html" %}
+{% load befehle %}
+{% comment %}
+„Wer darf das sehen?“ für eine vertrauliche Vorlage, einen TOP oder eine Anlage (Issue #774). Oben der Kreis, darunter
+Vorschläge aus dem Ablauf (federführendes Amt, Mitzeichnung, beratende Gremien) und die Auswahl für alle anderen. Jede
+Zeile hat genau eine Aktion. Kontext: ConfidentialAccessView.
+{% endcomment %}
+
+{% block page_title %}Wer darf das sehen?{% endblock %}
+
+{% block session_header %}
+<c-rahmen.kopfband titel="Wer darf das sehen?" text="{{ objekt.name }}" dicht>
+    <c-slot name="oben"><c-insight.zurueck href="{{ zurueck }}">{% if art == "paper" %}Vorlage{% elif art == "agenda_item" %}Sitzung{% else %}Zurück{% endif %}</c-insight.zurueck></c-slot>
+</c-rahmen.kopfband>
+{% endblock %}
+
+{% block page_content %}
+<div class="max-w-3xl space-y-4">
+    {% if freigabe_fehlt %}
+    <c-ui.alert variant="warning" data-testid="kreis-freigabe-fehlt">Niemand im Kreis hat das Recht, Vorlagen freizugeben. Nehmen Sie eine Person mit diesem Recht auf, sonst bleibt die Vorlage im Freigabelauf stehen.</c-ui.alert>
+    {% endif %}
+
+    <c-rahmen.abschnitt titel="Kreis" titel_id="kreis-titel" zusatz="{% if kreis %}{{ kreis|length }}{% endif %}" text="{% if folgt %}Der TOP folgt seiner Vorlage oder seinem Oberpunkt: Wer dort im Kreis steht, sieht ihn auch hier. Ergänzen Sie nur, wer darüber hinaus Zugang braucht.{% else %}Nur diese Personen, Rollen, Ämter und Gremien sehen die Unterlage. Allgemeine Rechte auf Nichtöffentliches reichen nicht, auch nicht die der Administration.{% endif %}" data-testid="kreis">
+        {% if kreis %}
+        <c-rahmen.liste class="mt-2">
+            {% for eintrag in kreis %}
+            <li class="flex items-center justify-between gap-x-6 py-2">
+                <div class="min-w-0">
+                    <p class="text-sm font-medium text-foreground wrap-break-word">{{ eintrag.name }}</p>
+                    <p class="liste-angaben tabular-nums">{% if eintrag.zusatz %}{{ eintrag.zusatz }} · {% endif %}seit {{ eintrag.seit|date:"d.m.Y" }}{% if eintrag.von and eintrag.von != eintrag.name %}, benannt von {{ eintrag.von }}{% endif %}</p>
+                </div>
+                <form method="post" class="text-muted-foreground">
+                    {% csrf_token %}
+                    {% idempotenzschluessel %}
+                    <c-ui.symbolknopf icon="x" type="submit" name="entfernen" value="{{ eintrag.art }}:{{ eintrag.kennung }}" titel="Entfernen" label="{{ eintrag.name }} aus dem Kreis entfernen" ton="gefahr" />
+                </form>
+            </li>
+            {% endfor %}
+        </c-rahmen.liste>
+        {% elif not folgt %}
+        <c-rahmen.satz>Niemand ist benannt.</c-rahmen.satz>
+        {% endif %}
+    </c-rahmen.abschnitt>
+
+    {% if vorschlaege %}
+    <c-rahmen.abschnitt titel="Vorschläge" titel_id="vorschlaege-titel" text="Nach dem Ablauf haben diese Ämter und Gremien mit der Unterlage zu tun." data-testid="kreis-vorschlaege">
+        <c-rahmen.liste class="mt-2">
+            {% for vorschlag in vorschlaege %}
+            <li class="flex items-center justify-between gap-x-6 py-2">
+                <div class="min-w-0">
+                    <p class="text-sm font-medium text-foreground wrap-break-word">{{ vorschlag.name }}</p>
+                    <p class="liste-angaben">{{ vorschlag.grund }}</p>
+                </div>
+                <form method="post">
+                    {% csrf_token %}
+                    {% idempotenzschluessel %}
+                    <c-ui.button type="submit" variant="secondary" size="sm" name="aufnehmen" value="gremien:{{ vorschlag.kennung }}" aria-label="{{ vorschlag.name }} aufnehmen">Aufnehmen</c-ui.button>
+                </form>
+            </li>
+            {% endfor %}
+        </c-rahmen.liste>
+    </c-rahmen.abschnitt>
+    {% endif %}
+
+    <c-rahmen.abschnitt titel="Weitere aufnehmen" titel_id="aufnehmen-titel">
+        <form method="post" class="mt-2 flex flex-wrap items-end gap-x-3 gap-y-2">
+            {% csrf_token %}
+            {% idempotenzschluessel %}
+            <c-form.select name="aufnehmen" id="kreis-aufnehmen" label="Person, Rolle, Amt oder Gremium" placeholder="Bitte wählen" required dicht class="min-w-0 flex-1 basis-64">
+                {% if personen %}<optgroup label="Personen">{% for kennung, name in personen %}<option value="personen:{{ kennung }}">{{ name }}</option>{% endfor %}</optgroup>{% endif %}
+                {% if rollen %}<optgroup label="Rollen">{% for kennung, name in rollen %}<option value="rollen:{{ kennung }}">{{ name }}</option>{% endfor %}</optgroup>{% endif %}
+                {% if aemter %}<optgroup label="Ämter">{% for amt in aemter %}<option value="gremien:{{ amt.0 }}">{{ amt.1 }}</option>{% endfor %}</optgroup>{% endif %}
+                {% if gremien %}<optgroup label="Gremien">{% for gremium in gremien %}<option value="gremien:{{ gremium.0 }}">{{ gremium.1 }}</option>{% endfor %}</optgroup>{% endif %}
+            </c-form.select>
+            <c-ui.button type="submit" variant="secondary" size="sm" icon="plus">Aufnehmen</c-ui.button>
+        </form>
+        <c-rahmen.satz eng class="mt-2">Ein Amt steht für die Personen, die ihm zugeordnet sind, ein Gremium für seine aktuellen Mitglieder mit Mandatskonto. Eine Vertretung muss eigens benannt sein.</c-rahmen.satz>
+    </c-rahmen.abschnitt>
+</div>
+{% endblock %}

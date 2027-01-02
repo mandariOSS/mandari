@@ -1,18 +1,15 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Fassungen einer Vorlage im neuen Rahmen (Issues #226, #944): Kopfband mit Nummer und Betreff der Vorlage, dem Weg
-zurück und in einem Satz, wann mandari Fassungen sichert. Darunter der Vergleich als eine Zeile mit zwei Auswahlfeldern
-und die Fassungen als nummerierte Liste mit Linien (Nummer, Anlass, Zeitpunkt, Person, Stand der Vorlage; beschlossene
-und nichtöffentliche Fassungen als Text, „Mit Fassung n vergleichen“ als Textlink). Rechts „Fassung sichern“ als ruhiges
-Formular und ein Satz zum Bürgerportal. Formulare, Felder und Links wie session/papers/versions/list.html (die
-Optionsfelder a und b sind jetzt Auswahlfelder mit denselben Werten); Rechte und Kontext wie PaperVersionListView. Die
-bisherige Seite bleibt session/papers/versions/list.html.
+Fassungen einer Vorlage (Issues #226, #944): Kopfband mit Nummer und Betreff der Vorlage, dem Weg zurück und in einem
+Satz, wann mandari Fassungen sichert. Darunter der Vergleich als eine Zeile mit zwei Auswahlfeldern und die Fassungen
+als nummerierte Liste mit Linien (Nummer, Anlass, Zeitpunkt, Person, Stand der Vorlage; beschlossene und
+nichtöffentliche Fassungen als Text, „Mit Fassung n vergleichen“ als Textlink). Rechts „Fassung sichern“ als ruhiges
+Formular und ein Satz zum Bürgerportal. Rechte und Kontext wie PaperVersionListView.
 {% endcomment %}
 
 {% block page_title %}Fassungen – {{ paper.name }}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
-{# Weg zurück zur Vorlage (wie die bisherige Seite) #}
+{# Weg zurück zur Vorlage #}
 {% block brotkrumen_aktuell %}<c-rahmen.brotkrume href="{% url 'session:paper_detail' tenant_slug=tenant_slug paper_id=paper.id %}">{{ paper.display_reference|default:paper.name|truncatechars:60 }}</c-rahmen.brotkrume><c-rahmen.brotkrume>Fassungen</c-rahmen.brotkrume>{% endblock %}
 
 {% block session_header %}
@@ -25,20 +22,20 @@ bisherige Seite bleibt session/papers/versions/list.html.
 {% endblock %}
 
 {% block page_content %}
-<div class="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_22rem] min-[1600px]:grid-cols-[minmax(0,1fr)_26rem]" data-testid="fassungen-liste">
+<div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] min-[1600px]:grid-cols-[minmax(0,1fr)_26rem]" data-testid="fassungen-liste">
     <c-rahmen.abschnitt titel="Verlauf" titel_id="verlauf-titel" zusatz="{% if rows %}{{ rows|length }}{% endif %}" class="min-w-0">
         {% if rows %}
         <form method="get" action="{% url 'session:paper_version_compare' tenant_slug=tenant_slug paper_id=paper.id %}"
               class="mt-3 flex flex-wrap items-center gap-2 text-sm text-gray-700 dark:text-gray-300" data-testid="fassungen-vergleichen">
             <label for="vergleich-a" class="sr-only">Ältere Fassung</label>
             <select id="vergleich-a" name="a"
-                    class="h-9 min-w-0 rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell pl-3 pr-8 text-sm text-gray-900 dark:text-white focus:outline-hidden focus:ring-1 focus:ring-primary-600 focus:border-primary-600">
+                    class="h-9 min-w-0 rounded-md border border-input bg-band-hell pl-3 pr-8 text-sm text-gray-900 dark:text-white focus:outline-hidden focus:ring-1 focus:ring-primary-600 focus:border-primary-600">
                 {% for row in rows %}<option value="{{ row.version.number }}" {% if row.version.number == default_a %}selected{% endif %}>Fassung {{ row.version.number }}</option>{% endfor %}
             </select>
             <span aria-hidden="true">mit</span>
             <label for="vergleich-b" class="sr-only">Neuere Fassung</label>
             <select id="vergleich-b" name="b"
-                    class="h-9 min-w-0 rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell pl-3 pr-8 text-sm text-gray-900 dark:text-white focus:outline-hidden focus:ring-1 focus:ring-primary-600 focus:border-primary-600">
+                    class="h-9 min-w-0 rounded-md border border-input bg-band-hell pl-3 pr-8 text-sm text-gray-900 dark:text-white focus:outline-hidden focus:ring-1 focus:ring-primary-600 focus:border-primary-600">
                 {% for row in rows %}<option value="{{ row.version.number }}" {% if row.version.number == default_b %}selected{% endif %}>Fassung {{ row.version.number }}</option>{% endfor %}
             </select>
             <c-ui.button type="submit" variant="secondary" size="sm" icon="git-compare">Vergleichen</c-ui.button>
@@ -56,7 +53,7 @@ bisherige Seite bleibt session/papers/versions/list.html.
                     {% if version.is_resolved or not version.is_public or row.unchanged %}
                     <p class="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[0.8125rem] text-gray-700 dark:text-gray-300">
                         {% if version.is_resolved %}<span>{% include "session/neu/_status.html" with wert="approved" text="Beschlossene Fassung" %}</span>{% endif %}
-                        {% if not version.is_public %}<span class="inline-flex items-center gap-1"><i data-lucide="lock" class="w-3.5 h-3.5" aria-hidden="true"></i>Nichtöffentlich</span>{% endif %}
+                        {% if not version.is_public %}<span class="inline-flex items-center gap-1">{% include "session/neu/_stufe.html" with objekt=version only %}</span>{% endif %}
                         {% if row.unchanged %}<span class="text-gray-600 dark:text-gray-400">Inhalt wie Fassung {{ row.previous.number }}</span>{% endif %}
                     </p>
                     {% endif %}
@@ -74,7 +71,7 @@ bisherige Seite bleibt session/papers/versions/list.html.
         {% endif %}
     </c-rahmen.abschnitt>
 
-    <aside class="min-w-0 space-y-10" aria-label="Fassung sichern und Bürgerportal">
+    <aside class="min-w-0 space-y-4" aria-label="Fassung sichern und Bürgerportal">
         {% if can_edit %}
         <c-rahmen.abschnitt titel="Fassung sichern" titel_id="sichern-titel">
             <c-rahmen.satz eng>Hält den aktuellen Stand der Vorlage als neue Fassung fest.</c-rahmen.satz>

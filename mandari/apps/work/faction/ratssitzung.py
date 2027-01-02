@@ -25,7 +25,8 @@ Grenzen:
 - Nichtöffentliche Punkte des RIS sehen und importieren nur Vereidigte; sie werden nichtöffentliche TOPs. Den
   nichtöffentlichen Teil wählen nur Vereidigte und nur in Sitzungsarten, die ihn haben (Issue #1240).
 - Keine Dubletten: Ein Ratspunkt oder eine Vorlage, die schon als TOP dieser Sitzung steht (auch als offener
-  Vorschlag), wird nicht noch einmal angelegt, auch nicht bei gleichzeitigem Klick (Sperre der Sitzung). Kommt eine
+  Vorschlag eines Mitglieds), wird nicht noch einmal angelegt, auch nicht bei gleichzeitigem Klick (Sperre der
+  Sitzung). Ein offener Vorschlag aus dem RIS (Issue #1826) bleibt wählbar und wird beim Import zum TOP. Kommt eine
   Vorlage, die ohne Sitzung importiert wurde, später mit ihrem Ratspunkt, bekommt der vorhandene TOP den Bezug –
   außer ein nichtöffentlicher Ratspunkt träfe auf einen öffentlichen TOP: Dann entsteht ein nichtöffentlicher TOP.
 
@@ -209,13 +210,17 @@ class _Vorhanden:
 
 
 def _vorhanden(meeting: FactionMeeting) -> _Vorhanden:
-    """Ratspunkte und Vorlagen, die schon als TOP dieser Sitzung stehen (offene Vorschläge ohne Nummer)."""
+    """
+    Ratspunkte und Vorlagen, die schon als TOP dieser Sitzung stehen (offene Vorschläge ohne Nummer). Offene Vorschläge
+    aus dem RIS zählen nicht: Wer sie importiert, nimmt sie auf (:func:`_vorgeschlagene`).
+    """
     from .models import FactionAgendaItem
 
     ergebnis = _Vorhanden()
     zeilen = (
         FactionAgendaItem.objects.filter(meeting=meeting)
         .exclude(proposal_status="rejected")
+        .exclude(proposal_status="proposed", proposal_source=FactionAgendaItem.PROPOSAL_SOURCE_RIS)
         .order_by("order", "pk")
         .values_list("pk", "number", "related_agenda_item_id", "related_papers", "visibility", "parent__visibility")
     )
@@ -552,6 +557,20 @@ def _wo_ohne_punkt(beratung: Any) -> str:
 # =============================================================================
 
 
+def _vorgeschlagene(meeting: FactionMeeting) -> dict[Any, FactionAgendaItem]:
+    """Offene Vorschläge aus dem RIS (Issue #1826) dieser Sitzung je Kennung ihres Ratspunkts und ihrer Vorlagen."""
+    from .models import FactionAgendaItem
+
+    je_kennung: dict[Any, FactionAgendaItem] = {}
+    for item in FactionAgendaItem.objects.filter(
+        meeting=meeting, proposal_status="proposed", proposal_source=FactionAgendaItem.PROPOSAL_SOURCE_RIS
+    ).prefetch_related("related_papers"):
+        for kennung in (item.related_agenda_item_id, *(p.pk for p in item.related_papers.all())):
+            if kennung:
+                je_kennung.setdefault(kennung, item)
+    return je_kennung
+
+
 class UebernahmeError(Exception):
     """Import nicht möglich; die Meldung ist ein Satz für die Oberfläche."""
 
@@ -586,6 +605,7 @@ def importieren(
     ``ris_meeting_id`` gelten nur Punkte dieser Sitzung (bisheriger Weg). Schon importierte werden übersprungen; steht
     die Vorlage eines Punkts schon ohne Punkt da, bekommt dieser TOP den Bezug (``_Vorhanden.fuer_punkt``).
     """
+    from apps.work.durchlauf import zustaendigkeit
     from hub.ris import recherche
     from hub.ris import selectors as ris
 
@@ -625,6 +645,7 @@ def importieren(
         agenda.lock_meeting(meeting)
         eltern = _eltern(meeting, parent_id)
         vorhanden = _vorhanden(meeting)
+        vorgeschlagen = _vorgeschlagene(meeting)
 
         def anlegen(titel: str, teil: str, punkt: Any, zugehoerige: list[Any]) -> FactionAgendaItem:
             unter = eltern if teil == "public" else None
@@ -632,15 +653,27 @@ def importieren(
                 nummer = f"{unter.number}.{unter.children.count() + 1}"
             else:
                 nummer = agenda.next_number(meeting, teil)
-            item = FactionAgendaItem.objects.create(
-                meeting=meeting,
-                title=titel[:TITEL_LAENGE],
-                number=nummer,
-                visibility=teil,
-                order=agenda.next_order(meeting),
-                parent=unter,
-                related_agenda_item=punkt,
+            kennungen = [punkt.pk] if punkt is not None else []
+            offen = next(
+                (vorgeschlagen[k] for k in (*kennungen, *(p.pk for p in zugehoerige)) if k in vorgeschlagen), None
             )
+            if offen is not None and cast(Any, offen).accept_proposal(membership):
+                # Vorschlag aus dem RIS: beim Import aufnehmen statt daneben noch einmal anlegen
+                item = offen
+                item.number, item.visibility, item.parent = nummer, teil, unter
+                item.order = agenda.next_order(meeting)
+                item.related_agenda_item = punkt or item.related_agenda_item
+                item.save(update_fields=["number", "visibility", "parent", "order", "related_agenda_item"])
+            else:
+                item = FactionAgendaItem.objects.create(
+                    meeting=meeting,
+                    title=titel[:TITEL_LAENGE],
+                    number=nummer,
+                    visibility=teil,
+                    order=agenda.next_order(meeting),
+                    parent=unter,
+                    related_agenda_item=punkt,
+                )
             if zugehoerige:
                 item.related_papers.add(*zugehoerige)
             ergebnis.tops.append(item)
@@ -688,6 +721,8 @@ def importieren(
         if erste is not None and not meeting.related_meeting_id:
             meeting.related_meeting = erste.meeting
             meeting.save(update_fields=["related_meeting", "updated_at"])
+        # Zuständige gibt es wie bei der Annahme nur zu Vorschlägen aus dem RIS (Issue #1839)
+        zustaendigkeit.angenommen(ergebnis.tops)
     return ergebnis
 
 
@@ -736,6 +771,7 @@ def _aenderungsantrag(
     nichtöffentlich (``Task.is_internal`` folgt dem TOP).
     """
     from apps.work.motions.models import Motion, MotionType
+    from apps.work.tasks import services as task_services
     from apps.work.tasks.models import Task
 
     nummer = (paper.reference or "").strip()
@@ -760,17 +796,16 @@ def _aenderungsantrag(
     motion.save()
     cast(Any, motion).apply_default_checklist()
     item.related_motions.add(motion)
-    aufgabe = Task.objects.create(
-        organization=meeting.organization,
+    aufgabe = Task(
         title=f"Änderungsantrag zu {nummer or 'der Vorlage'} ausarbeiten"[:AUFGABE_TITEL_LAENGE],
         description=f"Aus Fraktionssitzung: {meeting.title}\nTOP: {item.number} {item.title}\nVorlage: {nummer or name}",
         assigned_to=membership,
         due_date=faelligkeit(meeting),
-        created_by=membership,
         related_faction_meeting=meeting,
         related_faction_agenda_item=item,
         related_motion=motion,
     )
+    task_services.create_task(aufgabe, meeting.organization, membership)
     ergebnis.antraege.append(motion)
     ergebnis.aufgaben.append(aufgabe)
 

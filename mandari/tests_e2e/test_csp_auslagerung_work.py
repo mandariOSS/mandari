@@ -31,8 +31,6 @@ from apps.work.motions.models import MotionTemplate, MotionType
 from apps.work.organization.models import DataExport
 from tests_e2e.conftest import ADMIN_PASSWORD, BrowserProblems, component_state, wait_for_component
 
-PRIMARY_500 = "rgb(99, 102, 241)"
-
 
 def _anmelden(login: Any, admin: Any) -> str:
     login(admin.user.email, ADMIN_PASSWORD)
@@ -48,16 +46,15 @@ class TestOrganisation:
         wait_for_component(page, "logoPreview")
         wait_for_component(page, "colorPicker")
 
-        farbwaehler = page.locator('[x-data="colorPicker"]')
+        farbwaehler = page.locator('[x-data="colorPicker"]', has=page.locator('input[name="primary_color"]'))
         farbwaehler.locator('input[x-model="hex"]').fill("123abc")
         expect(farbwaehler.locator('input[name="primary_color"]')).to_have_value("#123abc")
-        # Farbfeld per :style-Objekt (CSSOM); transition-colors braucht einen Moment
-        expect(farbwaehler.locator("div.cursor-pointer")).to_have_css("background-color", "rgb(18, 58, 188)")
+        expect(farbwaehler.locator('input[type="color"]')).to_have_value("#123abc")
 
         page.set_input_files(
             'input[name="logo"]', files=[{"name": "logo.png", "mimeType": "image/png", "buffer": b"\x89PNG\r\n"}]
         )
-        expect(page.locator('img[alt="Logo-Vorschau"]')).to_have_attribute("src", re.compile(r"^blob:"))
+        expect(page.locator('img[alt="Vorschau des neuen Logos"]')).to_have_attribute("src", re.compile(r"^blob:"))
         problems.assert_clean("Organisationseinstellungen")
 
     def test_rolle_alle_haekchen_farbe_und_loeschen(
@@ -118,8 +115,6 @@ class TestOrganisation:
     ) -> None:
         """Neues Erscheinungsbild: Hex-Code mit Raute einfügen (#1069), das Farbfeld folgt, gespeichert wird #RRGGBB."""
         org = admin.organization
-        org.work_new_design = True
-        org.save(update_fields=["work_new_design"])
         slug = _anmelden(login, admin)
         goto(f"/work/{slug}/organization/parties/")
         wait_for_component(page, "partyManager")
@@ -218,23 +213,11 @@ class TestProfil:
     ) -> None:
         slug = _anmelden(login, admin)
         goto(f"/work/{slug}/profile/visibility/")
-        email = page.locator('label:has(input[name="preferred_contact"][value="email"])')
-        telefon = page.locator('label:has(input[name="preferred_contact"][value="phone"])')
-
-        def rahmen(label: Any) -> str:
-            return str(label.evaluate("(el) => getComputedStyle(el).borderTopColor"))
-
-        assert rahmen(email) == PRIMARY_500
-        telefon.click()
-        page.wait_for_function(
-            "(farbe) => getComputedStyle(document.querySelector("
-            "'label:has(input[value=\"phone\"])')).borderTopColor === farbe",
-            arg=PRIMARY_500,
-        )
-        assert rahmen(email) != PRIMARY_500
-        assert telefon.locator("svg").evaluate("(el) => getComputedStyle(el).color") != email.locator("svg").evaluate(
-            "(el) => getComputedStyle(el).color"
-        )
+        wahl = page.get_by_role("radio", name="Telefon")
+        expect(page.get_by_role("radio", name="E-Mail")).to_be_checked()
+        page.locator("label", has=wahl).click()
+        expect(wahl).to_be_checked()
+        expect(page.get_by_role("radio", name="E-Mail")).not_to_be_checked()
         problems.assert_clean("Sichtbarkeit")
 
     def test_aenderungsantrag_art_waehlen(
@@ -261,11 +244,11 @@ class TestProfil:
         slug = _anmelden(login, admin)
         goto(f"/work/{slug}/profile/data/")
         wait_for_component(page, "dataExport")
-        expect(page.get_by_text("Daten werden zusammengefuehrt")).to_be_visible()
+        expect(page.get_by_text("Daten werden zusammengeführt")).to_be_visible()
         expect(page.get_by_role("button", name="Export starten")).to_be_disabled()
 
         DataExport.objects.filter(pk=export.pk).update(status="completed", file_size=2048, completed_at=timezone.now())
-        expect(page.get_by_role("link", name="Download")).to_be_visible(timeout=15000)
+        expect(page.get_by_role("link", name="Herunterladen")).to_be_visible(timeout=15000)
         expect(page.get_by_role("button", name="Export starten")).to_be_enabled()
         problems.assert_clean("Datenexport")
 
@@ -296,7 +279,7 @@ class TestSupportUndAufgaben:
         auswahl = page.locator('select[name="assigned_to"]')
 
         auswahl.select_option(str(kollegin.id))
-        dialog = page.get_by_role("dialog", name="Zuweisung bestätigen")
+        dialog = page.get_by_role("dialog", name="Aufgabe zuweisen")
         expect(dialog).to_be_visible()
         expect(dialog).to_contain_text("Karla Kollegin")
         dialog.get_by_role("button", name="Abbrechen").click()

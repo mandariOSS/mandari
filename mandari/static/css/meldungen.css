@@ -1,0 +1,140 @@
+/* Kurzmeldungen als Stapel unten rechts, nach Sonner (shadcn/ui), Issue #1987. Die Lage jeder Meldung (--weg nach oben,
+   --mass, --hoehe, --zug beim Wischen) rechnet frontend/js/alpine/toast.ts; hier steht, wie sie aussieht und sich bewegt.
+   Ohne Bewegung im System wechselt die Lage sofort, und die Zeitlinie geht in Stufen statt fließend. */
+.meldungen {
+  /* column-reverse: „Alle schließen“ steht über dem Stapel, und ein zu hoher Stapel beginnt unten bei der neuesten */
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 0.5rem;
+  pointer-events: none;
+}
+/* Offen zählt auch der Abstand zwischen zwei Meldungen, sonst klappte der Stapel dort zu */
+.meldungen[data-offen="true"] {
+  pointer-events: auto;
+}
+/* Ruhiger Grund hinter dem offenen Stapel: Zwischen den Meldungen schaut sonst Text der Seite hervor */
+.meldungen[data-offen="true"]:has(.meldungen-alle)::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -0.5rem;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) + 6px);
+  background: color-mix(in srgb, var(--grund) 94%, transparent);
+  backdrop-filter: blur(4px);
+}
+.meldungen[data-ueberlang="true"] {
+  max-height: calc(100dvh - 8.75rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.meldungen-stapel {
+  position: relative;
+  flex: none;
+}
+
+.meldung {
+  /* Kräftiger als eine Karte: Sie liegt über weißen Karten und muss sich auch im Stapel abheben */
+  border-color: var(--border-strong);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.08), 0 8px 24px -6px rgb(15 23 42 / 0.22);
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: var(--hoehe, auto);
+  overflow: hidden;
+  pointer-events: auto;
+  touch-action: pan-y;
+  transform-origin: top;
+  translate: var(--zug, 0) calc(var(--weg, 0px) * -1);
+  scale: var(--mass, 1);
+}
+.meldung[data-art="error"] {
+  border-color: color-mix(in srgb, #dc2626 55%, var(--border-strong));
+}
+.meldung[data-platz="hinten"] {
+  background: color-mix(in srgb, var(--card) 70%, var(--grund));
+}
+.meldung[data-platz="hinten"] > *,
+.meldung[data-platz="verborgen"] {
+  opacity: 0;
+}
+.meldung[data-platz="verborgen"] {
+  pointer-events: none;
+}
+.meldung-weg {
+  opacity: 0;
+}
+
+/* Restliche Zeit: läuft an der vordersten Meldung, steht im offenen Stapel und im verdeckten Reiter still */
+.meldung-zeit {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 2px;
+}
+.meldung-zeit > span {
+  display: block;
+  height: 100%;
+  background: var(--primary-text);
+  opacity: 0.7;
+  transform-origin: left;
+  animation: meldung-zeit linear forwards paused;
+}
+.meldung-zeit > span[data-laeuft="true"] {
+  animation-play-state: running;
+}
+.meldung[data-art="success"] .meldung-zeit > span {
+  background: #16a34a;
+}
+.meldung[data-art="warning"] .meldung-zeit > span {
+  background: #d97706;
+}
+@keyframes meldung-zeit {
+  to {
+    transform: scaleX(0);
+  }
+}
+@keyframes meldung-auf {
+  from {
+    opacity: 0;
+    translate: 0 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .meldung-zeit > span {
+    animation-timing-function: steps(5, end);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .meldung {
+    animation: meldung-auf 260ms var(--kurve);
+    transition:
+      translate 260ms var(--kurve),
+      scale 260ms var(--kurve),
+      height 260ms var(--kurve),
+      opacity var(--dauer) ease-out;
+  }
+  .meldung > .meldung-inhalt {
+    transition: opacity var(--dauer) ease-out;
+  }
+  .meldung[data-gezogen="true"] {
+    transition: none;
+  }
+  .meldung.meldung-geht {
+    transition:
+      translate var(--dauer) ease-in,
+      opacity var(--dauer) ease-in;
+  }
+  .meldung-weg {
+    translate: calc(var(--zug, 0px) + 1.5rem) calc(var(--weg, 0px) * -1);
+  }
+  .meldungen-stapel {
+    transition: height 260ms var(--kurve);
+  }
+  .meldungen-alle,
+  .meldungen::before {
+    animation: einblenden var(--dauer) ease-out;
+  }
+}

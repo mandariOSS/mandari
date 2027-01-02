@@ -33,6 +33,7 @@ from hub.commands import CommandError, HandlerResult
 
 from .. import hub_events
 from ..models import SessionBody, SessionMeeting, SessionOrganization, SessionStateProfile, SessionTenant
+from ..rechte.bereiche import GREMIUM
 from ..services import body_service, calendar_service, joint_meeting_service, meeting_format_service, state_law_service
 from ..services.state_law_service import LocalRules
 from . import Kontext, befehl
@@ -45,8 +46,10 @@ ORTSRECHT: Final = "session.body.save_local_rules"
 EINSTELLUNGEN: Final = "manage_settings"
 
 SITZUNG_UNBEKANNT: Final = "Die Sitzung ist nicht bekannt."
+ABSAGE_OHNE_RECHT: Final = "Eine Sitzung absagen oder die Absage zurücknehmen darf nur, wer das Recht dazu hat."
 GREMIUM_UNBEKANNT: Final = "Das Gremium ist nicht bekannt oder nicht aktiv."
 WEITERES_UNBEKANNT: Final = "Ein weiteres Gremium ist nicht bekannt oder nicht aktiv."
+GREMIUM_AUSSERHALB: Final = "Sitzungen planen Sie nur für Gremien in Ihrem Geltungsbereich."
 FEDERFUEHREND_DOPPELT: Final = "Das federführende Gremium ist bereits beteiligt – bitte abwählen."
 ANDERE_KOERPERSCHAFT: Final = "Gemeinsame Sitzungen sind nur mit Gremien derselben Körperschaft möglich."
 KOERPERSCHAFT_UNBEKANNT: Final = "Die Körperschaft ist nicht bekannt."
@@ -82,13 +85,15 @@ SITZUNGSFORMAT_FELDER: Final = ("state_profile", *NACHWEIS, "digital_public_regi
 # =============================================================================
 
 
-@befehl(ANLEGEN, recht="create_meetings")
+@befehl(ANLEGEN, recht="create_meetings", im_bereich=True)
 def anlegen(kontext: Kontext) -> HandlerResult:
     """Sitzung anlegen, auf Wunsch als gemeinsame Sitzung; die Standard-TOPs des Gremiums kommen dazu."""
     inhalt = kontext.inhalt
     sitzung = SessionMeeting(tenant=kontext.tenant, created_by=kontext.session_user, meeting_state="draft")
     sitzung.organization = _gremium(kontext, inhalt["organization"])
     weitere = _weitere(kontext, inhalt.get("joint_organizations") or ())
+    # Gemeinsame Sitzung (Issue #773): Ein eigenes Gremium öffnet nicht den Weg in fremde
+    kontext.nur_eigene("sitzung.anlegen", GREMIUM, [g.pk for g in (sitzung.organization, *weitere)], GREMIUM_AUSSERHALB)
     _uebernehmen(sitzung, inhalt)
     # Termin veröffentlichen: genannt gilt die Angabe, sonst die Vorgabe des Gremiums (SessionMeeting.save)
     sitzung._publicity_from_form = "date_public" in inhalt  # type: ignore[attr-defined]
@@ -107,7 +112,7 @@ def anlegen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(sitzung, standard_tops=uebernommen, hinweise=hinweise)
 
 
-@befehl(AENDERN, recht="edit_meetings")
+@befehl(AENDERN, recht="edit_meetings", im_bereich=True)
 def aendern(kontext: Kontext) -> HandlerResult:
     """Sitzung ändern, verschieben oder absagen; nur die genannten Felder ändern sich."""
     inhalt = kontext.inhalt
@@ -122,6 +127,8 @@ def aendern(kontext: Kontext) -> HandlerResult:
         if "joint_organizations" in inhalt
         else list(sitzung.joint_organizations.all())
     )
+    dazu = {org.pk for org in (sitzung.organization, *weitere)} - vorher_gremien - {vorher_gremium}
+    kontext.nur_eigene("sitzung.bearbeiten", GREMIUM, dazu, GREMIUM_AUSSERHALB)
     _uebernehmen(sitzung, inhalt)
     geaendert = {name for name in GEPRUEFT if getattr(sitzung, name) != vorher[name]}
     if sitzung.organization_id != vorher_gremium:
@@ -129,6 +136,8 @@ def aendern(kontext: Kontext) -> HandlerResult:
     if {org.pk for org in weitere} != vorher_gremien:
         geaendert.add("joint_organizations")
     _absage_angleichen(sitzung, vorher, geaendert)
+    if sitzung.is_cancelled != (bool(vorher["cancelled"]) or vorher["meeting_state"] == "cancelled"):
+        kontext.verlange("sitzung.absagen", ABSAGE_OHNE_RECHT)
     # Format nur prüfen, wenn sich davon Abhängiges ändert: Eine gespeicherte Sitzung bleibt so absag- und
     # bearbeitbar, auch wenn sich das Landesprofil inzwischen geändert hat. Ein anderer Sitzungstag wählt eine
     # andere Fassung des Landesprofils (und prüft einen Notlagenbeschluss neu).
@@ -267,7 +276,7 @@ def _zugangsweg(sitzung: SessionMeeting, inhalt: Mapping[str, Any], *, neu: bool
 # =============================================================================
 
 
-@befehl(SERIE, recht="edit_meetings")
+@befehl(SERIE, recht="sitzung.planen", im_bereich=True)
 def serie_anlegen(kontext: Kontext) -> HandlerResult:
     """Termine einer Serie als Sitzungs-Entwürfe anlegen, je Termin mit den Standard-TOPs des Gremiums."""
     inhalt = kontext.inhalt
@@ -300,7 +309,7 @@ def serie_anlegen(kontext: Kontext) -> HandlerResult:
     raum = str(inhalt.get("room") or "").strip()[:100]
     from ..services import textblock_service
 
-    for beginn in termine:
+    for nummer, beginn in enumerate(termine):
         # Drehscheibe (Issue #533): je Termin die Sitzung, dann ihre Standard-TOPs
         with hub_events.track(kontext.tenant) as tracked:
             # Wahlperiode wie bei der Einzelanlage aus dem Sitzungsdatum (SessionMeeting.save, Issue #39)
@@ -318,6 +327,9 @@ def serie_anlegen(kontext: Kontext) -> HandlerResult:
             )
             tracked.meeting(sitzung, created=True)
             tracked.agenda(sitzung)
+            if nummer == 0:
+                # Alle Termine gehören demselben Gremium: Das Recht mit Geltungsbereich gilt für alle oder keinen
+                kontext.bezug(sitzung)
             # Standard-TOPs des Gremiums automatisch übernehmen (Issue #85)
             textblock_service.apply_standard_items(sitzung)
     kontext.protokoll(
@@ -383,7 +395,7 @@ def _stand(mandant: SessionTenant) -> dict[str, str]:
     }
 
 
-@befehl(ORTSRECHT, recht=EINSTELLUNGEN)
+@befehl(ORTSRECHT, recht="koerperschaft.verwalten")
 def ortsrecht_speichern(kontext: Kontext) -> HandlerResult:
     """Ortsrecht einer Körperschaft ersetzen; Änderungen einzeln im Prüfprotokoll."""
     inhalt = kontext.inhalt

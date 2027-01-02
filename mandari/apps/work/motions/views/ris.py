@@ -10,17 +10,27 @@ E-Mail, beides ohne offene Transaktion); danach hält der Befehl ``work.document
 Dokument fest (``apps/work/befehle/einreichung.py``, Issue #1590).
 """
 
+from io import BytesIO
+
 from django.contrib import messages
+from django.core.exceptions import PermissionDenied
+from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect
-from django.views.generic import TemplateView
+from django.views.generic import TemplateView, View
 
 from apps.common.feldverschluesselung import sortiert
 from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import ausfuehren, einreichung
-from apps.work.rahmen import NeueVorlageMixin
 from apps.work.sanitize import safe_editor_html
 
-from .. import administration_feedback, email_submission, non_public, ris_submission, verwaltung_lokal
+from .. import (
+    administration_feedback,
+    email_submission,
+    non_public,
+    ris_submission,
+    verwaltung_entfernt,
+    verwaltung_lokal,
+)
 from ..models import Motion
 
 APPLICATION_TYPE_CHOICES = [
@@ -33,22 +43,22 @@ APPLICATION_TYPE_CHOICES = [
 ]
 
 
-class MotionSubmitToAdministrationView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+def _dokument(view: WorkViewMixin, *bezuege: str) -> Motion:
+    """Dokument der Organisation aus der Adresse, mit den angegebenen Bezügen; sonst 404."""
+    return get_object_or_404(
+        Motion.objects.select_related(*bezuege), id=view.kwargs["motion_id"], organization=view.organization
+    )
+
+
+class MotionSubmitToAdministrationView(WorkViewMixin, TemplateView):
     """GET: Vorschau + Formular (oder Statusseite), POST: einreichen."""
 
-    template_name = "work/motions/submit_ris.html"
-    neue_vorlage = "work/motions/neu/einreichen.html"
+    template_name = "work/motions/neu/einreichen.html"
     permission_required = "motions.submit_to_ris"
 
     def _get_motion(self):
-        motion = get_object_or_404(
-            Motion.objects.select_related("document_type", "session_application__tenant", "remote_submission"),
-            id=self.kwargs["motion_id"],
-            organization=self.organization,
-        )
+        motion = _dokument(self, "document_type", "session_application__tenant", "remote_submission")
         if not motion.can_edit(self.membership):
-            from django.core.exceptions import PermissionDenied
-
             raise PermissionDenied("Kein Zugriff auf dieses Dokument.")
         return motion
 
@@ -70,7 +80,6 @@ class MotionSubmitToAdministrationView(NeueVorlageMixin, WorkViewMixin, Template
 
         context.update(
             {
-                "active_nav": "documents",
                 "motion": motion,
                 "motion_content": safe_editor_html(motion.get_content_decrypted()),
                 "connection": connection,
@@ -229,3 +238,31 @@ class MotionSubmitToAdministrationView(NeueVorlageMixin, WorkViewMixin, Template
                 request,
                 "Nicht übermittelt: " + "; ".join(skipped) + ". Bitte bei Bedarf direkt nachreichen.",
             )
+
+
+class AdministrationAnswerView(WorkViewMixin, View):
+    """
+    Dokument, mit dem die Verwaltung auf den Antrag geantwortet hat (Issue #1769), als Download. Es liegt bei der
+    Verwaltung und wird bei jedem Abruf dort geholt; sehen darf es, wer das Dokument in Work sieht (ohne Gäste).
+    """
+
+    permission_required = "motions.view"
+    http_method_names = ["get", "head"]
+
+    def get(self, request, *args, **kwargs):
+        motion = _dokument(self, "organization", "remote_submission")
+        if not motion.can_access(self.membership):
+            raise PermissionDenied("Kein Zugriff auf dieses Dokument.")
+        try:
+            datei = administration_feedback.antwortdokument(motion)
+        except verwaltung_entfernt.VerwaltungError as fehler:
+            messages.error(request, fehler.meldung)
+            return redirect("work:document_editor", org_slug=self.organization.slug, motion_id=motion.pk)
+        if datei is None:
+            raise Http404("Zu diesem Antrag gibt es kein Dokument der Antwort.")
+        antwort = FileResponse(
+            BytesIO(datei.inhalt), as_attachment=True, filename=datei.name, content_type="application/octet-stream"
+        )
+        antwort["X-Content-Type-Options"] = "nosniff"
+        antwort["Cache-Control"] = "private, no-store"
+        return antwort

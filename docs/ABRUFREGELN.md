@@ -97,6 +97,23 @@ Ingestors die Anwendung die Dateien für die Texterkennung, über denselben Weg 
 Alle Abrufe der Tabelle nutzen dieselbe Kennung (abweichend nur je Quelle, siehe [Kennung](#kennung)), dieselbe
 Auswertung der robots.txt und denselben Takt je Server.
 
+### HTTPS zuerst
+
+Nennt eine Quelle eine `http://`-Adresse, geht die Anfrage zuerst an dieselbe Adresse über HTTPS
+(`shared/mandari_oparl/https_zuerst.py`, gilt für Ingestor und Anwendung):
+
+- Antwortet der Server über HTTPS, bleibt es bis zum Neustart des Prozesses dabei. Scheitert später eine Anfrage, ist
+  das ein Abruffehler; auf HTTP fällt der Abruf nicht zurück.
+- Nimmt der Server keine HTTPS-Verbindung an, ist sein Zertifikat ungültig oder liefert er dort nicht denselben Inhalt,
+  geht der Abruf über HTTP. Nach 24 Stunden versucht der nächste Abruf wieder HTTPS. Nur bei diesem ersten Kontakt
+  können zwei Anfragen direkt aufeinander folgen.
+- Eine `https://`-Adresse wird nie zu `http://`.
+
+HTTP bleibt nur für Quellen, die nichts anderes anbieten: Es geht um öffentliche Daten, ohne Anmeldung und ohne
+personenbezogene Angaben der Nutzer:innen. Die Quellenliste im Admin zeigt solche Quellen in der Spalte „Verbindung“
+als „nur HTTP“. Adressen mit eigenem Port, IP-Adressen und Namen ohne Punkt (Dienste im internen Netz) bleiben, wie sie
+sind.
+
 ### Werkzeuge
 
 Von Hand kommen zwei Werkzeuge hinzu, ebenfalls nach der robots.txt und im selben Takt je Server:
@@ -105,7 +122,8 @@ Von Hand kommen zwei Werkzeuge hinzu, ebenfalls nach der robots.txt und im selbe
   (höchstens 20 Seiten, `MAX_BODY_PAGES`), mit der Kennung der Anwendung. Ist die Quelle schon angelegt, gelten ihr
   Abstand (`request_interval`) und ihre Ausnahme von der robots.txt (`robots_override`), auch für den Abruf der
   robots.txt selbst. Hat eine registrierte Quelle auf demselben Server einen größeren Abstand, gilt dieser
-  (`mandari/insight_core/management/commands/add_oparl_source.py`, `_config_for`). Eine neue Quelle legt das
+  (`mandari/insight_core/management/commands/add_oparl_source.py`, `_config_for`). Kann der Server HTTPS, legt das
+  Werkzeug die Quelle mit der `https://`-Adresse an, auch wenn `http://` angegeben war. Eine neue Quelle legt das
   Werkzeug inaktiv an, neue Kommunen nicht gelistet (siehe [Neue Quellen und Kommunen](#neue-quellen-und-kommunen)).
 - **Sondierung** (`python -m src.main probe-ris`): erkennt vor dem Anbinden einer Kommune ihr System mit höchstens
   fünf Anfragen je Kommune (`ingestor/src/probe/ris_probe.py`, `MAX_REQUESTS`): robots.txt, Startseite, bei HTTP 403
@@ -538,6 +556,22 @@ Abgleiche der Quelle, Änderungs- und Vollabgleiche, in Zeitscheiben und als Scr
   [`MONITORING.md`](MONITORING.md#metriken)). Wartet eine Quelle auf ihr Fenster, meldet der Daemon das einmal je
   Fenster in seinem Protokoll.
 
+### Eigener Abholweg
+
+Betreibt eine Installation einen eigenen Dienst, der Ratsinformationssysteme abholt, soll der Ingestor dieselben Server
+nicht noch einmal fragen. Dann nennt `sync_config["fetch_via"]` der Quelle den Weg, etwa `"mein-dienst"`, und ein
+Python-Modul aus `INGESTOR_MODULES` bringt ihn mit (`ingestor/src/sync/abholwege.py`, Protokoll `Abholweg`). Ohne beides
+ändert sich nichts.
+
+- Der Weg ersetzt nur das Abrufen. Speichern, Ereignisse, Löschmarken, Suchindex, Texterkennung, Rhythmus und Schonung
+  bleiben, `source_type` beschreibt weiter die Kommune.
+- Kein stiller Rückfall: Fehlt der Weg oder bricht er ab, zählt das als Fehlversuch der Quelle. Der Ingestor fragt die
+  Kommune nicht ersatzweise selbst, sonst riefen zwei Dienste denselben Server ab. Zurück zum eigenen Abruf geht es,
+  indem man `fetch_via` entfernt.
+- Kennung, Takt, robots.txt und Abruffenster der Kommune hält der abholende Dienst ein. `sync_window` begrenzt beim
+  Ingestor nur noch das Laden der Dateien, der tägliche Datenabgleich bei der Kommune entfällt.
+- Der Admin zeigt den Weg in der Spalte „Art“ („oparl über mein-dienst“).
+
 ### Änderungsfenster
 
 Inkrementelle Läufe fragen jede Liste mit `modified_since` ab (`ingestor/src/sync/orchestrator.py`):
@@ -595,10 +629,15 @@ Der Vermerk „filtert nicht“ gilt je Liste und nur für die Quelle, bei der e
   16.10.2026: Bei der Stadt Hamm und der Bezirksregierung Köln lehnt nur `body/1/location` den Filter ab (HTTP 400),
   bei der Stadt Münster nur `organization` und `agendaitem` (HTTP 401). Dasselbe gilt, wenn eine Liste nur auf die
   gefilterte Anfrage mit HTTP 404 oder einem OParl-Fehlerobjekt antwortet und ohne Filter lesbar ist.
-- **HTTP 401 ohne Treffer:** SessionNet (Köln, Münster, Neuss) beantwortet eine gefilterte Liste ohne Treffer mit HTTP
-  401, dieselbe Liste mit Treffern normal. Auf ein 401 folgt deshalb eine Gegenprobe mit `modified_since` 1990: Liefert
-  sie eine Liste, ist der Filter in Ordnung und das Ergebnis leer; die Liste bekommt keinen Vermerk
-  (`_filter_accepted`). Bis dahin las jeder Lauf solche Listen ohne Filter.
+- **HTTP 401 oder 404 ohne Treffer:** SessionNet beantwortet eine gefilterte Liste ohne Treffer mit HTTP 401 (Köln,
+  Münster) oder 404 (ITK Rheinland: Neuss, Düsseldorf, Mönchengladbach, Grevenbroich, Rhein-Kreis Neuss), dieselbe Liste
+  mit Treffern normal. Darauf folgt deshalb eine Gegenprobe mit `modified_since` 1990: Liefert sie eine Liste, ist der
+  Filter in Ordnung und das Ergebnis leer; die Liste bekommt keinen Vermerk (`_filter_accepted`). Bis dahin las jeder
+  Lauf solche Listen ohne Filter. Bei HTTP 404 gibt es die Gegenprobe nur, wenn der Körper `"title": "Not Found"` und
+  `"status": 404` nennt (`problem_not_found`); jede andere 404 heißt wie bisher „nur mit Filter nicht gefunden“.
+- **Folgeseiten mit rohem `+`:** ITK Rheinland nennt in `links.next` die Zeitzone des Filters unkodiert (`+00:00`). Der
+  Ingestor fragt die Folgeseite mit `%2B` an (`encode_filter_offset`); wörtlich übernommen verlöre die Liste ab der
+  nächsten Seite ihren Filter.
 - **Vermerk:** Die Liste steht mit Grund und Zeitpunkt der letzten Prüfung in `sync_config["unfiltered_lists"]` der
   Quelle. Folgeläufe fragen sie gleich ohne Filter an, ohne die abgelehnte Anfrage. Der inkrementelle Lauf vergleicht
   selbst und bricht wie oben nach fünf Seiten ohne Änderung ab.
@@ -718,6 +757,12 @@ zwei Stunden ein anderer Teil der Tagesordnungspunkte und Dateien für Minuten m
 wieder regulär mit altem `modified`. Der Änderungsabgleich sah nur die Löschmarke. Mit
 `sync_config["loeschmarken_reife_stunden"]` (1 bis 48) übergeht er eine Löschmarke, deren `modified` jünger ist; das
 Änderungsfenster reicht weit genug zurück, dass eine echte Löschung in einem der nächsten Läufe zählt.
+
+Manche Marken bleiben Tage stehen und verschwinden dann ebenso still. Bei Quellen mit Reifezeit fragt der Abgleich deshalb
+Vorlagen und Sitzungen einzeln ab, die gelöscht sind oder zu denen gelöschte Beratungen, Punkte oder Dateien gehören:
+Löschungen der letzten 14 Tage alle sechs Stunden, alle übrigen einmal je Woche, höchstens 60 Abrufe je Lauf. Bietet die
+Quelle das Objekt wieder an, nimmt mandari die Löschung zurück; nennt sie es weiter gelöscht oder gibt es nicht heraus,
+ändert sich nichts. Rücknahmen aus Datenschutzgründen fragt er nie ab (`ingestor/src/sync/loeschmarken_pruefen.py`).
 
 ### Vertagte Beratungen
 
@@ -1069,9 +1114,11 @@ es zu Beginn jedes Laufs der Quelle, die Texterkennung spätestens nach 5 Minute
 | `file_downloads` | `false`: keine Dateien dieser Quelle abrufen; nur ein ausdrückliches `false` schaltet ab. `"bei_bedarf"`: nichts vorab, die Vorschau holt und speichert ein Dokument, wenn eine Person es öffnet (erst setzen, wenn die Version mit #1582 läuft) | `false`, `"bei_bedarf"` |
 | `download_headers` | zusätzliche Header für Datei-Downloads (z. B. `Referer`, `Cookie`, `User-Agent`) | `{"Referer": "https://rat.example.de/bi/"}` |
 | `robots_override` | Ausnahme von der robots.txt, nur mit Freigabe und Vermerk | `{"scope": "files", "note": "Freigabe per E-Mail vom …"}` |
+| `fetch_via` | Eigener Abholweg: Ein Dienst der Installation holt die Quelle ab, der Ingestor liest sie dort und fragt die Kommune nicht selbst (siehe [Eigener Abholweg](#eigener-abholweg)) | `"mein-dienst"` |
 | `source_type`, `scraper` | Quelle ohne OParl-Schnittstelle, mit `scraper.rate_limit_seconds` (Standard 2, mindestens 1) | siehe [`SCRAPER_SOURCES.md`](SCRAPER_SOURCES.md) |
 | `sessionnet_kalender` | Adresse des öffentlichen SessionNet-Frontends: Für Sitzungen, deren Gremium die OParl-Schnittstelle nicht herausgibt (HTTP 401), liest der Abgleich den Namen aus dem Monatskalender `si0040` (eine Seite je Monat, höchstens sechs Monate je Lauf für alle Kommunen der Quelle zusammen, Takt und robots.txt wie beim OParl-Abruf; Sitzungen ohne Eintrag oder mit unlesbarer Seite erst nach einem Tag erneut; `ingestor/src/sync/gremien_kalender.py`). Mit `sessionnet_kalender_endung` `"asp"` für ältere Installationen | `"https://www.stadt-muenster.de/sessionnet/sessionnetbi/"` |
 | `beratungen_nachladen` | Abrufe je Lauf einer Kommune, mit denen der Abgleich Beratungen einzeln nachlädt, die Tagesordnungspunkte der Sitzungen von vor 14 bis in 60 Tagen nennen und die es nicht gibt, samt unbekannter Vorlage (Standard 60, `0` schaltet aus; Takt und robots.txt wie beim OParl-Abruf, nicht ladbare Beratungen erst nach einem Tag erneut; `ingestor/src/sync/beratungen_nachladen.py`, Issue #1523) | `0` |
+| `luecken_nachladen` | Abrufe je Lauf einer Kommune, mit denen der Abgleich Sitzungen und Beratungen einzeln nachlädt, die der Bestand nennt und die ihm fehlen, weil die Liste der Quelle unvollständig ist (Vorlagen nennen ihre Sitzungen, Tagesordnungspunkte ihre Beratung; mit der Beratung kommt ihre unbekannte Vorlage). Der Reihe nach, der Stand steht je Kommune unter `luecken_nachladen_stand`; ist eine Runde durch, beginnt die nächste nach sieben Tagen. Eine Störung beendet das Nachladen für diesen Lauf. Standard 60, `0` schaltet aus, höhere Werte schließen große Lücken schneller; Takt und robots.txt wie beim OParl-Abruf (`ingestor/src/sync/luecken_nachladen.py`, Issue #2000) | `300` |
 | `beratungen_per_titel` | Zuordnung über den Titel: Nennt ein Tagesordnungspunkt der Sitzungen von vor 14 bis in 60 Tagen keine Beratung und hat keine, ordnet der Abgleich ihm eine Beratung derselben Kommune ohne Sitzung und Punkt zu, deren Vorlage seinen Titel trägt (Groß- und Kleinschreibung und Leerraum egal, mindestens 10 Zeichen) und deren Gremium in der Sitzung tagt, wenn das in beide Richtungen eindeutig ist. Für ALLRIS, das Sitzung und Punkt einer Beratung erst nach der Sitzung nennt. Markiert (`agenda_item_inferred`); Angaben der Quelle haben Vorrang, überholte Zuordnungen nimmt der nächste Lauf zurück. Keine Abrufe (Standard an, `false` schaltet aus; `ingestor/src/sync/beratungen_per_titel.py`, Issue #1578) | `false` |
 | `ersetzte_sitzungen` | Sitzungen, die die Quelle unter neuer Kennung weiterführt, ohne die alte als gelöscht zu melden (more! rubin auf gremien.info: nach dem Termin `…/meeting/ni_<alte Kennung>`, ebenso die Punkte): Nach den Listen markiert der Abgleich die alte Fassung samt Punkten wie einen Tombstone der Quelle (Grund `quelle_geloescht`, Ereignis, Suchindex), wenn die neue am selben Tag beginnt und die Quelle die alte zuletzt vor der neuen geändert hat. Work hängt seine Daten danach mit `WORK_RIS_RELINK` um. Keine Abrufe (Standard an, `false` schaltet aus; `ingestor/src/sync/ersetzte_sitzungen.py`, Issue #868) | `false` |
 | `document_since`, `document_backfill` | Stichtag und Altbestand der Ablage (nur mit `TEXT_EXTRACTION_RUNNER=worker`) | siehe [`FILE_CACHE.md`](FILE_CACHE.md) |
@@ -1133,6 +1180,7 @@ Ingestor (`ingestor/src/config.py`; Groß- und Kleinschreibung egal):
 | `CIRCUIT_BREAKER_HALF_OPEN_WAIT` | `90` | so viele Sekunden wartet ein Abruf bei offenem Schutzschalter höchstens einmal auf „halb offen“; `0` = sofort abbrechen |
 | `INGESTOR_SYNC_POOL_SIZE` | `4` | Quellen gleichzeitig im Daemon, je Quelle ein Lauf; Vollabgleiche auf höchstens allen Plätzen bis auf einen |
 | `INGESTOR_SYNC_RUN_DEADLINE_MINUTES`, `INGESTOR_SYNC_FULL_DEADLINE_MINUTES` | `180`, `1440` | Gesamtfrist je Lauf im Daemon (Änderungsabgleich, Vollabgleich) in Minuten; danach endet der Lauf, zählt als Fehlversuch der Quelle und gibt seinen Platz frei. `0` schaltet ab |
+| `INGESTOR_MODULES` | leer | Module der Installation, die einen eigenen Abholweg anmelden (Kommaliste importierbarer Python-Module, siehe [Eigener Abholweg](#eigener-abholweg)) |
 | `INGESTOR_DATENABGLEICH` | `true` | Täglicher Datenabgleich je Quelle im Daemon (`totalElements` der Hauptlisten gegen den Bestand, Issue #1525); `false` schaltet ihn ab, der Befehl `datenabgleich` bleibt |
 | `SYNC_BODY_CONCURRENCY`, `SYNC_ENTITY_CONCURRENCY` | `2`, `2` | Kommunen je Quelle und Listen je Kommune gleichzeitig |
 | `SYNC_SOURCE_CONCURRENCY` | `2` | Quellen gleichzeitig bei `sync --all` (nicht im Daemon) |
@@ -1213,6 +1261,7 @@ nicht möchte, schreibt uns; wir schalten die Quelle dann ab (Umring-Quelle im A
 | Photon | `photon.komoot.io` (`PHOTON_API_URL`) | 1 s; in der Adresssuche höchstens 2 s Wartezeit, sonst keine Vorschläge | Georeferenzierung von Vorgängen für Orte, die das eigene Straßenverzeichnis nicht kennt; Adresssuche nur ohne eigenes Straßenverzeichnis | `georeferencing.py`, `neighborhood.py`, `dienste.PHOTON` |
 | Kartenkacheln | `tile.openstreetmap.org` | 0,05 s (bis zu 20 Kacheln je Sekunde); höchstens 5 s Wartezeit, sonst HTTP 503 mit `Retry-After: 5` | nur Kacheln, die nicht im eigenen Zwischenspeicher liegen; dazu je Besucher-Adresse höchstens 300 und insgesamt 1200 Abrufe je Minute | `mandari/insight_core/views/maps.py`, `dienste.KACHELN` |
 | Kacheln vorab laden | `tile.openstreetmap.org` | 0,5 s | nur von Hand (`prefetch_tiles`) | `prefetch_tiles.py`, `dienste.KACHELN_VORAB` |
+| Vorschlag für ein Kommunenportal | Website der Kommune | 1 s, höchstens zwölf Anfragen samt Weiterleitungen (Startseite, sechs Stylesheets, zwei Bilder) | nur von Hand im Admin („Vorschlag holen“, [KOMMUNENPORTAL.md](KOMMUNENPORTAL.md)) | `mandari/insight_core/services/designvorschlag.py` |
 
 `DIENSTE_DROSSEL` schaltet den Takt dieser Abrufe ab; die Einstellung gibt es nur im Code für Tests
 (`mandari/mandari/settings_test.py`), nicht als Umgebungsvariable.

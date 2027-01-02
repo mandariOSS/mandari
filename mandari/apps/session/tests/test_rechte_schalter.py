@@ -37,9 +37,7 @@ def _seite(tenant: SessionTenant) -> str:
     return f"/session/{tenant.slug}/settings/users/"
 
 
-@pytest.mark.parametrize("neu", [False, True])
-def test_administration_schaltet_ein_und_aus(tenant: SessionTenant, neu: bool) -> None:
-    SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=neu)
+def test_administration_schaltet_ein_und_aus(tenant: SessionTenant) -> None:
     client, _ = _client(tenant, is_admin=True)
     assert "Rechte mit Geltungsbereich" in client.get(_seite(tenant)).content.decode()
 
@@ -55,9 +53,7 @@ def test_administration_schaltet_ein_und_aus(tenant: SessionTenant, neu: bool) -
     assert not tenant.scoped_permissions_enabled
 
 
-@pytest.mark.parametrize("neu", [False, True])
-def test_ohne_administrator_rolle_weder_schalter_noch_wirkung(tenant: SessionTenant, neu: bool) -> None:
-    SessionTenant.objects.filter(pk=tenant.pk).update(session_new_design=neu)
+def test_ohne_administrator_rolle_weder_schalter_noch_wirkung(tenant: SessionTenant) -> None:
     client, _ = _client(tenant, can_manage_users=True, can_manage_settings=True)
     seite = client.get(_seite(tenant)).content.decode()
     assert "settings/users/geltungsbereich/" not in seite

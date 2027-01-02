@@ -12,9 +12,11 @@ import math
 import random
 import uuid
 from collections.abc import Sequence
+from io import StringIO
 from typing import Any
 
 import pytest
+from django.core.management import call_command
 from django.db import connection
 
 from insight_search.models import Abschnitt
@@ -109,6 +111,43 @@ def test_suche_filtert_sichtbarkeit_kommune_art_und_vorgang_in_derselben_abfrage
     assert [f.id for f in speicher.suche(ziel, body_ids=[str(KOMMUNE_A)], arten=["vorgang"], max_abstand=0.1)] == [
         treffer.pk
     ]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_eigener_index_einer_kommune() -> None:
+    """``vektorindex einrichten --kommune`` legt ihn einmal an; die Suche in der Kommune kann ihn nutzen."""
+    ziel = _vektor(1)
+    eigene, fremde = _abschnitt(), _abschnitt(body_id=KOMMUNE_B)
+    speicher.setze_vektoren(
+        [(eigene.pk, _vektor(2, nahe=ziel, rauschen=0.3)), (fremde.pk, _vektor(3, nahe=ziel, rauschen=0.01))], "bge-m3"
+    )
+    name = speicher.indexname(KOMMUNE_A)
+    ausgabe = StringIO()
+    try:
+        call_command("vektorindex", "einrichten", kommune=[str(KOMMUNE_A)], stdout=ausgabe)
+        call_command("vektorindex", "einrichten", kommune=[str(KOMMUNE_A)], stdout=ausgabe)
+        assert "angelegt in" in ausgabe.getvalue() and "schon vorhanden" in ausgabe.getvalue()
+
+        assert [f.id for f in speicher.suche(ziel, body_ids=[str(KOMMUNE_A)])] == [eigene.pk]
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT indexdef FROM pg_indexes WHERE indexname = %s", [name])
+            assert "hnsw" in (definition := cursor.fetchone()[0]) and str(KOMMUNE_A) in definition
+            # Ohne die anderen Wege bleibt dem Planer nur der Index der Kommune: Er passt zur Bedingung der Suche
+            cursor.execute("SET enable_seqscan = off")
+            cursor.execute("SET enable_bitmapscan = off")
+            cursor.execute(f"DROP INDEX {speicher.INDEX}")
+            cursor.execute(
+                f"EXPLAIN SELECT id FROM {speicher.TABELLE} WHERE body_id = %s::uuid "
+                f"ORDER BY bits <~> binary_quantize(%s::halfvec)::bit(1024) LIMIT 400",
+                [str(KOMMUNE_A), speicher.als_text(ziel)],
+            )
+            assert name in "\n".join(zeile[0] for zeile in cursor.fetchall())
+    finally:
+        with connection.cursor() as cursor:
+            cursor.execute("RESET enable_seqscan")
+            cursor.execute("RESET enable_bitmapscan")
+            cursor.execute(f"DROP INDEX IF EXISTS {name}")
+            speicher.einrichten(cursor)
 
 
 def test_vektor_nur_zum_text_mit_derselben_pruefsumme() -> None:

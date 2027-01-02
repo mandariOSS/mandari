@@ -95,8 +95,6 @@ MODULE: Final[Mapping[str, Modul]] = {
             "apps.work",
             # Organisationen unter eigener Subdomain leiten nach /work/<organisation>/ weiter
             "apps.tenants.middleware.SubdomainRedirectMiddleware",
-            # Öffentliche Protokolle von Fraktionssitzungen im Bürgerportal lesen Work
-            "insight_core.views.protocols",
         ),
         pfade=("work/", "nachweis/", "kalender/feed/", "api/public/v1/", "api/mandari/v1/fraktionen/"),
         pakete=("apps.work",),
@@ -110,7 +108,10 @@ MODULE: Final[Mapping[str, Modul]] = {
         code=(
             "insight_core.views",
             "insight_core.portal.PortalHostMiddleware",
+            "insight_core.portaldomains.PortalDomainMiddleware",
             "insight_core.publication.PublicationStateMiddleware",
+            # Öffentliche Protokolle der Fraktionen: Seiten von Work in der Hülle des Bürgerportals
+            "apps.work.faction.views.oeffentlich",
             # MCP-Server des Bürgerportals: Seine Werkzeuge verlinken dessen Seiten
             "insight_ai.mcp",
             # Meldet geänderte Seiten des Bürgerportals an Suchmaschinen

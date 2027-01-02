@@ -131,8 +131,10 @@ im Kryptokonzept, Abschnitt 5.5.
 
 ## Signaturen prüfen
 
-Release-Tags ab Version 0.15.6 und die Commits der Projektleitung sind mit dem SSH-Schlüssel aus
-diesem Ordner signiert. Commits, die GitHub selbst erzeugt (Merge-Queue, Zusammenführen im
+Alle Release-Tags und die Commits der Projektleitung sind mit dem SSH-Schlüssel aus diesem Ordner
+signiert. Tags vor Version 0.15.6 haben wir am 31.12.2026 nachträglich signiert: Sie zeigen auf
+denselben Commit wie bei der Veröffentlichung, der Vermerk steht in der Nachricht des Tags. Wer das
+Repository vorher geklont hat, holt sie einmal neu: `git fetch --tags --force`. Commits, die GitHub selbst erzeugt (Merge-Queue, Zusammenführen im
 Browser), signiert GitHub mit seinem eigenen Schlüssel. GitHub zeigt beides als „Verified“.
 Commits anderer Mitwirkender tragen deren eigene Signatur oder keine; eine Signatur ist für
 Beiträge keine Bedingung, sie kommen über Review und Merge-Queue.
@@ -143,12 +145,79 @@ Unabhängig von GitHub prüft Git die Tags mit dem Schlüssel aus diesem Ordner:
 git clone https://github.com/mandariOSS/mandari.git && cd mandari
 git config gpg.ssh.allowedSignersFile sicherheit/allowed_signers
 git config gpg.ssh.revocationFile sicherheit/revoked_signers
-git verify-tag v0.15.8
+git verify-tag v0.16.0
 ```
 
-Die Ausgabe muss `Good "git" signature for mandariSoftware` enthalten. Die Images eines Releases
-sind über ihren Digest eindeutig. Die SBOM jedes Releases hängt als Datei am GitHub-Release
-(nicht in der Container-Registry und nicht im openCode-Spiegel, der nur Zweige und Tags erhält).
+Die Ausgabe muss `Good "git" signature for mandariSoftware` enthalten.
+
+Ab Version 0.16 trägt jeder Release-Tag eine **Freigabeerklärung**: Version und Commit, das Ergebnis der
+Pflichtprüfungen, seit wann der Stand in Produktion läuft, Datum und Name. Sie steht in der Nachricht des Tags
+(`git show v0.16.0`) und ist damit von derselben Signatur gedeckt. Signatur und Erklärung zusammen prüft
+`python scripts/freigabe.py pruefen v0.16.0`; dieselbe Prüfung läuft im Release-Workflow, bevor Images entstehen.
+
+### Images
+
+An den Images `mandari` und `ingestor` jedes Releases ab 0.16 hängen signierte Nachweise
+(Attestierungen). Der Job „Attestierungen“ in `.github/workflows/release.yml` erzeugt sie direkt nach
+dem Bau und signiert über [Sigstore](https://www.sigstore.dev/): Einen Schlüssel, der verloren gehen
+könnte, gibt es nicht; das Zertifikat nennt Workflow und Tag, und jede Signatur steht im öffentlichen
+Protokoll Rekor.
+
+| Nachweis | Typ (`--type`) |
+|---|---|
+| Stückliste des Images, bei `mandari` dazu die des Frontends (CycloneDX) | `cyclonedx` |
+| Bekannte Schwachstellen mit Bewertung am Tag des Releases (CycloneDX VEX) | `https://cyclonedx.org/vex` |
+| Build-Herkunft: Repository, Commit, Workflow und Lauf (SLSA 1.0) | `slsaprovenance1` |
+| Prüfergebnis von Trivy (SARIF) | `https://www.schemastore.org/schemas/json/sarif-2.1.0.json` |
+
+Mit [Cosign](https://docs.sigstore.dev/cosign/system_config/installation/) prüfen, dass ein Image aus
+dem Release-Workflow dieses Repositorys stammt:
+
+```bash
+VERSION=v0.16.0
+cosign verify-attestation --type slsaprovenance1 \
+  --certificate-identity "https://github.com/mandariOSS/mandari/.github/workflows/release.yml@refs/tags/$VERSION" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  "ghcr.io/mandarioss/mandari:$VERSION" | jq -r '.payload | @base64d | fromjson | .predicate'
+```
+
+Schlägt die Prüfung fehl, das Image nicht einspielen und `security@mandari.de` informieren. Andere Typen aus
+der Tabelle geben die übrigen Nachweise aus. Das Image `website` entsteht in einem eigenen Repository und trägt
+diese Nachweise nicht.
+
+### Images nachbauen
+
+Die Images `mandari` und `ingestor` jedes Releases ab 0.16 lassen sich aus dem Quellcode **bitgleich** nachbauen
+(reproducible builds). Wer es nachrechnet, muss weder GitHub noch uns glauben, dass im Image nur steckt, was im
+Repository steht. Nötig sind Linux, Python ab 3.12, Git, Docker mit buildx und rund 10 GB Platz:
+
+```bash
+git clone https://github.com/mandariOSS/mandari.git && cd mandari
+docker buildx create --use                              # einmalig: Treiber docker-container
+python3 scripts/nachbau.py release v0.16.0 --image mandari
+```
+
+Die Ausgabe endet mit `Bitgleich: sha256:…`, sonst nennt sie die Dateien, die sich unterscheiden. So ist die
+Build-Umgebung festgelegt:
+
+| Bestandteil | Festgelegt durch |
+|---|---|
+| Quellcode | Commit des Release-Tags, im Image als Label `org.opencontainers.image.revision` |
+| Basis-Images (Python, Node, uv) | Prüfsumme in jedem `FROM` der Dockerfiles |
+| Pakete aus PyPI und npm | `uv.lock` und `package-lock.json` mit Prüfsummen, nur fertige Wheels |
+| Pakete von Debian | Paketstand eines Zeitpunkts aus snapshot.debian.org, im Image als Label `dev.mandari.debian-stand` (`deploy/images/debian-pakete.sh`) |
+| Zeitstempel | Zeitpunkt des Commits (`SOURCE_DATE_EPOCH`), auch für alle Dateien im Image |
+| Bytecode der Python-Pakete | ohne Zeitstempel, an den Inhalt der Quelldatei gebunden |
+| Protokolle und Zwischenspeicher des Baus | werden entfernt |
+
+Verglichen wird die Kennung der Image-Konfiguration mit den Prüfsummen aller Schichten. Die Komprimierung zählt
+nicht mit, sie hängt von der Version von BuildKit ab. Der Release-Workflow baut jedes Release gleich nach dem
+Veröffentlichen nach, der Workflow `.github/workflows/nachbau.yml` das jüngste jede Woche, und er baut `dev`
+zweimal auf getrennten Rechnern. Images der Zweige `main` und `dev` haben keinen festen Paketstand und sind davon
+ausgenommen.
+
+Die Stücklisten der Quellen (Anwendung, Ingestor, Frontend) hängen zusätzlich als Dateien am
+GitHub-Release, nicht im openCode-Spiegel, der nur Zweige und Tags erhält.
 
 ## Schwachstellen-Nachweis (VEX)
 
@@ -159,6 +228,11 @@ gefunden wurde, und den Stand der Bewertung. Bewertungen (etwa „nicht betroffe
 nicht erreichbar ist“) stehen in [`vex-bewertungen.toml`](vex-bewertungen.toml). Für jeden Stand
 gelten nur die Bewertungen aus diesem Stand: Eine neue Bewertung entlastet `main` und die
 Versionen erst, wenn sie mit dem Release dort ankommt.
+
+Das VEX im Zweig deckt die Pakete aus PyPI und npm ab und ist immer aktuell. Das VEX am Image
+(Abschnitt „Images“) enthält zusätzlich die Pakete von Debian aus dem Basis-Image und hält den Stand am
+Tag des Releases fest. Gibt es für ein Debian-Paket noch keine Korrektur, steht dort die Einschätzung
+der Distribution; der Befund bleibt offen, bis wir ihn selbst bewertet haben.
 
 ## Sicherheitsplan nach Grundschutz++
 

@@ -1,9 +1,8 @@
 {% comment %}
-Liste der Leitstelle im neuen Erscheinungsbild (Issues #317, #944): Liste mit Linien statt Karte, je Eintrag Mandant
-und Nummer, Titel (Link nur bei eigener Mitgliedschaft mit passendem Recht), Erläuterung, rechts Frist bzw. Datum.
-„Kein Zugang“ als Text mit Schloss statt Pille, überfällige Fristen rot als Text. Erwartet wie
-session/leitstelle/_rows.html: rows (leitstelle_service.Row), empty, optional total und date_label. Nichtöffentliches
-ohne Sichtrecht erscheint als „Nichtöffentlich“ ohne Titel, Nummer und Gremium.
+Liste der Leitstelle (Issues #317, #944): Liste mit Linien statt Karte, je Eintrag Mandant und Nummer, Titel (Link nur
+bei eigener Mitgliedschaft mit passendem Recht), Erläuterung, rechts Frist bzw. Datum. „Kein Zugang“ als Text mit
+Schloss statt Pille, überfällige Fristen rot als Text. Kontext: rows (leitstelle_service.Row), empty, optional total
+und date_label. Nichtöffentliches ohne Sichtrecht erscheint als „Nichtöffentlich“ ohne Titel, Nummer und Gremium.
 {% endcomment %}
 {% if rows %}
 <c-rahmen.liste class="mt-2">

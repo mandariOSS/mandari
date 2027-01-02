@@ -1,9 +1,7 @@
 {% load befehle %}
 {% comment %}
-Formular „Rolle zuweisen“ der Seite „Rechte mit Geltungsbereich“ (Issue #775), gemeinsam für beide
-Erscheinungsbilder (session/neu/einstellungen/zuweisungen.html, session/settings/user_assignments.html).
-Kontext: available_roles, bereiche {art: [(kennung, name)]}. Ziel: UserAssignmentsView (Befehl
-session.role_assignment.create).
+Formular „Rolle zuweisen“ der Seite „Rechte mit Geltungsbereich“ (Issue #775). Kontext: available_roles, bereiche
+{art: [(kennung, name)]}. Ziel: UserAssignmentsView (Befehl session.role_assignment.create).
 {% endcomment %}
 <form method="post" class="mt-3 space-y-4">
     <div class="grid gap-4 sm:grid-cols-2">
@@ -19,6 +17,12 @@ session.role_assignment.create).
         <c-form.field name="gueltig_von" id="zuweisen-von" type="date" label="Gültig ab" help="Ohne Angabe sofort." dicht />
         <c-form.field name="gueltig_bis" id="zuweisen-bis" type="date" label="Gültig bis" help="Ohne Angabe unbefristet." dicht />
     </div>
+    {% if bereiche.amt %}
+    <c-form.checkbox name="zustaendig" id="zuweisen-zustaendig" value="1" dicht>
+        <span class="font-medium">Zuständig für das Amt</span>
+        <span class="block mt-0.5 text-[0.8125rem] text-muted-foreground">Zeichnet für das gewählte Amt mit und gibt seine Stellungnahmen ab, nicht für die Sachgebiete darunter. Nur zusammen mit einem Amt.</span>
+    </c-form.checkbox>
+    {% endif %}
     <c-form.field name="note" id="zuweisen-anlass" label="Anlass" help="Steht im Prüfprotokoll, z. B. Vertretung oder Zuständigkeit." maxlength="500" required dicht />
     <c-ui.button type="submit" variant="secondary" size="sm" icon="shield-check">Zuweisen</c-ui.button>
     {% csrf_token %}

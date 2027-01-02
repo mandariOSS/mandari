@@ -87,7 +87,7 @@ def test_sitzungsseite_zeigt_einen_hinweis() -> None:
             result=ABBRUCH,
         )
     html = Client().get(f"/insight/termine/{sitzung.pk}/").content.decode()
-    treffer = re.search(r'<section aria-labelledby="tagesordnung-titel">(.*?)</section>', html, re.S)
+    treffer = re.search(r'<section aria-labelledby="tagesordnung-titel" class="abschnitt">(.*?)</section>', html, re.S)
     assert treffer is not None
     teil = treffer.group(1)
     assert 'data-testid="sitzung-abbruch"' in teil

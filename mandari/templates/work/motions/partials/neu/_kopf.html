@@ -63,9 +63,9 @@ Kontext: motion, ablauf, can_edit, is_guest, organization; Alpine-Komponente doc
         </ol>
 
         <div class="ke-personen hidden lg:flex" x-show="collabEnabled" x-cloak>
-            <template x-for="u in collabUsers.slice(0, 4)" :key="u.name">
-                <span class="ke-av" :title="u.name === collabUserName ? u.name + ' (Sie)' : u.name" :aria-label="u.name"
-                      x-text="initialen(u.name)" :class="u.name === collabUserName ? 'ke-av-ich' : ''"></span>
+            <template x-for="u in collabUsers.slice(0, 4)" :key="u.clientId">
+                <span class="ke-av" :title="binIch(u) ? u.name + ' (Sie)' : u.name" :aria-label="u.name"
+                      x-text="initialen(u.name)" :class="binIch(u) ? 'ke-av-ich' : ''"></span>
             </template>
             <span x-show="collabUsers.length > 4" class="text-xs text-gray-500" x-text="'+' + (collabUsers.length - 4)"></span>
             <span x-show="collabStatus !== 'connected'" class="ke-offline" role="status"
@@ -84,7 +84,7 @@ Kontext: motion, ablauf, can_edit, is_guest, organization; Alpine-Komponente doc
         </div>
     </div>
 
-    {# Handy: Ablauf in einer Zeile (Fortschritt, Stufe mit Stand), Tippen öffnet Stand und Ablauf #}
+    {# Handy und Tablet: Ablauf in einer Zeile (Tippen öffnet Stand und Ablauf); rechts Speicherstand und Verbindung #}
     <div class="ke-ablauf-mobil lg:hidden relative">
         <button type="button" class="ke-ablauf-mobil-knopf" data-menue-knopf="stand-mobil" @click="menueUmschalten('stand-mobil')"
                 aria-haspopup="menu" :aria-expanded="(menue === 'stand-mobil').toString()" aria-expanded="false">
@@ -95,8 +95,16 @@ Kontext: motion, ablauf, can_edit, is_guest, organization; Alpine-Komponente doc
                 <small class="block truncate">{% if stufe %}{{ stufe.unter }}{% else %}{{ ablauf.info_text|default:motion.get_status_display }}{% endif %}</small>
                 {% endwith %}
             </span>
-            <i data-lucide="chevron-down" class="w-4 h-4 ml-auto text-gray-500" aria-hidden="true"></i>
+            <i data-lucide="chevron-down" class="w-4 h-4 flex-none text-gray-500" aria-hidden="true"></i>
         </button>
+        <div class="ke-lage-mobil">
+            {% if can_edit %}
+            {% include "work/motions/partials/neu/_menues.html#gespeichert" with mobil=True %}
+            {% endif %}
+            <span x-show="collabEnabled && collabStatus === 'connected' && collabUsers.length > 1" x-cloak class="px-1" x-text="collabUsers.length + ' online'"></span>
+            <span x-show="collabEnabled && collabStatus !== 'connected'" x-cloak class="px-1 text-red-600 dark:text-red-400" role="status"
+                  x-text="collabStatus === 'connecting' ? 'Verbindung …' : 'Offline'"></span>
+        </div>
         <div x-show="menue === 'stand-mobil'" x-cloak class="ke-menue ke-menue-breit" role="menu" aria-label="Stand und Ablauf">
             {% include "work/motions/partials/neu/_menues.html#ablauf" %}
         </div>

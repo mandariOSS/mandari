@@ -36,8 +36,7 @@ def aehnliche_vorgaenge(bodies: Any, paper: Any, anzahl: int = 5) -> dict[str, l
 class RISPapersView(RISBodiesMixin, WorkViewMixin, TemplateView):
     """RIS papers list with search and filtering."""
 
-    template_name = "work/ris/papers.html"
-    neue_vorlage = "work/ris/neu/vorgaenge.html"
+    template_name = "work/ris/neu/vorgaenge.html"
     permission_required = "ris.view"
 
     def get(self, request, *args, **kwargs):
@@ -51,8 +50,6 @@ class RISPapersView(RISBodiesMixin, WorkViewMixin, TemplateView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "ris"
-        context["active_subnav"] = "ris_papers"
 
         bodies = self.setup_body_context(context)
         if bodies is None:
@@ -77,22 +74,18 @@ class RISPapersView(RISBodiesMixin, WorkViewMixin, TemplateView):
         paginator = Paginator(papers, 25)
         context["papers"] = paginator.get_page(self.request.GET.get("page", 1))
         context["paginator"] = paginator
-        if self.neu:
-            context |= neu.vorgaenge(self.organization, self.membership, context["papers"])
+        context |= neu.vorgaenge(self.organization, self.membership, context["papers"])
         return context
 
 
 class RISPaperDetailView(RISBodiesMixin, WorkViewMixin, TemplateView):
     """RIS paper detail view."""
 
-    template_name = "work/ris/paper_detail.html"
-    neue_vorlage = "work/ris/neu/vorgang.html"
+    template_name = "work/ris/neu/vorgang.html"
     permission_required = "ris.view"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = "ris"
-        context["active_subnav"] = "ris_papers"
 
         bodies = self.setup_body_context(context)
         if bodies is None:
@@ -106,18 +99,9 @@ class RISPaperDetailView(RISBodiesMixin, WorkViewMixin, TemplateView):
             )
         context["paper"] = paper
         context |= aehnliche_vorgaenge(bodies, paper)
-        if self.neu:
-            # Stand-Satz, Zeitstrahl, Dokumentzeilen und „Für die Fraktion“ (die alte Beratungsfolge braucht es nicht)
-            context |= neu.vorgang(self.organization, self.membership, paper)
-            # „Fragen zu dieser Vorlage“ (Issue #1823): KI-Recherche mit dem Vorgang als Bezug
-            context["fragen_verfuegbar"] = fragen.verfuegbar(self.organization)
-            context["ki_vorschlaege"] = fragen.VORSCHLAEGE_VORLAGE
-            return context
-
-        files, from_raw_json = selectors.paper_files(paper)
-        context["files"] = files
-        context["files_from_raw_json"] = from_raw_json
-
-        # Beratungsfolge mit aufgelösten Sitzungen/TOPs
-        context["consultations"] = selectors.enriched_consultations(paper)
+        # Stand-Satz, Zeitstrahl, Dokumentzeilen und „Für die Fraktion“ (die alte Beratungsfolge braucht es nicht)
+        context |= neu.vorgang(self.organization, self.membership, paper)
+        # „Fragen zu dieser Vorlage“ (Issue #1823): KI-Recherche mit dem Vorgang als Bezug
+        context["fragen_verfuegbar"] = fragen.verfuegbar(self.organization)
+        context["ki_vorschlaege"] = fragen.VORSCHLAEGE_VORLAGE
         return context

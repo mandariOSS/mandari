@@ -48,8 +48,9 @@ from ..models import (
     SessionPerson,
     SessionUser,
 )
-from ..permissions import SessionViewMixin
-from ..rahmen import neues_design
+from ..permissions import AM_OBJEKT, LISTE, SessionViewMixin
+from ..rechte.bereiche import AMT
+from ..rechte.pruefung import eigener_zugriff
 from ..services import (
     agenda_service,
     body_service,
@@ -62,8 +63,10 @@ from ..services import (
     vorlagenart_service,
 )
 from ..visibility import consultation_hidden, paper_visible
+from .bereich import nur_im_bereich
 from .bodies import BodyFilterMixin
 from .nexturl import safe_next_url
+from .stufe import StufeFormMixin, neu_vertraulich
 
 logger = logging.getLogger(__name__)
 
@@ -156,6 +159,9 @@ class PaperNumberingFormMixin:
         messages.success(
             self.request, f"{erfolg} {self.session_tenant.reference_label}: {self.object.display_reference}."
         )
+        if neu_vertraulich(form):
+            # Vertraulich (Issue #774): zuerst die Frage, wer die Vorlage außer dieser Person sehen darf
+            return redirect("session:paper_confidential", tenant_slug=self.session_tenant.slug, paper_id=self.object.pk)
         return redirect(self.get_success_url())
 
 
@@ -218,15 +224,13 @@ def _active_text_blocks(tenant, categories=("resolution", "general")):
 class PaperListView(BodyFilterMixin, SessionViewMixin, ListView):
     """List of papers."""
 
+    im_bereich = LISTE
+
     model = SessionPaper
-    template_name = "session/papers/list.html"
+    template_name = "session/neu/vorlagen.html"
     context_object_name = "papers"
     paginate_by = 20
     permission_required = "view_papers"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
-        return ["session/neu/vorlagen.html"] if neues_design(self.session_tenant) else [self.template_name]
 
     def get_queryset(self):
         qs = super().get_queryset()
@@ -305,15 +309,13 @@ class PaperListView(BodyFilterMixin, SessionViewMixin, ListView):
 class PaperDetailView(SessionViewMixin, DetailView):
     """Paper detail view."""
 
+    im_bereich = AM_OBJEKT
+
     model = SessionPaper
-    template_name = "session/papers/detail.html"
+    template_name = "session/neu/vorlage.html"
     context_object_name = "paper"
     pk_url_kwarg = "paper_id"
     permission_required = "view_papers"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
-        return ["session/neu/vorlage.html"] if neues_design(self.session_tenant) else [self.template_name]
 
     def get_queryset(self):
         qs = super().get_queryset()
@@ -350,7 +352,8 @@ class PaperDetailView(SessionViewMixin, DetailView):
         # Files — NÖ-Anlagen nur für Berechtigte sichtbar (zentrale Prüfung, #773)
         permissions = self.session_permissions
         # Ohne erkannten Text: Die Liste zeigt Name, Art und Größe
-        context["files"] = list(paper.files.visible_to(permissions).defer("text_content").order_by("created_at"))
+        dateien = paper.files.visible_to(permissions).mit_textstand().defer("text_content")
+        context["files"] = list(dateien.order_by("created_at"))
         context["file_can_edit"] = self.has_permission("edit_papers")
         # Festgeschriebener Inhalt: nur noch Ö/NÖ umstellbar – Hochladen, Ersetzen und Löschen lehnen die
         # Datei-Views ab und werden deshalb gar nicht erst angeboten
@@ -387,7 +390,7 @@ class PaperDetailView(SessionViewMixin, DetailView):
                 s.organization_id == station.organization_id and s.order > station.order for s in stationen
             )
         context["consultation_can_edit"] = self.has_permission("edit_papers")
-        context["consultation_can_schedule"] = self.has_permission("edit_meetings")
+        context["consultation_can_schedule"] = self.has_permission("vorlage.terminieren")
         # Terminieren erst nach der Freigabe (Issue #721); Stationen planen geht schon im Entwurf
         context["consultation_schedule_blocker"] = agenda_service.scheduling_error(paper)
         # Auch ein Ergebnis von Hand (Station ohne TOP) erst nach der Freigabe: Das Formular sperrt die Auswahl
@@ -433,7 +436,9 @@ class PaperDetailView(SessionViewMixin, DetailView):
         context["relation_choices"] = SessionPaper.RELATION_CHOICES
         context["can_create_papers"] = self.has_permission("create_papers")
         # Vier-Augen-Prinzip und Vertretung (Issue #222): Hinweis statt wirkungslosem Knopf
-        if paper.status == "review" and self.has_permission("approve_papers"):
+        context["darf_freigeben"] = self.has_permission("vorlage.freigeben")
+        context["darf_zurueckweisen"] = self.has_permission("vorlage.zurueckweisen")
+        if paper.status == "review" and context["darf_freigeben"]:
             context["freigabe"] = four_eyes_service.evaluate(four_eyes_service.PROCESS_PAPER, paper, self.session_user)
 
         # Fassungen (Issue #226): neueste und beschlossene Fassung für die Seitenleiste
@@ -454,11 +459,12 @@ class PaperChildCreateView(SessionViewMixin, View):
 
     http_method_names = ["post"]
     permission_required = "create_papers"
+    im_bereich = AM_OBJEKT
 
     def post(self, request, tenant_slug, paper_id):
         qs = SessionPaper.objects.filter(tenant=self.session_tenant)
         qs = qs.visible_to(self.session_permissions)
-        parent = get_object_or_404(qs, pk=paper_id)
+        parent = self.bezug(get_object_or_404(qs, pk=paper_id))
         relation = request.POST.get("relation_type", "")
         ergebnis = ausfuehren(request, vorlagen.UNTERNUMMER, {"paper": str(parent.pk), "relation_type": relation})
         if ergebnis.quittung is None:
@@ -524,16 +530,30 @@ def _auswahl_des_mandanten(form: Any, tenant: Any) -> None:
     form.fields["originator_person"].queryset = SessionPerson.objects.filter(tenant=tenant, is_active=True)
     auswahl_sortieren(form.fields["originator_person"], "family_name", "given_name")  # Namen verschlüsselt
     form.fields["lead_department"].queryset = gremien.filter(organization_type="department")
+    # „Betrifft Ortschaft“ (Issue #761) nur, wenn der Mandant Ortsräte führt; eine schon gewählte bleibt wählbar
+    ortschaft = Q(is_active=True)
+    if form.instance.pk and not form.instance._state.adding:
+        ortschaft |= Q(pk__in=form.instance.local_councils.values("pk"))
+    ortsraete = SessionOrganization.objects.filter(ortschaft, tenant=tenant, organization_type="local_council")
+    if ortsraete:
+        form.fields["local_councils"].queryset = ortsraete
+        form.fields["local_councils"].required = False
+        auswahl_sortieren(form.fields["local_councils"], "name")
+    else:
+        del form.fields["local_councils"]
     # Namen verschlüsselt (#1695): Auswahl nach dem Laden sortiert
     for feld in ("main_organization", "originator_organization", "lead_department"):
         auswahl_sortieren(form.fields[feld], "name")
 
 
-class PaperCreateView(PaperBodyFormMixin, PaperNumberingFormMixin, SessionViewMixin, CreateView):
+class PaperCreateView(StufeFormMixin, PaperBodyFormMixin, PaperNumberingFormMixin, SessionViewMixin, CreateView):
     """Create a new paper."""
 
+    # Das Recht am neuen Objekt prüft der Befehl (Issue #773)
+    im_bereich = LISTE
+
     model = SessionPaper
-    template_name = "session/papers/form.html"
+    template_name = "session/neu/vorlage_formular.html"
     fields = [
         "body",
         "reference",
@@ -542,9 +562,11 @@ class PaperCreateView(PaperBodyFormMixin, PaperNumberingFormMixin, SessionViewMi
         "main_text",
         "resolution_text",
         "is_public",
+        "is_confidential",
         "date",
         "deadline",
         "main_organization",
+        "local_councils",
         "lead_department",
         "has_financial_impact",
         "financial_impact_note",
@@ -552,10 +574,6 @@ class PaperCreateView(PaperBodyFormMixin, PaperNumberingFormMixin, SessionViewMi
         "originator_person",
     ]
     permission_required = "create_papers"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
-        return ["session/neu/vorlage_formular.html"] if neues_design(self.session_tenant) else [self.template_name]
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -566,6 +584,7 @@ class PaperCreateView(PaperBodyFormMixin, PaperNumberingFormMixin, SessionViewMi
     def get_form(self, form_class=None):
         form = super().get_form(form_class)
         _auswahl_des_mandanten(form, self.session_tenant)
+        nur_im_bereich(form, "lead_department", self.session_permissions, "vorlage.anlegen", AMT)
         return self._prepare_body(self._prepare_numbering(form))
 
     def form_valid(self, form):
@@ -587,18 +606,15 @@ class PaperReviewListView(BodyFilterMixin, SessionViewMixin, ListView):
     """Arbeitsvorrat „Meine zu prüfenden Vorlagen" (Status: In Prüfung)."""
 
     model = SessionPaper
-    template_name = "session/papers/review_list.html"
+    template_name = "session/neu/zu_pruefen.html"
     context_object_name = "papers"
     paginate_by = 50
     permission_required = "approve_papers"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944, Teil 3); die bisherige Seite bleibt unverändert
-        return ["session/neu/zu_pruefen.html"] if neues_design(self.session_tenant) else [self.template_name]
+    im_bereich = LISTE
 
     def get_queryset(self):
         qs = super().get_queryset().filter(status="review")
-        qs = qs.visible_to(self.session_permissions)
+        qs = qs.visible_to(self.session_permissions).filter(self.session_permissions.recht_q("vorlage.freigeben"))
         # Körperschaft (Issue #756): Filter und Anzeige erst ab der zweiten aktiven Körperschaft
         if self.body_choice.active:
             qs = self.filter_body(qs).select_related("body")
@@ -607,9 +623,14 @@ class PaperReviewListView(BodyFilterMixin, SessionViewMixin, ListView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         # Vier-Augen-Prinzip und Vertretung (Issue #222) je Vorlage
+        eigene = eigener_zugriff(self.session_user)
         for paper in context["papers"]:
-            paper.freigabe = four_eyes_service.evaluate(four_eyes_service.PROCESS_PAPER, paper, self.session_user)
+            paper.freigabe = four_eyes_service.evaluate(
+                four_eyes_service.PROCESS_PAPER, paper, self.session_user, eigene=eigene
+            )
         context["my_delegations"] = delegation_service.incoming(self.session_user)
+        # Freigeben (auch in Vertretung) geht ohne „Vorlagen sehen“; die Vorlage selbst öffnet sich dann nicht
+        context["can_view_papers"] = "view_papers" in self.session_permissions.irgendwo_menge
         return context
 
 
@@ -628,11 +649,12 @@ class PaperWorkflowView(SessionViewMixin, View):
     """
 
     http_method_names = ["post"]
+    im_bereich = AM_OBJEKT
 
     ACTION_PERMS = {
-        "submit": "edit_papers",
-        "approve": "approve_papers",
-        "reject": "approve_papers",
+        "submit": "vorlage.einreichen",
+        "approve": "vorlage.freigeben",
+        "reject": "vorlage.zurueckweisen",
     }
 
     def check_view_permissions(self):
@@ -651,7 +673,7 @@ class PaperWorkflowView(SessionViewMixin, View):
         # Prüfen, Statuswechsel samt Mitzeichnungskette und E-Mails nach dem Festschreiben übernimmt der Befehl
         qs = SessionPaper.objects.filter(tenant=self.session_tenant)
         qs = qs.visible_to(self.session_permissions)
-        paper = get_object_or_404(qs, pk=paper_id)
+        paper = self.bezug(get_object_or_404(qs, pk=paper_id))
         inhalt = {"paper": str(paper.pk)}
         if action == "reject":
             inhalt["comment"] = request.POST.get("comment", "").strip()
@@ -697,6 +719,7 @@ def _vermerk(kennung: Any) -> str:
     """„ (in Vertretung für …)“ aus der Kennung der vertretenen Person in der Quittung."""
     if not kennung:
         return ""
+    # mandant: Kennung aus der Quittung des Befehls
     vertreten = SessionUser.objects.select_related("user").filter(pk=kennung).first()
     return f" (in Vertretung für {vertreten.user.email})" if vertreten is not None else ""
 
@@ -706,11 +729,11 @@ def _gesendete_felder(form: Any) -> list[str]:
     return [name for name, feld in form.fields.items() if not feld.disabled]
 
 
-class PaperUpdateView(PaperBodyFormMixin, PaperNumberingFormMixin, SessionViewMixin, UpdateView):
+class PaperUpdateView(StufeFormMixin, PaperBodyFormMixin, PaperNumberingFormMixin, SessionViewMixin, UpdateView):
     """Update a paper."""
 
     model = SessionPaper
-    template_name = "session/papers/form.html"
+    template_name = "session/neu/vorlage_formular.html"
     fields = [
         "body",
         "reference",
@@ -719,10 +742,12 @@ class PaperUpdateView(PaperBodyFormMixin, PaperNumberingFormMixin, SessionViewMi
         "main_text",
         "resolution_text",
         "is_public",
+        "is_confidential",
         "status",
         "date",
         "deadline",
         "main_organization",
+        "local_councils",
         "lead_department",
         "has_financial_impact",
         "financial_impact_note",
@@ -731,6 +756,7 @@ class PaperUpdateView(PaperBodyFormMixin, PaperNumberingFormMixin, SessionViewMi
     ]
     pk_url_kwarg = "paper_id"
     permission_required = "edit_papers"
+    im_bereich = AM_OBJEKT
 
     #: Inhaltliche Felder – ab der Vorlage zur Freigabe festgeschrieben (paper_version_service.CONTENT_LOCKED_STATUSES)
     CONTENT_FIELDS = (
@@ -742,10 +768,6 @@ class PaperUpdateView(PaperBodyFormMixin, PaperNumberingFormMixin, SessionViewMi
         "financial_impact_note",
     )
     content_locked = False
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
-        return ["session/neu/vorlage_formular.html"] if neues_design(self.session_tenant) else [self.template_name]
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -765,6 +787,9 @@ class PaperUpdateView(PaperBodyFormMixin, PaperNumberingFormMixin, SessionViewMi
         # Stand vor dem Binden: Das Formular schreibt beim Prüfen in form.instance
         self.content_locked = paper_version_service.content_locked(form.instance)
         _auswahl_des_mandanten(form, self.session_tenant)
+        # Mit Geltungsbereich (Issue #773) nur die Ämter, unter denen die Vorlage im eigenen Bereich bleibt
+        zugriff, bisher = self.session_permissions, [form.instance.lead_department_id]
+        nur_im_bereich(form, "lead_department", zugriff, "vorlage.bearbeiten", AMT, bestand=bisher)
         return _ohne_dokumentfelder(self._prepare_body(self._prepare_numbering(form)))
 
     def form_valid(self, form):

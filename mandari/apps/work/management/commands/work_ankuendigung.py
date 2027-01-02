@@ -2,7 +2,7 @@
 """
 Ankündigung in Work anlegen oder zurückziehen (Issue #857, ``apps.work.notifications.ankuendigung``).
 
-Die Ankündigung erscheint in der Glocke und, solange ungelesen, im Hinweisband auf Start. Sie geht nie per E-Mail
+Die Ankündigung erscheint in der Glocke und, solange ungelesen, einmal als Meldung auf Start. Sie geht nie per E-Mail
 hinaus und wird nicht an Vertretungen weitergeleitet. Ein zweiter Aufruf mit demselben Schlüssel legt nichts doppelt
 an; wer später Mitglied wird, bekommt sie beim nächsten Aufruf.
 
@@ -36,9 +36,7 @@ from apps.work.notifications.ankuendigung import (
 
 
 class Command(BaseCommand):
-    help = (
-        "Legt eine Ankündigung für die aktiven Mitglieder in Work an (Glocke und Hinweisband auf Start, keine E-Mail)."
-    )
+    help = "Legt eine Ankündigung für die aktiven Mitglieder in Work an (Glocke und Meldung auf Start, keine E-Mail)."
 
     def add_arguments(self, parser: CommandParser) -> None:
         parser.add_argument(

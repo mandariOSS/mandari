@@ -18,6 +18,9 @@
 # main mit geänderten Abhängigkeiten und von Hand. Ein Commit im Zweig vex entsteht nur, wenn sich
 # Befunde oder Bewertungen geändert haben.
 #
+# Der Job „images“ prüft dazu die veröffentlichten Images auf Pakete, für die es Korrekturen gibt, und legt dafür ein
+# Issue an: Dann ist eine Patch-Version fällig, die Installationen mit automatischen Updates von selbst einspielen.
+#
 # Der Zweig vex enthält nur erzeugte Dateien: <Stand>.cdx.json und stand.json (erstes Auftreten je
 # Befund, Grundlage für analysis.firstIssued). Nicht von Hand ändern.
 # =============================================================================
@@ -168,3 +171,60 @@ jobs:
           # Token nur für diesen Aufruf, nicht in der Konfiguration des Klons
           git -c "http.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" \
             push --quiet origin HEAD:vex
+
+  # Korrekturen für Pakete in den Images lösen eine Patch-Version aus (docs/RELEASE_POLITIK.md, Abschnitt 4; Issue
+  # #1949). Geprüft werden die Images der jüngsten Version mit unseren Bewertungen aus deren Stand. Gibt es für eine
+  # offene Lücke ab CVSS 7 eine korrigierte Version, entsteht ein Issue, höchstens eines je Version. Das Issue nennt nur die
+  # Zahl; die Übersicht steht in der Zusammenfassung des Laufs.
+  images:
+    name: Korrekturen für die Pakete der Images
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    if: github.repository == 'mandariOSS/mandari' && github.event_name != 'release'
+    permissions:
+      contents: read
+      issues: write          # Issue für die Patch-Version anlegen
+    steps:
+      - name: Werkzeuge von main holen
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Trivy
+        uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: v0.77.0
+          cache: false
+
+      - name: Images der jüngsten Version prüfen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name)
+          git clone --quiet --depth 1 --branch "$version" "https://github.com/${GITHUB_REPOSITORY}.git" stand
+          for image in mandari ingestor; do
+            trivy image --quiet --scanners vuln --ignore-unfixed --format json \
+              --output "trivy-$image.json" "ghcr.io/mandarioss/$image:$version"
+          done
+          python3 scripts/vex_erzeugen.py --version "$version" --stand erstmals.json --ausgabe vex.cdx.json \
+            --bewertungen stand/sicherheit/vex-bewertungen.toml \
+            --pip-audit-ausnahmen stand/mandari/pip-audit-ausnahmen.json trivy-*.json | tee -a "$GITHUB_STEP_SUMMARY"
+          anzahl=$(jq '[.vulnerabilities[]
+            | select(.analysis.state | IN("resolved", "resolved_with_pedigree", "false_positive", "not_affected") | not)
+            | select(.ratings[0].score >= 7) | .affects[0].ref] | unique | length' vex.cdx.json)
+          echo "Pakete mit Korrektur für eine offene Lücke ab CVSS 7: $anzahl"
+          if [ "$anzahl" -eq 0 ]; then exit 0; fi
+          titel="Patch-Version bauen: Korrekturen für Pakete in den Images $version"
+          if gh issue list --repo "$GITHUB_REPOSITORY" --state all --limit 200 --search "in:title \"$titel\"" \
+            --json title --jq '.[].title' | grep -Fx -- "$titel" > /dev/null; then
+            echo "Das Issue für $version gibt es schon."
+            exit 0
+          fi
+          printf '%s\n' \
+            "Für $anzahl Pakete in den Images \`mandari\` und \`ingestor\` $version gibt es Korrekturen (Lücken ab CVSS 7, von uns nicht als „nicht betroffen“ bewertet). Übersicht: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
+            "" \
+            "- [ ] Betroffenheit prüfen; trifft eine Lücke uns nicht, in \`sicherheit/vex-bewertungen.toml\` begründen" \
+            "- [ ] Sonst Patch-Version innerhalb der Frist bauen (\`docs/RELEASE_POLITIK.md\`, Abschnitt 4); der Bau zieht die neuen Pakete" \
+            | gh issue create --repo "$GITHUB_REPOSITORY" --title "$titel" --body-file -

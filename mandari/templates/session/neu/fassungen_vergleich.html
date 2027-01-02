@@ -1,16 +1,14 @@
 {% extends "session/base_session.html" %}
 {% comment %}
-Vergleich zweier Fassungen einer Vorlage im neuen Rahmen (Issues #226, #944): im Kopfband ältere und neuere Fassung
-nebeneinander (session/neu/_fassung_vergleich_kopf.html), darunter die geänderten Texte wortgenau mit Streichungen und
-Einfügungen (<del>/<ins> aus paper_version_diff, gefärbt wie bisher), unveränderte Texte zum Aufklappen, geänderte
-Angaben als Liste (Angabe, alter und neuer Wert) und die Anlagen mit ihrer Änderung als Punkt mit Text. Ohne Kästen;
-Links wie session/papers/versions/compare.html; Rechte und Kontext wie PaperVersionCompareView. Die bisherige Seite
-bleibt session/papers/versions/compare.html.
+Vergleich zweier Fassungen einer Vorlage (Issues #226, #944): im Kopfband ältere und neuere Fassung nebeneinander
+(session/neu/_fassung_vergleich_kopf.html), darunter die geänderten Texte wortgenau mit Streichungen und Einfügungen
+(<del>/<ins> aus paper_version_diff, gefärbt wie bisher), unveränderte Texte zum Aufklappen, geänderte Angaben als
+Liste (Angabe, alter und neuer Wert) und die Anlagen mit ihrer Änderung als Punkt mit Text. Ohne Kästen; Rechte und
+Kontext wie PaperVersionCompareView.
 {% endcomment %}
 
 {% block page_title %}Vergleich der Fassungen {{ comparison.older.number }} und {{ comparison.newer.number }} – {{ paper.name }}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
-{# Weg zurück zur Vorlage und zu ihren Fassungen (wie die bisherige Seite) #}
+{# Weg zurück zur Vorlage und zu ihren Fassungen #}
 {% block brotkrumen_aktuell %}<c-rahmen.brotkrume href="{% url 'session:paper_detail' tenant_slug=tenant_slug paper_id=paper.id %}">{{ paper.display_reference|default:paper.name|truncatechars:60 }}</c-rahmen.brotkrume><c-rahmen.brotkrume href="{% url 'session:paper_versions' tenant_slug=tenant_slug paper_id=paper.id %}">Fassungen</c-rahmen.brotkrume><c-rahmen.brotkrume>Vergleich</c-rahmen.brotkrume>{% endblock %}
 
 {% block session_header %}
@@ -27,7 +25,7 @@ bleibt session/papers/versions/compare.html.
 {% endblock %}
 
 {% block page_content %}
-<div class="max-w-208 space-y-10" data-testid="fassungsvergleich">
+<div class="max-w-208 space-y-4" data-testid="fassungsvergleich">
     <div>
         {% if not comparison.has_changes %}<p class="text-sm font-medium text-gray-900 dark:text-white" data-testid="keine-unterschiede">Keine Unterschiede bei Texten, Angaben und Anlagen.</p>{% endif %}
         <p class="text-[0.8125rem] text-gray-600 dark:text-gray-400">

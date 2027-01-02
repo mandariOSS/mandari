@@ -5,14 +5,11 @@ Fraktionssitzung vor der Sitzung nach dem Muster (Issue #1071, Schritt 2; Muster
 einladen, zusagen): Kopf mit Ablaufleiste, Infoleiste mit der einen Hauptaktion, darunter Hauptspalte und Nebenspalte.
 Hauptspalte je Modus (apps/work/faction/views/vorbereiten.py): „planung“ Tagesordnung bearbeiten (Verwaltung),
 „einladung“ offene Vorschläge, Versand und Rückmeldungen je Person (Verwaltung nach dem Versand), „lesen“ für Mitglieder (Einladung,
-eigene Zu- oder Absage, TOP eintragen bzw. vorschlagen, lesende Tagesordnung). Geschrieben wird über die bisherigen
-Aktionen (work:faction_action, Panel); hx-headers X-Work-Gestaltung sorgt dafür, dass ihre Antworten die neue
-Tagesordnung liefern. Panel, TOP-Dialoge und Löschdialoge sind die der bisherigen Seite (Komponente factionDetail).
-Die bisherige Seite bleibt unter ?ansicht=bisher (work/faction/detail.html).
+eigene Zu- oder Absage, TOP eintragen bzw. vorschlagen, lesende Tagesordnung). Geschrieben wird über
+work:faction_action und das Panel. Panel, TOP- und Löschdialoge: Komponente factionDetail (partials/_detail_*).
 {% endcomment %}
 
 {% block page_title %}{{ meeting.title }}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block brotkrumen_aktuell %}<c-insight.brotkrume>{{ meeting.title }}</c-insight.brotkrume>{% endblock %}
 
@@ -20,7 +17,7 @@ Die bisherige Seite bleibt unter ?ansicht=bisher (work/faction/detail.html).
 
 {% block work_content %}
 {{ detail_config|json_script:"faction-detail-config" }}
-<div class="fs-seite fs-vb wf" x-data="factionDetail" hx-headers='{"X-Work-Gestaltung": "neu"}' data-testid="fs-vorbereiten" data-modus="{{ modus }}"
+<div class="fs-seite fs-vb wf" x-data="factionDetail" data-testid="fs-vorbereiten" data-modus="{{ modus }}"
      @open-edit-meeting.window="showEditModal = true"
      @open-add-item.window="openAddItem($event.detail)"
      @open-edit-item.window="openEditItem($event.detail)"

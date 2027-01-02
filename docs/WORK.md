@@ -1,4 +1,4 @@
-# Work: Registrierung, Einreichen bei der Verwaltung, neues Design
+# Work: Registrierung, Einreichen bei der Verwaltung, Oberfläche prüfen, Suche, Benachrichtigungen, Vorlagen in der Fraktionssitzung
 
 Implementierungsnotizen zu mandari Work (Arbeitsbereich für Fraktionen und Organisationen).
 
@@ -105,8 +105,7 @@ sehen ohne Rückfrage Eingangsnummer, Bearbeitungsstatus und Beratungstermine (I
    sofort geprüft; es entsteht eine `AdministrationConnection` (Organisation ↔ Verwaltung,
    Token-Hash, Präfix). Recht: `faction.manage`.
 3. **Einreichen**: Im Dokument-Editor erscheint für Mitglieder mit `motions.submit_to_ris`
-   die Aktion „Bei Verwaltung einreichen“ (Kopfzeile und Sidebar „Verwaltung“; im neuen Erscheinungsbild
-   Menü „Ablauf“ und Schritt „Einreichung“). Die Seite
+   die Aktion „Bei Verwaltung einreichen“ (Menü „Ablauf“ und Schritt „Einreichung“). Die Seite
    `documents/<id>/submit-ris/` zeigt die Dokumentvorschau und ein vorbelegtes Formular:
    Titel, Antragsart (aus Dokumenttyp/Titel geraten), Beschlussvorschlag, Begründung,
    finanzielle Auswirkungen (aus Überschriften wie „Beschlussvorschlag“, „Begründung“,
@@ -137,6 +136,9 @@ sehen ohne Rückfrage Eingangsnummer, Bearbeitungsstatus und Beratungstermine (I
    - Beschluss (Ergebnis, Beschlussnummer) nur aus einer öffentlichen, entscheidenden Station
      (`authoritative` oder Rolle „Entscheidung“; ein TOP ohne Station zählt, wenn es keine entscheidende gibt).
    - Bearbeitungsnotizen der Verwaltung sind intern und erscheinen in Work nicht.
+   - Bis zur Antwort nennt der Stand, wo der Antrag liegt (Issue #1769): federführendes Amt, beteiligte Ämter mit
+     Ergebnis, Zwischenstand mit Wartegrund, Antwortfrist und voraussichtlicher Termin. Wie viel davon hinausgeht,
+     stellt die Kommune ein ([Geschäftsgang](session/geschaeftsgang.md)); Personen nennt er nie.
 
    | Stand in Session | Work-Status |
    |---|---|
@@ -145,7 +147,7 @@ sehen ohne Rückfrage Eingangsnummer, Bearbeitungsstatus und Beratungstermine (I
    | öffentliche Station einer Sitzung zugeordnet (nicht abgesagt, TOP nicht abgesetzt) | Auf Tagesordnung |
    | Beschluss: angenommen | Beschlossen |
    | Beschluss: abgelehnt, oder Antrag abgelehnt | Abgelehnt |
-   | Beschluss: zur Kenntnis genommen | Erledigt |
+   | Beschluss: zur Kenntnis genommen, oder Antrag bzw. Anfrage beantwortet | Erledigt |
    | Beschluss: zurückgezogen, oder Antrag zurückgezogen | Zurückgezogen |
 
    Der Work-Status wechselt nur über die definierten Übergänge und nur, wenn sich der Stand der
@@ -157,11 +159,12 @@ sehen ohne Rückfrage Eingangsnummer, Bearbeitungsstatus und Beratungstermine (I
    genau einmal (`MotionAdministrationEvent`, eindeutiger Schlüssel je Dokument): Antragsstatus,
    Vorlagennummer, **„Beratung terminiert“ einmal je Termin** (Sitzung; Speichern, Umsortieren,
    TOP-Anlage oder Ergebnis melden nichts Neues, eine Verschiebung auf eine andere Sitzung schon),
-   Beratungsergebnis, Beschluss. Gespeichert wird nur der Schlüssel, kein Text. Für Dokumente, die vor
+   Beratungsergebnis, Beschluss, dazu die Schritte der Bearbeitung (anderes Amt, Zwischenstand, Termin, Frist
+   verstrichen), mehrere zugleich in einer Mitteilung. Gespeichert wird nur der Schlüssel, kein Text. Für Dokumente, die vor
    Issue #316 eingereicht wurden, übernimmt der erste Abgleich den Stand ohne Benachrichtigungen.
 
-   Anzeige: Statusseite `documents/<id>/submit-ris/` (Eingang, Vorlagennummer, Beschluss,
-   Beratungsfolge), Seitenleiste „Verwaltung“ und Kopfzeile im Editor, Dokumentenliste (Nummer am Titel).
+   Anzeige: Statusseite `documents/<id>/submit-ris/` (Eingang, Vorlagennummer, Antwort und Bearbeitung,
+   Beschluss, Beratungsfolge), Seitenleiste „Verwaltung“ und Kopfzeile im Editor, Dokumentenliste (Nummer am Titel).
 
    **Sitzungsdienst ausgeschaltet** (Issue #1590): Bei jeder Rückmeldung der Verwaltung und beim Festhalten der
    Einreichung hält Work den Stand aus der Abfrage `session.application.feedback` als `LetzterRueckmeldestand` fest
@@ -221,8 +224,8 @@ Größe und Virenprüfung; nicht Angenommenes meldet die Quittung als Stelle und
   (Rückmeldung), `apps/session/services/application_feedback.py` (öffentlich zulässiger Rückmeldestand)
 - Work-Views: `apps/work/motions/views/ris.py`, `apps/work/organization/views/ris_settings.py`
 - Session-Views: `apps/session/views/api_tokens.py`
-- Templates: `work/motions/submit_ris.html`, `work/organization/ris_settings.html`,
-  `session/settings/api_tokens.html`
+- Templates: `work/motions/neu/einreichen.html`, `work/organization/neu/einreichung.html`,
+  `session/neu/einstellungen/zugaenge.html`
 - Tests: `scripts/smoke_ris_submission.py` (Fraktion → Verwaltung → Rückmeldung, Rechte, Sperren),
   `apps/work/motions/tests/test_verwaltung_rueckmeldung.py` (Ende-zu-Ende, Ö/NÖ, Idempotenz, Admin,
   Organisationstrennung), `apps/session/tests/test_antrag_rueckmeldung.py` (Aufbereitung, API),
@@ -289,78 +292,52 @@ Issue #1695); den Token braucht Work bei jedem Aufruf.
   `apps/work/motions/tests/test_verwaltung_entfernt.py` (getrennte Installationen über HTTP),
   `apps/session/tests/test_einreichung_verbund.py`.
 
-## 3. Neues Design in Work ausrollen
+### Fraktionssitzung an den Sitzungsdienst melden
 
-Das neue Erscheinungsbild von Work (Rahmen wie Insight, Startseite, Sitzungsansicht, Vorbereitung und Editor; Epic
-#850) steht hinter einem **Schalter je Organisation**. Organisationen aus der Bereitstellung (Provisioning-API v1 und
-v2) und aus dem Admin („Organisation hinzufügen“) starten mit eingeschaltetem Schalter (#1773); der Standard des
-Modellfelds bleibt „aus“ (etwa für Organisationen aus Skripten). In einer Installation legt der Betreiber fest, welche
-Organisationen es nutzen (Soll-Stand). Diese Anleitung beschreibt, wie ein Update diesen Stand bestätigt, wie neue
-Organisationen dazukommen und wie der Rückweg geht. Der Rückweg ist bis 0.16 derselbe Schalter; mit 0.16 entfällt
-der bisherige Rahmen (#1773).
+Zahlt die Verwaltung Sitzungsgeld für Fraktionssitzungen, meldet der Vorstand sie in Work (#152): Ist die Sitzung beendet
+und die Teilnahme bestätigt, erscheint auf ihrer Seite „Teilnahme an den Sitzungsdienst melden“. Beginn, Ende und
+Anwesende sind vorbelegt, wer früher ausgecheckt hat, mit dieser Uhrzeit.
+
+- **Voraussetzung:** dieselbe Verbindung zur Verwaltung wie beim Einreichen, in derselben Installation, und bei der
+  Verwaltung eine Entschädigungsregel für Fraktionssitzungen oder ein Sitzungsgeld an der Fraktion. Sonst fehlt der
+  Schritt.
+- **Wer melden darf:** wer die Teilnahme bestätigt, also Vorsitz und Vorstand. Ist keine Vorstandsrolle besetzt, genügt
+  das Recht `faction.manage`.
+- **Was die Verwaltung bekommt:** Tag, Uhrzeiten, Art der Sitzung und die ausgewählten Anwesenden, die sie als Person
+  führt. Titel, Tagesordnung, Gäste und Abwesende nicht.
+- **Danach:** Bis zur Entscheidung lässt sich die Meldung ändern. Ob anerkannt oder abgelehnt, mit Begründung, steht auf
+  der Seite der Sitzung.
+
+Code: `apps/work/faction/sitzungsdienst.py` (Seite und Dialog), `apps/work/auskunft.py` (bestätigte Anwesende),
+`apps/session/services/fraktionsmeldung.py` (Annahme). Weg und Gründe:
+[ADR 20261209](adr/20261209-session-entschaedigung-vorlagen-ablage.md).
+
+## 3. Oberfläche von Work prüfen
+
+Work hat seit 0.16 nur noch ein Erscheinungsbild: Seitenleiste mit sechs Bereichen, Suche in der Kopfzeile, Leiste
+unten am Handy (`templates/work/base_work.html`, Aufbau in `apps/work/rahmen.py`; Vorlagen meist unter `work/*/neu/`).
+Der frühere Rahmen und seine Seiten sind entfernt (#1773), alle bisherigen Adressen gelten weiter.
+
+**Nach dem Update auf 0.16 ist nichts zu schalten.** Der Schalter `Organization.work_new_design` wirkt nicht mehr, der
+Verwaltungsbefehl `work_neues_design` und das Feld im Admin sind entfallen. Organisationen, bei denen er aus war,
+sehen Work ab dem Update in der heutigen Gestaltung; Inhalte, Einstellungen und Rechte bleiben unverändert. Die Spalte
+bleibt bis 0.17 in der Datenbank, damit ein Rückweg auf 0.15 (`deploy.sh rollback <tag>`) den früheren Stand zeigt.
 
 | Was | Wo |
 |---|---|
-| Schalter | Feld `Organization.work_new_design` (#852), für neue Organisationen aus Bereitstellung und Admin an (#1773); Darstellung: `apps/work/rahmen.py` |
-| Soll-Stand | vom Betreiber festgelegt; Abgleich mit `work_neues_design status --soll an` |
-| Schalten und Stand | Verwaltungsbefehl `work_neues_design` (`apps/work/management/commands/work_neues_design.py`) |
-| Prüfen | `scripts/pruefe_work_design.py` (Playwright): alle Bereiche, fünf Rollen, fünf Breiten, Schalter an und aus; zählt Seiten ohne neue Gestaltung |
-| Stand je Seite | `data-gestaltung` am Hauptbereich im neuen Rahmen: `neu` setzt die Seite selbst (Block `gestaltung`), sonst `bisher` |
-| Bausteine | `scripts/check_work_bausteine_ratchet.py` (CI): Knöpfe, Flächen, Hinweise, Felder und Überlagerungen von Hand in den Vorlagen des neuen Erscheinungsbilds dürfen nur weniger werden. Stand 06.12.2026: keine Knöpfe, Hinweise und Überlagerungen; bewusst stehen bleiben zwei Flächen (Ordnermenü „In Ordner verschieben“: kein Menü-Baustein, fest am Knopf positioniert; Papiervorschau des Briefkopfs: weiß auch im Dunkelmodus) und 21 Felder ohne passenden `c-form`-Baustein (Felder in Tabellen- und Listenzeilen ohne sichtbare Beschriftung, Farbfelder mit „#“, Nur-Lesen-Felder zum Kopieren, die Code-Eingabe der Zwei-Faktor-Anmeldung, Auswahl und Suche in Dialogen und Leisten mit Alpine-Bindung) |
+| Prüfen | `scripts/pruefe_work_design.py` (Playwright): alle Bereiche, fünf Rollen, fünf Breiten |
+| Bausteine | `scripts/check_work_bausteine_ratchet.py` (CI): Knöpfe, Flächen, Hinweise, Felder und Überlagerungen von Hand in den Vorlagen von Work dürfen nur weniger werden. Seit 0.16 zählt die Bremse jede Vorlage unter `templates/work`, auch Teilvorlagen und den Editor; vorher nur Seiten, die sich selbst als neu gestaltet auswiesen. Stand 29.12.2026: 36 Knöpfe, 3 Flächen, 5 Hinweise, 55 Felder, 3 Überlagerungen, vor allem im Editor und in der Fraktionssitzung. Bewusst stehen bleiben zwei Flächen (Ordnermenü „In Ordner verschieben“: kein Menü-Baustein, fest am Knopf positioniert; Papiervorschau des Briefkopfs: weiß auch im Dunkelmodus) und Felder ohne passenden `c-form`-Baustein (Felder in Tabellen- und Listenzeilen ohne sichtbare Beschriftung, Farbfelder mit „#“, Nur-Lesen-Felder zum Kopieren, die Code-Eingabe der Zwei-Faktor-Anmeldung, Auswahl und Suche in Dialogen und Leisten mit Alpine-Bindung) |
 | Demo-Inhalte | `setup_demo_environment` ruft `setup_demo_work` auf (nächtlicher Neuaufbau der Demo) |
 
-### Soll-Stand je Instanz
-
-| Instanz | Soll | Anmerkung |
-|---|---|---|
-| Eigener Betrieb | vom Betreiber festgelegt, etwa alle Organisationen an | eine Organisation aus Bereitstellung oder Admin steht von Anfang an auf „an“; nur eine anders angelegte wird nach „Organisation einschalten“ eingeschaltet |
-| Öffentliche Demo | Demo-Organisation an | setzt `setup_demo_environment` bei jedem Neuaufbau |
-| Staging, Selbstbetrieb, lokal | Stand der Datenbank, aus der die Instanz aufgebaut ist | ohne eigenen Beschluss: neue Organisationen aus Bereitstellung und Admin an, aus Skripten aus, die Demo-Organisation an |
-
-Der Soll-Stand ist eine Entscheidung des Betreibers. Bleibt eine Organisation bewusst beim bisherigen Rahmen,
-wird das festgehalten und beim Abgleich mit `--org <slug> --soll aus` geprüft.
-
-**Ein Abgleich schaltet nie um.** `work_neues_design status --soll an` nennt nur die Abweichungen und endet dann mit
-einem Fehler. Wer daraufhin pauschal umschaltet, dreht womöglich den beschlossenen Stand zurück; vor allem
-`aus --alle` ist ausschließlich der Notfall-Rückweg (Abschnitt „Rückweg“ unten).
-
-### Was der Schalter ändert – und was nicht
-
-- **Ändert:** nur die Darstellung von Work für die Mitglieder dieser Organisation (Rahmen, Navigation, neue
-  Ansichten). Alle bisherigen Adressen bleiben gültig, das Ratsinformationssystem bleibt in Work.
-- **Ändert nicht:** Inhalte, Einstellungen, Mitglieder, Rechte. Der Befehl schreibt ausschließlich diese eine
-  Spalte der Organisation (ohne `save()`, ohne Signale, ohne neues `updated_at`). Der Test
-  `apps/work/tests/test_neues_design_schalter.py` vergleicht dazu den **gesamten** Datenbestand vor und nach dem
-  Ein- und Ausschalten.
-- **Rechte:** Das neue Design zeigt nichts, was die Rolle vorher nicht sehen durfte. Das Prüfskript meldet jeden
-  Link, den eine Rolle sieht, der aber auf 403/404 führt; die Tests der Bereiche prüfen die Rechte je Rolle.
-- **Knöpfe ohne Recht** (Entscheidung 07.12.2026, #951): Im neuen Design fehlen sie, statt gesperrt dazustehen. Die
-  Bausteine mit Ziel (`c-ui.button`, `c-ui.symbolknopf`, `c-ui.textlink`, `c-rahmen.menue-eintrag`,
-  `c-rahmen.reiter-link`, `c-rahmen.blatt-link`) fragen `apps/work/wege.py`, ob die View hinter `href`, `hx-get`,
-  `hx-post`, `formaction` oder `data-post` die Person abweist (`permission_required`, bei Gästen `guest_allowed`).
-  Seitenleiste, Leiste unten, „Mehr“ und Reiter zeigen nur Bereiche, deren Seite die Person öffnen darf
-  (`rahmen.navigation` über `wege.pfad_erlaubt`; „Start“ bleibt immer). Rechte, die erst die Aktion prüft (etwa die
-  Schnellanlage im Aufgabenbrett), blendet die Vorlage mit derselben Bedingung aus.
-  Gesperrt bleibt ein Knopf nur, wenn er etwas mitteilt (Frist abgelaufen, Gastplätze belegt, Rechte eines Mitglieds
-  ohne Bearbeitungsrecht); `immer` am Baustein zeigt ihn trotzdem. Die Views prüfen weiter selbst.
-
-### Verwaltungsbefehl `work_neues_design`
-
-Im App-Container (`docker exec <app-container> python manage.py …`):
-
-```bash
-python manage.py work_neues_design status                        # Stand aller Organisationen
-python manage.py work_neues_design status --org <slug> --json    # maschinenlesbar
-python manage.py work_neues_design status --soll an              # Abgleich mit dem Soll-Stand, schaltet nichts um
-python manage.py work_neues_design an  --org <slug> --probelauf  # zeigt nur, was sich ändern würde
-python manage.py work_neues_design an  --org <slug>              # einschalten (mehrere: --org a --org b)
-python manage.py work_neues_design aus --org <slug>              # Rückweg für eine Organisation
-python manage.py work_neues_design aus --alle                    # Rückweg für alle Organisationen
-```
-
-Eingeschaltet wird bewusst nur je Organisation; `an --alle` gibt es nicht. Unbekannte Kurznamen brechen ab, ohne
-etwas zu ändern. `status --soll an|aus` (auch mit `--org`) nennt jede Organisation, die abweicht, und endet dann mit
-Exit-Code 1; stimmt alles, meldet er „Soll-Stand bestätigt (an)“ bzw. „(aus)“.
+**Knöpfe ohne Recht** (Entscheidung 07.12.2026, #951) fehlen, statt gesperrt dazustehen. Die
+Bausteine mit Ziel (`c-ui.button`, `c-ui.symbolknopf`, `c-ui.textlink`, `c-rahmen.menue-eintrag`,
+`c-rahmen.reiter-link`, `c-rahmen.blatt-link`) fragen `apps/work/wege.py`, ob die View hinter `href`, `hx-get`,
+`hx-post`, `formaction` oder `data-post` die Person abweist (`permission_required`, bei Gästen `guest_allowed`).
+Seitenleiste, Leiste unten, „Mehr“ und Reiter zeigen nur Bereiche, deren Seite die Person öffnen darf
+(`rahmen.navigation` über `wege.pfad_erlaubt`; „Start“ bleibt immer). Rechte, die erst die Aktion prüft (etwa die
+Schnellanlage im Aufgabenbrett), blendet die Vorlage mit derselben Bedingung aus.
+Gesperrt bleibt ein Knopf nur, wenn er etwas mitteilt (Frist abgelaufen, Gastplätze belegt, Rechte eines Mitglieds
+ohne Bearbeitungsrecht); `immer` am Baustein zeigt ihn trotzdem. Die Views prüfen weiter selbst.
 
 ### Prüfskript
 
@@ -385,10 +362,8 @@ mit GET ist und nicht auf der Sperrliste steht.
 | Konsole: JavaScript-Ausnahme, Fehler in der Konsole (Alpine, CSP), eigene Ressource mit Status ≥ 400 | Fehler |
 | Fremde Ressource lädt nicht (etwa Kartenkacheln bei gestörter Namensauflösung) | Hinweis |
 | Überlauf: Seite breiter als das Fenster | Fehler |
-| Leerfläche (Regel #841, für Work 1.280 bis 2.560 px): rechts mehr als ein Viertel frei; Text, Bedienelemente und Flächen mit Rahmen, Hintergrund oder Schatten zählen als Inhalt | Fehler im neuen Design (Schalter an bzw. Seite mit `data-rahmen="neu"`), sonst Hinweis |
-| Design passt nicht zum Schalter: `data-rahmen="neu"` bei ausgeschaltetem Schalter | Fehler |
-| Seite ohne neuen Rahmen bei eingeschaltetem Schalter (eigene Vorlage ohne `base_work.html`) | Hinweis |
-| Seite im neuen Rahmen ohne neue Gestaltung (`data-gestaltung` nicht `neu`), gezählt je Adressmuster über alle Rollen | Hinweis in der Zusammenfassung, mit `--gestaltung-pflicht` Fehler |
+| Leerfläche (Regel #841, für Work 1.280 bis 2.560 px): rechts mehr als ein Viertel frei; Text, Bedienelemente und Flächen mit Rahmen, Hintergrund oder Schatten zählen als Inhalt | Fehler, auf Seiten ohne den Rahmen von Work ein Hinweis |
+| Ohne Rahmen: Seite trägt kein `data-rahmen` (eigene Vorlage ohne `base_work.html`) | Hinweis, im CI Fehler |
 | Sichtbarer Link nicht auf der Erlaubnisliste (nur gegen entfernte Instanzen; nicht aufgerufen), je Adressmuster | Hinweis in der Zusammenfassung |
 
 Verbindungsversuche der Zusammenarbeit im Editor (WebSocket) zählen nicht. Exit-Code 1 bei mindestens einem Fehler.
@@ -399,10 +374,10 @@ Zugänge kommen nur aus der Umgebung: `MANDARI_PRUEF_PASSWORT` (alle Demo-Konten
 ```bash
 pip install playwright && playwright install chromium
 
-# Lokal (Demo mit DEMO_INSTANCE=true und DEMO_PASSWORD aufgebaut, runserver auf 8000), Schalter an und aus:
-MANDARI_PRUEF_PASSWORT=… python scripts/pruefe_work_design.py --basis http://localhost:8000 --schalter beide
+# Lokal (Demo mit DEMO_INSTANCE=true und DEMO_PASSWORD aufgebaut, runserver auf 8000):
+MANDARI_PRUEF_PASSWORT=… python scripts/pruefe_work_design.py --basis http://localhost:8000
 
-# Öffentliche Demo (Schalter wie eingestellt), Bericht als JSON und Bildschirmfotos:
+# Öffentliche Demo, Bericht als JSON und Bildschirmfotos:
 MANDARI_PRUEF_PASSWORT=… python scripts/pruefe_work_design.py --basis https://demo.mandari.de \
     --bericht demo.json --bilder demo-bilder/
 
@@ -411,34 +386,12 @@ MANDARI_PRUEF_VORSITZ_EMAIL=… MANDARI_PRUEF_VORSITZ_PASSWORT=… \
     python scripts/pruefe_work_design.py --basis https://<staging> --org <slug> --rollen vorsitz
 ```
 
-Gegen eine entfernte Instanz schaltet das Skript **nie von sich aus** um. `--schalter an|aus|beide` geht dort nur
-mit `--schalt-befehl '<befehl mit {aktion} und {org}>'`; das Skript liest vorher den Stand und stellt ihn am Ende
-wieder her. Die Datenbank der öffentlichen Demo ändert nur ihr nächtlicher Neuaufbau, nie das Prüfskript.
-
-#### Seiten ohne neue Gestaltung zählen
-
-Der neue Rahmen trägt jede Seite, aber nicht jede Seite ist schon inhaltlich umgestellt (Bestandsaufnahme in #951).
-Darum kennzeichnet der Hauptbereich im neuen Rahmen den Stand: `<main data-gestaltung="bisher">`, solange die Seite
-ihr bisheriges Markup zeigt. Eine Seite, die im neuen Erscheinungsbild steht (gemeinsame Bausteine, keine Kästen in
-Kästen, Breiten 390 und 1.280 bis 2.560 px geprüft), setzt in ihrer Vorlage
-
-```django
-{% block gestaltung %}neu{% endblock %}
-```
-
-Welche Seiten das schon tun, zeigt `git grep -l "block gestaltung %}neu" mandari/templates/work`.
-Das Prüfskript nennt am Ende die Zahl der Adressmuster ohne neue Gestaltung und listet sie auf, je Rolle steht
-„x von y im neuen Rahmen ohne neue Gestaltung“. Ziel von #951 ist 0; dann läuft das Skript mit
-`--gestaltung-pflicht` ohne Fehler. Im bisherigen Rahmen gibt es die Kennzeichnung nicht (Schalter aus zählt nicht).
-Seit dem 06.12.2026 ist jede Seite umgestellt: Die CI prüft das vor jedem Merge mit
-`tests_e2e/test_work_design_pruefung.py` (wie `--schalter an --gestaltung-pflicht`, Vorsitz und Gast, alle
-erreichbaren Seiten bei 1.280 px). Eine neue Seite im neuen Rahmen braucht deshalb `{% block gestaltung %}neu`.
-
-Weitere Schalter: `--rollen`, `--breiten`, `--max-seiten` (Standard 80 je Rolle), `--neu-laden` (je Breite neu
+Weitere Optionen: `--rollen`, `--breiten`, `--max-seiten` (Standard 80 je Rolle), `--neu-laden` (je Breite neu
 laden statt Fenster verbreitern; genauer, dauert länger), `--sichtbar` (Browser sichtbar), `--nur-erlaubte` (lokal
 wie gegen eine entfernte Instanz nur Seiten der Erlaubnisliste).
 
-Im CI läuft derselbe Ablauf verkleinert als E2E-Test (`tests_e2e/test_work_design_pruefung.py`).
+Im CI läuft derselbe Ablauf verkleinert als E2E-Test (`tests_e2e/test_work_design_pruefung.py`): alle Rollen bei 390
+und 1.440 px, danach Vorsitz und Gast über alle erreichbaren Seiten bei 1.280 px.
 
 ### Demo-Inhalte in Work
 
@@ -462,48 +415,12 @@ nach jedem nächtlichen Neuaufbau:
   vergangene Positionen mit Ergebnis
 - **Antrag mit Kommentaren** an Textstellen (offen mit Antwort, erledigt) und einem allgemeinen Kommentar, dazu zwei
   **Änderungsanträge** (zum eigenen Antrag und zu einer Vorlage des RIS)
-- **Ankündigung** „Was ist neu in Work“ im Hinweisband auf Start und in der Glocke (#857) für alle Mitglieder außer
+- **Ankündigung** „Was ist neu in Work“ als Meldung auf Start (einmal je Browser) und in der Glocke (#857) für alle Mitglieder außer
   dem Gast
-- **Neues Design an** für die Demo-Organisation (setzt `setup_demo_environment` bei jedem Aufbau)
-
-### Ablauf bei einem Update
-
-Ein Update ändert den Schalter nicht: Es bringt neue Seiten und Bausteine, der Stand der Organisationen bleibt, wie
-er ist. Darum gilt bei jedem Update: bestätigen statt umschalten.
-
-1. Vorher den Stand sichern: `work_neues_design status --json > work-design-vorher.json`.
-2. Nach dem Update `work_neues_design status --soll an` (bzw. mit `--org <slug> --soll aus` für bewusste
-   Ausnahmen). Meldet der Abgleich eine Abweichung, **nichts pauschal umschalten**, auf keinen Fall `aus --alle`,
-   sondern mit dem gesicherten Stand vergleichen. Meist ist es eine neu angelegte Organisation (Feld „aus“).
-3. Das Prüfskript gegen eine Demo- oder Testinstanz laufen lassen, nie gegen Produktion.
-
-#### Organisation einschalten
-
-In Absprache mit der Organisation (Ankündigung im Produkt, #857):
-
-- `work_neues_design an --org <slug> --probelauf`, dann ohne `--probelauf`
-- `work_neues_design status --org <slug> --soll an` bestätigt den Stand
-- Sichtprüfung in Work durch die Administration der Organisation, Fehlerprotokoll der ersten Stunde ohne neue 5xx
-
-### Rückweg
-
-Jeder Rückweg weicht vom beschlossenen Stand ab und geschieht nur nach Entscheidung des Betreibers. Danach
-festhalten, welche Organisationen aus sind, damit der nächste Abgleich sie nicht als Fehler meldet
-und niemand sie unbeabsichtigt wieder einschaltet.
-
-| Fall | Vorgehen |
-|---|---|
-| Eine Organisation hat Probleme mit dem neuen Design | `work_neues_design aus --org <slug>` – wirkt beim nächsten Seitenaufruf, Daten bleiben unberührt; danach `status --org <slug> --soll aus` |
-| Das neue Design stört überall | Stand sichern (`status --json > work-design-vor-rueckweg.json`), dann `work_neues_design aus --alle`. Zurück zum beschlossenen Stand mit `an --org <slug>` je Organisation aus der Sicherung (`an --alle` gibt es bewusst nicht) |
-| Das Image muss zurück | `deploy.sh rollback <tag>`; das Feld und der Stand der Organisationen bleiben (additive Migration, ältere Abbilder ignorieren es) |
-| Ein Befund nur in einer Breite oder Rolle | Schalter an lassen, wenn die Arbeit nicht behindert ist; Issue mit Bild aus der Demo |
-
-Weil der Schalter keine Daten verändert, braucht der Rückweg keine Datensicherung und keine Migration.
 
 ## 4. Suche über die eigenen Inhalte
 
-Die Suche in Work (`/work/<org>/suche/`, im neuen Rahmen Strg K und „/“, im bisherigen der Eintrag „Suche“ in der
-Seitenleiste) findet die Inhalte der Organisation zusammen mit den Ratsdaten: Dokumente (Text im Editor), Dateien
+Die Suche in Work (`/work/<org>/suche/`, Strg K und „/“) findet die Inhalte der Organisation zusammen mit den Ratsdaten: Dokumente (Text im Editor), Dateien
 an Dokumenten mit dem Text der Texterkennung, Aufgaben samt Checkliste und Kommentaren, interne Sitzungen mit
 Tagesordnung, Protokolleinträgen und Beschlüssen, Notizen, private Notizen, Redebeiträge und Positionen der
 Sitzungsvorbereitung, Kommentare zu Dokumenten und Vorlagen, Termine und Terminumfragen (Issue #1698).
@@ -570,3 +487,198 @@ python manage.py work_suchindex leeren --organisation <slug>
 Ein Wechsel des Einbettungsmodells macht die gespeicherten Vektoren unbrauchbar; danach `work_suchindex aufbauen`.
 **Rückweg:** `WORK_SUCHE=aus` und Neustart (die Daten bleiben, die Recherche ist wieder die Suche); den Index entfernt
 `work_suchindex leeren`.
+
+## 5. Benachrichtigungen
+
+Eine Benachrichtigung entsteht an einer Stelle (`NotificationHub.send`, `mandari/apps/work/notifications/services.py`)
+und erscheint in mandari in der Glocke. Ob und wann dazu eine E-Mail geht, entscheidet
+`mandari/apps/work/notifications/zustellung.py` (Issue #1987).
+
+### Was die Person einstellt
+
+Profil → Benachrichtigungen, je Organisation (Push auf dem Gerät gilt für alle):
+
+- **E-Mail:** eine Auswahl – sofort, täglich, wöchentlich oder keine –, dazu die Ruhezeit für E-Mail und Push.
+- **Worüber:** sieben Bereiche (`BEREICHE` in `notifications/models.py`) mal drei Wege: in mandari, E-Mail, Push. Das
+  Kästchen eines Bereichs setzt alle seine Arten, aufgeklappt lassen sie sich einzeln wählen.
+- „In mandari“ ist die Grundlage: Ohne sie entsteht die Benachrichtigung nicht, E-Mail und Push der Art sind dann gesperrt.
+  Gesperrtes behält beim Speichern seinen Stand (`_notification_preferences_from_matrix`). Ausnahme sind Arten, deren
+  E-Mail einen eigenen Weg geht (`EIGENER_MAILWEG`): Sie lässt sich auch ohne „In mandari“ ab- und zuwählen.
+- **Push in der Organisation ausgeschaltet** (`push_enabled=False`): Dann steht über den Bereichen ein Kästchen zum
+  Einschalten. Einzelne Arten lassen sich erst danach wählen.
+- Registrierungsanfragen erscheinen immer; der Satz dazu steht nur bei Personen, die sie freischalten dürfen.
+
+### Wann eine E-Mail geht
+
+| Einstellung der Person | E-Mail |
+|---|---|
+| Sofort | die erste gleich; was in den nächsten zehn Minuten dazukommt, sammelt die nächste Mail |
+| Täglich, wöchentlich | eine Zusammenfassung um 07:30 Uhr, wöchentlich am Montag |
+| Ruhezeit | nichts in dieser Zeit, danach alles in einer Mail |
+| Nie, E-Mail aus oder Art abgewählt | keine |
+
+- **Gelesen heißt erledigt:** Was die Person in mandari vor dem Versand gelesen hat, steht in keiner Mail mehr.
+- **Prüfung vor jedem Versuch:** Der Postausgang fragt, ob die Person noch aktiv ist, den Bezug sehen darf und die Mail
+  noch will (nicht gelesen, nicht abbestellt). Trifft das auf einen Eintrag einer Sammelmail nicht mehr zu, wird sie
+  verworfen und der Rest neu geplant. Hat inzwischen die Ruhezeit begonnen, kommt die Mail danach.
+- **Geänderte Einstellungen** gelten auch für schon Vorgemerktes. Was gerade fällig ist, verschiebt das Speichern nicht.
+- Förmliche Einladungen und Protokolle (`work.fraktion.*`) sind keine Benachrichtigungen. Sie gehen unabhängig davon.
+
+Den Stand trägt die Benachrichtigung selbst: `email_ab` (ab wann die Mail gehen darf) und `email_buendel` (zu welcher
+Mail sie gehört). Der Zeitplan `benachrichtigungen_buendeln` fasst jede Minute Fälliges je Person zusammen.
+
+### Push-Mitteilungen auf Geräten
+
+Work zeigt Benachrichtigungen auch bei geschlossenem mandari an: im Browser am Rechner und am Handy oder in der App auf
+dem Home-Bildschirm. Die Person schaltet jedes Gerät selbst ein (Profil → Benachrichtigungen, „Push auf diesem Gerät“).
+Es gilt für alle ihre Organisationen; was kommt, regeln deren Einstellungen je Art.
+
+- **Vorgabe:** Push kommt bei dem, was die Person selbst betrifft oder eilt (`PUSH_VORGABE` in `notifications/models.py`):
+  Zuweisungen, Erwähnungen, Fristen, Absagen, Einladungen. Alles andere wählt sie dazu.
+- **Sperrbildschirm:** Eine Mitteilung nennt Art und Organisation. Titel und Text zeigt sie erst, wenn die Person das für
+  dieses Gerät einschaltet.
+- **Ruhezeit:** Das Gerät bleibt still. Danach kommt eine Mitteilung über alles noch Ungelesene.
+- **Kein Doppel:** Ist Work gerade vorn, zeigt die Seite die Benachrichtigung selbst. Öffnet die Person eine Mitteilung
+  oder den Link einer Mail, gilt die Benachrichtigung als gelesen.
+- **Ende:** Ein Gerät hängt an der Anmeldung. Nach dem Abmelden oder einer beendeten Sitzung verschickt mandari nichts mehr
+  dorthin; was der Pushdienst schon hat, kann er noch zustellen (höchstens zwölf Stunden). Ein neues Passwort beendet alle
+  anderen Anmeldungen und damit deren Geräte. Wo die Person es in mandari ändert, bleibt sie angemeldet, und das Gerät läuft
+  weiter. Unter „Weitere Geräte“ lassen sich andere entfernen.
+- **Wieder angemeldet:** Wer Mitteilungen in diesem Browser eingeschaltet hatte, bekommt sie nach der nächsten Anmeldung
+  ohne neuen Klick. Teilen sich mehrere einen Browser, gilt das für die Person, die gerade angemeldet ist; mit dem Wechsel
+  bekommt der Browser eine neue Adresse, unter der Mitteilungen für die vorige Person nicht mehr ankommen.
+- **iPhone und iPad** zeigen Mitteilungen nur aus der App auf dem Home-Bildschirm (ab iOS 16.4). Die Seite erklärt den Weg.
+
+Zugestellt wird nach den Standards Web Push (RFC 8030, 8291, 8292) über den Pushdienst des Browsers. Der Server
+verschlüsselt den Inhalt für genau dieses Gerät, der Pushdienst sieht ihn nicht ([Datenschutz](DATENSCHUTZ.md#38-push-mitteilungen-auf-geräten-work)).
+Umsetzung: `notifications/webpush.py` (Protokoll), `notifications/push.py` (was wann wohin), `templates/pwa/sw.js` (Anzeige),
+Befehle `work.push_device.*`.
+
+### Abbestellen ohne Anmeldung
+
+Jede dieser Mails trägt einen signierten Link, im Text und in den Kopfzeilen `List-Unsubscribe` und
+`List-Unsubscribe-Post` (RFC 8058). Mailprogramme zeigen dazu einen Knopf „Abbestellen“. Der Aufruf des Links ändert
+nichts, er zeigt die Auswahl: täglich, wöchentlich oder keine E-Mails. Er gilt für eine Mitgliedschaft und läuft nicht
+ab; mehr als deren E-Mail-Einstellung lässt sich damit weder sehen noch ändern.
+
+### Betrieb der Zustellung
+
+| Einstellung | Bedeutung |
+|---|---|
+| `WORK_BENACHRICHTIGUNG_BUENDELN_MINUTEN` | Minuten, in denen weitere Mails gesammelt werden (Standard 10); `0` = jede einzeln |
+| `WEB_PUSH` | Push-Mitteilungen anbieten (Standard `false`, vorher [DATENSCHUTZ.md](DATENSCHUTZ.md), Abschnitt 3.8 lesen); `false` blendet sie aus und verschickt nichts mehr |
+| `WEB_PUSH_DIENSTE` | weitere zulässige Pushdienste (Hosts, kommagetrennt) neben denen von Google, Mozilla, Apple und Microsoft |
+
+Gesammelt wird mit `TASKS_BACKEND=journal`; Mails und Push-Mitteilungen verschickt dann der Worker. Steht er, wartet alles,
+bis er wieder läuft: Einen Ersatz gibt es in dieser Betriebsart nicht.
+
+Mit `TASKS_BACKEND=immediate` (Betrieb ohne Worker) geht jede Mail sofort und einzeln. Zusammenfassungen und Mails nach der
+Ruhezeit verschickt `python manage.py benachrichtigungen_versenden` per Crontab (etwa alle 15 Minuten). Push-Mitteilungen
+gehen gleich aus der Anfrage; nach einer Ruhezeit kommt keine Sammelmitteilung.
+
+Lässt sich eine Mail nicht versenden, wiederholt sie die Warteschlange. Gibt die auf (oder gibt es keine), nimmt der nächste
+Lauf die Benachrichtigungen in eine neue Mail auf, höchstens bis einen Tag nach dem geplanten Zeitpunkt. Liegt die Mail schon
+im Postausgang (`MAIL_QUEUE`), ist er allein zuständig: Er versucht es achtmal in rund zehn Stunden und gibt sie dann auf,
+bei einer endgültigen Ablehnung des Empfängers sofort. Eine neue Mail folgt darauf nicht, auch nicht für eine
+Zusammenfassung; in mandari stehen die Benachrichtigungen weiter. Aufgegebene Aufträge zählt `mandari_tasks_dead{queue="mail"}`.
+
+## 6. Vorlagen aus dem Ratsinformationssystem in der Fraktionssitzung
+
+Work bringt Vorlagen selbst in die Fraktionssitzung und ihr Ergebnis zurück in die Vorbereitung der Ratssitzung
+(#1826). „Vorlagen importieren …“ (#1819) bleibt für alles, was jemand gezielt sucht.
+
+### Vorschlagen
+
+1. **Auslöser:** Im RIS erscheint oder ändert sich eine Sitzung, eine Tagesordnung oder eine Beratung (Abonnement
+   `work.vorschlaege` auf `ris.meeting.scheduled`, `ris.meeting.changed`, `ris.agendaitem.changed` und
+   `ris.consultation.changed`). Auch eine neu angelegte Fraktionssitzung löst den Abgleich aus, dazu einmal je Stunde
+   der Erzeugungslauf der Sitzungsreihen.
+2. **Vorschlag:** Beratungen der nächsten 28 Tage in den eigenen Gremien werden offene Vorschläge der nächsten
+   geplanten Fraktionssitzung davor. Es zählen die Gremien, die den Mitgliedern zugeordnet sind oder in denen sie laut
+   RIS sitzen; ist keines bekannt, alle. Bereitet eine Sitzungsart nur ein Gremium vor, bekommt sie nur dessen
+   Vorlagen. Nichtöffentliche Tagesordnungspunkte werden nichtöffentliche Vorschläge.
+3. **Freigabe:** Wer Tagesordnungspunkte genehmigt (`agenda.approve`), bekommt je Sitzung einen Hinweis und nimmt auf
+   der Seite der Sitzung einzeln oder gesammelt auf oder lehnt ab. Erst dann entsteht der TOP. Der Import nimmt einen
+   offenen Vorschlag auf, statt die Vorlage doppelt anzulegen.
+
+Jede Vorlage kommt höchstens einmal, auch wenn sie abgelehnt wurde; ein zweites Mal nur, wenn die Fraktion neu beraten
+muss (siehe „Position ins nächste Gremium mitnehmen“). Fällt die Sitzung aus, zieht der offene Vorschlag
+in die nächste um, solange die Beratung noch ansteht. Gibt es noch keine passende Fraktionssitzung, wartet die Vorlage.
+Steht sie erst später auf einer Tagesordnung, bekommt der vorhandene TOP den Ratspunkt nachgetragen.
+
+Abschalten: Einstellungen › Fraktionssitzungen, „Vorlagen automatisch vorschlagen“ (Standard an). Über die
+Schnittstelle entscheiden `work.factionmeeting.accept_proposals` und `work.factionmeeting.reject_proposals`. Code:
+`apps/work/faction/ris_vorschlaege.py`.
+
+### Beschluss zurück in die Vorbereitung
+
+Der Reiter „Beratungsverlauf“ der Sitzungsvorbereitung zeigt zwischen den Gremien auch die Fraktionssitzungen zur
+Vorlage: Datum, TOP, Beschluss, Beschlusstext und Notizen, mit dem Weg zum TOP. Zu sehen ist nur, was die Person in der
+Fraktionssitzung selbst sehen darf; nichtöffentliche TOPs fehlen für alle, die nicht vereidigt sind. „Position
+übernehmen“ setzt den Beschluss als Position des Tagesordnungspunkts:
+
+| Beschluss der Fraktion | Position |
+|---|---|
+| Angenommen | Zustimmung |
+| Abgelehnt | Ablehnung |
+| Vertagt | Vertagung |
+| Geändert angenommen | Mit Änderungsantrag |
+
+Von selbst ändert Work die Position nicht. Code: `apps/work/faction/rueckfluss.py`, `apps/work/meetings/verlauf.py`.
+
+### Weg der Vorlage
+
+Recherche (Seite des Vorgangs), Sitzungsvorbereitung (Reiter „Beratungsverlauf“), Fraktionssitzung (Kopf des TOPs) und
+Schnittstelle lesen den Weg einer Vorlage aus einer Quelle, `apps/work/ris/weg.py` (#1855). Der Stand-Satz ist überall
+derselbe wie im Bürgerportal (`insight_core.services.paper_status`, Ergänzung aus `vorgang_weg`). Die Stationen, in
+zeitlicher Reihenfolge:
+
+| Station | Quelle | Was sie zeigt |
+|---|---|---|
+| Eingebracht | RIS, eigenes Dokument | Datum, Art, antragstellende Fraktionen; das eigene Dokument mit seinem Stand, wenn die Vorlage daraus entstand |
+| Beratung | Beratungsfolge, sonst die Sitzung des TOPs | Gremium, TOP, Rolle, Ergebnis; Position mit Begründung, Rede und Abweichung |
+| Fraktionssitzung | Work | TOP, Beschluss, Notizen, soweit die Person sie sehen darf |
+| Neue Fassung | Folgevorlage oder Datei („Ergänzung“, „Austauschseite“) | dass sich eine frühere Position auf die alte Fassung bezieht |
+| Verbundene Vorlage, Bericht der Verwaltung | RIS | Titel und Verweis, Wortlaut des Berichts |
+| Als Nächstes | – | dass kein Termin bekannt ist, solange die Sache offen ist |
+
+Hat das Gremium nicht in der Sache entschieden, steht das als Wort am Datum: vertagt, verwiesen, abgesetzt oder
+zurückgezogen (`paper_status.verfahren`). Beraten mehrere Gremien am selben Tag in derselben Rolle, nennt der Stand-Satz
+auch die übrigen. Ein Punkt am Reiter meldet einen wartenden Vorschlag, ein abweichendes Ergebnis oder eine Beratung,
+die seit dem letzten Öffnen dazugekommen ist; der geöffnete Reiter frischt sich auf, wenn das RIS etwas Neues meldet.
+
+Schnittstelle: `GET /api/mandari/v1/work/<organisation>/vorlagen/<vorlage>/beratungsverlauf/` mit `work:lesen` und dem
+Recht „Sitzungen vorbereiten“. Nichtöffentliche Beratungen stehen dort ohne Ergebnis und Position, nichtöffentliche TOPs
+der Fraktion fehlen.
+
+### Durchlauf einer Vorlage
+
+Zwischen Vorschlag und Ergebnis führen vier Abläufe die Vorlage weiter (#1839). Jeder lässt sich unter Einstellungen ›
+Fraktionssitzungen, „Vorlagen aus dem Ratsinformationssystem“, einzeln abschalten (Standard: alle an). Kein Ablauf
+überschreibt, was jemand eingetragen hat, und nichts verlässt die Organisation.
+
+| Ablauf (Einstellung) | Auslöser | Was Work tut | Wer entscheidet |
+|---|---|---|---|
+| Zuständigkeit (`auto_position_tasks`) | Ein vorgeschlagener TOP wird aufgenommen | Aufgabe „Position vorschlagen“ für ein Mitglied aus dem beratenden Gremium, fällig am Tag vor der Fraktionssitzung | Das Mitglied trägt die Position ein, die Aufgabe ist damit erledigt |
+| Rede (`auto_speech_tasks`) | In der Vorbereitung steht unter „Rede“, wer redet | Aufgabe „Rede vorbereiten“, fällig am Tag vor der Sitzung; sie geht mit, wenn jemand anderes redet | Die Person erledigt sie selbst |
+| Position (`carry_positions`) | Die Vorlage kommt ins nächste Gremium | Die Vorbereitung schlägt Position, Begründung und Redenotizen der letzten Beratung vor, mit Gremium und Datum | „Übernehmen“ oder „Verwerfen“ |
+| Ergebnis (`ris_outcomes`) | Das RIS veröffentlicht das Ergebnis | Das Ergebnis steht an der Position; weicht es ab, gibt es einen Hinweis und je Sitzung eine Nachricht an die Zuständigen | „Hinweis ausblenden“ oder „Kommentieren“ |
+
+**Wer zuständig ist:** die Mitglieder, die dem Gremium zugeordnet sind oder laut RIS darin sitzen. Eine Person steht vorn,
+nämlich die mit den wenigsten offenen Aufgaben dieser Art, die übrigen sind weitere Zuständige. Sitzt niemand im Gremium,
+übernehmen Vorstand und Vorsitz. Zu nichtöffentlichen TOPs sind nur Vereidigte zuständig, Nachrichten dazu nennen keinen
+Titel.
+
+**Neu beraten** muss die Fraktion, wenn die Vorlage seit der letzten Beratung eine neue Fassung oder einen
+Änderungsantrag bekommen hat oder das Gremium anders entschieden hat als die Fraktion. Dann schlägt die Vorbereitung keine
+Position vor, und die Vorlage kommt mit dem Grund noch einmal als Vorschlag in die Fraktionssitzung. Eine Position wandert
+bis zu einem Jahr nach der Beratung mit.
+
+**Ergebnisse** kommen bis zu einem Jahr nach der Sitzung nach, weil Niederschriften oft spät erscheinen. Berichtigt das
+RIS ein Ergebnis, zieht es mit; trägt ein Mitglied es ein, gilt dessen Eintrag. Hinweise auf abweichende Ergebnisse gibt
+es nur für Sitzungen der letzten 60 Tage. Wie einzelne Fraktionen abgestimmt haben, liefert kein RIS.
+
+Von Hand Geändertes bleibt: Eine weitergegebene oder gelöschte Aufgabe legt Work nicht wieder an. Den Takt geben die
+Ereignisse der Datendrehscheibe (Abonnement `work.durchlauf`) und stündlich der Erzeugungslauf der Sitzungsreihen. Über
+die Schnittstelle: `work.agenda_item_position.adopt_previous`, `.dismiss_previous` und `.acknowledge_outcome`; wer redet,
+setzt `work.agenda_item_position.save` mit `speaker`. Code: `apps/work/durchlauf/`.

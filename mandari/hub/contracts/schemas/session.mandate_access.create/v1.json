@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:mandari:command:session.mandate_access.create:v1",
+  "title": "Einsicht für eine Person ohne Mandat zuweisen",
+  "description": "Die Verwaltung weist einer Person ohne Mandat, etwa aus der Geschäftsstelle einer Fraktion, befristet Einsicht in die nichtöffentlichen Unterlagen einzelner Gremien zu (Issue #761). Nur mit dokumentierter Verpflichtung zur Verschwiegenheit vor Beginn der Einsicht und längstens fünf Jahre. Wirksam wird sie mit dem Mandatskonto der Person. Zuweisen darf nur, wer Nichtöffentliches im ganzen Mandanten selbst sieht (403). Verstößt der Inhalt gegen eine Regel, kommt 422 mit einem ganzen Satz in detail. Nur die Person selbst, mit frischer Bestätigung. Recht im Mandanten: Benutzer verwalten. Handler: apps.session.",
+  "x-kind": "command",
+  "x-owner": "apps.session",
+  "x-visibility": "personenbezogen",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "person",
+    "organizations",
+    "valid_from",
+    "valid_until",
+    "obligation_date",
+    "obligation_evidence"
+  ],
+  "properties": {
+    "person": {
+      "title": "Person",
+      "description": "Kennung der Person.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "organizations": {
+      "title": "Gremien",
+      "description": "Kennungen der Gremien, deren Unterlagen die Person sieht; keine Ämter, Fraktionen oder Gruppen.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "minItems": 1,
+      "maxItems": 200,
+      "uniqueItems": true
+    },
+    "valid_from": {
+      "title": "Von",
+      "description": "Erster Tag der Einsicht (einschließlich).",
+      "type": "string",
+      "format": "date"
+    },
+    "valid_until": {
+      "title": "Bis",
+      "description": "Letzter Tag der Einsicht (einschließlich).",
+      "type": "string",
+      "format": "date"
+    },
+    "obligation_date": {
+      "title": "Zur Verschwiegenheit verpflichtet am",
+      "description": "Tag der Verpflichtung, spätestens der Beginn der Einsicht und nicht in der Zukunft.",
+      "type": "string",
+      "format": "date"
+    },
+    "obligation_evidence": {
+      "title": "Nachweis der Verpflichtung",
+      "description": "Wo die Verpflichtung dokumentiert ist.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255,
+      "x-content": true
+    }
+  },
+  "examples": [
+    {
+      "person": "8c7b6a59-4d3e-4f2a-9b1c-0d9e8f7a6b5c",
+      "organizations": [
+        "3c9a1e2b-4d5f-4a6b-8c7d-9e0f1a2b3c4d"
+      ],
+      "valid_from": "2027-02-01",
+      "valid_until": "2027-12-31",
+      "obligation_date": "2027-01-20",
+      "obligation_evidence": "Niederschrift der Verpflichtung in der Fraktionsakte"
+    }
+  ]
+}

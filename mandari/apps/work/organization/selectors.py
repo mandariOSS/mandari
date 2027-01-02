@@ -21,6 +21,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 from apps.accounts.models import EmailVerificationToken, TwoFactorDevice, User, UserSession
+from apps.accounts.two_factor_policy import WORK_VERWALTUNGSRECHTE
 from apps.common.feldverschluesselung import erster_mit, filtern, sortiert, treffer_im_speicher
 from apps.tenants.models import (
     AdministrationContact,
@@ -54,6 +55,23 @@ REVIEW_PERMISSIONS = ("members.edit", "organization.manage_roles")
 # ---------------------------------------------------------------------------
 # Typisierte Hüllen um untypisierte Helfer
 # ---------------------------------------------------------------------------
+
+
+def verwaltende_rollen(kennungen: list[str]) -> QuerySet[Role]:
+    """Die Rollen unter ``kennungen``, mit denen jemand die Organisation verwaltet (``WORK_VERWALTUNGSRECHTE``)."""
+    verwaltend = Q(is_admin=True) | Q(permissions__codename__in=WORK_VERWALTUNGSRECHTE)
+    return Role.objects.filter(verwaltend, pk__in=kennungen).distinct()
+
+
+def mitgliedschaft_verwaltet(mandant: str, **auswahl: Any) -> bool:
+    """
+    Verwaltet die ausgewählte Mitgliedschaft die Organisation ``mandant`` (``org:<uuid>``)? Es zählen die wirksamen
+    Rechte, auch an einer deaktivierten Mitgliedschaft.
+    """
+    from apps.accounts.two_factor_policy import verwaltet_organisation
+
+    mitgliedschaften = Membership.objects.filter(organization_id=mandant.removeprefix("org:"), **auswahl)
+    return any(verwaltet_organisation(eine) for eine in mitgliedschaften.select_related("organization"))
 
 
 def organization_bodies(organization: Organization) -> QuerySet[OParlBody]:
@@ -487,7 +505,7 @@ def committee_context(organization: Organization, member: Membership) -> dict[st
             "suggested_committee_ids": [],
             "potential_oparl_persons": [],
         }
-    today = timezone.now().date()
+    today = timezone.localdate()
     context: dict[str, Any] = {
         "has_body": True,
         "active_committees": active_committees(bodies, today),
@@ -522,7 +540,7 @@ def profile_committee_context(organization: Organization, membership: Membership
     """Verfügbare, gefolgte und zugewiesene Gremien für „Meine Gremien“."""
     bodies = organization_bodies(organization)
     if bodies.exists():
-        available = active_committees(bodies, timezone.now().date()).select_related("body")
+        available = active_committees(bodies, timezone.localdate()).select_related("body")
     else:
         available = ris.organizations(bodies).none()
     return {
@@ -760,7 +778,7 @@ def change_request_form_context(organization: Organization, membership: Membersh
     }
     bodies = organization_bodies(organization)
     if bodies.exists():
-        context["available_committees"] = active_committees(bodies, timezone.now().date())
+        context["available_committees"] = active_committees(bodies, timezone.localdate())
         context["current_committee_ids"] = list(membership.oparl_committees.values_list("id", flat=True))
     else:
         context["available_committees"] = []
@@ -998,7 +1016,7 @@ def activity_timeline(organization: Organization, membership: Membership, *, lim
                 "icon": "clipboard-check",
                 "color": "amber",
                 "title": "Sitzungsvorbereitung",
-                "detail": f"Aktualisiert am {p.updated_at.strftime('%d.%m.%Y')}",
+                "detail": f"Aktualisiert am {timezone.localtime(p.updated_at).strftime('%d.%m.%Y')}",
             }
         )
 

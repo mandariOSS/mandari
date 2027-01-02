@@ -1,5 +1,5 @@
 /**
- * Sitzungsvorbereitung (Alpine-Komponente `preparationApp`).
+ * Sitzungsvorbereitung: Grundlage der Alpine-Komponente `vorbereitung` (frontend/alpine/vorbereitung.ts).
  *
  * TOP-Navigation, Position/Ergebnis, private Notiz, Redebeitrag (TipTap über
  * `window.MandariEditor`), Diskussions-Thread mit WebSocket/Polling, PDF-Vorschau mit
@@ -10,7 +10,7 @@
  * hat, wird zusätzlich im Browser gesichert (frontend/js/eingaben-sicherung.ts, je Konto und Organisation) und nach
  * einem Neuladen angeboten; was inzwischen anderweitig geändert wurde, nennt der Hinweis als Konflikt.
  *
- * Markup: `templates/work/meetings/prepare.html` und die `_prepare_*`-Partials.
+ * Markup: `templates/work/meetings/vorbereitung/`.
  * Icons werden vom MutationObserver (frontend/js/icons.ts) nachgezogen.
  */
 
@@ -66,6 +66,15 @@ export interface PreparedDocument {
   sharedAcrossCommittees: boolean
 }
 
+/** Position aus der letzten Beratung derselben Vorlage, als Vorschlag für diesen TOP (Issue #1839) */
+export interface CarriedPosition {
+  position: string
+  position_display: string
+  reasoning: string
+  /** „beraten am 03.02.2027: Verkehrsausschuss“ */
+  source: string
+}
+
 export interface PreparedItem {
   id: string
   number: string
@@ -83,6 +92,14 @@ export interface PreparedItem {
   reasoning: string
   outcome: string
   setBy: string | null
+  /** Wer im Gremium redet (Kennung der Mitgliedschaft), leer ohne Angabe (Issue #1839) */
+  speaker: string
+  /** Vorgeschlagene Position aus der letzten Beratung derselben Vorlage */
+  carried: CarriedPosition | null
+  /** „ris“, wenn das Ergebnis aus dem Ratsinformationssystem stammt */
+  outcomeSource: string
+  /** Das Ergebnis weicht von der eigenen Position ab, und niemand hat den Hinweis bestätigt */
+  deviation: boolean
   crossPositions: Array<Record<string, unknown>>
   privateNote: string
   hasSpeechNote: boolean
@@ -113,6 +130,7 @@ export interface PrepareConfig {
   orgId: string
   currentUser: string
   positionLabels: Record<string, string>
+  outcomeLabels: Record<string, string>
   orgNotes: string
   items: PreparedItem[]
   urls: {
@@ -176,19 +194,26 @@ interface PreviewState {
   source: PreviewSource | null
 }
 
+/** Stand der Position vom Server: Echtzeit-Ereignis und Antwort der Entscheidungen */
+export interface PositionsStand {
+  position?: string
+  position_text?: string
+  is_final?: boolean
+  outcome?: string
+  outcome_source?: string
+  reasoning?: string
+  speaker?: string
+  carried?: CarriedPosition | null
+  deviation?: boolean
+}
+
 interface RealtimeMessage {
   type?: string
   event?: string
   comment?: ThreadNote
   comment_id?: string
   agenda_item_id?: string
-  position?: {
-    position?: string
-    position_text?: string
-    is_final?: boolean
-    outcome?: string
-    reasoning?: string
-  }
+  position?: PositionsStand
 }
 
 type RealtimeMode = 'ws' | 'poll' | 'off'
@@ -212,28 +237,6 @@ const NEU_VERSUCHEN_NACH = 60_000
 
 /** Position „Andere“: eigener Text in `positionText` (`AgendaItemPosition.POSITION_TEXT_MAX`, 200 Zeichen) */
 export const EIGENE_POSITION = 'other'
-export const EIGENE_POSITION_MAX = 200
-
-const POSITION_DOTS: Record<string, string> = {
-  for: 'bg-green-500',
-  against: 'bg-red-500',
-  abstain: 'bg-gray-400',
-  defer: 'bg-purple-500',
-  refer: 'bg-indigo-500',
-  amended: 'bg-amber-500',
-  info: 'bg-blue-500',
-  open: 'bg-gray-400 dark:bg-gray-500',
-}
-
-const POSITION_CHIPS: Record<string, string> = {
-  for: 'bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-300',
-  against: 'bg-red-50 dark:bg-red-900/30 text-red-700 dark:text-red-300',
-  abstain: 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300',
-  defer: 'bg-purple-50 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300',
-  refer: 'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300',
-  amended: 'bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300',
-  info: 'bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300',
-}
 
 /** Bezeichnung der Positionsfelder in Speichermeldungen („Begründung zu TOP 2 nicht gespeichert …“) */
 const POSITIONSFELDER: Record<string, string> = {
@@ -242,6 +245,7 @@ const POSITIONSFELDER: Record<string, string> = {
   reasoning: 'Begründung',
   outcome: 'Ergebnis',
   is_final: 'Endgültig-Markierung',
+  speaker: 'Wer redet',
 }
 
 /** Sicherung im Browser: Ziel der Sitzungsnotizen (kein TOP) */
@@ -253,6 +257,7 @@ type GesicherteEigenschaft =
   | 'reasoning'
   | 'outcome'
   | 'isFinal'
+  | 'speaker'
   | 'privateNote'
   | 'speechContent'
   | 'speechTitle'
@@ -266,6 +271,7 @@ const GESICHERTE_FELDER: Record<string, { eigenschaft: GesicherteEigenschaft; na
   'position.reasoning': { eigenschaft: 'reasoning', name: 'Begründung' },
   'position.outcome': { eigenschaft: 'outcome', name: 'Ergebnis' },
   'position.is_final': { eigenschaft: 'isFinal', name: 'Endgültig-Markierung' },
+  'position.speaker': { eigenschaft: 'speaker', name: 'Wer redet' },
   'notiz.content': { eigenschaft: 'privateNote', name: 'Notiz' },
   'rede.content': { eigenschaft: 'speechContent', name: 'Redebeitrag' },
   'rede.title': { eigenschaft: 'speechTitle', name: 'Titel des Redebeitrags' },
@@ -333,7 +339,7 @@ function markRaw<T extends object>(value: T): T {
   return value
 }
 
-/** Alpine-Komponente: `x-data="preparationApp"` */
+/** Zustand und Aktionen der Vorbereitung; `vorbereitung` mischt sie ein */
 export const preparationApp = defineComponent(() => {
   const config = readConfig()
   const base = `/work/${config.orgSlug}/meetings`
@@ -357,6 +363,7 @@ export const preparationApp = defineComponent(() => {
     meetingId: config.meetingId,
     currentUser: config.currentUser,
     positionLabels: config.positionLabels,
+    outcomeLabels: config.outcomeLabels,
 
     // Auto-Save-Status (Speicherdienst, #854)
     pendingSaves: 0,
@@ -374,8 +381,6 @@ export const preparationApp = defineComponent(() => {
     _timers: {} as Record<string, number>,
     _pending: {} as Record<string, () => void>,
 
-    // Org-Sitzungsnotizen
-    orgNotesOpen: false,
     orgNotes: config.orgNotes,
 
     // Diskussions-Thread
@@ -444,7 +449,7 @@ export const preparationApp = defineComponent(() => {
     get positionedCount(): number {
       return this.items.filter((i) => i.position && i.position !== 'open').length
     },
-    /** Ausführlicher Speicherstand (bisherige Ansicht; in der neuen Ansicht als Tooltip und Hinweis) */
+    /** Ausführlicher Speicherstand (Tooltip und Hinweis) */
     get saveStatusText(): string {
       if (this.saveRetrying > 0) {
         // Nicht in der Vorbereitung weiterarbeiten: der neue Tab dient nur der Anmeldung, sonst überschreibt
@@ -593,7 +598,7 @@ export const preparationApp = defineComponent(() => {
         )
     },
 
-    /** Begründung geändert; mit Feld und Höhe wächst es mit (bisheriges Erscheinungsbild) */
+    /** Begründung geändert; mit Feld und Höhe wächst es mit */
     begruendungGeaendert(feld?: HTMLElement, maxRem?: number): void {
       if (feld) this.autoGrow(feld, maxRem)
       const item = this.selectedItem
@@ -619,11 +624,6 @@ export const preparationApp = defineComponent(() => {
       this.queue('org-notes', () => this.saveOrgNotes())
     },
 
-    /** Feld nach dem nächsten Rendern an den Inhalt anpassen (aufgeklappte Notizen) */
-    spaeterAnpassen(feld: HTMLElement): void {
-      this.$nextTick(() => this.autoGrow(feld))
-    },
-
     /** Suche im Dialog „Dokument verknüpfen“ geändert */
     dokumentSucheGeaendert(): void {
       this.queue('doc-search', () => this.searchDocs(), 300)
@@ -635,27 +635,6 @@ export const preparationApp = defineComponent(() => {
       this.docQuery = ''
       this.docResults = []
       void this.searchDocs()
-    },
-
-    /** Escape: Legende, Zusammenfassung, Dokumentwahl und Vorschau schließen */
-    ueberlagerungenSchliessen(): void {
-      this.showLegend = false
-      this.showSummary = false
-      this.docModalOpen = false
-      this.closePreview()
-    },
-
-    /** TOP am Handy wählen und zur Bearbeitung wechseln */
-    topMobilWaehlen(itemId: string): void {
-      this.selectItem(itemId)
-      this.mobileTab = 'main'
-    },
-
-    /** Anhang: PDFs in der Vorschau statt im neuen Tab */
-    anhangOeffnen(event: Event, doc: SupplementaryDoc): void {
-      if (!doc.is_pdf) return
-      event.preventDefault()
-      this.previewDoc(doc)
     },
 
     /** Enter sendet den Kommentar, Umschalt+Enter macht eine neue Zeile */
@@ -680,12 +659,6 @@ export const preparationApp = defineComponent(() => {
     /** Dokument in Work (Editor; die alte Adresse /motions/<id>/ leitete nur weiter und verlor dabei die Parameter) */
     dokumentUrl(dokumentId: string): string {
       return `/work/${this.orgSlug}/documents/${dokumentId}/`
-    },
-
-    /** Breite des Fortschrittsbalkens „positioniert“ */
-    get fortschrittStil(): { width: string } {
-      const anteil = this.items.length ? Math.round((this.positionedCount / this.items.length) * 100) : 0
-      return { width: `${anteil}%` }
     },
 
     // Anstehende Debounce-Saves beim TOP-Wechsel NICHT verwerfen, sondern
@@ -941,25 +914,24 @@ export const preparationApp = defineComponent(() => {
       if (item.position === EIGENE_POSITION && item.positionText && !this.noeVerdeckt(item)) return item.positionText
       return this.posLabel(item.position)
     },
-    posDot(code: string): string {
-      return POSITION_DOTS[code] || 'bg-gray-400'
-    },
-    posChip(code: string): string {
-      return POSITION_CHIPS[code] || 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300'
-    },
 
     setPosition(code: string): void {
       if (!this.selectedItem) return
       this.selectedItem.position = code
       // Der eigene Text gilt nur für „Andere“; der Server leert ihn bei jeder anderen Position. Zurück zu „Andere“
-      // (bisherige Ansicht) geht der stehende Text mit, damit Anzeige und Server übereinstimmen.
+      // geht der stehende Text mit, damit Anzeige und Server übereinstimmen.
       if (code !== EIGENE_POSITION) this.selectedItem.positionText = ''
       const felder: Record<string, unknown> = { position: code }
       if (code === EIGENE_POSITION) felder.position_text = this.selectedItem.positionText || ''
+      // Eine eigene Position erledigt den Vorschlag aus der letzten Beratung (#1839)
+      if (code !== 'open') this.selectedItem.carried = null
       void this.savePositionFields(this.selectedItem, felder)
     },
     saveOutcome(): void {
       if (!this.selectedItem) return
+      // Selbst eingetragen geht dem Ergebnis aus dem RIS vor (#1839)
+      this.selectedItem.outcomeSource = ''
+      this.selectedItem.deviation = false
       void this.savePositionFields(this.selectedItem, { outcome: this.selectedItem.outcome })
     },
     async savePositionFields(item: PreparedItem, fields: Record<string, unknown>): Promise<void> {
@@ -997,11 +969,6 @@ export const preparationApp = defineComponent(() => {
     },
     teleprompterUrl(): string {
       return `${base}/${this.meetingId}/teleprompter/${this.selectedItemId}/`
-    },
-
-    openSpeech(): void {
-      this.speechOpen = true
-      void this.syncSpeechEditor(true)
     },
 
     ensureSpeechEditor(): void {
@@ -1414,29 +1381,7 @@ export const preparationApp = defineComponent(() => {
       } else if (msg.type === 'position' && msg.event === 'updated') {
         if (msg.agenda_item_id === item.id && msg.position) {
           // Eigene TOP-Position von anderem Org-Mitglied aktualisiert
-          const p = msg.position
-          const active = document.activeElement
-          // Neuer Stand des Servers: Grundlage weiterer Eingaben (Konflikte erkennt die Sicherung im Browser)
-          const stand: Record<string, unknown> = {}
-          if (p.position) stand.position = p.position
-          if ('position_text' in p) stand.position_text = p.position_text || ''
-          if ('is_final' in p) stand.is_final = !!p.is_final
-          if ('outcome' in p) stand.outcome = p.outcome || ''
-          if ('reasoning' in p) stand.reasoning = p.reasoning || ''
-          sicherung.serverstandSetzen({ top: item.id, bereich: 'position' }, stand)
-          if (p.position) item.position = p.position
-          // Eigenen Text und Begründung nicht überschreiben, während hier getippt wird oder die Eingabe noch auf das
-          // verzögerte Speichern wartet: Auch das Echo der eigenen Speicherung (etwa „endgültig“ direkt nach dem
-          // Tippen) trägt den alten Stand, und das Speichern danach schriebe ihn zurück (#1856)
-          const tipptEigene = active instanceof HTMLElement && active.matches('[data-eigene-position]')
-          if ('position_text' in p && !tipptEigene && !this.eingabeWartet('position-text', item)) {
-            item.positionText = p.position_text || ''
-          }
-          if ('is_final' in p) item.isFinal = !!p.is_final
-          if ('outcome' in p) item.outcome = p.outcome || ''
-          if ('reasoning' in p && active?.id !== 'reasoning-input' && !this.eingabeWartet('reasoning', item)) {
-            item.reasoning = p.reasoning || ''
-          }
+          this.positionAnwenden(item, msg.position)
         } else {
           // Position aus anderem Gremium zur selben Vorlage: Verlauf auffrischen
           void this.refreshCrossPositions(item)
@@ -1444,12 +1389,48 @@ export const preparationApp = defineComponent(() => {
       }
     },
 
+    /** Stand der Position vom Server übernehmen, ohne laufende Eingaben zu überschreiben */
+    positionAnwenden(item: PreparedItem, p: PositionsStand): void {
+      const active = document.activeElement
+      // Neuer Stand des Servers: Grundlage weiterer Eingaben (Konflikte erkennt die Sicherung im Browser)
+      const stand: Record<string, unknown> = {}
+      if (p.position) stand.position = p.position
+      if ('position_text' in p) stand.position_text = p.position_text || ''
+      if ('is_final' in p) stand.is_final = !!p.is_final
+      if ('outcome' in p) stand.outcome = p.outcome || ''
+      if ('reasoning' in p) stand.reasoning = p.reasoning || ''
+      if ('speaker' in p) stand.speaker = p.speaker || ''
+      sicherung.serverstandSetzen({ top: item.id, bereich: 'position' }, stand)
+      if (p.position) item.position = p.position
+      // Eigenen Text und Begründung nicht überschreiben, während hier getippt wird oder die Eingabe noch auf das
+      // verzögerte Speichern wartet: Auch das Echo der eigenen Speicherung (etwa „endgültig“ direkt nach dem
+      // Tippen) trägt den alten Stand, und das Speichern danach schriebe ihn zurück (#1856)
+      const tipptEigene = active instanceof HTMLElement && active.matches('[data-eigene-position]')
+      if ('position_text' in p && !tipptEigene && !this.eingabeWartet('position-text', item)) {
+        item.positionText = p.position_text || ''
+      }
+      if ('is_final' in p) item.isFinal = !!p.is_final
+      if ('outcome' in p) item.outcome = p.outcome || ''
+      if ('reasoning' in p && active?.id !== 'reasoning-input' && !this.eingabeWartet('reasoning', item)) {
+        item.reasoning = p.reasoning || ''
+      }
+      // Weg der Vorlage durch die Gremien (#1839)
+      if ('speaker' in p) item.speaker = p.speaker || ''
+      if ('carried' in p) item.carried = p.carried || null
+      if ('outcome_source' in p) item.outcomeSource = p.outcome_source || ''
+      if ('deviation' in p) item.deviation = !!p.deviation
+    },
+
     async refreshCrossPositions(item: PreparedItem): Promise<void> {
       const data = await this.fetchJson(`${base}/${this.meetingId}/position/${item.id}/`)
       if (data?.cross_positions && this.selectedItemId === item.id) {
         item.crossPositions = data.cross_positions
+        this.verlaufAuffrischen()
       }
     },
+
+    /** Reiter „Beratungsverlauf“ neu laden, wenn er offen ist (die Seite ergänzt ihn, `vorbereitung.ts`) */
+    verlaufAuffrischen(): void {},
 
     // ---------- PDF-Vorschau + Anmerkungen ----------
     openPreview(
@@ -1476,10 +1457,6 @@ export const preparationApp = defineComponent(() => {
       this.newAnnotationText = ''
       this.newAnnotationPage = 1
       void this.loadAnnotations()
-    },
-
-    previewDoc(doc: SupplementaryDoc): void {
-      this.openPreview(doc.preview_kind, doc.preview_id, doc.title, doc.preview_url, doc.url, doc)
     },
 
     closePreview(): void {

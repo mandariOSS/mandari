@@ -36,6 +36,16 @@ class WorkConfig(AppConfig):
 
         kette.register()
 
+        # Vorlagen aus dem RIS für eine neu angelegte Fraktionssitzung vorschlagen (Issue #1826)
+        from apps.work.faction import ris_vorschlaege
+
+        ris_vorschlaege.register()
+
+        # Durchlauf der Vorlage (Issue #1839): Aufgaben „Position vorschlagen“ folgen Beschluss und Wegfall des TOPs
+        from apps.work.durchlauf import zustaendigkeit
+
+        zustaendigkeit.register()
+
         # Dokument-Freigaben beim Entfernen einer Mitgliedschaft aufräumen
         from apps.work.motions import signals as motion_signals
 
@@ -90,6 +100,9 @@ class WorkConfig(AppConfig):
             from apps.work.befehle import register as befehle_anmelden
 
             befehle_anmelden()
+
+            # Abfragen anderer Module an Work (Issue #152): Session prüft daran eine gemeldete Fraktionssitzung
+            from apps.work import auskunft  # noqa: F401 – der Import meldet die Abfragen an
 
             # Abfragen von Work in der gemeinsamen Schnittstelle (Issue #1591, Scope work:lesen)
             from apps.work.abfragen import BEREICH as ABFRAGEN

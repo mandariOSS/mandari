@@ -66,6 +66,28 @@
 </table>
 {% endif %}
 
+{% if data.notifications.push_devices %}
+<h3>Ger&auml;te mit Push-Mitteilungen</h3>
+<table>
+    <tr>
+        <th>Ger&auml;t</th>
+        <th>Pushdienst</th>
+        <th>Zeigt Inhalte</th>
+        <th class="col-date">Eingerichtet</th>
+        <th class="col-date">Zuletzt</th>
+    </tr>
+    {% for g in data.notifications.push_devices %}
+    <tr>
+        <td>{{ g.name }}</td>
+        <td>{{ g.service }}</td>
+        <td>{% if g.shows_content %}Ja{% else %}Nein{% endif %}</td>
+        <td>{{ g.created_at }}</td>
+        <td>{{ g.last_used_at|default:"&mdash;" }}</td>
+    </tr>
+    {% endfor %}
+</table>
+{% endif %}
+
 <h3>Benachrichtigungen ({{ data.notifications.notifications|length }})</h3>
 {% if data.notifications.notifications %}
 <table>

@@ -1,0 +1,42 @@
+{% load befehle %}
+{% comment %}
+Rechte aus dem Mandat und zugewiesene Einsicht auf der Seite der Person (Issue #761), nur mit „Benutzer verwalten“:
+je Zeile Gremien mit demselben Recht, darunter woraus es folgt und welche Aufgaben es bringt. Ohne Mandatskonto gilt
+davon noch nichts; das steht als Satz darüber. Kontext: views/mandatsrechte.kontext_der_person.
+{% endcomment %}
+<c-rahmen.abschnitt titel="Rechte aus dem Mandat" titel_id="mandatsrechte-titel" data-testid="person-mandatsrechte">
+    <c-slot name="link"><c-ui.button href="{% url 'session:person_access' tenant_slug=tenant_slug person_id=person.pk %}" variant="secondary" size="sm">Einsicht zuweisen</c-ui.button></c-slot>
+    {% if mandatsrechte.zeilen or mandatsrechte.vertretungen or einsichten %}
+    {% if not person.account_id %}<c-rahmen.satz eng>Gilt, sobald ein Mandatskonto verknüpft ist.</c-rahmen.satz>{% endif %}
+    <c-rahmen.liste class="mt-2">
+        {% for zeile in mandatsrechte.zeilen %}
+        <li class="py-2.5">
+            <p class="text-sm text-foreground wrap-break-word"><span class="font-medium">{{ zeile.stufe }}:</span> {{ zeile.gremien|join:", " }}</p>
+            <p class="liste-angaben">{{ zeile.gruende|join:"; " }}{% if zeile.aufgaben %}. Aufgaben: {{ zeile.aufgaben|join:", " }}{% endif %}</p>
+        </li>
+        {% endfor %}
+        {% if mandatsrechte.vertretungen %}
+        <li class="py-2.5">
+            <p class="text-sm text-foreground wrap-break-word"><span class="font-medium">Nur im Vertretungsfall:</span> {{ mandatsrechte.vertretungen|join:", " }}</p>
+            <p class="liste-angaben">Persönliche Stellvertretung, jeweils nur für die Sitzung der Vertretung</p>
+        </li>
+        {% endif %}
+        {% for einsicht, gremien in einsichten %}
+        <li class="flex flex-wrap items-start justify-between gap-x-6 gap-y-1 py-2.5" data-testid="zugewiesene-einsicht">
+            <div class="min-w-0">
+                <p class="text-sm text-foreground wrap-break-word"><span class="font-medium">Zugewiesene Einsicht:</span> {{ gremien|join:", " }}</p>
+                <p class="liste-angaben tabular-nums wrap-break-word">{{ einsicht.valid_from|date:"d.m.Y" }} bis {{ einsicht.valid_until|date:"d.m.Y" }}. Verpflichtet am {{ einsicht.obligation_date|date:"d.m.Y" }}, Nachweis: {{ einsicht.obligation_evidence }}</p>
+            </div>
+            <form method="post" action="{% url 'session:person_access' tenant_slug=tenant_slug person_id=person.pk %}">
+                {% csrf_token %}
+                {% idempotenzschluessel %}
+                <input type="hidden" name="access" value="{{ einsicht.pk }}">
+                <c-ui.text-button dicht type="submit" variant="danger">Aufheben<span class="sr-only">: Einsicht bis {{ einsicht.valid_until|date:"d.m.Y" }}</span></c-ui.text-button>
+            </form>
+        </li>
+        {% endfor %}
+    </c-rahmen.liste>
+    {% else %}
+    <c-rahmen.satz>Keine. Rechte ergeben sich aus der Mitgliedschaft in einem Gremium.</c-rahmen.satz>
+    {% endif %}
+</c-rahmen.abschnitt>

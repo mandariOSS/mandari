@@ -73,6 +73,7 @@ from src.redaction import MaskingConsole
 from src.scrapers.base import CONTENT_HASH_FIELD
 from src.storage.database import (
     SYNC_CONFIG_CONSULTATION_FETCHES_KEY,
+    SYNC_CONFIG_GAP_ROUNDS_KEY,
     DatabaseStorage,
     ForeignObjectError,
     full_sync_progress_of,
@@ -94,8 +95,11 @@ from src.sync import (
     beratungen_per_titel,
     ersetzte_sitzungen,
     fehlende_gremien,
+    loeschmarken_pruefen,
+    luecken_nachladen,
     nicht_mehr_gelistet,
 )
+from src.sync.abholwege import AbholwegFehltError, abholweg
 from src.sync.datenabgleich import zaehlungen
 from src.sync.fortsetzung import CHANGES, FULL, RESUME, ResumeEntry, ResumeRun
 from src.sync.gremien_kalender import SCHLUESSEL as GREMIUM_WEB
@@ -859,6 +863,30 @@ class SyncOrchestrator:
 
         return ScraperSyncRunner(self, source_row)
 
+    async def _sync_via(self, name: str, source_row: Any, full: bool, body_filter: str | None) -> SyncResult:
+        """
+        Lauf über einen eigenen Abholweg der Quelle (``sync_config["fetch_via"]``, ``src/sync/abholwege.py``). Fehlt
+        der Weg, bricht er ab oder meldet er einen gescheiterten Lauf, zählt das als Fehlversuch der Quelle; der
+        Ingestor fragt die Kommune nicht ersatzweise selbst.
+        """
+        if body_filter:
+            console.print(
+                "[yellow]Der Filter nach Kommune gilt nicht für Quellen mit eigenem Abholweg; abgeglichen wird die "
+                "ganze Quelle.[/yellow]"
+            )
+        try:
+            result = await abholweg(name, self, source_row).run(full=full)
+        except Exception as e:
+            message = str(e) if isinstance(e, AbholwegFehltError) else f"Abholweg „{name}“: {type(e).__name__}: {e}"
+            console.print(f"[red]{source_row.name}: {message}[/red]")
+            await self._record_source_failure(source_row.url, message)
+            return SyncResult(
+                source_url=source_row.url, source_name=source_row.name, success=False, errors=[message], full=full
+            )
+        if not result.success:
+            await self._record_source_failure(source_row.url, "; ".join(result.errors) or f"Abholweg „{name}“")
+        return result
+
     def _register_id_base(self, url: str, source_row: Any) -> None:
         """
         Festgeschriebene Basis der Kennungen einer Quelle übernehmen (``sync_config["id_base"]``, Issue #733).
@@ -1073,7 +1101,7 @@ class SyncOrchestrator:
 
         Einziger Einstieg für den Abgleich einer Quelle (Issue #554): Daemon, ``sync --source``, ``sync --body`` und
         ``sync --all`` kommen hierher. Scraper-Quellen (``sync_config["source_type"] = "scraper:<vendor>"``) gibt er
-        an den ``ScraperSyncRunner`` ab.
+        an den ``ScraperSyncRunner`` ab, Quellen mit eigenem Abholweg (``sync_config["fetch_via"]``) an diesen.
 
         Args:
             url: OParl URL (Body, Body-List, or System endpoint)
@@ -1099,12 +1127,14 @@ class SyncOrchestrator:
         source_row = await self.storage.get_source_by_url(url)
         self._register_id_base(url, source_row)
         options = SourceFetchOptions.from_sync_config(getattr(source_row, "sync_config", None))
-        if options.sync_window is not None and options.outside_sync_window(start_time):
+        if options.run_window is not None and options.outside_sync_window(start_time):
             result.source_name = str(getattr(source_row, "name", "") or url)
             result.outside_window = True
             # Die Meldung gibt der Aufrufer aus (Daemon, Kommandozeile)
-            result.errors.append(outside_window_note(result.source_name, options.sync_window, start_time))
+            result.errors.append(outside_window_note(result.source_name, options.run_window, start_time))
             return result
+        if source_row is not None and options.fetch_via:
+            return await self._sync_via(options.fetch_via, source_row, full, body_filter)
         runner = self._scraper_runner(source_row)
         if runner is not None:
             if body_filter:
@@ -1859,10 +1889,15 @@ class SyncOrchestrator:
 
         # Beratungen, die Punkte anstehender Sitzungen nennen und die es nicht gibt, einzeln nachladen (Issue #1523)
         await self._beratungen_nachladen(client, source_id, body_id, body_external_id, body_name, stats)
+        # Sitzungen und Beratungen, die der Bestand nennt und die ihm fehlen, Lauf für Lauf nachholen
+        await self._luecken_nachladen(client, source_id, body_id, body_external_id, body_name, stats)
+        # Löschmarken, die die Quelle still zurücknimmt, einzeln nachprüfen (ALLRIS, Issue #2000)
+        await self._loeschmarken_pruefen(client, source_id, body_id, body_external_id, body_name, stats)
         # Vertagte Beratungen: je Tagesordnungspunkt eine eigene Zeile, im Vollabgleich für alle Sitzungen
         await self._beratungsschritte(body_id, full, stats)
         # Punkte anstehender Sitzungen ohne Beratung über den Titel der Vorlage zuordnen (ALLRIS, Issue #1578)
-        await self._beratungen_per_titel(source_id, body_id, stats)
+        if beratungen_per_titel.noetig(body_id, full, stats, datetime.now(UTC)):
+            await self._beratungen_per_titel(source_id, body_id, stats)
         # Sitzungen, die die Quelle unter neuer Kennung weiterführt (more! rubin: ``ni_…``), als gelöscht markieren
         await self._ersetzte_sitzungen(source_id, body_id, es_deletions, stats)
         terms_url = processed_body.legislative_term_list_url
@@ -2137,6 +2172,8 @@ class SyncOrchestrator:
         entity_id = await self.storage.mark_entity_deleted(entity_type, external_id, modified=modified, body_id=body_id)
         if entity_id is None:
             return False
+        # Zuordnungen auf das gelöschte Objekt nimmt die nächste Prüfung zurück (``_beratungen_per_titel``)
+        beratungen_per_titel.pruefung_offen(body_id)
         index_name = self._ES_INDEX_BY_ENTITY_TYPE.get(entity_type)
         if index_name is not None and es_deletions is not None:
             es_deletions.setdefault(index_name, []).append(str(entity_id))
@@ -2762,6 +2799,206 @@ class SyncOrchestrator:
             + "[/dim]"
         )
 
+    async def _luecken_nachladen(
+        self,
+        client: OParlClient,
+        source_id: UUID,
+        body_id: UUID,
+        body_external_id: str,
+        body_name: str | None,
+        stats: dict[str, Any],
+    ) -> None:
+        """
+        Sitzungen und Beratungen, die der Bestand nennt und die ihm fehlen, einzeln laden
+        (``src/sync/luecken_nachladen.py``). Gespeichert wird wie im Abgleich; gezählt in ``stats`` (``luecken``),
+        damit der Suchindex sie aufnimmt. Fehler halten den Abgleich nicht auf.
+        """
+        gezaehlt = {"sitzungen": 0, "beratungen": 0, "vorlagen": 0, "abrufe": 0}
+
+        async def abrufen(url: str) -> FetchResult:
+            return luecken_nachladen.mit_stoerung(await client.fetch_optional(url))
+
+        async def vorlage_bekannt(url: str) -> bool:
+            return await self.storage.get_paper_uuid(url, body_id) is not None
+
+        async def speichern(entity_type: str, daten: dict[str, Any]) -> bool:
+            # Eine frühere Beratung ohne Vorlage (more! rubin: alte Kennungen) hilft am Tagesordnungspunkt nicht
+            if entity_type == "consultation" and not daten.get("paper"):
+                return False
+            processed = self.processor.process(daten, body_external_id)
+            if not processed:
+                return False
+            return await self._store_entity(processed, body_id, entity_type, body_name)
+
+        def weiter() -> bool:
+            return not client.deadline_passed()
+
+        try:
+            sync_config = await self.storage.source_sync_config(source_id)
+            budget = luecken_nachladen.kontingent(sync_config)
+            staende = sync_config.get(SYNC_CONFIG_GAP_ROUNDS_KEY)
+            stand = staende.get(body_external_id) if isinstance(staende, dict) else None
+            stand = stand if isinstance(stand, dict) else {}
+            host = urlparse(body_external_id).netloc
+            jetzt = datetime.now(UTC)
+            abbruch: str | None = None
+
+            runde = luecken_nachladen.Runde.lesen(stand.get(luecken_nachladen.SITZUNGEN))
+            if budget > 0 and weiter() and runde.faellig(jetzt):
+                genannt = await self.storage.unknown_meetings_of_consultations(body_id, runde.nach, budget)
+                sitzungen = await luecken_nachladen.sitzungen(
+                    luecken_nachladen.auf_dem_server(genannt, host),
+                    abrufen=abrufen,
+                    speichern=speichern,
+                    weiter=weiter,
+                )
+                gezaehlt["sitzungen"] = sitzungen.gespeichert
+                gezaehlt["abrufe"] += sitzungen.abrufe
+                abbruch = sitzungen.abbruch
+                neu = runde.weiter(
+                    sitzungen.zuletzt if abbruch else (genannt[-1] if genannt else None),
+                    durch=abbruch is None and len(genannt) < budget,
+                    jetzt=jetzt,
+                )
+                await self.storage.note_gap_round(
+                    source_id, body_external_id, luecken_nachladen.SITZUNGEN, neu.als_dict()
+                )
+
+            # Je Beratung bis zu zwei Abrufe (Beratung und unbekannte Vorlage)
+            rest = budget - gezaehlt["abrufe"]
+            runde = luecken_nachladen.Runde.lesen(stand.get(luecken_nachladen.BERATUNGEN))
+            if abbruch is None and rest >= 2 and weiter() and runde.faellig(jetzt):
+                genannt = await self.storage.unknown_consultations_of_body(body_id, runde.nach, rest // 2)
+                reihenfolge = luecken_nachladen.auf_dem_server(genannt, host)
+                ergebnis, _ = await beratungen_nachladen.nachladen(
+                    reihenfolge,
+                    kontingent=rest,
+                    jetzt=jetzt,
+                    abrufen=abrufen,
+                    vorlage_bekannt=vorlage_bekannt,
+                    speichern=speichern,
+                    weiter=weiter,
+                )
+                gezaehlt["beratungen"] = ergebnis.beratungen
+                gezaehlt["vorlagen"] = ergebnis.vorlagen
+                gezaehlt["abrufe"] += ergebnis.abrufe
+                abbruch = ergebnis.abbruch
+                erledigt = len(reihenfolge) - ergebnis.zurueckgestellt
+                offen = abbruch is not None or ergebnis.zurueckgestellt > 0
+                neu = runde.weiter(
+                    (reihenfolge[erledigt - 1] if erledigt else None) if offen else (genannt[-1] if genannt else None),
+                    durch=not offen and len(genannt) < rest // 2,
+                    jetzt=jetzt,
+                )
+                await self.storage.note_gap_round(
+                    source_id, body_external_id, luecken_nachladen.BERATUNGEN, neu.als_dict()
+                )
+        except Exception as e:  # noqa: BLE001 - das Nachladen ergänzt nur, der Abgleich bleibt gültig
+            console.print(f"[yellow]  Lücken nicht nachgeladen: {e}[/yellow]")
+            abbruch = str(e)
+        if not gezaehlt["abrufe"]:
+            return
+        stats["meetings"] = stats.get("meetings", 0) + gezaehlt["sitzungen"]
+        stats["consultations"] = stats.get("consultations", 0) + gezaehlt["beratungen"]
+        stats["papers"] = stats.get("papers", 0) + gezaehlt["vorlagen"]
+        stats["luecken"] = {**gezaehlt, **({"abbruch": abbruch} if abbruch else {})}
+        console.print(
+            f"[dim]  Lücken nachgeladen: {gezaehlt['sitzungen']} Sitzung(en), {gezaehlt['beratungen']} Beratung(en), "
+            f"{gezaehlt['vorlagen']} Vorlage(n) ({gezaehlt['abrufe']} Abrufe)"
+            + (f", beendet: {abbruch}" if abbruch else "")
+            + "[/dim]"
+        )
+
+    async def _loeschmarken_pruefen(
+        self,
+        client: OParlClient,
+        source_id: UUID,
+        body_id: UUID,
+        body_external_id: str,
+        body_name: str | None,
+        stats: dict[str, Any],
+    ) -> None:
+        """
+        Als gelöscht markierte Vorlagen und Sitzungen einzeln nachprüfen, nur bei Quellen mit Reifezeit für Löschmarken
+        (``src/sync/loeschmarken_pruefen.py``). Gezählt in ``stats`` (``loeschmarken``); nur wieder aufgenommene Objekte
+        zählen als Änderung des Laufs. Fehler halten den Abgleich nicht auf.
+        """
+        if client.tombstone_delay is None:
+            return
+
+        async def abrufen(url: str) -> FetchResult:
+            return luecken_nachladen.mit_stoerung(await client.fetch_optional(url))
+
+        async def speichern(entity_type: str, daten: dict[str, Any]) -> bool:
+            processed = self.processor.process(daten, body_external_id)
+            return bool(processed) and await self._store_entity(processed, body_id, entity_type, body_name)
+
+        def weiter() -> bool:
+            return not client.deadline_passed()
+
+        abrufe = 0
+        # Eine frische Löschung gehört zu beiden Runden, ein Lauf fragt sie nur einmal ab
+        gefragt: set[tuple[str, str]] = set()
+        zurueck = {"paper": 0, "meeting": 0}
+        abbruch: str | None = None
+        try:
+            staende = (await self.storage.source_sync_config(source_id)).get(SYNC_CONFIG_GAP_ROUNDS_KEY)
+            stand = staende.get(body_external_id) if isinstance(staende, dict) else None
+            stand = stand if isinstance(stand, dict) else {}
+            host = urlparse(body_external_id).netloc
+            jetzt = datetime.now(UTC)
+            for schluessel, seit, abstand in (
+                (
+                    loeschmarken_pruefen.STAND_FRISCH,
+                    jetzt - loeschmarken_pruefen.FRISCH,
+                    loeschmarken_pruefen.RUNDE_FRISCH,
+                ),
+                (loeschmarken_pruefen.STAND_ALLE, datetime(1970, 1, 1, tzinfo=UTC), loeschmarken_pruefen.RUNDE_ALLE),
+            ):
+                budget = loeschmarken_pruefen.KONTINGENT - abrufe
+                runde = luecken_nachladen.Runde.lesen(stand.get(schluessel))
+                if abbruch is not None or budget < 1 or not weiter() or not runde.faellig(jetzt, abstand):
+                    continue
+                objekte = await self.storage.deleted_at_source(body_id, seit, runde.nach, budget)
+                eigene = set(luecken_nachladen.auf_dem_server([kennung for _, kennung in objekte], host))
+                offen = [paar for paar in objekte if paar[1] in eigene and paar not in gefragt]
+                gefragt.update(offen)
+                ergebnis, gespeichert = await loeschmarken_pruefen.pruefen(
+                    offen,
+                    abrufen=abrufen,
+                    speichern=speichern,
+                    weiter=weiter,
+                )
+                abrufe += ergebnis.abrufe
+                abbruch = ergebnis.abbruch
+                if gespeichert:
+                    weiter_geloescht = set(await self.storage.deleted_at_source(body_id, seit, runde.nach, budget))
+                    for art, kennung in gespeichert:
+                        zurueck[art] += (art, kennung) not in weiter_geloescht
+                neu = runde.weiter(
+                    ergebnis.zuletzt if abbruch else (objekte[-1][1] if objekte else None),
+                    durch=abbruch is None and len(objekte) < budget,
+                    jetzt=jetzt,
+                )
+                await self.storage.note_gap_round(source_id, body_external_id, schluessel, neu.als_dict())
+        except Exception as e:  # noqa: BLE001 - die Prüfung ergänzt nur, der Abgleich bleibt gültig
+            console.print(f"[yellow]  Löschmarken nicht geprüft: {e}[/yellow]")
+            abbruch = str(e)
+        if not abrufe:
+            return
+        stats["papers"] = stats.get("papers", 0) + zurueck["paper"]
+        stats["meetings"] = stats.get("meetings", 0) + zurueck["meeting"]
+        stats["loeschmarken"] = {
+            "abrufe": abrufe,
+            "zurueckgenommen": sum(zurueck.values()),
+            **({"abbruch": abbruch} if abbruch else {}),
+        }
+        console.print(
+            f"[dim]  Löschmarken geprüft: {abrufe} Abrufe, {sum(zurueck.values())} Objekt(e) wieder aufgenommen"
+            + (f", beendet: {abbruch}" if abbruch else "")
+            + "[/dim]"
+        )
+
     async def _ersetzte_sitzungen(
         self,
         source_id: UUID,
@@ -2862,10 +3099,13 @@ class SyncOrchestrator:
         """
         Beratungen ohne Sitzung und Punkt über den Titel ihrer Vorlage den Punkten der Sitzungen um heute zuordnen und
         überholte abgeleitete Zuordnungen zurücknehmen (``src/sync/beratungen_per_titel.py``, Issue #1578). Nur
-        Bestand, keine Abrufe; gezählt in ``stats`` (``per_titel``). Fehler halten den Abgleich nicht auf.
+        Bestand, keine Abrufe; gezählt in ``stats`` (``per_titel``). Fehler halten den Abgleich nicht auf; der nächste
+        holt die Prüfung nach.
         """
+        beratungen_per_titel.pruefung_offen(body_id)
         try:
             if not beratungen_per_titel.eingeschaltet(await self.storage.source_sync_config(source_id)):
+                beratungen_per_titel.pruefung_gelungen(body_id, datetime.now(UTC))
                 return
             geprueft = await self.storage.release_inferred_consultation_links(body_id)
             jetzt = datetime.now(UTC)
@@ -2892,6 +3132,7 @@ class SyncOrchestrator:
         except Exception as e:  # noqa: BLE001 - die Zuordnung ergänzt nur, der Abgleich bleibt gültig
             console.print(f"[yellow]  Zuordnung von Beratungen über den Titel gescheitert: {e}[/yellow]")
             return
+        beratungen_per_titel.pruefung_gelungen(body_id, jetzt)
         geaendert = zugeordnet + geprueft["zurueckgenommen"]
         if not geaendert and not geprueft["bestaetigt"]:
             return
@@ -3732,6 +3973,9 @@ class SyncOrchestrator:
                 # Sitzung nicht im Bestand (oder einer anderen Quelle): nicht gespeichert, der Lauf hält es fest
                 # (Issue #1025)
                 return False
+            if isinstance(entity.raw_json.get("resolutionFile"), dict):
+                # Einzeln gelistet fehlt der Tag der Sitzung, zu dem die Beschlussdatei passen muss (Issue #2041)
+                self.processor.set_result(entity, await self.storage.get_meeting_start(meeting_id))
             await self.storage.upsert_agenda_item(entity, meeting_id)
             metrics.record_entity_synced("agendaitem", body_name or "unknown")
             await self._store_agenda_item_files(entity, body_id, body_name)
@@ -3819,7 +4063,7 @@ class SyncOrchestrator:
         due = []
         for source in sources:
             until = source_backoff_until(source, now)
-            window = SourceFetchOptions.from_sync_config(getattr(source, "sync_config", None)).sync_window
+            window = SourceFetchOptions.from_sync_config(getattr(source, "sync_config", None)).run_window
             if until is None and window is not None and window.closes_at(now) is None:
                 console.print(f"[yellow]{outside_window_note(source.name, window, now)}[/yellow]")
             elif until is None:

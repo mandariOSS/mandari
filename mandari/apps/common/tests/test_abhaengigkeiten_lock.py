@@ -269,6 +269,9 @@ BUILDER = (
     "    && pip install --no-cache-dir --only-binary :all: --require-hashes -r /tmp/build-backend.lock\n"
 )
 
+# Prüfsumme eines Basis-Images (beliebig, nur die Form zählt)
+DIGEST = "@sha256:" + "0" * 64
+
 OHNE_HASH = "ohne `--require-hashes`"
 QUELLTEXT = "Quelltextpakete"
 NO_BINARY = "`--no-binary`"
@@ -376,14 +379,15 @@ def test_hashpruefung_uv_mit_uv_no_build(hashpruefung: ModuleType, anweisungen: 
 
 def test_hashpruefung_findet_jedes_dockerfile_mit_installation(hashpruefung: ModuleType, tmp_path: Path) -> None:
     """Ein Dockerfile mit pip-/uv-Aufruf, das nicht in IMAGES steht, ist ein Fehler (außer unter docs/examples)."""
-    mit_pip = "FROM python:3.14-slim\nRUN pip install --require-hashes --only-binary :all: -r /tmp/r.lock\n"
+    python = f"FROM python:3.14-slim{DIGEST}\n"
+    mit_pip = f"{python}RUN pip install --require-hashes --only-binary :all: -r /tmp/r.lock\n"
     dateien = {
         "dienst/Dockerfile": mit_pip,
-        "dienst/Dockerfile.dev": "FROM python:3.14-slim\nENV UV_NO_BUILD=1\nRUN uv export -o /tmp/r.lock\n",
+        "dienst/Dockerfile.dev": f"{python}ENV UV_NO_BUILD=1\nRUN uv export -o /tmp/r.lock\n",
         "worker/gpu.Dockerfile": mit_pip,
-        "backup/Dockerfile": "FROM postgres:16-alpine\nRUN apk add --no-cache openssh-client-default\n",
-        "docs/examples/beispiel.Dockerfile": "FROM python:3.14-slim\nRUN pip install uv\n",
-        "docs/examples/Dockerfile": "FROM python:3.14-slim\nRUN pip install uv\n",
+        "backup/Dockerfile": f"FROM postgres:16-alpine{DIGEST}\nRUN apk add --no-cache openssh-client-default\n",
+        "docs/examples/beispiel.Dockerfile": f"{python}RUN pip install uv\n",
+        "docs/examples/Dockerfile": f"{python}RUN pip install uv\n",
         "mandari/node_modules/paket/Dockerfile": "FROM python:3.14-slim\nRUN pip install uv\n",
         ".venv/Dockerfile": "FROM python:3.14-slim\nRUN pip install uv\n",
     }
@@ -398,6 +402,60 @@ def test_hashpruefung_findet_jedes_dockerfile_mit_installation(hashpruefung: Mod
         "worker/gpu.Dockerfile",
     ], probleme
     assert all("nicht in IMAGES" in problem for problem in probleme), probleme
+
+
+@pytest.mark.parametrize(
+    "dockerfile",
+    [
+        f"FROM python:3.14-slim{DIGEST}\n",
+        f"FROM --platform=linux/amd64 ghcr.io/astral-sh/uv:0.13.10{DIGEST} AS uv\nFROM uv\nCOPY --from=UV /uv /bin/uv\n",
+        "FROM scratch\nCOPY --from=0 / /\n",
+        # Austauschbares Basis-Image: Die Vorgabe ist eine Stage mit Digest
+        f"ARG BASIS=basis\nFROM postgres:16-alpine{DIGEST} AS basis\nFROM ${{BASIS}} AS bau\nFROM $BASIS\n",
+        f"FROM localhost:5000/eigenes/image:1.0{DIGEST}\n",
+    ],
+)
+def test_basis_images_mit_digest_oder_stage(hashpruefung: ModuleType, dockerfile: str) -> None:
+    assert hashpruefung.pruefe_basis_images(dockerfile) == []
+
+
+@pytest.mark.parametrize(
+    ("dockerfile", "meldung"),
+    [
+        ("FROM python:3.14-slim\n", "`python:3.14-slim` ohne Tag und Digest"),
+        ("FROM python\n", "`python` ohne Tag und Digest"),
+        # Ohne Tag ist die Version nicht lesbar, und Dependabot hebt nur den Digest von latest
+        (f"FROM python{DIGEST}\n", "ohne Tag und Digest"),
+        ("FROM python:3.14-slim@sha256:abc\n", "ohne Tag und Digest"),
+        ("ARG BASIS=postgres:16-alpine\nFROM ${BASIS}\n", "ist keine Stage"),
+        (f"ARG BASIS=postgres:16-alpine{DIGEST}\nFROM ${{BASIS}}\n", "ist keine Stage"),
+        ("FROM $BASIS\n", "Die Vorgabe von BASIS (keine)"),
+        ("FROM scratch\nCOPY --from=busybox:1.37 /bin/sh /bin/sh\n", "`busybox:1.37` ohne Tag und Digest"),
+        ("FROM scratch\nRUN --mount=type=bind,from=busybox:1.37,target=/b true\n", "`busybox:1.37` ohne Tag"),
+    ],
+)
+def test_basis_images_ohne_digest_sind_ein_fehler(hashpruefung: ModuleType, dockerfile: str, meldung: str) -> None:
+    (problem,) = hashpruefung.pruefe_basis_images(dockerfile)
+    assert meldung in problem
+
+
+def test_basis_images_auch_in_den_beispielen(hashpruefung: ModuleType, tmp_path: Path) -> None:
+    beispiel = tmp_path / "docs" / "examples" / "Dockerfile"
+    beispiel.parent.mkdir(parents=True)
+    beispiel.write_text("FROM python:3.14-slim\n", encoding="utf-8")
+    (problem,) = hashpruefung.pruefe(images=(), wurzel=tmp_path)
+    assert problem.startswith("docs/examples/Dockerfile:1:")
+
+
+def test_dependabot_erfasst_jedes_dockerfile(hashpruefung: ModuleType) -> None:
+    """Mit Digest kommen Sicherheitsupdates der Basis-Images nur noch über Dependabot (#1948)."""
+    dependabot = yaml.safe_load((REPO / ".github" / "dependabot.yml").read_text(encoding="utf-8"))
+    (docker,) = [eintrag for eintrag in dependabot["updates"] if eintrag["package-ecosystem"] == "docker"]
+    ordner = {
+        "/" + pfad.parent.relative_to(REPO).as_posix() for pfad in hashpruefung.dockerfiles(REPO, ausgenommen=set())
+    }
+    assert ordner == set(docker["directories"])
+    assert docker["schedule"]["interval"] == "weekly"
 
 
 def test_hashpruefung_verlangt_den_export_der_gruppe(hashpruefung: ModuleType) -> None:

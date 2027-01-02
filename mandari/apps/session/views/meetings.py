@@ -42,8 +42,8 @@ from ..models import (
     SessionPerson,
     SessionProtocol,
 )
-from ..permissions import SessionViewMixin
-from ..rahmen import neues_design
+from ..permissions import AM_OBJEKT, LISTE, SessionViewMixin
+from ..rechte.bereiche import GREMIUM
 from ..services import (
     agenda_template_service,
     body_service,
@@ -52,6 +52,7 @@ from ..services import (
     state_law_service,
 )
 from ..visibility import consultation_hidden, paper_visible
+from .bereich import nur_im_bereich
 from .bodies import BodyFilterMixin
 
 # =============================================================================
@@ -213,14 +214,11 @@ class MeetingListView(BodyFilterMixin, SessionViewMixin, ListView):
     """List of meetings."""
 
     model = SessionMeeting
-    template_name = "session/meetings/list.html"
+    template_name = "session/neu/sitzungen.html"
     context_object_name = "meetings"
     paginate_by = 20
     permission_required = "view_meetings"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
-        return ["session/neu/sitzungen.html"] if neues_design(self.session_tenant) else [self.template_name]
+    im_bereich = LISTE
 
     def get_queryset(self):
         qs = super().get_queryset()
@@ -310,14 +308,11 @@ class MeetingDetailView(SessionViewMixin, DetailView):
     """Meeting detail view."""
 
     model = SessionMeeting
-    template_name = "session/meetings/detail.html"
+    template_name = "session/neu/sitzung.html"
     context_object_name = "meeting"
     pk_url_kwarg = "meeting_id"
     permission_required = "view_meetings"
-
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
-        return ["session/neu/sitzung.html"] if neues_design(self.session_tenant) else [self.template_name]
+    im_bereich = AM_OBJEKT
 
     def get_queryset(self):
         qs = super().get_queryset()
@@ -337,19 +332,21 @@ class MeetingDetailView(SessionViewMixin, DetailView):
 
         # Agenda items — Ö/NÖ-gruppiert, NÖ-Teil nur für Berechtigte
         can_view_np = self.session_permissions.sieht_noe_sitzung(meeting)
-        agenda = agenda_service.grouped_agenda(meeting, include_non_public=can_view_np)
+        agenda = agenda_service.grouped_agenda(
+            meeting, include_non_public=can_view_np, kreis=self.session_permissions.kreis
+        )
         context["agenda_public"] = agenda["public"]
         context["agenda_non_public"] = agenda["non_public"]
         # Genehmigte Niederschrift: Tagesordnung und Anwesenheit sind gesperrt – keine Bearbeitungsknöpfe
         protocol = getattr(meeting, "protocol", None)
         context["protocol_locked"] = protocol is not None and protocol.is_locked
-        context["agenda_can_edit"] = self.has_permission("edit_meetings") and not context["protocol_locked"]
+        context["agenda_can_edit"] = self.has_permission("tagesordnung.bearbeiten") and not context["protocol_locked"]
         # Tagesordnungsvorlagen des Landesprofils, z. B. konstituierende Sitzung (Issue #757) – bis zur Ladung
         planning = self.object.meeting_state in ("draft", "scheduled") and not self.object.invitation_sent_at
         context["agenda_templates"] = (
             agenda_template_service.available(self.session_tenant) if context["agenda_can_edit"] and planning else []
         )
-        context["agenda_can_retract"] = self.has_permission("edit_meetings") and context["protocol_locked"]
+        context["agenda_can_retract"] = self.has_permission("tagesordnung.bearbeiten") and context["protocol_locked"]
 
         # Lesezugriff auf Nichtöffentliches protokollieren (Issue #221): nur Objekt, nie Inhalt
         if not meeting.is_public or agenda["non_public"]:
@@ -411,7 +408,7 @@ class MeetingDetailView(SessionViewMixin, DetailView):
 
         # Files — NÖ-Anlagen nur für Berechtigte sichtbar
         # Ohne erkannten Text: Die Liste zeigt Name, Art und Größe
-        files = meeting.files.defer("text_content").order_by("created_at")
+        files = meeting.files.mit_textstand().defer("text_content").order_by("created_at")
         files = files.visible_to(self.session_permissions)
         context["files"] = list(files)
         # Die öffentliche Fassung der Niederschrift ändert nur der Ablauf der Niederschrift (file_service)
@@ -450,13 +447,17 @@ class MeetingCreateView(MeetingFormMixin, SessionViewMixin, CreateView):
     """Create a new meeting."""
 
     model = SessionMeeting
-    template_name = "session/meetings/form.html"
+    template_name = "session/neu/sitzung_formular.html"
     form_class = MeetingForm
     permission_required = "create_meetings"
+    # Das Recht am neuen Objekt prüft der Befehl (Issue #773)
+    im_bereich = LISTE
 
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
-        return ["session/neu/sitzung_formular.html"] if neues_design(self.session_tenant) else [self.template_name]
+    def get_form(self, form_class=None):
+        form = super().get_form(form_class)
+        for feld in ("organization", "joint_organizations"):
+            nur_im_bereich(form, feld, self.session_permissions, "sitzung.anlegen", GREMIUM)
+        return form
 
     def get_initial(self):
         """Aus einem Gremium heraus angelegt (``?organization=``): Gremium und dessen Öffentlichkeit vorbelegen."""
@@ -508,14 +509,24 @@ class MeetingUpdateView(MeetingFormMixin, SessionViewMixin, UpdateView):
     """Update a meeting."""
 
     model = SessionMeeting
-    template_name = "session/meetings/form.html"
+    template_name = "session/neu/sitzung_formular.html"
     form_class = MeetingUpdateForm
     pk_url_kwarg = "meeting_id"
     permission_required = "edit_meetings"
+    im_bereich = AM_OBJEKT
 
-    def get_template_names(self):
-        # Neues Erscheinungsbild je Mandant (Issue #944); die bisherige Seite bleibt unverändert
-        return ["session/neu/sitzung_formular.html"] if neues_design(self.session_tenant) else [self.template_name]
+    def get_form(self, form_class=None):
+        form = super().get_form(form_class)
+        # Mit Geltungsbereich (Issue #773) nur eigene Gremien dazu; die bisherigen bleiben wählbar
+        bisher = {
+            "organization": [form.instance.organization_id],
+            "joint_organizations": list(form.instance.joint_organizations.values_list("pk", flat=True))
+            if self.session_permissions.nur_im_bereich("sitzung.bearbeiten")
+            else [],
+        }
+        for feld, bestand in bisher.items():
+            nur_im_bereich(form, feld, self.session_permissions, "sitzung.bearbeiten", GREMIUM, bestand=bestand)
+        return form
 
     def get_queryset(self):
         qs = super().get_queryset()

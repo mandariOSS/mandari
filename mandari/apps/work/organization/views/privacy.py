@@ -10,12 +10,13 @@ from django.contrib import messages
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import redirect
 from django.urls import reverse
+from django.utils import timezone
 from django.views import View
 from django.views.generic import TemplateView
 
+from apps.accounts import bestaetigung
 from apps.common.mixins import WorkViewMixin
 from apps.work.befehle import ausfuehren, datenschutz
-from apps.work.rahmen import NeueVorlageMixin
 from hub.commands import Ergebnis
 
 from .. import selectors
@@ -43,16 +44,14 @@ def _export_payload(export, organization) -> dict:
     }
 
 
-class ProfileDataPrivacyView(NeueVorlageMixin, WorkViewMixin, TemplateView):
+class ProfileDataPrivacyView(WorkViewMixin, TemplateView):
     """DSGVO data export, activity log, and account deletion."""
 
-    template_name = "work/profile/data_privacy.html"
-    neue_vorlage = "work/profile/neu/daten.html"
+    template_name = "work/profile/neu/daten.html"
     permission_required = "dashboard.view"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["active_nav"] = None
         context["active_tab"] = "data"
         context["recent_sessions"] = selectors.recent_sessions(self.request.user)
         context["is_owner"] = self.organization.owner == self.request.user
@@ -117,7 +116,7 @@ def export_file_response(organization, membership, export_id) -> HttpResponse:
         raise Http404("Exportdatei nicht gefunden.")
 
     content_type = "application/pdf" if export.export_format == "pdf" else "application/json; charset=utf-8"
-    filename = f"mandari-datenexport-{export.created_at.strftime('%Y%m%d')}.{export.export_format}"
+    filename = f"mandari-datenexport-{timezone.localtime(export.created_at).strftime('%Y%m%d')}.{export.export_format}"
     response = HttpResponse(file_path.read_bytes(), content_type=content_type)
     response["Content-Disposition"] = f'attachment; filename="{filename}"'
     response["Cache-Control"] = "private, no-store"
@@ -131,6 +130,8 @@ class DataExportDownloadView(WorkViewMixin, View):
     permission_required = "dashboard.view"
 
     def get(self, request, *args, **kwargs):
+        # Alle eigenen Daten in einer Datei: nicht für jemanden, der nur die offene Sitzung vorfindet (#1885)
+        bestaetigung.verlangen(request)
         return export_file_response(self.organization, self.membership, kwargs["export_id"])
 
 

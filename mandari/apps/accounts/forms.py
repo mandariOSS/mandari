@@ -26,6 +26,9 @@ from django.template.loader import render_to_string
 from apps.common import mail
 from apps.common.email import render_email
 
+from . import nutzungsbedingungen
+from .nutzungsbedingungen import ZustimmungMixin
+
 User = get_user_model()
 
 
@@ -36,6 +39,34 @@ def _candidate_user(email: str, cleaned_data: dict[str, Any]) -> Any:
         first_name=cleaned_data.get("first_name", ""),
         last_name=cleaned_data.get("last_name", ""),
     )
+
+
+def anmeldehindernis(user: Any, weg: str = "mit Passwort") -> ValidationError | None:
+    """
+    Grund, aus dem sich das Konto hier nicht anmelden darf, obwohl die Prüfung selbst stimmt; ``None``: kein Hindernis.
+    Gilt für jeden Weg der Anmeldung (Passwort, Passkey, Anmeldelink); ``weg`` steht im Hinweis.
+    """
+    if not user.is_active:
+        return ValidationError(
+            "Dieses Konto ist deaktiviert. Bitte kontaktiere den Administrator.",
+            code="inactive",
+        )
+
+    # Konto eines Anmeldedienstes (Single Sign-on, Issue #95): keine eigene Anmeldung, solange der Dienst an ist –
+    # sonst wirkte eine Sperre beim Identitätsdienst nicht.
+    from . import anbindungen
+
+    dienst = anbindungen.anmeldedienst(user)
+    if dienst:
+        return ValidationError(f"Dieses Konto meldet sich über „{dienst}“ an, nicht {weg}.", code="anmeldedienst")
+
+    # Demo-Organisation (Issue #1406): Wer nur noch über eine abgelaufene Demo Zugang hätte, meldet sich nicht mehr an.
+    from apps.tenants import demo
+
+    abgelaufen = demo.abgelaufene_demo_fuer(user)
+    if abgelaufen is not None:
+        return ValidationError(demo.hinweis(abgelaufen), code="demo_abgelaufen")
+    return None
 
 
 class LoginForm(forms.Form):
@@ -93,29 +124,10 @@ class LoginForm(forms.Form):
                     code="invalid_login",
                 )
 
-            if not self.user_cache.is_active:
-                raise ValidationError(
-                    "Dieses Konto ist deaktiviert. Bitte kontaktiere den Administrator.",
-                    code="inactive",
-                )
-
-            # Konto eines Anmeldedienstes (Single Sign-on, Issue #95): kein Passwort, solange der Dienst an ist –
-            # sonst wirkte eine Sperre beim Identitätsdienst nicht. Erst nach dem richtigen Passwort, wie oben.
-            from . import anbindungen
-
-            dienst = anbindungen.anmeldedienst(self.user_cache)
-            if dienst:
-                raise ValidationError(
-                    f"Dieses Konto meldet sich über „{dienst}“ an, nicht mit Passwort.", code="anmeldedienst"
-                )
-
-            # Demo-Organisation (Issue #1406): Wer nur noch über eine abgelaufene Demo Zugang hätte, meldet sich
-            # nicht mehr an. Erst nach dem richtigen Passwort, damit der Hinweis nichts über fremde Konten verrät.
-            from apps.tenants import demo
-
-            abgelaufen = demo.abgelaufene_demo_fuer(self.user_cache)
-            if abgelaufen is not None:
-                raise ValidationError(demo.hinweis(abgelaufen), code="demo_abgelaufen")
+            # Erst nach dem richtigen Passwort, damit der Hinweis nichts über fremde Konten verrät
+            hindernis = anmeldehindernis(self.user_cache)
+            if hindernis is not None:
+                raise hindernis
 
         return cleaned_data
 
@@ -239,7 +251,7 @@ class SetPasswordForm(DjangoSetPasswordForm):
         return user
 
 
-class RegistrationForm(forms.Form):
+class RegistrationForm(ZustimmungMixin, forms.Form):
     """Registration form for invited users."""
 
     first_name = forms.CharField(
@@ -290,6 +302,7 @@ class RegistrationForm(forms.Form):
     def __init__(self, *args, email=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.email = email
+        self.zustimmung_verlangen()
 
     def clean_password2(self):
         password1 = self.cleaned_data.get("password1")
@@ -311,10 +324,11 @@ class RegistrationForm(forms.Form):
             password=self.cleaned_data["password1"],
             first_name=self.cleaned_data["first_name"],
             last_name=self.cleaned_data["last_name"],
+            **nutzungsbedingungen.angaben(),
         )
 
 
-class SelfRegistrationForm(forms.Form):
+class SelfRegistrationForm(ZustimmungMixin, forms.Form):
     """Formular für Selbstregistrierung (ohne Einladung)."""
 
     email = forms.EmailField(
@@ -385,6 +399,9 @@ class SelfRegistrationForm(forms.Form):
             self.fields["last_name"].widget.attrs["readonly"] = True
             del self.fields["password1"]
             del self.fields["password2"]
+        else:
+            # Ein vorhandenes Konto fragt NutzungsbedingungenMiddleware
+            self.zustimmung_verlangen()
 
     def clean_email(self):
         email = self.cleaned_data["email"].lower().strip()

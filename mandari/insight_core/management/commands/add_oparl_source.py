@@ -16,6 +16,10 @@ Prozesse, auch jede Weiterleitung. Ist die Quelle schon registriert, gelten ihr 
 robots-Ausnahme; hat eine registrierte Quelle auf dem Host einen größeren ``request_interval``, gilt dieser. Ziele
 von Weiterleitungen rufen wir nur ab, wenn die robots.txt ihres Hosts es erlaubt.
 
+Eine http://-Adresse ruft der Befehl zuerst über HTTPS ab (``mandari_oparl.https_zuerst``). Antwortet der Server dort,
+legt er die Quelle mit der https://-Adresse an; nur wenn nicht, bleibt sie http:// und ist in der Quellenliste
+gekennzeichnet (Issue #1950).
+
 Usage:
     python manage.py add_oparl_source "https://example.com/oparl/v1.1/system"
     python manage.py add_oparl_source "https://example.com/oparl/v1.1/system" --osm-id 12345
@@ -28,6 +32,7 @@ from typing import Any
 
 import httpx
 from django.core.management.base import BaseCommand, CommandError
+from mandari_oparl.https_zuerst import GEDAECHTNIS
 from mandari_oparl.pacing import REQUEST_INTERVAL_KEY, host_intervals, host_of
 
 from insight_core.models import OParlBody, OParlSource
@@ -233,6 +238,25 @@ class Command(BaseCommand):
                     )
         return bodies
 
+    def _verschluesselte_adresse(self, url: str) -> str:
+        """
+        Die https://-Adresse, wenn der Abruf eben über HTTPS ging, sonst ``url``. Eine schon registrierte Quelle
+        behält ihre Adresse: Sie zu ändern ist ein Umzug und geschieht bewusst an der Quelle.
+        """
+        if not url.lower().startswith("http://"):
+            return url
+        if not GEDAECHTNIS.kann_https(httpx.URL(url).host.lower()):
+            self.stdout.write(self.style.WARNING("  Kein HTTPS: Die Quelle wird unverschlüsselt abgerufen"))
+            return url
+        sicher = "https://" + url[len("http://") :]
+        if OParlSource.objects.filter(url=url).exists():
+            self.stdout.write(
+                self.style.WARNING(f"  Die Quelle kann HTTPS. Adresse im Admin bitte ändern auf {sicher}")
+            )
+            return url
+        self.stdout.write(f"  Die Quelle kann HTTPS, Adresse: {sicher}")
+        return sicher
+
     def _abort_on_foreign_bodies(self, url: str, system_data: dict[str, Any], bodies: list[dict]) -> None:
         """
         Eine vorhandene Kommune bleibt an ihrer Quelle (Issue #555).
@@ -284,6 +308,7 @@ class Command(BaseCommand):
                 "Bei gremien.info die URL https://<mandant>.gremien.info/oparl/system verwenden."
             )
 
+        url = self._verschluesselte_adresse(url)
         oparl_version = detect_oparl_version(system_data)
 
         # System-Info anzeigen

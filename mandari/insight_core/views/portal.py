@@ -10,17 +10,19 @@ nur auf geprüfte, relative Pfade und ohne Parameter.
 Die Listen der Sitzungen, Vorgänge, Beschlüsse (Issue #1270), Gremien und Personen haben je Kommune eine eigene Adresse
 (``/insight/k/<slug>/vorgaenge/``, Issue #939, ``portal_list``): Sie antworten ohne Sitzung direkt mit der Liste
 statt mit einer Weiterleitung, damit Suchmaschinen über ihre Seiten die Detailseiten finden. Sie schreiben nichts
-in die Sitzung (``portal.betrachten``).
+in die Sitzung (``portal.betrachten``). Dasselbe gilt für die Suche (``/insight/k/<slug>/suche/?q=…``, Issue #2022):
+Ihr Link trägt Kommune und Suchbegriff und lässt sich weitergeben.
 """
 
 from __future__ import annotations
 
 from typing import cast
 
-from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect
-from django.utils.http import url_has_allowed_host_and_scheme
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponsePermanentRedirect, HttpResponseRedirect
+from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme, urlencode
 
-from .. import portal, publication
+from .. import kommunenportal, portal, portaldomains, publication
 from ..models import OParlBody
 from .decisions import DecisionListView
 from .home import PortalHomeView
@@ -28,14 +30,17 @@ from .meetings import MeetingListView
 from .organizations import OrganizationListView
 from .papers import PaperListView
 from .persons import PersonListView
+from .search import SearchView, search_results
 
-#: Listen mit eigener Adresse je Kommune (``navigation.KOMMUNEN_LISTEN``): URL-Name der Liste → ihr View
+#: Seiten mit eigener Adresse je Kommune (``navigation.KOMMUNEN_SEITEN``): URL-Name der Seite → ihr View
 LISTEN_VIEWS = {
     "meeting_list": MeetingListView.as_view(),
     "paper_list": PaperListView.as_view(),
     "decision_list": DecisionListView.as_view(),
     "organization_list": OrganizationListView.as_view(),
     "person_list": PersonListView.as_view(),
+    "search": SearchView.as_view(),
+    "search_results": search_results,
 }
 
 
@@ -69,6 +74,31 @@ def _stand_der_kommune(request: HttpRequest, body: OParlBody) -> HttpResponse | 
     return publication.state_response(request, state)
 
 
+def _kommune_ohne_sitzung(request: HttpRequest, slug: str) -> OParlBody | HttpResponse:
+    """
+    Kommune der Adresse als Kontext nur dieser Anfrage (``portal.betrachten``) oder die Antwort an ihrer Stelle: nicht
+    gelistete wie die Stadtseite (404, 410), abgeschaltete 503.
+    """
+    body = _kommune_des_einstiegs(request, slug)
+    if isinstance(body, HttpResponse):
+        return body
+    portal.betrachten(request, body, slug)
+    return _stand_der_kommune(request, body) or body
+
+
+def _kurze_adresse(request: HttpRequest, seite: str) -> HttpResponse | None:
+    """
+    Auf der eigenen Domain einer Kommune gilt die Adresse ohne ``/k/<slug>/`` (Epic #2040): dorthin umleiten.
+
+    Das Ziel entsteht aus dem Namen der Seite, nicht aus dem Pfad der Anfrage; aus ihr kommt nur die Abfrage nach „?“.
+    """
+    if portaldomains.eigene() is None or request.method not in ("GET", "HEAD"):
+        return None
+    ziel = portaldomains.basis() + reverse(f"insight_core:insight:{seite}")
+    abfrage = request.META.get("QUERY_STRING", "")
+    return HttpResponsePermanentRedirect(ziel + "?" + abfrage if abfrage else ziel)
+
+
 def portal_list(request: HttpRequest, slug: str, liste: str) -> HttpResponse:
     """
     Liste einer Kommune unter eigener Adresse (``/insight/k/<slug>/vorgaenge/``, Issue #939).
@@ -77,13 +107,11 @@ def portal_list(request: HttpRequest, slug: str, liste: str) -> HttpResponse:
     diese Anfrage (``portal.betrachten``). Nicht gelistete Kommunen antworten wie die Stadtseite (404, 410),
     abgeschaltete mit 503.
     """
-    body = _kommune_des_einstiegs(request, slug)
+    body = _kommune_ohne_sitzung(request, slug)
     if isinstance(body, HttpResponse):
         return body
-    portal.betrachten(request, body, slug)
-    antwort = _stand_der_kommune(request, body)
-    if antwort is not None:
-        return antwort
+    if (kurz := _kurze_adresse(request, liste)) is not None:
+        return kurz
     return cast(HttpResponse, LISTEN_VIEWS[liste](request))
 
 
@@ -93,6 +121,8 @@ def portal_entry(request: HttpRequest, slug: str, rest: str = "") -> HttpRespons
         return body
     if not getattr(request, "insight_portal_host_slug", None):
         portal.enter(request, body, slug)
+    if not rest and (kurz := _kurze_adresse(request, "portal_home")) is not None:
+        return kurz
     if rest:
         ziel = portal.deep_link_target(rest)
         # Zweite Schutzschicht: nur relative Ziele auf dem eigenen Host (CodeQL py/url-redirection)
@@ -100,9 +130,35 @@ def portal_entry(request: HttpRequest, slug: str, rest: str = "") -> HttpRespons
             ziel, allowed_hosts={request.get_host()}, require_https=request.is_secure()
         ):
             raise Http404("Keine Portalseite unter dieser Adresse")
-        return HttpResponseRedirect(ziel)
+        # Frage aus der Suche an den KI-Assistenten (``views.chat``); andere Angaben gehen nicht mit
+        frage = request.GET.get("frage", "")
+        return HttpResponseRedirect(f"{ziel}?{urlencode({'frage': frage})}" if frage else ziel)
     # Die Startseite läuft hier ohne eigene URL-Auflösung an der Middleware vorbei
     antwort = _stand_der_kommune(request, body)
     if antwort is not None:
         return antwort
     return PortalHomeView.as_view()(request)
+
+
+def portal_preview(request: HttpRequest, slug: str, zeichen: str) -> HttpResponse:
+    """
+    Vorschau-Link eines noch nicht freigeschalteten Kommunenportals (Epic #2040): merkt sich die Vorschau in der Sitzung
+    und zeigt die Startseite. Ein abgelaufener oder fremder Link antwortet mit 404.
+    """
+    body = _kommune_des_einstiegs(request, slug)
+    if isinstance(body, HttpResponse):
+        return body
+    if not kommunenportal.vorschau_gueltig(zeichen, body) or kommunenportal.laden(body) is None:
+        raise Http404("Dieser Vorschau-Link ist abgelaufen oder ungültig")
+    kommunenportal.vorschau_beginnen(request, body)
+    kontext = portal.enter(request, body, slug)
+    return HttpResponseRedirect(kontext.home_url)
+
+
+def portal_preview_end(request: HttpRequest) -> HttpResponse:
+    """Vorschau beenden: zurück zur Startseite der Kommune im gewohnten Erscheinungsbild."""
+    kommunenportal.vorschau_beenden(request)
+    kontext = portal.get_portal(request)
+    return HttpResponseRedirect(
+        kontext.home_url if kontext is not None else reverse("insight_core:insight:portal_home")
+    )

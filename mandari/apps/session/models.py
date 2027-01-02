@@ -25,11 +25,18 @@ from typing import Any
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.validators import RegexValidator, URLValidator, validate_email, validate_ipv46_address
+from django.core.validators import (
+    MaxValueValidator,
+    RegexValidator,
+    URLValidator,
+    validate_email,
+    validate_ipv46_address,
+)
 from django.db import models
 from django.utils import timezone
 from django.utils.text import slugify
 
+from apps.accounts import leerlauf
 from apps.common.dateiverschluesselung import VerschluesseltesDateifeld, Zufallsname
 from apps.common.encryption import (
     EncryptedTextField,
@@ -50,6 +57,7 @@ from apps.common.feldverschluesselung import (
 from apps.common.formatting import human_size
 from apps.common.tokens import HashedTokenMixin, unusable_token_hash
 from apps.session.dateiverweis import InhaltsverweisFeld
+from hub.export.modell import Exportauftrag
 
 from .visibility import AgendaItemQuerySet, FileQuerySet, MeetingQuerySet, PaperQuerySet
 
@@ -497,6 +505,31 @@ class SessionTenant(models.Model):
         help_text="z. B. „Drucksache“ oder „Vorlagen-Nr.“",
         einzeilig=True,
     )
+    # Rückmeldung zur Bearbeitung eines Antrags (Issue #1769): Wie viel die Einreichenden vom Geschäftsgang sehen,
+    # bestimmt die Kommune. Die Antwort selbst bekommen sie immer. DB-Default für den Rückfall per Image.
+    PROCESSING_FULL = "full"
+    PROCESSING_PROGRESS = "progress"
+    PROCESSING_STATUS = "status"
+    PROCESSING_CHOICES = [
+        (PROCESSING_FULL, "Beteiligte Ämter, Zwischenstand und Termine"),
+        (PROCESSING_PROGRESS, "Zwischenstand und Termine, ohne Ämter"),
+        (PROCESSING_STATUS, "Nur den Status"),
+    ]
+    processing_feedback = models.CharField(
+        max_length=20,
+        choices=PROCESSING_CHOICES,
+        default=PROCESSING_FULL,
+        db_default=PROCESSING_FULL,
+        verbose_name="Rückmeldung zur Bearbeitung von Anträgen",
+        help_text="Was Einreichende vor der Antwort sehen; Personen und interne Stellungnahmen nie",
+    )
+    # Kennzahlen zu Anträgen und Anfragen im Bürgerportal (Issue #1769), ab Werk aus
+    processing_statistics_publish = models.BooleanField(
+        default=False,
+        db_default=False,
+        verbose_name="Zahlen zu Anträgen im Bürgerportal veröffentlichen",
+        help_text="Eingänge, offene Vorgänge und Bearbeitungsdauer in Insight, ohne nichtöffentliche Vorgänge",
+    )
     # Rechte mit Geltungsbereich (Issue #772): Erst mit dem Schalter wirken befristete Zuweisungen und Zuweisungen
     # für Körperschaften, Gremien oder Ämter. Ohne Schalter gilt genau das bisherige Rollenmodell.
     # DB-Default für den Rückfall per Image.
@@ -505,6 +538,14 @@ class SessionTenant(models.Model):
         db_default=False,
         verbose_name="Rechte mit Geltungsbereich",
         help_text="Befristete Rollenzuweisungen und Zuweisungen für Körperschaften, Gremien oder Ämter wirken lassen",
+    )
+    # Rechte aus dem Mandat (Issue #761) auch über Anwendungen in der nichtöffentlichen Ausgabe (#565): aus, bis die
+    # Verwaltung es erlaubt. Gilt für Mandatskonten ohne Zugang zum Sitzungsdienst.
+    mandate_api_access = models.BooleanField(
+        default=False,
+        db_default=False,
+        verbose_name="Mandatstragende dürfen Anwendungen nutzen",
+        help_text="Mandatskonten rufen ihre Unterlagen auch über freigegebene Anwendungen ab",
     )
 
     # Ereignisse an die Datendrehscheibe (Issue #533, apps.session.hub_events): leer = wie die Installation
@@ -531,10 +572,16 @@ class SessionTenant(models.Model):
         verbose_name="2FA für alle Nutzer erforderlich",
         help_text="Alle Session-Nutzer dieses Mandanten müssen einen zweiten Faktor einrichten",
     )
+    admin_idle_minutes = models.PositiveIntegerField(
+        default=leerlauf.STANDARD_SESSION,
+        db_default=leerlauf.STANDARD_SESSION,
+        choices=leerlauf.AUSWAHL,
+        verbose_name="Verwaltung abmelden nach",
+        help_text="So lange ohne Eingabe bleiben Nutzer mit Verwaltungsrechten angemeldet (Issue #1885)",
+    )
 
-    # Neues Erscheinungsbild des Sitzungsdienstes (Issue #944): Rahmen wie Work und Insight, Leiste unten am Handy.
-    # Standard aus, der bisherige Rahmen bleibt bis zur Freigabe; je Mandant einschaltbar. DB-Default für den
-    # Rückfall per Image.
+    # Ohne Wirkung seit 0.16 (#1773): Es gibt nur noch eine Oberfläche. Die Spalte bleibt bis 0.17 stehen, damit ein
+    # Rückweg auf 0.15 per Image den früheren Stand zeigt.
     session_new_design = models.BooleanField(
         default=False,
         db_default=False,
@@ -597,6 +644,9 @@ class SessionTenant(models.Model):
         "rsvp_days_before": 5,
         "resolution_enabled": True,
         "resolution_days_before": 7,
+        # Antwortfristen von Anträgen und Stellungnahmen der Ämter (Issue #1769)
+        "application_enabled": True,
+        "application_days_before": 5,
     }
     # Erinnerungen zu Ladungen (Issue #619): Anlass, Empfängerkreis und mehrere Zeitpunkte, gemeinsam
     # für den Knopf in der Übersicht und den täglichen Lauf. Gespeichert in reminder_settings,
@@ -795,6 +845,18 @@ class SessionTenant(models.Model):
 # =============================================================================
 
 
+#: Was Personen, die einem Gremium nicht angehören, kraft Mandats davon sehen (Issue #761, ``rechte.mandat``)
+MANDATE_DOCUMENTS = "documents"
+MANDATE_AGENDA = "agenda"
+MANDATE_NONE = "none"
+MANDATE_ACCESS_CHOICES = [
+    ("", "Vorgabe"),
+    (MANDATE_DOCUMENTS, "Tagesordnung und Unterlagen"),
+    (MANDATE_AGENDA, "Nur Ladung und Tagesordnung"),
+    (MANDATE_NONE, "Nichts Nichtöffentliches"),
+]
+
+
 class SessionBody(Mandantenbezug, models.Model):
     """
     Körperschaft im Mandanten: die rechtliche Einheit, deren Gremien tagen (Issue #756).
@@ -878,6 +940,47 @@ class SessionBody(Mandantenbezug, models.Model):
         blank=True,
         default=dict,
         verbose_name="Ortsrecht (Hauptsatzung und Geschäftsordnung)",
+    )
+    # Rechte aus dem Mandat (Issue #761): Regeln je Körperschaft, ausgewertet nur in ``rechte.mandat``. Leer heißt
+    # „Vorgabe“; sie hängt vom Land des Mandanten ab. DB-seitige Defaults für ein älteres Image.
+    mandate_committees = models.CharField(
+        max_length=10,
+        choices=MANDATE_ACCESS_CHOICES,
+        blank=True,
+        default="",
+        db_default="",
+        verbose_name="Mitglieder der Vertretung: Ausschüsse und Hauptausschuss",
+    )
+    mandate_special_committees = models.CharField(
+        max_length=10,
+        choices=MANDATE_ACCESS_CHOICES,
+        blank=True,
+        default="",
+        db_default="",
+        verbose_name="Mitglieder der Vertretung: Ausschüsse nach besonderen Rechtsvorschriften",
+    )
+    mandate_local_councils = models.CharField(
+        max_length=10,
+        choices=MANDATE_ACCESS_CHOICES,
+        blank=True,
+        default="",
+        db_default="",
+        verbose_name="Mitglieder der Vertretung: Ortsräte und Stadtbezirksräte",
+    )
+    mandate_advisory_non_public = models.BooleanField(
+        null=True, blank=True, verbose_name="Beratende Mitglieder und Grundmandat sehen Nichtöffentliches"
+    )
+    mandate_faction_chair = models.BooleanField(
+        null=True, blank=True, verbose_name="Fraktionsvorsitz sieht Gremien, in denen die Fraktion vertreten ist"
+    )
+    mandate_grace_days = models.PositiveSmallIntegerField(
+        null=True, blank=True, validators=[MaxValueValidator(365)], verbose_name="Nachlauf nach Mandatsende (Tage)"
+    )
+    mandate_substitute_days = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        validators=[MaxValueValidator(365)],
+        verbose_name="Vertretungsfall: Tage nach der Sitzung",
     )
     is_active = models.BooleanField(default=True, verbose_name="Aktiv")
     created_at = models.DateTimeField(auto_now_add=True)
@@ -1019,6 +1122,13 @@ class SessionRole(Mandantenbezug, models.Model):
         verbose_name="Systemrolle",
         help_text="Kann nicht gelöscht werden",
     )
+    # Rechte des Katalogs (Issue #775, apps/session/rechte/katalog.py): sortierte Liste der Kennungen; leer (NULL), solange
+    # die Rolle nie über die Matrix gespeichert wurde – dann folgen ihre Rechte ganz den Häkchen oben. Bei einem
+    # Widerspruch gilt das Häkchen (``katalog.abgeglichen``); setzen nur über ``katalog.rechte_setzen``.
+    rechte = models.JSONField(null=True, blank=True, default=None, editable=False, verbose_name="Rechte")
+    # Rolle mit früheren Zuweisungen: deaktiviert statt gelöscht, damit deren Nachweis bleibt (ADR „Rechte mit
+    # Geltungsbereich“). Sie gewährt nichts und steht nirgends zur Auswahl.
+    is_active = models.BooleanField(default=True, db_default=True, editable=False, verbose_name="Aktiv")
     priority = models.PositiveIntegerField(default=50, verbose_name="Priorität")
     color = models.CharField(max_length=7, default="#6b7280", verbose_name="Farbe")
 
@@ -1035,15 +1145,11 @@ class SessionRole(Mandantenbezug, models.Model):
     def __str__(self):
         return f"{self.name} ({self.tenant.name})"
 
-    #: Kontrollrechte (Issue #221): Protokoll einsehen und exportieren. Sie sind bewusst NICHT in der
-    #: Administrator-Vollmacht enthalten, sondern werden je Rolle vergeben (Revision, Datenschutz).
-    AUDIT_PERMISSIONS = frozenset({"view_audit_log", "export_audit_log"})
-
     def has_permission(self, permission: str) -> bool:
-        """Check if role has a specific permission."""
-        if self.is_admin and permission not in self.AUDIT_PERMISSIONS:
-            return True
-        return getattr(self, f"can_{permission}", False)
+        """Gewährt die Rolle das Recht (Kennung des Katalogs oder bisheriger Rechtename)?"""
+        from .rechte import katalog
+
+        return katalog.LEITRECHTE.get(permission, permission) in katalog.rechte_der_rolle(self)
 
     @classmethod
     def create_default_roles(cls, tenant: SessionTenant) -> dict:
@@ -1328,7 +1434,9 @@ class SessionUser(models.Model):
 
     def is_admin(self) -> bool:
         """Check if user is an administrator."""
-        return self.roles.filter(is_admin=True).exists()
+        from .rechte.rollen import ist_administration
+
+        return ist_administration(self, frisch=True)
 
 
 class SessionInvitation(Mandantenbezug, HashedTokenMixin, models.Model):
@@ -1619,6 +1727,8 @@ class SessionRoleAssignment(Mandantenbezug, models.Model):
         verbose_name="Quelle",
     )
     note = VerschluesseltesTextfeld(max_length=500, blank=True, verbose_name="Vermerk", einzeilig=True)
+    #: Nur bei einem Amt: zeichnet für das Amt mit und gibt Stellungnahmen ab (``rechte.aemter``)
+    responsible = models.BooleanField(default=False, db_default=False, verbose_name="Zuständig für das Amt")
 
     created_by = models.ForeignKey(
         SessionUser,
@@ -1667,6 +1777,10 @@ class SessionRoleAssignment(Mandantenbezug, models.Model):
                 condition=models.Q(scope_type="mandant", scope_id__isnull=True)
                 | (~models.Q(scope_type="mandant") & models.Q(scope_id__isnull=False)),
                 name="session_rz_bereich",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(responsible=False) | models.Q(scope_type="amt"),
+                name="session_rz_zustaendig",
             ),
         ]
 
@@ -1973,6 +2087,17 @@ class SessionOrganization(Mandantenbezug, models.Model):
         help_text="Datum, Uhrzeit und Gremium erscheinen in der OParl-Schnittstelle und im Bürgerportal, ohne "
         "Tagesordnung, Ort und Unterlagen",
     )
+    # Rechte aus dem Mandat (Issue #761): Abweichung für dieses Gremium von der Regel der Körperschaft. Sie gilt für
+    # alle, die dem Gremium nicht angehören (Mitglieder der Vertretung, Fraktionsvorsitz), nie für seine Mitglieder.
+    mandate_access = models.CharField(
+        max_length=10,
+        choices=MANDATE_ACCESS_CHOICES,
+        blank=True,
+        default="",
+        db_default="",
+        verbose_name="Einsicht für Mandatstragende anderer Gremien",
+        help_text="Was Mitglieder der Vertretung und der Fraktionsvorsitz sehen, wenn sie dem Gremium nicht angehören",
+    )
 
     # Settings
     default_meeting_location = VerschluesseltesTextfeld(
@@ -2169,6 +2294,19 @@ class SessionPerson(EncryptionMixin, models.Model):
         help_text="Nur bei Minderjährigen: Tag des 18. Geburtstags (Ämter, die das Landesrecht erst ab 18 zulässt)",
     )
 
+    # Mandatskonto (Issue #1899): das Konto dieser Person. Es entsteht nur, indem die Person die Einladung des
+    # Sitzungsdienstes annimmt (services/mandatskonten.py), nie über eine gleiche E-Mail-Adresse. Ein Konto kann in
+    # mehreren Mandanten mit je einer Person verknüpft sein (mehrere Mandate).
+    account = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="session_persons",
+        verbose_name="Verknüpftes Konto",
+    )
+    account_linked_at = models.DateTimeField(null=True, blank=True, verbose_name="Konto verknüpft am")
+
     # Status
     is_active = models.BooleanField(default=True, verbose_name="Aktiv")
     start_date = models.DateField(blank=True, null=True, verbose_name="Mandatsbeginn")
@@ -2195,6 +2333,14 @@ class SessionPerson(EncryptionMixin, models.Model):
         verbose_name_plural = "Personen"
         # Namen sind verschlüsselt (#1695): Listen sortieren nach dem Laden (sortiert())
         ordering = ["created_at"]
+        constraints = [
+            # Ein Konto ist je Mandant höchstens eine Person (Issue #1899)
+            models.UniqueConstraint(
+                fields=["tenant", "account"],
+                condition=models.Q(account__isnull=False),
+                name="session_person_konto_je_mandant",
+            )
+        ]
 
     def __str__(self) -> str:
         if self.title:
@@ -2270,10 +2416,78 @@ for _alt, _neu in PERSON_UMZUG.items():
     setattr(SessionPerson, f"set_{_basis}_encrypted", _person_schreiben(_alt, _neu))
 
 
+class SessionMandateInvitation(Mandantenbezug, models.Model):
+    """
+    Einladung einer Person des Sitzungsdienstes zu ihrem Mandatskonto (Issue #1899, ``services/mandatskonten.py``).
+
+    Anders als ``SessionInvitation`` gibt sie keinen Zugang zum Sitzungsdienst und keine Rolle: Die Annahme verknüpft
+    das Konto mit genau dieser Person (``SessionPerson.account``). Je Person ist höchstens eine Einladung offen;
+    erneutes Senden erneuert Link, Adresse und Gültigkeit. Der Link ist signiert und trägt den Zeitpunkt des Versands;
+    gespeichert wird von ihm nichts.
+    """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "tenant"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    tenant = models.ForeignKey(
+        SessionTenant,
+        on_delete=models.CASCADE,
+        related_name="mandate_invitations",
+        verbose_name="Mandant",
+    )
+    person = models.ForeignKey(
+        SessionPerson,
+        on_delete=models.CASCADE,
+        related_name="mandate_invitations",
+        verbose_name="Person",
+    )
+    # Adresse, an die der Link ging. Ändert die Verwaltung danach die Adresse der Person, gilt der Link nicht mehr
+    email = VerschluesseltesTextfeld(max_length=254, verbose_name="E-Mail", einzeilig=True, validators=[validate_email])
+    invited_by = models.ForeignKey(
+        SessionUser,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="sent_mandate_invitations",
+        verbose_name="Eingeladen von",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    sent_at = models.DateTimeField(verbose_name="Zuletzt gesendet am")
+    expires_at = models.DateTimeField(verbose_name="Gültig bis")
+    accepted_at = models.DateTimeField(blank=True, null=True, verbose_name="Angenommen am")
+    accepted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="accepted_mandate_invitations",
+        verbose_name="Angenommen von",
+    )
+
+    class Meta:
+        db_table = "session_mandate_invitations"
+        verbose_name = "Einladung zum Mandatskonto"
+        verbose_name_plural = "Einladungen zum Mandatskonto"
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["person"],
+                condition=models.Q(accepted_at__isnull=True),
+                name="session_mandatseinladung_je_person",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"Einladung zum Mandatskonto für {self.person}"
+
+
 class SessionOrganizationMembership(models.Model):
     """
     Membership of a person in an organization.
     """
+
+    #: Weg zum Mandanten (apps/common/mandanten.py)
+    mandanten_pfad = "organization__tenant"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
 
@@ -2301,22 +2515,23 @@ class SessionOrganizationMembership(models.Model):
     ROLE_MUNICIPAL_DIRECTOR = "municipal_director"
     #: Funktionen ohne Stimmrecht nach dem Gesetz – das Häkchen „stimmberechtigt“ gilt für sie nicht
     ROLES_WITHOUT_VOTE = frozenset({ROLE_BASIC_MANDATE, ROLE_CO_OPTED})
+    ROLE_CHOICES = [
+        ("member", "Mitglied"),
+        ("chair", "Vorsitzende/r"),
+        ("deputy_chair", "Stellv. Vorsitzende/r"),
+        ("expert_citizen", "Sachkundige/r Bürger/in"),
+        ("advisor", "Beratendes Mitglied"),
+        (ROLE_HVB, "Hauptverwaltungsbeamtin/-beamter (kraft Amtes)"),
+        (ROLE_HVB_DEPUTY, "Ehrenamtliche Stellvertretung des HVB"),
+        (ROLE_BASIC_MANDATE, "Grundmandat (beratend)"),
+        (ROLE_CO_OPTED, "Hinzugewählt (ohne Stimmrecht)"),
+        (ROLE_LOCAL_MAYOR, "Ortsvorsteher/in"),
+        (ROLE_MUNICIPAL_DIRECTOR, "Gemeindedirektor/in"),
+        ("guest", "Gast"),
+    ]
     role = models.CharField(
         max_length=100,
-        choices=[
-            ("member", "Mitglied"),
-            ("chair", "Vorsitzende/r"),
-            ("deputy_chair", "Stellv. Vorsitzende/r"),
-            ("expert_citizen", "Sachkundige/r Bürger/in"),
-            ("advisor", "Beratendes Mitglied"),
-            (ROLE_HVB, "Hauptverwaltungsbeamtin/-beamter (kraft Amtes)"),
-            (ROLE_HVB_DEPUTY, "Ehrenamtliche Stellvertretung des HVB"),
-            (ROLE_BASIC_MANDATE, "Grundmandat (beratend)"),
-            (ROLE_CO_OPTED, "Hinzugewählt (ohne Stimmrecht)"),
-            (ROLE_LOCAL_MAYOR, "Ortsvorsteher/in"),
-            (ROLE_MUNICIPAL_DIRECTOR, "Gemeindedirektor/in"),
-            ("guest", "Gast"),
-        ],
+        choices=ROLE_CHOICES,
         default="member",
         verbose_name="Funktion",
     )
@@ -2972,6 +3187,10 @@ class SessionAgendaItem(EncryptionMixin, models.Model):
     # Sichtbarkeit nichtöffentlicher TOPs: SessionAgendaItem.objects.visible_to(permissions)
     objects = AgendaItemQuerySet.as_manager()
 
+    #: Platzhalter für einen vertraulichen TOP, den die lesende Person nicht sehen darf
+    #: (``agenda_service.platzhalter``): nur Nummer und Reihenfolge, nie gespeichert
+    verdeckt: bool = False
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
 
     meeting = models.ForeignKey(
@@ -3008,6 +3227,8 @@ class SessionAgendaItem(EncryptionMixin, models.Model):
 
     # Visibility
     is_public = models.BooleanField(default=True, verbose_name="Öffentlich")
+    # Stufe „vertraulich“ (Issue #774): nie öffentlich, sichtbar nur für den benannten Kreis (SessionConfidentialAccess)
+    is_confidential = models.BooleanField(default=False, db_default=False, verbose_name="Vertraulich")
 
     # Art des TOP (Issue #757): Die Einwohnerfragestunde gehört in den öffentlichen Teil; Zeitrahmen aus der
     # Geschäftsordnung, Fragen nach Landesrecht (z. B. § 62 NKomVG, ab 01.11.2026 nur von Anwesenden).
@@ -3199,14 +3420,35 @@ class SessionAgendaItem(EncryptionMixin, models.Model):
         verbose_name = "Tagesordnungspunkt"
         verbose_name_plural = "Tagesordnungspunkte"
         ordering = ["order", "number"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(is_confidential=False) | models.Q(is_public=False),
+                name="session_agendaitem_confidential_np",
+            )
+        ]
+        indexes = [
+            # Vertrauliche TOPs einer Sitzung (Issue #774): wenige Zeilen, in vielen Sichtregeln gefragt
+            models.Index(
+                fields=["meeting"], condition=models.Q(is_confidential=True), name="session_item_confidential_idx"
+            )
+        ]
 
     def __str__(self):
         return f"TOP {self.number}: {self.name}"
 
     def save(self, *args: Any, **kwargs: Any) -> None:
-        """Nach der Genehmigung der Niederschrift sind Ergebnis, Stimmen und Texte gesperrt (Issue #318)."""
+        """
+        Nach der Genehmigung der Niederschrift sind Ergebnis, Stimmen und Texte gesperrt (Issue #318). Ein neuer TOP
+        mit vertraulicher Vorlage oder vertraulichem Oberpunkt ist selbst vertraulich (Issue #774).
+        """
         from apps.session.services import protocol_lock
 
+        if self.verdeckt:
+            raise ValueError("Platzhalter für einen vertraulichen TOP lassen sich nicht speichern.")
+        if self._state.adding and (self.paper_id or self.parent_id):
+            from apps.session.services import vertraulichkeit
+
+            vertraulichkeit.ableiten(self)
         protocol_lock.guard_agenda_item(self, kwargs.get("update_fields"))
         super().save(*args, **kwargs)
 
@@ -3491,6 +3733,62 @@ class SessionHouseTemplate(Mandantenbezug, models.Model):
         return str(self.name)
 
 
+class SessionDocumentTemplate(Mandantenbezug, models.Model):
+    """
+    Word-Hausvorlage für Einladung, Niederschrift oder Beschlussauszug (Issue #1902), je Körperschaft und Art höchstens
+    eine. Ohne sie gilt das Layout von mandari (``services/dokumentvorlagen.py``).
+    """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "tenant"
+
+    KIND_CHOICES = [
+        ("invitation", "Einladung"),
+        ("protocol", "Niederschrift"),
+        ("resolution_extract", "Beschlussauszug"),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    tenant = models.ForeignKey(
+        SessionTenant,
+        on_delete=models.CASCADE,
+        related_name="document_templates",
+        verbose_name="Mandant",
+    )
+    body = models.ForeignKey(
+        SessionBody,
+        on_delete=models.CASCADE,
+        related_name="document_templates",
+        verbose_name="Körperschaft",
+    )
+    kind = models.CharField(max_length=30, choices=KIND_CHOICES, verbose_name="Dokument")
+    name = VerschluesseltesTextfeld(max_length=255, verbose_name="Dateiname", einzeilig=True)
+    file = VerschluesseltesDateifeld(upload_to=Zufallsname("session/files/hausvorlagen/%Y/%m/"), verbose_name="Datei")
+    file_schluessel = models.BinaryField(null=True, blank=True, editable=False, verbose_name="Datenschlüssel (Datei)")
+    uploaded_by = models.ForeignKey(
+        SessionUser,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        verbose_name="Hochgeladen von",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "session_document_templates"
+        verbose_name = "Word-Hausvorlage"
+        verbose_name_plural = "Word-Hausvorlagen"
+        ordering = ["kind", "created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["body", "kind"], name="uniq_session_document_template"),
+        ]
+
+    def __str__(self) -> str:
+        return str(self.get_kind_display())
+
+
 class SessionPaperKind(Mandantenbezug, models.Model):
     """
     Vorlagenart eines Mandanten (Issue #150): Kürzel, Bezeichnung, Nummernkreis, Hausvorlage, Gliederung,
@@ -3658,6 +3956,8 @@ class SessionPaper(EncryptionMixin, models.Model):
         verbose_name="Öffentlich",
         help_text="Wird über OParl-API veröffentlicht",
     )
+    # Stufe „vertraulich“ (Issue #774): nie öffentlich, sichtbar nur für den benannten Kreis (SessionConfidentialAccess)
+    is_confidential = models.BooleanField(default=False, db_default=False, verbose_name="Vertraulich")
 
     # Workflow
     status = models.CharField(
@@ -3707,6 +4007,16 @@ class SessionPaper(EncryptionMixin, models.Model):
     )
 
     # Ämterstruktur und Mitzeichnung (Issue #81)
+    # Angelegenheit einer Ortschaft (Issue #761, z. B. § 94 NKomVG): Ortsrat und Ortsvorsteher sehen die Unterlage
+    # kraft Mandats, auch wenn sie nicht auf ihrer eigenen Tagesordnung steht
+    local_councils = models.ManyToManyField(
+        SessionOrganization,
+        blank=True,
+        related_name="local_papers",
+        limit_choices_to={"organization_type": SessionOrganization.TYPE_LOCAL_COUNCIL},
+        verbose_name="Betrifft Ortschaft",
+        help_text="Ortsrat bzw. Ortsvorsteherin oder Ortsvorsteher sehen die Unterlage, sobald sie beraten wird",
+    )
     lead_department = models.ForeignKey(
         SessionOrganization,
         on_delete=models.SET_NULL,
@@ -3801,6 +4111,10 @@ class SessionPaper(EncryptionMixin, models.Model):
                 condition=models.Q(sub_number__isnull=False),
                 name="uniq_session_paper_sub_number",
             ),
+            models.CheckConstraint(
+                condition=models.Q(is_confidential=False) | models.Q(is_public=False),
+                name="session_paper_confidential_np",
+            ),
         ]
 
     def __str__(self):
@@ -3858,6 +4172,104 @@ class SessionPaper(EncryptionMixin, models.Model):
         return self.tenant
 
 
+# =============================================================================
+# ANTRÄGE UND ANFRAGEN (Geschäftsgang: Issue #1769)
+# =============================================================================
+
+#: Arten eines Antrags (Schlüssel, Bezeichnung); auch die Antwortfristen speichern nur diese Schlüssel
+ANTRAGSARTEN: list[tuple[str, str]] = [
+    ("motion", "Antrag"),
+    ("inquiry", "Anfrage"),
+    ("resolution", "Resolution"),
+    ("urgent", "Dringlichkeitsantrag"),
+    ("amendment", "Änderungsantrag"),
+    ("other", "Sonstiges"),
+]
+
+#: Wartegründe eines Zwischenstands: feste Liste, damit sich auswerten lässt, woran es liegt
+WARTEGRUENDE: list[tuple[str, str]] = [
+    ("department", "Beteiligung eines weiteren Amts"),
+    ("external", "Antwort einer externen Stelle"),
+    ("site_visit", "Prüfung vor Ort"),
+    ("budget", "Haushalt und Finanzierung"),
+    ("legal", "Rechtsprüfung"),
+    ("coordination", "Abstimmung im Dezernat"),
+    ("other", "Sonstiges"),
+]
+
+
+class SessionResponsePeriod(Mandantenbezug, models.Model):
+    """
+    Antwortfrist für Anträge und Anfragen (Issue #1769) je Art und Typ des einreichenden Gremiums.
+
+    Fristen stehen in der Geschäftsordnung oder Hauptsatzung der Kommune (``source``) und sind deshalb eine Einstellung
+    des Mandanten. Leere Angaben gelten für alle; es gilt die genaueste Regel
+    (``services/geschaeftsgang_service.passende_regel``).
+    """
+
+    UNIT_DAYS = "days"
+    UNIT_WEEKS = "weeks"
+    UNIT_MONTHS = "months"
+    UNIT_CHOICES = [(UNIT_DAYS, "Tage"), (UNIT_WEEKS, "Wochen"), (UNIT_MONTHS, "Monate")]
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "tenant"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    tenant = models.ForeignKey(
+        SessionTenant,
+        on_delete=models.CASCADE,
+        related_name="response_periods",
+        verbose_name="Mandant",
+    )
+    application_type = models.CharField(
+        max_length=100, choices=ANTRAGSARTEN, blank=True, default="", verbose_name="Art des Antrags"
+    )
+    organization_type = models.CharField(
+        max_length=100,
+        choices=[
+            (wert, text)
+            for wert, text in SessionOrganization._meta.get_field("organization_type").choices
+            if wert != "department"
+        ],
+        blank=True,
+        default="",
+        verbose_name="Einreichendes Gremium",
+    )
+    amount = models.PositiveSmallIntegerField(verbose_name="Frist")
+    unit = models.CharField(max_length=10, choices=UNIT_CHOICES, default=UNIT_WEEKS, verbose_name="Einheit")
+    source = VerschluesseltesTextfeld(max_length=200, blank=True, verbose_name="Rechtsgrundlage", einzeilig=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "session_response_periods"
+        verbose_name = "Antwortfrist"
+        verbose_name_plural = "Antwortfristen"
+        ordering = ["application_type", "organization_type"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant", "application_type", "organization_type"], name="uniq_session_response_period"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.art_text}, {self.gremium_text}: {self.frist_text}"
+
+    @property
+    def art_text(self) -> str:
+        return str(self.get_application_type_display()) if self.application_type else "Alle Arten"
+
+    @property
+    def gremium_text(self) -> str:
+        return str(self.get_organization_type_display()) if self.organization_type else "alle Gremien"
+
+    @property
+    def frist_text(self) -> str:
+        einzahl = {self.UNIT_DAYS: "Tag", self.UNIT_WEEKS: "Woche", self.UNIT_MONTHS: "Monat"}
+        return f"{self.amount} {einzahl[self.unit] if self.amount == 1 else self.get_unit_display()}"
+
+
 class SessionApplication(EncryptionMixin, models.Model):
     """
     Application (Antrag) from political organizations.
@@ -3865,6 +4277,11 @@ class SessionApplication(EncryptionMixin, models.Model):
     This enables simple form-based submission of applications from
     parties/factions without requiring document uploads.
     """
+
+    #: Beantwortet: setzt nur die Antwort der Verwaltung (Befehl ``session.application.answer``, Issue #1769)
+    ANSWERED = "answered"
+    #: Stände, mit denen die Bearbeitung endet; das Datum steht in ``completed_on``
+    FINAL_STATUSES = frozenset({"rejected", "converted", ANSWERED, "withdrawn"})
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     tenant = models.ForeignKey(
@@ -3886,14 +4303,7 @@ class SessionApplication(EncryptionMixin, models.Model):
     title = VerschluesseltesTextfeld(max_length=500, verbose_name="Titel", einzeilig=True)
     application_type = models.CharField(
         max_length=100,
-        choices=[
-            ("motion", "Antrag"),
-            ("inquiry", "Anfrage"),
-            ("resolution", "Resolution"),
-            ("urgent", "Dringlichkeitsantrag"),
-            ("amendment", "Änderungsantrag"),
-            ("other", "Sonstiges"),
-        ],
+        choices=ANTRAGSARTEN,
         default="motion",
         verbose_name="Art des Antrags",
     )
@@ -3973,6 +4383,7 @@ class SessionApplication(EncryptionMixin, models.Model):
             ("accepted", "Angenommen"),
             ("rejected", "Abgelehnt"),
             ("converted", "In Vorlage umgewandelt"),
+            (ANSWERED, "Beantwortet"),
             ("withdrawn", "Zurückgezogen"),
         ],
         default="submitted",
@@ -4028,6 +4439,53 @@ class SessionApplication(EncryptionMixin, models.Model):
         verbose_name="Eingereicht von (Konto)",
     )
 
+    # Geschäftsgang (Issue #1769): Wer bearbeitet den Antrag, bis wann, und womit endet er? Die Stationen der
+    # beteiligten Ämter stehen in SessionApplicationStation, die Zwischenstände in SessionApplicationProgress.
+    origin_organization = models.ForeignKey(
+        SessionOrganization,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="originated_applications",
+        verbose_name="Einreichendes Gremium",
+        help_text="z. B. der Ortsrat, von dem der Antrag kommt; bestimmt die Antwortfrist",
+    )
+    lead_department = models.ForeignKey(
+        SessionOrganization,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="led_applications",
+        verbose_name="Federführendes Amt",
+    )
+    lead_assigned_at = models.DateTimeField(blank=True, null=True, verbose_name="Federführung seit")
+    response_due = models.DateField(blank=True, null=True, verbose_name="Antwortfrist")
+    # Regel, aus der die Frist stammt; leer heißt von Hand gesetzt (oder die Regel gibt es nicht mehr)
+    response_period = models.ForeignKey(
+        SessionResponsePeriod,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="applications",
+        verbose_name="Regel der Antwortfrist",
+    )
+    expected_on = models.DateField(blank=True, null=True, verbose_name="Voraussichtliche Antwort")
+    completed_on = models.DateField(
+        blank=True,
+        null=True,
+        verbose_name="Abgeschlossen am",
+        help_text="Tag der Antwort, der Umwandlung, der Ablehnung oder der Rücknahme",
+    )
+    answer_text = VerschluesseltesTextfeld(blank=True, default="", db_default="", verbose_name="Antwort")
+    answer_file = models.ForeignKey(
+        "SessionFile",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="answered_applications",
+        verbose_name="Antwort als Dokument",
+    )
+
     class Meta:
         db_table = "session_applications"
         verbose_name = "Antrag"
@@ -4048,7 +4506,47 @@ class SessionApplication(EncryptionMixin, models.Model):
         """Return tenant for encryption."""
         return self.tenant
 
-    def save(self, *args, **kwargs):
+    @property
+    def is_open(self) -> bool:
+        """In Bearbeitung: noch nicht beantwortet, umgewandelt, abgelehnt oder zurückgezogen."""
+        return self.status not in self.FINAL_STATUSES
+
+    @property
+    def response_overdue(self) -> bool:
+        """Antwortfrist verstrichen, ohne dass die Bearbeitung beendet ist (Issue #1769)."""
+        return self.is_open and self.response_due is not None and self.response_due < timezone.localdate()
+
+    def _abschluss_festhalten(self, kwargs: dict[str, Any]) -> bool:
+        """
+        Tag des Abschlusses mit dem Status führen, auf jedem Weg (Bearbeitung, Umwandlung, Rücknahme, Verwaltung);
+        wahr, wenn ein laufender Antrag jetzt endet.
+
+        Ein abgeschlossener Antrag ohne Datum bekommt nur beim Wechsel eines; Bestand, der schon vor Issue #1769
+        abgeschlossen war, bleibt ohne, statt ein falsches zu nennen.
+        """
+        update_fields = kwargs.get("update_fields")
+        if update_fields is not None and "status" not in update_fields:
+            return False
+        bisher, neu = self.completed_on, self._state.adding
+        beendet = False
+        if self.is_open:
+            self.completed_on = None
+        else:
+            alt = None if neu else type(self).objects.filter(pk=self.pk).values_list("status", flat=True).first()
+            beendet = alt not in self.FINAL_STATUSES
+            if beendet and self.completed_on is None:
+                self.completed_on = timezone.localdate()
+        if update_fields is not None and self.completed_on != bisher:
+            kwargs["update_fields"] = {*update_fields, "completed_on"}
+        return beendet and not neu
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        from .services import geschaeftsgang_service
+
+        beendet = self._abschluss_festhalten(kwargs)
+        if self._state.adding and self.response_due is None:
+            # Antwortfrist nach den Regeln des Mandanten (Issue #1769), auf jedem Weg der Einreichung
+            geschaeftsgang_service.frist_setzen(self)
         # Auto-generate reference on first save.
         # Sicherheit: Die Vergabe läuft in einer Transaktion mit Zeilen-Lock
         # auf dem Tenant, damit parallele Einreichungen keine doppelten
@@ -4062,8 +4560,11 @@ class SessionApplication(EncryptionMixin, models.Model):
                 SessionTenant.objects.select_for_update().get(pk=self.tenant_id)
                 self.reference = self._next_reference()
                 super().save(*args, **kwargs)
-            return
-        super().save(*args, **kwargs)
+        else:
+            super().save(*args, **kwargs)
+        if beendet:
+            # Offene Anforderungen an Ämter und der Zwischenstand enden mit der Bearbeitung
+            geschaeftsgang_service.beenden(self)
 
     def _next_reference(self) -> str:
         """Nächste freie Eingangsnummer für Tenant + Jahr (numerisch ermittelt, Jahr in Ortszeit)."""
@@ -4081,6 +4582,120 @@ class SessionApplication(EncryptionMixin, models.Model):
                 continue
             max_num = max(max_num, num)
         return f"{prefix}{max_num + 1:04d}"
+
+
+class SessionApplicationStation(Mandantenbezug, models.Model):
+    """
+    Station eines beteiligten Amts im Geschäftsgang eines Antrags (Issue #1769).
+
+    Stationen mit gleicher Reihenfolge laufen gleichzeitig, eine höhere wartet, bis die niedrigeren erledigt sind.
+    ``question`` und ``opinion`` sind intern; ``result`` ist der Satz, den die Einreichenden sehen dürfen.
+    """
+
+    REQUESTED = "requested"
+    GIVEN = "given"
+    CANCELLED = "cancelled"
+    STATUS_CHOICES = [
+        (REQUESTED, "Stellungnahme angefordert"),
+        (GIVEN, "Stellungnahme abgegeben"),
+        (CANCELLED, "Anforderung zurückgezogen"),
+    ]
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "application__tenant"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    application = models.ForeignKey(
+        SessionApplication, on_delete=models.CASCADE, related_name="stations", verbose_name="Antrag"
+    )
+    department = models.ForeignKey(
+        SessionOrganization,
+        on_delete=models.CASCADE,
+        related_name="application_stations",
+        verbose_name="Amt/Fachbereich",
+    )
+    order = models.PositiveIntegerField(default=1, verbose_name="Reihenfolge")
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=REQUESTED, verbose_name="Stand")
+    question = VerschluesseltesTextfeld(blank=True, default="", verbose_name="Frage an das Amt")
+    due_on = models.DateField(blank=True, null=True, verbose_name="Stellungnahme bis")
+    opinion = VerschluesseltesTextfeld(blank=True, default="", verbose_name="Stellungnahme (intern)")
+    result = VerschluesseltesTextfeld(blank=True, default="", verbose_name="Ergebnis für die Einreichenden")
+    requested_at = models.DateTimeField(auto_now_add=True, verbose_name="Angefordert am")
+    requested_by = models.ForeignKey(
+        SessionUser, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", verbose_name="Angefordert von"
+    )
+    #: Seit wann das Amt an der Reihe ist: bei der Anforderung oder mit dem Abschluss der Stationen davor
+    started_at = models.DateTimeField(blank=True, null=True, verbose_name="An der Reihe seit")
+    completed_at = models.DateTimeField(blank=True, null=True, verbose_name="Erledigt am")
+    completed_by = models.ForeignKey(
+        SessionUser, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", verbose_name="Erledigt von"
+    )
+
+    class Meta:
+        db_table = "session_application_stations"
+        verbose_name = "Station im Geschäftsgang"
+        verbose_name_plural = "Stationen im Geschäftsgang"
+        ordering = ["order", "requested_at"]
+
+    def __str__(self) -> str:
+        return f"{self.department.name}: {self.get_status_display()}"
+
+    @property
+    def is_active(self) -> bool:
+        """Das Amt ist an der Reihe."""
+        return self.status == self.REQUESTED and self.started_at is not None
+
+    @property
+    def is_waiting(self) -> bool:
+        """Angefordert, aber eine Station davor ist noch offen."""
+        return self.status == self.REQUESTED and self.started_at is None
+
+    @property
+    def overdue(self) -> bool:
+        return self.status == self.REQUESTED and self.due_on is not None and self.due_on < timezone.localdate()
+
+
+class SessionApplicationProgress(Mandantenbezug, models.Model):
+    """
+    Zwischenstand zu einem Antrag für die Einreichenden (Issue #1769).
+
+    Jede Meldung bleibt stehen; die jüngste gilt. ``ended_at`` hält fest, bis wann sie galt: So lässt sich auswerten,
+    wie lange Vorgänge aus welchem Grund warten.
+    """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "application__tenant"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    application = models.ForeignKey(
+        SessionApplication, on_delete=models.CASCADE, related_name="progress", verbose_name="Antrag"
+    )
+    department = models.ForeignKey(
+        SessionOrganization,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        verbose_name="Amt/Fachbereich",
+    )
+    message = VerschluesseltesTextfeld(blank=True, default="", verbose_name="Zwischenstand")
+    waiting_reason = models.CharField(
+        max_length=30, choices=WARTEGRUENDE, blank=True, default="", verbose_name="Wartegrund"
+    )
+    created_by = models.ForeignKey(
+        SessionUser, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", verbose_name="Gemeldet von"
+    )
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Gemeldet am")
+    ended_at = models.DateTimeField(blank=True, null=True, verbose_name="Galt bis")
+
+    class Meta:
+        db_table = "session_application_progress"
+        verbose_name = "Zwischenstand"
+        verbose_name_plural = "Zwischenstände"
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"Zwischenstand vom {timezone.localtime(self.created_at).strftime('%d.%m.%Y')}"
 
 
 class SessionSubmissionUpload(Mandantenbezug, models.Model):
@@ -4328,6 +4943,9 @@ class SessionConsultation(models.Model):
     automatisch zurückgeschrieben, siehe signals.sync_consultation_result).
     """
 
+    #: Weg zum Mandanten (apps/common/mandanten.py)
+    mandanten_pfad = "paper__tenant"
+
     ROLE_CHOICES = [
         ("preliminary", "Vorberatung"),
         ("hearing", "Anhörung"),
@@ -4430,11 +5048,6 @@ class SessionConsultation(models.Model):
     def tenant(self):
         """Tenant der Station (für Audit-Attribution und Filterung)."""
         return self.paper.tenant
-
-    @property
-    def is_scheduled(self) -> bool:
-        """Station terminiert (TOP angelegt)?"""
-        return self.agenda_item_id is not None
 
     @property
     def is_done(self) -> bool:
@@ -4776,6 +5389,9 @@ class SessionAttendance(EncryptionMixin, models.Model):
     Der Grund ist verschlüsselt und nur für den Sitzungsdienst sichtbar – weder
     OParl noch öffentliche Seiten geben ihn aus.
     """
+
+    #: Weg zum Mandanten (apps/common/mandanten.py)
+    mandanten_pfad = "meeting__tenant"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
 
@@ -5442,6 +6058,9 @@ class SessionFraktionssitzung(Mandantenbezug, models.Model):
 class SessionFraktionssitzungTeilnahme(models.Model):
     """Teilnahme einer Person an einer gemeldeten Fraktionssitzung, optional mit Ankunft und Abgang."""
 
+    #: Weg zum Mandanten (apps/common/mandanten.py)
+    mandanten_pfad = "sitzung__tenant"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     sitzung = models.ForeignKey(
         SessionFraktionssitzung, on_delete=models.CASCADE, related_name="teilnahmen", verbose_name="Fraktionssitzung"
@@ -5577,6 +6196,78 @@ class SessionZahlungsauftrag(Mandantenbezug, models.Model):
         if treffer is None:
             raise ValueError("Die Referenz eines Zahlungsauftrags hat die Form SG-<Jahr>-<Nummer>.")
         return {"jahr": int(treffer[1]), "nummer": int(treffer[2])}
+
+
+class SessionUeberweisung(models.Model):
+    """
+    Überweisung einer SEPA-Datei (Issue #593): eine je Empfänger eines Exports, für Sitzungsgeld und Monatspauschalen.
+
+    Der Export (``allowance_service.export_sepa``) legt sie an; ihre Nummer steht als Ende-zu-Ende-Kennung in der Datei
+    (:attr:`kennung`, z. B. ``SG-2026-0004-0001``). Daran erkennt der Kontoauszug (camt.053) die Zahlung wieder:
+    ausgeführt heißt „ausgezahlt“, zurückgekommen „Rückläufer“. Die Posten hängen über Referenz, Person und
+    Zahlungsempfänger daran. Keine Namen, keine Bankdaten.
+    """
+
+    UEBERGEBEN = "uebergeben"
+    AUSGEZAHLT = "ausgezahlt"
+    ZURUECK = "zurueck"
+    STATUS_CHOICES = [(UEBERGEBEN, "Übergeben"), (AUSGEZAHLT, "Ausgezahlt"), (ZURUECK, "Rückläufer")]
+    #: Art der Posten, wie ``allowance_service.KIND_SESSION`` und ``KIND_MONTHLY``
+    ART_CHOICES = [("sitzungsgeld", "Sitzungsgeld"), ("pauschale", "Monatspauschale")]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    tenant = models.ForeignKey(
+        SessionTenant, on_delete=models.CASCADE, related_name="ueberweisungen", verbose_name="Mandant"
+    )
+    person = models.ForeignKey(
+        SessionPerson, on_delete=models.CASCADE, related_name="ueberweisungen", verbose_name="Person"
+    )
+    #: Referenz des Exports ``SG-<Jahr>-<Nummer>`` in Zahlen, wie beim Zahlungsauftrag
+    jahr = models.PositiveSmallIntegerField(verbose_name="Jahr der Referenz")
+    nummer = models.PositiveIntegerField(verbose_name="Nummer der Referenz")
+    position = models.PositiveIntegerField(verbose_name="Nummer in der Datei")
+    art = models.CharField(max_length=20, choices=ART_CHOICES, verbose_name="Art")
+    zahlungsempfaenger = models.CharField(
+        max_length=20,
+        choices=[("person", "Person"), ("arbeitgeber", "Arbeitgeber")],
+        default="person",
+        verbose_name="Zahlungsempfänger",
+    )
+    betrag = models.DecimalField(max_digits=10, decimal_places=2, verbose_name="Betrag")
+    anzahl = models.PositiveIntegerField(default=0, verbose_name="Posten")
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=UEBERGEBEN, verbose_name="Stand")
+    fehlercode = models.CharField(
+        max_length=40, choices=RUECKLAEUFERCODES, blank=True, default="", verbose_name="Grund des Rückläufers"
+    )
+    erstellt_am = models.DateTimeField(default=timezone.now, verbose_name="Datei erstellt am")
+    ausgezahlt_am = models.DateField(null=True, blank=True, verbose_name="Ausgezahlt am")
+    zurueck_am = models.DateField(null=True, blank=True, verbose_name="Zurückgekommen am")
+    geaendert_am = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "session_ueberweisungen"
+        verbose_name = "Überweisung"
+        verbose_name_plural = "Überweisungen"
+        ordering = ["-jahr", "-nummer", "position"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant", "jahr", "nummer", "position"], name="uniq_session_ueberweisung_position"
+            )
+        ]
+        indexes = [models.Index(fields=["tenant", "status"], name="session_ueberweisung_stand")]
+
+    def __str__(self) -> str:
+        return f"{self.kennung} ({self.get_status_display()})"
+
+    @property
+    def referenz(self) -> str:
+        """Referenz des Exports, z. B. ``SG-2026-0004``."""
+        return f"SG-{self.jahr}-{self.nummer:04d}" if self.jahr else ""
+
+    @property
+    def kennung(self) -> str:
+        """Ende-zu-Ende-Kennung in der SEPA-Datei und im Kontoauszug, z. B. ``SG-2026-0004-0001``."""
+        return f"{self.referenz}-{self.position:04d}" if self.jahr else ""
 
 
 #: Stände eines Entschädigungspostens; „übergeben“ und „Rückläufer“ seit dem Finanzverfahren (Issue #593)
@@ -5796,6 +6487,136 @@ class SessionAllowance(Mandantenbezug, models.Model):
         return str(label) if label is not None else "Sitzung"
 
 
+#: Was Mandatstragende zu ihrer Entschädigung einreichen können (Issue #152). Beim Verdienstausfall bestimmt erst die
+#: Verwaltung die Postenart (Regelsatz, nachgewiesen, selbstständig, Arbeitgeber)
+ANGABEARTEN = [
+    ("fahrtkosten_km", "Fahrt mit dem Auto"),
+    ("fahrtkosten_beleg", "Fahrt mit Bus und Bahn"),
+    ("verdienstausfall", "Verdienstausfall"),
+    ("haushaltsfuehrung", "Haushaltsführung"),
+    ("betreuung", "Kinderbetreuung und Pflege"),
+    ("auslage", "Auslage"),
+]
+
+
+class SessionEntschaedigungsangabe(Mandantenbezug, models.Model):
+    """
+    Kilometer, Stunden oder ein Beleg, den eine mandatstragende Person selbst einreicht (Issue #152).
+
+    Die Verwaltung übernimmt die Angabe, dann entsteht daraus ein Posten (``SessionAllowance``), oder lehnt sie mit
+    Begründung ab. ``datum`` steht immer, auch bei einer Sitzung: Entfällt deren Anwesenheit, bleibt die Angabe
+    verständlich. Texte und Dateiname tragen den Personenschlüssel, der Beleg einen eigenen Datenschlüssel. Regeln:
+    ``services/entschaedigungsangaben.py``.
+    """
+
+    #: Weg zum Mandanten für den verschlüsselten Beleg (apps/common/dateiverschluesselung.py)
+    mandanten_pfad = "tenant"
+
+    EINGEREICHT = "eingereicht"
+    UEBERNOMMEN = "uebernommen"
+    ABGELEHNT = "abgelehnt"
+    STATUS_CHOICES = [(EINGEREICHT, "Eingereicht"), (UEBERNOMMEN, "Übernommen"), (ABGELEHNT, "Abgelehnt")]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    tenant = models.ForeignKey(
+        SessionTenant, on_delete=models.CASCADE, related_name="entschaedigungsangaben", verbose_name="Mandant"
+    )
+    person = models.ForeignKey(
+        SessionPerson, on_delete=models.CASCADE, related_name="entschaedigungsangaben", verbose_name="Person"
+    )
+    art = models.CharField(max_length=40, choices=ANGABEARTEN, verbose_name="Art")
+    attendance = models.ForeignKey(
+        SessionAttendance,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="entschaedigungsangaben",
+        verbose_name="Anwesenheit",
+    )
+    fraktionsteilnahme = models.ForeignKey(
+        SessionFraktionssitzungTeilnahme,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="entschaedigungsangaben",
+        verbose_name="Teilnahme an einer Fraktionssitzung",
+    )
+    datum = models.DateField(verbose_name="Tag")
+    menge = models.DecimalField(
+        max_digits=8, decimal_places=2, null=True, blank=True, verbose_name="Menge", help_text="Kilometer oder Stunden"
+    )
+    betrag = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True, verbose_name="Betrag")
+    beschreibung = VerschluesseltesTextfeld(
+        max_length=200, blank=True, default="", verbose_name="Beschreibung", einzeilig=True, person="person"
+    )
+    beleg = VerschluesseltesDateifeld(
+        upload_to=Zufallsname("session/files/entschaedigung/%Y/%m/"), blank=True, verbose_name="Beleg"
+    )
+    beleg_schluessel = models.BinaryField(null=True, blank=True, editable=False, verbose_name="Datenschlüssel (Beleg)")
+    beleg_name = VerschluesseltesTextfeld(
+        max_length=255, blank=True, default="", verbose_name="Dateiname", einzeilig=True, person="person"
+    )
+
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=EINGEREICHT, verbose_name="Status")
+    #: Begründung der Ablehnung oder einer Abweichung; die Person liest sie
+    begruendung = VerschluesseltesTextfeld(
+        max_length=500, blank=True, default="", verbose_name="Begründung", einzeilig=True, person="person"
+    )
+    posten = models.ForeignKey(
+        SessionAllowance,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="angaben",
+        verbose_name="Posten",
+    )
+    entschieden_von = models.ForeignKey(
+        SessionUser, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", verbose_name="Entschieden von"
+    )
+    entschieden_am = models.DateTimeField(null=True, blank=True, verbose_name="Entschieden am")
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "session_entschaedigungsangaben"
+        verbose_name = "Angabe zur Entschädigung"
+        verbose_name_plural = "Angaben zur Entschädigung"
+        ordering = ["-created_at"]
+        constraints = [
+            # Zu einem Anlass liegt je Art höchstens eine offene Angabe vor
+            models.UniqueConstraint(
+                fields=["attendance", "art"],
+                condition=models.Q(attendance__isnull=False, status="eingereicht"),
+                name="uniq_session_angabe_anwesenheit",
+            ),
+            models.UniqueConstraint(
+                fields=["fraktionsteilnahme", "art"],
+                condition=models.Q(fraktionsteilnahme__isnull=False, status="eingereicht"),
+                name="uniq_session_angabe_fraktion",
+            ),
+        ]
+        indexes = [models.Index(fields=["tenant", "status"], name="session_angabe_status")]
+
+    def __str__(self):
+        return f"{self.get_art_display()} {self.datum}"
+
+    @property
+    def offen(self) -> bool:
+        return self.status == self.EINGEREICHT
+
+    @property
+    def anlass_text(self) -> str:
+        """Sitzung, Fraktionssitzung oder, ohne beides, die Beschreibung. Nur für die Person selbst und die Abrechnung."""
+        if self.attendance is not None:
+            meeting = self.attendance.meeting
+            name, gremium = str(meeting.name), str(meeting.organization.name)
+            return name if gremium in name else f"{gremium}: {name}"
+        if self.fraktionsteilnahme is not None:
+            return f"Fraktionssitzung {self.fraktionsteilnahme.sitzung.fraktion.name}"
+        return str(self.beschreibung) or "Sitzung nicht mehr erfasst"
+
+
 # =============================================================================
 # FILE MODELS
 # =============================================================================
@@ -5871,6 +6692,8 @@ class SessionFile(Mandantenbezug, models.Model):
 
     # Visibility
     is_public = models.BooleanField(default=True, verbose_name="Öffentlich")
+    # Stufe „vertraulich“ (Issue #774): nie öffentlich, sichtbar nur für den benannten Kreis (SessionConfidentialAccess)
+    is_confidential = models.BooleanField(default=False, db_default=False, verbose_name="Vertraulich")
 
     # Relationships
     paper = models.ForeignKey(
@@ -5995,6 +6818,10 @@ class SessionFile(Mandantenbezug, models.Model):
                 condition=models.Q(erzeugt_aus__isnull=False),
                 name="uniq_session_file_erzeugt_aus",
             ),
+            models.CheckConstraint(
+                condition=models.Q(is_confidential=False) | models.Q(is_public=False),
+                name="session_file_confidential_np",
+            ),
         ]
 
     def __str__(self):
@@ -6006,6 +6833,21 @@ class SessionFile(Mandantenbezug, models.Model):
         return human_size(self.size)
 
     @property
+    def hat_ansicht(self) -> bool:
+        """Im Browser anzusehen: PDF oder Office-Datei mit PDF-Fassung (Issue #1774)."""
+        from apps.session.services import office_pdf
+
+        return self.name.lower().endswith(".pdf") or office_pdf.moeglich(self.name)
+
+    @property
+    def text_fehlt(self) -> bool:
+        """PDF oder Office-Datei, aus der sich kein Text lesen ließ (nur nach ``FileQuerySet.mit_textstand``)."""
+        from apps.session.services import office_pdf
+
+        erwartet = self.name.lower().endswith(".pdf") or office_pdf.ist_office(self.name)
+        return erwartet and bool(getattr(self, "ohne_text", False))
+
+    @property
     def dms_link(self) -> str:
         """
         Weg „Im DMS öffnen“ (Issue #154): die Adresse, die das DMS bei der Übergabe genannt hat, nur mit ``https``; eine
@@ -6013,6 +6855,231 @@ class SessionFile(Mandantenbezug, models.Model):
         """
         adresse = str(self.dms_adresse or "").strip()
         return adresse if self.dms_kennung and adresse.lower().startswith("https://") else ""
+
+
+class SessionConfidentialAccess(Mandantenbezug, models.Model):
+    """
+    Benannter Kreis eines vertraulichen Objekts (Issue #774): eine Person, eine Rolle, ein Amt oder ein Gremium, das
+    die Vorlage, den TOP oder die Anlage sehen darf.
+
+    Je Zeile genau ein Objekt und genau ein Empfänger. Rolle, Amt und Gremium wirken über ihre jeweils aktuellen
+    Mitglieder; gelesen wird der Kreis nur in der zentralen Prüfung (``rechte.kreis``), geändert nur über
+    ``services.vertraulichkeit``. Wird die Stufe an Vorlage oder Anlage aufgehoben, bleibt ihr Kreis stehen: Er gilt
+    weiter für Fassungen aus der vertraulichen Zeit.
+    """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "tenant"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    tenant = models.ForeignKey(
+        SessionTenant, on_delete=models.CASCADE, related_name="confidential_accesses", verbose_name="Mandant"
+    )
+
+    paper = models.ForeignKey(
+        SessionPaper,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="confidential_accesses",
+        verbose_name="Vorlage",
+    )
+    agenda_item = models.ForeignKey(
+        SessionAgendaItem,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="confidential_accesses",
+        verbose_name="Tagesordnungspunkt",
+    )
+    file = models.ForeignKey(
+        SessionFile,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="confidential_accesses",
+        verbose_name="Anlage",
+    )
+
+    session_user = models.ForeignKey(
+        SessionUser,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="confidential_accesses",
+        verbose_name="Person",
+    )
+    role = models.ForeignKey(
+        SessionRole,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="confidential_accesses",
+        verbose_name="Rolle",
+    )
+    organization = models.ForeignKey(
+        SessionOrganization,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="confidential_accesses",
+        verbose_name="Amt oder Gremium",
+    )
+
+    created_by = models.ForeignKey(
+        SessionUser, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", verbose_name="Benannt von"
+    )
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Benannt am")
+
+    class Meta:
+        db_table = "session_confidential_accesses"
+        verbose_name = "Zugang zu Vertraulichem"
+        verbose_name_plural = "Zugänge zu Vertraulichem"
+        ordering = ["created_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(paper__isnull=False, agenda_item__isnull=True, file__isnull=True)
+                    | models.Q(paper__isnull=True, agenda_item__isnull=False, file__isnull=True)
+                    | models.Q(paper__isnull=True, agenda_item__isnull=True, file__isnull=False)
+                ),
+                name="session_confidential_one_object",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(session_user__isnull=False, role__isnull=True, organization__isnull=True)
+                    | models.Q(session_user__isnull=True, role__isnull=False, organization__isnull=True)
+                    | models.Q(session_user__isnull=True, role__isnull=True, organization__isnull=False)
+                ),
+                name="session_confidential_one_grantee",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return str(self.pk)
+
+
+# =============================================================================
+# RECHTE AUS DEM MANDAT (Issue #761)
+# =============================================================================
+
+
+class SessionMandateAccess(Mandantenbezug, models.Model):
+    """
+    Ausdrücklich zugewiesene Einsicht für Personen ohne Mandat (Issue #761), etwa Mitarbeitende einer Fraktion oder
+    Gruppe: einzelne Gremien, immer befristet und nur mit dokumentierter Verpflichtung zur Verschwiegenheit
+    (z. B. § 57 Abs. 4 NKomVG). Ausgewertet nur in ``rechte.mandat``.
+    """
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "tenant"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    tenant = models.ForeignKey(
+        SessionTenant, on_delete=models.CASCADE, related_name="mandate_accesses", verbose_name="Mandant"
+    )
+    person = models.ForeignKey(
+        SessionPerson, on_delete=models.CASCADE, related_name="mandate_accesses", verbose_name="Person"
+    )
+    organizations = models.ManyToManyField(SessionOrganization, related_name="mandate_accesses", verbose_name="Gremien")
+    valid_from = models.DateField(verbose_name="Von")
+    valid_until = models.DateField(verbose_name="Bis (einschließlich)")
+    obligation_date = models.DateField(verbose_name="Zur Verschwiegenheit verpflichtet am")
+    obligation_evidence = VerschluesseltesTextfeld(
+        max_length=255,
+        verbose_name="Nachweis der Verpflichtung",
+        help_text="z. B. „Niederschrift der Verpflichtung, abgelegt in der Fraktionsakte“",
+        einzeilig=True,
+    )
+    revoked_at = models.DateTimeField(null=True, blank=True, verbose_name="Aufgehoben am")
+    created_by = models.ForeignKey(
+        SessionUser, on_delete=models.SET_NULL, null=True, blank=True, related_name="+", verbose_name="Zugewiesen von"
+    )
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Zugewiesen am")
+
+    class Meta:
+        db_table = "session_mandate_accesses"
+        verbose_name = "Zugewiesene Einsicht"
+        verbose_name_plural = "Zugewiesene Einsichten"
+        ordering = ["-created_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(valid_until__gte=models.F("valid_from")), name="session_mandate_access_period"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(obligation_date__lte=models.F("valid_from")),
+                name="session_mandate_access_obligation_first",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return str(self.pk)
+
+
+class SessionMandateGrant(models.Model):
+    """
+    Nachweis: Beginn und Ende der Rechte aus einem Mandat (Issue #761), je Besetzung und je Gremium einer zugewiesenen
+    Einsicht eine Zeile. Sie gewährt nichts; welche Rechte gelten, berechnet ``rechte.mandat`` bei jedem Abruf.
+    Der Abgleich (``services.mandatsrechte``) schreibt damit genau einmal ins Prüfprotokoll und als Ereignis.
+    """
+
+    SOURCE_MEMBERSHIP = "mandat"
+    SOURCE_ACCESS = "zuweisung"
+    SOURCE_CHOICES = [(SOURCE_MEMBERSHIP, "Besetzung"), (SOURCE_ACCESS, "Ausdrückliche Zuweisung")]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    tenant = models.ForeignKey(
+        SessionTenant, on_delete=models.CASCADE, related_name="mandate_grants", verbose_name="Mandant"
+    )
+    person = models.ForeignKey(
+        SessionPerson, on_delete=models.CASCADE, related_name="mandate_grants", verbose_name="Person"
+    )
+    account = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="session_mandate_grants",
+        verbose_name="Konto",
+    )
+    source = models.CharField(max_length=10, choices=SOURCE_CHOICES, verbose_name="Quelle")
+    #: Kennung der Besetzung bzw. der zugewiesenen Einsicht; ohne Fremdschlüssel, der Nachweis überlebt sie
+    source_id = models.UUIDField(verbose_name="Kennung der Quelle")
+    organization = models.ForeignKey(
+        SessionOrganization,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="mandate_grants",
+        verbose_name="Gremium",
+    )
+    role = models.CharField(
+        max_length=100,
+        choices=SessionOrganizationMembership.ROLE_CHOICES,
+        blank=True,
+        default="",
+        verbose_name="Funktion",
+    )
+    valid_until = models.DateField(null=True, blank=True, verbose_name="Gilt bis (einschließlich)")
+    started_at = models.DateTimeField(auto_now_add=True, verbose_name="Begonnen am")
+    ended_at = models.DateTimeField(null=True, blank=True, verbose_name="Beendet am")
+
+    class Meta:
+        db_table = "session_mandate_grants"
+        verbose_name = "Recht aus dem Mandat"
+        verbose_name_plural = "Rechte aus dem Mandat"
+        ordering = ["-started_at"]
+        constraints = [
+            # Je Quelle, Gremium und Konto läuft höchstens ein Nachweis: zwei gleichzeitige Abgleiche melden nicht doppelt
+            models.UniqueConstraint(
+                fields=["source", "source_id", "organization", "account"],
+                condition=models.Q(ended_at__isnull=True),
+                name="session_mandate_grant_running",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return str(self.pk)
 
 
 # =============================================================================
@@ -6074,6 +7141,17 @@ class SessionFileBlob(Mandantenbezug, models.Model):
     file = VerschluesseltesDateifeld(upload_to=Zufallsname("session/files/%Y/%m/"), blank=True, verbose_name="Datei")
     file_schluessel = models.BinaryField(null=True, blank=True, editable=False, verbose_name="Datenschlüssel (Datei)")
     created_at = models.DateTimeField(auto_now_add=True)
+
+    # Office-Datei als PDF, bei der ersten Ansicht oder für die Sitzungsmappe erzeugt (Issue #1774, office_pdf.py)
+    pdf = VerschluesseltesDateifeld(
+        upload_to=Zufallsname("session/files/%Y/%m/"), blank=True, default="", db_default="", verbose_name="PDF-Fassung"
+    )
+    pdf_schluessel = models.BinaryField(
+        null=True, blank=True, editable=False, verbose_name="Datenschlüssel (PDF-Fassung)"
+    )
+    pdf_size = models.PositiveBigIntegerField(default=0, db_default=0, verbose_name="Größe der PDF-Fassung (Bytes)")
+    #: Die Datei lässt sich nicht umwandeln (beschädigt, geschützt): kein neuer Versuch
+    pdf_failed_at = models.DateTimeField(null=True, blank=True, verbose_name="Als PDF nicht möglich seit")
 
     purged_at = models.DateTimeField(null=True, blank=True, verbose_name="Inhalt gelöscht am")
     purged_by = models.ForeignKey(
@@ -6165,6 +7243,11 @@ class SessionFileVersion(Mandantenbezug, ImmutableRecord):
     #: Zeit davor und bei der ersten Fassung; leer gilt vorsichtshalber als nichtöffentlich.
     vorgaenger_nichtoeffentlich = models.BooleanField(
         null=True, blank=True, editable=False, verbose_name="Vorige Fassung nichtöffentlich abgelöst"
+    )
+    #: Wie oben für die Stufe „vertraulich“ (Issue #774): Der Inhalt bleibt auch nach dem Aufheben der Stufe dem
+    #: benannten Kreis vorbehalten
+    vorgaenger_vertraulich = models.BooleanField(
+        default=False, db_default=False, editable=False, verbose_name="Vorige Fassung vertraulich abgelöst"
     )
 
     class Meta:
@@ -6259,6 +7342,8 @@ class SessionPaperVersion(Mandantenbezug, ImmutableRecord):
     reference = models.CharField(max_length=100, blank=True, verbose_name="Vorlagennummer")
     paper_type = models.CharField(max_length=100, choices=VORLAGENARTEN, verbose_name="Vorlagenart")
     is_public = models.BooleanField(verbose_name="Öffentlich")
+    # Stand zum Zeitpunkt der Fassung (Issue #774): bleibt dem benannten Kreis der Vorlage vorbehalten
+    is_confidential = models.BooleanField(default=False, db_default=False, verbose_name="Vertraulich")
     date = models.DateField(null=True, blank=True, verbose_name="Datum")
     deadline = models.DateField(null=True, blank=True, verbose_name="Frist")
     main_text = VerschluesseltesTextfeld(blank=True, verbose_name="Sachverhalt")
@@ -6349,6 +7434,8 @@ class SessionPaperVersionFile(Mandantenbezug, ImmutableRecord):
     size = models.PositiveBigIntegerField(default=0, verbose_name="Größe (Bytes)")
     sha256 = models.CharField(max_length=64, blank=True, verbose_name="SHA-256")
     is_public = models.BooleanField(verbose_name="Öffentlich")
+    # Stand zum Zeitpunkt der Fassung (Issue #774): bleibt dem benannten Kreis der Anlage vorbehalten
+    is_confidential = models.BooleanField(default=False, db_default=False, verbose_name="Vertraulich")
     position = models.PositiveIntegerField(default=0, verbose_name="Reihenfolge")
 
     class Meta:
@@ -6541,6 +7628,10 @@ class SessionAuditLog(Mandantenbezug, models.Model):
         ("protocol_correction", "Niederschrift berichtigt"),
         ("protocol_correction_requested", "Berichtigung der Niederschrift beantragt"),
         ("protocol_correction_rejected", "Berichtigung der Niederschrift abgelehnt"),
+        # Gesamtexport des Mandanten (Issue #1795)
+        ("full_export", "Gesamtexport angestoßen"),
+        ("full_export_download", "Gesamtexport heruntergeladen"),
+        ("full_export_delete", "Gesamtexport gelöscht"),
     ]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -6660,6 +7751,8 @@ class SessionReminderLog(Mandantenbezug, models.Model):
         ("paper_deadline", "Vorlagenfrist läuft ab"),
         ("attendance_rsvp", "Rückmeldung zur Sitzung fehlt"),
         ("resolution_followup", "Wiedervorlage Beschlusskontrolle"),
+        ("application_response", "Antwortfrist eines Antrags"),
+        ("application_station", "Stellungnahme eines Amts"),
     ]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -6745,6 +7838,9 @@ class SessionMonthlyRate(Mandantenbezug, models.Model):
 class SessionPersonMonthlyRate(models.Model):
     """Zuordnung einer monatlichen Pauschale zu einer Person (mit Zeitraum)."""
 
+    #: Weg zum Mandanten (apps/common/mandanten.py)
+    mandanten_pfad = "person__tenant"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     person = models.ForeignKey(
         SessionPerson,
@@ -6792,7 +7888,9 @@ class SessionMonthlyAllowance(models.Model):
     STATUS_CHOICES = [
         ("pending", "Ausstehend"),
         ("approved", "Genehmigt"),
+        ("transferred", "Übergeben"),
         ("paid", "Ausgezahlt"),
+        ("returned", "Rückläufer"),
         ("cancelled", "Storniert"),
     ]
 
@@ -7211,6 +8309,9 @@ class SessionCircularResolution(Mandantenbezug, models.Model):
 
 class SessionCircularVote(models.Model):
     """Rücklauf eines Mitglieds zu einem Umlaufbeschluss (Issue #41)."""
+
+    #: Weg zum Mandanten (apps/common/mandanten.py)
+    mandanten_pfad = "circular__tenant"
 
     VOTE_CHOICES = [
         ("yes", "Ja"),
@@ -8327,3 +9428,54 @@ class SessionAblageUebergabe(Mandantenbezug, models.Model):
 
     def __str__(self) -> str:
         return f"Übergabe {self.akte_id} ({self.status})"
+
+
+class SessionGesamtexport(Mandantenbezug, Exportauftrag):
+    """Gesamtexport des Mandanten im Format „mandari-Export 1“ (Issue #1795, ``hub/export``)."""
+
+    #: Weg zum Mandanten für die verschlüsselten Felder (apps/common/feldverschluesselung.py)
+    mandanten_pfad = "tenant"
+    mandant_feld = "tenant"
+
+    tenant = models.ForeignKey(
+        SessionTenant, on_delete=models.CASCADE, related_name="full_exports", verbose_name="Mandant"
+    )
+    requested_by = models.ForeignKey(
+        SessionUser,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        verbose_name="Angestoßen von",
+    )
+
+    class Meta:
+        db_table = "session_full_exports"
+        verbose_name = "Gesamtexport"
+        verbose_name_plural = "Gesamtexporte"
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant"],
+                condition=models.Q(status__in=("pending", "processing")),
+                name="session_gesamtexport_ein_laufender",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"Gesamtexport ({self.get_status_display()})"
+
+    def melden(self) -> None:
+        from .echtzeit import gesamtexport_melden
+
+        gesamtexport_melden(self.tenant_id)
+
+    def vermerken(self, aktion: str) -> None:
+        from .services.gesamtexport_service import vermerken
+
+        vermerken(self, aktion)
+
+    def benachrichtigen(self) -> None:
+        from .services.gesamtexport_service import benachrichtigen
+
+        benachrichtigen(self)

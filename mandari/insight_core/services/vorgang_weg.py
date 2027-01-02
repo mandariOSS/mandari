@@ -19,6 +19,10 @@ wird wenig und nachvollziehbar:
   beantwortet“, „Antwort folgt“, „Beantwortung vertagt“).
 - **Antwort steht aus**, wenn nichts davon vorliegt und die Anfrage jünger als ein Jahr ist oder eine Beratung noch
   ansteht. Bei älteren Anfragen ohne jede Spur sagen wir nur, dass uns keine Antwort vorliegt.
+- **Stand der Verwaltung** (Issue #2024): Nennt ein Bericht zum Bearbeitungsstand den Antrag (``bearbeitungsstand``),
+  steht das mit Wortlaut und Fundstelle in der Zeitleiste und, solange danach keine Beratung stattfand, im Kopf.
+- **Was als Nächstes kommt**, sagt der letzte Eintrag, wenn die Sache noch nicht entschieden und keine Beratung angesetzt
+  ist: der von der Verwaltung genannte Zeitpunkt oder dass keiner bekannt ist, nie eine Schätzung.
 - **Federführung** zeigen wir nur, wenn ``underDirectionOf`` auf ein Gremium bzw. eine Organisationseinheit im Bestand
   zeigt, nie eine Person.
 
@@ -41,7 +45,8 @@ from django.utils import timezone
 
 from hub.ris import selectors as ris_selectors
 
-from . import fragen_antworten
+from ..models import Bearbeitungsstand
+from . import bearbeitungsstand, fragen_antworten
 from .ergebnis import (
     ABGELEHNT,
     ABGESETZT,
@@ -63,8 +68,10 @@ VORLAGE: Final = "vorlage"
 FOLGEVORLAGE: Final = "folgevorlage"
 ANTWORT: Final = "antwort"
 BERATUNG: Final = "beratung"
+#: Stand nach einem Bericht der Verwaltung (``bearbeitungsstand``, Issue #2024)
+BERICHT: Final = "bericht"
 LUECKE: Final = "luecke"
-_RANG: Final = {STAMMVORLAGE: 0, VORLAGE: 1, FOLGEVORLAGE: 2, ANTWORT: 2, BERATUNG: 3, LUECKE: 4}
+_RANG: Final = {STAMMVORLAGE: 0, VORLAGE: 1, FOLGEVORLAGE: 2, ANTWORT: 2, BERATUNG: 3, BERICHT: 4, LUECKE: 5}
 
 #: Zustand einer Station mit benannter Lücke (gestrichelter Punkt im Zeitstrahl)
 OFFEN: Final = "open"
@@ -77,6 +84,13 @@ TEXT_ZEICHEN: Final = 60_000
 TITEL_ZEICHEN: Final = 120
 #: Ab so vielen Zeichen steht ein Ergebnis ohne Etikett-Begriff zusätzlich ausgeschrieben
 ROH_ZEICHEN: Final = 40
+#: So viel vom Wortlaut der Verwaltung steht gleich da, der Rest klappt auf; ein kurzer Rest lohnt das nicht
+ZITAT_ZEICHEN: Final = 320
+ZITAT_REST_ZEICHEN: Final = 80
+#: Etiketten, nach denen die Sache noch offen ist, wenn keine weitere Beratung ansteht
+_OHNE_ENTSCHEIDUNG: Final = frozenset({VERTAGT, VERWIESEN, ABGESETZT})
+#: So lange nach der letzten Beratung erwarten Leser noch einen nächsten Schritt; danach heißt es „seitdem“
+NAECHSTES_TAGE: Final = 3 * 365
 
 _ANFRAGE: Final = re.compile(r"(?<!vor)anfrage|einwohnerfrage|fragestunde")
 _ANTRAG: Final = re.compile(r"antr[aä]g")
@@ -155,6 +169,15 @@ def antwort_auf(anfrage: Any, vorlage: Any, *, verwandt: bool = False) -> bool:
     )
 
 
+def antworten_auf(anfrage: Any, verbunden: Mapping[str, Sequence[Any]]) -> list[Any]:
+    """Antwort-Vorlagen unter den verbundenen Vorlagen einer Anfrage (``related_public_papers``), nach Datum."""
+    antworten = [v for v in verbunden["subordinatedPaper"] if antwort_auf(anfrage, v)]
+    antworten += [v for v in verbunden["relatedPaper"] if antwort_auf(anfrage, v, verwandt=True)]
+    antworten = list({v.pk: v for v in antworten}.values())
+    antworten.sort(key=lambda v: (v.date is None, v.date or date.min))
+    return antworten
+
+
 def ist_antwort_datei(name: str | None) -> bool:
     """Ist ein Dokument der Anfrage selbst die Antwort („Antwort der Verwaltung.pdf“, „Beantwortung“)?"""
     return bool(_ANTWORT_DATEI.search(_klein(name)))
@@ -166,7 +189,9 @@ class Station:
     Eine Station im Weg des Vorgangs: ``art`` (Vorlage, Folgevorlage, Antwort, Beratung, Lücke), Titel und Ziel, Datum
     (oder ``datum_text`` statt eines Datums), Zustand wie im Zeitstrahl (``paper_status``: past, latest, upcoming,
     cancelled, undated, dazu ``open`` für eine benannte Lücke), Detailzeile und Ergebnis-Etikett. ``ergebnis_text`` ist
-    der Ergebnistext des Ratsinformationssystems, wenn er mehr sagt als das Etikett.
+    der Ergebnistext des Ratsinformationssystems, wenn er mehr sagt als das Etikett. ``zitat`` und ``zitat_rest`` sind
+    der Wortlaut der Verwaltung (Anfang und Fortsetzung), ``quelle`` mit ``quelle_href`` seine Fundstelle. ``bezug`` ist,
+    wovon die Station handelt: der Eintrag des Beratungsverlaufs bzw. die verbundene Vorlage (für Work, Issue #1855).
     """
 
     art: str
@@ -178,6 +203,11 @@ class Station:
     detail: str = ""
     ergebnis: Ergebnis | None = None
     ergebnis_text: str = ""
+    zitat: str = ""
+    zitat_rest: str = ""
+    quelle: str = ""
+    quelle_href: str = ""
+    bezug: Any = field(default=None, compare=False, repr=False)
 
 
 @dataclass(frozen=True)
@@ -185,7 +215,8 @@ class AnfrageStand:
     """
     Stand einer Anfrage: ``schluessel`` ist ``BEANTWORTET``, ``ANTWORT_OFFEN`` oder leer (keine Antwort bekannt, aber
     zu alt für „steht aus“), ``satz`` ergänzt den Stand-Satz im Kopf. Woher die Antwort kommt: ``antwort_vorlage``
-    (Folgevorlage), ``antwort_datei`` (Dokument der Anfrage) oder ``in_sitzung`` (Ergebnis einer Beratung).
+    (Folgevorlage), ``antwort_datei`` (Dokument der Anfrage) oder ``in_sitzung`` (Ergebnis einer Beratung); ``am`` ist
+    ihr Tag, soweit die Quelle ihn nennt.
     """
 
     schluessel: str
@@ -193,6 +224,7 @@ class AnfrageStand:
     antwort_vorlage: Any = None
     antwort_datei: Any = None
     in_sitzung: bool = False
+    am: date | None = None
 
     @property
     def etikett(self) -> Ergebnis | None:
@@ -210,12 +242,18 @@ class AnfrageStand:
 
 @dataclass(frozen=True)
 class WegDesVorgangs:
-    """Alles für die Vorgangsseite: Stationen, federführende Stelle, Stand der Anfrage, Fragen und Antworten."""
+    """
+    Alles für die Vorgangsseite: Stationen, federführende Stelle, Stand der Anfrage, Fragen und Antworten. ``nachsatz``
+    ergänzt den Stand-Satz im Kopf (Folge einer Verweisung, Stand nach dem letzten Bericht der Verwaltung), ``offen``
+    heißt: noch nicht entschieden, und der letzte Eintrag der Zeitleiste sagt, was als Nächstes kommt.
+    """
 
     stationen: list[Station] = field(default_factory=list)
     federfuehrung: str = ""
     anfrage: AnfrageStand | None = None
     fragen: list[fragen_antworten.FrageAntwort] | None = None
+    nachsatz: str = ""
+    offen: bool = False
 
     @property
     def zeigen(self) -> bool:
@@ -289,10 +327,20 @@ def _vorlage_detail(
 
 
 def _beratung_detail(eintrag: Mapping[str, Any], now: datetime) -> str:
-    """Detailzeile einer Beratung (``paper_status``) und die Lücke beim Ergebnis, wenn eines fehlen müsste."""
+    """
+    Detailzeile einer Beratung (``paper_status``), bei einer angesetzten öffentlichen mit Uhrzeit und Ort, und die Lücke beim
+    Ergebnis, wenn eines fehlen müsste.
+    """
     teile = [eintrag["detail"]] if eintrag.get("detail") else []
+    oeffentlich = eintrag.get("public", True) is not False
+    if oeffentlich and eintrag.get("date") and eintrag["date"] > now and eintrag.get("state") != "cancelled":
+        uhrzeit = timezone.localtime(eintrag["date"]).strftime("%H:%M")
+        if uhrzeit != "00:00":  # ohne Uhrzeit in der Quelle
+            teile.append(f"{uhrzeit} Uhr")
+        if ort := " ".join((getattr(eintrag.get("meeting"), "location_name", "") or "").split()):
+            teile.append(ort)
     vergangen = eintrag.get("date") and eintrag["date"] <= now and eintrag.get("state") not in ("cancelled",)
-    if vergangen and eintrag.get("public", True) is not False and not _klein(eintrag.get("result")):
+    if vergangen and oeffentlich and not _klein(eintrag.get("result")):
         frisch = now - eintrag["date"] <= timedelta(days=60)
         teile.append("Ergebnis noch nicht veröffentlicht" if frisch else "kein Ergebnis angegeben")
     return ", ".join(teile)
@@ -317,6 +365,7 @@ def _beratung(eintrag: Mapping[str, Any], zustand: str, now: datetime) -> Statio
         detail=_beratung_detail(eintrag, now),
         ergebnis=etikett,
         ergebnis_text=zusatz,
+        bezug=eintrag,
     )
 
 
@@ -332,7 +381,114 @@ def _vorlage_station(art: str, vorlage: Any, titel: str, detail: str) -> Station
         datum_text="" if vorlage.date else "ohne Datum",
         href=_vorgang_url(vorlage),
         detail=detail,
+        bezug=vorlage,
     )
+
+
+def _am_satzende(text: str, grenze: int = ZITAT_ZEICHEN) -> tuple[str, str]:
+    """Text am letzten Satzende vor ``grenze`` teilen; ohne passendes Satzende (oder mit kurzem Rest) bleibt er ganz."""
+    if len(text) <= grenze + ZITAT_REST_ZEICHEN:
+        return text, ""
+    # Satzende: Punkt nach mindestens drei Buchstaben („z. B.“, „Nr. 3“ und „21.05.“ sind keines), dann Großbuchstabe
+    enden = [m.end() for m in re.finditer(r"[a-zäöüß]{3}[.!?](?= [A-ZÄÖÜ])", text[: grenze + 2])]
+    if not enden or enden[-1] < grenze // 3:
+        return text, ""
+    return text[: enden[-1]], text[enden[-1] :].strip()
+
+
+def _bericht_station(stand: Any, *, letzter: bool, geltend: bool, angekuendigt: bool, schutz: bool) -> Station:
+    """
+    Station eines Berichts; der Wortlaut nur beim letzten, bei älteren genügt der damals genannte Zeitpunkt.
+    ``geltend``: Danach stand nichts mehr an, der Bericht ist das Letzte, was bekannt ist. ``angekuendigt``: Den
+    Zeitpunkt nennt schon der Eintrag „Als Nächstes“.
+    """
+    quelle, quelle_href = bearbeitungsstand.fundstelle(stand)
+    detail, href = "", ""
+    if stand.stand == Bearbeitungsstand.Stand.ERLEDIGT:
+        detail = _gross(bearbeitungsstand.erledigt_womit(stand))
+        href = _vorgang_url(stand.erledigt_mit) if stand.erledigt_mit is not None else ""
+    elif not (letzter and angekuendigt) and (angabe := bearbeitungsstand.zeitpunkt(stand)):
+        detail = f"Voraussichtlich abgearbeitet: {angabe}"
+    zitat, rest = _am_satzende(_ohne_nr(stand.begruendung, schutz)) if letzter else ("", "")
+    return Station(
+        art=BERICHT,
+        titel=bearbeitungsstand.TITEL[stand.stand],
+        datum=stand.berichtet_am,
+        zustand=LATEST if geltend else PAST,
+        href=href,
+        detail=detail,
+        zitat=zitat,
+        zitat_rest=rest,
+        quelle=f"Bericht {quelle}",
+        quelle_href=quelle_href,
+    )
+
+
+def _gross(text: str) -> str:
+    return text[:1].upper() + text[1:]
+
+
+def _naechster_schritt(bericht: Any, status: PaperStatus, now: datetime) -> Station:
+    """
+    Letzter Eintrag eines offenen Vorgangs ohne Termin: der von der Verwaltung genannte Zeitpunkt oder ihr Satz dazu,
+    sonst die benannte Lücke.
+    """
+    if bericht is None or not bericht.zeitpunkt:
+        if bericht is None and status.last is not None and now - status.last["date"] > timedelta(days=NAECHSTES_TAGE):
+            return Station(art=LUECKE, titel="Keine weitere Beratung bekannt", datum_text="Seitdem", zustand=OFFEN)
+        hinweis = "Steht der Vorgang wieder auf einer Tagesordnung, erscheint er hier"
+        return Station(
+            art=LUECKE, titel="Kein Termin bekannt", datum_text="Als Nächstes", zustand=OFFEN, detail=hinweis
+        )
+    angabe = bearbeitungsstand.zeitpunkt(bericht)
+    detail, zitat, rest = f"Angabe der Verwaltung vom {bericht.berichtet_am:%d.%m.%Y}", "", ""
+    if not angabe:
+        titel = "Zeitpunkt noch offen"
+        if not bearbeitungsstand.zeitpunkt_offen(bericht):
+            zitat, rest = _am_satzende(bericht.zeitpunkt)
+    elif bearbeitungsstand.verstrichen(angabe, _tag(now)):
+        titel, detail = f"Angekündigt war: {angabe}", f"{detail}, etwas Neueres liegt uns nicht vor"
+    else:
+        titel, detail = f"Voraussichtlich abgearbeitet: {angabe}", f"{detail}, ein Termin steht noch nicht fest"
+    return Station(
+        art=LUECKE,
+        titel=titel,
+        datum_text="Als Nächstes",
+        zustand=OFFEN,
+        detail=detail,
+        zitat=zitat,
+        zitat_rest=rest,
+    )
+
+
+def _nachsatz(status: PaperStatus, bericht: Any, offen: bool) -> str:
+    """Ergänzung zum Stand-Satz: was eine Verweisung bedeutet und was der letzte Bericht der Verwaltung sagt."""
+    etikett = status.etikett
+    verwiesen = offen and etikett is not None and etikett.schluessel == VERWIESEN
+    saetze = (
+        "Damit ist noch nichts entschieden." if verwiesen else "",
+        bearbeitungsstand.satz(bericht) if bericht else "",
+    )
+    return " ".join(satz for satz in saetze if satz)
+
+
+def geltender_bericht(berichte: Sequence[Any], status: PaperStatus) -> Any:
+    """Der letzte Bericht, solange danach keine Beratung stattfand (sie weiß mehr als er); sonst ``None``."""
+    if not berichte:
+        return None
+    letzte = status.last["date"] if status.last else None
+    bericht = berichte[-1]
+    return bericht if letzte is None or _tag(letzte) <= bericht.berichtet_am else None
+
+
+def ist_offen(status: PaperStatus, bericht: Any) -> bool:
+    """Noch nicht entschieden und keine Beratung angesetzt? Der geltende Bericht geht dem Beratungsergebnis vor."""
+    if status.upcoming is not None:
+        return False
+    if bericht is not None:
+        return bool(bericht.stand == Bearbeitungsstand.Stand.OFFEN)
+    etikett = status.etikett
+    return etikett is not None and etikett.schluessel in _OHNE_ENTSCHEIDUNG
 
 
 def anfrage_stand(
@@ -354,10 +510,13 @@ def anfrage_stand(
     if antworten:
         vorlage = antworten[-1]
         wann = f" am {vorlage.date:%d.%m.%Y}" if vorlage.date else ""
-        return AnfrageStand(BEANTWORTET, f"Die Verwaltung hat{wann} geantwortet.", antwort_vorlage=vorlage)
+        am = _tag(vorlage.date) if vorlage.date else None
+        return AnfrageStand(BEANTWORTET, f"Die Verwaltung hat{wann} geantwortet.", antwort_vorlage=vorlage, am=am)
     if antwort_dateien:
         datei = antwort_dateien[0]
-        return AnfrageStand(BEANTWORTET, "Die Antwort der Verwaltung liegt als Dokument vor.", antwort_datei=datei)
+        am = _tag(datei.file_date) if datei.file_date else None
+        satz = "Die Antwort der Verwaltung liegt als Dokument vor."
+        return AnfrageStand(BEANTWORTET, satz, antwort_datei=datei, am=am)
     beraten = [
         e for e in verlauf if e.get("date") and e["date"] <= now and not getattr(e.get("meeting"), "cancelled", False)
     ]
@@ -370,7 +529,7 @@ def anfrage_stand(
             # Antwort verneint, nur angekündigt oder die Beratung vertagt: Sie steht aus (bzw. liegt uns nicht vor)
             break
         if _IN_SITZUNG_BEANTWORTET.search(roh) or etikett.schluessel == KENNTNIS:
-            return AnfrageStand(BEANTWORTET, "", in_sitzung=True)
+            return AnfrageStand(BEANTWORTET, "", in_sitzung=True, am=_tag(eintrag["date"]))
         if _ZURUECKGEZOGEN.search(roh):
             # Zurückgezogen oder erledigt: keine Antwort zu erwarten, also auch keine Lücke
             return AnfrageStand("", "")
@@ -392,6 +551,8 @@ def stationen(
     namen: Mapping[str, str] | None = None,
     anfrage: AnfrageStand | None = None,
     urheber: Iterable[Any] = (),
+    berichte: Sequence[Any] = (),
+    naechster: Station | None = None,
     now: datetime | None = None,
 ) -> list[Station]:
     """
@@ -399,11 +560,14 @@ def stationen(
     Beratungen und – bei einer Anfrage ohne Antwort – die Lücke „Antwort der Verwaltung“ an der Stelle von heute.
     Geplante Beratungen stehen an ihrem voraussichtlichen Termin oder ohne ihn zuletzt (``consultation_history``),
     andere Beratungen ohne Termin ebenfalls bei heute, Vorlagen ohne Datum zuletzt. „zuletzt“ trägt die Beratung, auf
-    der der Stand-Satz beruht, sobald es mehr als eine Station gibt.
+    der der Stand-Satz beruht, sobald es mehr als eine Station gibt, oder ein jüngerer Bericht der Verwaltung.
+    ``berichte`` sind Stände nach solchen Berichten (``bearbeitungsstand.staende``), ``naechster`` der Eintrag für das,
+    was als Nächstes kommt.
     """
     now = now or timezone.now()
     namen = namen or {}
     schutz = _ortsschutz(paper)
+    geltend = geltender_bericht(berichte, status)
     liste: list[tuple[Station, Any]] = []
     if paper.date:
         gestellt = ", ".join(u.anzeigename for u in urheber if getattr(u, "anzeigename", ""))
@@ -430,6 +594,17 @@ def stationen(
         liste.append((_vorlage_station(FOLGEVORLAGE, vorlage, vorlage.paper_type or "Folgevorlage", detail), None))
     for eintrag, original in zip(timeline(verlauf, status, now), verlauf, strict=True):
         liste.append((_beratung(eintrag, eintrag["state"], now), original))
+    for bericht in berichte:
+        station = _bericht_station(
+            bericht,
+            letzter=bericht is berichte[-1],
+            geltend=bericht is geltend,
+            angekuendigt=naechster is not None,
+            schutz=schutz,
+        )
+        liste.append((station, None))
+    if naechster is not None:
+        liste.append((naechster, None))
     if anfrage is not None and anfrage.antwort_datei is not None:
         datei = anfrage.antwort_datei
         titel = _ohne_nr(datei.name or datei.file_name or "Dokument", schutz)
@@ -474,7 +649,7 @@ def stationen(
     liste.sort(key=schluessel)
     ergebnis_liste: list[Station] = []
     for station, original in liste:
-        if original is not None and original is status.last and len(liste) > 1:
+        if original is not None and original is status.last and len(liste) > 1 and geltend is None:
             station = replace(station, zustand=LATEST)
         elif station.art != BERATUNG and station.zustand == PAST and station.datum and _tag(station.datum) > heute:
             station = replace(station, zustand=UPCOMING)
@@ -496,7 +671,7 @@ def _hauptdatei(dateien: Sequence[Any], paper: Any, *, ohne: Sequence[Any] = ())
     return next((d for d in kandidaten if d.external_id in kennungen), kandidaten[0] if kandidaten else None)
 
 
-def _haupt_und_antwortdatei(dateien: Sequence[Any], paper: Any) -> tuple[Any, list[Any]]:
+def haupt_und_antwortdatei(dateien: Sequence[Any], paper: Any) -> tuple[Any, list[Any]]:
     """
     Hauptdokument einer Anfrage und die Antwort-Dokumente unter ihren Dokumenten (nach Name). Das Hauptdokument laut
     OParl (``mainFile``) ist die Anfrage selbst und nie die Antwort.
@@ -521,7 +696,7 @@ def _fragen_und_antworten(paper: Any, anfrage: AnfrageStand, dateien: Sequence[A
     if _ortsschutz(paper):
         # Einwohnerfragen: Der Wortlaut stammt aus dem Schreiben einer Privatperson (Anschrift, Name), Issue #1269
         return None
-    haupt, _ = _haupt_und_antwortdatei(dateien, paper)
+    haupt, _ = haupt_und_antwortdatei(dateien, paper)
     if anfrage.antwort_vorlage is not None:
         fremde = list(ris_selectors.visible_files_of_papers([anfrage.antwort_vorlage.pk]))
         antwort = _hauptdatei(fremde, anfrage.antwort_vorlage)
@@ -542,25 +717,25 @@ def weg_des_vorgangs(
     *,
     dateien: Sequence[Any] = (),
     urheber: Iterable[Any] = (),
+    verbunden: Mapping[str, Sequence[Any]] | None = None,
     now: datetime | None = None,
 ) -> WegDesVorgangs:
     """
     Weg des Vorgangs für die Vorgangsseite. ``verlauf`` ist der Beratungsverlauf aus
-    ``hub.ris.selectors.consultation_history``, ``status`` der Stand-Satz dazu, ``dateien`` die angezeigten Dokumente.
-    Zwei Abfragen (verbundene Vorlagen, Namen der federführenden Stellen), bei einer beantworteten Anfrage eine weitere
-    für die zwei Texte und, wenn die Antwort eine eigene Vorlage ist, eine für deren Dokumente.
+    ``hub.ris.selectors.consultation_history``, ``status`` der Stand-Satz dazu, ``dateien`` die angezeigten Dokumente,
+    ``verbunden`` die verbundenen Vorlagen, wenn sie schon geladen sind (``related_public_papers``).
+    Drei Abfragen (verbundene Vorlagen, Namen der federführenden Stellen, Berichte der Verwaltung; gibt es solche, bis
+    zu drei weitere für deren Vorlagen und Dateien), bei einer beantworteten Anfrage eine weitere für die zwei Texte
+    und, wenn die Antwort eine eigene Vorlage ist, eine für deren Dokumente.
     """
     now = now or timezone.now()
-    verbunden = ris_selectors.related_public_papers(paper)
+    verbunden = ris_selectors.related_public_papers(paper) if verbunden is None else verbunden
     stamm = verbunden["superordinatedPaper"]
-    folge = verbunden["subordinatedPaper"]
+    folge = list(verbunden["subordinatedPaper"])
     anfrage_ist = ist_anfrage(paper.paper_type, paper.name)
     antworten: list[Any] = []
     if anfrage_ist:
-        antworten = [v for v in folge if antwort_auf(paper, v)]
-        antworten += [v for v in verbunden["relatedPaper"] if antwort_auf(paper, v, verwandt=True)]
-        antworten = list({v.pk: v for v in antworten}.values())
-        antworten.sort(key=lambda v: (v.date is None, v.date or date.min))
+        antworten = antworten_auf(paper, verbunden)
         folge = [v for v in folge if v not in antworten]
     kennungen = [
         kennung
@@ -570,8 +745,12 @@ def weg_des_vorgangs(
     namen = ris_selectors.organization_names_by_external_id(paper.body_id, kennungen)
     anfrage = None
     if anfrage_ist:
-        _, antwort_dateien = _haupt_und_antwortdatei(dateien, paper)
+        _, antwort_dateien = haupt_und_antwortdatei(dateien, paper)
         anfrage = anfrage_stand(paper, antworten, antwort_dateien, verlauf, status, now)
+    berichte = bearbeitungsstand.staende(paper)
+    bericht = geltender_bericht(berichte, status)
+    # Bei einer Anfrage benennt schon „Antwort der Verwaltung“ die Lücke
+    offen = not anfrage_ist and ist_offen(status, bericht)
     liste = stationen(
         paper,
         verlauf,
@@ -582,7 +761,16 @@ def weg_des_vorgangs(
         namen=namen,
         anfrage=anfrage,
         urheber=urheber,
+        berichte=berichte,
+        naechster=_naechster_schritt(bericht, status, now) if offen else None,
         now=now,
     )
     fragen = _fragen_und_antworten(paper, anfrage, dateien) if anfrage is not None else None
-    return WegDesVorgangs(stationen=liste, federfuehrung=federfuehrung(paper, namen), anfrage=anfrage, fragen=fragen)
+    return WegDesVorgangs(
+        stationen=liste,
+        federfuehrung=federfuehrung(paper, namen),
+        anfrage=anfrage,
+        fragen=fragen,
+        nachsatz=_nachsatz(status, bericht, offen),
+        offen=offen,
+    )

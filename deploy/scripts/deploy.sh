@@ -149,9 +149,10 @@ migrieren() {
 }
 
 # Eigener Schlüsseltresor (Issue #1696, deploy/tresor/README.md): Seine Tabellen liegen in einer eigenen
-# Datenbank, "migrate" ohne --database erreicht sie nicht. Erkannt an einer URL in TRESOR_DATABASE_URL der .env.
+# Datenbank, "migrate" ohne --database erreicht sie nicht. Erkannt an einer URL in TRESOR_DATABASE_URL der .env oder
+# an TRESOR_DATABASE_URL_FILE (deploy/geheimnisse).
 tresor_eingerichtet() {
-  grep -Eq '^TRESOR_DATABASE_URL=["'"'"']?[a-z][a-z0-9+]*://' .env
+  grep -Eq '^TRESOR_DATABASE_URL(_FILE=.|=["'"'"']?[a-z][a-z0-9+]*://)' .env
 }
 
 tresor_migrieren() {
@@ -262,15 +263,16 @@ verify() {
   # Anwendungspruefung im laufenden App-Container; Umgebung VERIFY_* durchreichen
   c=$(app_container)
   [ -n "$c" ] || { echo "FEHLER: App-Container nicht gefunden"; return 1; }
-  docker cp "$VERIFY_PY" "$c:/tmp/verify_deploy.py"
   env_args=""
   for v in VERIFY_HOST VERIFY_PATHS VERIFY_DEMO_PAGES VERIFY_MIN_BYTES; do
     eval wert="\${$v:-}"
     [ -n "$wert" ] && env_args="$env_args -e $v=$wert"
   done
   ausgabe=$(mktemp)
+  # Skript ueber die Standardeingabe statt mit docker cp: Das scheitert an einem nur lesbaren Dateisystem
   # shellcheck disable=SC2086
-  docker exec $env_args "$c" python manage.py shell -c "exec(open('/tmp/verify_deploy.py').read())" > "$ausgabe" 2>&1 || true
+  docker exec -i $env_args "$c" python manage.py shell -c "import sys; exec(sys.stdin.buffer.read())  # verify_deploy.py" \
+    < "$VERIFY_PY" > "$ausgabe" 2>&1 || true
   grep -vE '^\{"ts"|objects imported' "$ausgabe" || true
   grep -q '^ERGEBNIS: alle' "$ausgabe"
   rc=$?

@@ -176,7 +176,7 @@ class TestKalenderFeed:
         client = client_for(mitglied.user)
         profil = reverse("work:profile", kwargs={"org_slug": org.slug})
 
-        assert "noch keinen Kalender-Feed" in client.get(profil).content.decode()
+        assert "Noch nicht eingerichtet." in client.get(profil).content.decode()
         client.post(profil, {"action": "regenerate_calendar_feed"})
 
         token = _feed_url_auf_der_seite(client.get(profil).content.decode())
@@ -186,7 +186,7 @@ class TestKalenderFeed:
 
         spaeter = client.get(profil).content.decode()
         assert _feed_url_auf_der_seite(spaeter) is None and token not in spaeter
-        assert "Feed-URL neu erzeugen" in spaeter
+        assert "Adresse neu erzeugen" in spaeter
 
         antwort = Client().get(reverse("personal_calendar_feed", kwargs={"token": token}))
         assert antwort.status_code == 200 and antwort["Content-Type"].startswith("text/calendar")
@@ -278,11 +278,10 @@ class TestBestandNachMigration:
         alt_bestaetigung = secrets.token_urlsafe(48)
         EmailVerificationToken.objects.filter(pk=bestaetigung.pk).update(token=alt_bestaetigung)
 
-        # Historischer Modellstand: Die Migration hasht auch die Geräte-Tokens der seither
-        # entfernten Tabelle „Gerät merken“ (Modell nur noch im Migrationsstand).
-        migration = "0005_zugangstoken_als_hash"
-        historisch = MigrationExecutor(connection).loader.project_state([("accounts", migration)]).apps
-        _migration("apps.accounts", migration).hash_tokens(historisch, None)
+        # Nur die Bestätigungslinks: Die Tabelle „Gerät merken“, die dieselbe Migration hasht, gibt es nicht mehr (#481)
+        migration = _migration("apps.accounts", "0005_zugangstoken_als_hash")
+        migration._hash_column(EmailVerificationToken, "token", skip_hash_form=True)
+        migration._hash_column(EmailVerificationToken, "token", skip_hash_form=True)
 
         assert not EmailVerificationToken.objects.filter(token=alt_bestaetigung).exists()
         assert org_selectors.find_registration_token(alt_bestaetigung) == bestaetigung

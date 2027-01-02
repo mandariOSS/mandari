@@ -9,10 +9,10 @@ und „in“ verlangt ist.
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 from django import template
-from django.utils.timezone import is_aware
+from django.utils.timezone import is_aware, localtime
 
 register = template.Library()
 
@@ -74,3 +74,28 @@ def relativzeit(wert: object) -> object:
     if not isinstance(wert, datetime):
         return wert if isinstance(wert, date) else (wert or "")
     return relativzeit_text(wert)
+
+
+def zeitpunkt_kurz_text(wert: datetime, jetzt: datetime | None = None) -> str:
+    """
+    Zeitangabe für Listen: bis zu einem Tag relativ („vor 3 Stunden“), danach der Zeitpunkt („gestern, 14:20 Uhr“,
+    „19.12., 14:20 Uhr“, aus einem anderen Jahr „19.12.2025“) – „vor 3 Tagen, 23 Stunden“ muss man erst umrechnen.
+    """
+    # Der Abstand zählt in UTC: Zwei Ortszeiten derselben Zone zieht Python nach der Uhr an der Wand ab, an den Tagen der
+    # Zeitumstellung also eine Stunde falsch
+    jetzt = (jetzt or datetime.now(UTC)).astimezone(UTC)
+    wert = wert.astimezone(UTC)
+    if jetzt - wert < timedelta(days=1):
+        return relativzeit_text(wert, jetzt)
+    jetzt, wert = localtime(jetzt), localtime(wert)
+    if wert.date() == jetzt.date() - timedelta(days=1):
+        return f"gestern, {wert:%H:%M} Uhr"
+    if wert.year == jetzt.year:
+        return f"{wert:%d.%m.}, {wert:%H:%M} Uhr"
+    return f"{wert:%d.%m.%Y}"
+
+
+@register.filter
+def zeitpunkt_kurz(wert: datetime | None) -> str:
+    """``{{ notification.created_at|zeitpunkt_kurz }}``; ohne Wert leer."""
+    return zeitpunkt_kurz_text(wert) if wert else ""

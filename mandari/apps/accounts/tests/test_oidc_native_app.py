@@ -6,6 +6,9 @@ Eine native App ist ein öffentlicher Client ohne Secret mit PKCE. Nach der Anme
 auf das eigene Schema der App zurück, etwa ``de.mandari.app:/oauth/callback``. Geprüft wird: Nur öffentliche Clients
 dürfen ein solches Schema eintragen, nur mit umgekehrtem Domainnamen und ohne Host; der Code-Ablauf leitet genau auf
 die eingetragene Adresse zurück und tauscht den Code ohne Secret, aber nur mit dem passenden ``code_verifier``.
+
+Client-ID und Schema einer App sind öffentlich (RFC 8252, Abschnitt 8.6). Einen Code gibt es deshalb nur nach einer
+Anmeldung für genau diese Anfrage, nie aus einer bestehenden Sitzung.
 """
 
 from __future__ import annotations
@@ -15,15 +18,19 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
+from django.conf import settings
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
+from django.db import connection
 from django.test import Client
+from django.test.utils import CaptureQueriesContext
+from oauth2_provider.models import get_grant_model
 
 from apps.accounts.models import User
-from apps.accounts.oidc import catalog
+from apps.accounts.oidc import catalog, reauth
 from apps.accounts.oidc.models import OAuthApplication, is_private_use_scheme, redirect_uri_problem
 from apps.accounts.tests import oidc_hilfen as h
-from apps.accounts.tests.test_login_2fa import make_user
+from apps.accounts.tests.test_login_2fa import make_user, password_step
 
 pytestmark = pytest.mark.django_db
 
@@ -115,28 +122,50 @@ class TestEigenesSchema:
         assert vertraulich.get_allowed_schemes() == ["https"]
 
 
-class TestCodeAblauf:
-    def _autorisieren(self, client: Client, app: OAuthApplication, challenge: str, **weitere: str) -> Any:
-        werte = {
-            "client_id": app.client_id,
-            "response_type": "code",
-            "redirect_uri": APP_REDIRECT,
-            "scope": "openid profile ratsdaten:lesen",
-            "state": "zustand-app",
-            "code_challenge": challenge,
-            "code_challenge_method": "S256",
-            **weitere,
-        }
-        return client.get("/oauth/authorize/", werte)
+def _autorisieren(client: Client, app: OAuthApplication, challenge: str, **weitere: str) -> Any:
+    werte = {
+        "client_id": app.client_id,
+        "response_type": "code",
+        "redirect_uri": APP_REDIRECT,
+        "scope": "openid profile ratsdaten:lesen",
+        "state": "zustand-app",
+        "code_challenge": challenge,
+        "code_challenge_method": "S256",
+        **weitere,
+    }
+    return client.get("/oauth/authorize/", werte)
 
+
+def _zur_anmeldung(antwort: Any) -> str:
+    """Die Antwort führt zur Anmeldung; Ergebnis: das Ziel danach."""
+    assert antwort.status_code == 302, antwort.status_code
+    ziel = urlsplit(antwort["Location"])
+    assert ziel.path == settings.LOGIN_URL, antwort["Location"]
+    return str(parse_qs(ziel.query)["next"][0])
+
+
+def _anmelden_fuer_anfrage(client: Client, person: User, app: OAuthApplication, challenge: str, **weitere: str) -> Any:
+    """Anfrage stellen, an der Anmeldeseite anmelden und zurück zur Anfrage."""
+    weiter = _zur_anmeldung(_autorisieren(client, app, challenge, **weitere))
+    client.force_login(person)
+    return client.get(weiter)
+
+
+def _rueckweg(antwort: Any) -> dict[str, str]:
+    assert antwort.status_code == 302, antwort.status_code
+    ziel = urlsplit(antwort["Location"])
+    assert f"{ziel.scheme}:{ziel.path}" == APP_REDIRECT, antwort["Location"]
+    return {key: values[0] for key, values in parse_qs(ziel.query).items()}
+
+
+class TestCodeAblauf:
     def test_anmeldung_bis_zum_token(self, anbieter: None, person: User) -> None:
         app = _app()
         app.save()
         client = Client()
-        client.force_login(person)
         verifier, challenge = h.pkce()
 
-        antwort = self._autorisieren(client, app, challenge)
+        antwort = _anmelden_fuer_anfrage(client, person, app, challenge)
         assert antwort.status_code == 302
         ziel = urlsplit(antwort["Location"])
         assert f"{ziel.scheme}:{ziel.path}" == APP_REDIRECT
@@ -160,9 +189,8 @@ class TestCodeAblauf:
         app = _app()
         app.save()
         client = Client()
-        client.force_login(person)
         _, challenge = h.pkce()
-        antwort = self._autorisieren(client, app, challenge)
+        antwort = _anmelden_fuer_anfrage(client, person, app, challenge)
         code = parse_qs(urlsplit(antwort["Location"]).query)["code"][0]
         tokens = Client().post(
             "/oauth/token/",
@@ -182,5 +210,274 @@ class TestCodeAblauf:
         client = Client()
         client.force_login(person)
         _, challenge = h.pkce()
-        antwort = self._autorisieren(client, app, challenge, redirect_uri="de.mandari.app:/anderswo")
+        antwort = _autorisieren(client, app, challenge, redirect_uri="de.mandari.app:/anderswo")
         assert antwort.status_code != 302 or not antwort["Location"].startswith("de.mandari.app:")
+
+
+class TestAnmeldungJeAnfrage:
+    """Einen Code gibt es nur nach einer Anmeldung für genau diese Anfrage (RFC 8252, Abschnitt 8.6)."""
+
+    def test_bestehende_sitzung_gibt_keinen_code(self, anbieter: None, person: User) -> None:
+        app = _app()
+        app.save()
+        client = Client()
+        client.force_login(person)
+        antwort = _autorisieren(client, app, h.pkce()[1])
+        weiter = _zur_anmeldung(antwort)
+        assert parse_qs(urlsplit(antwort["Location"]).query)["erneut"] == ["1"]
+        # Wer das Ziel ohne Anmeldung aufruft, landet wieder an der Anmeldung
+        _zur_anmeldung(client.get(weiter))
+
+    def test_prompt_none_bekommt_nie_einen_code(self, anbieter: None, person: User) -> None:
+        app = _app()
+        app.save()
+        client = Client()
+        client.force_login(person)
+        antwort = _autorisieren(client, app, h.pkce()[1], prompt="none")
+        # login_required; die Bibliothek leitet Fehler dieser Stelle nicht auf ein eigenes Schema um (400)
+        assert antwort.status_code == 400 or _rueckweg(antwort)["error"] == "login_required"
+        assert "code=" not in antwort.get("Location", "")
+
+    def test_ohne_sitzung_genuegt_eine_anmeldung(self, anbieter: None, person: User) -> None:
+        app = _app()
+        app.save()
+        client = Client()
+        verifier, challenge = h.pkce()
+        werte = _rueckweg(_anmelden_fuer_anfrage(client, person, app, challenge, prompt="login"))
+        tokens = Client().post(
+            "/oauth/token/",
+            {
+                "grant_type": "authorization_code",
+                "code": werte["code"],
+                "redirect_uri": APP_REDIRECT,
+                "client_id": app.client_id,
+                "code_verifier": verifier,
+            },
+        )
+        assert tokens.status_code == 200, tokens.content
+
+    def test_mit_sitzung_und_prompt_login_genuegt_eine_anmeldung(self, anbieter: None, person: User) -> None:
+        app = _app()
+        app.save()
+        client = Client()
+        client.force_login(person)
+        werte = _rueckweg(_anmelden_fuer_anfrage(client, person, app, h.pkce()[1], prompt="login", max_age="600"))
+        assert "code" in werte
+
+    def test_anmeldung_gilt_fuer_einen_code(self, anbieter: None, person: User) -> None:
+        app = _app()
+        app.save()
+        client = Client()
+        _, challenge = h.pkce()
+        assert "code" in _rueckweg(_anmelden_fuer_anfrage(client, person, app, challenge))
+        _zur_anmeldung(_autorisieren(client, app, challenge))
+
+    def test_andere_anfrage_braucht_eigene_anmeldung(self, anbieter: None, person: User) -> None:
+        app = _app()
+        app.save()
+        client = Client()
+        weiter = _zur_anmeldung(_autorisieren(client, app, h.pkce()[1]))
+        client.force_login(person)
+        # Eine zweite Anfrage in derselben Sitzung: Die Anmeldung gilt nicht für sie
+        _zur_anmeldung(_autorisieren(client, app, h.pkce()[1], state="fremde-app"))
+        assert "code" in _rueckweg(client.get(weiter))
+
+    def test_anmeldung_gilt_zehn_minuten(self, anbieter: None, person: User) -> None:
+        app = _app()
+        app.save()
+        client = Client()
+        weiter = _zur_anmeldung(_autorisieren(client, app, h.pkce()[1]))
+        client.force_login(person)
+        h.anmeldung_zurueckdatieren(client, reauth.LOGIN_FOR_SECONDS + 1)
+        _zur_anmeldung(client.get(weiter))
+
+    def test_zustimmungsseite_braucht_die_anmeldung_ebenso(self, anbieter: None, person: User) -> None:
+        app = _app(skip_authorization=False)
+        app.save()
+        client = Client()
+        client.force_login(person)
+        _, challenge = h.pkce()
+        werte = {
+            "client_id": app.client_id,
+            "response_type": "code",
+            "redirect_uri": APP_REDIRECT,
+            "scope": "openid profile ratsdaten:lesen",
+            "state": "zustand-app",
+            "code_challenge": challenge,
+            "code_challenge_method": "S256",
+            "allow": "on",
+        }
+        # Das Formular der Zustimmungsseite direkt abschicken, ohne Anmeldung für die Anfrage
+        antwort = client.post("/oauth/authorize/", werte)
+        _zur_anmeldung(antwort)
+
+    def test_prompt_none_auch_nach_anmeldung_fuer_die_anfrage_ohne_code(self, anbieter: None, person: User) -> None:
+        app = _app()
+        app.save()
+        client = Client()
+        challenge = h.pkce()[1]
+        weiter = _zur_anmeldung(_autorisieren(client, app, challenge))
+        client.force_login(person)
+        still = _autorisieren(client, app, challenge, prompt="none")
+        assert "code=" not in still.get("Location", "")
+        # Auch mit der Kennung des Rückwegs: still gibt es keinen Code, und die Anmeldung bleibt unverbraucht
+        mit_kennung = client.get(f"{weiter}&prompt=none")
+        assert mit_kennung.status_code == 400 or _rueckweg(mit_kennung)["error"] == "login_required"
+        assert "code=" not in mit_kennung.get("Location", "")
+        assert "code" in _rueckweg(client.get(weiter))
+
+    def test_parallele_aufrufe_bekommen_einen_code(self, anbieter: None, person: User) -> None:
+        app = _app()
+        app.save()
+        client = Client()
+        weiter = _zur_anmeldung(_autorisieren(client, app, h.pkce()[1]))
+        client.force_login(person)
+        # Ein paralleler Aufruf desselben Rückwegs hält die Sperre schon
+        assert reauth.reserve(h.parse_qs_first(weiter, reauth.PROOF_PARAM))
+        _zur_anmeldung(client.get(weiter))
+
+    @pytest.mark.parametrize("eingeloest", [False, True])
+    def test_zurueckgeschriebene_kennung_ohne_sperre_gibt_keinen_zweiten_code(
+        self, anbieter: None, person: User, eingeloest: bool
+    ) -> None:
+        app = _app()
+        app.save()
+        client = Client()
+        verifier, challenge = h.pkce()
+        weiter = _zur_anmeldung(_autorisieren(client, app, challenge))
+        client.force_login(person)
+        # Sitzungsstand vor der Antwort, wie ihn ein paralleler Aufruf noch hält
+        frueher = dict(client.session[reauth.REQUESTED_KEY])
+        code = _rueckweg(client.get(weiter))["code"]
+        if eingeloest:
+            tokens = Client().post(
+                "/oauth/token/",
+                {
+                    "grant_type": "authorization_code",
+                    "code": code,
+                    "redirect_uri": APP_REDIRECT,
+                    "client_id": app.client_id,
+                    "code_verifier": verifier,
+                },
+            )
+            assert tokens.status_code == 200, tokens.content
+        # Der parallele Aufruf schreibt seinen Stand zurück, und der Cache hat die Sperre verdrängt
+        session = client.session
+        session[reauth.REQUESTED_KEY] = frueher
+        session.save()
+        cache.clear()
+        _zur_anmeldung(client.get(weiter))
+
+    def test_parallele_aufrufe_warten_auf_den_gespeicherten_code(self, anbieter: None, person: User) -> None:
+        if not connection.features.has_select_for_update:
+            pytest.skip("Zeilensperren gibt es nur mit PostgreSQL")
+        app = _app()
+        app.save()
+        client = Client()
+        weiter = _zur_anmeldung(_autorisieren(client, app, h.pkce()[1]))
+        client.force_login(person)
+        with CaptureQueriesContext(connection) as abfragen:
+            assert "code" in _rueckweg(client.get(weiter))
+        sql = [abfrage["sql"] for abfrage in abfragen.captured_queries]
+        personen = User._meta.db_table
+        codes = get_grant_model()._meta.db_table
+        sperre = next(i for i, text in enumerate(sql) if "FOR UPDATE" in text and personen in text)
+        gespeichert = next(i for i, text in enumerate(sql) if text.startswith(f'INSERT INTO "{codes}"'))
+        # Erst die Zeile der Person sperren, dann prüfen und den Code speichern: Ein paralleler Aufruf sieht ihn
+        assert sperre < gespeichert
+
+    def test_anmeldung_fuer_anderes_gibt_die_anfrage_nicht_frei(self, anbieter: None, person: User) -> None:
+        app = _app()
+        app.save()
+        client = Client()
+        challenge = h.pkce()[1]
+        # Eine Anfrage wartet auf die Anmeldung; die Person meldet sich in derselben Browsersitzung für etwas anderes an
+        weiter = _zur_anmeldung(_autorisieren(client, app, challenge))
+        client.force_login(person)
+        # Wer die Anfrage erneut stellt, kennt die Kennung des Rückwegs nicht; sie wartet dann wieder auf eine Anmeldung
+        _zur_anmeldung(_autorisieren(client, app, challenge))
+        _zur_anmeldung(client.get(weiter))
+
+    def test_anmeldung_vor_der_anforderung_zaehlt_nicht(self, anbieter: None, person: User) -> None:
+        app = _app()
+        app.save()
+        client = Client()
+        client.force_login(person)
+        h.anmeldung_zurueckdatieren(client, 5)
+        weiter = _zur_anmeldung(_autorisieren(client, app, h.pkce()[1]))
+        _zur_anmeldung(client.get(weiter))
+
+    def test_fremde_kennung_gilt_nicht(self, anbieter: None, person: User) -> None:
+        app = _app()
+        app.save()
+        client = Client()
+        weiter = _zur_anmeldung(_autorisieren(client, app, h.pkce()[1]))
+        client.force_login(person)
+        kennung = h.parse_qs_first(weiter, reauth.PROOF_PARAM)
+        _zur_anmeldung(client.get(weiter.replace(kennung, "erfunden")))
+        # Die Kennung gehört zu genau dieser Anfrage
+        _zur_anmeldung(_autorisieren(client, app, h.pkce()[1], state="andere", **{reauth.PROOF_PARAM: kennung}))
+
+    def test_zustimmungsseite_verbraucht_die_anmeldung_nicht(self, anbieter: None, person: User) -> None:
+        app = _app(skip_authorization=False)
+        app.save()
+        client = Client()
+        weiter = _zur_anmeldung(_autorisieren(client, app, h.pkce()[1]))
+        client.force_login(person)
+        seite = client.get(weiter)
+        assert seite.status_code == 200
+        form = seite.context["form"]
+        daten = {name: form[name].value() or "" for name in form.fields if name != "allow"}
+        # Das Formular geht an dieselbe Adresse wie die Seite, samt Kennung
+        antwort = client.post(weiter, {**daten, "allow": "on"})
+        assert "code" in _rueckweg(antwort)
+
+    def test_viele_offene_anfragen_eine_anmeldung_genuegt(self, anbieter: None, person: User) -> None:
+        app = _app()
+        app.save()
+        client = Client()
+        client.force_login(person)
+        challenge = h.pkce()[1]
+        for nummer in range(reauth.MAX_PENDING + 5):
+            _zur_anmeldung(_autorisieren(client, app, challenge, state=f"s{nummer}"))
+        weiter = _zur_anmeldung(_autorisieren(client, app, challenge, state="jetzt"))
+        client.force_login(person)
+        assert "code" in _rueckweg(client.get(weiter))
+
+    def test_kontowechsel_eine_anmeldung_genuegt(self, anbieter: None, person: User) -> None:
+        app = _app()
+        app.save()
+        andere = make_user("andere-person@example.org")
+        andere.email_verified = True
+        andere.save()
+        client = Client()
+        client.force_login(person)
+        weiter = _zur_anmeldung(_autorisieren(client, app, h.pkce()[1]))
+        # An der Anmeldeseite meldet sich jemand anderes an
+        password_step(client, andere, weiter)
+        assert client.session["_auth_user_id"] == str(andere.pk)
+        assert "code" in _rueckweg(client.get(weiter))
+
+    def test_kontowechsel_nimmt_erfuellte_anfragen_nicht_mit(self, anbieter: None, person: User) -> None:
+        app = _app()
+        app.save()
+        andere = make_user("dritte-person@example.org")
+        andere.email_verified = True
+        andere.save()
+        client = Client()
+        # Konto A meldet sich für Anfrage 1 an; deren Rückweg ist noch nicht aufgerufen
+        erste = _zur_anmeldung(_autorisieren(client, app, h.pkce()[1], state="erste"))
+        client.force_login(person)
+        # Anfrage 2 führt zur Anmeldung; dort meldet sich Konto B an
+        zweite = _zur_anmeldung(_autorisieren(client, app, h.pkce()[1], state="zweite"))
+        password_step(client, andere, zweite)
+        assert client.session["_auth_user_id"] == str(andere.pk)
+        _zur_anmeldung(client.get(erste))
+        assert "code" in _rueckweg(client.get(zweite))
+
+    def test_vertrauliche_anwendung_unveraendert(self, anbieter: None, person: User) -> None:
+        app, _ = h.anwendung(vertrauenswuerdig=True)
+        client = Client()
+        client.force_login(person)
+        antwort = client.get("/oauth/authorize/", h.autorisierung(app, h.pkce()[1]))
+        assert "code" in h.rueckweg(antwort["Location"])

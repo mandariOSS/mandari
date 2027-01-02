@@ -68,11 +68,15 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "ris.protocol.draft_rejected": (EVENT, "hub.ris", frozenset({INTERN, NOE})),
     "submission.received": (EVENT, "apps.session", frozenset({NOE})),
     "submission.status_changed": (EVENT, "apps.session", frozenset({NOE})),
+    "submission.progress_changed": (EVENT, "apps.session", frozenset({NOE})),
     "attendance.response_recorded": (EVENT, "apps.session", frozenset({PB})),
     "session.allowance.approved": (EVENT, "apps.session", frozenset({PB})),
     "session.payment.exported": (EVENT, "apps.session", frozenset({PB})),
     "session.payment.ordered": (EVENT, "apps.session", frozenset({PB})),
     "session.grant.changed": (EVENT, "apps.session", frozenset({PB})),
+    "session.role.changed": (EVENT, "apps.session", frozenset({INTERN})),
+    # Beginn und Ende der Rechte aus dem Mandat (Issue #761)
+    "session.mandate.changed": (EVENT, "apps.session", frozenset({PB})),
     # Mails aus Ereignissen (Issue #529): nur Kennungen, Abonnements session.benachrichtigung bzw. insight.benachrichtigung
     "session.paper.submitted": (EVENT, "apps.session", frozenset({INTERN})),
     "session.paper.rejected": (EVENT, "apps.session", frozenset({INTERN})),
@@ -83,6 +87,7 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "portal.question.answer_published": (EVENT, "apps.portal", frozenset({INTERN})),
     "portal.question.reminder_requested": (EVENT, "apps.portal", frozenset({INTERN})),
     "portal.subscriber.confirmation_requested": (EVENT, "apps.portal", frozenset({INTERN})),
+    "portal.paper_subscription.confirmation_requested": (EVENT, "apps.portal", frozenset({INTERN})),
     "portal.decision_subscription.confirmation_requested": (EVENT, "apps.portal", frozenset({INTERN})),
     "portal.decision.implementation_changed": (EVENT, "apps.portal", frozenset({INTERN})),
     "work.document.status_changed": (EVENT, "apps.work", frozenset({INTERN})),
@@ -182,6 +187,17 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     # Anträge und Anfragen (Issue #1589)
     "session.application.process": (COMMAND, "apps.session", frozenset({NOE})),
     "session.application.convert": (COMMAND, "apps.session", frozenset({NOE})),
+    # Geschäftsgang von Anträgen (Issue #1769)
+    "session.application.answer": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.application_station.request": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.application_station.complete": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.application_station.cancel": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.application_progress.report": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.application_progress.delete": (COMMAND, "apps.session", frozenset({NOE})),
+    "session.response_period.save": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.response_period.delete": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.processing_feedback.save": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.processing_statistics.publish": (COMMAND, "apps.session", frozenset({INTERN})),
     # Erste Befehle von Work (Issue #1590): Wasserzeichen „Entwurf“ und Vorlage aus einem Dokument (#1600)
     "work.document.set_draft_mark": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.template.create_from_document": (COMMAND, "apps.work", frozenset({INTERN})),
@@ -249,6 +265,19 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "session.invitation.resend": (COMMAND, "apps.session", frozenset({PB})),
     "session.invitation.withdraw": (COMMAND, "apps.session", frozenset({PB})),
     "session.invitation.accept": (COMMAND, "apps.session", frozenset({PB})),
+    "session.confidential_access.save": (COMMAND, "apps.session", frozenset({PB})),
+    "session.confidential_access.recover": (COMMAND, "apps.session", frozenset({PB})),
+    "session.mandate_account.invite": (COMMAND, "apps.session", frozenset({PB})),
+    "session.mandate_account.withdraw": (COMMAND, "apps.session", frozenset({PB})),
+    "session.mandate_account.accept": (COMMAND, "apps.session", frozenset({PB})),
+    "session.mandate_account.unlink": (COMMAND, "apps.session", frozenset({PB})),
+    # Rechte aus dem Mandat (Issue #761)
+    "session.mandate_rules.save": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.mandate_api.save": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.mandate_access.create": (COMMAND, "apps.session", frozenset({PB})),
+    "session.mandate_access.revoke": (COMMAND, "apps.session", frozenset({PB})),
+    "session.full_export.create": (COMMAND, "apps.session", frozenset({PB})),
+    "session.full_export.delete": (COMMAND, "apps.session", frozenset({PB})),
     "session.user.assign_roles": (COMMAND, "apps.session", frozenset({PB})),
     "session.role_assignment.create": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.role_assignment.revoke": (COMMAND, "apps.session", frozenset({INTERN})),
@@ -302,6 +331,8 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "work.factionmeeting.approve_protocol": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.factionmeeting.confirm_attendance": (COMMAND, "apps.work", frozenset({PB})),
     "work.factionmeeting.import_ris_items": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.factionmeeting.accept_proposals": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.factionmeeting.reject_proposals": (COMMAND, "apps.work", frozenset({NOE})),
     "work.factionattendance.respond": (COMMAND, "apps.work", frozenset({PB})),
     "work.factionattendance.check_in": (COMMAND, "apps.work", frozenset({PB})),
     "work.factionattendance.check_out": (COMMAND, "apps.work", frozenset({PB})),
@@ -340,6 +371,10 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "session.payment_order.confirm_payment": (COMMAND, "apps.session", frozenset({PB})),
     "session.payment_order.reject": (COMMAND, "apps.session", frozenset({PB})),
     "session.payment_order.report_return": (COMMAND, "apps.session", frozenset({PB})),
+    "session.payment.import_statement": (COMMAND, "apps.session", frozenset({PB})),
+    "session.payment.confirm": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.payment.report_return": (COMMAND, "apps.session", frozenset({PB})),
+    "session.payment.reissue": (COMMAND, "apps.session", frozenset({PB})),
     "session.allowance.export_sepa": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.allowance.export_csv": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.allowance.export_year_csv": (COMMAND, "apps.session", frozenset({INTERN})),
@@ -351,10 +386,15 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     # Entschädigung 2.0: Regeln, Profile, Fraktionssitzungen, Posten von Hand (Issue #152)
     "session.allowance.add": (COMMAND, "apps.session", frozenset({PB})),
     "session.allowance.update": (COMMAND, "apps.session", frozenset({PB})),
+    "session.allowance_claim.submit": (COMMAND, "apps.session", frozenset({PB})),
+    "session.allowance_claim.withdraw": (COMMAND, "apps.session", frozenset({PB})),
+    "session.allowance_claim.accept": (COMMAND, "apps.session", frozenset({PB})),
+    "session.allowance_claim.reject": (COMMAND, "apps.session", frozenset({PB})),
     "session.allowance_profile.save": (COMMAND, "apps.session", frozenset({PB})),
     "session.allowance_rule.save": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.allowance_rule.delete": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.faction_meeting.report": (COMMAND, "apps.session", frozenset({PB})),
+    "session.faction_meeting.submit": (COMMAND, "apps.session", frozenset({PB})),
     "session.faction_meeting.update": (COMMAND, "apps.session", frozenset({PB})),
     "session.faction_meeting.recognize": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.faction_meeting.reject": (COMMAND, "apps.session", frozenset({INTERN})),
@@ -572,6 +612,9 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "work.meeting_preparation.complete": (COMMAND, "apps.work", frozenset({NOE})),
     "work.meeting_preparation.reopen": (COMMAND, "apps.work", frozenset({NOE})),
     "work.agenda_item_position.save": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.agenda_item_position.adopt_previous": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.agenda_item_position.dismiss_previous": (COMMAND, "apps.work", frozenset({NOE})),
+    "work.agenda_item_position.acknowledge_outcome": (COMMAND, "apps.work", frozenset({NOE})),
     "work.agenda_private_note.save": (COMMAND, "apps.work", frozenset({NOE})),
     "work.agenda_speech_note.save": (COMMAND, "apps.work", frozenset({NOE})),
     "work.agenda_speech_note.delete": (COMMAND, "apps.work", frozenset({NOE})),
@@ -606,6 +649,9 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "work.public_api_access.regenerate_token": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.submission_connection.connect": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.submission_connection.disconnect": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.website.check": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.website.connect": (COMMAND, "apps.work", frozenset({INTERN})),
+    "work.website.disconnect": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.application.create": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.application.lock": (COMMAND, "apps.work", frozenset({INTERN})),
     "work.application.unlock": (COMMAND, "apps.work", frozenset({INTERN})),
@@ -618,15 +664,23 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
     "work.profile.follow_committees": (COMMAND, "apps.work", frozenset({PB})),
     "work.profile.update_expertise": (COMMAND, "apps.work", frozenset({PB})),
     "work.notification_preference.update": (COMMAND, "apps.work", frozenset({PB})),
+    "work.push_device.register": (COMMAND, "apps.work", frozenset({PB})),
+    "work.push_device.update": (COMMAND, "apps.work", frozenset({PB})),
+    "work.push_device.remove": (COMMAND, "apps.work", frozenset({PB})),
+    "work.push_device.test": (COMMAND, "apps.work", frozenset({PB})),
     "work.absence.create": (COMMAND, "apps.work", frozenset({PB})),
     "work.absence.cancel": (COMMAND, "apps.work", frozenset({PB})),
     "work.data_export.create": (COMMAND, "apps.work", frozenset({PB})),
     "work.data_export.delete": (COMMAND, "apps.work", frozenset({PB})),
+    "work.full_export.create": (COMMAND, "apps.work", frozenset({PB})),
+    "work.full_export.delete": (COMMAND, "apps.work", frozenset({PB})),
     "work.membership.leave": (COMMAND, "apps.work", frozenset({PB})),
     "work.change_request.submit": (COMMAND, "apps.work", frozenset({PB})),
     "work.change_request.withdraw": (COMMAND, "apps.work", frozenset({PB})),
     "work.change_request.approve": (COMMAND, "apps.work", frozenset({PB})),
     "work.change_request.reject": (COMMAND, "apps.work", frozenset({PB})),
+    "session.documenttemplate.save": (COMMAND, "apps.session", frozenset({INTERN})),
+    "session.documenttemplate.delete": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.housetemplate.create": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.housetemplate.delete": (COMMAND, "apps.session", frozenset({INTERN})),
     "session.housetemplate.update": (COMMAND, "apps.session", frozenset({INTERN})),
@@ -637,7 +691,22 @@ STARTUMFANG: dict[str, tuple[str, str, frozenset[str]]] = {
 
 #: Die einzigen Inhaltsfelder (x-content). Ein neues Inhaltsfeld ist eine bewusste Entscheidung.
 INHALTSFELDER: dict[str, list[str]] = {
+    # Öffentlicher Schlüssel, für den der Gesamtexport zusätzlich verschlüsselt wird (Issue #1795)
+    "session.full_export.create": ["#/properties/openpgp_key"],
+    "work.full_export.create": ["#/properties/openpgp_key"],
     # Entschädigung 2.0 (Issue #152)
+    "session.allowance_claim.submit": [
+        "#/properties/menge",
+        "#/properties/betrag",
+        "#/properties/beschreibung",
+        "#/properties/upload",
+    ],
+    "session.allowance_claim.accept": [
+        "#/properties/menge",
+        "#/properties/betrag",
+        "#/properties/anmerkung",
+    ],
+    "session.allowance_claim.reject": ["#/properties/anmerkung"],
     "session.allowance.add": [
         "#/properties/betrag",
         "#/properties/menge",
@@ -660,6 +729,7 @@ INHALTSFELDER: dict[str, list[str]] = {
     ],
     "session.faction_meeting.reject": ["#/properties/anmerkung"],
     "session.faction_meeting.report": ["#/properties/bezeichnung"],
+    "session.faction_meeting.submit": ["#/properties/bezeichnung"],
     "session.faction_meeting.update": ["#/properties/bezeichnung"],
     "submission.submit": [
         "#/properties/title",
@@ -675,6 +745,11 @@ INHALTSFELDER: dict[str, list[str]] = {
     "attendance.respond": ["#/properties/reason"],
     "session.application.convert": ["#/properties/name"],
     "session.application.process": ["#/properties/processing_notes"],
+    "session.application.answer": ["#/properties/text", "#/properties/upload"],
+    "session.application_station.request": ["#/properties/question"],
+    "session.application_station.complete": ["#/properties/opinion", "#/properties/result"],
+    "session.application_progress.report": ["#/properties/message"],
+    "session.response_period.save": ["#/properties/source"],
     "session.attendance_disruption.create": ["#/properties/note"],
     "session.attendance_disruption.update": ["#/properties/note"],
     "session.device.issue": ["#/properties/note"],
@@ -796,6 +871,7 @@ INHALTSFELDER: dict[str, list[str]] = {
     "session.cosignature.sign": ["#/properties/comment"],
     "session.cosignature.reject": ["#/properties/comment"],
     "session.file.upload": ["#/properties/upload"],
+    "session.documenttemplate.save": ["#/properties/upload"],
     # Ablage (Issue #154)
     "session.file_plan.create": ["#/properties/kennzeichen", "#/properties/titel"],
     "session.file_plan.update": ["#/properties/kennzeichen", "#/properties/titel"],
@@ -805,6 +881,9 @@ INHALTSFELDER: dict[str, list[str]] = {
     "session.file.update": ["#/properties/name"],
     "session.file.replace": ["#/properties/upload"],
     "session.fileblob.purge": ["#/properties/reason"],
+    # Vertraulich (Issue #774): Grund, wenn die Administration den Zugang wiederherstellt
+    "session.confidential_access.recover": ["#/properties/reason"],
+    "session.mandate_access.create": ["#/properties/obligation_evidence"],
     "session.circular_resolution.create": ["#/properties/title", "#/properties/resolution_text"],
     "session.circular_resolution.close": ["#/properties/result_note"],
     "session.resolution_forwarding.create": ["#/properties/recipient", "#/properties/note"],
@@ -1003,6 +1082,7 @@ INHALTSFELDER: dict[str, list[str]] = {
         "#/properties/avatar",
     ],
     "work.profile.update_visibility": ["#/properties/bio", "#/properties/contact_signal"],
+    "work.push_device.register": ["#/properties/endpoint", "#/properties/name"],
     "work.absence.create": ["#/properties/reason"],
     "work.membership.leave": ["#/properties/password"],
     "work.change_request.submit": ["#/properties/reason"],
@@ -1032,6 +1112,22 @@ INHALTSFELDER: dict[str, list[str]] = {
 #: Ein neues Unterfeld (etwa unter ``submitter``) oder eine höhere Grenze ist eine bewusste Entscheidung.
 INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
     # Entschädigung 2.0 (Issue #152)
+    "session.full_export.create": {"#/properties/openpgp_key": 65536},
+    "work.full_export.create": {"#/properties/openpgp_key": 65536},
+    "session.allowance_claim.submit": {
+        "#/properties/menge": 20,
+        "#/properties/betrag": 20,
+        "#/properties/beschreibung": 200,
+        "#/properties/upload/properties/name": 255,
+        "#/properties/upload/properties/size": None,
+        "#/properties/upload/properties/sha256": None,
+    },
+    "session.allowance_claim.accept": {
+        "#/properties/menge": 20,
+        "#/properties/betrag": 20,
+        "#/properties/anmerkung": 500,
+    },
+    "session.allowance_claim.reject": {"#/properties/anmerkung": 500},
     "session.allowance.add": {
         "#/properties/betrag": 20,
         "#/properties/menge": 20,
@@ -1054,6 +1150,7 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
     },
     "session.faction_meeting.reject": {"#/properties/anmerkung": 2000},
     "session.faction_meeting.report": {"#/properties/bezeichnung": 200},
+    "session.faction_meeting.submit": {"#/properties/bezeichnung": 200},
     "session.faction_meeting.update": {"#/properties/bezeichnung": 200},
     "submission.submit": {
         "#/properties/title": 500,
@@ -1073,6 +1170,16 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
     "attendance.respond": {"#/properties/reason": 2000},
     "session.application.convert": {"#/properties/name": 500},
     "session.application.process": {"#/properties/processing_notes": 20000},
+    "session.application.answer": {
+        "#/properties/text": 50000,
+        "#/properties/upload/properties/name": 255,
+        "#/properties/upload/properties/size": None,
+        "#/properties/upload/properties/sha256": None,
+    },
+    "session.application_station.request": {"#/properties/question": 5000},
+    "session.application_station.complete": {"#/properties/opinion": 20000, "#/properties/result": 1000},
+    "session.application_progress.report": {"#/properties/message": 2000},
+    "session.response_period.save": {"#/properties/source": 200},
     "session.minutes_draft.propose": {
         "#/properties/items/items/properties/draft_text": 100000,
         "#/properties/items/items/properties/resolution_text": 20000,
@@ -1198,6 +1305,11 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
         "#/properties/upload/properties/size": None,
         "#/properties/upload/properties/sha256": None,
     },
+    "session.documenttemplate.save": {
+        "#/properties/upload/properties/name": 255,
+        "#/properties/upload/properties/size": None,
+        "#/properties/upload/properties/sha256": None,
+    },
     "session.record.upload": {
         "#/properties/upload/properties/name": 255,
         "#/properties/upload/properties/size": None,
@@ -1214,6 +1326,8 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
         "#/properties/upload/properties/sha256": None,
     },
     "session.fileblob.purge": {"#/properties/reason": 2000},
+    "session.confidential_access.recover": {"#/properties/reason": 300},
+    "session.mandate_access.create": {"#/properties/obligation_evidence": 255},
     "session.circular_resolution.create": {"#/properties/title": 500, "#/properties/resolution_text": 50000},
     "session.circular_resolution.close": {"#/properties/result_note": 5000},
     "session.resolution_forwarding.create": {"#/properties/recipient": 255, "#/properties/note": 5000},
@@ -1481,6 +1595,7 @@ INHALTSBLAETTER: dict[str, dict[str, int | None]] = {
         "#/properties/avatar/properties/sha256": None,
     },
     "work.profile.update_visibility": {"#/properties/bio": 500, "#/properties/contact_signal": 100},
+    "work.push_device.register": {"#/properties/endpoint": 1000, "#/properties/name": 120},
     "work.absence.create": {"#/properties/reason": 500},
     "work.membership.leave": {"#/properties/password": 1000},
     "work.change_request.submit": {"#/properties/reason": 5000},
@@ -1517,6 +1632,8 @@ MUSTER: dict[str, int] = {
     "^[0-9a-f]{64}$": 64,  # SHA-256
     "^SG-[0-9]{4}-[0-9]{4,6}$": 14,  # Eingangsnummer
     "^SG-[0-9]{4}-[0-9]{4,8}$": 16,  # Referenz eines Zahlungsauftrags (session.payment.ordered, Issue #593)
+    "^SG-[0-9]{4}-[0-9]{4,8}-[0-9]{4,8}$": 25,  # Kennung einer Überweisung im Kontoauszug (Issue #593)
+    "^[0-9]{1,10}[.][0-9]{2}$": 13,  # Betrag einer Buchung aus dem Kontoauszug (Issue #593)
     "^[0-9A-Za-z][0-9A-Za-z/_.-]{0,39}$": 40,  # Belegnummer im Finanzverfahren (Issue #593)
     "^[0-9A-Za-z]{0,10}$": 10,  # Sachkonto oder Kostenstelle im Finanzverfahren (Issue #593)
     "^[0-9A-Za-z]{0,4}$": 4,  # Buchungskreis (Issue #593)
@@ -1524,7 +1641,7 @@ MUSTER: dict[str, int] = {
     "^[0-9]{1,3}(?:[.][0-9]{1,3}){0,3}$": 15,  # TOP-Nummer in Normalform (Live-Übertragung, Issue #915)
     "^[0-2][0-9]:[0-5][0-9]$": 5,  # Uhrzeit HH:MM (Störungsvermerke, Anwesenheit, Jahresplanung, Issue #1589)
     "^[0-9][0-9.,]{0,11}$": 12,  # Betrag wie auf der Seite, etwa 1.000,50 (Endgeräte-Zuschuss, Issue #1589)
-    "^[a-z][a-z0-9_]{0,31}[.][a-z][a-z0-9_]{0,31}$": 65,  # Code eines Rechts in Work (Issue #1590)
+    "^[a-z][a-z0-9_]{0,31}[.][a-z][a-z0-9_]{0,31}$": 65,  # Code eines Rechts in Work (#1590), Session (#775)
     "^[A-Za-z0-9_-]{8,255}$": 255,  # Token aus einem Link, etwa einer Einladung (Issue #1590)
     "^[A-Za-z0-9_-]{1,128}$": 128,  # Token eines Links (Annahme einer Einladung, Issue #1589)
     "^[A-Za-z0-9._:-]{1,255}$": 255,  # Token des Rückmeldelinks zur Ladung (Issue #541)
@@ -1536,6 +1653,8 @@ MUSTER: dict[str, int] = {
     "^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?$": 36,
     "^[a-z0-9_-]{0,60}$": 60,  # Schlüssel einer Schrift der Hausvorlage (Issue #150)
     "^[a-z][a-z_]{0,39}$": 40,  # Kennung eines Abschnitts der Vorlagenart bzw. Hausvorlage (Issue #150)
+    "^[A-Za-z0-9_=-]{80,100}$": 100,  # Öffentlicher Schlüssel eines Browsers für Push-Mitteilungen (Issue #1987)
+    "^[A-Za-z0-9_=-]{20,30}$": 30,  # Geheimnis des Abonnements für Push-Mitteilungen (Issue #1987)
 }
 
 _FELDNAME = re.compile(r"[a-z][a-z0-9_]{0,39}")

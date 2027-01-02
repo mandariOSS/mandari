@@ -28,7 +28,6 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture
 def welt(org: Organization, make_member: Any) -> dict[str, Any]:
-    Organization.objects.filter(pk=org.pk).update(work_new_design=True)
     settings = dict(org.settings or {})
     settings["faction"] = {
         "agenda_reminder_enabled": True,

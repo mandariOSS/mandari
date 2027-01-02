@@ -34,6 +34,19 @@ aktive Person des Mandanten mit dieser Adresse.
 - ``session.person.names``: Namen von Personen des Mandanten in der Reihenfolge der Kennungen (``ids``), etwa der
   benachrichtigten Stellvertretungen aus der Quittung von ``attendance.respond``; nur für eine zugeordnete Person.
 
+**Eigene Mandate** (Issue #152):
+
+- ``session.mandate.own``: Verwaltungen, bei denen das Konto des Auslösers mit einer Person verknüpft ist
+  (``SessionPerson.account``), je mit Name und Adresse der Seite „Meine Entschädigung“, dazu die Einstiegsseite. Nennt
+  nichts über die Person und keine Beträge; ohne Mandat eine leere Liste.
+
+**Fraktionssitzungen melden** (Issue #152):
+
+- ``session.faction_meeting.report_state``: Stand einer Fraktionssitzung (``meeting``) der Organisation
+  (``organization``) für den Vorstand: ob die Verwaltung Meldungen annimmt, welche der bestätigten Anwesenden sie als
+  Person führt, mögliche Fraktionen und die Meldung mit ihrem Stand, bei einer Ablehnung mit Begründung. Voraussetzungen
+  wie beim Befehl ``session.faction_meeting.submit``: Die Rechte prüft Work, die Verbindung prüft Session.
+
 **Einreichung und Rückmeldung** (Issues #316, #540, #584): Work fragt für eine seiner Organisationen
 (``organization``) und nur nach dem, was diese Organisation selbst eingereicht hat; die Rückmeldung ist für sie bestimmt
 und enthält nur, was sie auch öffentlich sehen dürfte (``application_feedback``). Ob die angemeldete Person die
@@ -42,6 +55,9 @@ Organisation vertreten darf, prüft Work vor der Abfrage mit seinen Rechten.
 - ``session.application.feedback``: Rückmeldestand des Antrags ``application`` in der Form der Session-API v1
   (``Feedback.as_dict``). Unbekannt oder von einer anderen Organisation eingereicht: 404 (verrät nicht, ob es den
   Antrag gibt).
+- ``session.application.answer_document``: das Dokument, mit dem die Verwaltung den Antrag ``application`` beantwortet
+  hat (Issue #1769). Ohne Antwort oder ohne Dokument 404; Inhalt nicht mehr gespeichert: 410. Der Abruf steht im
+  Prüfprotokoll des Mandanten.
 - ``session.application.paper_references``: veröffentlichte Drucksachennummer der ersten Vorlage je Antrag
   (``applications``, höchstens 200) für Listen; leer, solange die Vorlage nicht veröffentlicht ist.
 - ``session.application.submission``: der Antrag ``application``, den der Auslöser für die Organisation beim Mandanten
@@ -92,6 +108,7 @@ from datetime import date, datetime
 from typing import Any, Final
 
 from django.db.models import F
+from django.urls import reverse
 
 from apps.common.feldverschluesselung import treffer_im_speicher
 from hub.abfragen import Abfrage, Datei, abfrage_handler
@@ -99,6 +116,7 @@ from hub.commands import CommandError
 from hub.commands.fachfunktion import person_aus
 from hub.contracts import beschlussstand
 
+from . import audit
 from .commands import DELIVERED, INVITATION_UNKNOWN, NOT_THIS_PERSON, TENANT_UNKNOWN
 from .models import (
     SessionAgendaItem,
@@ -109,7 +127,14 @@ from .models import (
     SessionPerson,
     SessionTenant,
 )
-from .services import application_feedback, invitation_response_service, invitation_service
+from .services import (
+    application_feedback,
+    file_service,
+    fraktionsmeldung,
+    invitation_response_service,
+    invitation_service,
+    meine_entschaedigung,
+)
 from .services.application_service import ApplicationService, attachment_accepted
 from .services.resolution_service import DECIDED_RESULTS
 from .visibility import SICHTBARKEITSFELD
@@ -120,7 +145,10 @@ PORTAL_LIST: Final = "session.invitation.portal_list"
 PORTAL_RECIPIENT: Final = "session.invitation.portal_recipient"
 PORTAL_AGENDA: Final = "session.invitation.portal_agenda"
 PERSON_NAMES: Final = "session.person.names"
+MANDATE_OWN: Final = "session.mandate.own"
+FACTION_MEETING_STATE: Final = "session.faction_meeting.report_state"
 APPLICATION_FEEDBACK: Final = "session.application.feedback"
+ANSWER_DOCUMENT: Final = "session.application.answer_document"
 PAPER_REFERENCES: Final = "session.application.paper_references"
 SUBMITTED: Final = "session.application.submission"
 SUBMITTED_LIST: Final = "session.application.submitted_list"
@@ -132,6 +160,7 @@ IMPLEMENTATION_DETAILS: Final = beschlussstand.DETAILS
 #: Feste Meldungen (nie mit Werten aus den Parametern)
 TOKEN_UNKNOWN: Final = "Dieses Token ist bei der Verwaltung nicht bekannt."
 INVALID: Final = "Die Angaben der Abfrage sind ungültig."
+ANSWER_UNKNOWN: Final = "Zu diesem Antrag gibt es kein Dokument der Antwort."
 APPLICATION_UNKNOWN: Final = "Dieser Antrag ist bei der Verwaltung nicht bekannt."
 ORGANIZATION_UNKNOWN: Final = "Diese Organisation ist nicht bekannt."
 #: So viele Anträge (Listen) und Dateien (Anhänge) höchstens je Abfrage, die letzten Einreichungen je Organisation
@@ -358,6 +387,43 @@ def _zeit(wert: datetime | None) -> str | None:
 
 
 # =============================================================================
+# Eigene Mandate (Issue #152)
+# =============================================================================
+
+
+@abfrage_handler(MANDATE_OWN)
+def mandate_own(abfrage: Abfrage) -> dict[str, Any]:
+    """Verwaltungen, bei denen das Konto des Auslösers ein Mandat hat (siehe Moduldokumentation)."""
+    konto = person_aus(abfrage.akteur)
+    mandate = meine_entschaedigung.mandate(konto) if konto is not None else []
+    return {
+        "start_url": reverse("session:mandate_start") if mandate else "",
+        "mandates": [
+            {
+                "name": person.tenant.name,
+                "compensation_url": reverse("session:mandate_compensation", kwargs={"mandant": person.tenant.slug}),
+            }
+            for person in mandate
+        ],
+    }
+
+
+# =============================================================================
+# Fraktionssitzungen melden (Issue #152)
+# =============================================================================
+
+
+@abfrage_handler(FACTION_MEETING_STATE)
+def faction_meeting_state(abfrage: Abfrage) -> dict[str, Any]:
+    """Stand der Meldung einer Fraktionssitzung aus Work (siehe Moduldokumentation)."""
+    tenant = _mandant(abfrage)
+    organization, meeting = _uuid(abfrage.parameter.get("organization")), _uuid(abfrage.parameter.get("meeting"))
+    if organization is None or meeting is None:
+        raise CommandError.of(404, "nicht-gefunden", "Die Fraktionssitzung ist nicht bekannt.")
+    return fraktionsmeldung.auskunft(tenant, fraktionsmeldung.lage(tenant, organization, meeting, abfrage.akteur))
+
+
+# =============================================================================
 # Einreichung und Rückmeldung (mandari Work, Issues #316, #540, #584)
 # =============================================================================
 
@@ -367,6 +433,30 @@ def application_feedback_stand(abfrage: Abfrage) -> dict[str, Any]:
     """Rückmeldestand eines Antrags für die einreichende Organisation (siehe Moduldokumentation)."""
     application = _eingereicht(abfrage)
     return {"feedback": _json(application_feedback.build(application).as_dict())}
+
+
+@abfrage_handler(ANSWER_DOCUMENT)
+def answer_document(abfrage: Abfrage) -> Datei:
+    """Dokument der Antwort für die einreichende Organisation (siehe Moduldokumentation)."""
+    application = _eingereicht(abfrage)
+    dokument = application_feedback.answer_document(application)
+    if dokument is None:
+        raise CommandError.of(404, "nicht-gefunden", ANSWER_UNKNOWN)
+    try:
+        with dokument.file.open("rb") as handle:
+            inhalt = handle.read()
+    except (OSError, ValueError):  # fehlt im Speicher oder nicht lesbar
+        raise CommandError.of(410, "inhalt-fehlt", INHALT_NICHT_MEHR_DA) from None
+    audit.log_event(
+        "download",
+        dokument,
+        tenant=application.tenant,
+        changes={"antwort_abgerufen": True, "ueber": "mandari Work"},
+        actor_from_request=False,
+    )
+    return Datei(
+        name=file_service.download_name(dokument), inhalt=inhalt, typ=dokument.mime_type or "application/octet-stream"
+    )
 
 
 @abfrage_handler(PAPER_REFERENCES)
@@ -404,8 +494,9 @@ def submitted(abfrage: Abfrage) -> dict[str, Any]:
         "tenant_name": application.tenant.name,
     }
     if abfrage.parameter.get("with_attachments") is True:
-        # Die automatisch erzeugte Antragsfassung (PDF) zählt nicht als Anhang
-        daten["attachments"] = application.files.exclude(is_application_pdf=True).count()
+        # Die automatisch erzeugte Antragsfassung (PDF) und die Antwort der Verwaltung zählen nicht als Anhang
+        anhaenge = application.files.exclude(is_application_pdf=True)
+        daten["attachments"] = anhaenge.filter(answered_applications__isnull=True).count()
     return daten
 
 
@@ -479,9 +570,13 @@ def _eingereicht(abfrage: Abfrage) -> SessionApplication:
     organization = _organisation(abfrage)
     kennung = _uuid(abfrage.parameter.get("application"))
     application = (
-        SessionApplication.objects.select_related("tenant").filter(pk=kennung).first() if kennung is not None else None
+        SessionApplication.objects.select_related("tenant")
+        .filter(pk=kennung, submitting_organization_id=organization)
+        .first()
+        if kennung is not None
+        else None
     )
-    if application is None or application.submitting_organization_id != organization:
+    if application is None:
         raise CommandError.of(404, "nicht-gefunden", APPLICATION_UNKNOWN)
     return application
 

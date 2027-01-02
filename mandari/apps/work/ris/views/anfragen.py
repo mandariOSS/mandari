@@ -24,7 +24,6 @@ from apps.work.befehle.ris import (
     inhalt_aus_anfrage,
     inhalt_eingang_einstellen,
 )
-from apps.work.rahmen import neues_design
 
 from .. import anfrage_dokument, anfragen, auswertung, eingang, fragen, wissensbasis
 from ._mixins import RISBodiesMixin
@@ -39,7 +38,6 @@ class RISAnfrageView(RISBodiesMixin, WorkViewMixin, TemplateView):
     def _kontext(self, **kwargs: Any) -> dict[str, Any]:
         ansicht: Any = self  # Mixins ohne Typangaben (WorkViewMixin, RISBodiesMixin)
         context: dict[str, Any] = ansicht.get_context_data(**kwargs)
-        context["active_nav"] = "ris"
         context["bodies_der_anfrage"] = ansicht.setup_body_context(context)
         context["verfuegbar"] = fragen.verfuegbar(ansicht.organization)
         context["eigene_quellen"] = context["verfuegbar"] and wissensbasis.verfuegbar(
@@ -64,8 +62,6 @@ class RISAnfrageView(RISBodiesMixin, WorkViewMixin, TemplateView):
 
     def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
         ansicht: Any = self
-        if not neues_design(ansicht.organization):
-            return redirect("work:ris_search", org_slug=ansicht.organization.slug)
         context = self._kontext(**kwargs)
         # Weitergeleitete Anfrage übernehmen: Text ohne Kopfzeilen der Weiterleitung und ohne erkannte Kontaktdaten
         uebernommen = eingang.zum_uebernehmen(ansicht.membership, eingang_kennung(request.GET))
@@ -78,8 +74,6 @@ class RISAnfrageView(RISBodiesMixin, WorkViewMixin, TemplateView):
 
     def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
         ansicht: Any = self
-        if not neues_design(ansicht.organization):
-            return redirect("work:ris_search", org_slug=ansicht.organization.slug)
         context = self._kontext(**kwargs)
         anfrage, art, anrede, kommune_id = anfragen.eingabe(request.POST)
         bodies = context["bodies_der_anfrage"]
@@ -139,17 +133,14 @@ class RISAnfrageDokumentView(WorkViewMixin, View):
 
 
 class RISAnfrageAuswertungView(WorkViewMixin, TemplateView):
-    """Auswertung der Antwortentwürfe je Monat (Issue #1488, Schritt 6); nur im neuen Rahmen."""
+    """Auswertung der Antwortentwürfe je Monat (Issue #1488, Schritt 6)."""
 
     template_name = "work/ris/anfrage_auswertung.html"
     permission_required = "ris.view"
 
     def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
         ansicht: Any = self
-        if not neues_design(ansicht.organization):
-            return redirect("work:ris_search", org_slug=ansicht.organization.slug)
         context: dict[str, Any] = ansicht.get_context_data(**kwargs)
-        context["active_nav"] = "ris"
         gewaehlt = auswertung.monat_aus(request.GET)
         context["uebersicht"] = auswertung.uebersicht(ansicht.organization, gewaehlt=gewaehlt)
         return self.response_class(

@@ -64,6 +64,7 @@ from apps.common.api.idempotency import IDEMPOTENCY_HEADER, KEY_MISSING, KEY_MIS
 from apps.common.api.idempotency import valid_idempotency_key as _valid_key
 from apps.common.api.pages import list_envelope
 from apps.common.api.problems import Problem, problem_response
+from apps.common.mandanten import fuer_organisation
 from apps.session import audit, commands
 from apps.session.models import (
     SessionApplication,
@@ -122,6 +123,7 @@ SESSION_TO_STATUS: Final[dict[str, str]] = {
     "accepted": "accepted",
     "rejected": "rejected",
     "converted": "converted",
+    "answered": "closed",
     "withdrawn": "withdrawn",
 }
 #: Freiwillige Angaben, die Session verarbeitet, und die, die die Geschäftsordnung in Session zusätzlich verlangt
@@ -173,6 +175,7 @@ JSON_REQUIRED: Final = "Der Inhalt muss ein JSON-Objekt sein (application/json).
 DIGEST_MISMATCH: Final = "Der Header Content-Digest passt nicht zum Inhalt der Anfrage."
 DIGEST_INVALID: Final = "Der Header Content-Digest ist ungültig."
 SUBMISSION_UNKNOWN: Final = "Einreichung nicht gefunden."
+ANSWER_UNKNOWN: Final = "Zu dieser Einreichung gibt es kein Dokument der Antwort."
 UPLOAD_UNKNOWN: Final = "Datei nicht gefunden."
 NOT_INVITED: Final = "Die Sitzung ist nicht bekannt, oder die Person ist zu ihr nicht geladen."
 NO_ORIGINATOR: Final = "Diese Person darf bei dieser Verwaltung nicht einreichen."
@@ -543,7 +546,8 @@ def _applications(tenant: SessionTenant) -> QuerySet[SessionApplication]:
         .prefetch_related(
             Prefetch(
                 "files",
-                queryset=SessionFile.objects.filter(is_application_pdf=False)
+                # Ohne die erzeugte Antragsfassung und ohne die Antwort der Verwaltung (Issue #1769)
+                queryset=SessionFile.objects.filter(is_application_pdf=False, answered_applications__isnull=True)
                 .defer("text_content")
                 .prefetch_related("versions__blob")
                 .order_by("created_at", "pk"),
@@ -642,6 +646,59 @@ def submission_object(caller: Caller, application: SessionApplication, paper_id:
         "created": iso(application.submitted_at),
         "modified": iso(application.updated_at),
     }
+    return dict(clean(data))
+
+
+def processing_object(caller: Caller, application: SessionApplication) -> dict[str, Any] | None:
+    """
+    Bearbeitung in der Verwaltung als Erweiterung ``mandari:processing`` (Issue #1769): derselbe Stand wie in mandari
+    Work, also Ämter statt Personen und nur so viel, wie der Mandant festgelegt hat. ``clean`` lässt Leeres weg.
+    """
+    from apps.session.services import application_feedback
+    from hub.ris.canonical import clean, iso_date
+
+    stand = application_feedback.build(application).processing
+    if stand is None:
+        return None
+    data: dict[str, Any] = {
+        "leadDepartment": stand.lead_department,
+        "currentDepartment": list(stand.current),
+        "station": [
+            clean(
+                {
+                    "department": station.department,
+                    "status": station.status,
+                    "since": iso_date(station.since),
+                    "completed": iso_date(station.completed_on),
+                    "result": station.result,
+                }
+            )
+            for station in stand.stations
+        ],
+        "responseDue": iso_date(stand.response_due),
+        "overdue": stand.overdue,
+        "expected": iso_date(stand.expected_on),
+    }
+    if (progress := stand.progress) is not None:
+        data["progress"] = clean(
+            {
+                "text": progress.message,
+                "waitingReason": progress.waiting_reason,
+                "waitingReasonLabel": progress.waiting_reason_label,
+                "department": progress.department,
+                "date": iso_date(progress.reported_on),
+            }
+        )
+    if (answer := stand.answer) is not None:
+        document = caller.mapping.uris.submission_answer(application.pk) if answer.document else None
+        data["answer"] = clean(
+            {
+                "text": answer.text,
+                "date": iso_date(answer.answered_on),
+                "document": document,
+                "documentName": answer.document,
+            }
+        )
     return dict(clean(data))
 
 
@@ -948,6 +1005,7 @@ def _reserve_uploads(uploads: Sequence[SessionSubmissionUpload], key_hash: str) 
 def _release_uploads(pks: Sequence[Any], key_hash: str) -> None:
     """Vormerkung zurücknehmen, wenn der Befehl abgelehnt wurde (die Dateien bleiben verwendbar)."""
     if pks:
+        # mandant: Kennungen der Dateien, die dieselbe Anfrage gerade für ihren Schlüssel vorgemerkt hat
         SessionSubmissionUpload.objects.filter(pk__in=pks, used_for_key=key_hash, application__isnull=True).update(
             used_at=None, used_for_key=""
         )
@@ -1080,7 +1138,9 @@ def _finish_submission(
 ) -> SessionApplication:
     """Prüfsumme festhalten (nur beim ersten Mal) und verwendete Dateien vermerken; ihr Inhalt liegt jetzt in der Ablage."""
     application_id = str(receipt.aggregate_id)
-    SessionApplication.objects.filter(pk=application_id, content_digest="").update(content_digest=content_digest(raw))
+    fuer_organisation(SessionApplication, caller.tenant).filter(pk=application_id, content_digest="").update(
+        content_digest=content_digest(raw)
+    )
     application = _applications(caller.tenant).get(pk=application_id)
     for upload in uploads:
         SessionSubmissionUpload.objects.filter(pk=upload.pk, used_for_key=key_hash, application__isnull=True).update(
@@ -1114,7 +1174,33 @@ def submission_view(request: HttpRequest, tenant_slug: str, pk: uuid.UUID) -> Ht
     application = _visible_one(caller, pk)
     _audit(request, caller, "view", application, "Einreichung abgerufen")
     paper = _papers(caller.tenant, [application]).get(application.pk)
-    return _response(request, submission_object(caller, application, paper))
+    data = submission_object(caller, application, paper)
+    # Nur im Einzelabruf: Die Liste bliebe sonst je Einreichung mehrere Abfragen lang
+    if (processing := processing_object(caller, application)) is not None:
+        data["mandari:processing"] = processing
+    return _response(request, data)
+
+
+@profile_endpoint("GET")
+def answer_view(request: HttpRequest, tenant_slug: str, pk: uuid.UUID) -> HttpResponseBase:
+    """Dokument, mit dem die Verwaltung auf die eigene Einreichung geantwortet hat (Issue #1769); sonst 404."""
+    from apps.session.services import application_feedback, file_service
+
+    caller = _caller(request, tenant_slug)
+    application = _visible_one(caller, pk)
+    document = application_feedback.answer_document(application)
+    handle = None
+    if document is not None:
+        try:
+            handle = document.file.open("rb")
+        except (OSError, ValueError):  # fehlt im Speicher oder nicht lesbar
+            handle = None
+    if document is None or handle is None:
+        raise ProfileError(404, "nicht-gefunden", ANSWER_UNKNOWN)
+    _audit(request, caller, "download", document, "Antwort abgerufen")
+    response = file_service.file_response(handle, file_service.download_name(document))
+    response["Cache-Control"] = "private, no-store"
+    return response
 
 
 def _empty_object(request: HttpRequest) -> None:

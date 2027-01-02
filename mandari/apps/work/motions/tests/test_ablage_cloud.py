@@ -51,13 +51,6 @@ XHR = {"HTTP_X_REQUESTED_WITH": "XMLHttpRequest"}
 
 
 @pytest.fixture
-def org(org: Any) -> Any:
-    org.work_new_design = True
-    org.save(update_fields=["work_new_design"])
-    return org
-
-
-@pytest.fixture
 def autorin(org: Any, make_member: Any) -> Any:
     return make_member(org, AUTORIN, email="autorin@example.org")
 
@@ -129,10 +122,6 @@ def test_ordner_zeigt_unterordner_und_eigene_dokumente(
     alle = client.get(_url("documents", org)).content.decode()
     assert "Haushaltsrede" in alle and "Antrag Kita" in alle
 
-    # Die bisherige Vorlage kennt weder Unterordner noch den Schalter: Sie zeigt weiter den ganzen Teilbaum
-    bisher = client.get(_url("documents", org), {"ordner": ordner.id, "ansicht": "bisher"}).content.decode()
-    assert "Haushaltsrede" in bisher and "Antrag Kita" in bisher
-
 
 def test_aenderungsantraege_bleiben_in_ihrem_ordner(
     org: Any, autorin: Any, ordner: DocumentFolder, unterordner: DocumentFolder, client_for: Any
@@ -152,9 +141,6 @@ def test_aenderungsantraege_bleiben_in_ihrem_ordner(
     for parameter in ({}, {"unterordner": "1"}):
         seite = client.get(_url("documents", org), {"ordner": ordner.id, **parameter}).content.decode()
         assert "Änderung im Archiv" not in seite and "Änderung ohne Ordner" in seite
-    # Die bisherige Ansicht zeigt wie vorher alle sichtbaren Änderungsanträge des Hauptantrags
-    bisher = client.get(_url("documents", org), {"ordner": ordner.id, "ansicht": "bisher"}).content.decode()
-    assert all(titel in bisher for titel in ("Änderung zur Rede", "Änderung im Archiv", "Änderung ohne Ordner"))
 
 
 def test_leerer_ordner_mit_unterordnern_nennt_den_grund(
@@ -176,6 +162,10 @@ def test_menue_je_zeile_nach_rechten(
     config = json.loads(eigene.split('id="document-manager-config" type="application/json">')[1].split("</script>")[0])
     assert [eintrag["name"] for eintrag in config["folders"]] == ["Haushalt"]
     assert len(config["documents"]) == 1
+
+    # Tabelle und Kacheln zeigen dasselbe Menü, erzeugt wird es je Dokument einmal
+    menue = 'data-testid="dokument-menue"'
+    assert eigene.count(menue) == 2
 
     lesen = client_for(leserin.user).get(_url("documents", org)).content.decode()
     assert 'data-testid="dokument-menue"' in lesen

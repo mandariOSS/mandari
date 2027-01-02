@@ -68,7 +68,7 @@ export function insightPopup(feature: KarteFeature): HTMLElement {
   )
   if (p.reference) wurzel.append(knoten('p', 'text-xs text-gray-500 font-mono mb-1.5', p.reference))
   if (p.location_name) {
-    const ort = knoten('p', 'text-xs text-gray-400 mb-2 flex items-center gap-1')
+    const ort = knoten('p', 'text-xs text-gray-500 dark:text-gray-400 mb-2 flex items-center gap-1')
     ort.append(symbol('w-3 h-3 shrink-0', ORT), ` ${p.location_name}`)
     wurzel.append(ort)
   }

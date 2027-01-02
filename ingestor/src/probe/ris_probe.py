@@ -120,7 +120,10 @@ class ProbeResult:
 def fingerprint(html: str, url: str = "", headers: dict[str, str] | None = None) -> str:
     """Hersteller aus Startseite, URL und Antwort-Headern erkennen (Kennung aus VENDOR_LABELS)."""
     text = (html or "").lower()
-    host = urlparse(url).netloc.lower() if url else ""
+    try:
+        host = urlparse(url).netloc.lower() if url else ""
+    except ValueError:  # etwa eine unvollständige IPv6-Adresse
+        host = ""
     kopf = {k.lower(): v.lower() for k, v in (headers or {}).items()}
     generator = ""
     m = re.search(r'<meta[^>]+name=["\']generator["\'][^>]+content=["\']([^"\']+)', text)
@@ -172,10 +175,13 @@ def allris3_base_url(url: str, html: str = "") -> str:
     (Standardpfad von ALLRIS 3).
     """
     match = _ALLRIS3_PAGE_RE.search(html or "")
-    if match is not None:
-        page = urljoin(url, str(match.group(1)))
-        return page.rsplit("/", 1)[0]
-    parsed = urlparse(url)
+    try:
+        if match is not None:
+            page = urljoin(url, str(match.group(1)))
+            return page.rsplit("/", 1)[0]
+        parsed = urlparse(url)
+    except ValueError:  # keine gültige Adresse: Das Verzeichnis lässt sich nicht bestimmen
+        return ""
     path = parsed.path or "/"
     lowered = path.lower()
     if "/bi/" in lowered or lowered.endswith("/bi"):

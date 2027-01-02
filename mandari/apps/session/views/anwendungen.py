@@ -27,7 +27,7 @@ class OidcApplicationsView(SessionViewMixin, OwnedApplicationsMixin, TemplateVie
     """Anwendungen der Kommune anzeigen, registrieren, sperren und löschen."""
 
     template_name = "session/settings/anwendungen.html"
-    permission_required = "manage_settings"
+    permission_required = "einstellung.schnittstellen_verwalten"
 
     def oidc_owner(self) -> str:
         tenant: Any = self.session_tenant

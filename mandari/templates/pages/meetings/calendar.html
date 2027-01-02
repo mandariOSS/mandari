@@ -7,60 +7,33 @@
 <!-- FullCalendar - CSS ist im JS Bundle enthalten -->
 {% endblock %}
 
-{% block content %}
-<div>
-    <!-- Header -->
-    <div class="flex items-start justify-between mb-8">
-        <div>
-            <h1 class="text-3xl font-bold text-gray-900 dark:text-white mb-2">Kalender</h1>
-            <p class="text-gray-600 dark:text-gray-400">
-                {% if active_body %}
-                    Sitzungskalender der {{ active_body.name }}
-                {% else %}
-                    Bitte wählen Sie eine Kommune aus
-                {% endif %}
-            </p>
-        </div>
-        <div class="flex flex-wrap items-center gap-2" x-data="{ feedOrg: '' }">
-            <a href="{% url 'insight_core:insight:meeting_year_plan' %}"
-               class="inline-flex items-center gap-2 px-4 py-2 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200 font-medium rounded-xl transition-colors">
-                <i data-lucide="calendar-range" class="w-5 h-5"></i>
-                Jahresplan
-            </a>
-            <a href="{% url 'insight_core:insight:meeting_list' %}"
-               class="inline-flex items-center gap-2 px-4 py-2 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200 font-medium rounded-xl transition-colors">
-                <i data-lucide="list" class="w-5 h-5"></i>
-                Liste
-            </a>
-            {% if feed_organizations %}
-            <select x-model="feedOrg" aria-label="Gremium für Kalender-Abo"
-                    class="px-3 py-2 text-sm bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-xl text-gray-700 dark:text-gray-200">
-                <option value="">Alle Gremien</option>
-                {% for org in feed_organizations %}
-                <option value="{{ org.id }}">{{ org.get_display_name }}</option>
-                {% endfor %}
-            </select>
-            {% endif %}
-            <a :href="'{% url 'insight_core:insight:calendar_feed' %}' + (feedOrg ? '?gremium=' + feedOrg : '')"
-               href="{% url 'insight_core:insight:calendar_feed' %}"
-               class="inline-flex items-center gap-2 px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white font-medium rounded-xl transition-colors"
-               title="Kalender-Abo (ICS) – in Outlook, Apple Kalender oder Google Kalender abonnieren">
-                <i data-lucide="rss" class="w-5 h-5"></i>
-                Abonnieren
-            </a>
-        </div>
+{% block page %}
+<c-insight.kopfband titel="Kalender" text="{% if active_body %}Sitzungskalender der {{ active_body.name }}{% else %}Bitte wählen Sie eine Kommune aus{% endif %}">
+    <div class="flex flex-wrap items-center gap-2" x-data="{ feedOrg: '' }">
+        <c-insight.kopf-aktion href="{% url 'insight_core:insight:meeting_list' %}" icon="list">Liste</c-insight.kopf-aktion>
+        <c-insight.kopf-aktion href="{% url 'insight_core:insight:meeting_year_plan' %}" icon="calendar-range">Jahresplan</c-insight.kopf-aktion>
+        {% if feed_organizations %}
+        <c-form.select id="feed-gremium" label="Gremium für Kalender-Abo" label_versteckt dicht modell="feedOrg" class="w-full sm:w-64">
+            <option value="">Alle Gremien</option>
+            {% for org in feed_organizations %}
+            <option value="{{ org.id }}">{{ org.get_display_name }}</option>
+            {% endfor %}
+        </c-form.select>
+        {% endif %}
+        <c-insight.kopf-aktion href="{% url 'insight_core:insight:calendar_feed' %}" x-bind:href="'{% url 'insight_core:insight:calendar_feed' %}' + (feedOrg ? '?gremium=' + feedOrg : '')" icon="rss" title="Kalender-Abo (ICS) – in Outlook, Apple Kalender oder Google Kalender abonnieren">Abonnieren</c-insight.kopf-aktion>
     </div>
-
+</c-insight.kopfband>
+<c-insight.band>
     {% comment %}
     Kalender über dieselbe Komponente wie in Work (frontend/alpine/sitzungs-kalender.ts, Farben als Tokens in
     static/css/sitzungs-kalender.css); vorher Inline-Skript mit Inline-CSS und Beobachter des Dunkelmodus (#172).
     {% endcomment %}
-    <div class="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-4 sm:p-6">
+    <div class="abschnitt">
         <div x-data="sitzungsKalender" data-ereignisse="{% url 'insight_core:insight:calendar_events' %}" class="wf sitzungs-kalender auf-karte">
             <div id="calendar" data-kalender></div>
         </div>
     </div>
-</div>
+</c-insight.band>
 {% endblock %}
 
 {% block extra_scripts %}

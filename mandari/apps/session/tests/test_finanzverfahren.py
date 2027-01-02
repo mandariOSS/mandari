@@ -673,7 +673,6 @@ def test_seiten_nur_mit_recht_und_nur_im_eigenen_mandanten(stadt: Stadt, setting
     # übergabefähiger Posten vorhanden
     einstellungsrecht(stadt)
     nachbar = _nachbarstadt()
-    SessionTenant.objects.filter(pk=nachbar.tenant.pk).update(session_new_design=True)
     anbinden(nachbar.tenant, buchungskreis="2020")
     genehmigt(nachbar, "Elster", kreditor="4712")
     vorher = Anbindung.objects.get(tenant_ref=zahlungsauftrag_service.mandant_ref(nachbar.tenant))

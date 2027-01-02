@@ -1,4 +1,4 @@
-# Bürgerportal: Kommunenwechsel, Fraktionen, Ratsfragen, Personenfotos, Suche
+# Bürgerportal: Kommunenwechsel, Fraktionen, Ratsfragen, Personenfotos, Suche, Stand der Anträge, E-Mail bei Neuem, Stadtteile, Themen, Mitreden
 
 Kleinere Funktionen des Bürgerportals (mandari Insight). Verortung und Karten stehen in [INSIGHT_GEO.md](INSIGHT_GEO.md),
 der KI-Assistent in [KI.md](KI.md), Live-Übertragungen in [LIVE_UEBERTRAGUNG.md](LIVE_UEBERTRAGUNG.md).
@@ -309,3 +309,188 @@ in der Fläche nach vorn. Die Straße hat Vorrang; ohne Schalter oder mit der Ab
 **Messen:** Bewertungssatz `insight_search/bewertung/anfragen.json` (je Kommune fünf Anfragen zu Komposita), lokal
 mit `manage.py suchqualitaet messen`, ohne Betrieb mit dem Workflow „Suchqualität messen“ (dev gegen Zweig auf
 einer öffentlichen Stichprobe, `scripts/suchqualitaet_messung/`).
+
+## 6. „Was wurde daraus?“: Stand der Anträge
+
+Issue #2024 · Code: `insight_core/services/bearbeitungsstand*.py`, `vorgang_weg.py`
+
+Verweist der Rat einen Antrag, endet der Beratungsverlauf oft dort. Wie es weitergeht, steht in einem eigenen Bericht
+der Verwaltung. Die Stadt Münster legt ihn halbjährlich vor („Bearbeitungsstand der Ratsanträge“). mandari hängt jeden
+Eintrag daraus an seinen Antrag.
+
+Auf der Vorgangsseite steht:
+
+- **im Kopf** der Stand nach dem letzten Bericht. Ist der Antrag verwiesen, steht dabei, dass noch nichts entschieden
+  ist. Nach einer neueren Beratung gilt wieder deren Ergebnis.
+- **in der Zeitleiste** je Bericht ein Eintrag mit Verweis auf Datei und Seite, beim letzten mit dem Wortlaut der
+  Verwaltung.
+- **„Als Nächstes“** der von der Verwaltung genannte Zeitpunkt, solange die Sache offen und keine Beratung angesetzt
+  ist. Ist er verstrichen, heißt es „Angekündigt war“. Nennt die Verwaltung keinen, steht das da. mandari schätzt nie.
+  Diesen Eintrag gibt es in allen Kommunen, auch ohne Bericht.
+
+Der Feed „Neues zu diesem Vorgang“ enthält je Bericht einen Eintrag.
+
+**Leseregel** (`bearbeitungsstand_lesen.py`): feste Regeln für den Aufbau des Berichts, kein Sprachmodell. Ein Eintrag
+zählt nur, wenn die Antragsnummer in derselben Kommune genau einmal vorkommt und der Titel passt. Widersprüche im
+Bericht und nicht sicher lesbare Angaben bleiben weg. Eine Vorlage mit anderem Aufbau ergibt keine Einträge; eine
+weitere Kommune braucht eine eigene Regel.
+
+**Daten:** Tabelle `insight_bearbeitungsstand`, eine Zeile je Antrag und Bericht. Sie entsteht jederzeit neu aus dem Text
+der Berichte. Ist der Bericht oder seine Datei gelöscht oder zurückgenommen, zeigt mandari auch die Einträge nicht mehr.
+Neue Berichte liest das Abonnement `insight.bearbeitungsstand`, vorhandene `manage.py bearbeitungsstand_einlesen`
+([DEPLOYMENT.md](../DEPLOYMENT.md)).
+
+## 7. E-Mail bei Neuem zu einem Vorgang
+
+Issue #2025 · Code: `insight_core/services/vorgang_abo.py`, `views/vorgang_abo.py`
+
+Auf der Vorgangsseite trägt man seine E-Mail-Adresse ein, bestätigt sie über einen Link aus dem Postfach und bekommt eine
+Mail, wenn eine Beratung angesetzt ist, ein Ergebnis vorliegt, ein Dokument dazukommt oder die Verwaltung über den Antrag
+berichtet. Ein Konto braucht es nicht. Was als neu gilt, sagen dieselben Ereignisse wie im Feed „Neues zu diesem Vorgang“.
+
+**Einschalten:** `INSIGHT_VORGANG_MAILS_ENABLED=true` in der `.env` (Standard aus). Vorher:
+
+1. Mailversand einrichten; Absender ist `INSIGHT_DIGEST_FROM_EMAIL`, sonst der Absender der Plattform.
+2. Datenschutzerklärung ergänzen ([DATENSCHUTZ.md](DATENSCHUTZ.md), Abschnitt 3.9).
+
+Ohne den Schalter gibt es weder Formular noch Mails. Abmelden geht immer.
+
+**Versand:** täglich um 07:15 Uhr im Worker (`vorgang_abos_versenden`). Je Adresse geht höchstens eine Mail am Tag raus,
+auch bei mehreren Vorgängen. Was bei der Bestätigung schon bekannt war, meldet mandari nicht, ebenso Ereignisse, die mehr
+als 180 Tage zurückliegen (nachgeholter Bestand). Scheitert eine Mail, kommt der Inhalt mit dem nächsten Lauf.
+Zurückgenommene Vorgänge und Kommunen, die pausiert, zurückgenommen oder im Archiv sind, bleiben still.
+
+**Abmelden:** über den Link in jeder Mail, für einen Vorgang oder für alle; der Abmeldeknopf vieler Mailprogramme
+(RFC 8058) beendet alle, auch wenn der Vorgang der Mail schon einzeln abbestellt ist. Die Zeile wird dabei gelöscht;
+was für sie noch im Postausgang liegt, verschickt mandari nicht mehr. Der Aufruf eines Links allein ändert nichts, erst
+der Klick auf der Seite dahinter, damit Mail-Scanner niemanden an- oder abmelden.
+
+**Schutz vor Missbrauch:** Drosselung je IP-Adresse und je Empfängeradresse wie bei den übrigen Formularen
+(`insight_core/throttle.py`). Die Antwort ist dieselbe, ob eine Adresse schon eingetragen ist oder nicht.
+
+## 8. Seiten je Stadtteil
+
+Issue #2030 · Code: `insight_core/services/stadtteilseiten.py`, `vorgangsauswahl.py` (gemeinsam mit den Themen),
+`views/districts.py`
+
+`/insight/k/<slug>/stadtteile/` nennt die Stadtteile einer Kommune nach Stadtbezirk, `/insight/k/<slug>/stadtteile/<name>/`
+zeigt einen davon: angesetzte Beratungen, die Vorgänge der letzten 24 Monate mit ihrem Ergebnis, eine Karte mit den Orten
+und die nächsten Sitzungen der Bezirksvertretung oder des Ortsbeirats. Unter `…/feed.atom` gibt es den Feed dazu. Dorthin
+führen die Startseite der Kommune, das Ortsband der Suche, die Nachbarschaft und die Angaben am Vorgang.
+
+**Voraussetzung:** geladene Stadtteilflächen ([INSIGHT_GEO.md](INSIGHT_GEO.md), `import_stadtteile`). Seiten gibt es erst ab
+60 zugeordneten Vorgängen in mindestens drei Stadtteilen, sonst antworten sie mit 404 und nichts verlinkt dorthin. Einen
+Schalter gibt es nicht.
+
+**Zuordnung** (`zuordnen`), der erste Treffer gilt:
+
+1. Der Titel nennt den Stadtteil. „Porz-Eil“ meint Eil, „Bezirksvertretung Porz“ keinen Stadtteil. Sehr kurze Namen
+   („Weiß“, „Poll“) zählen nur nach „Köln-“, „in“ und Ähnlichem, Namen wie „Mitte“ oder „Nord“ nie.
+2. Ein verlässlicher Ort liegt darin: Straße im Titel, Angabe der Kommune, amtlicher Umring, von Hand oder von der
+   KI-Prüfung bestätigt. Vorlagen mit 20 oder mehr Orten zählen nicht.
+3. Ein Ort, der nur im Dokument steht, wenn auch das Bezirksgremium des Stadtteils beraten hat. Bei drei oder mehr Bezirken
+   gilt der Vorgang als stadtweit. Gibt es keine Bezirksgremien, müssen alle Orte in einem Stadtteil liegen.
+4. Ein Name im Titel, der auch der des Stadtbezirks ist („Radwege in Porz“).
+
+**Zeitplan:** `stadtteile_zuordnen` rechnet stündlich je Kommune und merkt sich nur Kennungen. Titel, Ergebnisse und Orte
+liest jeder Aufruf frisch über die öffentlichen Selektoren; was eine Kommune zurücknimmt, verschwindet sofort. Nach dem
+ersten Laden der Flächen erscheinen die Verweise auf den anderen Seiten mit dem nächsten Lauf.
+
+**Suchmaschinen:** In der Sitemap stehen Stadtteile ab drei Vorgängen, alle anderen Seiten und die Folgeseiten tragen
+`noindex`.
+
+## 9. Seiten je Thema
+
+Issue #2032 · Code: `insight_core/services/themen.py` (Regeln), `themenseiten.py`, `vorgangsauswahl.py`, `views/topics.py`
+
+`/insight/k/<slug>/themen/` nennt die Themen einer Kommune, `/insight/k/<slug>/themen/<thema>/` zeigt eines davon:
+angesetzte Beratungen und die Vorgänge der letzten 24 Monate mit ihrem Ergebnis. Unter `…/feed.atom` gibt es den Feed
+dazu. Dorthin führen die Startseite der Kommune und die Angaben am Vorgang.
+
+**Zuordnung:** feste Regeln am Titel, kein Sprachmodell. `finde(titel)` nennt höchstens drei der 16 Themen, die mit den
+meisten Nennungen zuerst, und die Wörter, die dafür sprechen. Diese stehen als Begründung am Vorgang („Im Titel: Radweg“).
+Nicht zählen:
+
+- Straßennamen („Schulstraße“, „Kanalstraße 12“)
+- Namen von Ausschüssen, Ämtern und Fraktionen („Schulausschuss“, „Amt für Umwelt“, „Tierschutzpartei“). Fachämter und
+  Beiräte zählen („KI im Jugendamt“, „Einrichtung eines Inklusionsbeirates“), dort geht es meist um die Sache selbst
+- Formalien („Umbesetzung im Schulausschuss“, Niederschriften, Tagesordnungen)
+
+Ein Vorgang ohne passendes Wort hat kein Thema; an 34.000 Titeln aus 16 Kommunen gemessen betrifft das rund vier von zehn,
+darunter Formalien, reine Ortsangaben und Titel ohne Sachwort. Er bleibt über Suche und Vorgangsliste erreichbar.
+
+**Regeln ändern:** Wortanfänge in `THEMEN` ergänzen (Schreibweise im Kopf von `themen.py`), den Titel als Fall in
+`test_themen_im_titel` aufnehmen und die Regel an echten Titeln mehrerer Kommunen prüfen. Kurze Wortanfänge treffen
+schnell Fremdes: „ring“ steckt in „Monitoring“, „nachhaltig“ sagt nichts über das Klima.
+
+**Seiten:** Eine Kommune hat Themenseiten samt Übersicht, sobald mindestens drei Themen je fünf Vorgänge haben; mit
+weniger Themen gibt es auch keine einzelnen Seiten. Alles andere antwortet mit 404, und nichts verlinkt dorthin. Einen
+Schalter gibt es nicht.
+
+**Zeitplan und Suchmaschinen:** wie bei den Stadtteilen. `themen_zuordnen` rechnet stündlich und merkt sich nur Kennungen,
+die Seiten lesen frisch über die öffentlichen Selektoren. In der Sitemap stehen die Themen mit eigener Seite, Folgeseiten
+tragen `noindex`.
+
+## 10. Mitreden
+
+Issue #2034 · Code: `insight_core/services/mitreden.py`, `views/participation.py`
+
+`/insight/k/<slug>/mitreden/` nennt zwei Wege: die nächsten Sitzungen mit Einwohnerfragestunde und das Recht auf
+Anregungen und Beschwerden. Dorthin führen der Seitenfuß der Kommune, eine Sitzung mit Einwohnerfragestunde, der Verlauf
+eines Vorgangs, der in einer solchen Sitzung beraten wird, und die Seite eines Stadtteils. Die Texte nennen Wege und
+fordern zu nichts auf.
+
+**Einwohnerfragestunde:** Es gibt keine gepflegte Angabe, mandari liest sie aus den Tagesordnungen. `ist_fragestunde`
+erkennt den Punkt am Titel; einzelne Einwohnerfragen („Einwohnerfrage: Radweg am Fluss“) und Fragestunden der
+Ratsmitglieder zählen nicht.
+
+- Steht die Tagesordnung fest, gilt nur sie: „Einwohnerfragestunde: TOP 2“ oder nichts.
+- Vorher heißt es „in der Regel“, wenn das Gremium den Punkt in den letzten 24 Monaten in mindestens drei von vier
+  Sitzungen hatte (ab drei Sitzungen mit Tagesordnung, die letzte höchstens ein Jahr her).
+- Auch eine Tagesordnung nur aus nichtöffentlichen Punkten liegt vor; dann gilt „in der Regel“ nicht mehr.
+
+Rückblickend an Dortmund, Neuss und dem Rhein-Kreis Neuss geprüft: Von 151 Ankündigungen waren 2 falsch, verpasst wurde
+keine. Nur die letzten vier Sitzungen zu zählen, ist nicht genauer.
+
+`fragestunden_zaehlen` rechnet das alle sechs Stunden je Kommune und merkt sich auch, bis wann eine Einwohnerfragestunde
+angesetzt ist. Andere Seiten lesen nur diesen Stand und zeigen vor dem ersten Lauf keinen Hinweis. Wer fragen darf und
+ob die Frage vorher eingereicht werden muss, regelt die Geschäftsordnung; das steht so auf der Seite.
+
+**Anregungen und Beschwerden:** `anregungsweg` wählt den Text nach dem Gemeindeschlüssel, nur für Länder, deren Gesetz im
+Wortlaut geprüft ist: Nordrhein-Westfalen (§ 24 GO, § 21 KrO) und Niedersachsen (§ 34 NKomVG), Stand Dezember 2026.
+Für andere Länder fehlt der Abschnitt. **Ein Land ergänzen:** das Gesetz an der amtlichen Fundstelle lesen, Kreis und
+Gemeinde unterscheiden, die Fundstelle verlinken und den Fall in `test_anregungsweg_nach_landesrecht` aufnehmen.
+
+Ohne beide Angaben gibt es die Seite nicht (404), und nichts verlinkt dorthin.
+
+## 11. Anfragen in Zahlen
+
+Issue #1769 · Code: `insight_core/services/anfragenzahlen.py`, `views/inquiries.py`
+
+`/insight/k/<slug>/anfragen/` zeigt je Jahr, wie viele Anfragen die Politik stellt, wie viele beantwortet sind, wie lange
+das dauert und was heute offen ist, dazu die Zahlen je Gremium. Drei Jahre stehen zur Wahl. Dorthin führen die Liste der
+Vorgänge und der Verlauf jeder Anfrage. Personen und Fraktionen wertet die Seite nicht aus.
+
+Es gibt zwei Quellen, die sich nie mischen (`portal.antragszahlen_quelle`):
+
+| Quelle | Wann | Inhalt |
+|---|---|---|
+| Ratsinformationssystem | die Kommune veröffentlicht nicht über mandari Session | Anfragen, abgeleitet aus den OParl-Daten |
+| Verwaltung | sie veröffentlicht über mandari Session **und** hat den Schalter gesetzt | Anträge und Anfragen aus dem [Geschäftsgang](session/geschaeftsgang.md#kennzahlen) |
+
+Nutzt die Verwaltung mandari Session ohne den Schalter, gibt es keine Seite, auch keine abgeleitete. Der Schalter wirkt
+sofort; Verweise auf anderen Seiten folgen nach höchstens fünf Minuten.
+
+**Ableitung:** Was eine Anfrage ist, was als Antwort gilt und wann sie aussteht, entscheidet dieselbe Regel wie auf der
+Seite des Vorgangs (`vorgang_weg`). Zurückgezogene und erledigte Anfragen zählen nicht mit. Das Gremium ist das der ersten
+Beratung.
+
+- Eine Kommune braucht mindestens fünf Anfragen im Jahr. Anteil und Dauer stehen ab fünf Anfragen da, kleinere Gremien
+  zusammen in einer Zeile.
+- Hat von den Anfragen, die älter als 90 Tage sind, weniger als ein Viertel eine erkennbare Antwort, nennt die Seite nur
+  die Eingänge und sagt, warum. Sonst sähe es so aus, als antwortete die Verwaltung nicht.
+- „Übliche Dauer“ ist der Median. Er zählt nach dem Jahr der Antwort, sonst stünden im laufenden Jahr nur die schnellen da.
+- Nach einem Jahr ohne Antwort heißt es „keine Antwort bekannt“ statt „offen“.
+
+`anfragen_zaehlen` rechnet alle sechs Stunden für jede gelistete Kommune. Vor dem ersten Lauf rechnet die Seite selbst;
+Verweise erscheinen erst danach.

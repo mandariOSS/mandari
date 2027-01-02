@@ -18,9 +18,9 @@ from django.views.decorators.http import require_safe
 from apps.common import module
 from hub.ris import selectors as ris_selectors
 
-from .. import publication
+from .. import portaldomains, publication
 from ..navigation import KOMMUNEN_LISTEN
-from ..services import sitemaps
+from ..services import anfragenzahlen, mitreden, sitemaps, stadtteilseiten, themenseiten
 
 # =============================================================================
 # SEO: robots.txt und Sitemaps
@@ -28,9 +28,19 @@ from ..services import sitemaps
 
 
 def _site_url():
-    from django.conf import settings
+    """Adresse der Installation oder, in Anfragen an die Domain einer Kommune, diese (Epic #2040)."""
+    return portaldomains.basis()
 
-    return getattr(settings, "SITE_URL", "https://mandari.de")
+
+def _gelistet_unter_dieser_adresse():
+    """
+    Kommunen des Sitemap-Index: auf der Domain einer Kommune nur sie, im gemeinsamen Bürgerportal alle ohne eigene
+    Domain. Jede Seite steht so in genau einem Index, unter ihrer kanonischen Adresse.
+    """
+    bodies = ris_selectors.listed_bodies().only("id", "slug")
+    if portaldomains.auf_einer_domain():
+        return [body for body in bodies if portaldomains.gehoert_dazu(body.pk)]
+    return [body for body in bodies if portaldomains.domain_der_kommune(body.pk) is None]
 
 
 @require_safe
@@ -51,6 +61,14 @@ def robots_txt(request):
         "Disallow: /insight/merkliste/",
         "Disallow: /insight/gespeichert/",
         "Disallow: /insight/dokumente/",
+        # Nichts für den Index, aber zu jedem Vorgang verlinkt: Abo-Hilfe, Feeds einzelner Vorgänge und Gremien,
+        # Kalenderdateien. Suchmaschinen und KI-Dienste holten davon rund 120.000 Seiten am Tag (#1983)
+        "Disallow: /insight/abonnieren/",
+        "Disallow: /insight/vorgaenge/*/feed.atom",
+        "Disallow: /insight/gremien/*/feed.atom",
+        "Disallow: /insight/k/*/stadtteile/*/feed.atom",
+        "Disallow: /insight/k/*/themen/*/feed.atom",
+        "Disallow: /insight/termine/*/kalender.ics",
         "Disallow: /insight/kommunen/?",
         "Disallow: /insight/?body=",
         "Disallow: /*?download=",
@@ -121,7 +139,7 @@ def sitemap_index(request):
             xml_parts.append(f"    <lastmod>{_w3c(lastmod)}</lastmod>")
         xml_parts.append("  </sitemap>")
 
-    bodies = list(ris_selectors.listed_bodies().only("id", "slug"))
+    bodies = _gelistet_unter_dieser_adresse()
     dateien = sitemaps.index_dateien(body.pk for body in bodies)
     for body in bodies:
         kennung = _sitemap_key(body)
@@ -145,7 +163,7 @@ def _kommune_der_sitemap(body_slug, umleitung):
     Kommune einer Sitemap – oder die Antwort, die an ihre Stelle tritt.
 
     Kommunen mit Slug haben nur die Adresse mit Slug, die ID leitet dauerhaft um (``umleitung`` baut das Ziel
-    aus dem Slug). Dauerhaft zurückgenommen: 410, vorübergehend abgeschaltet: 503 mit Retry-After (Issue #618).
+    aus dem Slug). Hat die Kommune eine eigene Domain, liegt ihre Sitemap dort. Dauerhaft zurückgenommen: 410, vorübergehend abgeschaltet: 503 mit Retry-After (Issue #618).
     """
     body = ris_selectors.listed_body_by_slug(body_slug)
     body_id = None
@@ -156,17 +174,23 @@ def _kommune_der_sitemap(body_slug, umleitung):
         except ValueError:
             body_id = None
         body = ris_selectors.listed_body_by_id(body_id) if body_id else None
-        if body is not None and body.slug:
-            return None, HttpResponsePermanentRedirect(umleitung(body.slug))
+    if body is not None and not portaldomains.gehoert_dazu(body.pk):
+        raise Http404("Keine Sitemap dieser Kommune auf der Domain einer anderen")
+    if body is not None and body_id is not None and body.slug:
+        return None, HttpResponsePermanentRedirect(umleitung(body.slug))
     if body is None:
         # Dauerhaft zurückgenommen (Issue #618): „nicht mehr verfügbar“ statt „gibt es nicht“
         gone = ris_selectors.body_id_by_reference(body_slug)
         state = publication.body_state(gone)
-        if state is not None and state.withdrawn:
+        if state is not None and state.withdrawn and portaldomains.gehoert_dazu(gone):
             return None, HttpResponse(
                 "Sitemap nicht mehr verfügbar", status=410, content_type="text/plain; charset=utf-8"
             )
         raise Http404("Kommune nicht gefunden")
+
+    domain = None if portaldomains.auf_einer_domain() else portaldomains.domain_der_kommune(body.pk)
+    if domain is not None:
+        return None, HttpResponsePermanentRedirect(f"{domain.basis}{umleitung(body.slug)}")
 
     # Vorübergehend abgeschaltet (Issue #618): wie die Seiten 503 mit Retry-After, Suchmaschinen
     # behalten die Adressen. Archiv: unverändert, der Bestand bleibt lesbar.
@@ -186,6 +210,7 @@ class _Urlset:
 
     def __init__(self):
         self.site_url = _site_url()
+        self.eigene_domain = portaldomains.eigene() is not None
         self.xml_parts = ['<?xml version="1.0" encoding="UTF-8"?>']
         self.xml_parts.append('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">')
 
@@ -193,9 +218,13 @@ class _Urlset:
         # Ein Teil je Eintrag statt je Zeile: Bei 10.000 Einträgen hält die Liste ein Sechstel der Objekte
         zeitpunkt = f"\n    <lastmod>{_w3c(lastmod)}</lastmod>" if lastmod else ""
         self.xml_parts.append(
-            f"  <url>\n    <loc>{self.site_url}{loc}</loc>{zeitpunkt}\n"
+            f"  <url>\n    <loc>{self.adresse(loc)}</loc>{zeitpunkt}\n"
             f"    <changefreq>{changefreq}</changefreq>\n    <priority>{priority}</priority>\n  </url>"
         )
+
+    def adresse(self, pfad):
+        # Nur auf der Domain einer Kommune weicht der Pfad ab; bei 10.000 Einträgen zählt die Abkürzung
+        return portaldomains.absolut(pfad) if self.eigene_domain else f"{self.site_url}{pfad}"
 
     def antwort(self):
         self.xml_parts.append("</urlset>")
@@ -206,7 +235,8 @@ class _Urlset:
 def body_sitemap(request, body_slug):
     """
     Grund-Sitemap einer Kommune: Stadtseite, ihre Listen (Sitzungen, Vorgänge, Gremien, Personen; Issue #939),
-    Gremien, Personen mit laufender Mitgliedschaft und Ratsfragen.
+    Stadtteile (Issue #2030), Themen (Issue #2032), „Mitreden“ (Issue #2034), Gremien, Personen mit laufender
+    Mitgliedschaft und Ratsfragen.
 
     Vorgänge und Sitzungen stehen in eigenen, nummerierten Dateien (``body_sitemap_seite``, Issue #914).
     """
@@ -226,6 +256,27 @@ def body_sitemap(request, body_slug):
         # Listen je Kommune (Issue #939), erste Seite: Über ihre Seitenlinks erreichen Suchmaschinen die Detailseiten
         for liste in KOMMUNEN_LISTEN.values():
             urlset.add(reverse(f"insight_core:insight:{liste}", kwargs={"slug": body.slug}), None, "daily", "0.8")
+        # Seiten je Stadtteil (Issue #2030) und je Thema (Issue #2032) nach dem Stand des Zeitplans, die Sitemap rechnet
+        # nicht selbst; dünne Seiten tragen noindex und fehlen hier
+        zugeordnet = stadtteilseiten.verweise(body, rechnen=False)
+        gebiete = [v for v in zugeordnet if v.anzahl >= stadtteilseiten.MIN_FUER_INDEX]
+        if gebiete:
+            adresse = {"slug": body.slug}
+            urlset.add(reverse("insight_core:insight:portal_district_list", kwargs=adresse), None, "weekly", "0.6")
+        for gebiet in gebiete:
+            seite = reverse("insight_core:insight:portal_district", kwargs={**adresse, "stadtteil": gebiet.slug})
+            urlset.add(seite, None, "daily", "0.7")
+        if mitreden_seite := mitreden.adresse(body):
+            urlset.add(mitreden_seite, None, "weekly", "0.6")
+        if zahlen_seite := anfragenzahlen.adresse(body):
+            urlset.add(zahlen_seite, None, "weekly", "0.5")
+        gewaehlt = themenseiten.verweise(body, rechnen=False)
+        if gewaehlt:
+            uebersicht = reverse("insight_core:insight:portal_topic_list", kwargs={"slug": body.slug})
+            urlset.add(uebersicht, None, "weekly", "0.6")
+        for thema in gewaehlt:
+            seite = reverse("insight_core:insight:portal_topic", kwargs={"slug": body.slug, "thema": thema.slug})
+            urlset.add(seite, None, "daily", "0.7")
     for org_id, lastmod in sitemaps.gremien(body.pk):
         urlset.add(f"/insight/gremien/{org_id}/", lastmod, "monthly", "0.5")
     # Nur Personen mit laufender Mitgliedschaft; die übrigen Personenseiten tragen noindex

@@ -46,10 +46,10 @@ die Liste der weitergeleiteten Anfragen ohne die gelöschte und das Entfernen ih
             <details class="mt-3">
                 <summary class="cursor-pointer text-sm font-medium text-primary-700 dark:text-primary-300">Als reinen Text anzeigen</summary>
                 <label for="entwurf-text" class="mt-2 block text-[0.8125rem] text-gray-600 dark:text-gray-400">Entwurf</label>
-                <textarea id="entwurf-text" readonly rows="10" class="mt-1 w-full px-3 py-2 rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell text-sm text-gray-900 dark:text-white">{{ entwurf.text }}</textarea>
+                <textarea id="entwurf-text" readonly rows="10" class="mt-1 w-full px-3 py-2 rounded-md border border-input bg-band-hell text-sm text-gray-900 dark:text-white">{{ entwurf.text }}</textarea>
                 {% if entwurf.fundstellen %}
                 <label for="entwurf-text-quellen" class="mt-2 block text-[0.8125rem] text-gray-600 dark:text-gray-400">Entwurf mit Quellenverzeichnis; die Adressen führen auf die öffentlichen Seiten im Bürgerportal</label>
-                <textarea id="entwurf-text-quellen" readonly rows="10" class="mt-1 w-full px-3 py-2 rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell text-sm text-gray-900 dark:text-white">{{ entwurf.text_mit_quellen }}</textarea>
+                <textarea id="entwurf-text-quellen" readonly rows="10" class="mt-1 w-full px-3 py-2 rounded-md border border-input bg-band-hell text-sm text-gray-900 dark:text-white">{{ entwurf.text_mit_quellen }}</textarea>
                 {% endif %}
             </details>
         </div>

@@ -82,7 +82,7 @@ from apps.work.faction.models import (
     FactionSuspensionRule,
 )
 from apps.work.meetings import services as meeting_services
-from apps.work.meetings.models import AgendaItemNote, FileAnnotation
+from apps.work.meetings.models import AgendaItemNote, AgendaItemPosition, FileAnnotation
 from apps.work.motions.models import (
     DocumentFolder,
     FolderGuestShare,
@@ -101,11 +101,12 @@ from apps.work.motions.models import (
     OrganizationShare,
 )
 from apps.work.notifications.models import Notification, NotificationType
-from apps.work.organization.models import DataExport, MemberAbsence, MemberChangeRequest
+from apps.work.organization.models import DataExport, Gesamtexport, MemberAbsence, MemberChangeRequest
 from apps.work.ris.models import RisNeuzuordnung
 from apps.work.support.models import SupportTicket
 from apps.work.tasks.models import Task, TaskAttachment, TaskChecklistItem, TaskLabel
 from apps.work.termine.models import Termin, TerminTeilnahme, Terminumfrage, Terminvorschlag, UmfrageTeilnahme
+from apps.work.website.models import Website
 from insight_core.models import (
     OParlAgendaItem,
     OParlBody,
@@ -134,6 +135,7 @@ SELBSTBEDIENUNG: dict[str, str] = {
     "profile_notifications": "eigene Benachrichtigungseinstellungen",
     "notification_preferences": "Weiterleitung zu den eigenen Benachrichtigungseinstellungen",
     "notifications_mark_all_read": "eigene Benachrichtigungen als gelesen markieren",
+    "push_geraet": "Push auf dem eigenen Gerät einrichten oder abschalten (Issue #1987)",
     "notification_mark_read": "eigene Benachrichtigung als gelesen markieren",
     "profile_absence": "eigene Abwesenheit eintragen oder stornieren",
     "profile_requests": "eigenen Änderungsantrag einreichen oder zurückziehen",
@@ -153,6 +155,7 @@ NICHT_IN_MATRIX: dict[str, str] = {
     "accept_invitation": "öffentliche Annahme einer Einladung per Token, ohne Org-Slug",
     "submission_confirm": "öffentliche Eingangsbestätigung der Verwaltung per signiertem Token, ohne Org-Slug (#580)",
     "umfrage_gast": "Terminumfrage für Gäste ohne Konto per Token, ohne Org-Slug (#1489)",
+    "benachrichtigung_abbestellen": "eigene E-Mails abbestellen per signiertem Token, ohne Org-Slug (#1987)",
     "umfrage_gast_antwort": "eigene Antwort eines Gastes in einer Terminumfrage per Token, ohne Org-Slug (#1489)",
 }
 
@@ -245,6 +248,9 @@ AUFGABE_FORMULAR = {
     "visibility": "organization",
 }
 TERMIN = {"termin_id": "termin"}
+#: Verbundene Website (Issue #1961); Bereich und Eintrag sind Kennungen der Website, keine Objekte in mandari
+WEBSITE = {"website_id": "website"}
+WEBSITE_EINTRAG = {**WEBSITE, "bereich": "=posts", "kennung": "=1"}
 UMFRAGE = {"umfrage_id": "umfrage"}
 UMFRAGE_FORMULAR = {
     "title": "Klausur im Frühjahr",
@@ -351,6 +357,15 @@ CASES: list[Case] = [
     ),
     Case("meeting_prepare", "notizen", path={"meeting_id": "ris_meeting"}, data={"notes": "Notizen"}, method="json"),
     Case("meeting_position_api", path=RIS_ITEM, data={"position": "for", "reasoning": "Begründung"}, method="json"),
+    # Abläufe einer Vorlage (Issue #1839): mitgewanderte Position ablehnen, abweichendes Ergebnis zur Kenntnis nehmen
+    *(
+        Case(
+            "meeting_position_entscheidung",
+            aktion,
+            path={"meeting_id": "ris_meeting", "item_id": "ris_item_paper", "aktion": f"={aktion}"},
+        )
+        for aktion in ("uebernehmen", "verwerfen", "kenntnis")
+    ),
     Case("meeting_notes_api", path=RIS_ITEM, data={"content": "Beitrag", "visibility": "organization"}, method="json"),
     Case("meeting_note_delete", path={"note_id": "note"}, method="delete"),
     Case("meeting_private_note_api", path=RIS_ITEM, data={"content": "Private Notiz"}, method="json"),
@@ -836,6 +851,8 @@ CASES: list[Case] = [
         reason="Nicht jetzt",
         foreign={"vorschlag": {"item_id": "{a_fproposal}"}},
     ),
+    _fraktion("accept_proposals", item_ids="{fproposal}", foreign={"vorschlag": {"item_ids": "{a_fproposal}"}}),
+    _fraktion("reject_proposals", item_ids="{fproposal}", foreign={"vorschlag": {"item_ids": "{a_fproposal}"}}),
     _fraktion("create_task", entry_id="{fentry}", foreign={"eintrag": {"entry_id": "{a_fentry}"}}),
     _top("update", title="TOP neu", description="Beschreibung", visibility="public"),
     Case("faction_item_fields", path=FITEM, data={"title": "TOP neu", "description": "Beschreibung"}, method="json"),
@@ -987,6 +1004,16 @@ CASES: list[Case] = [
     Case("terminumfrage_gaeste", "widerrufen", path=UMFRAGE, data={"aktion": "widerrufen"}),
     # Zugänge für Kalenderprogramme (CalDAV, Issue #1489): nur eigene; ohne Recht 403
     Case("kalender_abgleich", "anlegen", data={"aktion": "anlegen", "name": "iPhone"}),
+    # Website der Organisation (Issue #1961): Rechte website.*; die Website selbst wird nie erreicht
+    Case("website_verbinden", data={"address": "fraktion.example", "key": "vapi_Beispiel0123456789abcdef"}),
+    Case("website_verbindung", "schluessel", path=WEBSITE, data={"key": "vapi_Beispiel0123456789abcdef"}),
+    Case("website_verbindung", "trennen", path=WEBSITE, data={"aktion": "trennen"}),
+    Case("website_pruefen", path=WEBSITE),
+    Case("website_assistent", path=WEBSITE, data={"nachricht": "Lege einen Entwurf an."}),
+    Case("website_vorschlag", path={**WEBSITE, "kennung": "=abc123"}, data={"aktion": "ausfuehren"}),
+    Case("website_neu", path={**WEBSITE, "bereich": "=posts"}, data={"title": "Neuer Beitrag"}),
+    Case("website_eintrag", path=WEBSITE_EINTRAG, data={"etag": "x", "title": "Geändert"}),
+    Case("website_aktion", path={**WEBSITE_EINTRAG, "aktion": "=publish"}, data={"etag": "x"}),
     Case("task_labels", data={"name": "Neu", "color": "green"}),
     Case("task_label_delete", path={"label_id": "label"}, method="delete"),
     Case(
@@ -1049,6 +1076,14 @@ CASES: list[Case] = [
     # Ende-zu-Ende-Verschlüsselung der Organisation ein- oder ausschalten (Issue #1697)
     Case("e2e", data={"e2e_comments": "1"}),
     Case("organization", "update_discoverability", data={"action": "update_discoverability"}),
+    # Gesamtexport der Organisation (Issue #1795)
+    Case("organization_full_export", "create", data={"openpgp_key": ""}),
+    Case(
+        "organization_full_export",
+        "delete",
+        data={"aktion": "loeschen", "export": "{full_export}"},
+        foreign={"export": {"export": "{a_full_export}"}},
+    ),
     # Frist des Papierkorbs (Issue #1820)
     Case("organization_documents", "update_trash_retention", data={"action": "update_trash_retention", "days": "30"}),
     Case(
@@ -1215,6 +1250,18 @@ CASES: list[Case] = [
     _sicherheit("revoke_all_sessions"),
     Case("profile_notifications", data={"email_enabled": "on", "email_digest": "daily"}),
     Case(
+        "push_geraet",
+        "einrichten",
+        method="json",
+        data={
+            "aktion": "einrichten",
+            "endpoint": "https://fcm.googleapis.com/fcm/send/beispiel",
+            # Schlüsselpaar aus dem Beispiel in RFC 8291, Anhang A
+            "p256dh": "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
+            "auth": "BTBZMqHH6r4Tts7J_aSIgg",
+        },
+    ),
+    Case(
         "profile_absence",
         "create_absence",
         data={"action": "create_absence", "start_date": IN_60_TAGEN, "end_date": IN_65_TAGEN, "reason": "Urlaub"},
@@ -1348,8 +1395,6 @@ class _Builder:
         body = OParlBody.objects.create(external_id=f"{base}/body", source=self.source, name=f"Stadt {key}")
         org = _create_org(f"Matrix-Fraktion {key}", SLUGS[key], body)
         # Neues Erscheinungsbild an: Die Sitzungsansicht (Issue #874) gibt es nur hinter diesem Schalter
-        org.work_new_design = True
-        org.save(update_fields=["work_new_design"])
 
         # Mitglieder: Administrator (Eigentümer), Kollegin, Gast, offene Registrierung
         admin_role = Role.objects.filter(organization=org, is_admin=True).first()
@@ -1407,6 +1452,20 @@ class _Builder:
             authoritative=True,
         )
         oparl_file = OParlFile.objects.create(external_id=f"{base}/file/1", body=body, paper=paper, name="Vorlage")
+
+        # Position, die aus der vorigen Beratung mitwandert, samt abweichendem Ergebnis (Issue #1839)
+        ris_item_vorher = OParlAgendaItem.objects.create(
+            external_id=f"{base}/agenda/0", meeting=ris_meeting, number="0", name="Spielplatz, Vorberatung", order=0
+        )
+        AgendaItemPosition.objects.create(
+            organization=org,
+            agenda_item=ris_item_paper,
+            carried_from=AgendaItemPosition.objects.create(
+                organization=org, agenda_item=ris_item_vorher, position="for"
+            ),
+            carry_state="open",
+            deviation="open",
+        )
 
         # Sitzungsvorbereitung: Thread-Notiz, Vorlagen-Kommentar, ergänzendes Dokument, Anmerkung
         meeting_services.create_thread_note(org, ris_meeting, ris_item, admin, {"content": "Notiz"})
@@ -1558,6 +1617,13 @@ class _Builder:
             organization=org, title="Ortstermin", start=now + timedelta(days=3), created_by=admin
         )
         TerminTeilnahme.objects.create(termin=termin, membership=kollege)
+        # Verbundene Website ohne Schlüssel: Die Matrix prüft nur Abweisungen, die Website wird nicht erreicht
+        website = Website.objects.create(
+            organization=org,
+            domain=f"{org.slug}.example",
+            api_url=f"https://{org.slug}.example/-/api/v2",
+            connected_by=admin,
+        )
         # Terminumfrage mit zwei Vorschlägen; gefragt sind Admin und ein weiteres Mitglied
         umfrage = Terminumfrage.objects.create(organization=org, title="Klausur", created_by=admin)
         vorschlag = Terminvorschlag.objects.create(umfrage=umfrage, start=now + timedelta(days=5))
@@ -1599,6 +1665,7 @@ class _Builder:
             request_data={"requested_roles": []},
         )
         export = DataExport.objects.create(organization=org, membership=kollege)
+        full_export = Gesamtexport.objects.create(organization=org, status=Gesamtexport.Status.FERTIG)
 
         # Einladung, Rollen, Ratsfraktion, Verwaltungskontakt
         invitation = cast(Any, UserInvitation).create_for_organization(
@@ -1622,6 +1689,7 @@ class _Builder:
             "person": person,
             "ris_meeting": ris_meeting,
             "ris_item": ris_item,
+            "ris_item_paper": ris_item_paper,
             "ris_uebernahme": ris_uebernahme,
             "paper": paper,
             "paper2": paper2,
@@ -1664,6 +1732,7 @@ class _Builder:
             "standard_item": standard_item,
             "task": task,
             "termin": termin,
+            "website": website,
             "umfrage": umfrage,
             "vorschlag": vorschlag,
             "label": label,
@@ -1676,6 +1745,7 @@ class _Builder:
             "absence": absence,
             "change_request": change_request,
             "export": export,
+            "full_export": full_export,
             "invitation": invitation,
             "role": role,
             "role_std": role_std,

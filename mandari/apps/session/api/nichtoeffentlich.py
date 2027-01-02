@@ -18,6 +18,9 @@ im Header ``Authorization: Bearer``:
   über die Schnittstelle abrufen darf) und sieht bei jedem Abruf genau, was ``visibility.sicht_fuer_person`` ergibt:
   dieselbe Regel wie die Oberfläche, mit Rechten mit Geltungsbereich, befristeten Zuweisungen und Mitwirkungsverbot.
   Kein zweiter Rechteweg.
+- **Mandatskonto** (#761): eine Person mit verknüpftem Mandatskonto (``SessionPerson.account``) ohne Zugang zum
+  Sitzungsdienst, mit demselben Scope. Sie sieht, was ihre Besetzung abdeckt (``visibility.sicht_fuer_mandat``), und
+  nur, wenn der Mandant Anwendungen für Mandatstragende erlaubt (``SessionTenant.mandate_api_access``).
 - **Dienst:** Client Credentials mit ``private_key_jwt``, Scope ``sitzung:lesen`` und Bindung an genau diesen
   Mandanten (``session-mandant:<Kennung>``, ``apps.accounts.oidc.bindings``). Er liest alles Nichtöffentliche des
   Mandanten außer Arbeitsständen, nie einen anderen Mandanten.
@@ -67,13 +70,14 @@ from apps.session.models import (
     SessionFile,
     SessionMeeting,
     SessionPaper,
+    SessionPerson,
     SessionTenant,
     SessionUser,
 )
 from apps.session.services import file_service
 from apps.session.services.insight_service import oparl_system_url
-from apps.session.visibility import Sicht, sicht_fuer_dienst, sicht_fuer_person
-from hub.api import kommparl
+from apps.session.visibility import Sicht, sicht_fuer_dienst, sicht_fuer_mandat, sicht_fuer_person
+from hub.api import kommparl, snapshot
 from hub.api.http import BadRequestError, is_rate_limited
 from hub.api.serialization import TimeFilters, list_response, single_page
 from hub.ris.canonical import Objekt, with_limited_text
@@ -224,14 +228,22 @@ def _bearer(request: HttpRequest, tenant: Any, *, error: str | None = None, scop
 
 
 @dataclass(frozen=True)
-class Zugang:
-    """Ein angemeldeter Aufrufer der nichtöffentlichen Ausgabe eines Mandanten und was er sieht."""
+class Ausschnitt:
+    """Ein Mandant und was davon zu sehen ist."""
 
     tenant: Any
-    access: oidc_access.OAuthAccess
-    #: Konto der Person im Mandanten; ``None`` bei einem Dienst
-    session_user: Any
     sicht: Sicht
+
+
+@dataclass(frozen=True)
+class Zugang(Ausschnitt):
+    """Ein angemeldeter Aufrufer der nichtöffentlichen Ausgabe eines Mandanten und was er sieht."""
+
+    access: oidc_access.OAuthAccess
+    #: Zugang der Person zum Sitzungsdienst; ``None`` bei einem Dienst und einem Mandatskonto
+    session_user: Any
+    #: Mandatsperson eines Kontos ohne Zugang zum Sitzungsdienst (#761)
+    person: Any = None
 
     @property
     def dienst(self) -> bool:
@@ -311,7 +323,7 @@ def zugang(request: HttpRequest, tenant: Any) -> Zugang:
             .first()
         )
         if session_user is None:
-            raise Abgelehnt(problem(request, 403, "Kein Zugang zu diesem Mandanten.", kind="keine-berechtigung"))
+            return _mandatskonto(request, tenant, access)
         sicht = sicht_fuer_person(session_user)
         if API_ACCESS not in sicht.permissions:
             # Wie in der Session-API v1: ohne „API-Zugang“ keine Daten über die Schnittstelle, auch mit freigegebener
@@ -327,6 +339,27 @@ def zugang(request: HttpRequest, tenant: Any) -> Zugang:
             problem(request, 403, "Der Dienst ist an einen anderen Mandanten gebunden.", kind="keine-berechtigung")
         )
     return Zugang(tenant=tenant, access=access, session_user=None, sicht=sicht_fuer_dienst())
+
+
+def _mandatskonto(request: HttpRequest, tenant: Any, access: oidc_access.OAuthAccess) -> Zugang:
+    """Konto ohne Zugang zum Sitzungsdienst: nur mit verknüpftem Mandat und Erlaubnis des Mandanten (#761)."""
+    person = (
+        SessionPerson.objects.filter(tenant=tenant, account=access.user, is_active=True)
+        .select_related("tenant__state_profile")
+        .first()
+    )
+    if person is None:
+        raise Abgelehnt(problem(request, 403, "Kein Zugang zu diesem Mandanten.", kind="keine-berechtigung"))
+    if not tenant.mandate_api_access:
+        raise Abgelehnt(
+            problem(
+                request,
+                403,
+                "Die Verwaltung hat Anwendungen für Mandatskonten nicht freigegeben.",
+                kind="keine-berechtigung",
+            )
+        )
+    return Zugang(tenant=tenant, access=access, session_user=None, sicht=sicht_fuer_mandat(person), person=person)
 
 
 View = Callable[..., HttpResponseBase]
@@ -369,7 +402,7 @@ def _nichtoeffentlicher_beschlusstext(item: Any) -> str:
     return str(item.get_resolution_text_decrypted() or "")
 
 
-def mapping(zugang: Zugang) -> SessionMapping:
+def mapping(zugang: Ausschnitt) -> SessionMapping:
     """Abbildung der nichtöffentlichen Ausgabe: eigene Adressen, Sicht des Aufrufers, Verweise auf die öffentliche."""
     from apps.session.api.oparl import SOURCE
 
@@ -388,36 +421,38 @@ def mapping(zugang: Zugang) -> SessionMapping:
             file=sicht.anlage_noe,
             nonpublic_resolution_text=_nichtoeffentlicher_beschlusstext,
             public=public,
+            agenda=sicht.tagesordnung,
+            agenda_item_listed=sicht.top_gelistet,
         ),
     )
 
 
-def _meetings(zugang: Zugang) -> QuerySet[Any]:
+def _meetings(zugang: Ausschnitt) -> QuerySet[Any]:
     return SessionMeeting.objects.filter(tenant=zugang.tenant).filter(zugang.sicht.meeting_q())
 
 
-def _agenda_items(zugang: Zugang) -> QuerySet[Any]:
+def _agenda_items(zugang: Ausschnitt) -> QuerySet[Any]:
     return SessionAgendaItem.objects.filter(meeting__tenant=zugang.tenant).filter(zugang.sicht.agenda_item_q())
 
 
-def _papers(zugang: Zugang) -> QuerySet[Any]:
+def _papers(zugang: Ausschnitt) -> QuerySet[Any]:
     return SessionPaper.objects.filter(tenant=zugang.tenant).filter(zugang.sicht.paper_q())
 
 
-def _consultations(zugang: Zugang) -> QuerySet[Any]:
+def _consultations(zugang: Ausschnitt) -> QuerySet[Any]:
     return SessionConsultation.objects.filter(paper__tenant=zugang.tenant).filter(zugang.sicht.paper_q("paper__"))
 
 
-def _files(zugang: Zugang) -> QuerySet[Any]:
+def _files(zugang: Ausschnitt) -> QuerySet[Any]:
     return SessionFile.objects.filter(tenant=zugang.tenant).filter(zugang.sicht.file_q())
 
 
-def _embedded_files(zugang: Zugang) -> QuerySet[Any]:
+def _embedded_files(zugang: Ausschnitt) -> QuerySet[Any]:
     # Eingebettete Dateien ohne Text: Er steht nur am Objekt-Endpunkt
     return _files(zugang).select_related("paper", "meeting", "agenda_item__meeting").defer("text_content")
 
 
-def _prepare_meetings(qs: QuerySet[Any], zugang: Zugang) -> QuerySet[Any]:
+def _prepare_meetings(qs: QuerySet[Any], zugang: Ausschnitt) -> QuerySet[Any]:
     return (
         qs.select_related("protocol__public_file__meeting", "protocol__approval_meeting", "tenant__state_profile")
         .defer("protocol__public_file__text_content")
@@ -434,7 +469,7 @@ def _prepare_meetings(qs: QuerySet[Any], zugang: Zugang) -> QuerySet[Any]:
     )
 
 
-def _prepare_papers(qs: QuerySet[Any], zugang: Zugang) -> QuerySet[Any]:
+def _prepare_papers(qs: QuerySet[Any], zugang: Ausschnitt) -> QuerySet[Any]:
     return qs.prefetch_related(
         Prefetch("files", queryset=_embedded_files(zugang)),
         Prefetch(
@@ -444,7 +479,7 @@ def _prepare_papers(qs: QuerySet[Any], zugang: Zugang) -> QuerySet[Any]:
     )
 
 
-def _prepare_agenda_items(qs: QuerySet[Any], zugang: Zugang) -> QuerySet[Any]:
+def _prepare_agenda_items(qs: QuerySet[Any], zugang: Ausschnitt) -> QuerySet[Any]:
     return qs.select_related("meeting__tenant", "consultation__paper").prefetch_related(
         "meeting__joint_organizations",
         Prefetch("files", queryset=_embedded_files(zugang)),
@@ -452,24 +487,24 @@ def _prepare_agenda_items(qs: QuerySet[Any], zugang: Zugang) -> QuerySet[Any]:
     )
 
 
-def _prepare_related(qs: QuerySet[Any], zugang: Zugang) -> QuerySet[Any]:
+def _prepare_related(qs: QuerySet[Any], zugang: Ausschnitt) -> QuerySet[Any]:
     return qs.select_related("paper", "meeting", "agenda_item__meeting")
 
 
-def _prepare_file_list(qs: QuerySet[Any], zugang: Zugang) -> QuerySet[Any]:
+def _prepare_file_list(qs: QuerySet[Any], zugang: Ausschnitt) -> QuerySet[Any]:
     return _prepare_related(qs, zugang).defer("text_content")
 
 
-def _prepare_file_object(qs: QuerySet[Any], zugang: Zugang) -> QuerySet[Any]:
+def _prepare_file_object(qs: QuerySet[Any], zugang: Ausschnitt) -> QuerySet[Any]:
     return with_limited_text(_prepare_related(qs, zugang))
 
 
-def _prepare_memberships(qs: QuerySet[Any], zugang: Zugang) -> QuerySet[Any]:
+def _prepare_memberships(qs: QuerySet[Any], zugang: Ausschnitt) -> QuerySet[Any]:
     return qs.prefetch_related("memberships")
 
 
 #: Liste -> (Queryset, Vorbereitung, Abbildung, Objekttyp)
-LIST_SPECS: Final[dict[str, tuple[Callable[[Zugang], QuerySet[Any]], Any, Any, str]]] = {
+LIST_SPECS: Final[dict[str, tuple[Callable[[Ausschnitt], QuerySet[Any]], Any, Any, str]]] = {
     "organizations": (
         lambda z: pub.visible_organizations(z.tenant),
         _prepare_memberships,
@@ -492,7 +527,7 @@ LIST_SPECS: Final[dict[str, tuple[Callable[[Zugang], QuerySet[Any]], Any, Any, s
 }
 
 #: Objekttyp -> (Queryset, Vorbereitung, Abbildung)
-OBJECT_SPECS: Final[dict[str, tuple[Callable[[Zugang], QuerySet[Any]], Any, str]]] = {
+OBJECT_SPECS: Final[dict[str, tuple[Callable[[Ausschnitt], QuerySet[Any]], Any, str]]] = {
     "organization": (lambda z: pub.visible_organizations(z.tenant), _prepare_memberships, "organization"),
     "person": (lambda z: pub.visible_persons(z.tenant), _prepare_memberships, "person"),
     "membership": (lambda z: pub.visible_memberships(z.tenant), None, "membership"),
@@ -506,9 +541,31 @@ OBJECT_SPECS: Final[dict[str, tuple[Callable[[Zugang], QuerySet[Any]], Any, str]
 }
 
 
-def _queryset(spec_query: Callable[[Zugang], QuerySet[Any]], prepare: Any, zugang: Zugang) -> QuerySet[Any]:
+def _queryset(spec_query: Callable[[Ausschnitt], QuerySet[Any]], prepare: Any, zugang: Ausschnitt) -> QuerySet[Any]:
     queryset = spec_query(zugang)
     return prepare(queryset, zugang) if prepare is not None else queryset
+
+
+def bestand(tenant: Any) -> tuple[Objekt, list[snapshot.Section]]:
+    """
+    Körperschaft und alle Objektarten des Mandanten, öffentlich und nichtöffentlich, ohne Arbeitsstände: für den
+    Gesamtexport (#1795), der ohne Abruf auskommt und deshalb auch bei ausgeschalteter Ausgabe geht.
+    """
+    ausschnitt = Ausschnitt(tenant=tenant, sicht=sicht_fuer_dienst())
+    abbildung = mapping(ausschnitt)
+
+    def art(query: Any, prepare: Any, method: str) -> snapshot.Section:
+        serializer = getattr(abbildung, method)
+        return snapshot.Section(
+            queryset=_queryset(query, prepare, ausschnitt), render=lambda page: [serializer(obj) for obj in page]
+        )
+
+    orte = snapshot.Section(
+        queryset=_meetings(ausschnitt),
+        render=lambda page: [ort for meeting in page if (ort := abbildung.location(meeting)) is not None],
+    )
+    arten = [art(query, prepare, method) for query, prepare, method, _kind in LIST_SPECS.values()]
+    return abbildung.body(), [*arten, orte]
 
 
 # =============================================================================
@@ -551,6 +608,7 @@ def _protokollieren(
             abruf=abruf,
             objekte=kennungen,
             action=action,
+            mandatsperson=zugang.person,
         )
     except Exception:
         logger.exception("Abruf der nichtöffentlichen Ausgabe konnte nicht protokolliert werden")
@@ -627,7 +685,8 @@ def object_view(request: HttpRequest, zugang: Zugang, kind: str, pk: Any) -> Htt
     if kind == "location":
         meeting = _meetings(zugang).filter(pk=pk).first()
         data = None
-        if meeting is not None and (meeting.is_public or zugang.sicht.sitzung_noe(meeting)):
+        sicht = zugang.sicht
+        if meeting is not None and (meeting.is_public or sicht.sitzung_noe(meeting) or sicht.tagesordnung(meeting)):
             data = abbildung.location(meeting)
         if data is None:
             return problem(request, 404, "Nicht gefunden.", kind="nicht-gefunden")

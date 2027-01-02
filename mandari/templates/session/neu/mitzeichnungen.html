@@ -1,18 +1,17 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Meine Mitzeichnungen im neuen Rahmen (Issues #81, #222, #756, #944; Bereich Vorlagen, Reiter „Meine Mitzeichnungen“):
-Kopfband mit der Zahl und den eigenen Ämtern im Satz, darunter die offenen Stationen als Liste mit Linien statt Karte.
-Je Station, die dran ist, „Mitzeichnen“ ohne Füllfarbe und „Zurückweisen“ als Textknopf, der das Feld für den Grund
-aufklappt (Pflicht, wie bisher); wartende Stationen tragen ihren Stand als Punkt mit Text. Vertretungen stehen als Satz
-statt Hinweiskasten, der Filter „Körperschaft“ erst ab der zweiten Körperschaft. Formulare und Felder wie
-session/papers/cosign_list.html, die bisherige Seite bleibt. session/neu/_mitzeichnung.html (Stationen einer Vorlage)
-passt hier nicht: Sie zeigt den Lauf einer Vorlage, diese Seite die offenen Stationen über alle Vorlagen.
-Kontext: MyCosignaturesView (cosignatures mit actionable und on_behalf_of, my_departments, my_delegations, body_choice).
+Meine Mitzeichnungen (Issues #81, #222, #756, #944; Bereich Vorlagen, Reiter „Meine Mitzeichnungen“): Kopfband mit der
+Zahl und den eigenen Ämtern im Satz, darunter die offenen Stationen als Liste mit Linien statt Karte. Je Station, die
+dran ist, „Mitzeichnen“ ohne Füllfarbe und „Zurückweisen“ als Textknopf, der das Feld für den Grund aufklappt
+(Pflicht, wie bisher); wartende Stationen tragen ihren Stand als Punkt mit Text. Vertretungen stehen als Satz statt
+Hinweiskasten, der Filter „Körperschaft“ erst ab der zweiten Körperschaft. session/neu/_mitzeichnung.html (Stationen
+einer Vorlage) passt hier nicht: Sie zeigt den Lauf einer Vorlage, diese Seite die offenen Stationen über alle
+Vorlagen. Kontext: MyCosignaturesView (cosignatures mit actionable und on_behalf_of, my_departments, my_delegations,
+body_choice).
 {% endcomment %}
 
 {% block page_title %}Meine Mitzeichnungen{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
 <c-rahmen.kopfband titel="Meine Mitzeichnungen" text="{% if cosignatures %}{{ cosignatures|length }} offene Mitzeichnungsstation{{ cosignatures|length|pluralize:'en' }}{% else %}Offene Mitzeichnungsstationen{% endif %}{% if my_departments %} Ihrer Ämter: {% for dep in my_departments %}{{ dep.name }}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}." dicht />
@@ -25,14 +24,14 @@ Kontext: MyCosignaturesView (cosignatures mit actionable und on_behalf_of, my_de
 {# Körperschaft (Issue #756): Gesamtansicht oder eine Körperschaft #}
 <form method="get" role="search" aria-label="Mitzeichnungen filtern" class="mb-4 flex flex-wrap items-center gap-2" data-testid="mitzeichnungen-filter">
     {% include "session/partials/body_filter.html" %}
-    <c-ui.button type="submit" variant="secondary" size="sm">Filtern</c-ui.button>
+    <c-ui.button type="submit" variant="secondary">Filtern</c-ui.button>
 </form>
 {% endif %}
 
 {% if cosignatures %}
 <c-rahmen.liste data-testid="mitzeichnungen-liste">
     {% for cosign in cosignatures %}
-    <li class="grid gap-x-6 gap-y-2 py-3 pl-1 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
+    <li class="grid gap-x-6 gap-y-2 py-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
         <div class="min-w-0">
             <p class="liste-angaben tabular-nums">
                 {{ cosign.paper.display_reference }} · Station {{ cosign.order }}: {{ cosign.department.name }}{% if body_choice.active and cosign.paper.body %} · {{ cosign.paper.body.label }}{% endif %}
@@ -65,7 +64,7 @@ Kontext: MyCosignaturesView (cosignatures mit actionable und on_behalf_of, my_de
                 <input type="hidden" name="next" value="{{ request.get_full_path }}">
                 <label for="mitzeichnungen-grund-{{ cosign.id }}" class="sr-only">Grund der Zurückweisung</label>
                 <input id="mitzeichnungen-grund-{{ cosign.id }}" type="text" name="comment" required placeholder="Grund der Zurückweisung"
-                       class="h-9 w-full sm:w-60 min-w-0 rounded-md border border-gray-300 dark:border-gray-700 bg-band-hell px-3 text-sm text-gray-900 dark:text-white placeholder-gray-500 focus:border-primary-600 focus:ring-1 focus:ring-primary-600 focus:outline-hidden">
+                       class="h-9 w-full sm:w-60 min-w-0 rounded-md border border-input bg-band-hell px-3 text-sm text-gray-900 dark:text-white placeholder-gray-500 focus:border-primary-600 focus:ring-1 focus:ring-primary-600 focus:outline-hidden">
                 <c-ui.button type="submit" variant="secondary" size="sm" icon="undo-2">Zurückweisen</c-ui.button>
             </form>
         </div>

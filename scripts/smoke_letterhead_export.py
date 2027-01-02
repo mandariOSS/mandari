@@ -10,14 +10,16 @@ Prüft:
 - PDF-Export mit generiertem Briefkopf (%PDF, Absenderzeile, Fußzeile, Titel, Signatur)
 - PDF-Export mit PDF-Briefkopf (Overlay-Pfad unverändert)
 - DOCX-Export (Header/Footer-Texte, Logo-Run, Seitenzahl-Feld, Ränder)
-- Editor-Preview-Endpoint + Formular-Live-Vorschau
+- Formular-Live-Vorschau; Briefpapier in den Satz-Daten des Editors
 - Vorlagen: Default-Exklusivität je Typ, Platzhalter-Ersetzung, Vorschau
-- Organisations-Grenzen (fremde Org -> 404 auf Preview/CRUD)
+- Organisations-Grenzen (fremde Org -> 404 auf Briefkopf und Vorlagen)
 """
 
 import base64
 import io
+import json
 import os
+import re
 import secrets
 import sys
 import tempfile
@@ -217,8 +219,8 @@ created = OrganizationLetterhead.objects.filter(
 ).exists()
 check("PDF-Briefkopf ohne Datei abgelehnt", resp.status_code == 200 and not created)
 
-# --- 2. Formular-Live-Vorschau + Editor-Preview ------------------------------
-print("=== 2. Vorschau-Endpoints ===")
+# --- 2. Formular-Live-Vorschau -----------------------------------------------
+print("=== 2. Vorschau im Formular ===")
 
 resp = c_admin.get(
     f"{SETTINGS}/letterheads/preview/",
@@ -236,12 +238,6 @@ check("Vorschau enthält Absenderzeile", "Fraktion A · Rathausplatz 1" in conte
 check("Vorschau enthält Fußzeile", "kontakt@fraktion-a.example.org" in content)
 check("Vorschau enthält Logo", 'src="' in content and "logo" in content)
 check("Vorschau enthält Akzentfarbe", "#146a3a" in content)
-
-resp = c_admin.get(f"{DOCS}/letterheads/{lh_generated.id}/preview/")
-check("Editor-Preview 200", resp.status_code == 200, f"got {resp.status_code}")
-content = resp.content.decode()
-check("Editor-Preview enthält Absenderblock", "Rathausplatz 1" in content)
-check("Editor-Preview enthält Absenderzeile", "Fraktion A · Rathausplatz 1 · 12345 Musterstadt" in content)
 
 # --- 3. Vorlagen: Default je Typ + Platzhalter --------------------------------
 print("=== 3. Vorlagen ===")
@@ -400,11 +396,10 @@ motion.save(update_fields=["letterhead"])
 # --- 8. Organisations-Grenzen ---------------------------------------------------
 print("=== 8. Organisations-Grenzen ===")
 
-FOREIGN_DOCS = f"/work/{org_b.slug}/documents"
 FOREIGN_SETTINGS = f"/work/{org_b.slug}/organization/documents"
 
-resp = c_foreign.get(f"{FOREIGN_DOCS}/letterheads/{lh_generated.id}/preview/")
-check("Fremde Org: Editor-Preview 404", resp.status_code == 404, f"got {resp.status_code}")
+resp = c_foreign.get(f"/work/{org_b.slug}/documents/letterheads/{lh_pdf.id}/file/")
+check("Fremde Org: Briefkopf-PDF 404", resp.status_code == 404, f"got {resp.status_code}")
 
 resp = c_foreign.get(f"{FOREIGN_SETTINGS}/letterheads/{lh_generated.id}/")
 check("Fremde Org: Briefkopf-Edit 404", resp.status_code == 404, f"got {resp.status_code}")
@@ -417,22 +412,33 @@ check("Fremde Org: Vorlagen-Vorschau 404", resp.status_code == 404, f"got {resp.
 lh_still_there = OrganizationLetterhead.objects.filter(id=lh_generated.id).exists()
 check("Briefkopf nicht gelöscht", lh_still_there)
 
-# --- 9. Branding-Kachel + Editor-Kontext ----------------------------------------
+# --- 9. Einstellungen + Satz-Daten des Editors ----------------------------------
 print("=== 9. Einstellungen + Editor ===")
 
 resp = c_admin.get(f"{SETTINGS}/")
-check("Dokument-Einstellungen 200", resp.status_code == 200, f"got {resp.status_code}")
-content = resp.content.decode()
-check("Branding-Kachel: Corporate Design", "Corporate Design" in content)
-check("Branding-Kachel: Briefkopf-Status generiert", "Briefkopf: generiert" in content)
-check("Branding-Kachel: Primärfarbe", "#146a3a" in content)
-check("Branding-Kachel: Link zu Org-Einstellungen", f"/work/{org_a.slug}/organization/" in content)
+check("Dokument-Einstellungen führen zu Einstellungen › Dokumente", resp.status_code == 302, f"got {resp.status_code}")
+resp = c_admin.get(f"{SETTINGS}/", follow=True)
+check("Einstellungen › Dokumente 200", resp.status_code == 200, f"got {resp.status_code}")
+content = c_admin.get(f"{SETTINGS}/letterheads/").content.decode()
+check("Briefköpfe: beide mit Namen", lh_generated.name in content and lh_pdf.name in content)
+check("Briefköpfe: Art genannt", "· generiert" in content and "· PDF" in content)
+content = c_admin.get(f"/work/{org_a.slug}/organization/").content.decode()
+check("Einstellungen der Organisation: Primärfarbe", "Primärfarbe" in content and "#146a3a" in content)
 
 resp = c_admin.get(f"{DOCS}/{motion.id}/")
 check("Editor 200", resp.status_code == 200, f"got {resp.status_code}")
 content = resp.content.decode()
-check("Editor: generierter Briefkopf im JSON", '"kind": "generated"' in content)
-check("Editor: Preview-URL im JSON", f"/documents/letterheads/{lh_generated.id}/preview/" in content)
+konfig = re.search(r'id="document-editor-config" type="application/json">(.*?)</script>', content, re.S)
+briefpapiere = {lh["id"]: lh["satz"]["briefpapier"] for lh in json.loads(konfig[1])["letterheads"]} if konfig else {}
+erzeugt = briefpapiere.get(str(lh_generated.id), {})
+check("Editor: erzeugter Briefkopf in der Seitenansicht", erzeugt.get("art") == "generiert")
+check("Editor: Absenderblock", "Rathausplatz 1<br>12345 Musterstadt" in erzeugt.get("kopf_html", ""))
+check("Editor: Absenderzeile", "Fraktion A · Rathausplatz 1 · 12345 Musterstadt" in erzeugt.get("kopf_html", ""))
+check("Editor: Akzentfarbe", erzeugt.get("akzent") == "#146a3a")
+check(
+    "Editor: PDF-Briefkopf mit eigener Datei",
+    briefpapiere.get(str(lh_pdf.id), {}).get("pdf_url", "").endswith(f"/letterheads/{lh_pdf.id}/file/"),
+)
 
 # --- Ergebnis -------------------------------------------------------------------
 print()

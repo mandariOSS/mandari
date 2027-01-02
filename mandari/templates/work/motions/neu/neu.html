@@ -1,15 +1,13 @@
 {% extends "work/base_work.html" %}
 {% load befehle %}
 {% comment %}
-Neues Dokument, Schritt 1 im neuen Erscheinungsbild (Issues #951, #894): Grunddaten links, Vorlage und Briefkopf
-rechts (ab xl nebeneinander, damit breite Bildschirme keine leere Hälfte zeigen). Felder, Namen und IDs wie bisher
-(work/motions/create.html), Alpine createMotion (frontend/alpine/motion-create.ts) über das Feldmodell der Bausteine.
+Neues Dokument, Schritt 1 (Issues #951, #894): Grunddaten links, Vorlage und Briefkopf
+rechts (ab xl nebeneinander, damit breite Bildschirme keine leere Hälfte zeigen). Felder, Namen und IDs wie bisher, Alpine createMotion (frontend/alpine/motion-create.ts) über das Feldmodell der Bausteine.
 Änderungsantrag (?bezug=, #735) mit vorgeschlagener Sichtbarkeit; Ablage im gewählten Ordner (?ordner=).
 Kontext: MotionCreateView.
 {% endcomment %}
 
 {% block page_title %}Neues Dokument{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block work_header %}
 <c-rahmen.kopfband titel="Neues Dokument" dicht
@@ -52,7 +50,7 @@ Kontext: MotionCreateView.
     </c-rahmen.abschnitt>
     {% endif %}
 
-    <div class="grid gap-x-12 gap-y-8 xl:grid-cols-2">
+    <div class="grid gap-4 xl:grid-cols-2">
         <c-rahmen.abschnitt titel="Grunddaten" titel_id="grunddaten-titel">
             <div class="mt-3 space-y-4">
                 {% if document_types %}
@@ -108,9 +106,9 @@ Kontext: MotionCreateView.
         </c-rahmen.abschnitt>
     </div>
 
-    <div class="mt-8 flex flex-wrap items-center gap-4">
+    <div class="mt-8 flex flex-wrap items-center gap-2">
         <c-ui.button type="submit" size="sm" x-bind:disabled="!title.trim()">Weiter zum Editor</c-ui.button>
-        <c-ui.textlink href="{% url 'work:documents' org_slug=organization.slug %}" class="text-sm">Abbrechen</c-ui.textlink>
+        <c-ui.button variant="secondary" size="sm" href="{% url 'work:documents' org_slug=organization.slug %}" immer="1">Abbrechen</c-ui.button>
     </div>
     {% if ai_available %}
     <p class="mt-3 text-[0.8125rem] text-gray-600 dark:text-gray-400" data-testid="ki-hinweis">Im Editor hilft Ihnen der KI-Assistent beim Formulieren, Verbessern und formalen Prüfen der Texte.</p>

@@ -2,7 +2,7 @@
 """
 Sitzungsansicht der laufenden Fraktionssitzung (Issue #874).
 
-Schalter je Organisation (Standard aus), bisherige Ansicht bleibt erreichbar, Nichtöffentliches nur für Vereidigte,
+Nichtöffentliches nur für Vereidigte,
 Notizen je TOP mit Bereinigung und Konflikterkennung, Schriftführung, Beschluss ohne Verlust vorhandener Angaben,
 Aufgaben für Personen und Personengruppen, Unterlagen anhängen, Anwesenheit vor Ort/online, „Im Beratungsverlauf“
 aus der Sitzungsvorbereitung und bisherige Protokolleinträge (auch Wortbeiträge) unverändert lesbar.
@@ -46,12 +46,6 @@ VORSITZ = [
     "meetings.prepare",
 ]
 MITGLIED = ["faction.view_public", "voting.participate"]
-
-
-def schalter_an(org: Any) -> None:
-    """Neues Erscheinungsbild für die Organisation einschalten (Schalter der Spur „Rahmen“, #852)."""
-    org.work_new_design = True
-    org.save(update_fields=["work_new_design"])
 
 
 @pytest.fixture
@@ -114,24 +108,12 @@ def top_url(org: Any, meeting: FactionMeeting, item: FactionAgendaItem) -> str:
     )
 
 
-# ---- Schalter und bisherige Ansicht ------------------------------------------------------------------
+# ---- Seite -------------------------------------------------------------------------------------------
 
 
-def test_schalter_aus_zeigt_bisherige_seite(
+def test_laufende_sitzung_zeigt_die_sitzungsansicht(
     org: Any, vorsitz: Any, sitzung_laeuft: Any, tops: Any, client_for: Any
 ) -> None:
-    html = client_for(vorsitz.user).get(seite(org, sitzung_laeuft)).content.decode()
-    assert 'x-data="factionDetail"' in html
-    assert "fs-sitzung" not in html
-    # Ohne Schalter gibt es auch die Teile der neuen Ansicht nicht
-    antwort = client_for(vorsitz.user).get(top_url(org, sitzung_laeuft, tops["oe"]), HTTP_HX_REQUEST="true")
-    assert antwort.status_code == 404
-
-
-def test_schalter_an_zeigt_sitzungsansicht_und_bisherige_bleibt(
-    org: Any, vorsitz: Any, sitzung_laeuft: Any, tops: Any, client_for: Any
-) -> None:
-    schalter_an(org)
     client = client_for(vorsitz.user)
     antwort = client.get(seite(org, sitzung_laeuft), {"top": str(tops["oe"].pk)})
     html = antwort.content.decode()
@@ -140,20 +122,16 @@ def test_schalter_an_zeigt_sitzungsansicht_und_bisherige_bleibt(
     assert "TOP 2</span> Feuerwehrbedarfsplan" in html
     assert "Ablauf der Sitzung" in html and "beschlussfähig" in html
     assert "Fraktionsbüro" in html
-    # Kein Inline-JavaScript in den neuen Templates
+    # Kein Inline-JavaScript in den Vorlagen
     for template in antwort.templates:
         if template.name and template.name.startswith("work/faction/sitzung/"):
             assert "<script>" not in template.source
             assert " onclick=" not in template.source
-    # Bisherige Ansicht mit allen Funktionen bleibt erreichbar
-    alt = client.get(seite(org, sitzung_laeuft), {"ansicht": "bisher"}).content.decode()
-    assert 'x-data="factionDetail"' in alt
 
 
 def test_geplante_sitzung_bleibt_in_bisheriger_ansicht(
     org: Any, vorsitz: Any, sitzung_laeuft: Any, client_for: Any
 ) -> None:
-    schalter_an(org)
     sitzung_laeuft.status = "planned"
     sitzung_laeuft.save(update_fields=["status"])
     html = client_for(vorsitz.user).get(seite(org, sitzung_laeuft)).content.decode()
@@ -163,7 +141,6 @@ def test_geplante_sitzung_bleibt_in_bisheriger_ansicht(
 def test_top_wechsel_liefert_top_und_leiste(
     org: Any, vorsitz: Any, sitzung_laeuft: Any, tops: Any, client_for: Any
 ) -> None:
-    schalter_an(org)
     antwort = client_for(vorsitz.user).get(top_url(org, sitzung_laeuft, tops["oe2"]), HTTP_HX_REQUEST="true")
     html = antwort.content.decode()
     assert antwort.status_code == 200
@@ -178,7 +155,6 @@ def test_top_wechsel_liefert_top_und_leiste(
 def test_nicht_vereidigte_bekommen_nichts_vom_nichtoeffentlichen_teil(
     org: Any, vorsitz: Any, mitglied: Any, sitzung_laeuft: Any, tops: Any, client_for: Any
 ) -> None:
-    schalter_an(org)
     client = client_for(mitglied.user)
     html = client.get(seite(org, sitzung_laeuft)).content.decode()
     assert "Grundstücksangelegenheit" not in html
@@ -210,7 +186,6 @@ def test_nicht_vereidigte_bekommen_nichts_vom_nichtoeffentlichen_teil(
 def test_notizen_werden_bereinigt_gespeichert_und_konflikte_erkannt(
     org: Any, vorsitz: Any, sitzung_laeuft: Any, tops: Any, client_for: Any
 ) -> None:
-    schalter_an(org)
     client = client_for(vorsitz.user)
     item = tops["oe"]
     erste = client.post(
@@ -271,7 +246,6 @@ def test_notizen_werden_bereinigt_gespeichert_und_konflikte_erkannt(
 def test_schriftfuehrung_darf_protokollieren_ein_mitglied_ohne_rolle_nicht(
     org: Any, vorsitz: Any, mitglied: Any, sitzung_laeuft: Any, tops: Any, client_for: Any
 ) -> None:
-    schalter_an(org)
     client = client_for(mitglied.user)
     daten = {"action": "notizen", "item_id": tops["oe"].pk, "html": "<p>Notiz</p>", "stand": sitzung.fingerabdruck("")}
     assert client.post(aktion_url(org, sitzung_laeuft), daten).status_code == 403
@@ -309,9 +283,8 @@ def test_rollen_namen_bleiben_nach_entfernen_der_mitgliedschaft(
 def test_beschluss_erfassen_behaelt_vorhandene_anmerkungen(
     org: Any, vorsitz: Any, sitzung_laeuft: Any, tops: Any, client_for: Any
 ) -> None:
-    schalter_an(org)
     item = tops["oe"]
-    FactionDecision.objects.create(agenda_item=item, result="accepted", votes_yes=1, notes="Aus der bisherigen Ansicht")
+    FactionDecision.objects.create(agenda_item=item, result="accepted", votes_yes=1, notes="Aus dem Panel des TOPs")
     antwort = client_for(vorsitz.user).post(
         aktion_url(org, sitzung_laeuft),
         {
@@ -329,15 +302,14 @@ def test_beschluss_erfassen_behaelt_vorhandene_anmerkungen(
     assert "Geändert angenommen" in html and 'id="fs-tl-' in html
     decision = FactionDecision.objects.get(agenda_item=item)
     assert (decision.votes_yes, decision.votes_no, decision.result) == (5, 1, "modified")
-    assert decision.notes == "Aus der bisherigen Ansicht"
+    assert decision.notes == "Aus dem Panel des TOPs"
     item.refresh_from_db()
-    assert item.has_decision and item.votes_for == 5
+    assert item.recorded_decision == decision
 
 
 def test_beschluss_nur_mit_protokollrecht(
     org: Any, mitglied: Any, sitzung_laeuft: Any, tops: Any, client_for: Any
 ) -> None:
-    schalter_an(org)
     antwort = client_for(mitglied.user).post(
         aktion_url(org, sitzung_laeuft), {"action": "beschluss", "item_id": tops["oe"].pk, "votes_yes": "1"}
     )
@@ -350,7 +322,6 @@ def test_beschluss_am_genehmigungs_top_ausserhalb_der_sitzung_meldet_den_grund(
 ) -> None:
     # Die Ansicht lässt Abstimmungen nur in einer begonnenen Sitzung zu. Endet sie zwischen dieser Prüfung und dem
     # Schreiben, lehnt der Dienst ab: Die Antwort ist dann die feste Meldung, kein Serverfehler
-    schalter_an(org)
 
     def abgelehnt(*args: Any, **kwargs: Any) -> None:
         raise GenehmigungNurInSitzungError()
@@ -370,7 +341,6 @@ def test_beschluss_am_genehmigungs_top_ausserhalb_der_sitzung_meldet_den_grund(
 def test_aufgaben_fuer_personen_und_gruppen(
     org: Any, vorsitz: Any, mitglied: Any, sitzung_laeuft: Any, tops: Any, make_member: Any, client_for: Any
 ) -> None:
-    schalter_an(org)
     presse = make_member(org, MITGLIED, email="presse@example.org")
     rolle = presse.roles.first()
     mitglied.roles.add(rolle)
@@ -405,7 +375,6 @@ def test_aufgaben_fuer_personen_und_gruppen(
 def test_aufgabe_aus_dem_top_abhaken_wie_im_aufgabenboard(
     org: Any, vorsitz: Any, mitglied: Any, sitzung_laeuft: Any, tops: Any, make_member: Any, client_for: Any
 ) -> None:
-    schalter_an(org)
     client = client_for(vorsitz.user)
     client.post(
         aktion_url(org, sitzung_laeuft),
@@ -462,7 +431,6 @@ def test_aufgabe_aus_dem_top_abhaken_wie_im_aufgabenboard(
 def test_aufgaben_bei_nichtoeffentlichem_top_nur_fuer_vereidigte(
     org: Any, vorsitz: Any, mitglied: Any, sitzung_laeuft: Any, tops: Any, client_for: Any
 ) -> None:
-    schalter_an(org)
     client_for(vorsitz.user).post(
         aktion_url(org, sitzung_laeuft),
         {"action": "aufgaben", "item_id": tops["noe"].pk, "titel": "Kaufvertrag prüfen", "gruppen": ["alle"]},
@@ -479,7 +447,6 @@ def test_aufgaben_bei_nichtoeffentlichem_top_nur_fuer_vereidigte(
 def test_unterlage_in_der_sitzung_anhaengen(
     org: Any, vorsitz: Any, sitzung_laeuft: Any, tops: Any, client_for: Any
 ) -> None:
-    schalter_an(org)
     datei = SimpleUploadedFile(
         "Tischvorlage.pdf", b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n", "application/pdf"
     )
@@ -512,7 +479,6 @@ def test_unterlage_in_der_sitzung_anhaengen(
 def test_anwesenheit_vor_ort_und_online(
     org: Any, vorsitz: Any, mitglied: Any, sitzung_laeuft: Any, client_for: Any
 ) -> None:
-    schalter_an(org)
     teilnahme = sitzung_laeuft.attendances.get(membership=mitglied)
     client = client_for(vorsitz.user)
     url = aktion_url(org, sitzung_laeuft)
@@ -557,7 +523,6 @@ def test_starten_merkt_den_beginn(org: Any, vorsitz: Any, sitzung_laeuft: Any, c
 def test_bisherige_eintraege_bleiben_vollstaendig_lesbar(
     org: Any, vorsitz: Any, mitglied: Any, sitzung_laeuft: Any, tops: Any, client_for: Any
 ) -> None:
-    schalter_an(org)
     item = tops["oe"]
     for art, text in (
         ("speech", "Wir tragen den Plan mit."),
@@ -596,7 +561,6 @@ def test_im_beratungsverlauf_aus_der_vorbereitung(
         OParlSource,
     )
 
-    schalter_an(org)
     ris = "https://ris.example.org"
     source = OParlSource.objects.create(name="Test-RIS", url=f"{ris}/system")
     body = OParlBody.objects.create(external_id=f"{ris}/body/1", source=source, name="Musterstadt")
@@ -636,9 +600,13 @@ def test_im_beratungsverlauf_aus_der_vorbereitung(
     assert "Mit Änderungsantrag" in html and "Ergebnis: angenommen" in html and "endgültig" in html
     assert "Gerätehaus Nord vorziehen" in html
 
+    # Stand der Vorlage wie in Recherche und Vorbereitung (Issue #1855), für alle, die den TOP sehen
+    assert 'data-testid="fs-top-stand"><b>Stand:</b> Am 12.10.2026 im Hauptausschuss beraten.' in html
+
     # Positionen aus der Vorbereitung nur mit deren Recht (meetings.prepare), wie in der Vorbereitung selbst
     ohne = client_for(mitglied.user).get(seite(org, sitzung_laeuft), {"top": str(item.pk)}).content.decode()
     assert "Im Beratungsverlauf" not in ohne and "Gerätehaus Nord vorziehen" not in ohne
+    assert 'data-testid="fs-top-stand"' in ohne
 
 
 def test_herkunft_mit_datum_endet_mit_einem_punkt(tops: Any) -> None:
@@ -667,7 +635,6 @@ def test_herkunft_mit_datum_endet_mit_einem_punkt(tops: Any) -> None:
 def test_sitzungsansicht_ohne_berechtigung_nicht_erreichbar(
     org: Any, sitzung_laeuft: Any, tops: Any, make_member: Any, client_for: Any
 ) -> None:
-    schalter_an(org)
     fremd = make_member(org, [], email="ohne-rechte@example.org")
     antwort = client_for(fremd.user).get(top_url(org, sitzung_laeuft, tops["oe"]), HTTP_HX_REQUEST="true")
     assert antwort.status_code in (302, 403)
@@ -679,7 +646,6 @@ def test_unterlagen_reiter_mit_vorlage_dokument_und_links(
     from apps.work.motions.models import Motion
     from insight_core.models import OParlBody, OParlFile, OParlPaper, OParlSource
 
-    schalter_an(org)
     ris = "https://ris.example.org"
     source = OParlSource.objects.create(name="Test-RIS", url=f"{ris}/system")
     body = OParlBody.objects.create(external_id=f"{ris}/body/1", source=source, name="Musterstadt")
@@ -747,7 +713,6 @@ def test_dateien_ohne_vorschau_als_dokumentzeile_von_insight(
     """Anlagen und RIS-Dateien, die sich nicht einbetten lassen, zeigt die gemeinsame Dokumentzeile von Insight."""
     from insight_core.models import OParlBody, OParlFile, OParlPaper, OParlSource
 
-    schalter_an(org)
     item = tops["oe"]
     anlage = FactionAgendaItemAttachment.objects.create(
         agenda_item=item,
@@ -831,7 +796,6 @@ def test_genehmigungs_top_zeigt_das_vorige_protokoll(
     """TOP „Tagesordnung und Protokoll“: Protokoll der vorigen Sitzung als erste Unterlage, Fassung nach Recht."""
     from apps.work.faction import services as faction_services
 
-    schalter_an(org)
     leser = make_member(org, [*VORSITZ, "protocols.view_public", "protocols.view_full"], email="leser@example.org")
     leser.is_sworn_in = True
     leser.save(update_fields=["is_sworn_in"])
@@ -908,7 +872,6 @@ def test_notizen_stehen_in_bisheriger_ansicht_und_niederschrift(
 ) -> None:
     from apps.work.faction import services as faction_services
 
-    schalter_an(org)
     item = tops["oe"]
     sitzung.notizen_speichern(item, "<p><strong>Hilfsfrist</strong> im Norden</p>", basis=None, membership=vorsitz)
     sitzung_laeuft.chaired_by = vorsitz
@@ -950,7 +913,7 @@ def test_datenexport_nennt_sitzungsleitung_und_schriftfuehrung(
     assert ("Sitzungsleitung", sitzung_laeuft.title) not in vermerke
 
 
-# ---- Abfragen, gleichzeitiges Speichern, bisherige Ansicht (Review zu #874) ----------------------------
+# ---- Abfragen, gleichzeitiges Speichern (Review zu #874) ----------------------------------------------
 
 
 def _vereidigte_dazu(org: Any, make_member: Any, meeting: FactionMeeting, anzahl: int, beginn: int) -> None:
@@ -978,7 +941,6 @@ def test_nichtoeffentlicher_top_fragt_rechte_nicht_je_person_ab(
     from django.db import connection
     from django.test.utils import CaptureQueriesContext
 
-    schalter_an(org)
     client = client_for(vorsitz.user)
     _vereidigte_dazu(org, make_member, sitzung_laeuft, 2, 0)
     top = top_url(org, sitzung_laeuft, tops["noe"])
@@ -1016,43 +978,26 @@ def test_beschluss_ueberschreibt_gleichzeitig_gespeicherte_notizen_nicht(
 
     frisch = FactionAgendaItem.objects.get(pk=item.pk)
     assert "Gleichzeitig geschrieben" in cast(Any, frisch).get_notes_decrypted()
-    assert (frisch.has_decision, frisch.votes_for, frisch.votes_abstain) == (True, 3, 1)
-    # Die Änderungshistorie des Beschlusses erfindet keine Änderung der Notizen
-    beschluss = FactionAuditLog.objects.get(model_name="FactionAgendaItem", object_id=item.pk, action="decision")
-    assert "notes_encrypted" not in (beschluss.changes or {})
-
-
-def test_aktionen_der_bisherigen_ansicht_fuehren_dorthin_zurueck(
-    org: Any, vorsitz: Any, mitglied: Any, sitzung_laeuft: Any, client_for: Any
-) -> None:
-    """Formulare der bisherigen Ansicht ohne HTMX landen wieder in der bisherigen Ansicht, nicht in der neuen."""
-    schalter_an(org)
-    client = client_for(vorsitz.user)
-    url = reverse("work:faction_action", kwargs={"org_slug": org.slug, "meeting_id": sitzung_laeuft.pk})
-    teilnahme = sitzung_laeuft.attendances.get(membership=mitglied)
-    daten = {"action": "check_in", "attendance_id": str(teilnahme.pk)}
-
-    antwort = client.post(url, daten, HTTP_REFERER=f"http://testserver{seite(org, sitzung_laeuft)}?ansicht=bisher")
-    assert antwort.status_code == 302 and antwort["Location"] == f"{seite(org, sitzung_laeuft)}?ansicht=bisher"
-    # Auch über ein Formularfeld (etwa ohne Herkunftsadresse)
-    antwort = client.post(url, {**daten, "ansicht": "bisher"})
-    assert antwort["Location"] == f"{seite(org, sitzung_laeuft)}?ansicht=bisher"
-    # Aus der neuen Ansicht (oder ohne Angabe) wie bisher auf die Sitzungsseite
-    antwort = client.post(url, daten, HTTP_REFERER=f"http://testserver{seite(org, sitzung_laeuft)}?top=1")
-    assert antwort["Location"] == seite(org, sitzung_laeuft)
-    teilnahme.refresh_from_db()
-    assert teilnahme.status == "present"
+    decision = cast(Any, frisch).recorded_decision
+    assert (decision.votes_yes, decision.votes_abstain) == (3, 1)
+    # Ein Eintrag in der Änderungshistorie, und zwar am Beschluss: Am TOP hat sich nichts geändert
+    beschluss = FactionAuditLog.objects.get(action="decision", meeting_id_ref=sitzung_laeuft.pk)
+    assert (beschluss.model_name, beschluss.object_id) == ("FactionDecision", decision.pk)
+    assert not FactionAuditLog.objects.filter(
+        model_name="FactionAgendaItem", object_id=item.pk, action="update"
+    ).filter(created_at__gte=beschluss.created_at)
 
 
 def test_videolink_im_kopf_nur_bei_online_sitzung(
     org: Any, vorsitz: Any, sitzung_laeuft: Any, tops: Any, client_for: Any
 ) -> None:
-    """Wie die bisherige Ansicht: Videoraum nur, wenn die Sitzung als Online-Sitzung markiert ist."""
-    schalter_an(org)
+    """Videoraum nur, wenn die Sitzung als Online-Sitzung markiert ist."""
     sitzung_laeuft.video_link = "https://video.example.org/raum"
     sitzung_laeuft.save(update_fields=["video_link"])
     client = client_for(vorsitz.user)
-    assert "video.example.org" not in client.get(seite(org, sitzung_laeuft)).content.decode()
+    # Der Link steht nur im Formular „Sitzung bearbeiten“ (Issue #1773), nicht als Weg in den Videoraum
+    html = client.get(seite(org, sitzung_laeuft)).content.decode()
+    assert 'href="https://video.example.org' not in html and "Videoraum öffnen" not in html
     sitzung_laeuft.is_virtual = True
     sitzung_laeuft.save(update_fields=["is_virtual"])
     html = client.get(seite(org, sitzung_laeuft)).content.decode()
@@ -1063,7 +1008,6 @@ def test_notizen_nur_fuer_die_mitgliedschaft_der_seite(
     org: Any, vorsitz: Any, mitglied: Any, sitzung_laeuft: Any, tops: Any, client_for: Any
 ) -> None:
     """Ein offenes Fenster speichert nicht unter einem Konto, das sich inzwischen im selben Browser angemeldet hat."""
-    schalter_an(org)
     item = tops["oe"]
     daten = {"action": "notizen", "item_id": item.pk, "html": "<p>Notiz</p>", "stand": sitzung.fingerabdruck("")}
     client = client_for(vorsitz.user)

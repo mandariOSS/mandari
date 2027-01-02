@@ -1,18 +1,16 @@
 {% extends "session/base_session.html" %}
 {% load static %}
 {% comment %}
-Vorlage im neuen Rahmen (Issue #944): Kopfband mit Nummer, Art, Titel, Stand und Gremium; darin der nächste Schritt
-des Freigabelaufs als eine Hauptaktion (zur Freigabe vorlegen bzw. freigeben, daneben zurückweisen mit Anmerkung) und
-„Bearbeiten“. Darunter Sachverhalt, Beschlussvorschlag, Mitzeichnung und finanzielle Auswirkungen, Beratungsfolge,
-Beratungshistorie (Zeitstrahl c-insight.timeline) und Anlagen; rechts Angaben, Bezüge, Fassungen und Herkunft
-(session/neu/_vorlage_seite.html). Alle Aktionen der bisherigen Seite bleiben erreichbar; Rechte und Kontext wie
-PaperDetailView. Die bisherige Seite bleibt session/papers/detail.html. Echtzeit (Issue #1821): Kopfband und Inhalt
-laden über die Seite nach, sobald sich die Vorlage, ihre Beratungsfolge, ein TOP darauf, eine Anlage, Mitzeichnung oder
-Fassung ändert (vorlage.<vorlage>); aufgeklappte Bearbeitungen und begonnene Eingaben halten den Austausch an.
+Vorlage (Issue #944): Kopfband mit Nummer, Art, Titel, Stand und Gremium; darin der nächste Schritt des Freigabelaufs
+als eine Hauptaktion (zur Freigabe vorlegen bzw. freigeben, daneben zurückweisen mit Anmerkung) und „Bearbeiten“.
+Darunter Sachverhalt, Beschlussvorschlag, Mitzeichnung und finanzielle Auswirkungen, Beratungsfolge, Beratungshistorie
+(Zeitstrahl c-insight.timeline) und Anlagen; rechts Angaben, Bezüge, Fassungen und Herkunft
+(session/neu/_vorlage_seite.html). Rechte und Kontext wie PaperDetailView. Echtzeit (Issue #1821): Kopfband und Inhalt
+laden über die Seite nach, sobald sich die Vorlage, ihre Beratungsfolge, ein TOP darauf, eine Anlage, Mitzeichnung
+oder Fassung ändert (vorlage.<vorlage>); aufgeklappte Bearbeitungen und begonnene Eingaben halten den Austausch an.
 {% endcomment %}
 
 {% block page_title %}{{ paper.name }}{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 {% block extra_head %}{% if dokument_abschnitte %}<link rel="stylesheet" href="{% static 'css/vorlage-dokument.css' %}">{% endif %}{% endblock %}
 {% block brotkrumen_aktuell %}<c-rahmen.brotkrume>{{ paper.display_reference|default:paper.name|truncatechars:60 }}</c-rahmen.brotkrume>{% endblock %}
 
@@ -36,7 +34,7 @@ Fassung ändert (vorlage.<vorlage>); aufgeklappte Bearbeitungen und begonnene Ei
         <span>{% include "session/neu/_status.html" with wert=paper.status text=paper.get_status_display %}</span>
         {% if paper.main_organization %}<span>{{ paper.main_organization.name }}</span>{% endif %}
         {% if paper.date %}<span class="tabular-nums">{{ paper.date|date:"d.m.Y" }}</span>{% endif %}
-        {% if not paper.is_public %}<span class="inline-flex items-center gap-1"><i data-lucide="lock" class="w-3.5 h-3.5" aria-hidden="true"></i>Nichtöffentlich</span>{% endif %}
+        {% if not paper.is_public %}<span class="inline-flex items-center gap-1">{% include "session/neu/_stufe.html" with objekt=paper only %}</span>{% endif %}
     </p>
     {% include "session/neu/_freigabe.html" %}
     {% include "partials/echtzeit_da.html" with art="vorlage" schluessel=paper.id %}
@@ -44,8 +42,8 @@ Fassung ändert (vorlage.<vorlage>); aufgeklappte Bearbeitungen und begonnene Ei
 {% endblock %}
 
 {% block page_content %}
-<div id="vorlage-inhalt" data-echtzeit="vorlage.{{ paper.id }}" data-echtzeit-seite="1" class="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_20rem] min-[1600px]:grid-cols-[minmax(0,1fr)_24rem]">
-    <div class="min-w-0 space-y-10">
+<div id="vorlage-inhalt" data-echtzeit="vorlage.{{ paper.id }}" data-echtzeit-seite="1" class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] min-[1600px]:grid-cols-[minmax(0,1fr)_24rem]">
+    <div class="min-w-0 space-y-4">
         {% for titel, inhalt in dokument_abschnitte %}
         {# Dokument im Hauslayout (Issue #150): Abschnitte in ihrer Reihenfolge, bereinigtes HTML #}
         <c-rahmen.abschnitt titel="{{ titel }}" titel_id="abschnitt-{{ forloop.counter }}-titel">

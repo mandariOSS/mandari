@@ -23,6 +23,8 @@ export interface CollabOptions {
   user: {
     name: string
     color: string
+    /** Eindeutige Kennung der Person: Namen können doppelt vorkommen */
+    id?: string
   }
   /** Called when presence list changes */
   onPresenceChange?: (users: CollabUser[]) => void
@@ -96,6 +98,8 @@ export interface CollabUser {
   name: string
   color: string
   clientId?: number
+  /** Kennung der Person (`user.id` ihres Editors) */
+  id?: string
 }
 
 export interface CollabResult {
@@ -615,6 +619,7 @@ export function initCollaboration(options: CollabOptions): CollabResult {
 
   // Set local awareness state (user info for cursor labels)
   awareness.setLocalStateField('user', {
+    id: options.user.id,
     name: options.user.name,
     color: options.user.color,
     colorLight: options.user.color + '40',
@@ -631,6 +636,7 @@ export function initCollaboration(options: CollabOptions): CollabResult {
             name: state.user.name,
             color: state.user.color,
             clientId,
+            id: state.user.id,
           })
         }
       })
@@ -665,6 +671,7 @@ export function initCollaboration(options: CollabOptions): CollabResult {
     CollaborationCaret.configure({
       provider: { awareness } as any,
       user: {
+        id: options.user.id,
         name: options.user.name,
         color: options.user.color,
       },

@@ -1,15 +1,14 @@
 {% extends "session/base_session.html" %}
 {% load befehle %}
 {% comment %}
-Einstellungen › Datenschutz und Zugänge › Finanzverfahren (Issue #593), nur im neuen Rahmen. Links die Anbindung an
-SAP S/4HANA (einschalten, Adresse, Buchungskreis, Belegart, Kontierung, Kommunikationsbenutzer; abweichende Kontierung
-je Postenart zugeklappt), darunter der Stand mit „Verbindung prüfen“; rechts, was die Übergabe tut, und der Stand der
+Einstellungen › Datenschutz und Zugänge › Finanzverfahren (Issue #593), nur. Links die Anbindung an SAP S/4HANA
+(einschalten, Adresse, Buchungskreis, Belegart, Kontierung, Kommunikationsbenutzer; abweichende Kontierung je
+Postenart zugeklappt), darunter der Stand mit „Verbindung prüfen“; rechts, was die Übergabe tut, und der Stand der
 letzten Übergabe. Formulare an settings_finanzverfahren mit aktion=speichern|pruefen; Kontext
 FinanzverfahrenEinstellungenView. Das Kennwort erscheint nie.
 {% endcomment %}
 
 {% block page_title %}Finanzverfahren{% endblock %}
-{% block gestaltung %}neu{% endblock %}
 
 {% block session_header %}
 <c-rahmen.kopfband titel="Finanzverfahren" text="Genehmigte Entschädigungen gehen als Kreditorenbeleg je Person an SAP S/4HANA; als ausgezahlt gelten sie erst nach dem Ausgleich dort." dicht />
@@ -17,10 +16,10 @@ FinanzverfahrenEinstellungenView. Das Kennwort erscheint nie.
 {% endblock %}
 
 {% block page_content %}
-<div class="lg:flex lg:gap-10">
+<div class="lg:flex lg:gap-6">
     {% include "session/neu/einstellungen/_unterpunkte.html" %}
-    <div class="min-w-0 flex-1 grid gap-x-12 gap-y-10 2xl:grid-cols-[minmax(0,1fr)_24rem]">
-        <div class="min-w-0 max-w-3xl space-y-10">
+    <div class="min-w-0 flex-1 grid gap-4 2xl:grid-cols-[minmax(0,1fr)_24rem]">
+        <div class="min-w-0 max-w-3xl space-y-4">
             <c-rahmen.abschnitt titel="Anbindung" titel_id="anbindung-titel">
                 <form method="post" action="{% url 'session:settings_finanzverfahren' tenant_slug=tenant_slug %}" class="mt-3 space-y-3" data-testid="finanzverfahren-anbindung">
                     {% csrf_token %}

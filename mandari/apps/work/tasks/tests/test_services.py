@@ -90,7 +90,7 @@ def test_visible_tasks_is_bound_to_organization(org: Any, member: Any, make_memb
 @pytest.mark.django_db
 def test_own_tasks_and_board_filters(org: Any, member: Any, other: Any) -> None:
     make_task(org, member, "Dringend", priority="urgent")
-    overdue = make_task(org, member, "Verspaetet", due_date=timezone.now().date() - timedelta(days=1))
+    overdue = make_task(org, member, "Verspaetet", due_date=timezone.localdate() - timedelta(days=1))
     make_task(org, other, "Orgweit fremd", visibility="organization")
 
     base = selectors.card_queryset(org)
