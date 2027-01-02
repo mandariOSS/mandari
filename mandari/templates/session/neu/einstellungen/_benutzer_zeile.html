@@ -4,7 +4,7 @@ Ein Benutzer in der Liste der Einstellungen › Benutzer und Rechte › Benutzer
 Rollen als Text mit Farbpunkt statt Pillen, Stand als Punkt mit Text, Beitritt und letzter Zugriff. „Rollen ändern“
 klappt unter der Zeile die Rollen zum Ankreuzen auf (Alpine wie bisher: x-data open), daneben Deaktivieren bzw.
 Reaktivieren; bei eingeschalteten Rechten mit Geltungsbereich der Weg zu deren Seite (Issue #775). Kontext: su,
-available_roles, tenant_slug.
+available_roles, darf_konten_verwalten, darf_rollen_vergeben, tenant_slug.
 {% endcomment %}
 <li class="@container py-2.5" x-data="{ open: false }">
     <div class="grid items-start gap-x-6 gap-y-1.5 @2xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_auto]">
@@ -21,19 +21,19 @@ available_roles, tenant_slug.
             <span class="tabular-nums">Letzter Zugriff {% if su.last_access %}{{ su.last_access|date:"d.m.Y H:i" }}{% else %}&ndash;{% endif %}</span>
         </p>
         <div class="flex items-center gap-4 text-sm @2xl:col-start-3 @2xl:row-start-1">
-            <c-ui.text-button dicht @click="open = !open" ::aria-expanded="open.toString()" aria-expanded="false" aria-controls="benutzer-rollen-{{ su.id }}">
+            {% if darf_rollen_vergeben %}<c-ui.text-button dicht @click="open = !open" ::aria-expanded="open.toString()" aria-expanded="false" aria-controls="benutzer-rollen-{{ su.id }}">
                 Rollen ändern<span class="sr-only">: {{ su.user.email }}</span>
-            </c-ui.text-button>
-            {% if session_tenant.scoped_permissions_enabled %}<c-ui.textlink href="{% url 'session:user_assignments' tenant_slug=tenant_slug session_user_id=su.id %}">Geltungsbereich<span class="sr-only">: {{ su.user.email }}</span></c-ui.textlink>{% endif %}
-            <form method="post" action="{% url 'session:user_deactivate' tenant_slug=tenant_slug session_user_id=su.id %}">
+            </c-ui.text-button>{% endif %}
+            {% if darf_rollen_vergeben and session_tenant.scoped_permissions_enabled %}<c-ui.textlink href="{% url 'session:user_assignments' tenant_slug=tenant_slug session_user_id=su.id %}">Geltungsbereich<span class="sr-only">: {{ su.user.email }}</span></c-ui.textlink>{% endif %}
+            {% if darf_konten_verwalten %}<form method="post" action="{% url 'session:user_deactivate' tenant_slug=tenant_slug session_user_id=su.id %}">
                 {% csrf_token %}
                 <c-ui.text-button dicht type="submit" variant="{% if su.is_active %}danger{% else %}primary{% endif %}">
                     {% if su.is_active %}Deaktivieren{% else %}Reaktivieren{% endif %}<span class="sr-only">: {{ su.user.email }}</span>
                 </c-ui.text-button>
-            </form>
+            </form>{% endif %}
         </div>
     </div>
-    <form method="post" action="{% url 'session:user_roles_update' tenant_slug=tenant_slug session_user_id=su.id %}"
+    {% if darf_rollen_vergeben %}<form method="post" action="{% url 'session:user_roles_update' tenant_slug=tenant_slug session_user_id=su.id %}"
           id="benutzer-rollen-{{ su.id }}" x-show="open" x-cloak class="mt-3 mb-1">
         {% csrf_token %}
         {% idempotenzschluessel %}
@@ -46,5 +46,5 @@ available_roles, tenant_slug.
             </div>
         </fieldset>
         <c-ui.button type="submit" variant="secondary" size="sm" class="mt-3">Rollen speichern</c-ui.button>
-    </form>
+    </form>{% endif %}
 </li>

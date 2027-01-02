@@ -4,8 +4,8 @@
 Überweisungen (Issue #593), Unterseite der Sitzungsgelder: Kopfband mit einem Satz (offene Dateien, Rückläufer).
 Zuerst die Rückläufer mit Grund und nächstem Schritt, nur wenn es welche gibt; dann der Kontoauszug zum Einlesen;
 dann die SEPA-Dateien mit Summe und Stand, aufklappbar mit den einzelnen Überweisungen. „Als ausgezahlt bestätigen“
-und „Rückläufer erfassen“ sind der Weg ohne elektronischen Kontoauszug. Rechte und Kontext wie
-views/auszahlung.UeberweisungenView.
+und „Rückläufer erfassen“ sind der Weg ohne elektronischen Kontoauszug. Den Stand sieht, wer prüft, anordnet oder
+exportiert; ändern nur mit darf_erfassen. Kontext: views/auszahlung.UeberweisungenView.
 {% endcomment %}
 
 {% block page_title %}Überweisungen{% endblock %}
@@ -31,12 +31,14 @@ views/auszahlung.UeberweisungenView.
                     <p class="text-[0.8125rem] text-gray-600 dark:text-gray-400">{{ u.get_fehlercode_display }} · <span class="tabular-nums">zurück am {{ u.zurueck_am|date:"d.m.Y" }} · <span class="whitespace-nowrap">{{ u.kennung }}</span></span></p>
                 </div>
                 <div class="flex flex-wrap gap-2">
-                    <c-ui.button href="{% url 'session:person_detail' tenant_slug=tenant_slug person_id=u.person_id %}" variant="secondary" size="sm" icon="user">Konto prüfen</c-ui.button>
+                    {% if can_view_persons %}<c-ui.button href="{% url 'session:person_detail' tenant_slug=tenant_slug person_id=u.person_id %}" variant="secondary" size="sm" icon="user">Konto prüfen</c-ui.button>{% endif %}
+                    {% if darf_erfassen %}
                     <form method="post" action="{% url 'session:allowance_transfer_reissue' tenant_slug=tenant_slug transfer_id=u.id %}" data-confirm="Ohne neues Konto noch einmal auszahlen? Die Posten brauchen dann eine neue Genehmigung.">
                         {% csrf_token %}
                         {% idempotenzschluessel %}
                         <c-ui.button type="submit" variant="secondary" size="sm" icon="rotate-ccw">Noch einmal auszahlen</c-ui.button>
                     </form>
+                    {% endif %}
                 </div>
             </li>
             {% endfor %}
@@ -44,7 +46,7 @@ views/auszahlung.UeberweisungenView.
     </c-rahmen.abschnitt>
     {% endif %}
 
-    {% if dateien %}
+    {% if darf_erfassen and dateien %}
     <c-rahmen.abschnitt titel="Kontoauszug einlesen" titel_id="kontoauszug-titel" data-testid="kontoauszug">
         {% if auftraggeberkonto %}
         <form method="post" enctype="multipart/form-data" action="{% url 'session:allowance_statement' tenant_slug=tenant_slug %}" class="mt-2 max-w-2xl space-y-3">
@@ -70,7 +72,7 @@ views/auszahlung.UeberweisungenView.
                         <p class="font-medium tabular-nums text-gray-900 dark:text-white">{{ datei.referenz }} <span class="font-normal text-gray-600 dark:text-gray-400">· {{ datei.art_text }} · {{ datei.erstellt|date:"d.m.Y" }}</span></p>
                         <p class="text-sm tabular-nums text-gray-700 dark:text-gray-300">{{ datei.anzahl }} Überweisung{{ datei.anzahl|pluralize:"en" }} über {{ datei.summe|floatformat:2 }} €{% if datei.uebergeben %} · {{ datei.uebergeben }} übergeben{% endif %}{% if datei.ausgezahlt %} · {{ datei.ausgezahlt }} ausgezahlt{% endif %}{% if datei.zurueck %} · {{ datei.zurueck }} zurückgekommen{% endif %}</p>
                     </div>
-                    {% if datei.uebergeben %}
+                    {% if darf_erfassen and datei.uebergeben %}
                     <c-form.reihe method="post" action="{% url 'session:allowance_transfers_confirm' tenant_slug=tenant_slug %}" data-testid="datei-bestaetigen">
                         {% csrf_token %}
                         {% idempotenzschluessel %}
@@ -91,7 +93,7 @@ views/auszahlung.UeberweisungenView.
                                     <span>{% include "session/neu/_status.html" with wert=u.status text=u.get_status_display %}</span>
                                     {% if u.status == "ausgezahlt" %}<span class="tabular-nums">{{ u.ausgezahlt_am|date:"d.m.Y" }}</span>{% elif u.status == "zurueck" %}<span class="tabular-nums">{{ u.zurueck_am|date:"d.m.Y" }} · {{ u.get_fehlercode_display }}</span>{% endif %}
                                 </p>
-                                {% if u.status != "zurueck" %}
+                                {% if darf_erfassen and u.status != "zurueck" %}
                                 <details class="mt-0.5">
                                     <summary class="inline-flex min-h-6 cursor-pointer items-center text-[0.8125rem] font-medium text-primary-700 dark:text-primary-300 hover:underline underline-offset-4">Rückläufer erfassen<span class="sr-only">: {{ u.person.display_name }}</span></summary>
                                     <c-form.reihe method="post" action="{% url 'session:allowance_transfer_return' tenant_slug=tenant_slug transfer_id=u.id %}" class="mt-1.5">

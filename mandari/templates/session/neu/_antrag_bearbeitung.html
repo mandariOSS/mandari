@@ -8,7 +8,7 @@ zusätzlich eingabe, offen, meldung, gewaehlte_aemter (ApplicationWorkflowView).
 {% endcomment %}
 {% with b=bearbeitung %}
 <c-rahmen.abschnitt titel="Bearbeitung" titel_id="bearbeitung-titel" x-data="{ schritt: '{{ offen|default:''|escapejs }}' }" ::data-echtzeit-halt="schritt !== ''" data-testid="antrag-bearbeitung">
-    {% if "process_applications" in permission_checker.permissions and application.is_open %}
+    {% if "antrag.eingang_bearbeiten" in permission_checker.permissions and "antrag.zuweisen" in permission_checker.permissions and application.is_open %}
     <c-slot name="link"><c-ui.textlink href="{% url 'session:application_process' tenant_slug=tenant_slug application_id=application.id %}#id_lead_department">{% if application.lead_department %}Zuständigkeit und Frist ändern{% else %}Federführendes Amt festlegen{% endif %}</c-ui.textlink></c-slot>
     {% endif %}
     <c-ui.angaben class="mt-3" data-testid="bearbeitung-angaben">

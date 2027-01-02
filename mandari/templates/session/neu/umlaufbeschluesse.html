@@ -15,7 +15,7 @@ CircularListView.
 {% endblock %}
 
 {% block page_content %}
-<div class="grid gap-4 {% if can_manage %}lg:grid-cols-[minmax(0,1fr)_22rem] min-[1600px]:grid-cols-[minmax(0,1fr)_26rem]{% endif %}">
+<div class="grid gap-4 {% if can_create %}lg:grid-cols-[minmax(0,1fr)_22rem] min-[1600px]:grid-cols-[minmax(0,1fr)_26rem]{% endif %}">
     <div class="min-w-0">
         {% if circulars %}
         <c-rahmen.liste data-testid="umlaufliste">
@@ -36,7 +36,7 @@ CircularListView.
         {% endif %}
     </div>
 
-    {% if can_manage %}
+    {% if can_create %}
     <c-rahmen.abschnitt titel="Umlaufbeschluss anlegen" titel_id="anlegen-titel">
         <c-rahmen.satz eng>Der Umlauf startet sofort; die Rückläufe tragen Sie danach je Mitglied ein.</c-rahmen.satz>
         <form method="post" action="{% url 'session:circular_create' tenant_slug=tenant_slug %}" class="mt-3 space-y-3" data-testid="umlauf-anlegen">

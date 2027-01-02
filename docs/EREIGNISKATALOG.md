@@ -303,6 +303,7 @@ die diese Person nennen, im Journal geleert.
 | `session.resolution_number.assign` | Befehl | 1 | `apps.session` | nichtoeffentlich | Beschlussnummern vergeben |
 | `session.response_period.delete` | Befehl | 1 | `apps.session` | intern | Antwortfrist löschen |
 | `session.response_period.save` | Befehl | 1 | `apps.session` | intern | Antwortfrist festlegen |
+| `session.role.changed` | Ereignis | 1 | `apps.session` | intern | Rolle geändert |
 | `session.role.create` | Befehl | 1 | `apps.session` | intern | Rolle anlegen |
 | `session.role.delete` | Befehl | 1 | `apps.session` | intern | Rolle löschen |
 | `session.role.update` | Befehl | 1 | `apps.session` | intern | Rolle ändern |
@@ -2523,6 +2524,52 @@ Beispiel 1:
   "transfer": "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b",
   "record": "8d3f2a1b-6c4e-4f7a-9b2d-1e0c3a5b7d9f",
   "target": "xdomea"
+}
+```
+
+### session.role.changed v1
+
+**Rolle geändert.** Eine Rolle in Session wurde angelegt, in ihren Rechten geändert, deaktiviert, reaktiviert oder gelöscht (ADR „Rechte mit Geltungsbereich“, Issue #775). Wer die Rolle hat, meldet session.grant.changed. Nur Kennungen und Codes, kein Rollenname. Aggregat: Role.
+
+- Art: Ereignis
+- Eigentümer: `apps.session`
+- Sichtbarkeit: intern
+- Schema: [`session.role.changed/v1.json`](../mandari/hub/contracts/schemas/session.role.changed/v1.json)
+
+| Feld | Pflicht | Typ | Beschreibung |
+|---|---|---|---|
+| `role` | ja | Zeichenkette (uuid) | Kennung der Rolle. |
+| `change` | ja | Code: `created`, `changed`, `deactivated`, `reactivated`, `deleted` | created (angelegt), changed (Rechte geändert), deactivated (deaktiviert), reactivated (reaktiviert), deleted (gelöscht). |
+| `admin` | ja | Wahrheitswert | Hat die Rolle nach der Änderung die Administrator-Vollmacht (alle Rechte außer den Kontrollrechten)? |
+| `granted` | ja | Liste aus Zeichenkette (Muster `^[a-z][a-z0-9_]{0,31}[.][a-z][a-z0-9_]{0,31}$`, höchstens 65 Zeichen) (0 bis 200 Einträge) | Neu erteilte Rechte des Katalogs; bei reactivated alle wieder wirksamen. |
+| `revoked` | ja | Liste aus Zeichenkette (Muster `^[a-z][a-z0-9_]{0,31}[.][a-z][a-z0-9_]{0,31}$`, höchstens 65 Zeichen) (0 bis 200 Einträge) | Entzogene Rechte des Katalogs; bei deactivated und deleted alle bisherigen. |
+
+Beispiel 1:
+
+```json
+{
+  "role": "89abcdef-0123-4567-89ab-cdef01234567",
+  "change": "created",
+  "admin": false,
+  "granted": [
+    "sitzung.laden",
+    "sitzung.sehen"
+  ],
+  "revoked": []
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "role": "89abcdef-0123-4567-89ab-cdef01234567",
+  "change": "changed",
+  "admin": false,
+  "granted": [],
+  "revoked": [
+    "sitzung.laden"
+  ]
 }
 ```
 
@@ -9824,7 +9871,7 @@ Beispiel 2:
 
 ### session.role.create v1
 
-**Rolle anlegen.** Die Verwaltung legt eine Rolle mit Rechten an. Keine Rechteausweitung: Administrator-Rollen nur durch Administratoren, sonst nur Rechte, die die Person selbst hat (403). Die letzte Admin-Rolle wird nicht entmachtet (409). Recht im Mandanten: Benutzer verwalten. Handler: apps.session.
+**Rolle anlegen.** Die Verwaltung legt eine Rolle mit Rechten an. Keine Rechteausweitung: Administrator-Rollen nur durch Administratoren, sonst nur Rechte, die die Person selbst hat (403). Die letzte Admin-Rolle wird nicht entmachtet (409). Recht im Mandanten: Rollen verwalten und zuweisen. Handler: apps.session.
 
 - Art: Befehl
 - Eigentümer: `apps.session`
@@ -9836,7 +9883,8 @@ Beispiel 2:
 | `name` | ja | Zeichenkette (höchstens 100 Zeichen) | Name der Rolle, je Mandant eindeutig. |
 | `description` | nein | Zeichenkette (höchstens 2000 Zeichen) | Wofür die Rolle gedacht ist. |
 | `is_admin` | nein | Wahrheitswert | Administrator-Vollmacht (alle Rechte außer den Kontrollrechten). |
-| `permissions` | nein | Liste aus Zeichenkette (Muster `^[a-z][a-z0-9_]{0,31}$`) (0 bis 100 Einträge) | Codes der Rechte, etwa view_meetings, edit_protocols, manage_users; ersetzt die bisherigen ganz. |
+| `permissions` | nein | Liste aus Zeichenkette (Muster `^[a-z][a-z0-9_]{0,31}$`) (0 bis 100 Einträge) | Bisherige Sammelrechte, etwa view_meetings, edit_protocols, manage_users; ersetzt die bisherigen Rechte ganz. Ein neu genanntes gibt alle seine Einzelrechte, bei einem schon vergebenen bleibt deren Auswahl. Nicht zusammen mit rights. |
+| `rights` | nein | Liste aus Zeichenkette (Muster `^[a-z][a-z0-9_]{0,31}[.][a-z][a-z0-9_]{0,31}$`, höchstens 65 Zeichen) (0 bis 200 Einträge) | Kennungen des Rechtekatalogs aus Objektart und Aktion, etwa sitzung.laden, vorlage.freigeben; ersetzt die bisherigen Rechte ganz. Nicht zusammen mit permissions. |
 
 Beispiel 1:
 
@@ -9851,9 +9899,21 @@ Beispiel 1:
 }
 ```
 
+Beispiel 2:
+
+```json
+{
+  "name": "Ladung",
+  "rights": [
+    "sitzung.sehen",
+    "sitzung.laden"
+  ]
+}
+```
+
 ### session.role.delete v1
 
-**Rolle löschen.** Die Verwaltung löscht eine Rolle. Nicht möglich für Standardrollen, die letzte Admin-Rolle und Rollen mit zugewiesenen Personen (409); Rollen mit Rechten außerhalb des eigenen Umfangs löscht nur ein Administrator (403). Recht im Mandanten: Benutzer verwalten. Handler: apps.session.
+**Rolle löschen.** Die Verwaltung löscht eine Rolle. Nicht möglich für Standardrollen, die letzte Admin-Rolle und Rollen mit zugewiesenen Personen (409); Rollen mit Rechten außerhalb des eigenen Umfangs löscht nur ein Administrator (403). Eine früher zugewiesene Rolle wird deaktiviert statt gelöscht, damit der Nachweis der Zuweisungen bleibt; die Quittung nennt im status geloescht, deaktiviert oder unveraendert. Recht im Mandanten: Rollen verwalten und zuweisen. Handler: apps.session.
 
 - Art: Befehl
 - Eigentümer: `apps.session`
@@ -9874,7 +9934,7 @@ Beispiel 1:
 
 ### session.role.update v1
 
-**Rolle ändern.** Die Verwaltung ändert Name, Beschreibung, Administrator-Vollmacht oder Rechte einer Rolle. Nur die genannten Felder ändern sich. Keine Rechteausweitung: Administrator-Rollen nur durch Administratoren, sonst nur Rechte, die die Person selbst hat (403). Die letzte Admin-Rolle wird nicht entmachtet (409). Recht im Mandanten: Benutzer verwalten. Handler: apps.session.
+**Rolle ändern.** Die Verwaltung ändert Name, Beschreibung, Administrator-Vollmacht oder Rechte einer Rolle. Nur die genannten Felder ändern sich. Keine Rechteausweitung: Administrator-Rollen nur durch Administratoren, sonst nur Rechte, die die Person selbst hat (403). Die letzte Admin-Rolle wird nicht entmachtet (409). Recht im Mandanten: Rollen verwalten und zuweisen. Handler: apps.session.
 
 - Art: Befehl
 - Eigentümer: `apps.session`
@@ -9887,7 +9947,9 @@ Beispiel 1:
 | `name` | nein | Zeichenkette (höchstens 100 Zeichen) | Name der Rolle, je Mandant eindeutig. |
 | `description` | nein | Zeichenkette (höchstens 2000 Zeichen) | Wofür die Rolle gedacht ist. |
 | `is_admin` | nein | Wahrheitswert | Administrator-Vollmacht (alle Rechte außer den Kontrollrechten). |
-| `permissions` | nein | Liste aus Zeichenkette (Muster `^[a-z][a-z0-9_]{0,31}$`) (0 bis 100 Einträge) | Codes der Rechte, etwa view_meetings, edit_protocols, manage_users; ersetzt die bisherigen ganz. |
+| `permissions` | nein | Liste aus Zeichenkette (Muster `^[a-z][a-z0-9_]{0,31}$`) (0 bis 100 Einträge) | Bisherige Sammelrechte, etwa view_meetings, edit_protocols, manage_users; ersetzt die bisherigen Rechte ganz. Ein neu genanntes gibt alle seine Einzelrechte, bei einem schon vergebenen bleibt deren Auswahl. Nicht zusammen mit rights. |
+| `rights` | nein | Liste aus Zeichenkette (Muster `^[a-z][a-z0-9_]{0,31}[.][a-z][a-z0-9_]{0,31}$`, höchstens 65 Zeichen) (0 bis 200 Einträge) | Kennungen des Rechtekatalogs aus Objektart und Aktion, etwa sitzung.laden, vorlage.freigeben; ersetzt die bisherigen Rechte ganz. Nicht zusammen mit permissions. |
+| `active` | nein | Konstante `true` | Deaktivierte Rolle wieder zur Auswahl stellen; Deaktivieren geht über session.role.delete. |
 
 Beispiel 1:
 
@@ -9896,6 +9958,18 @@ Beispiel 1:
   "role": "4e5f6a7b-8c9d-4e0f-9a1b-2c3d4e5f6a7b",
   "permissions": [
     "view_meetings"
+  ]
+}
+```
+
+Beispiel 2:
+
+```json
+{
+  "role": "4e5f6a7b-8c9d-4e0f-9a1b-2c3d4e5f6a7b",
+  "rights": [
+    "sitzung.sehen",
+    "sitzung.laden"
   ]
 }
 ```

@@ -66,6 +66,13 @@ zunächst in Session, umgestellt ohne Verhaltensänderung.
 - Bis zur Rollenmatrix (#775) folgen die Rechte einer Rolle aus ihren Häkchen. Danach speichert die Rolle
   Katalogrechte, und die Häkchen werden daraus abgeleitet, bis sie entfallen.
 
+- **Nachtrag zur Umsetzung (#775):** `SessionRole.rechte` speichert die Kennungen (leer = noch nie gespeichert, dann gelten
+  alle Rechte der Häkchen). Ein Häkchen ist genau dann gesetzt, wenn sein Leitrecht gespeichert ist. Widersprechen sich
+  beide, etwa nach einem Rückfall auf das vorige Image oder durch ein Skript, gewinnt das Häkchen: Ein entzogenes Recht
+  kommt nie zurück. Prüfstellen fragen nach dem Einzelrecht; ein bisheriger Rechtename an einer Prüfstelle steht für sein
+  Leitrecht. Rechte, deren Funktion es noch nicht gibt (`geplant`), und solche ohne Wirkung zeigt die Matrix nicht. Eine
+  Rolle mit früheren Zuweisungen wird deaktiviert statt gelöscht.
+
 **Geltungsbereiche**
 
 - Arten: Mandant (leer), Körperschaft, Gremium, Amt.
@@ -174,6 +181,10 @@ zunächst in Session, umgestellt ohne Verhaltensänderung.
   (Quelle, Person, Konto, Gremium, Funktion, `granted`/`changed`/`expired`/`revoked`, je Nachweis
   `SessionMandateGrant` genau einmal). `accessRevoked` für Mandatsrechte leitet sich daraus ab. Einzelheiten in
   [mandatsrechte.md](../session/mandatsrechte.md).
+
+- **`session.role.changed`** (#775, Eigentümer `apps.session`, Sichtbarkeit `intern`): Eine Rolle ist angelegt, geändert,
+  deaktiviert, reaktiviert oder gelöscht, mit erteilten und entzogenen Einzelrechten, ohne Namen der Rolle oder von
+  Personen.
 
 **Protokoll und Auskunft**
 

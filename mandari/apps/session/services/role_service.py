@@ -1,110 +1,123 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """
-Rollen und Rechte-Matrix von Session (Issue #1589): gemeinsam für die Seiten und die Befehle in
-``apps.session.befehle.rollen``.
+Rollen und Rechte-Matrix von Session (Issues #1589 und #775): gemeinsam für die Seiten, den Django-Admin und die Befehle
+in ``apps.session.befehle.rollen``.
 """
 
 from __future__ import annotations
 
-from typing import Any
+import logging
+from collections.abc import Collection
+from dataclasses import dataclass
+from typing import Any, Final
 
-from ..models import SessionRole, SessionUser
-from ..permissions import HIDDEN_ROLE_FLAGS
+from django.db import transaction
+
+from ..models import SessionUser
+from ..rechte import katalog
 from ..rechte.rollen import administration_q
 
-# Gruppierung der Rechte für die Matrix; unbekannte can_*-Felder landen
-# automatisch unter „Sonstiges" (zukunftssicher bei neuen Rechten).
-PERMISSION_GROUPS = [
-    (
-        "Sitzungen",
-        [
-            "can_view_meetings",
-            "can_create_meetings",
-            "can_edit_meetings",
-            "can_delete_meetings",
-            "can_view_non_public_meetings",
-            "can_manage_attendance",
-            "can_conduct_meetings",
-        ],
-    ),
-    (
-        "Vorlagen",
-        [
-            "can_view_papers",
-            "can_create_papers",
-            "can_edit_papers",
-            "can_delete_papers",
-            "can_approve_papers",
-            "can_view_non_public_papers",
-        ],
-    ),
-    (
-        "Anträge & Protokolle",
-        [
-            "can_view_applications",
-            "can_process_applications",
-            "can_view_protocols",
-            "can_create_protocols",
-            "can_edit_protocols",
-            "can_approve_protocols",
-        ],
-    ),
-    (
-        "Finanzen & Endgeräte",
-        [
-            "can_manage_allowances",
-            "can_manage_devices",
-        ],
-    ),
-    (
-        "Verwaltung",
-        [
-            "can_manage_users",
-            "can_manage_organizations",
-            "can_manage_settings",
-        ],
-    ),
-    (
-        # Issue #221: nicht in der Administrator-Vollmacht enthalten (Funktionstrennung)
-        "Kontrolle (Revision, Datenschutz)",
-        [
-            "can_view_audit_log",
-            "can_export_audit_log",
-        ],
-    ),
-    (
-        "Zugänge",
-        [
-            "can_view_dashboard",
-            # Session-API mit der eigenen Anmeldung (api/v1/auth.py)
-            "can_access_api",
-        ],
-    ),
-]
+logger = logging.getLogger(__name__)
+
+#: Bisherige Rechtenamen, die der Befehl unter ``permissions`` annimmt (alle außer dem wirkungslosen)
+SAMMELRECHTE: Final = tuple(
+    name for name, leitrecht in katalog.LEITRECHTE.items() if leitrecht not in katalog.OHNE_WIRKUNG
+)
+
+#: Ereignis zu einer Rolle (Issue #775): angelegt, geändert, deaktiviert, reaktiviert oder gelöscht
+ROLLE_GEAENDERT: Final = "session.role.changed"
 
 
-#: Gruppe der Matrix: Name und (Feld, Beschriftung) je Recht
-Gruppe = tuple[str, list[tuple[str, Any]]]
+@dataclass(frozen=True)
+class Matrixrecht:
+    """Ein Ankreuzfeld der Rechte-Matrix."""
+
+    kennung: str
+    bezeichnung: str
+    gesetzt: bool
+    #: Ändert die Person dieses Recht? Nur Rechte aus dem eigenen Umfang, sonst ist das Feld gesperrt
+    vergebbar: bool
 
 
-def permission_fields() -> list[Gruppe]:
-    """Alle wirksamen can_*-Felder der Rolle mit Label, gruppiert für die Matrix."""
-    fields: dict[str, Any] = {
-        f.name: getattr(f, "verbose_name", f.name)
-        for f in SessionRole._meta.get_fields()
-        if f.name.startswith("can_") and f.name not in HIDDEN_ROLE_FLAGS
-    }
-    grouped: list[Gruppe] = []
-    seen: set[str] = set()
-    for group_name, names in PERMISSION_GROUPS:
-        entries = [(n, fields[n]) for n in names if n in fields]
-        seen.update(n for n, _ in entries)
-        if entries:
-            grouped.append((group_name, entries))
-    leftover = [(n, label) for n, label in sorted(fields.items()) if n not in seen]
-    if leftover:
-        grouped.append(("Sonstiges", leftover))
-    return grouped
+@dataclass(frozen=True)
+class Matrixzeile:
+    """Eine Objektart der Rechte-Matrix."""
+
+    art: str
+    bezeichnung: str
+    rechte: tuple[Matrixrecht, ...]
+    #: Kontrollrechte (#221): nicht in der Administrator-Vollmacht
+    kontrolle: bool
+
+
+def matrix(gesetzt: Collection[str] = (), vergebbar: Collection[str] | None = None) -> list[Matrixzeile]:
+    """
+    Rechte-Matrix nach Objektart in der Reihenfolge des Katalogs. Rechte ohne Wirkung und Rechte, deren Funktion es noch
+    nicht gibt, stehen nicht darin. ``vergebbar``: Umfang der Person; ``None`` heißt ohne Einschränkung.
+    """
+    zeilen = []
+    for art, bezeichnung in katalog.OBJEKTARTEN.items():
+        rechte = [recht for recht in katalog.VERGEBBAR if recht.objektart == art]
+        if not rechte:
+            continue
+        zeilen.append(
+            Matrixzeile(
+                art=art,
+                bezeichnung=bezeichnung,
+                rechte=tuple(
+                    Matrixrecht(
+                        kennung=recht.kennung,
+                        bezeichnung=recht.bezeichnung,
+                        gesetzt=recht.kennung in gesetzt,
+                        vergebbar=vergebbar is None or recht.kennung in vergebbar,
+                    )
+                    for recht in rechte
+                ),
+                kontrolle=all(recht.kontrolle for recht in rechte),
+            )
+        )
+    return zeilen
+
+
+def rolle_melden(
+    rolle: Any, aenderung: str, *, erteilt: Collection[str] = (), entzogen: Collection[str] = (), admin: bool = False
+) -> None:
+    """
+    ``session.role.changed`` in der Transaktion des Befehls, nach dem Schalter der Session-Ereignisse des Mandanten (wie
+    ``rechte.zuweisungen.melden``): ``aus`` nichts, ``aktiv`` scheitert mit der Änderung, ``schatten`` lässt sie
+    bestehen. Wer daraus Zugriffe ableitet, sieht damit auch Änderungen, die keine Zuweisung betreffen.
+    """
+    from apps.events import CanonicalRef, publish, tenant_ref
+    from apps.session import hub_events
+
+    modus = hub_events.mode(rolle.tenant)
+    if modus == hub_events.AUS:
+        return
+
+    def schreiben() -> None:
+        publish(
+            ROLLE_GEAENDERT,
+            version=1,
+            aggregate=CanonicalRef("Role", rolle.pk),
+            tenant=tenant_ref("session", rolle.tenant_id),
+            visibility="intern",
+            payload={
+                "role": str(rolle.pk),
+                "change": aenderung,
+                "admin": admin,
+                "granted": sorted(erteilt),
+                "revoked": sorted(entzogen),
+            },
+        )
+
+    if modus == hub_events.AKTIV:
+        schreiben()
+        return
+    try:
+        with transaction.atomic():
+            schreiben()
+    except Exception as exc:  # noqa: BLE001 – Schattenbetrieb: die Rollenänderung geht vor
+        logger.warning("Ereignis %s im Schattenbetrieb übersprungen (%s)", ROLLE_GEAENDERT, type(exc).__name__)
 
 
 def is_last_admin_role(tenant: Any, role: Any) -> bool:

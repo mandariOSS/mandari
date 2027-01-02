@@ -14,7 +14,7 @@ from django.urls import reverse
 
 from apps.common.tests.factories import UserFactory
 from apps.session.models import SessionAuditLog, SessionRole, SessionTenant, SessionUser
-from apps.session.services.role_service import permission_fields
+from apps.session.rechte import katalog
 
 pytestmark = pytest.mark.django_db
 
@@ -40,20 +40,16 @@ def _betrieb(tenant: SessionTenant | None = None, rolle: SessionRole | None = No
 
 
 def _formular(rolle: SessionRole, **aenderung: Any) -> dict[str, Any]:
-    """POST-Daten der Änderungsseite wie der Admin sie schickt (Häkchen als „on“)."""
+    """POST-Daten der Änderungsseite wie der Admin sie schickt (Rechte als Mehrfachauswahl)."""
     daten: dict[str, Any] = {
         "name": rolle.name,
         "description": rolle.description,
         "priority": rolle.priority,
         "color": rolle.color,
     }
-    for _gruppe, eintraege in permission_fields():
-        for feld, _label in eintraege:
-            if getattr(rolle, feld):
-                daten[feld] = "on"
-    for feld in ("is_admin", "can_access_oparl_api"):
-        if getattr(rolle, feld):
-            daten[feld] = "on"
+    daten["rechte_auswahl"] = sorted(katalog.vergebene_rechte(rolle) - katalog.OHNE_WIRKUNG)
+    if rolle.is_admin:
+        daten["is_admin"] = "on"
     for feld, wert in aenderung.items():
         if wert is True:
             daten[feld] = "on"
@@ -71,10 +67,11 @@ def _aendern(client: Client, rolle: SessionRole, **aenderung: Any) -> Any:
 def test_aendern_ueber_den_befehl_mit_pruefprotokoll(tenant: SessionTenant, rollen: dict[str, SessionRole]) -> None:
     client = _betrieb(tenant, rollen["admin"])
     lesen = rollen["viewer"]
-    antwort = _aendern(client, lesen, can_edit_papers=True, priority=33)
+    antwort = _aendern(client, lesen, priority=33, rechte_auswahl=["vorlage.sehen", "vorlage.bearbeiten"])
     assert antwort.status_code == 302
     lesen.refresh_from_db()
-    assert lesen.can_edit_papers and lesen.priority == 33
+    assert katalog.vergebene_rechte(lesen) - katalog.OHNE_WIRKUNG == {"vorlage.sehen", "vorlage.bearbeiten"}
+    assert lesen.can_edit_papers and not lesen.can_view_meetings and lesen.priority == 33
     assert SessionAuditLog.objects.filter(tenant=tenant, action="permissions_changed", object_id=lesen.pk).exists()
 
 
@@ -83,7 +80,7 @@ def test_ohne_zugang_im_mandanten_wird_nichts_gespeichert(
 ) -> None:
     client = _betrieb()
     lesen = rollen["viewer"]
-    antwort = _aendern(client, lesen, can_edit_papers=True, priority=33)
+    antwort = _aendern(client, lesen, priority=33, rechte_auswahl=["vorlage.sehen", "vorlage.bearbeiten"])
     assert antwort.status_code == 302
     assert antwort["Location"] == reverse("admin:session_sessionrole_change", args=[lesen.pk])
     lesen.refresh_from_db()
@@ -93,14 +90,14 @@ def test_ohne_zugang_im_mandanten_wird_nichts_gespeichert(
 
 def test_anlegen_und_loeschen(tenant: SessionTenant, rollen: dict[str, SessionRole]) -> None:
     client = _betrieb(tenant, rollen["admin"])
-    daten = {
+    daten: dict[str, Any] = {
         "tenant": str(tenant.pk),
         "name": "Ausschussbetreuung",
         "description": "",
         "priority": 5,
         "color": "#123456",
     }
-    daten["can_view_meetings"] = "on"
+    daten["rechte_auswahl"] = ["sitzung.sehen"]
     antwort = client.post(reverse("admin:session_sessionrole_add"), daten)
     assert antwort.status_code == 302
     # Der Name ist verschlüsselt (#1695): in Python vergleichen statt in der Datenbank
@@ -145,5 +142,5 @@ def test_aenderungsseite_mit_unfold_und_ohne_wirkungsloses_haekchen(
     client = _betrieb(tenant, rollen["admin"])
     seite = client.get(reverse("admin:session_sessionrole_change", args=[rollen["viewer"].pk]))
     assert seite.status_code == 200
-    assert 'name="can_access_oparl_api"' not in seite.content.decode()
-    assert 'name="can_access_api"' in seite.content.decode()
+    html = seite.content.decode()
+    assert 'value="einstellung.oparl_lesen"' not in html and 'value="einstellung.api_nutzen"' in html

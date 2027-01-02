@@ -74,10 +74,11 @@ def available(tenant: Any) -> list[AgendaTemplate]:
     return [template for template in load().values() if not template.state_profile or template.state_profile == code]
 
 
-def apply(meeting: SessionMeeting, template: AgendaTemplate) -> ApplyResult:
+def apply(meeting: SessionMeeting, template: AgendaTemplate, *, format_aendern: bool = True) -> ApplyResult:
     """
     Punkte der Vorlage an die Tagesordnung anhängen (öffentlicher Teil einer öffentlichen Sitzung, sonst
-    nichtöffentlich) und neu nummerieren.
+    nichtöffentlich) und neu nummerieren. Verlangt die Vorlage eine Präsenzsitzung, stellt sie das Format um – ohne
+    ``format_aendern`` (kein Recht an der Sitzung selbst) nur ein Hinweis.
 
     Raises:
         protocol_lock.ProtocolLockedError: Niederschrift genehmigt – keine neuen TOPs
@@ -104,12 +105,17 @@ def apply(meeting: SessionMeeting, template: AgendaTemplate) -> ApplyResult:
         agenda_service.renumber_agenda(meeting)
         result = ApplyResult(created=len(template.items), format_changed=False)
         if template.presence and meeting.format != SessionMeeting.FORMAT_PRESENCE:
-            if not supplementary and meeting.meeting_state in ("draft", "scheduled"):
-                meeting.format = SessionMeeting.FORMAT_PRESENCE
-                meeting.save(update_fields=["format", "updated_at"])
-                result.format_changed = True
-            else:
+            if supplementary or meeting.meeting_state not in ("draft", "scheduled"):
                 result.warning = (
                     "Die Sitzung ist bereits geladen und nicht als Präsenzsitzung angesetzt. " + template.hint
                 ).strip()
+            elif not format_aendern:
+                result.warning = (
+                    "Die Sitzung ist nicht als Präsenzsitzung angesetzt. Das Format ändert, wer Sitzungen bearbeiten "
+                    "darf. " + template.hint
+                ).strip()
+            else:
+                meeting.format = SessionMeeting.FORMAT_PRESENCE
+                meeting.save(update_fields=["format", "updated_at"])
+                result.format_changed = True
     return result

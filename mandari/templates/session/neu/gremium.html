@@ -58,7 +58,7 @@ der Seite. Rechte und Kontext wie OrganizationDetailView.
             <c-rahmen.satz>Keine aktiven Mitglieder.</c-rahmen.satz>
             {% endif %}
 
-            {% if can_manage %}
+            {% if darf_besetzen %}
             <h3 class="mt-6 text-sm font-semibold text-gray-900 dark:text-white">Mitglied aufnehmen</h3>
             <form method="post" action="{% url 'session:membership_create' tenant_slug=tenant_slug organization_id=organization.id %}"
                   class="mt-2 flex flex-wrap items-end gap-2" data-testid="mitglied-aufnehmen">

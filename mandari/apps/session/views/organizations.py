@@ -47,7 +47,7 @@ class OrganizationListView(BodyFilterMixin, SessionViewMixin, ListView):
     template_name = "session/neu/gremien.html"
     context_object_name = "organizations"
     paginate_by = 20
-    permission_required = "view_meetings"  # Anyone who can view meetings can see orgs
+    permission_required = "gremium.sehen"  # Anyone who can view meetings can see orgs
 
     def get_queryset(self):
         qs = super().get_queryset()
@@ -99,7 +99,7 @@ class OrganizationDetailView(SessionViewMixin, DetailView):
     template_name = "session/neu/gremium.html"
     context_object_name = "organization"
     pk_url_kwarg = "organization_id"
-    permission_required = "view_meetings"
+    permission_required = "gremium.sehen"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -148,7 +148,7 @@ class OrganizationDetailView(SessionViewMixin, DetailView):
             .order_by(F("end_date").desc(nulls_last=True), "pk")[:10]
         )
 
-        # Recent meetings – nichtöffentliche nur mit NÖ-Sichtrecht
+        # Recent meetings – nur mit dem Sitzungsrecht, nichtöffentliche nur mit NÖ-Sichtrecht
         # Auch gemeinsame Sitzungen, an denen das Gremium beteiligt ist (Issue #317)
         permissions = self.session_permissions
         context["recent_meetings"] = (
@@ -156,6 +156,8 @@ class OrganizationDetailView(SessionViewMixin, DetailView):
             .visible_to(permissions)
             .distinct()
             .order_by("-start")[:5]
+            if "view_meetings" in permissions
+            else []
         )
 
         # Recent papers – nur mit dem Vorlagenrecht, nichtöffentliche nur mit NÖ-Sichtrecht
@@ -167,9 +169,10 @@ class OrganizationDetailView(SessionViewMixin, DetailView):
             else []
         )
 
-        # Besetzungs-Verwaltung
+        # Gremium bearbeiten und Besetzung sind zwei Rechte (Issue #775)
         context["can_manage"] = self.has_permission("manage_organizations")
-        if context["can_manage"]:
+        context["darf_besetzen"] = self.has_permission("person.bearbeiten")
+        if context["darf_besetzen"]:
             context["available_persons"] = sortiert(
                 SessionPerson.objects.filter(tenant=self.session_tenant, is_active=True), "family_name", "given_name"
             )

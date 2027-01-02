@@ -25,6 +25,9 @@ from typing import Any
 
 from django.urls import NoReverseMatch, reverse
 
+from .einstellungen import ALLE as EINSTELLUNGSRECHTE
+from .rechte.katalog import SITZUNGSGELD
+
 #: Farbe des Raumzeichens, wenn der Mandant keine gültige Farbe hat (Indigo 600 wie Work)
 STANDARD_FARBE = "#4f46e5"
 _HEX_FARBE = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -50,29 +53,35 @@ MEETINGS = ("view_meetings",)
 BEREICHE: tuple[Ziel, ...] = (
     Ziel("start", "Start", "session:dashboard", "house"),
     Ziel("sitzungen", "Sitzungen", "session:meetings", "calendar-days", MEETINGS),
-    # Ohne „Vorlagen ansehen“, aber mit dem Prüfrecht führt der Bereich auf „Zu prüfen“ (wie bisher sichtbar)
+    # Ohne „Vorlagen sehen“ führt der Bereich auf „Zu prüfen“ oder „Meine Mitzeichnungen“, je nach Recht
     Ziel("vorlagen", "Vorlagen", "session:papers", "file-text", ("view_papers",)),
     Ziel("antraege", "Anträge", "session:applications", "inbox", ("view_applications",)),
-    Ziel("beschluesse", "Beschlüsse", "session:resolutions", "gavel", MEETINGS),
-    Ziel("gremien", "Gremien", "session:organizations", "landmark", MEETINGS),
-    Ziel("personen", "Personen", "session:persons", "contact", MEETINGS),
+    Ziel("beschluesse", "Beschlüsse", "session:resolutions", "gavel", ("beschluss.sehen",)),
+    Ziel("gremien", "Gremien", "session:organizations", "landmark", ("gremium.sehen",)),
+    Ziel("personen", "Personen", "session:persons", "contact", ("person.sehen",)),
 )
+#: Ohne „Beschlüsse sehen“ führt der Bereich auf die Umlaufbeschlüsse
+UMLAUF = Ziel("beschluesse", "Beschlüsse", "session:circulars", "gavel", ("umlauf.sehen",))
 VORLAGEN_PRUEFEN = Ziel("vorlagen", "Vorlagen", "session:papers_review", "file-text", ("approve_papers",))
+VORLAGEN_MITZEICHNEN = Ziel("vorlagen", "Vorlagen", "session:my_cosignatures", "file-text", ("vorlage.mitzeichnen",))
+#: Weitere Ziele eines Bereichs, wenn das Recht für das erste fehlt: das erste erlaubte gilt
+AUSWEICHZIELE: dict[str, tuple[Ziel, ...]] = {
+    "vorlagen": (VORLAGEN_PRUEFEN, VORLAGEN_MITZEICHNEN),
+    "beschluesse": (UMLAUF,),
+}
 #: Leiste unten am Handy (danach „Mehr“): die Kernabläufe Sitzung, Vorlage und Beschluss
 LEISTE_UNTEN: tuple[str, ...] = ("start", "sitzungen", "vorlagen", "beschluesse")
 
 VERWALTUNG = Ziel("verwaltung", "Verwaltung", "", "briefcase")
 VERWALTUNG_SEITEN: tuple[Ziel, ...] = (
-    Ziel("sitzungsgelder", "Sitzungsgelder", "session:allowances", "banknote", ("manage_allowances",)),
+    Ziel("sitzungsgelder", "Sitzungsgelder", "session:allowances", "banknote", SITZUNGSGELD),
     Ziel("endgeraete", "Endgeräte", "session:devices", "tablet", ("manage_devices",)),
     Ziel("berichte", "Berichte", "session:reports", "chart-column", MEETINGS),
     # Akten, Aktenplan und Übergabe an das DMS (Issue #154)
     Ziel("ablage", "Ablage", "session:ablage", "archive", ("view_papers", "view_meetings")),
     Ziel("audit", "Audit-Log", "session:audit_log", "shield-check", ("view_audit_log",)),
 )
-EINSTELLUNGEN = Ziel(
-    "einstellungen", "Einstellungen", "session:settings", "settings", ("manage_settings", "manage_users")
-)
+EINSTELLUNGEN = Ziel("einstellungen", "Einstellungen", "session:settings", "settings", EINSTELLUNGSRECHTE)
 SUCHE = Ziel("suche", "Suche", "session:search", "search")
 
 #: Reiter über den vorhandenen Listen; der erste ist die Startseite des Bereichs
@@ -81,13 +90,13 @@ REITER: dict[str, tuple[Ziel, ...]] = {
         Ziel("liste", "Alle Sitzungen", "session:meetings", rechte=MEETINGS),
         Ziel("kalender", "Kalender", "session:meeting_calendar", rechte=MEETINGS),
         # Die Jahresplanung (MeetingPlanView) verlangt das Recht, Sitzungen zu bearbeiten – nur dann der Reiter
-        Ziel("jahresplanung", "Jahresplanung", "session:meeting_plan", rechte=("edit_meetings",)),
+        Ziel("jahresplanung", "Jahresplanung", "session:meeting_plan", rechte=("sitzung.planen",)),
         Ziel("archiv", "Archiv", "session:archive", rechte=MEETINGS),
     ),
     "vorlagen": (
         Ziel("alle", "Alle Vorlagen", "session:papers", rechte=("view_papers",)),
         Ziel("pruefen", "Zu prüfen", "session:papers_review", rechte=("approve_papers",)),
-        Ziel("mitzeichnungen", "Meine Mitzeichnungen", "session:my_cosignatures", rechte=("view_papers",)),
+        Ziel("mitzeichnungen", "Meine Mitzeichnungen", "session:my_cosignatures", rechte=("vorlage.mitzeichnen",)),
     ),
     # Anträge aller Ämter und die der eigenen (Issue #1769)
     "antraege": (
@@ -100,8 +109,8 @@ REITER: dict[str, tuple[Ziel, ...]] = {
         Ziel("berichte_antraege", "Anträge und Anfragen", "session:report_applications", rechte=("view_applications",)),
     ),
     "beschluesse": (
-        Ziel("register", "Beschlussregister", "session:resolutions", rechte=MEETINGS),
-        Ziel("umlauf", "Umlaufbeschlüsse", "session:circulars", rechte=MEETINGS),
+        Ziel("register", "Beschlussregister", "session:resolutions", rechte=("beschluss.sehen",)),
+        Ziel("umlauf", "Umlaufbeschlüsse", "session:circulars", rechte=("umlauf.sehen",)),
     ),
 }
 #: Zahl am Reiter bzw. am Bereich: Name der Kontextvariable aus ``SessionMixin.get_context_data``
@@ -262,11 +271,10 @@ def navigation(
 
     bereiche: list[dict[str, Any]] = []
     for ziel in BEREICHE:
-        if ziel.key == "vorlagen" and not _erlaubt(ziel, rechte) and _erlaubt(VORLAGEN_PRUEFEN, rechte):
-            ziel = VORLAGEN_PRUEFEN
-        if not _erlaubt(ziel, rechte):
+        erlaubt = next((z for z in (ziel, *AUSWEICHZIELE.get(ziel.key, ())) if _erlaubt(z, rechte)), None)
+        if erlaubt is None:
             continue
-        bereiche.append(_eintrag(ziel, slug, ziel.key == bereich, url_name, am_bereich.get(ziel.key, 0)))
+        bereiche.append(_eintrag(erlaubt, slug, ziel.key == bereich, url_name, am_bereich.get(ziel.key, 0)))
 
     # Verwaltung: aufklappbar, offen auf ihren Seiten; nur, wenn mindestens eine Seite erlaubt ist
     unten: list[dict[str, Any]] = []

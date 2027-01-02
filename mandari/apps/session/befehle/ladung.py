@@ -494,9 +494,8 @@ ERINNERN: Final = "session.invitation.remind"
 EMPFANG_VERMERKEN: Final = "session.invitation.acknowledge"
 RUECKMELDUNG_EINTRAGEN: Final = "session.invitation.record_response"
 BRIEFE_VERSANDT: Final = "session.invitation.post_letters"
-SITZUNGEN: Final = "edit_meetings"
 #: Rückmeldungen im Namen einer Person nur mit „Anwesenheit verwalten“ (wie der Serienbrief mit den Rückmeldelinks)
-EINTRAGEN: Final = (SITZUNGEN, ANWESENHEIT)
+EINTRAGEN: Final = ("sitzung.laden", ANWESENHEIT)
 #: Herkunft von Einträgen des Sitzungsdienstes (Empfang und Rückmeldung)
 SITZUNGSDIENST: Final = "staff"
 
@@ -513,7 +512,7 @@ EINTRAG_GESCHLOSSEN: Final = "Die Sitzung hat begonnen oder ist abgesagt – bit
 ZUSAGE_MIT_ABSAGEANGABEN: Final = "Eine Zusage kann keine Vertretung und keinen Grund enthalten."
 
 
-@befehl(VERSENDEN, recht=SITZUNGEN)
+@befehl(VERSENDEN, recht="sitzung.laden")
 def versenden(kontext: Kontext) -> HandlerResult:
     """
     Ladung oder Nachladung an die Besetzung versenden: Mails mit Tagesordnung und Rückmeldelink, Briefe für den
@@ -555,7 +554,7 @@ def versenden(kontext: Kontext) -> HandlerResult:
     )
 
 
-@befehl(ERINNERN, recht=SITZUNGEN)
+@befehl(ERINNERN, recht="sitzung.laden")
 def erinnern(kontext: Kontext) -> HandlerResult:
     """Sofort an die Ladung erinnern, nach Anlass und Empfängerkreis aus den Einstellungen (Issue #619)."""
     sitzung = _sitzung(kontext)
@@ -601,7 +600,7 @@ def rueckmeldung_eintragen(kontext: Kontext) -> HandlerResult:
     )
 
 
-@befehl(BRIEFE_VERSANDT, recht=SITZUNGEN)
+@befehl(BRIEFE_VERSANDT, recht="sitzung.laden")
 def briefe_versandt(kontext: Kontext) -> HandlerResult:
     """Vorbereitete Briefe eines Versands als zur Post gegeben vermerken (Zeitpunkt für den Ladungsnachweis)."""
     versand = kontext.hole(

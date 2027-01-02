@@ -55,8 +55,8 @@ prepare_database(PROJECT_DIR)
 from apps.accounts.models import User  # noqa: E402
 from apps.common.feldverschluesselung import pks_wo
 from apps.session.models import SessionRole, SessionTenant, SessionUser  # noqa: E402
-from apps.session.permissions import HIDDEN_ROLE_FLAGS  # noqa: E402
-from apps.session.views.roles import permission_fields  # noqa: E402
+from apps.session.rechte import katalog  # noqa: E402
+from apps.session.services import role_service  # noqa: E402
 
 PASS = 0
 FAIL = 0
@@ -94,20 +94,17 @@ base = f"/session/{tenant.slug}"
 
 # =============================================================================
 print("=== Phase A: Matrix-Vollständigkeit ===")
-# Wirkungslose Häkchen (permissions.HIDDEN_ROLE_FLAGS) stehen bewusst nicht in der Matrix
-all_can_fields = {
-    f.name for f in SessionRole._meta.get_fields() if f.name.startswith("can_") and f.name not in HIDDEN_ROLE_FLAGS
-}
-matrix_fields = {n for _g, entries in permission_fields() for n, _l in entries}
-check("Alle Rechte in der Matrix", all_can_fields == matrix_fields, f"fehlend: {all_can_fields - matrix_fields}")
-check("Wirkungslose Häkchen nicht in der Matrix", not (HIDDEN_ROLE_FLAGS & matrix_fields))
-check("Neues Endgeräte-Recht enthalten", "can_manage_devices" in matrix_fields)
+# Rechte ohne Wirkung und solche, deren Funktion es noch nicht gibt, stehen bewusst nicht in der Matrix (#775)
+erwartet = {recht.kennung for recht in katalog.RECHTE if not recht.geplant and not recht.ohne_wirkung}
+gezeigt = {recht.kennung for zeile in role_service.matrix() for recht in zeile.rechte}
+check("Alle Rechte in der Matrix", erwartet == gezeigt, f"fehlend: {erwartet - gezeigt}, zu viel: {gezeigt - erwartet}")
+check("Endgeräte-Recht enthalten", "endgeraet.verwalten" in gezeigt)
 
 resp = admin.get(f"{base}/settings/roles/")
 html = resp.content.decode("utf-8")
 check("Rollenseite -> 200", resp.status_code == 200, f"got {resp.status_code}")
 check("Standardrolle gelistet", "Administrator" in html)
-check("Gruppen sichtbar", "Finanzen &amp; Endgeräte" in html or "Finanzen & Endgeräte" in html)
+check("Objektarten sichtbar", all(f">{name}</h3>" in html for name in ("Sitzung", "Vorlage", "Endgeräte")))
 
 # =============================================================================
 print()
@@ -121,8 +118,8 @@ resp = admin.post(
     {
         "name": "Kämmerei",
         "description": "Nur Entschädigungen",
-        "can_view_dashboard": "1",
-        "can_manage_allowances": "1",
+        "matrix": "1",
+        "rechte": ["uebersicht.sehen", "sitzungsgeld.erfassen"],
     },
 )
 role = SessionRole.objects.filter(
@@ -138,7 +135,7 @@ resp = target.get(f"{base}/devices/")
 check("Weiterhin kein Endgeräte-Zugriff", resp.status_code == 403, f"got {resp.status_code}")
 
 # Duplikat
-resp = admin.post(f"{base}/settings/roles/save/", {"name": "Kämmerei"})
+resp = admin.post(f"{base}/settings/roles/save/", {"name": "Kämmerei", "matrix": "1"})
 check(
     "Namens-Duplikat abgelehnt",
     SessionRole.objects.filter(
@@ -152,11 +149,15 @@ print()
 print("=== Phase C: Rolle bearbeiten ===")
 resp = admin.get(f"{base}/settings/roles/?edit={role.id}")
 html = resp.content.decode("utf-8")
-check("Bearbeiten-Formular vorbefüllt", "Kämmerei" in html and "can_manage_allowances" in html)
+check("Bearbeiten-Formular vorbefüllt", "Kämmerei" in html and "sitzungsgeld.erfassen" in html)
+
+resp = admin.post(f"{base}/settings/roles/save/", {"role_id": str(role.id), "name": "Kämmerei"})
+role.refresh_from_db()
+check("Veraltete Seite ohne Matrix nimmt keine Rechte weg", role.can_manage_allowances is True)
 
 resp = admin.post(
     f"{base}/settings/roles/save/",
-    {"role_id": str(role.id), "name": "Kämmerei", "can_view_dashboard": "1"},
+    {"role_id": str(role.id), "name": "Kämmerei", "matrix": "1", "rechte": ["uebersicht.sehen"]},
 )
 role.refresh_from_db()
 check("Recht entzogen", role.can_manage_allowances is False)
@@ -168,7 +169,7 @@ print()
 print("=== Phase D: Schutzmechanismen ===")
 resp = admin.post(
     f"{base}/settings/roles/save/",
-    {"role_id": str(admin_role.id), "name": "Administrator"},
+    {"role_id": str(admin_role.id), "name": "Administrator", "matrix": "1"},
 )
 admin_role.refresh_from_db()
 check("Letzte Admin-Rolle nicht entmachtbar", admin_role.is_admin is True)
@@ -181,14 +182,18 @@ check("Zugewiesene Rolle nicht löschbar", SessionRole.objects.filter(pk=role.id
 
 su_target.roles.remove(role)
 resp = admin.post(f"{base}/settings/roles/delete/", {"role_id": str(role.id)})
-check("Nicht zugewiesene Rolle löschbar", not SessionRole.objects.filter(pk=role.id).exists())
+role.refresh_from_db()
+check("Früher zugewiesene Rolle deaktiviert statt gelöscht", role.is_active is False)
+unbenutzt = SessionRole.objects.create(tenant=tenant, name="Nie zugewiesen")
+resp = admin.post(f"{base}/settings/roles/delete/", {"role_id": str(unbenutzt.id)})
+check("Nie zugewiesene Rolle löschbar", not SessionRole.objects.filter(pk=unbenutzt.id).exists())
 
 # Zweite Admin-Rolle -> erste wird entmachtbar
 role2 = SessionRole.objects.create(tenant=tenant, name="Zweitadmin", is_admin=True)
 su_target.roles.add(role2)
 resp = admin.post(
     f"{base}/settings/roles/save/",
-    {"role_id": str(admin_role.id), "name": "Administrator", "can_view_dashboard": "1"},
+    {"role_id": str(admin_role.id), "name": "Administrator", "matrix": "1", "rechte": ["uebersicht.sehen"]},
 )
 admin_role.refresh_from_db()
 check("Mit zweitem Admin entmachtbar", admin_role.is_admin is False)
@@ -204,7 +209,9 @@ resp = target.get(f"{base}/settings/roles/")
 check("Ohne manage_users -> 403", resp.status_code == 403, f"got {resp.status_code}")
 
 role_b = SessionRole.objects.create(tenant=tenant_b, name="Fremdrolle")
-resp = admin.post(f"{base}/settings/roles/save/", {"role_id": str(role_b.id), "name": "Gekapert", "is_admin": "1"})
+resp = admin.post(
+    f"{base}/settings/roles/save/", {"role_id": str(role_b.id), "name": "Gekapert", "is_admin": "1", "matrix": "1"}
+)
 role_b.refresh_from_db()
 check("Fremde Rolle nicht bearbeitbar", role_b.name == "Fremdrolle" and role_b.is_admin is False)
 resp = admin.post(f"{base}/settings/roles/delete/", {"role_id": str(role_b.id)})

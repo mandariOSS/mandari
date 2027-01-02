@@ -17,7 +17,13 @@ from apps.session.konten import ZWEITFAKTOR_RECHTE
 from apps.session.models import SessionRole, SessionTenant, SessionUser
 from apps.session.permissions import is_admin_user
 from apps.session.rechte import katalog
-from apps.session.rechte.rollen import administration_q, hat_rolle_mit_recht, ist_administration, rolle_mit_recht_q
+from apps.session.rechte.rollen import (
+    administration_q,
+    hat_rolle_mit_recht,
+    ist_administration,
+    rolle_mit_recht_q,
+    rollen_mit_recht_q,
+)
 
 
 def test_jede_herkunft_ist_ein_haekchen_der_rolle() -> None:
@@ -34,9 +40,9 @@ def test_unbekannte_rechte_sind_ein_fehler(rechte: tuple[str, ...]) -> None:
 
 
 def test_kontrollrechte_nicht_ueber_die_vollmacht() -> None:
-    bedingung = str(rolle_mit_recht_q("pruefprotokoll.sehen"))
+    bedingung = str(rollen_mit_recht_q("pruefprotokoll.sehen"))
     assert "is_admin" not in bedingung and "can_view_audit_log" in bedingung
-    assert "is_admin" in str(rolle_mit_recht_q("vorlage.freigeben"))
+    assert "is_admin" in str(rollen_mit_recht_q("vorlage.freigeben"))
 
 
 @pytest.fixture

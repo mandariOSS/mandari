@@ -253,7 +253,7 @@ class PersonAccessView(SessionViewMixin, TemplateView):
     """
 
     template_name = "session/neu/einsicht_zuweisen.html"
-    permission_required = "manage_users"
+    permission_required = "konto.rollen_verwalten"
 
     @cached_property
     def person(self) -> SessionPerson:

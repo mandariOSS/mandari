@@ -41,7 +41,7 @@ logger = logging.getLogger(__name__)
 
 #: Rechte: den Vorgang sehen und steuern
 SEHEN: Final = "view_applications"
-STEUERN: Final = "process_applications"
+STEUERN: Final = "antrag.beantworten"
 #: „Sehen“ im Rechtekatalog – für Personen, für die jemand handelt oder die Post bekommen
 SEHEN_RECHT: Final = "antrag.sehen"
 #: Mailart (geht immer als Auftrag raus)

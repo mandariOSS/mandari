@@ -255,7 +255,7 @@ MUTATIONS: list[tuple[str, dict[str, str]]] = [
     ("/cosignatures/{cosign_np}/sign/", {}),
     ("/circulars/create/", {"title": "U", "question": "Q"}),
     # Rollen, Rechte, Konten und Zugänge
-    ("/settings/roles/save/", {"name": "Hintertuer", "is_admin": "1", "can_view_audit_log": "1"}),
+    ("/settings/roles/save/", {"matrix": "1", "name": "Hintertuer", "is_admin": "1", "rechte": "pruefprotokoll.sehen"}),
     ("/settings/users/{person_user_a}/roles/", {"roles": "{role_admin_a}"}),
     ("/settings/users/{person_user_a}/deactivate/", {}),
     ("/settings/api-tokens/create/", {"name": "T", "can_read_meetings": "on"}),
@@ -881,8 +881,10 @@ def test_detail_pages_hide_non_public_titles(world: World, role: str, path: str,
 def test_role_escalation_without_admin_is_refused(world: World) -> None:
     """Benutzerverwaltung ohne Admin-Recht vergibt keine Administrator-Rolle und keine Kontrollrechte."""
     client = world.clients["manage_users"]
-    client.post(world.url("/settings/roles/save/"), {"name": "Hintertuer", "is_admin": "1"})
-    client.post(world.url("/settings/roles/save/"), {"name": "Revision", "can_view_audit_log": "1"})
+    client.post(world.url("/settings/roles/save/"), {"matrix": "1", "name": "Hintertuer", "is_admin": "1"})
+    client.post(
+        world.url("/settings/roles/save/"), {"matrix": "1", "name": "Revision", "rechte": "pruefprotokoll.sehen"}
+    )
     assert not SessionRole.objects.filter(
         pk__in=pks_wo(
             SessionRole.objects.filter(tenant=world.tenant_a), "name", lambda w: w in (["Hintertuer", "Revision"])

@@ -78,8 +78,12 @@ SessionSearchView (query, results, total, result_limit, filters, organizations, 
             <li class="relative grid gap-x-4 gap-y-1 py-2.5 sm:grid-cols-[minmax(0,1fr)_10rem] hover:bg-muted/50">
                 <div class="min-w-0">
                     <p class="liste-angaben tabular-nums">{{ item.meeting.name }} · {{ item.meeting.organization.name }} · {{ item.meeting.start|date:"d.m.Y" }}</p>
-                    <a href="{% url 'session:meeting_detail' tenant_slug=tenant_slug meeting_id=item.meeting_id %}"
+                    {% if item.ziel %}
+                    <a href="{{ item.ziel }}"
                        class="mt-0.5 block text-sm liste-name hover:underline underline-offset-4 after:absolute after:inset-0">{% if item.resolution_number %}{{ item.resolution_number }} · {% endif %}TOP {{ item.number }}: {{ item.name }}</a>
+                    {% else %}
+                    <p class="mt-0.5 text-sm liste-name">TOP {{ item.number }}: {{ item.name }}</p>
+                    {% endif %}
                 </div>
                 {% if item.vote_result != 'pending' %}<p class="sm:pt-5 text-[0.8125rem] text-gray-700 dark:text-gray-300">{% include "session/neu/_status.html" with wert=item.vote_result text=item.get_vote_result_display %}</p>{% endif %}
             </li>

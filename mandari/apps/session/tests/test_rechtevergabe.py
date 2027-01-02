@@ -80,8 +80,9 @@ def admin(tenant: SessionTenant) -> SessionUser:
     return _nutzer(tenant, "admin", admin=True)
 
 
-def _rolle_speichern(client: Client, tenant: SessionTenant, **daten: str) -> Any:
-    return client.post(f"/session/{tenant.slug}/settings/roles/save/", daten)
+def _rolle_speichern(client: Client, tenant: SessionTenant, *rechte: str, **daten: str) -> Any:
+    """Rolle über die Seite speichern; ``rechte``: Kennungen der Matrix."""
+    return client.post(f"/session/{tenant.slug}/settings/roles/save/", {"matrix": "1", "rechte": list(rechte), **daten})
 
 
 # =============================================================================
@@ -97,7 +98,7 @@ def test_keine_admin_rolle_ohne_admin_recht(tenant: SessionTenant, verwaltung: S
 
 
 def test_keine_kontrollrechte_ohne_admin_recht(tenant: SessionTenant, verwaltung: SessionUser) -> None:
-    _rolle_speichern(_client(verwaltung), tenant, name="Revision", can_view_audit_log="1", can_export_audit_log="1")
+    _rolle_speichern(_client(verwaltung), tenant, "pruefprotokoll.sehen", "pruefprotokoll.exportieren", name="Revision")
     assert not SessionRole.objects.filter(
         pk__in=pks_wo(
             SessionRole.objects.filter(tenant=tenant, can_view_audit_log=True), "name", lambda w: w == ("Revision")
@@ -111,7 +112,7 @@ def test_keine_kontrollrechte_ohne_admin_recht(tenant: SessionTenant, verwaltung
 
 
 def test_keine_fremden_rechte_in_neuer_rolle(tenant: SessionTenant, verwaltung: SessionUser) -> None:
-    _rolle_speichern(_client(verwaltung), tenant, name="Freigabe", can_approve_papers="1", can_view_papers="1")
+    _rolle_speichern(_client(verwaltung), tenant, "vorlage.freigeben", "vorlage.sehen", name="Freigabe")
     assert not SessionRole.objects.filter(
         pk__in=pks_wo(
             SessionRole.objects.filter(tenant=tenant, can_approve_papers=True), "name", lambda w: w == ("Freigabe")
@@ -120,7 +121,7 @@ def test_keine_fremden_rechte_in_neuer_rolle(tenant: SessionTenant, verwaltung: 
 
 
 def test_eigene_rechte_bleiben_vergebbar(tenant: SessionTenant, verwaltung: SessionUser) -> None:
-    _rolle_speichern(_client(verwaltung), tenant, name="Sachbearbeitung", can_view_papers="1", can_edit_papers="1")
+    _rolle_speichern(_client(verwaltung), tenant, "vorlage.sehen", "vorlage.bearbeiten", name="Sachbearbeitung")
     rolle = SessionRole.objects.get(
         pk__in=pks_wo(SessionRole.objects.filter(tenant=tenant), "name", lambda w: w == ("Sachbearbeitung"))
     )
@@ -132,12 +133,11 @@ def test_bearbeiten_laesst_fremde_rechte_unveraendert_zu(tenant: SessionTenant, 
     _rolle_speichern(
         _client(verwaltung),
         tenant,
+        "vorlage.sehen",
+        "vorlage.bearbeiten",
         role_id=str(rolle.id),
         name="Leitung",
         description="neu beschrieben",
-        can_approve_papers="1",
-        can_view_papers="1",
-        can_edit_papers="1",
     )
     rolle.refresh_from_db()
     assert rolle.description == "neu beschrieben"
@@ -152,7 +152,7 @@ def test_fremde_rechte_nicht_entziehbar(tenant: SessionTenant, verwaltung: Sessi
 
 
 def test_admin_vergibt_admin_und_kontrollrechte(tenant: SessionTenant, admin: SessionUser) -> None:
-    _rolle_speichern(_client(admin), tenant, name="Revision", can_view_audit_log="1", can_export_audit_log="1")
+    _rolle_speichern(_client(admin), tenant, "pruefprotokoll.sehen", "pruefprotokoll.exportieren", name="Revision")
     _rolle_speichern(_client(admin), tenant, name="Zweitadmin", is_admin="1")
     assert SessionRole.objects.get(
         pk__in=pks_wo(SessionRole.objects.filter(tenant=tenant), "name", lambda w: w == ("Revision"))

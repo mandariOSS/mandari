@@ -727,12 +727,17 @@ class TestDirekteEintraege:
         rolle = SessionRole.objects.create(tenant=tenant, name="Sitzungsdienst", can_view_meetings=True)
         _client(verwaltung).post(
             f"/session/{tenant.slug}/settings/roles/save/",
-            {"role_id": str(rolle.id), "name": "Sitzungsdienst", "can_edit_meetings": "1", "can_view_audit_log": "1"},
+            {
+                "role_id": str(rolle.id),
+                "matrix": "1",
+                "name": "Sitzungsdienst",
+                "rechte": ["sitzung.bearbeiten", "pruefprotokoll.sehen"],
+            },
         )
         eintrag = _eintraege(tenant, "permissions_changed", object_id=rolle.id)
         assert len(eintrag) == 1
-        assert eintrag[0].changes["erteilt"] == ["edit_meetings", "view_audit_log"]
-        assert "view_meetings" in eintrag[0].changes["entzogen"]
+        assert eintrag[0].changes["erteilt"] == ["pruefprotokoll.sehen", "sitzung.bearbeiten"]
+        assert "sitzung.sehen" in eintrag[0].changes["entzogen"]
 
 
 def test_zeitmessung_der_zusammenfassung_nutzt_die_session() -> None:

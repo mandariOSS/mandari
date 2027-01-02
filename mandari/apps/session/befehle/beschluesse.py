@@ -72,7 +72,7 @@ def nummern_vergeben(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(sitzung, vergeben=vergeben)
 
 
-@befehl(UEBERGABE, recht=RECHT)
+@befehl(UEBERGABE, recht="beschluss.auszug_uebergeben")
 def uebergabe_vermerken(kontext: Kontext) -> HandlerResult:
     """Übergabe eines Beschlussauszugs dokumentieren (wer, wann, an wen, auf welchem Weg)."""
     inhalt = kontext.inhalt
@@ -103,7 +103,7 @@ def uebergabe_vermerken(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(uebergabe, top=str(top.pk))
 
 
-@befehl(BESCHLUSSKONTROLLE, recht=RECHT)
+@befehl(BESCHLUSSKONTROLLE, recht="beschluss.umsetzung_bearbeiten")
 def beschlusskontrolle(kontext: Kontext) -> HandlerResult:
     """Umsetzungsstand, Zuständigkeit, Frist und Vermerke eines angenommenen Beschlusses; nur genannte Felder."""
     inhalt = kontext.inhalt

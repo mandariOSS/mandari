@@ -35,6 +35,7 @@ from apps.session.models import (
     SessionTenant,
     SessionUser,
 )
+from apps.session.rechte import katalog
 from apps.session.services import body_service, portal_publication
 from apps.session.tests.angebot import (
     _client,
@@ -546,23 +547,20 @@ def test_merkmale_der_seiten() -> None:
 
     # Rollen-Matrix: neue Rolle ohne Vorbelegung, bearbeitete Rolle mit ihren Rechten
     neu = client.get(s["rollen"]).content.decode()
-    assert 'data-perm="can_view_papers"' in neu and not _angekreuzt(neu)
+    assert 'data-perm="vorlage.sehen"' in neu and not _angekreuzt(neu)
     bearbeiten = client.get(s["rollen_bearbeiten"]).content.decode()
     # Angekreuzt sind genau die Rechte der Rolle: „Sitzungsgelder“ und die Leserechte, die eine Rolle von Haus aus hat (soweit die Matrix sie zeigt)
-    rolle = welt["kaemmerei"]
-    rechte = {
-        f.name for f in rolle._meta.concrete_fields if f.name.startswith("can_") and getattr(rolle, f.name) is True
-    }
-    matrix = set(re.findall(r'data-perm="(can_\w+)"', bearbeiten))
-    assert "can_manage_allowances" in rechte and _angekreuzt(bearbeiten) == rechte & matrix
+    rechte = katalog.vergebene_rechte(welt["kaemmerei"])
+    matrix = set(re.findall(r'data-perm="([\w.]+)"', bearbeiten))
+    assert "sitzungsgeld.anordnen" in rechte and _angekreuzt(bearbeiten) == rechte & matrix
     assert 'name="role_id" value="' + str(welt["kaemmerei"].pk) + '"' in bearbeiten
 
     assert 'data-testid="vier-augen-einstellungen"' in client.get(s["vier_augen"]).content.decode()
 
 
 def _angekreuzt(html: str) -> set[str]:
-    """Angekreuzte Rechte der Matrix (Ankreuzfelder mit der Kennung recht-<Feld>)."""
-    return set(re.findall(r'id="recht-(can_\w+)"(?:\s+value="1")?\s+checked', html))
+    """Angekreuzte Rechte der Matrix (Ankreuzfelder mit der Kennung recht-<Recht>)."""
+    return set(re.findall(r'id="recht-([\w.]+)"(?:\s+value="[^"]*")?\s+checked', html))
 
 
 # =============================================================================

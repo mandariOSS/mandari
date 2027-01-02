@@ -50,7 +50,7 @@ class MeetingInvitationView(SessionViewMixin, TemplateView):
     """
 
     template_name = "session/neu/ladung.html"
-    permission_required = "edit_meetings"
+    permission_required = "sitzung.laden"
 
     def get_meeting(self) -> SessionMeeting:
         return _get_meeting(self, self.kwargs["meeting_id"])
@@ -151,7 +151,7 @@ class MeetingAgendaPdfView(SessionViewMixin, TemplateView):
             include_np
             and meeting.format != SessionMeeting.FORMAT_PRESENCE
             and bool(meeting.remote_access_encrypted)
-            and self.has_permission("edit_meetings")
+            and self.has_permission("sitzung.laden")
         )
         supplementary = request.GET.get("variante") == "nachtrag"
         word = will_word(request)

@@ -10,8 +10,8 @@ Sicherheit:
   Download-View erreichbar (kein direktes Media-URL-Leak; /media/ blockt
   den Pfad session/files/).
 - Upload/Ändern/Ersetzen/Löschen erfordern die Edit-Berechtigung des jeweiligen
-  Elternobjekts (Vorlage: edit_papers, Sitzung und TOP: edit_meetings), NÖ-Downloads
-  die entsprechende NÖ-Sichtberechtigung.
+  Elternobjekts (Vorlage: edit_papers, Sitzung: edit_meetings, TOP: tagesordnung.bearbeiten),
+  NÖ-Downloads die entsprechende NÖ-Sichtberechtigung.
 - Nichtöffentliche Anlagen und Ziele (NÖ-Vorlage, NÖ-Sitzung, NÖ-TOP, TOP einer NÖ-Sitzung)
   gibt es ohne NÖ-Sichtrecht nicht (404) – auch nicht für Bearbeitungsberechtigte.
 - Den MIME-Typ bestimmt der Server aus der Endung, nie der Browser (``file_service``).

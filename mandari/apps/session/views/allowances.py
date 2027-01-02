@@ -2,7 +2,8 @@
 """
 Sitzungsgeld-Abrechnung — UI (Issue #38).
 
-Alle Views erfordern die Berechtigung ``manage_allowances`` (Bankdaten!).
+Jede Aktion verlangt ihr Einzelrecht (``sitzungsgeld.…``); die Übersichten öffnet jedes davon, Positionen mit Namen
+zeigen sie nicht, wer nur die Sätze verwaltet (``entschaedigung.AbrechnungsseiteMixin``, Issue #775).
 Ablauf: Sätze pflegen -> Abrechnungslauf für einen Zeitraum -> Genehmigung
 (Vier-Augen-Prinzip) -> Export (CSV/SEPA) -> Jahresübersicht.
 Jeder Export wird auditiert.
@@ -44,6 +45,7 @@ from ..models import (
     SessionPerson,
 )
 from ..permissions import SessionViewMixin
+from ..rechte.katalog import SITZUNGSGELD, SITZUNGSGELD_POSTEN
 from ..services import (
     allowance_service,
     entschaedigung_service,
@@ -144,11 +146,11 @@ def warn_nothing_to_export(request, selection, text: str) -> None:
     messages.warning(request, text)
 
 
-class AllowanceListView(SessionViewMixin, TemplateView):
+class AllowanceListView(entschaedigung_views.AbrechnungsseiteMixin, TemplateView):
     """Sitzungsgeld-Übersicht: Sätze, Abrechnungslauf, Positionen, Exporte."""
 
     template_name = "session/neu/sitzungsgelder.html"
-    permission_required = "manage_allowances"
+    permission_required = list(SITZUNGSGELD)
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -165,7 +167,12 @@ class AllowanceListView(SessionViewMixin, TemplateView):
             messages.error(self.request, f"{_INVALID_ORGANIZATION} Es werden alle Gremien angezeigt.")
             organization_id = ""
         status = self.request.GET.get("status", "")
-        allowances = list(_allowance_queryset(self, period_start, period_end, organization_id, status))
+        # Namen und Beträge nur mit einem Recht an den Positionen, nicht schon mit dem für die Sätze
+        allowances = (
+            list(_allowance_queryset(self, period_start, period_end, organization_id, status))
+            if context["darf_posten"]
+            else []
+        )
         for allowance in allowances:
             # Grundlage entfallen (Sitzung abgesagt, Anwesenheit korrigiert): Genehmigung und Export stornieren
             allowance.basis_missing = allowance.status in allowance_service.OPEN_STATUSES and not (
@@ -197,7 +204,7 @@ class AllowanceListView(SessionViewMixin, TemplateView):
         )
         context["rate_roles"] = SessionAllowanceRate._meta.get_field("role").choices
         context["allowance_statuses"] = SessionAllowance._meta.get_field("status").choices
-        context["debtor"] = allowance_service.debtor_settings(self.session_tenant)
+        context["debtor"] = allowance_service.debtor_settings(self.session_tenant) if context["darf_saetze"] else {}
         context.update(self._entschaedigung(allowances, period_start, period_end))
         return context
 
@@ -254,7 +261,7 @@ class AllowanceListView(SessionViewMixin, TemplateView):
 class AllowanceRateSaveView(SessionViewMixin, View):
     """Entschädigungssatz je Gremium/Funktion speichern."""
 
-    permission_required = "manage_allowances"
+    permission_required = "sitzungsgeld.saetze_verwalten"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug):
@@ -289,7 +296,7 @@ class AllowanceRateSaveView(SessionViewMixin, View):
 class AllowanceRateDeleteView(SessionViewMixin, View):
     """Entschädigungssatz löschen (Fallback: Gremiums-Standardsatz)."""
 
-    permission_required = "manage_allowances"
+    permission_required = "sitzungsgeld.saetze_verwalten"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug, rate_id):
@@ -305,7 +312,7 @@ class AllowanceRateDeleteView(SessionViewMixin, View):
 class AllowanceDebtorSaveView(SessionViewMixin, View):
     """SEPA-Auftraggeberkonto der Kommune speichern (Mandanten-Einstellungen)."""
 
-    permission_required = "manage_allowances"
+    permission_required = "sitzungsgeld.saetze_verwalten"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug):
@@ -382,7 +389,7 @@ class AllowanceGenerateView(SessionViewMixin, View):
 class AllowanceApproveView(SessionViewMixin, View):
     """Genehmigung der Positionen im Zeitraum (Vier-Augen-Prinzip)."""
 
-    permission_required = "manage_allowances"
+    permission_required = "sitzungsgeld.anordnen"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug):
@@ -461,7 +468,7 @@ class AllowanceCancelView(SessionViewMixin, View):
 class AllowanceCsvExportView(SessionViewMixin, View):
     """Generischer CSV-Export fürs Finanzverfahren (auditiert)."""
 
-    permission_required = "manage_allowances"
+    permission_required = "sitzungsgeld.exportieren"
 
     def get(self, request, tenant_slug):
         period_start, period_end = allowance_service.parse_period(
@@ -515,7 +522,7 @@ class AllowanceSepaExportView(SessionViewMixin, View):
     keine Position zweimal aus (Issue #428).
     """
 
-    permission_required = "manage_allowances"
+    permission_required = "sitzungsgeld.exportieren"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug):
@@ -570,7 +577,8 @@ class AllowanceSepaExportView(SessionViewMixin, View):
 class AllowanceNoticePdfView(SessionViewMixin, View):
     """Abrechnungsmitteilung als PDF je Empfänger (Issue #38)."""
 
-    permission_required = "manage_allowances"
+    permission_required = list(SITZUNGSGELD_POSTEN)
+    permission_require_all = False
 
     def get(self, request, tenant_slug, person_id):
         period_start, period_end = allowance_service.parse_period(
@@ -599,7 +607,8 @@ class AllowanceNoticePdfView(SessionViewMixin, View):
 class AllowanceCertificateView(SessionViewMixin, View):
     """Jahresbescheinigung einer Person als PDF (Issue #152), dieselbe wie in „Meine Entschädigung“."""
 
-    permission_required = "manage_allowances"
+    permission_required = list(SITZUNGSGELD_POSTEN)
+    permission_require_all = False
 
     def get(self, request, tenant_slug, person_id):
         year = allowance_service.parse_year(request.GET.get("year"))
@@ -616,11 +625,10 @@ class AllowanceCertificateView(SessionViewMixin, View):
         return pdf_antwort(inhalt, f"bescheinigung-entschaedigung-{year}.pdf")
 
 
-class AllowanceYearView(SessionViewMixin, TemplateView):
+class AllowanceYearView(entschaedigung_views.AbrechnungsseiteMixin, TemplateView):
     """Jahresübersicht je Person (Grundlage Steuerbescheinigung)."""
 
     template_name = "session/neu/sitzungsgelder_jahr.html"
-    permission_required = "manage_allowances"
 
     def get(self, request, *args, **kwargs):
         current_year = timezone.localdate().year
@@ -658,7 +666,7 @@ class AllowanceYearView(SessionViewMixin, TemplateView):
         context["year_min"] = allowance_service.YEAR_MIN
         context["year_max"] = allowance_service.YEAR_MAX
         # Personenseite verlangt das Sitzungs-Sichtrecht – ohne es kein Link (sonst 403)
-        context["can_view_persons"] = self.has_permission("view_meetings")
+        context["can_view_persons"] = self.has_permission("person.sehen")
         context["rows"] = allowance_service.year_summary(self.session_tenant, self.year)
         context["totals"] = allowance_service.year_summary_totals(context["rows"])
         return context

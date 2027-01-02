@@ -17,6 +17,7 @@ gespeichert ersetzt die Frist. Zuletzt, ob das Bürgerportal Zahlen zu Anträgen
 <div class="lg:flex lg:gap-6">
     {% include "session/neu/einstellungen/_unterpunkte.html" %}
     <div class="min-w-0 flex-1 max-w-4xl">
+        {% if "einstellung.verwalten" in permission_checker.permissions %}
         <c-rahmen.abschnitt titel="Rückmeldung an die Einreichenden" titel_id="rueckmeldung-titel" data-testid="rueckmeldung-bearbeitung">
             <c-rahmen.satz eng>Die Antwort sehen sie immer. Namen von Beschäftigten, Fragen an die Ämter und interne Stellungnahmen nie.</c-rahmen.satz>
             <form method="post" class="mt-3 space-y-2">
@@ -76,16 +77,19 @@ gespeichert ersetzt die Frist. Zuletzt, ob das Bürgerportal Zahlen zu Anträgen
             </form>
         </c-rahmen.abschnitt>
 
-        <c-rahmen.abschnitt titel="Zahlen im Bürgerportal" titel_id="portalzahlen-titel" class="mt-8" data-testid="antragszahlen-portal">
+        {% endif %}
+        <c-rahmen.abschnitt titel="Zahlen im Bürgerportal" titel_id="portalzahlen-titel" class="{% if 'einstellung.verwalten' in permission_checker.permissions %}mt-8{% endif %}" data-testid="antragszahlen-portal">
             <c-rahmen.satz eng>Eingänge, offene Vorgänge, Bearbeitungsdauer und Wartegründe, ohne nichtöffentliche Vorgänge, Betreffe und Personen. Nach Ämtern nur, wenn auch Einreichende die beteiligten Ämter sehen.</c-rahmen.satz>
             {% if session_tenant.insight_publish or session_tenant.processing_statistics_publish %}
             <p class="mt-3 text-sm text-foreground">{% if session_tenant.processing_statistics_publish %}Die Zahlen stehen im Bürgerportal.{% else %}Die Zahlen stehen nicht im Bürgerportal.{% endif %}</p>
+            {% if "einstellung.veroeffentlichung_verwalten" in permission_checker.permissions %}
             <form method="post" class="mt-3">
                 {% csrf_token %}
                 {% idempotenzschluessel %}
                 <input type="hidden" name="publish" value="{% if session_tenant.processing_statistics_publish %}0{% else %}1{% endif %}">
                 <c-ui.button type="submit" variant="secondary" size="sm">{% if session_tenant.processing_statistics_publish %}Zurücknehmen{% else %}Veröffentlichen{% endif %}</c-ui.button>
             </form>
+            {% endif %}
             {% else %}
             <c-rahmen.satz>Möglich, sobald Ihre Sitzungen im Bürgerportal erscheinen (Einstellungen › Allgemein).</c-rahmen.satz>
             {% endif %}

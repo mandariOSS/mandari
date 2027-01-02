@@ -116,7 +116,7 @@ class PersonDataExportView(SessionViewMixin, View):
     def get(self, request, tenant_slug, person_id):
         person = get_object_or_404(SessionPerson, pk=person_id, tenant=self.session_tenant)
 
-        include_bank = SessionPermissionChecker(self.session_user).has_permission("manage_allowances")
+        include_bank = SessionPermissionChecker(self.session_user).has_permission("person.bankdaten_sehen")
         # Mit den Rechten der abrufenden Person: Ohne NÖ-Recht nennt die Auskunft keine nichtöffentlichen Titel
         data = privacy_service.subject_access_export(
             self.session_tenant, person, include_bank=include_bank, permissions=self.session_permissions

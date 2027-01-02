@@ -546,11 +546,11 @@ def _notify_staff_without_substitute(attendance: SessionAttendance, outcome: Sub
     """
     Sitzungsdienst informieren, wenn keine Stellvertretung per Mail erreicht wurde.
 
-    Empfänger wie bei den Fristen-Erinnerungen: Sitzungsdienst (``edit_meetings``), bei einer
+    Empfänger wie bei den Fristen-Erinnerungen: wer laden darf (``sitzung.laden``), bei einer
     nichtöffentlichen Sitzung nur, wer sie selbst sehen darf.
     """
     meeting = attendance.meeting
-    recipients = StaffRecipients(meeting.tenant, "edit_meetings").for_meeting(meeting)
+    recipients = StaffRecipients(meeting.tenant, "sitzung.laden").for_meeting(meeting)
     if not recipients or not cache.add(f"session-ladung:vertretung-gesucht:{attendance.pk}", 1, timeout=60 * 60):
         return False
     context = {

@@ -1122,6 +1122,13 @@ class SessionRole(Mandantenbezug, models.Model):
         verbose_name="Systemrolle",
         help_text="Kann nicht gelöscht werden",
     )
+    # Rechte des Katalogs (Issue #775, apps/session/rechte/katalog.py): sortierte Liste der Kennungen; leer (NULL), solange
+    # die Rolle nie über die Matrix gespeichert wurde – dann folgen ihre Rechte ganz den Häkchen oben. Bei einem
+    # Widerspruch gilt das Häkchen (``katalog.abgeglichen``); setzen nur über ``katalog.rechte_setzen``.
+    rechte = models.JSONField(null=True, blank=True, default=None, editable=False, verbose_name="Rechte")
+    # Rolle mit früheren Zuweisungen: deaktiviert statt gelöscht, damit deren Nachweis bleibt (ADR „Rechte mit
+    # Geltungsbereich“). Sie gewährt nichts und steht nirgends zur Auswahl.
+    is_active = models.BooleanField(default=True, db_default=True, editable=False, verbose_name="Aktiv")
     priority = models.PositiveIntegerField(default=50, verbose_name="Priorität")
     color = models.CharField(max_length=7, default="#6b7280", verbose_name="Farbe")
 
@@ -1138,15 +1145,11 @@ class SessionRole(Mandantenbezug, models.Model):
     def __str__(self):
         return f"{self.name} ({self.tenant.name})"
 
-    #: Kontrollrechte (Issue #221): Protokoll einsehen und exportieren. Sie sind bewusst NICHT in der
-    #: Administrator-Vollmacht enthalten, sondern werden je Rolle vergeben (Revision, Datenschutz).
-    AUDIT_PERMISSIONS = frozenset({"view_audit_log", "export_audit_log"})
-
     def has_permission(self, permission: str) -> bool:
-        """Check if role has a specific permission."""
-        if self.is_admin and permission not in self.AUDIT_PERMISSIONS:
-            return True
-        return getattr(self, f"can_{permission}", False)
+        """Gewährt die Rolle das Recht (Kennung des Katalogs oder bisheriger Rechtename)?"""
+        from .rechte import katalog
+
+        return katalog.LEITRECHTE.get(permission, permission) in katalog.rechte_der_rolle(self)
 
     @classmethod
     def create_default_roles(cls, tenant: SessionTenant) -> dict:
@@ -1431,7 +1434,9 @@ class SessionUser(models.Model):
 
     def is_admin(self) -> bool:
         """Check if user is an administrator."""
-        return self.roles.filter(is_admin=True).exists()
+        from .rechte.rollen import ist_administration
+
+        return ist_administration(self, frisch=True)
 
 
 class SessionInvitation(Mandantenbezug, HashedTokenMixin, models.Model):

@@ -85,7 +85,7 @@ MandateAccountsView (``konten`` ist services/mandatskonten.Uebersicht).
                         <p class="text-sm font-medium text-foreground">{{ zeile.person.display_name }}</p>
                         <p class="liste-angaben">{{ zeile.hindernis }}</p>
                     </div>
-                    {% if "manage_organizations" in permission_checker.permissions %}
+                    {% if "person.bearbeiten" in permission_checker.permissions %}
                     <c-ui.textlink href="{% url 'session:person_edit' tenant_slug=tenant_slug person_id=zeile.person.pk %}" class="text-sm">Person bearbeiten<span class="sr-only">: {{ zeile.person.display_name }}</span></c-ui.textlink>
                     {% endif %}
                 </li>

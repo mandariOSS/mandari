@@ -31,7 +31,7 @@
     "apps/session/services/calendar_service.py": 1,
     "apps/session/services/cockpit_service.py": 3,
     "apps/session/services/file_service.py": 5,
-    "apps/session/services/four_eyes_service.py": 4,
+    "apps/session/services/four_eyes_service.py": 2,
     "apps/session/services/leitstelle_service.py": 12,
     "apps/session/services/meeting_format_service.py": 2,
     "apps/session/services/meeting_package_plan.py": 8,

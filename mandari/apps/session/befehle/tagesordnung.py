@@ -48,7 +48,7 @@ LOESCHEN: Final = "session.agendaitem.delete"
 VERSCHIEBEN: Final = "session.agendaitem.move"
 ORDNEN: Final = "session.agendaitem.reorder"
 ANWESENHEIT: Final = "session.attendance.update"
-RECHT: Final = "edit_meetings"
+RECHT: Final = "tagesordnung.bearbeiten"
 
 SITZUNG_UNBEKANNT: Final = "Die Sitzung ist nicht bekannt."
 TOP_UNBEKANNT: Final = "Der Tagesordnungspunkt ist nicht bekannt."
@@ -160,7 +160,10 @@ def vorlage_uebernehmen(kontext: Kontext) -> HandlerResult:
         raise CommandError.rule(VORLAGE_WAEHLEN, "template")
     sitzung.tenant = kontext.tenant
     try:
-        ergebnis = agenda_template_service.apply(sitzung, vorlage)
+        # Das Format gehört zur Sitzung, nicht zur Tagesordnung
+        ergebnis = agenda_template_service.apply(
+            sitzung, vorlage, format_aendern="sitzung.bearbeiten" in kontext.rechte
+        )
     except protocol_lock.ProtocolLockedError as exc:
         raise CommandError.of(409, GESPERRT, exc.user_message) from None
     kontext.protokoll(

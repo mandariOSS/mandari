@@ -8,11 +8,17 @@ nach mit; erst wenn alle mitgezeichnet haben, darf die Vorlage freigegeben
 werden. Eine Zurückweisung wirft die Vorlage zurück in den Entwurf.
 """
 
+from typing import Final
+
 from django.db.models import Q
 
 from ..models import SessionCosignature, SessionCosignatureRule, SessionPaper, SessionUser
+from ..rechte.pruefung import Zugriff
 from ..rechte.rollen import ist_administration
 from ..visibility import paper_q
+
+#: Recht zum Mitzeichnen; die Zuständigkeit für die Station kommt dazu
+RECHT: Final = "vorlage.mitzeichnen"
 
 
 def build_chain(paper: SessionPaper) -> int:
@@ -74,8 +80,8 @@ def is_actionable(cosignature: SessionCosignature) -> bool:
 
 
 def _is_admin(session_user: SessionUser) -> bool:
-    """Admin-Rolle (nutzt vorgeladene Rollen)."""
-    return any(role.is_admin for role in session_user.roles.all())
+    """Aktive Admin-Rolle (nutzt vorgeladene Rollen)."""
+    return any(role.is_admin and role.is_active for role in session_user.roles.all())
 
 
 def _decides_own(session_user: SessionUser, department_id) -> bool:
@@ -97,21 +103,29 @@ def acting_for(session_user: SessionUser, cosignature: SessionCosignature) -> Se
     from .delegation_service import SCOPE_WORKLIST, principals
 
     for principal in principals(session_user, SCOPE_WORKLIST):
-        if _decides_own(principal, cosignature.department_id) and _principal_sees(principal, cosignature.paper):
+        if _decides_own(principal, cosignature.department_id) and _principal_darf(principal, cosignature.paper):
             return principal
     return None
 
 
-def _principal_sees(principal: SessionUser, paper: SessionPaper) -> bool:
+def _principal_darf(principal: SessionUser, paper: SessionPaper) -> bool:
     """
-    Darf die vertretene Person die Vorlage selbst sehen?
+    Dürfte die vertretene Person hier selbst mitzeichnen?
 
-    Eine Vertretung entscheidet nie mehr als die vertretene Person: Eine Station, die diese mangels Sichtrecht
-    nicht selbst entscheiden könnte, entscheidet auch niemand in ihrem Namen (wie bei der Freigabe).
+    Eine Vertretung entscheidet nie mehr als die vertretene Person: Eine Station, die diese ohne „Vorlagen
+    mitzeichnen“ oder mangels Sichtrecht nicht selbst entscheiden könnte, entscheidet auch niemand in ihrem Namen
+    (wie bei der Freigabe).
     """
     from .four_eyes_service import PROCESS_PAPER, visible_to
 
-    return visible_to(PROCESS_PAPER, paper, principal)
+    return RECHT in _eigener_zugriff(principal) and visible_to(PROCESS_PAPER, paper, principal)
+
+
+def _eigener_zugriff(principal: SessionUser) -> Zugriff:
+    """Zugriff nur aus den eigenen Rollen der vertretenen Person (keine Kettenvertretung)."""
+    from ..permissions import role_permissions
+
+    return Zugriff(role_permissions(principal), session_user=principal)
 
 
 def can_decide(session_user: SessionUser, cosignature: SessionCosignature) -> bool:
@@ -149,17 +163,14 @@ def my_pending_cosignatures(session_user: SessionUser, permissions=None):
 
         represented = principals(session_user, SCOPE_WORKLIST)
         if not any(_is_admin(principal) for principal in represented):
-            from ..permissions import role_permissions
-            from ..rechte.pruefung import Zugriff
-
             departments = Q(department__in=session_user.departments.all())
             for principal in represented:
-                # Ämter der vertretenen Person nur mit deren eigener Sicht auf die Vorlage – sonst stünde die
-                # Station im Arbeitsvorrat, obwohl sie sich in Vertretung nicht entscheiden lässt
-                rechte = role_permissions(principal)
-                if "view_papers" not in rechte:
+                # Ämter der vertretenen Person nur, wenn sie selbst mitzeichnen darf und die Vorlage sieht – sonst
+                # stünde die Station im Arbeitsvorrat, obwohl sie sich in Vertretung nicht entscheiden lässt
+                zugriff = _eigener_zugriff(principal)
+                if not {RECHT, "view_papers"} <= zugriff:
                     continue
-                sicht = paper_q(Zugriff(rechte, session_user=principal), "paper__")
+                sicht = paper_q(zugriff, "paper__")
                 departments |= Q(department__in=principal.departments.all()) & sicht
             qs = qs.filter(departments)
     return qs.select_related("paper__main_organization", "department").order_by("paper__created_at", "order")

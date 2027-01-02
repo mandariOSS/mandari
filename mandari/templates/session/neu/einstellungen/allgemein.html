@@ -3,7 +3,7 @@
 Einstellungen › Allgemein › Übersicht (Issue #944, Teil 2b). Statt elf Kacheln stehen die Einstellungsseiten unter den
 Reitern (session/neu/einstellungen/_reiter.html, apps/session/einstellungen.py); die Übersicht selbst zeigt in
 Abschnitten links Bürgerportal und OParl-Schnittstelle sowie die Fristen-Erinnerungen, rechts Mandant und Kontakt,
-Anmeldesicherheit und den Weg zur API-Dokumentation. Mit „Benutzer verwalten“ allein (ohne „Einstellungen verwalten“)
+Anmeldesicherheit und den Weg zur API-Dokumentation. Jeder Abschnitt nur mit seinem Recht; mit Rechten zu Konten und Rollen allein
 nur Mandant, Kontakt und API wie bisher. Kontext: SettingsView.
 {% endcomment %}
 
@@ -11,7 +11,7 @@ nur Mandant, Kontakt und API wie bisher. Kontext: SettingsView.
 
 {% block session_header %}
 <c-rahmen.kopfband titel="Einstellungen" dicht
-    text="{% if 'manage_settings' in permission_checker.permissions %}Anmeldung, Erinnerungen und Veröffentlichung für {{ session_tenant.name }}. Die übrigen Einstellungen stehen unter den Reitern.{% else %}Angaben und Kontakt von {{ session_tenant.name }}.{% endif %}" />
+    text="{% if darf_einstellen %}Anmeldung, Erinnerungen und Veröffentlichung für {{ session_tenant.name }}. Die übrigen Einstellungen stehen unter den Reitern.{% else %}Angaben und Kontakt von {{ session_tenant.name }}.{% endif %}" />
 {% include "session/neu/einstellungen/_reiter.html" %}
 {% endblock %}
 
@@ -19,17 +19,17 @@ nur Mandant, Kontakt und API wie bisher. Kontext: SettingsView.
 <div class="lg:flex lg:gap-6">
     {% include "session/neu/einstellungen/_unterpunkte.html" %}
     <div class="min-w-0 flex-1 space-y-4">
-        {% if "manage_settings" in permission_checker.permissions %}
+        {% if darf_einstellen or darf_oparl or darf_veroeffentlichen %}
         <div class="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem] min-[1600px]:grid-cols-[minmax(0,1fr)_26rem]">
             {# Mandant und Anmeldesicherheit zuerst (am Handy oben), ab xl in der rechten Spalte #}
             <div class="min-w-0 space-y-4 xl:order-last">
                 {% include "session/neu/einstellungen/_allgemein_mandant.html" %}
-                {% include "session/neu/einstellungen/_allgemein_sicherheit.html" %}
+                {% if darf_einstellen %}{% include "session/neu/einstellungen/_allgemein_sicherheit.html" %}{% endif %}
                 {% include "session/neu/einstellungen/_allgemein_api.html" %}
             </div>
             <div class="min-w-0 space-y-4">
-                {% include "session/neu/einstellungen/_allgemein_buergerportal.html" %}
-                {% include "session/neu/einstellungen/_allgemein_erinnerungen.html" %}
+                {% if darf_oparl or darf_veroeffentlichen %}{% include "session/neu/einstellungen/_allgemein_buergerportal.html" %}{% endif %}
+                {% if darf_einstellen %}{% include "session/neu/einstellungen/_allgemein_erinnerungen.html" %}{% endif %}
             </div>
         </div>
         {% else %}

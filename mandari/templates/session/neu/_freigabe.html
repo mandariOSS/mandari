@@ -4,23 +4,24 @@ Freigabelauf einer Vorlage im Kopfband (Issues #33, #222, #944): der nächste Sc
 Freigabe vorlegen“, in Prüfung „Freigeben“ (sofern das Vier-Augen-Prinzip es erlaubt) und daneben „Zurückweisen“ mit
 Anmerkung.
 {% endcomment %}
-{% if paper.status == "draft" and "edit_papers" in permission_checker.permissions %}
+{% if paper.status == "draft" and "vorlage.einreichen" in permission_checker.permissions %}
 <form method="post" action="{% url 'session:paper_workflow' tenant_slug=tenant_slug paper_id=paper.id action='submit' %}" class="mt-4" data-testid="freigabe">
     {% csrf_token %}
     {% idempotenzschluessel %}
     <c-ui.button type="submit" size="sm" icon="send">Zur Freigabe vorlegen</c-ui.button>
 </form>
-{% elif paper.status == "review" and "approve_papers" in permission_checker.permissions %}
+{% elif paper.status == "review" and darf_freigeben or paper.status == "review" and darf_zurueckweisen %}
 <div class="mt-4 max-w-3xl space-y-3" data-testid="freigabe">
-    {% include "session/partials/four_eyes_hint.html" with decision=freigabe %}
+    {% if darf_freigeben %}{% include "session/partials/four_eyes_hint.html" with decision=freigabe %}{% endif %}
     <div class="flex flex-wrap items-center gap-2">
-        {% if freigabe.allowed %}
+        {% if darf_freigeben and freigabe.allowed %}
         <form method="post" action="{% url 'session:paper_workflow' tenant_slug=tenant_slug paper_id=paper.id action='approve' %}">
             {% csrf_token %}
             {% idempotenzschluessel %}
             <c-ui.button type="submit" size="sm" icon="check">Freigeben</c-ui.button>
         </form>
         {% endif %}
+        {% if darf_zurueckweisen %}
         <form method="post" action="{% url 'session:paper_workflow' tenant_slug=tenant_slug paper_id=paper.id action='reject' %}" class="flex items-center gap-2 min-w-0 basis-full sm:basis-auto">
             {% csrf_token %}
             {% idempotenzschluessel %}
@@ -29,6 +30,7 @@ Anmerkung.
                    class="h-9 flex-1 sm:flex-none sm:w-72 min-w-0 rounded-md border border-input bg-band-hell px-3 text-sm text-gray-900 dark:text-white placeholder-gray-500 focus:border-primary-600 focus:ring-1 focus:ring-primary-600 focus:outline-hidden">
             <c-ui.button type="submit" variant="secondary" size="sm" icon="undo-2">Zurückweisen</c-ui.button>
         </form>
+        {% endif %}
     </div>
 </div>
 {% endif %}

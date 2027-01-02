@@ -71,7 +71,7 @@ class MeetingCalendarView(BodyFilterMixin, SessionViewMixin, TemplateView):
                 "next_month": next_month,
                 "today": today,
                 "organizations": sortiert(organizations, "name"),
-                "can_plan": self.has_permission("edit_meetings"),
+                "can_plan": self.has_permission("sitzung.planen"),
                 "weekday_labels": ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"],
             }
         )
@@ -85,7 +85,7 @@ class MeetingPlanView(SessionViewMixin, TemplateView):
     """
 
     template_name = "session/neu/jahresplanung.html"
-    permission_required = "edit_meetings"
+    permission_required = "sitzung.planen"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)

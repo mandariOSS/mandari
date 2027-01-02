@@ -190,7 +190,7 @@ def _wahl(inhalt: Any, feld: str, choices: Any, vorgabe: str = "") -> str:
 # =============================================================================
 
 
-@befehl(REGEL_SETZEN, recht=RECHT)
+@befehl(REGEL_SETZEN, recht="sitzungsgeld.saetze_verwalten")
 def regel_setzen(kontext: Kontext) -> HandlerResult:
     """Regel anlegen oder ändern; nach einer Abrechnung ist nur noch „gültig bis“ änderbar."""
     inhalt = kontext.inhalt
@@ -261,7 +261,7 @@ def _einstellig(wert: Decimal | None) -> Decimal | None:
     return wert.quantize(Decimal("0.1"))
 
 
-@befehl(REGEL_LOESCHEN, recht=RECHT)
+@befehl(REGEL_LOESCHEN, recht="sitzungsgeld.saetze_verwalten")
 def regel_loeschen(kontext: Kontext) -> HandlerResult:
     """Regel löschen, nur solange nicht nach ihr abgerechnet wurde (sonst 409: „gültig bis“ setzen)."""
     regel = kontext.hole(SessionEntschaedigungsregel, kontext.inhalt["rule"], meldung=REGEL_UNBEKANNT, sperren=True)
@@ -387,7 +387,7 @@ def fraktion_aendern(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(sitzung, teilnehmende=sitzung.teilnahmen.count())
 
 
-@befehl(FRAKTION_ANERKENNEN, recht=RECHT)
+@befehl(FRAKTION_ANERKENNEN, recht="sitzungsgeld.pruefen")
 def fraktion_anerkennen(kontext: Kontext) -> HandlerResult:
     """Gemeldete Fraktionssitzung anerkennen; der nächste Abrechnungslauf legt die Posten an."""
     sitzung = _fraktionssitzung(kontext)
@@ -400,7 +400,7 @@ def fraktion_anerkennen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(sitzung, status=sitzung.status)
 
 
-@befehl(FRAKTION_ABLEHNEN, recht=RECHT)
+@befehl(FRAKTION_ABLEHNEN, recht="sitzungsgeld.pruefen")
 def fraktion_ablehnen(kontext: Kontext) -> HandlerResult:
     """
     Fraktionssitzung ablehnen, mit Begründung. Offene Posten einer schon anerkannten Sitzung werden storniert (sie

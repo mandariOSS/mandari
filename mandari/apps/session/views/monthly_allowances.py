@@ -5,7 +5,8 @@ Monatliche Pauschalen nach EntschVO NRW — UI.
 Aufwandsentschädigung (Voll-/Teilpauschale) und Funktionszulagen
 (z. B. Fraktionsvorsitz) als monatliche Posten: Katalog pflegen ->
 Personen zuordnen -> Monatslauf -> Genehmigung -> Export (CSV/SEPA).
-Alle Views erfordern ``manage_allowances`` (Bankdaten!).
+Jede Aktion verlangt ihr Einzelrecht (``sitzungsgeld.…``); die Übersicht öffnet jedes davon, Posten und Zuordnungen mit
+Namen zeigt sie nicht, wer nur die Sätze verwaltet (``entschaedigung.AbrechnungsseiteMixin``).
 
 Der Abrechnungsmonat kommt aus ``year``/``month``. Ungültige Angaben führen nie still zu einem anderen
 Monat: Die Übersicht meldet sie und zeigt den laufenden Monat, schreibende Aktionen laufen gar nicht.
@@ -41,8 +42,10 @@ from ..models import (
     SessionPersonMonthlyRate,
 )
 from ..permissions import SessionViewMixin
+from ..rechte.katalog import SITZUNGSGELD
 from ..services import allowance_service
 from .allowances import person_names, warn_nothing_to_export
+from .entschaedigung import AbrechnungsseiteMixin
 
 logger = logging.getLogger(__name__)
 
@@ -96,11 +99,11 @@ def _month_body(period: date) -> dict[str, int]:
     return {"year": period.year, "month": period.month}
 
 
-class MonthlyAllowanceView(SessionViewMixin, TemplateView):
+class MonthlyAllowanceView(AbrechnungsseiteMixin, TemplateView):
     """Übersicht: Pauschalen-Katalog, Zuordnungen und Monatsabrechnung."""
 
     template_name = "session/neu/monatspauschalen.html"
-    permission_required = "manage_allowances"
+    permission_required = list(SITZUNGSGELD)
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -108,15 +111,15 @@ class MonthlyAllowanceView(SessionViewMixin, TemplateView):
         if period is None:
             messages.error(self.request, f"{_INVALID_PERIOD} Angezeigt wird der laufende Monat.")
             period = timezone.localdate().replace(day=1)
-        allowances = sortiert(_period_allowances(self, period), "person__family_name", "rate__name")
-
-        assignments = sortiert(
-            SessionPersonMonthlyRate.objects.filter(person__tenant=self.session_tenant).select_related(
-                "person", "rate"
-            ),
-            "person__family_name",
-            "rate__name",
+        # Namen und Beträge nur mit einem Recht an den Positionen, nicht schon mit dem für die Sätze
+        posten = _period_allowances(self, period) if context["darf_posten"] else []
+        zuordnungen = (
+            SessionPersonMonthlyRate.objects.filter(person__tenant=self.session_tenant).select_related("person", "rate")
+            if context["darf_posten"]
+            else []
         )
+        allowances = sortiert(posten, "person__family_name", "rate__name")
+        assignments = sortiert(zuordnungen, "person__family_name", "rate__name")
         context.update(
             {
                 "rates": SessionMonthlyRate.objects.filter(tenant=self.session_tenant),
@@ -157,7 +160,7 @@ class MonthlyRateSaveView(SessionViewMixin, View):
     Anpassung ändert den Betrag der vorhandenen; bereits erzeugte Posten behalten ihren Betrag.
     """
 
-    permission_required = "manage_allowances"
+    permission_required = "sitzungsgeld.saetze_verwalten"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug):
@@ -188,7 +191,7 @@ class MonthlyRateSaveView(SessionViewMixin, View):
 class MonthlyRateDeleteView(SessionViewMixin, View):
     """Pauschale löschen (blockiert, wenn bereits abgerechnet wurde – dann deaktivieren)."""
 
-    permission_required = "manage_allowances"
+    permission_required = "sitzungsgeld.saetze_verwalten"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug):
@@ -283,7 +286,7 @@ class MonthlyGenerateView(SessionViewMixin, View):
 class MonthlyApproveView(SessionViewMixin, View):
     """Alle ausstehenden Posten des Monats genehmigen (Vier-Augen-Prinzip)."""
 
-    permission_required = "manage_allowances"
+    permission_required = "sitzungsgeld.anordnen"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug):
@@ -345,7 +348,7 @@ class MonthlyCancelView(SessionViewMixin, View):
 class MonthlyCsvExportView(SessionViewMixin, View):
     """CSV-Export der Monats-Pauschalen (auditiert, enthält Bankdaten)."""
 
-    permission_required = "manage_allowances"
+    permission_required = "sitzungsgeld.exportieren"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug):
@@ -376,7 +379,7 @@ class MonthlySepaExportView(SessionViewMixin, View):
     „Monatspauschale“ (``allowance_service.export_sepa``, Issue #428).
     """
 
-    permission_required = "manage_allowances"
+    permission_required = "sitzungsgeld.exportieren"
     http_method_names = ["post"]
 
     def post(self, request, tenant_slug):

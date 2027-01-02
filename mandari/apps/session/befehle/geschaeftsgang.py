@@ -429,7 +429,7 @@ def rueckmeldung_speichern(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(tenant, geaendert=alt != neu)
 
 
-@befehl(ZAHLEN_VEROEFFENTLICHEN, recht="manage_settings")
+@befehl(ZAHLEN_VEROEFFENTLICHEN, recht="einstellung.veroeffentlichung_verwalten")
 def zahlen_veroeffentlichen(kontext: Kontext) -> HandlerResult:
     """Kennzahlen zu Anträgen und Anfragen im Bürgerportal zeigen oder zurücknehmen; gilt sofort."""
     tenant = SessionTenant.objects.select_for_update().get(pk=kontext.tenant.pk)

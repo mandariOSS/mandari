@@ -3,7 +3,7 @@
 Person (Issue #944): Kopfband mit Namen (``display_name`` enthält den Titel schon), Anrede und Stand, daneben
 Bearbeiten, Auskunft (Art. 15 DSGVO, nur mit Einstellungsrecht) und Deaktivieren bzw. Reaktivieren. Darunter die
 Mitgliedschaften (ihre Zahl nur an der Überschrift), die Rechte aus dem Mandat (Issue #761, nur mit „Benutzer
-verwalten“) und die letzten Anwesenheiten als Listen, rechts Kontaktdaten, das
+verwalten“) und die letzten Anwesenheiten als Listen, rechts Kontaktdaten (mit dem Recht darauf), das
 Mandatskonto (nur mit „Benutzer verwalten“) und, nur mit dem Recht zu Sitzungsgeldern, die Bankdaten und das Entschädigungsprofil (Issue #152). Rechte und Kontext wie
 PersonDetailView.
 {% endcomment %}
@@ -75,6 +75,7 @@ PersonDetailView.
     </div>
 
     <aside class="min-w-0 space-y-4" aria-label="Kontaktdaten">
+        {% if can_view_contact %}
         <c-rahmen.abschnitt titel="Kontakt" titel_id="kontakt-titel">
             <c-ui.angaben class="mt-2" data-testid="person-angaben">
                 {% if person.email %}
@@ -91,6 +92,7 @@ PersonDetailView.
                 {% if person.end_date %}<dt>Aktiv bis</dt><dd class="tabular-nums">{{ person.end_date|date:"d.m.Y" }}</dd>{% endif %}
             </c-ui.angaben>
         </c-rahmen.abschnitt>
+        {% endif %}
 
         {% if mandatskonto %}
         {# Mandatskonto (Issue #1899), nur mit „Benutzer verwalten“ #}
@@ -109,8 +111,8 @@ PersonDetailView.
                 <dt>BIC</dt><dd class="font-mono">{{ bank_bic|default:"–" }}</dd>
             </c-ui.angaben>
         </c-rahmen.abschnitt>
-        {% include "session/neu/_person_entschaedigung.html" with profil=entschaedigung_profil %}
         {% endif %}
+        {% if personengruppe_text %}{% include "session/neu/_person_entschaedigung.html" with profil=entschaedigung_profil %}{% endif %}
     </aside>
 </div>
 {% endblock %}

@@ -17,6 +17,7 @@ from django.test import Client
 
 from apps.common.tests.factories import UserFactory
 from apps.session.models import SessionRole, SessionTenant, SessionUser
+from apps.session.rechte import katalog
 
 pytestmark = pytest.mark.django_db
 
@@ -44,7 +45,7 @@ def admin_client(tenant: SessionTenant) -> Client:
 
 
 def _angekreuzt(html: str) -> set[str]:
-    felder = re.findall(r'<input type="checkbox" name="(can_\w+)"([^>]*)', html)
+    felder = re.findall(r'<input type="checkbox" name="rechte"[^>]*?value="([\w.]+)"([^>]*)', html)
     return {name for name, angaben in felder if " checked" in angaben}
 
 
@@ -52,11 +53,11 @@ def test_bearbeitete_rolle_zeigt_ihre_rechte(tenant: SessionTenant, admin_client
     rolle = _rolle(tenant, "Sachbearbeitung", "can_view_papers", "can_edit_papers")
     html = admin_client.get(f"/session/{tenant.slug}/settings/roles/?edit={rolle.pk}").content.decode()
 
-    assert _angekreuzt(html) == {"can_view_papers", "can_edit_papers"}
+    assert _angekreuzt(html) == katalog.rechte_aus_haekchen(["view_papers", "edit_papers"])
     assert "granted.forEach" not in html
 
 
 def test_neue_rolle_ohne_vorbelegung(tenant: SessionTenant, admin_client: Client) -> None:
     html = admin_client.get(f"/session/{tenant.slug}/settings/roles/").content.decode()
-    assert 'data-perm="can_view_papers"' in html
+    assert 'data-perm="vorlage.sehen"' in html
     assert _angekreuzt(html) == set()

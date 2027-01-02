@@ -42,6 +42,9 @@ from apps.session.services import agenda_service, dokumentvorlagen, four_eyes_se
 logger = logging.getLogger(__name__)
 
 # Erlaubte Statusübergänge (Workflow-Guard): Aktion -> (mögliche Ausgangsstatus, Zielstatus)
+#: Recht zum Veröffentlichen und Zurücknehmen (Zurückweisen und Genehmigen: „Niederschriften genehmigen“)
+VEROEFFENTLICHEN = "niederschrift.veroeffentlichen"
+
 TRANSITIONS = {
     "submit": (("draft",), "review"),
     "reject": (("review",), "draft"),
@@ -301,7 +304,11 @@ def _perform_action(
         release = action == "approve" or (action == "publish" and old_status == "review")
         try:
             vertreten = four_eyes_service.authorize(
-                four_eyes_service.PROCESS_PROTOCOL, protocol, user, four_eyes=release
+                four_eyes_service.PROCESS_PROTOCOL,
+                protocol,
+                user,
+                four_eyes=release,
+                recht=VEROEFFENTLICHEN if action in ("publish", "unpublish") else None,
             )
         except four_eyes_service.ApprovalError as exc:
             raise WorkflowError(exc.user_message) from exc

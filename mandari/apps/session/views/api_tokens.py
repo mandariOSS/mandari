@@ -29,7 +29,7 @@ class APITokenListView(SessionViewMixin, TemplateView):
     """Liste aller Tokens; ein frisch erzeugter Token wird genau einmal angezeigt."""
 
     template_name = "session/neu/einstellungen/zugaenge.html"
-    permission_required = "manage_settings"
+    permission_required = "einstellung.schnittstellen_verwalten"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -55,7 +55,7 @@ class APITokenListView(SessionViewMixin, TemplateView):
 
 
 class APITokenCreateView(SessionViewMixin, View):
-    permission_required = "manage_settings"
+    permission_required = "einstellung.schnittstellen_verwalten"
 
     def post(self, request, *args, **kwargs):
         name = (request.POST.get("name") or "").strip()
@@ -86,7 +86,7 @@ class APITokenCreateView(SessionViewMixin, View):
 class APITokenRenewView(SessionViewMixin, View):
     """Neues Token für denselben Zugang; das bisherige gilt sofort nicht mehr (Issue #542)."""
 
-    permission_required = "manage_settings"
+    permission_required = "einstellung.schnittstellen_verwalten"
 
     def post(self, request, *args, **kwargs):
         token = get_object_or_404(SessionAPIToken, id=kwargs["token_id"], tenant=self.session_tenant)
@@ -104,7 +104,7 @@ class APITokenRenewView(SessionViewMixin, View):
 
 
 class APITokenRevokeView(SessionViewMixin, View):
-    permission_required = "manage_settings"
+    permission_required = "einstellung.schnittstellen_verwalten"
 
     def post(self, request, *args, **kwargs):
         token = get_object_or_404(SessionAPIToken, id=kwargs["token_id"], tenant=self.session_tenant)

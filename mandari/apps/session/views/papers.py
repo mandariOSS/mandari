@@ -383,7 +383,7 @@ class PaperDetailView(SessionViewMixin, DetailView):
                 s.organization_id == station.organization_id and s.order > station.order for s in stationen
             )
         context["consultation_can_edit"] = self.has_permission("edit_papers")
-        context["consultation_can_schedule"] = self.has_permission("edit_meetings")
+        context["consultation_can_schedule"] = self.has_permission("vorlage.terminieren")
         # Terminieren erst nach der Freigabe (Issue #721); Stationen planen geht schon im Entwurf
         context["consultation_schedule_blocker"] = agenda_service.scheduling_error(paper)
         # Auch ein Ergebnis von Hand (Station ohne TOP) erst nach der Freigabe: Das Formular sperrt die Auswahl
@@ -429,7 +429,9 @@ class PaperDetailView(SessionViewMixin, DetailView):
         context["relation_choices"] = SessionPaper.RELATION_CHOICES
         context["can_create_papers"] = self.has_permission("create_papers")
         # Vier-Augen-Prinzip und Vertretung (Issue #222): Hinweis statt wirkungslosem Knopf
-        if paper.status == "review" and self.has_permission("approve_papers"):
+        context["darf_freigeben"] = self.has_permission("vorlage.freigeben")
+        context["darf_zurueckweisen"] = self.has_permission("vorlage.zurueckweisen")
+        if paper.status == "review" and context["darf_freigeben"]:
             context["freigabe"] = four_eyes_service.evaluate(four_eyes_service.PROCESS_PAPER, paper, self.session_user)
 
         # Fassungen (Issue #226): neueste und beschlossene Fassung für die Seitenleiste
@@ -633,9 +635,9 @@ class PaperWorkflowView(SessionViewMixin, View):
     http_method_names = ["post"]
 
     ACTION_PERMS = {
-        "submit": "edit_papers",
-        "approve": "approve_papers",
-        "reject": "approve_papers",
+        "submit": "vorlage.einreichen",
+        "approve": "vorlage.freigeben",
+        "reject": "vorlage.zurueckweisen",
     }
 
     def check_view_permissions(self):

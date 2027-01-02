@@ -12,7 +12,7 @@ einer eigenen Spalte, inaktive mit Punkt und Text. Kontext: PersonListView.
 <c-rahmen.kopfband titel="Personen" text="{{ paginator.count }} {% if request.GET.active != '0' %}aktive {% endif %}Person{{ paginator.count|pluralize:'en' }}{% if request.GET.q %} für die Suche{% endif %}, nach Nachnamen sortiert." dicht>
     <c-slot name="aktionen">
         {% if "manage_users" in permission_checker.permissions %}<c-ui.button href="{% url 'session:settings_mandate_accounts' tenant_slug=tenant_slug %}" variant="secondary" size="sm" icon="key-round">Mandatskonten</c-ui.button>{% endif %}
-        {% if "manage_organizations" in permission_checker.permissions %}<c-ui.button href="{% url 'session:person_create' tenant_slug=tenant_slug %}" size="sm" icon="user-plus">Neue Person</c-ui.button>{% endif %}
+        {% if "person.bearbeiten" in permission_checker.permissions %}<c-ui.button href="{% url 'session:person_create' tenant_slug=tenant_slug %}" size="sm" icon="user-plus">Neue Person</c-ui.button>{% endif %}
     </c-slot>
 </c-rahmen.kopfband>
 {% endblock %}
@@ -22,7 +22,7 @@ einer eigenen Spalte, inaktive mit Punkt und Text. Kontext: PersonListView.
     <label for="filter-suche" class="sr-only">Person suchen</label>
     <span class="relative block basis-full sm:basis-64 sm:flex-1 min-w-0 max-w-md">
         <i data-lucide="search" class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 pointer-events-none" aria-hidden="true"></i>
-        <input id="filter-suche" type="search" name="q" value="{{ request.GET.q }}" placeholder="Name oder E-Mail"
+        <input id="filter-suche" type="search" name="q" value="{{ request.GET.q }}" placeholder="{% if can_view_contact %}Name oder E-Mail{% else %}Name{% endif %}"
                class="w-full h-9 pl-9 pr-3 rounded-md border border-input bg-band-hell text-sm text-gray-900 dark:text-white placeholder-gray-500 focus:border-primary-600 focus:ring-1 focus:ring-primary-600 focus:outline-hidden">
     </span>
     <c-form.checkbox name="active" id="show_inactive" value="0" label="Inaktive anzeigen" checked="{% if request.GET.active == '0' %}1{% endif %}" class="h-9" />
@@ -38,7 +38,7 @@ einer eigenen Spalte, inaktive mit Punkt und Text. Kontext: PersonListView.
     <li class="relative grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_7rem] items-baseline gap-x-4 gap-y-0.5 py-2.5 hover:bg-muted/50">
         <a href="{% url 'session:person_detail' tenant_slug=tenant_slug person_id=person.id %}"
            class="min-w-0 font-medium text-gray-900 dark:text-white hover:underline underline-offset-4 wrap-break-word after:absolute after:inset-0">{{ person.display_name }}</a>
-        {% if person.email %}<span class="min-w-0 md:col-start-2 text-[0.8125rem] md:text-sm text-gray-600 dark:text-gray-400 wrap-break-word">{{ person.email }}</span>{% endif %}
+        {% if can_view_contact and person.email %}<span class="min-w-0 md:col-start-2 text-[0.8125rem] md:text-sm text-gray-600 dark:text-gray-400 wrap-break-word">{{ person.email }}</span>{% endif %}
         {% if not person.is_active %}<span class="md:col-start-3 text-sm text-gray-700 dark:text-gray-300">{% include "session/neu/_status.html" with wert="" text="Inaktiv" %}</span>{% endif %}
     </li>
     {% endfor %}

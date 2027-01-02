@@ -189,14 +189,14 @@ def verschieben(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(station, order=station.order, moved=True)
 
 
-@befehl(TERMINIEREN, recht=TAGESORDNUNG)
+@befehl(TERMINIEREN, recht="vorlage.terminieren")
 def terminieren(kontext: Kontext) -> HandlerResult:
     """Station terminieren: TOP auf der Zielsitzung anlegen; ohne Zielsitzung die aus ``meeting``."""
     station = _station(kontext, kontext.inhalt["consultation"])
     return _terminieren(kontext, station, kontext.inhalt.get("meeting"))
 
 
-@befehl(WEITERLEITEN, recht=TAGESORDNUNG)
+@befehl(WEITERLEITEN, recht="vorlage.terminieren")
 def weiterleiten(kontext: Kontext) -> HandlerResult:
     """Nach dem Ergebnis dieser Station die nächste terminieren; sie braucht eine Zielsitzung."""
     station = _station(kontext, kontext.inhalt["consultation"])
