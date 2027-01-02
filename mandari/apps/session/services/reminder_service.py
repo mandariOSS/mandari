@@ -161,7 +161,7 @@ def _remind_papers(tenant, config, today, *, dry_run) -> dict:
 
     for paper in papers:
         # Nichtöffentliche Vorlagen nur an Personen, die sie selbst sehen dürfen
-        recipients = staff.emails(lambda perms, p=paper: paper_visible(perms, p))
+        recipients = staff.emails(lambda perms, p=paper: paper_visible(perms, p), objekt=paper)
         overdue = paper.deadline < today
         subject = (
             f"[{tenant.name}] Vorlagenfrist {'verstrichen' if overdue else 'läuft ab'}: {paper.reference or paper.name}"
@@ -280,7 +280,7 @@ def _remind_resolutions(tenant, config, today, *, dry_run) -> dict:
 
     for item in items:
         # Beschlüsse aus nichtöffentlichen TOPs/Sitzungen nur an Personen mit NÖ-Sichtrecht
-        recipients = staff.emails(lambda perms, i=item: agenda_item_visible(perms, i))
+        recipients = staff.emails(lambda perms, i=item: agenda_item_visible(perms, i), objekt=item.meeting)
         overdue = item.implementation_deadline < today
         label = item.resolution_number or f"TOP {item.number}"
         subject = f"[{tenant.name}] Beschlusskontrolle: {label} {'überfällig' if overdue else 'zur Wiedervorlage'}"
@@ -317,7 +317,10 @@ def _remind_applications(tenant, config, today, *, dry_run) -> dict:
         .select_related("tenant", "lead_department")
         .order_by("response_due", "submitted_at")
     ):
-        an = geschaeftsgang_service.empfaenger(tenant.pk, [antrag.lead_department_id]) or bearbeitung.emails()
+        # Ohne Person im Amt die Antragsbearbeitung, auch sie nur, soweit sie diesen Antrag sehen darf
+        an = geschaeftsgang_service.empfaenger(antrag, [antrag.lead_department_id]) or bearbeitung.emails(
+            lambda zugriff, a=antrag: zugriff.gilt_fuer(geschaeftsgang_service.SEHEN_RECHT, a), objekt=antrag
+        )
         for schluessel, betreff, satz in _antrag_faellig(antrag, today, horizon):
             text = f"{satz}\n\nZum Vorgang: {geschaeftsgang_service.adresse(antrag)}\n"
             betreff = f"[{tenant.name}] {betreff}: {antrag.reference}"
@@ -340,7 +343,7 @@ def _remind_applications(tenant, config, today, *, dry_run) -> dict:
             f"Zum Vorgang: {geschaeftsgang_service.adresse(antrag)}\n"
         )
         betreff = f"[{tenant.name}] Stellungnahme {'überfällig' if vorbei else 'bald fällig'}: {antrag.reference}"
-        an = geschaeftsgang_service.empfaenger(tenant.pk, [station.department_id])
+        an = geschaeftsgang_service.empfaenger(antrag, [station.department_id])
         schluessel = f"{station.pk}:{station.due_on}{':danach' if vorbei else ''}"
         if _send(tenant, "application_station", schluessel, an, betreff, text, dry_run=dry_run):
             sent["application_station"] += 1

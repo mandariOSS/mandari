@@ -156,7 +156,7 @@ class OrganizationDetailView(SessionViewMixin, DetailView):
             .visible_to(permissions)
             .distinct()
             .order_by("-start")[:5]
-            if "view_meetings" in permissions
+            if "view_meetings" in permissions.irgendwo_menge
             else []
         )
 
@@ -165,7 +165,7 @@ class OrganizationDetailView(SessionViewMixin, DetailView):
             SessionPaper.objects.filter(Q(main_organization=org) | Q(originator_organization=org))
             .visible_to(permissions)
             .order_by("-date")[:5]
-            if "view_papers" in permissions
+            if "view_papers" in permissions.irgendwo_menge
             else []
         )
 

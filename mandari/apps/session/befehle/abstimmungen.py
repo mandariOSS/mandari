@@ -73,7 +73,7 @@ SCHON_VERTAGT: Final = "schon_vertagt"
 # =============================================================================
 
 
-@befehl(ABSTIMMEN, recht=NIEDERSCHRIFT)
+@befehl(ABSTIMMEN, recht=NIEDERSCHRIFT, im_bereich=True)
 def abstimmen(kontext: Kontext) -> HandlerResult:
     """
     Abstimmung zu einem TOP erfassen; alles oder nichts.
@@ -247,7 +247,7 @@ def _umlauf(kontext: Kontext) -> SessionCircularResolution:
     return umlauf
 
 
-@befehl(UMLAUF_STARTEN, recht="umlauf.anlegen")
+@befehl(UMLAUF_STARTEN, recht="umlauf.anlegen", im_bereich=True)
 def umlauf_starten(kontext: Kontext) -> HandlerResult:
     """Umlaufbeschluss anlegen und mit Umlauf-Nummer starten."""
     inhalt = kontext.inhalt
@@ -294,7 +294,7 @@ def umlauf_starten(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(umlauf, umlauf_nummer=umlauf.reference)
 
 
-@befehl(RUECKLAUF, recht="umlauf.stimmen_erfassen")
+@befehl(RUECKLAUF, recht="umlauf.stimmen_erfassen", im_bereich=True)
 def ruecklauf_erfassen(kontext: Kontext) -> HandlerResult:
     """Rücklauf eines stimmberechtigten Mitglieds erfassen oder korrigieren; nur bei einem offenen Umlauf."""
     inhalt = kontext.inhalt
@@ -334,7 +334,7 @@ def ruecklauf_erfassen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(ruecklauf, umlauf=str(umlauf.pk), person=str(besetzung.person_id))
 
 
-@befehl(UMLAUF_ABSCHLIESSEN, recht="umlauf.feststellen")
+@befehl(UMLAUF_ABSCHLIESSEN, recht="umlauf.feststellen", im_bereich=True)
 def umlauf_abschliessen(kontext: Kontext) -> HandlerResult:
     """Ergebnis eines offenen Umlaufs feststellen oder den Umlauf abbrechen."""
     umlauf = _umlauf(kontext)

@@ -9,6 +9,7 @@ NÖ-Inhalte (z. B. NÖ-Protokollteile) sind bewusst nicht durchsuchbar.
 """
 
 import contextlib
+from typing import Any
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Q
@@ -30,6 +31,7 @@ from ..models import (
 )
 from ..permissions import SessionViewMixin
 from ..services import joint_meeting_service, resolution_service
+from .resolutions import mit_recht
 from .terms import meeting_term_filter, term_date_filter
 
 RESULT_LIMIT = 25
@@ -79,10 +81,10 @@ class SessionSearchView(SessionViewMixin, TemplateView):
             qs = qs.filter(meeting_term_filter(filters["term"]))
         return qs
 
-    def _ziel_des_punkts(self, item: SessionAgendaItem) -> str:
+    def _ziel_des_punkts(self, item: SessionAgendaItem, sitzungen: set[Any]) -> str:
         """Seite, die diese Person zu einem Tagesordnungspunkt öffnen darf; leer, wenn es keine gibt."""
         slug = self.session_tenant.slug
-        if self.has_permission("sitzung.sehen"):
+        if item.pk in sitzungen:
             return reverse("session:meeting_detail", kwargs={"tenant_slug": slug, "meeting_id": item.meeting_id})
         if item.vote_result in resolution_service.DECIDED_RESULTS:
             return reverse("session:resolution_extract_pdf", kwargs={"tenant_slug": slug, "item_id": item.pk})
@@ -92,6 +94,10 @@ class SessionSearchView(SessionViewMixin, TemplateView):
         context = super().get_context_data(**kwargs)
         query = text_param(self.request.GET.get("q"))
         filters = self._filters()
+        # Bereiche, in denen die Person etwas sehen darf, auch nur mit Geltungsbereich (Issue #773): Die Filter
+        # (``visible_to``, ``recht_q``, ``antrag_q``) lassen nur Treffer daraus zu
+        zugriff = self.session_permissions
+        irgendwo = zugriff.irgendwo_menge
 
         results = {}
         total = 0
@@ -100,7 +106,7 @@ class SessionSearchView(SessionViewMixin, TemplateView):
             wants = lambda kind: not filters["kind"] or filters["kind"] == kind  # noqa: E731
 
             # Vorlagen
-            if wants("papers") and self.has_permission("view_papers"):
+            if wants("papers") and "view_papers" in irgendwo:
                 papers = SessionPaper.objects.filter(tenant=self.session_tenant)
                 papers = papers.visible_to(self.session_permissions)
                 if filters["organization"]:
@@ -126,7 +132,7 @@ class SessionSearchView(SessionViewMixin, TemplateView):
                 )
 
             # Sitzungen
-            if wants("meetings") and self.has_permission("view_meetings"):
+            if wants("meetings") and "view_meetings" in irgendwo:
                 # Name, Ort und Raum sind verschlüsselt (#1695): im Speicher gesucht
                 meetings = meetings_scope.filter(
                     pk__in=treffer_im_speicher(meetings_scope, query, "name", "location", "room")
@@ -139,29 +145,34 @@ class SessionSearchView(SessionViewMixin, TemplateView):
                 joint_meeting_service.prefetch_joint(results["meetings"])
 
             # TOPs / Beschlüsse
-            if wants("resolutions") and self.has_permission("beschluss.sehen"):
+            if wants("resolutions") and "beschluss.sehen" in irgendwo:
                 textfelder = ["name", "resolution_text"]
+                items = SessionAgendaItem.objects.filter(meeting__in=meetings_scope)
+                items = items.visible_to(zugriff).filter(zugriff.recht_q("beschluss.sehen", "meeting__"))
                 # Protokolltext nur mit dem Recht für Niederschriften: Sonst zeigten Treffer und Nichttreffer,
                 # was in einer Niederschrift steht, die die Person nicht öffnen darf
-                if self.has_permission("view_protocols"):
+                treffer = Q(resolution_number__icontains=query)
+                if zugriff.mandantenweit("niederschrift.sehen"):
                     textfelder.append("protocol_note")
-                items = SessionAgendaItem.objects.filter(meeting__in=meetings_scope)
-                items = items.visible_to(self.session_permissions)
+                elif "niederschrift.sehen" in irgendwo:
+                    mit_niederschrift = items.filter(zugriff.recht_q("niederschrift.sehen", "meeting__"))
+                    treffer |= Q(pk__in=treffer_im_speicher(mit_niederschrift, query, "protocol_note"))
                 # Betreff, Beschluss- und Protokolltext sind verschlüsselt (#1695): im Speicher gesucht
-                items = items.filter(
-                    Q(resolution_number__icontains=query) | Q(pk__in=treffer_im_speicher(items, query, *textfelder))
-                )
+                items = items.filter(treffer | Q(pk__in=treffer_im_speicher(items, query, *textfelder)))
                 results["resolutions"] = list(
                     items.select_related("meeting__organization").order_by("-meeting__start")[:RESULT_LIMIT]
                 )
                 # Ohne „Sitzungen sehen“ führt der Treffer auf den Beschlussauszug, ohne Beschluss nirgendwohin
+                sitzungen = mit_recht(self, results["resolutions"], "sitzung.sehen")
                 for item in results["resolutions"]:
-                    item.ziel = self._ziel_des_punkts(item)
+                    item.ziel = self._ziel_des_punkts(item, sitzungen)
 
             # Protokolle (nur unverschlüsselter Ö-Teil)
-            if wants("protocols") and self.has_permission("view_protocols"):
+            if wants("protocols") and "view_protocols" in irgendwo:
                 # Der Inhalt ist verschlüsselt (#1695): im Speicher suchen
-                protocols = SessionProtocol.objects.filter(meeting__in=meetings_scope)
+                protocols = SessionProtocol.objects.filter(
+                    zugriff.recht_q("niederschrift.sehen", "meeting__"), meeting__in=meetings_scope
+                )
                 protocols = protocols.filter(pk__in=treffer_im_speicher(protocols, query, "content"))
                 results["protocols"] = list(
                     protocols.select_related("meeting__organization").order_by("-meeting__start")[:RESULT_LIMIT]
@@ -170,7 +181,7 @@ class SessionSearchView(SessionViewMixin, TemplateView):
             # Anlagen (Dateiname + extrahierter Text): nur Anlagen, die die Person herunterladen dürfte –
             # Sichtrecht des Elternobjekts, NÖ-Anlage oder NÖ-Elternobjekt nur mit NÖ-Recht. Sonst nennte
             # die Trefferliste NÖ-Kontext, und die Volltextsuche verriete den Inhalt Wort für Wort.
-            if wants("files") and self.session_permissions & {"view_meetings", "view_papers", "view_applications"}:
+            if wants("files") and irgendwo & {"view_meetings", "view_papers", "view_applications"}:
                 files = SessionFile.objects.filter(tenant=self.session_tenant).visible_to(self.session_permissions)
                 # Name und erkannter Text sind verschlüsselt (#1695): im Speicher suchen
                 files = files.filter(pk__in=treffer_im_speicher(files, query, "name", "text_content"))
@@ -193,8 +204,8 @@ class SessionSearchView(SessionViewMixin, TemplateView):
                 )
 
             # Anträge
-            if wants("applications") and self.has_permission("view_applications"):
-                applications = SessionApplication.objects.filter(tenant=self.session_tenant)
+            if wants("applications") and "view_applications" in irgendwo:
+                applications = SessionApplication.objects.filter(zugriff.antrag_q(), tenant=self.session_tenant)
                 # Titel und Einreicher sind verschlüsselt (#1695): im Speicher suchen, das Aktenzeichen in der Datenbank
                 applications = applications.filter(
                     Q(pk__in=treffer_im_speicher(applications, query, "title", "submitter_name"))

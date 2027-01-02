@@ -68,13 +68,11 @@ SCHREIBGESCHUETZT: Final = "schreibgeschuetzt"
 _BLOCK: Final = 1024 * 1024
 
 
-@befehl(HOCHLADEN, eines_von=("edit_papers", "edit_meetings", "tagesordnung.bearbeiten"))
+@befehl(HOCHLADEN, eines_von=("edit_papers", "edit_meetings", "tagesordnung.bearbeiten"), im_bereich=True)
 def hochladen(kontext: Kontext) -> HandlerResult:
     """Eine Datei als Anlage an Vorlage, Sitzung oder TOP; legt Fassung 1 an (Issue #226)."""
     inhalt = kontext.inhalt
     art = inhalt["target_type"]
-    if ZIEL_RECHTE[art] not in kontext.rechte:
-        raise CommandError.of(403, "keine-berechtigung", FEHLENDES_RECHT)
     ziel = _ziel(kontext, art, inhalt["target"])
     datei = _datei(kontext)
     _pruefen(datei)
@@ -101,7 +99,7 @@ def hochladen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(session_file, version=session_file.version)
 
 
-@befehl(AENDERN, eines_von=BEARBEITEN)
+@befehl(AENDERN, eines_von=BEARBEITEN, im_bereich=True)
 def aendern(kontext: Kontext) -> HandlerResult:
     """Name und Ö/NÖ einer Anlage; der Name gehört ab der Freigabe zum festgeschriebenen Inhalt, Ö/NÖ nicht."""
     session_file = _anlage(kontext, kontext.inhalt["file"])
@@ -134,7 +132,7 @@ def aendern(kontext: Kontext) -> HandlerResult:
     )
 
 
-@befehl(ERSETZEN, eines_von=BEARBEITEN)
+@befehl(ERSETZEN, eines_von=BEARBEITEN, im_bereich=True)
 def ersetzen(kontext: Kontext) -> HandlerResult:
     """Neue Fassung einer Anlage; die bisherige bleibt im Verlauf abrufbar. Gleicher Inhalt ändert nichts."""
     session_file = _anlage(kontext, kontext.inhalt["file"])
@@ -168,7 +166,7 @@ def ersetzen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(session_file, version=session_file.version, replaced=True)
 
 
-@befehl(LOESCHEN, eines_von=BEARBEITEN)
+@befehl(LOESCHEN, eines_von=BEARBEITEN, im_bereich=True)
 def loeschen(kontext: Kontext) -> HandlerResult:
     """Anlage löschen (Prüfprotokoll über das Signal); wer sie öffentlich kannte, erfährt die Rücknahme."""
     session_file = _anlage(kontext, kontext.inhalt["file"])
@@ -251,7 +249,10 @@ def _stufe(kontext: Kontext, session_file: SessionFile) -> None:
 
 
 def _ziel(kontext: Kontext, art: str, kennung: Any) -> Any:
-    """Vorlage, Sitzung oder TOP des Mandanten nach der Ö/NÖ-Regel (sonst 404)."""
+    """Vorlage, Sitzung oder TOP des Mandanten: Bearbeitungsrecht am Ziel (sonst 403), nach der Ö/NÖ-Regel (sonst 404)."""
+    recht = ZIEL_RECHTE[art]
+    if not kontext.irgendwo(recht):
+        raise CommandError.of(403, "keine-berechtigung", FEHLENDES_RECHT)
     queryset: Any
     if art == "paper":
         queryset = SessionPaper.objects.filter(tenant=kontext.tenant)
@@ -262,6 +263,9 @@ def _ziel(kontext: Kontext, art: str, kennung: Any) -> Any:
     ziel = queryset.visible_to(kontext.rechte).filter(pk=kennung).first()
     if ziel is None:
         raise CommandError.of(404, "nicht-gefunden", ZIEL_UNBEKANNT)
+    kontext.bezug(ziel)
+    if recht not in kontext.rechte:
+        raise CommandError.of(403, "keine-berechtigung", FEHLENDES_RECHT)
     return ziel
 
 

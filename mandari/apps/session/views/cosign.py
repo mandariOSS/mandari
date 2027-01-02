@@ -26,7 +26,7 @@ from ..models import (
     SessionPaper,
     SessionUser,
 )
-from ..permissions import SessionViewMixin
+from ..permissions import AM_OBJEKT, LISTE, SessionViewMixin
 from ..rechte.aemter import aemter_mit_namen, zustaendig_je_konto
 from ..services import cosign_service, delegation_service
 from .bodies import BodyFilterMixin
@@ -38,6 +38,7 @@ class CosignatureActionView(SessionViewMixin, View):
 
     permission_required = "vorlage.mitzeichnen"
     http_method_names = ["post"]
+    im_bereich = AM_OBJEKT
 
     def post(self, request, tenant_slug, cosign_id, action):
         if action not in ("sign", "reject"):
@@ -51,6 +52,7 @@ class CosignatureActionView(SessionViewMixin, View):
             ),
             pk=cosign_id,
         )
+        self.bezug(cosignature)
         paper = cosignature.paper
         name = befehle.MITZEICHNEN if action == "sign" else befehle.ZURUECKWEISEN
         inhalt = {"cosignature": str(cosignature.pk), "comment": request.POST.get("comment", "").strip()}
@@ -87,6 +89,7 @@ class MyCosignaturesView(BodyFilterMixin, SessionViewMixin, TemplateView):
 
     template_name = "session/neu/mitzeichnungen.html"
     permission_required = "vorlage.mitzeichnen"
+    im_bereich = LISTE
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)

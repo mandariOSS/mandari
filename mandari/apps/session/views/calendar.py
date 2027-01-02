@@ -27,8 +27,10 @@ from apps.common.params import int_param
 from ..befehle import ausfuehren
 from ..befehle import sitzungen as befehle
 from ..models import SessionOrganization
-from ..permissions import SessionViewMixin
+from ..permissions import LISTE, SessionViewMixin
+from ..rechte.bereiche import GREMIUM
 from ..services import body_service, calendar_service
+from .bereich import im_bereich
 from .bodies import BodyFilterMixin
 
 
@@ -37,6 +39,7 @@ class MeetingCalendarView(BodyFilterMixin, SessionViewMixin, TemplateView):
 
     template_name = "session/neu/kalender.html"
     permission_required = "view_meetings"
+    im_bereich = LISTE
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -71,7 +74,7 @@ class MeetingCalendarView(BodyFilterMixin, SessionViewMixin, TemplateView):
                 "next_month": next_month,
                 "today": today,
                 "organizations": sortiert(organizations, "name"),
-                "can_plan": self.has_permission("sitzung.planen"),
+                "can_plan": "sitzung.planen" in self.session_permissions.irgendwo_menge,
                 "weekday_labels": ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"],
             }
         )
@@ -86,15 +89,14 @@ class MeetingPlanView(SessionViewMixin, TemplateView):
 
     template_name = "session/neu/jahresplanung.html"
     permission_required = "sitzung.planen"
+    im_bereich = LISTE
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        organizations = sortiert(
-            SessionOrganization.objects.filter(tenant=self.session_tenant, is_active=True).exclude(
-                organization_type="department"
-            ),
-            "name",
+        gremien = SessionOrganization.objects.filter(tenant=self.session_tenant, is_active=True).exclude(
+            organization_type="department"
         )
+        organizations = sortiert(im_bereich(gremien, self.session_permissions, "sitzung.planen", GREMIUM), "name")
         context.update(
             {
                 "organizations": organizations,
@@ -235,6 +237,7 @@ class YearPlanPdfView(SessionViewMixin, View):
     """Sitzungsplan-PDF: Jahresübersicht, optional je Gremium."""
 
     permission_required = "view_meetings"
+    im_bereich = LISTE
     http_method_names = ["get"]
 
     def get(self, request, tenant_slug):

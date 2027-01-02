@@ -48,7 +48,9 @@ from ..models import (
     SessionPerson,
     SessionUser,
 )
-from ..permissions import SessionViewMixin
+from ..permissions import AM_OBJEKT, LISTE, SessionViewMixin
+from ..rechte.bereiche import AMT
+from ..rechte.pruefung import eigener_zugriff
 from ..services import (
     agenda_service,
     body_service,
@@ -61,6 +63,7 @@ from ..services import (
     vorlagenart_service,
 )
 from ..visibility import consultation_hidden, paper_visible
+from .bereich import nur_im_bereich
 from .bodies import BodyFilterMixin
 from .nexturl import safe_next_url
 from .stufe import StufeFormMixin, neu_vertraulich
@@ -221,6 +224,8 @@ def _active_text_blocks(tenant, categories=("resolution", "general")):
 class PaperListView(BodyFilterMixin, SessionViewMixin, ListView):
     """List of papers."""
 
+    im_bereich = LISTE
+
     model = SessionPaper
     template_name = "session/neu/vorlagen.html"
     context_object_name = "papers"
@@ -303,6 +308,8 @@ class PaperListView(BodyFilterMixin, SessionViewMixin, ListView):
 
 class PaperDetailView(SessionViewMixin, DetailView):
     """Paper detail view."""
+
+    im_bereich = AM_OBJEKT
 
     model = SessionPaper
     template_name = "session/neu/vorlage.html"
@@ -452,11 +459,12 @@ class PaperChildCreateView(SessionViewMixin, View):
 
     http_method_names = ["post"]
     permission_required = "create_papers"
+    im_bereich = AM_OBJEKT
 
     def post(self, request, tenant_slug, paper_id):
         qs = SessionPaper.objects.filter(tenant=self.session_tenant)
         qs = qs.visible_to(self.session_permissions)
-        parent = get_object_or_404(qs, pk=paper_id)
+        parent = self.bezug(get_object_or_404(qs, pk=paper_id))
         relation = request.POST.get("relation_type", "")
         ergebnis = ausfuehren(request, vorlagen.UNTERNUMMER, {"paper": str(parent.pk), "relation_type": relation})
         if ergebnis.quittung is None:
@@ -541,6 +549,9 @@ def _auswahl_des_mandanten(form: Any, tenant: Any) -> None:
 class PaperCreateView(StufeFormMixin, PaperBodyFormMixin, PaperNumberingFormMixin, SessionViewMixin, CreateView):
     """Create a new paper."""
 
+    # Das Recht am neuen Objekt prüft der Befehl (Issue #773)
+    im_bereich = LISTE
+
     model = SessionPaper
     template_name = "session/neu/vorlage_formular.html"
     fields = [
@@ -573,6 +584,7 @@ class PaperCreateView(StufeFormMixin, PaperBodyFormMixin, PaperNumberingFormMixi
     def get_form(self, form_class=None):
         form = super().get_form(form_class)
         _auswahl_des_mandanten(form, self.session_tenant)
+        nur_im_bereich(form, "lead_department", self.session_permissions, "vorlage.anlegen", AMT)
         return self._prepare_body(self._prepare_numbering(form))
 
     def form_valid(self, form):
@@ -598,10 +610,11 @@ class PaperReviewListView(BodyFilterMixin, SessionViewMixin, ListView):
     context_object_name = "papers"
     paginate_by = 50
     permission_required = "approve_papers"
+    im_bereich = LISTE
 
     def get_queryset(self):
         qs = super().get_queryset().filter(status="review")
-        qs = qs.visible_to(self.session_permissions)
+        qs = qs.visible_to(self.session_permissions).filter(self.session_permissions.recht_q("vorlage.freigeben"))
         # Körperschaft (Issue #756): Filter und Anzeige erst ab der zweiten aktiven Körperschaft
         if self.body_choice.active:
             qs = self.filter_body(qs).select_related("body")
@@ -610,11 +623,14 @@ class PaperReviewListView(BodyFilterMixin, SessionViewMixin, ListView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         # Vier-Augen-Prinzip und Vertretung (Issue #222) je Vorlage
+        eigene = eigener_zugriff(self.session_user)
         for paper in context["papers"]:
-            paper.freigabe = four_eyes_service.evaluate(four_eyes_service.PROCESS_PAPER, paper, self.session_user)
+            paper.freigabe = four_eyes_service.evaluate(
+                four_eyes_service.PROCESS_PAPER, paper, self.session_user, eigene=eigene
+            )
         context["my_delegations"] = delegation_service.incoming(self.session_user)
         # Freigeben (auch in Vertretung) geht ohne „Vorlagen sehen“; die Vorlage selbst öffnet sich dann nicht
-        context["can_view_papers"] = "view_papers" in self.session_permissions
+        context["can_view_papers"] = "view_papers" in self.session_permissions.irgendwo_menge
         return context
 
 
@@ -633,6 +649,7 @@ class PaperWorkflowView(SessionViewMixin, View):
     """
 
     http_method_names = ["post"]
+    im_bereich = AM_OBJEKT
 
     ACTION_PERMS = {
         "submit": "vorlage.einreichen",
@@ -656,7 +673,7 @@ class PaperWorkflowView(SessionViewMixin, View):
         # Prüfen, Statuswechsel samt Mitzeichnungskette und E-Mails nach dem Festschreiben übernimmt der Befehl
         qs = SessionPaper.objects.filter(tenant=self.session_tenant)
         qs = qs.visible_to(self.session_permissions)
-        paper = get_object_or_404(qs, pk=paper_id)
+        paper = self.bezug(get_object_or_404(qs, pk=paper_id))
         inhalt = {"paper": str(paper.pk)}
         if action == "reject":
             inhalt["comment"] = request.POST.get("comment", "").strip()
@@ -739,6 +756,7 @@ class PaperUpdateView(StufeFormMixin, PaperBodyFormMixin, PaperNumberingFormMixi
     ]
     pk_url_kwarg = "paper_id"
     permission_required = "edit_papers"
+    im_bereich = AM_OBJEKT
 
     #: Inhaltliche Felder – ab der Vorlage zur Freigabe festgeschrieben (paper_version_service.CONTENT_LOCKED_STATUSES)
     CONTENT_FIELDS = (
@@ -769,6 +787,9 @@ class PaperUpdateView(StufeFormMixin, PaperBodyFormMixin, PaperNumberingFormMixi
         # Stand vor dem Binden: Das Formular schreibt beim Prüfen in form.instance
         self.content_locked = paper_version_service.content_locked(form.instance)
         _auswahl_des_mandanten(form, self.session_tenant)
+        # Mit Geltungsbereich (Issue #773) nur die Ämter, unter denen die Vorlage im eigenen Bereich bleibt
+        zugriff, bisher = self.session_permissions, [form.instance.lead_department_id]
+        nur_im_bereich(form, "lead_department", zugriff, "vorlage.bearbeiten", AMT, bestand=bisher)
         return _ohne_dokumentfelder(self._prepare_body(self._prepare_numbering(form)))
 
     def form_valid(self, form):

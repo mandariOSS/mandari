@@ -165,6 +165,7 @@ def convert_to_paper(
             is_public=True,
             date=timezone.localdate(),
             main_organization=main_organization,
+            # Das Amt, das den Antrag bearbeitet, führt auch die Vorlage (Issue #1769)
             lead_department=application.lead_department,
             source_application=application,
             created_by=session_user,

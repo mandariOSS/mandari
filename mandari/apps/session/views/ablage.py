@@ -61,7 +61,7 @@ from ..models import (
     SessionOrganization,
     SessionTenant,
 )
-from ..permissions import SessionViewMixin
+from ..permissions import LISTE, SessionViewMixin
 from .files import _mit_datei
 
 SEHEN = ["view_papers", "view_meetings"]
@@ -121,6 +121,7 @@ class AblageView(_AblageMixin, TemplateView):
 
     template_name = "session/neu/ablage.html"
     permission_required = SEHEN
+    im_bereich = LISTE
     permission_require_all = False
     paginate_by = 30
 
@@ -169,6 +170,7 @@ class AkteView(_AblageMixin, TemplateView):
 
     template_name = "session/neu/ablage_akte.html"
     permission_required = SEHEN
+    im_bereich = LISTE
     permission_require_all = False
 
     def akte(self) -> SessionAkte:

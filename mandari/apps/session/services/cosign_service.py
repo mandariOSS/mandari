@@ -8,18 +8,13 @@ nach mit; erst wenn alle mitgezeichnet haben, darf die Vorlage freigegeben
 werden. Eine Zurückweisung wirft die Vorlage zurück in den Entwurf.
 """
 
-from typing import Final
-
 from django.db.models import Q
 
 from ..models import SessionCosignature, SessionCosignatureRule, SessionPaper, SessionUser
 from ..rechte.aemter import aemter_abfrage, ist_zustaendig
-from ..rechte.pruefung import Zugriff
+from ..rechte.pruefung import MITZEICHNEN, als_zugriff, eigener_zugriff, zugriff_fuer
 from ..rechte.rollen import ist_administration
 from ..visibility import paper_q
-
-#: Recht zum Mitzeichnen; die Zuständigkeit für die Station kommt dazu
-RECHT: Final = "vorlage.mitzeichnen"
 
 
 def build_chain(paper: SessionPaper) -> int:
@@ -104,12 +99,12 @@ def acting_for(session_user: SessionUser, cosignature: SessionCosignature) -> Se
     from .delegation_service import SCOPE_WORKLIST, principals
 
     for principal in principals(session_user, SCOPE_WORKLIST):
-        if _decides_own(principal, cosignature.department_id) and _principal_darf(principal, cosignature.paper):
+        if _decides_own(principal, cosignature.department_id) and _principal_darf(principal, cosignature):
             return principal
     return None
 
 
-def _principal_darf(principal: SessionUser, paper: SessionPaper) -> bool:
+def _principal_darf(principal: SessionUser, cosignature: SessionCosignature) -> bool:
     """
     Dürfte die vertretene Person hier selbst mitzeichnen?
 
@@ -119,14 +114,10 @@ def _principal_darf(principal: SessionUser, paper: SessionPaper) -> bool:
     """
     from .four_eyes_service import PROCESS_PAPER, visible_to
 
-    return RECHT in _eigener_zugriff(principal) and visible_to(PROCESS_PAPER, paper, principal)
-
-
-def _eigener_zugriff(principal: SessionUser) -> Zugriff:
-    """Zugriff nur aus den eigenen Rollen der vertretenen Person (keine Kettenvertretung)."""
-    from ..permissions import role_permissions
-
-    return Zugriff(role_permissions(principal), session_user=principal)
+    # Mit Geltungsbereich (Issue #773) muss das Recht an dieser Station gelten
+    return eigener_zugriff(principal).gilt_fuer(MITZEICHNEN, cosignature) and visible_to(
+        PROCESS_PAPER, cosignature.paper, principal
+    )
 
 
 def can_decide(session_user: SessionUser, cosignature: SessionCosignature) -> bool:
@@ -142,9 +133,7 @@ def visible_cosignatures(session_user: SessionUser, permissions=None):
     Vorlagen nur mit dem NÖ-Sichtrecht, auch nicht über Amts-Zuordnung oder Vertretung.
     """
     if permissions is None:
-        from ..permissions import SessionPermissionChecker
-
-        permissions = SessionPermissionChecker(session_user).permissions
+        permissions = zugriff_fuer(session_user)
     return SessionCosignature.objects.filter(paper_q(permissions, "paper__"), paper__tenant=session_user.tenant)
 
 
@@ -155,7 +144,11 @@ def my_pending_cosignatures(session_user: SessionUser, permissions=None):
     der Personen, die sie im Umfang „Arbeitsvorrat“ vertritt (Issue #222).
     Nichtöffentliche Vorlagen nur mit dem eigenen NÖ-Sichtrecht.
     """
+    if permissions is None:
+        permissions = zugriff_fuer(session_user)
     qs = visible_cosignatures(session_user, permissions).filter(
+        # Mit Geltungsbereich (Issue #773) nur Stationen, an denen das Recht gilt
+        als_zugriff(permissions).mitzeichnen_q(),
         paper__status="review",
         status="pending",
     )
@@ -168,10 +161,10 @@ def my_pending_cosignatures(session_user: SessionUser, permissions=None):
             for principal in represented:
                 # Ämter der vertretenen Person nur, wenn sie selbst mitzeichnen darf und die Vorlage sieht – sonst
                 # stünde die Station im Arbeitsvorrat, obwohl sie sich in Vertretung nicht entscheiden lässt
-                zugriff = _eigener_zugriff(principal)
-                if not {RECHT, "view_papers"} <= zugriff:
+                zugriff = eigener_zugriff(principal)
+                if not (zugriff.irgendwo(MITZEICHNEN) and zugriff.irgendwo("vorlage.sehen")):
                     continue
-                sicht = paper_q(zugriff, "paper__")
+                sicht = paper_q(zugriff, "paper__") & zugriff.mitzeichnen_q()
                 departments |= Q(department__in=aemter_abfrage(principal)) & sicht
             qs = qs.filter(departments)
     return qs.select_related("paper__main_organization", "department").order_by("paper__created_at", "order")

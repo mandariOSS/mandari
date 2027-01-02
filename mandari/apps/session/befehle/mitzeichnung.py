@@ -47,13 +47,13 @@ SELBST_ZUORDNEN: Final = (
 )
 
 
-@befehl(MITZEICHNEN, recht="vorlage.mitzeichnen")
+@befehl(MITZEICHNEN, recht="vorlage.mitzeichnen", im_bereich=True)
 def mitzeichnen(kontext: Kontext) -> HandlerResult:
     """Station mitzeichnen (im eigenen Namen oder in Vertretung)."""
     return _entscheiden(kontext, "signed")
 
 
-@befehl(ZURUECKWEISEN, recht="vorlage.mitzeichnen")
+@befehl(ZURUECKWEISEN, recht="vorlage.mitzeichnen", im_bereich=True)
 def zurueckweisen(kontext: Kontext) -> HandlerResult:
     """Station zurückweisen: Die Vorlage geht zurück in den Entwurf, die Sachbearbeitung erfährt es per E-Mail."""
     return _entscheiden(kontext, "rejected")

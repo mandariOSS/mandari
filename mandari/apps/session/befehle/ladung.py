@@ -313,7 +313,7 @@ NUR_ZUGESCHALTETE: Final = "Störungen lassen sich nur für zugeschaltete Person
 UHRZEIT_UNLESBAR: Final = "Die Uhrzeit ist nicht lesbar – bitte im Format HH:MM angeben. Es wurde nichts geändert."
 
 
-@befehl(LISTE_ERZEUGEN, recht=ANWESENHEIT)
+@befehl(LISTE_ERZEUGEN, recht=ANWESENHEIT, im_bereich=True)
 def liste_erzeugen(kontext: Kontext) -> HandlerResult:
     """Anwesenheitsliste aus der Besetzung zum Sitzungsdatum vorbefüllen; vorhandene Zeilen bleiben."""
     sitzung = _offene_sitzung(kontext)
@@ -324,7 +324,7 @@ def liste_erzeugen(kontext: Kontext) -> HandlerResult:
     )
 
 
-@befehl(ERGAENZEN, recht=ANWESENHEIT)
+@befehl(ERGAENZEN, recht=ANWESENHEIT, im_bereich=True)
 def ergaenzen(kontext: Kontext) -> HandlerResult:
     """Gast oder Verwaltung ergänzen: anwesend, ohne Stimmrecht; in digitalen Sitzungen zugeschaltet."""
     sitzung = _offene_sitzung(kontext)
@@ -350,7 +350,7 @@ def ergaenzen(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(anwesenheit, neu=neu)
 
 
-@befehl(ENTFERNEN, recht=ANWESENHEIT)
+@befehl(ENTFERNEN, recht=ANWESENHEIT, im_bereich=True)
 def entfernen(kontext: Kontext) -> HandlerResult:
     """Anwesenheitszeile entfernen; geprüftes oder überwiesenes Sitzungsgeld verhindert das (409)."""
     anwesenheit = _anwesenheit(kontext)
@@ -361,7 +361,7 @@ def entfernen(kontext: Kontext) -> HandlerResult:
     return quittung
 
 
-@befehl(STOERUNG_VERMERKEN, recht=ANWESENHEIT)
+@befehl(STOERUNG_VERMERKEN, recht=ANWESENHEIT, im_bereich=True)
 def stoerung_vermerken(kontext: Kontext) -> HandlerResult:
     """
     Störung einer zugeschalteten Person vermerken: ohne Beginn „ab jetzt“, sonst mit Beginn und optional Ende. Bis
@@ -385,19 +385,19 @@ def stoerung_vermerken(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(stoerung, beginn=beginn.strftime("%H:%M"), andauernd=ende is None)
 
 
-@befehl(STOERUNG_AENDERN, recht=ANWESENHEIT)
+@befehl(STOERUNG_AENDERN, recht=ANWESENHEIT, im_bereich=True)
 def stoerung_aendern(kontext: Kontext) -> HandlerResult:
     """Beginn, Ende, Ursache oder Vermerk einer Störung korrigieren; ohne Ende dauert sie an."""
     return _stoerung_speichern(kontext, beenden=False)
 
 
-@befehl(STOERUNG_BEENDEN, recht=ANWESENHEIT)
+@befehl(STOERUNG_BEENDEN, recht=ANWESENHEIT, im_bereich=True)
 def stoerung_beenden(kontext: Kontext) -> HandlerResult:
     """Störung beenden, ohne Uhrzeit „jetzt“ (auch nach Mitternacht, die Uhr läuft)."""
     return _stoerung_speichern(kontext, beenden=True)
 
 
-@befehl(STOERUNG_LOESCHEN, recht=ANWESENHEIT)
+@befehl(STOERUNG_LOESCHEN, recht=ANWESENHEIT, im_bereich=True)
 def stoerung_loeschen(kontext: Kontext) -> HandlerResult:
     """Störungsvermerk entfernen."""
     stoerung = _stoerung(kontext)
@@ -512,7 +512,7 @@ EINTRAG_GESCHLOSSEN: Final = "Die Sitzung hat begonnen oder ist abgesagt – bit
 ZUSAGE_MIT_ABSAGEANGABEN: Final = "Eine Zusage kann keine Vertretung und keinen Grund enthalten."
 
 
-@befehl(VERSENDEN, recht="sitzung.laden")
+@befehl(VERSENDEN, recht="sitzung.laden", im_bereich=True)
 def versenden(kontext: Kontext) -> HandlerResult:
     """
     Ladung oder Nachladung an die Besetzung versenden: Mails mit Tagesordnung und Rückmeldelink, Briefe für den
@@ -554,7 +554,7 @@ def versenden(kontext: Kontext) -> HandlerResult:
     )
 
 
-@befehl(ERINNERN, recht="sitzung.laden")
+@befehl(ERINNERN, recht="sitzung.laden", im_bereich=True)
 def erinnern(kontext: Kontext) -> HandlerResult:
     """Sofort an die Ladung erinnern, nach Anlass und Empfängerkreis aus den Einstellungen (Issue #619)."""
     sitzung = _sitzung(kontext)
@@ -566,7 +566,7 @@ def erinnern(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(sitzung, versandt=versandt, fehlgeschlagen=fehlgeschlagen)
 
 
-@befehl(EMPFANG_VERMERKEN, recht=EINTRAGEN)
+@befehl(EMPFANG_VERMERKEN, recht=EINTRAGEN, im_bereich=True)
 def empfang_vermerken(kontext: Kontext) -> HandlerResult:
     """Empfang für eine geladene Person vermerken: alle zugestellten, offenen Versände der Sitzung an sie."""
     sitzung, person = _geladen(kontext)
@@ -574,7 +574,7 @@ def empfang_vermerken(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(sitzung, person=str(person.pk), bestaetigt=anzahl)
 
 
-@befehl(RUECKMELDUNG_EINTRAGEN, recht=EINTRAGEN)
+@befehl(RUECKMELDUNG_EINTRAGEN, recht=EINTRAGEN, im_bereich=True)
 def rueckmeldung_eintragen(kontext: Kontext) -> HandlerResult:
     """Zu- oder Absage für eine geladene Person eintragen; mit Vertretungswunsch geht die Anfrage hinaus."""
     sitzung, person = _geladen(kontext)
@@ -600,7 +600,7 @@ def rueckmeldung_eintragen(kontext: Kontext) -> HandlerResult:
     )
 
 
-@befehl(BRIEFE_VERSANDT, recht="sitzung.laden")
+@befehl(BRIEFE_VERSANDT, recht="sitzung.laden", im_bereich=True)
 def briefe_versandt(kontext: Kontext) -> HandlerResult:
     """Vorbereitete Briefe eines Versands als zur Post gegeben vermerken (Zeitpunkt für den Ladungsnachweis)."""
     versand = kontext.hole(
@@ -616,10 +616,15 @@ def briefe_versandt(kontext: Kontext) -> HandlerResult:
 
 
 def _sitzung(kontext: Kontext) -> Any:
+    """
+    Gesperrte Sitzung für Befehle, die sofort Mails versenden: Wechselte sie währenddessen das Gremium, lehnte die
+    Prüfung am Ende den Befehl ab, und zu den versandten Mails fehlte der Nachweis (Issue #773).
+    """
     return kontext.hole(
         _sichtbare_sitzungen(kontext).select_related("organization", "tenant"),
         kontext.inhalt["meeting"],
         meldung=SITZUNG_UNBEKANNT,
+        sperren=True,
     )
 
 

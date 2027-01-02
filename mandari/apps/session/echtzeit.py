@@ -20,7 +20,9 @@ Themen
     öffentliche Sitzungen bzw. Vorlagen (für alle mit dem Sichtrecht im Mandanten). ``gremiensitzungen_noe.<mandant>``
     und ``vorlagen_noe.<mandant>``: dieselben Listen für nichtöffentliche, nur für Personen, die alles Nichtöffentliche
     der Sitzungen bzw. Vorlagen sehen (mandantenweites NÖ-Recht). Wer Nichtöffentliches nur in einzelnen Gremien sieht,
-    bekommt keinen Hinweis dazu: Er verriete, wann sich in anderen Gremien etwas Nichtöffentliches ändert.
+    bekommt keinen Hinweis dazu: Er verriete, wann sich in anderen Gremien etwas Nichtöffentliches ändert. Wer schon das
+    Sichtrecht nur für ein Gremium oder Amt hat (#773), bekommt für die Listen keine Hinweise, wohl aber für jede Sitzung
+    und Vorlage, die er öffnen darf.
 
 Quellen
     Die Signale der Sitzung (``signals.cockpit_post_save``/``cockpit_post_delete``) bündeln Änderungen je Sitzung und
@@ -223,7 +225,8 @@ def _pruefung(modell_name: str, recht: str) -> Callable[[Any, list[uuid.UUID]], 
     """
     Prüfung für Sitzungen oder Vorlagen: Welche ``kennungen`` sieht das Konto? Je Mandant, in dem es aktiv ist, eine
     Abfrage über dieselbe Auswahl wie die Seiten (``visible_to`` mit dem Zugriff der Person,
-    ``rechte.pruefung.zugriff_fuer``); ohne ``recht`` keine.
+    ``rechte.pruefung.zugriff_fuer``); ohne ``recht`` keine. Gilt es nur in einem Geltungsbereich (#773), genügt das: Die
+    Auswahl nennt dann nur, was dort liegt.
     """
 
     def pruefen(konto: Any, kennungen: list[uuid.UUID]) -> Iterable[uuid.UUID]:
@@ -247,7 +250,7 @@ def _pruefung(modell_name: str, recht: str) -> Callable[[Any, list[uuid.UUID]], 
             .prefetch_related("roles")
         ):
             zugriff = zugriff_fuer(konto_im_mandanten)
-            if recht not in zugriff:
+            if recht not in zugriff.irgendwo_menge:
                 continue
             erlaubt += (
                 modell.objects.visible_to(zugriff)

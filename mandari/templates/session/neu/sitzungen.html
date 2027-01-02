@@ -13,7 +13,7 @@ außerhalb und bleibt, wie sie ist.
 
 {% block session_header %}
 <c-rahmen.kopfband titel="Sitzungen" id="sitzungen-kopf" data-echtzeit="{{ echtzeit_liste }}" data-echtzeit-seite="1" text="{{ paginator.count }} Sitzung{{ paginator.count|pluralize:'en' }}{% if request.GET.q or request.GET.organization or request.GET.state or request.GET.term or request.GET.body or request.GET.from or request.GET.to %} für die gewählten Filter{% endif %}, die neuesten zuerst." dicht>
-    {% if "create_meetings" in permission_checker.permissions %}
+    {% if "create_meetings" in permission_checker.irgendwo %}
     <c-slot name="aktionen"><c-ui.button href="{% url 'session:meeting_create' tenant_slug=tenant_slug %}" size="sm" icon="plus">Neue Sitzung</c-ui.button></c-slot>
     {% endif %}
 </c-rahmen.kopfband>
@@ -80,7 +80,7 @@ außerhalb und bleibt, wie sie ist.
     <p class="font-medium text-gray-900 dark:text-white">Keine Sitzungen gefunden</p>
     <p class="mt-1 text-sm text-gray-700 dark:text-gray-300">
         {% if request.GET.q or request.GET.organization or request.GET.state or request.GET.term or request.GET.from or request.GET.to %}Für diese Filter gibt es keine Sitzung. <c-ui.textlink href="{% url 'session:meetings' tenant_slug=tenant_slug %}">Filter zurücksetzen</c-ui.textlink>
-        {% elif "create_meetings" in permission_checker.permissions %}Legen Sie die erste Sitzung an. <c-ui.textlink href="{% url 'session:meeting_create' tenant_slug=tenant_slug %}">Erste Sitzung anlegen</c-ui.textlink>
+        {% elif "create_meetings" in permission_checker.irgendwo %}Legen Sie die erste Sitzung an. <c-ui.textlink href="{% url 'session:meeting_create' tenant_slug=tenant_slug %}">Erste Sitzung anlegen</c-ui.textlink>
         {% else %}Es sind noch keine Sitzungen vorhanden.{% endif %}
     </p>
 </div>

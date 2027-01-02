@@ -26,7 +26,7 @@ from apps.accounts.oidc import bindings, catalog, selectors
 from ..befehle import ausfuehren
 from ..befehle import protokolldienst as befehle
 from ..models import SessionMeeting, SessionProtokolldienstMeldung, SessionTenant
-from ..permissions import SessionViewMixin
+from ..permissions import AM_OBJEKT, SessionViewMixin
 from ..protokolldienst import client, einstellungen
 
 #: Fehlercodes der Zustellung → Text für die Seite
@@ -116,13 +116,14 @@ ENTSCHEIDUNGEN: dict[str, str] = {"uebernehmen": befehle.UEBERNEHMEN, "verwerfen
 
 class NiederschriftVorschlagView(_MandantMixin, View):
     permission_required = "edit_protocols"
+    im_bereich = AM_OBJEKT
     http_method_names = ["post"]
 
     def post(
         self, request: HttpRequest, tenant_slug: str, meeting_id: Any, vorschlag_id: Any, entscheidung: str
     ) -> HttpResponseBase:
         queryset = SessionMeeting.objects.filter(tenant=self.tenant).visible_to(self.session_permissions)
-        meeting = get_object_or_404(queryset, pk=meeting_id)
+        meeting = self.bezug(get_object_or_404(queryset, pk=meeting_id))
         zurueck = redirect("session:meeting_protocol", tenant_slug=self.tenant.slug, meeting_id=meeting.pk)
         name = ENTSCHEIDUNGEN.get(entscheidung)
         if name is None:

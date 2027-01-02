@@ -19,6 +19,7 @@ from apps.common.tests.factories import UserFactory
 from apps.session.befehle import mitzeichnung
 from apps.session.befehle import zuweisungen as befehle
 from apps.session.models import (
+    SessionApplication,
     SessionAuditLog,
     SessionConfidentialAccess,
     SessionCosignature,
@@ -62,6 +63,10 @@ def _konto(tenant: SessionTenant, *rollen: SessionRole) -> SessionUser:
     return konto
 
 
+def _antrag(tenant: SessionTenant) -> SessionApplication:
+    return SessionApplication.objects.create(tenant=tenant, title="Radweg am Hafen")
+
+
 def _zuweisen(konto: SessionUser, rolle: SessionRole, amt: SessionOrganization, **mehr: Any) -> SessionRoleAssignment:
     mehr.setdefault("zustaendig", True)
     return cast(
@@ -85,7 +90,7 @@ def test_zustaendig_wirkt_wie_die_zuordnung(
     assert not cosign_service.my_pending_cosignatures(unbeteiligt)
     assert geschaeftsgang_service.aemter(person) == {bauamt.pk: None}
     assert geschaeftsgang_service.aemter(unbeteiligt) == {}
-    assert geschaeftsgang_service.empfaenger(tenant.pk, [bauamt.pk]) == [person.user.email]
+    assert geschaeftsgang_service.empfaenger(_antrag(tenant), [bauamt.pk]) == [person.user.email]
     assert Kreis(session_user=person).vorlage(geheim) and not Kreis(session_user=unbeteiligt).vorlage(geheim)
 
 
@@ -121,7 +126,7 @@ def test_nur_im_zeitraum(
         gueltig_bis=None if bis is None else heute + timedelta(days=bis),
     )
     assert aemter.ist_zustaendig(person, bauamt.pk) is wirkt
-    assert bool(geschaeftsgang_service.empfaenger(tenant.pk, [bauamt.pk])) is wirkt
+    assert bool(geschaeftsgang_service.empfaenger(_antrag(tenant), [bauamt.pk])) is wirkt
 
 
 def test_nicht_fuer_sachgebiete_nicht_ohne_schalter_nicht_nach_aufhebung(
@@ -136,7 +141,7 @@ def test_nicht_fuer_sachgebiete_nicht_ohne_schalter_nicht_nach_aufhebung(
     tenant.scoped_permissions_enabled = False
     tenant.save(update_fields=["scoped_permissions_enabled"])
     assert aemter.eigene_aemter(SessionUser.objects.get(pk=person.pk)) == []
-    assert geschaeftsgang_service.empfaenger(tenant.pk, [bauamt.pk]) == []
+    assert geschaeftsgang_service.empfaenger(_antrag(tenant), [bauamt.pk]) == []
     tenant.scoped_permissions_enabled = True
     tenant.save(update_fields=["scoped_permissions_enabled"])
     zuweisungen.aufheben(zuweisung)

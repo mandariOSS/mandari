@@ -98,7 +98,7 @@ c-rahmen.abschnitt, c-ui.textlink wie Work. Daten: apps/session/views/dashboard.
     </div>
 
     <div class="min-w-0 space-y-4">
-        {% if "approve_papers" in permission_checker.permissions %}
+        {% if "approve_papers" in permission_checker.irgendwo %}
         <c-rahmen.abschnitt titel="Zu prüfen" titel_id="start-pruefen" zusatz="{{ papers_review_count|default:'' }}" data-testid="start-pruefen">
             <c-slot name="link"><c-ui.textlink href="{% url 'session:papers_review' tenant_slug=tenant_slug %}">Arbeitsvorrat</c-ui.textlink></c-slot>
             {% if review_papers %}

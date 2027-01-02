@@ -23,6 +23,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Any, Final
 
+from django.db.models import QuerySet
 from django.utils import timezone
 
 from hub.commands import CommandError, HandlerResult
@@ -39,6 +40,7 @@ from ..models import (
 )
 from ..rechte.rollen import ist_administration
 from ..services import file_service, file_version_service, geschaeftsgang_service
+from ..visibility import application_q
 from . import Kontext, befehl
 from .anlagen import _datei, _lesen, _pruefen
 
@@ -76,13 +78,18 @@ ANTWORT_TAG: Final = "Das Datum der Antwort liegt zwischen dem Eingang des Antra
 # =============================================================================
 
 
+def sichtbare_antraege(kontext: Kontext) -> QuerySet[SessionApplication]:
+    """Anträge, die es für die Person gibt: Mit „Anträge sehen“ nur im Geltungsbereich fehlen die übrigen (404)."""
+    return SessionApplication.objects.filter(application_q(kontext.rechte))
+
+
 class _Vorgang:
     """Gesperrter Antrag mit dem, was die handelnde Person daran darf."""
 
     def __init__(self, kontext: Kontext, kennung: Any) -> None:
         self.kontext = kontext
         self.antrag: SessionApplication = kontext.hole(
-            SessionApplication.objects.select_related("tenant", "lead_department", "origin_organization"),
+            sichtbare_antraege(kontext).select_related("tenant", "lead_department", "origin_organization"),
             kennung,
             meldung=UNBEKANNT,
             sperren=True,
@@ -130,7 +137,10 @@ def tag(wert: Any) -> date | None:
 def _station(kontext: Kontext) -> tuple[_Vorgang, SessionApplicationStation]:
     kennung = kontext.inhalt["station"]
     station: SessionApplicationStation = kontext.hole(
-        SessionApplicationStation, kennung, meldung=STATION_UNBEKANNT, application__tenant=kontext.tenant
+        SessionApplicationStation.objects.filter(application__in=sichtbare_antraege(kontext)),
+        kennung,
+        meldung=STATION_UNBEKANNT,
+        application__tenant=kontext.tenant,
     )
     # Erst den Antrag sperren, dann die Station: dieselbe Reihenfolge wie beim Anfordern
     vorgang = _Vorgang(kontext, station.application_id)
@@ -147,7 +157,7 @@ def _station(kontext: Kontext) -> tuple[_Vorgang, SessionApplicationStation]:
 # =============================================================================
 
 
-@befehl(ANFORDERN, recht=geschaeftsgang_service.SEHEN)
+@befehl(ANFORDERN, recht=geschaeftsgang_service.SEHEN, im_bereich=True)
 def anfordern(kontext: Kontext) -> HandlerResult:
     """Stellungnahme eines oder mehrerer Ämter anfordern; sie arbeiten gleichzeitig."""
     inhalt = kontext.inhalt
@@ -188,7 +198,7 @@ def anfordern(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(antrag, stations=[str(station.pk) for station in stationen], status=antrag.status)
 
 
-@befehl(ABGEBEN, recht=geschaeftsgang_service.SEHEN)
+@befehl(ABGEBEN, recht=geschaeftsgang_service.SEHEN, im_bereich=True)
 def abgeben(kontext: Kontext) -> HandlerResult:
     """Stellungnahme abgeben: intern für die Federführung, als Ergebnis für die Einreichenden."""
     vorgang, station = _station(kontext)
@@ -215,7 +225,7 @@ def abgeben(kontext: Kontext) -> HandlerResult:
     return kontext.quittung(station, application=str(antrag.pk), status=station.status)
 
 
-@befehl(ZURUECKZIEHEN, recht=geschaeftsgang_service.SEHEN)
+@befehl(ZURUECKZIEHEN, recht=geschaeftsgang_service.SEHEN, im_bereich=True)
 def zurueckziehen(kontext: Kontext) -> HandlerResult:
     """Anforderung zurückziehen; die nächste Station ist dann an der Reihe."""
     vorgang, station = _station(kontext)
@@ -239,7 +249,7 @@ def zurueckziehen(kontext: Kontext) -> HandlerResult:
 # =============================================================================
 
 
-@befehl(ZWISCHENSTAND, recht=geschaeftsgang_service.SEHEN)
+@befehl(ZWISCHENSTAND, recht=geschaeftsgang_service.SEHEN, im_bereich=True)
 def zwischenstand(kontext: Kontext) -> HandlerResult:
     """Zwischenstand für die Einreichenden melden und den voraussichtlichen Termin setzen."""
     inhalt = kontext.inhalt
@@ -299,11 +309,11 @@ def termin_pruefen(termin: date | None) -> None:
         raise CommandError.rule(TERMIN_VERGANGEN, "expected_on")
 
 
-@befehl(ZWISCHENSTAND_LOESCHEN, recht=geschaeftsgang_service.SEHEN)
+@befehl(ZWISCHENSTAND_LOESCHEN, recht=geschaeftsgang_service.SEHEN, im_bereich=True)
 def zwischenstand_loeschen(kontext: Kontext) -> HandlerResult:
     """Eine Meldung zurücknehmen; war es die geltende, gilt wieder die davor."""
     meldung: SessionApplicationProgress = kontext.hole(
-        SessionApplicationProgress,
+        SessionApplicationProgress.objects.filter(application__in=sichtbare_antraege(kontext)),
         kontext.inhalt["progress"],
         meldung=MELDUNG_UNBEKANNT,
         application__tenant=kontext.tenant,
@@ -328,7 +338,7 @@ def zwischenstand_loeschen(kontext: Kontext) -> HandlerResult:
 # =============================================================================
 
 
-@befehl(ANTWORTEN, recht=geschaeftsgang_service.SEHEN)
+@befehl(ANTWORTEN, recht=geschaeftsgang_service.SEHEN, im_bereich=True)
 def antworten(kontext: Kontext) -> HandlerResult:
     """Antwort erteilen oder berichtigen; offene Anforderungen und der Zwischenstand enden damit."""
     inhalt = kontext.inhalt

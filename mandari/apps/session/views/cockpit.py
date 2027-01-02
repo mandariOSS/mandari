@@ -31,7 +31,7 @@ from .. import audit
 from ..befehle import ausfuehren
 from ..befehle import cockpit as befehle
 from ..models import SessionMeeting, SessionTenant
-from ..permissions import SessionViewMixin
+from ..permissions import AM_OBJEKT, SessionViewMixin
 from ..services import cockpit_service
 
 STATE_TEMPLATE = "session/cockpit/_stand.html"
@@ -86,9 +86,8 @@ class _CockpitMixin(SessionViewMixin):
 
     def get_meeting(self) -> SessionMeeting:
         queryset = SessionMeeting.objects.filter(tenant=self.tenant).visible_to(self.session_permissions)
-        return get_object_or_404(
-            queryset.select_related("organization", "tenant__state_profile"), pk=self.kwargs["meeting_id"]
-        )
+        queryset = queryset.select_related("organization", "tenant__state_profile")
+        return cast(SessionMeeting, self.bezug(get_object_or_404(queryset, pk=self.kwargs["meeting_id"])))
 
     def state_context(self, meeting: SessionMeeting, *, version: str | None = None) -> dict[str, Any]:
         return {
@@ -111,10 +110,11 @@ class MeetingCockpitView(_CockpitMixin, TemplateView):
 
     template_name = "session/neu/cockpit.html"
     permission_required = "view_meetings"
+    im_bereich = AM_OBJEKT
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
-        context: dict[str, Any] = cast(Any, super()).get_context_data(**kwargs)
         meeting = self.get_meeting()
+        context: dict[str, Any] = cast(Any, super()).get_context_data(**kwargs)
         context.update(self.state_context(meeting))
         if not meeting.is_public:
             # Lesezugriff auf eine nichtöffentliche Sitzung (Issue #221): nur Objekt, nie Inhalt
@@ -132,6 +132,7 @@ class MeetingCockpitStateView(_CockpitMixin, View):
     """Stand als Fragment für Polling und WebSocket-Hinweise."""
 
     permission_required = "view_meetings"
+    im_bereich = AM_OBJEKT
     http_method_names = ["get"]
 
     def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponseBase:
@@ -147,6 +148,7 @@ class MeetingCockpitActionView(_CockpitMixin, View):
     """Aktionen der Sitzungsleitung und Protokollführung."""
 
     permission_required = ["view_meetings", cockpit_service.CONTROL_PERMISSION]
+    im_bereich = AM_OBJEKT
     http_method_names = ["post"]
 
     def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponseBase:

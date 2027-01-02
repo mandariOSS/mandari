@@ -317,7 +317,7 @@ def freigabe_fehlt(objekt: Any) -> bool:
     if not isinstance(objekt, SessionPaper) or objekt.status not in ("draft", "review"):
         return False
     empfaenger = StaffRecipients(objekt.tenant, "approve_papers")
-    return not empfaenger.emails(lambda zugriff: zugriff.kreis.vorlage(objekt))
+    return not empfaenger.emails(lambda zugriff: zugriff.kreis.vorlage(objekt), objekt=objekt)
 
 
 def uebernehmen(von_objekt: Any, nach_objekt: Any, *, von: SessionUser | None) -> None:

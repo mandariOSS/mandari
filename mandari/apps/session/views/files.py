@@ -48,7 +48,7 @@ from ..models import (
     SessionMeeting,
     SessionPaper,
 )
-from ..permissions import SessionMixin, SessionPermissionChecker, SessionViewMixin
+from ..permissions import SessionViewMixin
 from ..services import file_service, file_version_service, office_pdf
 from .nexturl import safe_next_url
 from .paper_versions import protected_download
@@ -76,12 +76,13 @@ TARGET_EDIT_PERMISSIONS = anlagen.ZIEL_RECHTE
 def _resolve_target(view, target_type: str, target_id):
     """
     Zielobjekt (Vorlage/Sitzung/TOP) zum Hochladen laden: erst das Bearbeitungsrecht (403),
-    dann mandantensicher und nach der Ö/NÖ-Regel (``visible_to``, sonst 404).
+    dann mandantensicher und nach der Ö/NÖ-Regel (``visible_to``, sonst 404). Mit einem Geltungsbereich muss das
+    Bearbeitungsrecht an genau diesem Objekt gelten (403, Issue #773).
     """
     permission = TARGET_EDIT_PERMISSIONS.get(target_type)
     if permission is None:
         raise Http404("Unbekannter Anlagen-Typ")
-    if permission not in view.session_permissions:
+    if permission not in view.session_permissions.irgendwo_menge:
         raise PermissionDenied("Fehlende Berechtigung")
     if target_type == "paper":
         qs = SessionPaper.objects.filter(tenant=view.session_tenant)
@@ -90,7 +91,10 @@ def _resolve_target(view, target_type: str, target_id):
     else:
         qs = SessionAgendaItem.objects.filter(meeting__tenant=view.session_tenant)
     # Ungültige Kennung wie unbekannte: 404 statt Serverfehler
-    return get_object_or_404(qs.visible_to(view.session_permissions), pk=uuid_param(target_id))
+    ziel = view.bezug(get_object_or_404(qs.visible_to(view.session_permissions), pk=uuid_param(target_id)))
+    if permission not in view.session_permissions:
+        raise PermissionDenied("Fehlende Berechtigung")
+    return ziel
 
 
 def _editable_file(view, file_id) -> SessionFile:
@@ -104,6 +108,7 @@ def _editable_file(view, file_id) -> SessionFile:
         pk=file_id,
         tenant=view.session_tenant,
     )
+    view.bezug(session_file)
     if not anlagen.darf_bearbeiten(session_file, view.session_permissions):
         raise PermissionDenied("Fehlende Berechtigung")
     if not file_service.non_public_allowed(view.session_permissions, session_file):
@@ -159,7 +164,7 @@ def _redirect_to_parent(tenant_slug: str, session_file: SessionFile):
 # =============================================================================
 
 
-class FileUploadView(SessionMixin, View):
+class FileUploadView(SessionViewMixin, View):
     """Mehrfach-Upload von Anlagen an Vorlage, Sitzung oder TOP."""
 
     http_method_names = ["post"]
@@ -199,7 +204,7 @@ class FileUploadView(SessionMixin, View):
         return redirect("session:meeting_detail", tenant_slug=tenant_slug, meeting_id=target.pk)
 
 
-class FileDownloadView(SessionMixin, View):
+class FileDownloadView(SessionViewMixin, View):
     """
     Geschützte Auslieferung von Anlagen (kein direktes Media-URL-Leak). Mit ``?format=pdf`` zeigt der Browser die Anlage
     an: ein PDF selbst, eine Office-Datei mit ihrer PDF-Fassung (Issue #1774).
@@ -242,7 +247,7 @@ class FileDownloadView(SessionMixin, View):
         return protected_download(handle, name, inline=True)
 
 
-class FileUpdateView(SessionMixin, View):
+class FileUpdateView(SessionViewMixin, View):
     """Ö/NÖ-Kennzeichnung und Namen einer Anlage ändern (mit Audit-Eintrag)."""
 
     http_method_names = ["post"]
@@ -260,7 +265,7 @@ class FileUpdateView(SessionMixin, View):
         return _redirect_to_parent(tenant_slug, session_file)
 
 
-class FileReplaceView(SessionMixin, View):
+class FileReplaceView(SessionViewMixin, View):
     """Anlage durch eine neue Datei ersetzen (Versionierung + Audit)."""
 
     http_method_names = ["post"]
@@ -285,7 +290,7 @@ class FileReplaceView(SessionMixin, View):
         return _redirect_to_parent(tenant_slug, session_file)
 
 
-class FileDeleteView(SessionMixin, View):
+class FileDeleteView(SessionViewMixin, View):
     """Anlage löschen (Audit-Eintrag über delete-Signal)."""
 
     http_method_names = ["post"]
@@ -317,7 +322,7 @@ class _FileVersionMixin(SessionViewMixin, ContextMixin, View):
         )
         if not can_view_file(self, session_file):
             raise PermissionDenied("Keine Berechtigung für diese Anlage")
-        return session_file
+        return self.bezug(session_file)
 
 
 class FileVersionListView(_FileVersionMixin):
@@ -327,7 +332,6 @@ class FileVersionListView(_FileVersionMixin):
 
     def get(self, request, tenant_slug, file_id):
         session_file = self.get_visible_file(file_id)
-        checker = SessionPermissionChecker(self.session_user)
         older = file_version_service.history(session_file)
         known = {version.number for version in older}
         # Fassungen aus nichtöffentlicher oder vertraulicher Zeit gibt es ohne NÖ-Sichtrecht bzw. außerhalb des Kreises
@@ -342,7 +346,7 @@ class FileVersionListView(_FileVersionMixin):
             history_incomplete=any(number not in known for number in range(1, session_file.version)),
             purgeable=(
                 file_version_service.purgeable_blob_ids(version.blob for version in older)
-                if checker.has_permission("manage_settings")
+                if self.has_permission("manage_settings")
                 else set()
             ),
         )

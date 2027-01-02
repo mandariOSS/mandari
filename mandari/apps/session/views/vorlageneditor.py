@@ -28,7 +28,7 @@ from django.views.generic import TemplateView
 from ..befehle import ausfuehren
 from ..befehle.vorlagen import DOKUMENT_SPEICHERN, pflicht_luecken
 from ..models import SessionPaper, SessionTenant, SessionTextBlock
-from ..permissions import SessionViewMixin
+from ..permissions import AM_OBJEKT, LISTE, SessionViewMixin
 from ..services import hausvorlage_service, paper_version_service, vorlage_ausgabe, vorlagen_inhalt
 
 logger = logging.getLogger(__name__)
@@ -45,6 +45,7 @@ BAUSTEIN_KATEGORIEN = ("resolution", "general")
 
 class _VorlageMixin(SessionViewMixin):
     permission_required = "view_papers"
+    im_bereich = AM_OBJEKT
 
     @property
     def mandant(self) -> SessionTenant:
@@ -57,6 +58,7 @@ class _VorlageMixin(SessionViewMixin):
             qs.select_related("tenant", "kind", "main_organization", "lead_department", "originator_organization"),
             pk=paper_id,
         )
+        self.bezug(paper)
         return paper
 
 
@@ -83,8 +85,9 @@ class PaperEditorView(_VorlageMixin, TemplateView):
     template_name = "session/neu/vorlage_editor.html"
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
-        context: dict[str, Any] = cast(Any, super()).get_context_data(**kwargs)
+        # Zuerst die Vorlage: Der Seitenkontext nennt die Rechte, die an ihr gelten
         paper = self.vorlage(kwargs["paper_id"])
+        context: dict[str, Any] = cast(Any, super()).get_context_data(**kwargs)
         dok = vorlage_ausgabe.dokument(paper, self.session_permissions)
         darf = "edit_papers" in self.session_permissions
         gesperrt = paper_version_service.content_locked(paper)
@@ -122,6 +125,8 @@ class PaperEditorSaveView(_VorlageMixin, View):
 
     permission_required = "edit_papers"
     http_method_names = ["post"]
+    # Das Recht an der Vorlage prüft der Befehl, auch wenn er aus anderem Grund ablehnt (Issue #773)
+    im_bereich = LISTE
 
     def post(self, request: Any, tenant_slug: str, paper_id: Any) -> JsonResponse:
         try:

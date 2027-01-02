@@ -336,20 +336,22 @@ def meeting_label_expression(permissions: Any, prefix: str = "attendance__meetin
     Ausdruck für den Sitzungsnamen einer Position (Annotation ``meeting_label``).
 
     Ausnahme von der Sichtbarkeitsregel für Sitzungen (``visibility.meeting_q``): Die Abrechnung zeigt auch
-    Positionen nichtöffentlicher Sitzungen, sonst wäre sie unvollständig. Ohne ``view_non_public_meetings`` steht
+    Positionen nichtöffentlicher Sitzungen, sonst wäre sie unvollständig. Sieht die Person die Sitzung nicht, steht
     statt des Namens eine neutrale Bezeichnung; Gremium, Datum, Funktion und Betrag bleiben.
     """
-    from django.db.models import Case, F, Value, When
+    from django.db.models import Case, Value, When
 
     from apps.session.models import SessionMeeting
-    from apps.session.visibility import NON_PUBLIC_MEETINGS
+    from apps.session.visibility import meeting_q
 
     name = F(f"{prefix}name")
-    if NON_PUBLIC_MEETINGS in permissions:
+    sichtbar = meeting_q(permissions, prefix)
+    if not sichtbar:
         return name
     return Case(
-        When(**{f"{prefix}is_public": False}, then=Value(NON_PUBLIC_MEETING_LABEL)),
-        default=name,
+        # Ohne Sitzung (Auslagen, Fraktionssitzung) gibt es keinen Namen und nichts zu verdecken
+        When(Q(**{f"{prefix}pk__isnull": True}) | sichtbar, then=name),
+        default=Value(NON_PUBLIC_MEETING_LABEL),
         # Das Feld selbst, nicht CharField: Es entschlüsselt den Namen beim Lesen (#1695)
         output_field=SessionMeeting._meta.get_field("name"),
     )

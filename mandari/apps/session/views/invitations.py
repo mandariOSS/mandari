@@ -21,7 +21,7 @@ from django.views.generic import TemplateView
 
 from ..befehle import ausfuehren, ladung
 from ..models import SessionInvitationDispatch, SessionMeeting
-from ..permissions import SessionViewMixin
+from ..permissions import AM_OBJEKT, SessionViewMixin
 from ..services import invitation_service
 from .dokumentvorlagen import dokument, will_word
 
@@ -38,7 +38,7 @@ def _get_meeting(view: Any, meeting_id: Any, require_non_public_permission: bool
     qs = SessionMeeting.objects.filter(tenant=view.session_tenant).select_related("organization", "tenant")
     if require_non_public_permission:
         qs = qs.visible_to(view.session_permissions)
-    return get_object_or_404(qs, pk=meeting_id)
+    return cast(SessionMeeting, view.bezug(get_object_or_404(qs, pk=meeting_id)))
 
 
 class MeetingInvitationView(SessionViewMixin, TemplateView):
@@ -51,13 +51,14 @@ class MeetingInvitationView(SessionViewMixin, TemplateView):
 
     template_name = "session/neu/ladung.html"
     permission_required = "sitzung.laden"
+    im_bereich = AM_OBJEKT
 
     def get_meeting(self) -> SessionMeeting:
         return _get_meeting(self, self.kwargs["meeting_id"])
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
-        context: dict[str, Any] = cast(Any, super()).get_context_data(**kwargs)
         meeting = self.get_meeting()
+        context: dict[str, Any] = cast(Any, super()).get_context_data(**kwargs)
         recipients = invitation_service.get_recipients(meeting)
 
         supplementary_count = meeting.agenda_items.filter(is_supplementary=True).count()
@@ -143,6 +144,7 @@ class MeetingAgendaPdfView(SessionViewMixin, TemplateView):
     """
 
     permission_required = "view_meetings"
+    im_bereich = AM_OBJEKT
 
     def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
         meeting = _get_meeting(self, self.kwargs["meeting_id"])
@@ -191,6 +193,7 @@ class MeetingIcsView(SessionViewMixin, TemplateView):
     """ICS-Kalenderdatei einer Sitzung herunterladen."""
 
     permission_required = "view_meetings"
+    im_bereich = AM_OBJEKT
 
     def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
         meeting = _get_meeting(self, self.kwargs["meeting_id"])

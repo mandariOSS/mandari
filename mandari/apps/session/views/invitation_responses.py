@@ -31,7 +31,7 @@ from hub.commands import ausfuehren as befehl_ausfuehren
 from .. import audit, commands
 from ..befehle import ausfuehren, ladung
 from ..models import SessionInvitationDispatch, SessionMeeting, SessionPerson, SessionTenant
-from ..permissions import SessionViewMixin
+from ..permissions import AM_OBJEKT, SessionViewMixin
 from ..services import invitation_export_service, invitation_response_service, invitation_token, rsvp_reminders
 
 _log_event = cast(Any, audit).log_event
@@ -142,7 +142,7 @@ def _get_meeting(view: Any, meeting_id: Any) -> SessionMeeting:
     """Sitzung tenant-gefiltert laden; NÖ-Sitzungen nur mit Berechtigung."""
     qs = SessionMeeting.objects.filter(tenant=view.session_tenant).select_related("organization", "tenant")
     qs = qs.visible_to(view.session_permissions)
-    return get_object_or_404(qs, pk=meeting_id)
+    return cast(SessionMeeting, view.bezug(get_object_or_404(qs, pk=meeting_id)))
 
 
 def _status_redirect(tenant: SessionTenant, meeting: SessionMeeting) -> HttpResponse:
@@ -154,10 +154,11 @@ class MeetingInvitationStatusView(SessionViewMixin, TemplateView):
 
     template_name = "session/neu/rueckmeldungen.html"
     permission_required = "sitzung.laden"
+    im_bereich = AM_OBJEKT
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
-        context: dict[str, Any] = cast(Any, super()).get_context_data(**kwargs)
         meeting = _get_meeting(self, self.kwargs["meeting_id"])
+        context: dict[str, Any] = cast(Any, super()).get_context_data(**kwargs)
         overview = invitation_response_service.meeting_overview(meeting, include_reasons=True)
         config = meeting.tenant.reminder_config()
         letter_batches = invitation_export_service.letter_batches(meeting)
@@ -195,6 +196,7 @@ class MeetingInvitationReminderView(SessionViewMixin, View):
 
     http_method_names = ["post"]
     permission_required = "sitzung.laden"
+    im_bereich = AM_OBJEKT
 
     def post(self, request: HttpRequest, tenant_slug: str, meeting_id: Any) -> HttpResponse:
         meeting = _get_meeting(self, meeting_id)
@@ -219,6 +221,7 @@ class MeetingResponseEntryView(SessionViewMixin, View):
 
     http_method_names = ["post"]
     permission_required = ["sitzung.laden", "sitzung.anwesenheit_fuehren"]
+    im_bereich = AM_OBJEKT
 
     def post(self, request: HttpRequest, tenant_slug: str, meeting_id: Any, person_id: Any) -> HttpResponse:
         meeting = _get_meeting(self, meeting_id)
@@ -272,6 +275,7 @@ class MeetingInvitationProofView(SessionViewMixin, View):
 
     http_method_names = ["get"]
     permission_required = "sitzung.laden"
+    im_bereich = AM_OBJEKT
 
     def get(self, request: HttpRequest, tenant_slug: str, meeting_id: Any) -> HttpResponse:
         meeting = _get_meeting(self, meeting_id)
@@ -304,6 +308,7 @@ class MeetingSerialLetterView(SessionViewMixin, View):
 
     http_method_names = ["get"]
     permission_required = ["sitzung.laden", "sitzung.anwesenheit_fuehren"]
+    im_bereich = AM_OBJEKT
 
     def get(self, request: HttpRequest, tenant_slug: str, meeting_id: Any, dispatch_id: Any, fmt: str) -> HttpResponse:
         if fmt not in ("pdf", "csv"):
@@ -340,6 +345,7 @@ class MeetingLettersSentView(SessionViewMixin, View):
 
     http_method_names = ["post"]
     permission_required = "sitzung.laden"
+    im_bereich = AM_OBJEKT
 
     def post(self, request: HttpRequest, tenant_slug: str, meeting_id: Any, dispatch_id: Any) -> HttpResponse:
         meeting = _get_meeting(self, meeting_id)

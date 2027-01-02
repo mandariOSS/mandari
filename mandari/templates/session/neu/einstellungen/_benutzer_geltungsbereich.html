@@ -5,7 +5,7 @@ Mandanten (permission_checker.schaltet_geltungsbereich; der Befehl session.scope
 Stand als Punkt mit Text, darunter ein Knopf ohne Füllfarbe zum Umschalten (wie die Zwei-Faktor-Pflicht).
 {% endcomment %}
 <c-rahmen.abschnitt titel="Rechte mit Geltungsbereich" titel_id="geltungsbereich-titel">
-    <c-rahmen.satz eng>Rollen lassen sich dann auch für eine Körperschaft, ein Gremium oder ein Amt mit den Sachgebieten darunter und befristet zuweisen (je Person unter „Geltungsbereich“). Ausgeschaltet gelten nur die Rollen im ganzen Mandanten; Zuweisungen bleiben gespeichert.</c-rahmen.satz>
+    <c-rahmen.satz eng>Rollen lassen sich dann auch für eine Körperschaft, ein Gremium oder ein Amt mit den Sachgebieten darunter und befristet zuweisen (je Person unter „Geltungsbereich“). Sehen und bearbeiten kann die Person damit nur, was dort liegt. Ausgeschaltet gelten nur die Rollen im ganzen Mandanten; Zuweisungen bleiben gespeichert.</c-rahmen.satz>
     <p class="mt-2 text-sm">
         {% if session_tenant.scoped_permissions_enabled %}{% include "session/neu/_status.html" with wert="approved" text="Eingeschaltet" %}{% else %}{% include "session/neu/_status.html" with wert="" text="Ausgeschaltet" %}{% endif %}
     </p>

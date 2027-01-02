@@ -26,7 +26,8 @@ from typing import Any
 from django.urls import NoReverseMatch, reverse
 
 from .einstellungen import ALLE as EINSTELLUNGSRECHTE
-from .rechte.katalog import SITZUNGSGELD
+from .rechte.katalog import LEITRECHTE, SITZUNGSGELD
+from .rechte.pruefung import Zugriff
 
 #: Farbe des Raumzeichens, wenn der Mandant keine gültige Farbe hat (Indigo 600 wie Work)
 STANDARD_FARBE = "#4f46e5"
@@ -46,6 +47,8 @@ class Ziel:
     rechte: tuple[str, ...] = ()
     #: Beschriftung in der Leiste unten am Handy, wenn die volle zu lang ist
     kurz: str = ""
+    #: Auswertungen über alle Gremien oder Ämter: Ein Recht mit Geltungsbereich (Issue #773) genügt nicht
+    ganzer_mandant: bool = False
 
 
 MEETINGS = ("view_meetings",)
@@ -76,7 +79,7 @@ VERWALTUNG = Ziel("verwaltung", "Verwaltung", "", "briefcase")
 VERWALTUNG_SEITEN: tuple[Ziel, ...] = (
     Ziel("sitzungsgelder", "Sitzungsgelder", "session:allowances", "banknote", SITZUNGSGELD),
     Ziel("endgeraete", "Endgeräte", "session:devices", "tablet", ("manage_devices",)),
-    Ziel("berichte", "Berichte", "session:reports", "chart-column", MEETINGS),
+    Ziel("berichte", "Berichte", "session:reports", "chart-column", MEETINGS, ganzer_mandant=True),
     # Akten, Aktenplan und Übergabe an das DMS (Issue #154)
     Ziel("ablage", "Ablage", "session:ablage", "archive", ("view_papers", "view_meetings")),
     Ziel("audit", "Audit-Log", "session:audit_log", "shield-check", ("view_audit_log",)),
@@ -105,8 +108,14 @@ REITER: dict[str, tuple[Ziel, ...]] = {
     ),
     # Berichte zu Sitzungen und Vorlagen und die Kennzahlen zu Anträgen (Issue #1769)
     "berichte": (
-        Ziel("berichte_sitzungen", "Sitzungen und Vorlagen", "session:reports", rechte=MEETINGS),
-        Ziel("berichte_antraege", "Anträge und Anfragen", "session:report_applications", rechte=("view_applications",)),
+        Ziel("berichte_sitzungen", "Sitzungen und Vorlagen", "session:reports", rechte=MEETINGS, ganzer_mandant=True),
+        Ziel(
+            "berichte_antraege",
+            "Anträge und Anfragen",
+            "session:report_applications",
+            rechte=("view_applications",),
+            ganzer_mandant=True,
+        ),
     ),
     "beschluesse": (
         Ziel("register", "Beschlussregister", "session:resolutions", rechte=("beschluss.sehen",)),
@@ -212,7 +221,17 @@ def raum_farbe(tenant: Any) -> str:
 
 
 def _erlaubt(ziel: Ziel, rechte: Collection[str]) -> bool:
-    return not ziel.rechte or any(recht in rechte for recht in ziel.rechte)
+    """
+    Steht der Eintrag in der Navigation? Mit dem Zugriff der Anfrage auch für ein Recht im Geltungsbereich (Issue #773),
+    auf der Seite eines Objekts genauso wie auf jeder anderen; Auswertungen nur für ein Recht im ganzen Mandanten.
+    """
+    if not ziel.rechte:
+        return True
+    if not isinstance(rechte, Zugriff):
+        return any(recht in rechte for recht in ziel.rechte)
+    if ziel.ganzer_mandant:
+        return any(rechte.mandantenweit(LEITRECHTE.get(recht, recht)) for recht in ziel.rechte)
+    return not rechte.irgendwo_menge.isdisjoint(ziel.rechte)
 
 
 def _url(ziel: Ziel, slug: str) -> str:

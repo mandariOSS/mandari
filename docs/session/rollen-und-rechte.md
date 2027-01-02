@@ -1,6 +1,6 @@
 # Rollen und Rechte: wer was darf
 
-Stand: 2026-12-31 (Issue #775). Vorbereitet für docs.mandari.de unter `session/rollen-und-rechte/`. Code:
+Stand: 2026-12-31 (Issues #773, #775). Vorbereitet für docs.mandari.de unter `session/rollen-und-rechte/`. Code:
 `mandari/apps/session/rechte/katalog.py` (die Rechte), `services/role_service.py` (Matrix), `befehle/rollen.py`,
 `views/roles.py`. Warum es so gebaut ist, steht im
 [ADR Rechte mit Geltungsbereich](../adr/20261003-rechte-mit-geltungsbereich.md).
@@ -50,6 +50,40 @@ erlaubt.
 Wer Rollen vergibt, Konten, Einstellungen oder Schnittstellen verwaltet oder das Prüfprotokoll liest, braucht einen
 zweiten Faktor, auch wenn es nur eines dieser Rechte ist.
 
+## Rechte nur für ein Amt, ein Gremium oder eine Körperschaft
+
+Eine Rolle gilt sonst im ganzen Mandanten. Mit „Rechte mit Geltungsbereich“ gilt sie nur dort, wo die Person arbeitet:
+die Sachbearbeitung für ihr Amt, der Sitzungsdienst einer Mitgliedsgemeinde für deren Gremien, die Vertretung für zwei
+Wochen.
+
+1. Die Administration schaltet „Rechte mit Geltungsbereich“ unter „Einstellungen › Benutzer und Rechte › Benutzer“ ein.
+2. Bei der Person „Geltungsbereich“ öffnen, Rolle und Bereich wählen, wahlweise mit Beginn und Ende, Anlass eintragen,
+   „Zuweisen“.
+3. Der Person unter „Rollen und Ämter“ die breitere Rolle nehmen. Rechte addieren sich: Wer eine Rolle im ganzen
+   Mandanten behält, behält auch deren Rechte überall.
+
+**Welcher Bereich wirkt worauf?**
+
+| Bereich | Vorlagen | Sitzungen, Tagesordnung, Niederschriften, Beschlüsse, Umläufe | Anträge und Anfragen |
+|---|---|---|---|
+| Amt mit den Sachgebieten darunter | federführendes Amt | – | federführendes Amt |
+| Gremium | – | beteiligtes Gremium | Gremium, an das er geht |
+| Körperschaft | ihre Vorlagen | ihre Gremien | ihre Gremien |
+
+- **Listen, Suche und Startseite** zeigen, was im Bereich liegt. Formulare bieten nur die eigenen Ämter und Gremien an.
+- **Nichts wechselt unbemerkt den Bereich.** Eine Vorlage lässt sich keinem fremden Amt geben, eine Sitzung in kein
+  fremdes Gremium verlegen und kein fremdes Gremium zu einer gemeinsamen Sitzung einladen. Das macht, wer das Recht in
+  beiden Bereichen oder im ganzen Mandanten hat.
+- **Stationen:** Ist ein Amt zur Mitzeichnung oder um eine Stellungnahme gebeten, darf es die Vorlage oder den Antrag
+  dafür lesen, auch wenn ein anderes Amt die Federführung hat. Bearbeiten darf es sie nicht. Nachlesen bleibt nach der
+  Mitzeichnung oder Stellungnahme möglich; wird die Anforderung zurückgezogen, endet es.
+- **Aus einem Antrag wird eine Vorlage:** Sie übernimmt das federführende Amt und bleibt damit in dessen Bereich.
+- **Hinweise per E-Mail** (Freigabe, Fristen, „Vertretung gesucht“) gehen an die Personen, in deren Bereich der Vorgang
+  liegt.
+
+Im ganzen Mandanten gelten weiterhin: Berichte und Kennzahlen, Gremienakten und Ordner der Ablage, Personen,
+Sitzungsgeld, Einstellungen und das Prüfprotokoll. Ohne den Schalter ändert sich nichts.
+
 ## Für ein Amt zuständig sein
 
 Eine Rolle sagt, was jemand darf. Für welches Amt er mitzeichnet, Stellungnahmen abgibt und an Vorgänge erinnert wird,
@@ -86,5 +120,7 @@ Aufgaben.
 - Die Migrationen `session.0110` und `session.0111` ergänzen Spalten. Das vorige Image läuft damit weiter: Es liest und schreibt die
   bisherigen Häkchen, und weichen sie von den gespeicherten Einzelrechten ab, gelten die Häkchen.
 - Die Häkchen entfallen frühestens zwei Versionen später.
-- Rechte je Körperschaft, Gremium oder Amt sowie befristete Rechte vergibt die Seite „Rechte mit Geltungsbereich“ je
-  Person; ihren Schalter findet die Administration unter „Benutzer“.
+- Befehle der Schnittstelle prüfen Geltungsbereiche wie die Oberfläche. Liegt ein Vorgang außerhalb, antwortet ein Befehl
+  mit 403 und sagt das; was die Person nicht sehen darf, gibt es für sie nicht (404). Die lesenden Listen der Schnittstelle
+  verlangen das Sichtrecht weiter im ganzen Mandanten, solange die öffentliche Schnittstelle nicht freigeschaltet ist; die
+  Liste der Anträge verlangt es immer.

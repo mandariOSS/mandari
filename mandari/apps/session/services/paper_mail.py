@@ -29,8 +29,7 @@ from django.urls import reverse
 from apps.common.mail import ereignisse
 
 from ..models import SessionPaper, SessionTenant, SessionUser
-from ..permissions import role_permissions
-from ..rechte.pruefung import Zugriff, zugriff_fuer
+from ..rechte.pruefung import eigener_zugriff, zugriff_fuer
 from ..rechte.rollen import rolle_mit_recht_q
 from ..visibility import paper_visible
 from . import benachrichtigung, delegation_service
@@ -38,11 +37,7 @@ from . import benachrichtigung, delegation_service
 logger = logging.getLogger(__name__)
 
 KIND = "session.vorlage"
-
-
-def _eigene_rechte(person: SessionUser) -> Zugriff:
-    """Rechte aus den eigenen Rollen (ohne Vertretungen) samt Benennungen für Vertrauliches (Issue #774)."""
-    return Zugriff(role_permissions(person), session_user=person)
+FREIGEBEN = "vorlage.freigeben"
 
 
 def _deputy_emails(people: Iterable[SessionUser], paper: SessionPaper, *, streng: bool = False) -> set[str]:
@@ -55,7 +50,7 @@ def _deputy_emails(people: Iterable[SessionUser], paper: SessionPaper, *, streng
     """
     emails = set()
     for deputy, _principal in delegation_service.notification_deputies(list(people)):
-        if paper_visible(_eigene_rechte(deputy), paper):
+        if paper_visible(eigener_zugriff(deputy), paper):
             if streng:
                 ereignisse.lesbar(deputy.user.email)
             if deputy.user.email:
@@ -176,11 +171,12 @@ def approver_emails(
     approvers = [
         su
         for su in SessionUser.objects.filter(tenant=tenant, is_active=True, user__is_active=True)
-        .filter(rolle_mit_recht_q("vorlage.freigeben"))
-        .select_related("user")
+        .filter(rolle_mit_recht_q(FREIGEBEN))
+        .select_related("user", "tenant")
         .prefetch_related("roles")
         .distinct()
-        if paper_visible(_eigene_rechte(su), paper)
+        # Mit Geltungsbereich (Issue #773) nur zu den Vorlagen darin
+        if (zugriff := eigener_zugriff(su)).gilt_fuer(FREIGEBEN, paper) and paper_visible(zugriff, paper)
     ]
     if streng:
         ereignisse.lesbar(*(su.user.email for su in approvers))

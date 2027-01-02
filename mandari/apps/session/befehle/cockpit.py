@@ -131,19 +131,19 @@ def _topaktion(aktion: str, *felder: str) -> Any:
     return _benannt(fachfunktion, aktion)
 
 
-sitzung_eroeffnen = befehl(EROEFFNEN, recht=RECHTE)(_sitzungsaktion("sitzung_eroeffnen"))
-sitzung_schliessen = befehl(SCHLIESSEN, recht=RECHTE)(_sitzungsaktion("sitzung_schliessen"))
-sitzung_unterbrechen = befehl(UNTERBRECHEN, recht=RECHTE)(_sitzungsaktion("sitzung_unterbrechen"))
-unterbrechung_beenden = befehl(FORTSETZEN, recht=RECHTE)(_sitzungsaktion("unterbrechung_beenden"))
-naechster_top = befehl(NAECHSTER, recht=RECHTE)(_sitzungsaktion("naechster_top"))
-top_aufrufen = befehl(AUFRUFEN, recht=RECHTE)(_topaktion("top_aufrufen"))
-top_beenden = befehl(BEENDEN, recht=RECHTE)(_topaktion("top_beenden"))
-top_vertagen = befehl(VERTAGEN, recht=RECHTE)(_topaktion("top_vertagen"))
-abstimmung_oeffnen = befehl(ABSTIMMUNG_OEFFNEN, recht=RECHTE)(
+sitzung_eroeffnen = befehl(EROEFFNEN, recht=RECHTE, im_bereich=True)(_sitzungsaktion("sitzung_eroeffnen"))
+sitzung_schliessen = befehl(SCHLIESSEN, recht=RECHTE, im_bereich=True)(_sitzungsaktion("sitzung_schliessen"))
+sitzung_unterbrechen = befehl(UNTERBRECHEN, recht=RECHTE, im_bereich=True)(_sitzungsaktion("sitzung_unterbrechen"))
+unterbrechung_beenden = befehl(FORTSETZEN, recht=RECHTE, im_bereich=True)(_sitzungsaktion("unterbrechung_beenden"))
+naechster_top = befehl(NAECHSTER, recht=RECHTE, im_bereich=True)(_sitzungsaktion("naechster_top"))
+top_aufrufen = befehl(AUFRUFEN, recht=RECHTE, im_bereich=True)(_topaktion("top_aufrufen"))
+top_beenden = befehl(BEENDEN, recht=RECHTE, im_bereich=True)(_topaktion("top_beenden"))
+top_vertagen = befehl(VERTAGEN, recht=RECHTE, im_bereich=True)(_topaktion("top_vertagen"))
+abstimmung_oeffnen = befehl(ABSTIMMUNG_OEFFNEN, recht=RECHTE, im_bereich=True)(
     _topaktion("abstimmung_oeffnen", "voting_method", "is_election")
 )
-abstimmung_abbrechen = befehl(ABSTIMMUNG_ABBRECHEN, recht=RECHTE)(_topaktion("abstimmung_abbrechen"))
-abstimmung_schliessen = befehl(ABSTIMMUNG_SCHLIESSEN, recht=RECHTE)(
+abstimmung_abbrechen = befehl(ABSTIMMUNG_ABBRECHEN, recht=RECHTE, im_bereich=True)(_topaktion("abstimmung_abbrechen"))
+abstimmung_schliessen = befehl(ABSTIMMUNG_SCHLIESSEN, recht=RECHTE, im_bereich=True)(
     _topaktion("abstimmung_schliessen", "vote_result", "votes_yes", "votes_no", "votes_abstain")
 )
 
@@ -157,7 +157,7 @@ def _zeile(kontext: Kontext, sitzung: SessionMeeting) -> Any:
     )
 
 
-@befehl(ANWESENHEIT, recht=RECHTE)
+@befehl(ANWESENHEIT, recht=RECHTE, im_bereich=True)
 def anwesenheit_wechseln(kontext: Kontext) -> HandlerResult:
     """Anwesenheitswechsel mit der Uhrzeit des Cockpits."""
     sitzung = _sitzung(kontext)
@@ -166,7 +166,7 @@ def anwesenheit_wechseln(kontext: Kontext) -> HandlerResult:
     return _ausfuehren(kontext, "anwesenheit", sitzung, daten)
 
 
-@befehl(STOERUNG_BEGINN, recht=RECHTE)
+@befehl(STOERUNG_BEGINN, recht=RECHTE, im_bereich=True)
 def stoerung_vermerken(kontext: Kontext) -> HandlerResult:
     """Störung einer zugeschalteten Person ab jetzt; bis zum Ende zählt sie nicht zur Beschlussfähigkeit."""
     sitzung = _sitzung(kontext)
@@ -176,7 +176,7 @@ def stoerung_vermerken(kontext: Kontext) -> HandlerResult:
     return _ausfuehren(kontext, "stoerung_beginn", sitzung, daten)
 
 
-@befehl(STOERUNG_ENDE, recht=RECHTE)
+@befehl(STOERUNG_ENDE, recht=RECHTE, im_bereich=True)
 def stoerung_beenden(kontext: Kontext) -> HandlerResult:
     """Störung jetzt beenden."""
     sitzung = _sitzung(kontext)

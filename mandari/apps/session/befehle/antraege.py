@@ -37,7 +37,7 @@ from ..services import geschaeftsgang_service
 from ..services.application_service import CONVERTED, ConversionError, convert_to_paper, manual_statuses
 from ..services.numbering_service import NumberingError
 from . import Kontext, befehl
-from .geschaeftsgang import amt, tag, termin_pruefen
+from .geschaeftsgang import amt, sichtbare_antraege, tag, termin_pruefen
 
 BEARBEITEN: Final = "session.application.process"
 UMWANDELN: Final = "session.application.convert"
@@ -57,11 +57,11 @@ ZUWEISEN_OHNE_RECHT: Final = "Gremien und Amt eines Antrags festlegen darf nur, 
 GREMIUM_UNBEKANNT: Final = "Das gewählte Gremium gibt es in diesem Mandanten nicht, oder es ist nicht aktiv."
 
 
-@befehl(BEARBEITEN, recht=RECHT)
+@befehl(BEARBEITEN, recht=RECHT, im_bereich=True)
 def bearbeiten(kontext: Kontext) -> HandlerResult:
     """Status, Zuständigkeiten, Fristen und Bearbeitungsnotizen; nur die genannten Felder ändern sich."""
     inhalt = kontext.inhalt
-    antrag = kontext.hole(SessionApplication, inhalt["application"], meldung=UNBEKANNT, sperren=True)
+    antrag = kontext.hole(sichtbare_antraege(kontext), inhalt["application"], meldung=UNBEKANNT, sperren=True)
     if "status" in inhalt:
         status = str(inhalt["status"])
         if status not in manual_statuses(antrag):
@@ -79,6 +79,8 @@ def bearbeiten(kontext: Kontext) -> HandlerResult:
     neues_amt = _geschaeftsgang(kontext, antrag)
     if zugewiesen != _zuweisung(antrag):
         kontext.verlange("antrag.zuweisen", ZUWEISEN_OHNE_RECHT)
+        # Mit Geltungsbereich auch danach: Kein Antrag wechselt so in ein fremdes Amt oder Gremium (Issue #773)
+        kontext.verlange_danach("antrag.zuweisen", antrag)
     if antrag.status == EINGEGANGEN and not antrag.received_at and ("status" in inhalt or neues_amt):
         antrag.received_at = timezone.now()
         antrag.received_by = kontext.session_user
@@ -155,11 +157,13 @@ def _einreichendes_gremium(kontext: Kontext, antrag: SessionApplication, kennung
     return gremium
 
 
-@befehl(UMWANDELN, recht=RECHTE_UMWANDELN)
+@befehl(UMWANDELN, recht=RECHTE_UMWANDELN, im_bereich=True)
 def umwandeln(kontext: Kontext) -> HandlerResult:
     """Antrag in eine Vorlage im Entwurf umwandeln; ein schon umgewandelter Antrag liefert seine Vorlage."""
     inhalt = kontext.inhalt
-    antrag = kontext.hole(SessionApplication.objects.select_related("tenant"), inhalt["application"], meldung=UNBEKANNT)
+    antrag = kontext.hole(
+        sichtbare_antraege(kontext).select_related("tenant"), inhalt["application"], meldung=UNBEKANNT
+    )
     try:
         # Der Dienst sperrt den Antrag und prüft den Stand danach erneut (zwei gleichzeitige Umwandlungen)
         vorlage, angelegt = convert_to_paper(

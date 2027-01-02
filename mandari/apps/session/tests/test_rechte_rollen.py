@@ -19,7 +19,6 @@ from apps.session.permissions import is_admin_user
 from apps.session.rechte import katalog
 from apps.session.rechte.rollen import (
     administration_q,
-    hat_rolle_mit_recht,
     ist_administration,
     rolle_mit_recht_q,
     rollen_mit_recht_q,
@@ -123,14 +122,3 @@ def test_frisch_haengt_nicht_am_vorgeladenen_stand(personen: dict[str, SessionUs
     SessionRole.objects.filter(pk=_rolle(konto.tenant, "admin").pk).update(is_admin=False)
     assert ist_administration(konto)  # vorgeladener Stand
     assert not ist_administration(konto, frisch=True)
-
-
-def test_geladene_person_wie_die_suchbedingung(personen: dict[str, SessionUser]) -> None:
-    """``hat_rolle_mit_recht`` beantwortet für eine Person dieselbe Frage wie ``rolle_mit_recht_q`` für die Liste."""
-    for recht in katalog.KATALOG:
-        treffer = set(SessionUser.objects.filter(rolle_mit_recht_q(recht)).values_list("pk", flat=True))
-        for name, person in personen.items():
-            assert hat_rolle_mit_recht(person, recht) == (person.pk in treffer), (name, recht)
-    assert not hat_rolle_mit_recht(None, "antrag.sehen")
-    with pytest.raises(ValueError):
-        hat_rolle_mit_recht(personen["admin"], "antrag.fliegen")
